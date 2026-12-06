@@ -12,10 +12,8 @@ pub use builder::MirUnitBuilder;
 pub use error::MirCapacityError;
 pub use kind::MirUnitKind;
 pub use model::{
-    MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole,
-    MirImportedExecutableKey, MirUnit, MirUnitKey,
+    MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImportedExecutableKey, MirUnit,
+    MirUnitKey,
 };
-pub use reconstruction::{
-    MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
-};
+pub use reconstruction::{MirReconstructionMappings, reachable_blocks, reconstruct_reachable, reconstruct_with_edits};
 pub use splice::{append_cleanup_continuation, inline_call};

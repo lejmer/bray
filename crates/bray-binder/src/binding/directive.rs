@@ -1,17 +1,16 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, DeclarationExpressionTemplate, DirectiveArgumentName, DirectiveArgumentTemplate,
-    DirectiveAttachment, DirectiveKind, DirectiveSurface, DirectiveTemplate, SymbolName,
+    AnySymbolId, DeclarationExpressionTemplate, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveAttachment,
+    DirectiveKind, DirectiveSurface, DirectiveTemplate, SymbolName,
 };
 use bray_syntax::{
-    CallableDirectivesSyntax, DirectiveArgumentSyntax, SourceSyntaxNode, SyntaxCast, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_direct_child_nodes,
-    walk_syntax_node,
+    CallableDirectivesSyntax, DirectiveArgumentSyntax, SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxNodeView,
+    SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_direct_child_nodes, walk_syntax_node,
 };
 
 use crate::{BindingQueryError, BindingQueryResult};
@@ -22,8 +21,7 @@ pub fn bind_directive_template(
     attachment: DirectiveAttachment,
     syntax: SyntaxNodeView<'_>,
 ) -> BindingQueryResult<DiagnosticResult<DirectiveTemplate>> {
-    let kind = DirectiveKind::try_from_syntax_kind(syntax.kind())
-        .ok_or(BindingQueryError::DependencyUnavailable)?;
+    let kind = DirectiveKind::try_from_syntax_kind(syntax.kind()).ok_or(BindingQueryError::DependencyUnavailable)?;
 
     let directive_syntax = SyntaxAnchor::from_node(&syntax);
     let mut arguments = Vec::new();
@@ -61,10 +59,7 @@ pub fn bind_directive_template(
         return Err(BindingQueryError::DependencyUnavailable);
     }
 
-    Ok(DiagnosticResult::new(
-        DirectiveTemplate::new(kind, directive_syntax, attachment, arguments),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(DirectiveTemplate::new(kind, directive_syntax, attachment, arguments), diagnostics))
 }
 
 /// Binds directives attached to one callable type syntax occurrence.
@@ -105,31 +100,21 @@ pub fn bind_callable_type_directives(
         return Err(error);
     }
 
-    Ok(DiagnosticResult::new(
-        DirectiveSurface::new(directives),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(DirectiveSurface::new(directives), diagnostics))
 }
 
-fn bind_directive_argument(
-    owner: AnySymbolId,
-    syntax: &DirectiveArgumentSyntax,
-) -> DirectiveArgumentTemplate {
+fn bind_directive_argument(owner: AnySymbolId, syntax: &DirectiveArgumentSyntax) -> DirectiveArgumentTemplate {
     let name = match (syntax.name_token(), syntax.equals_token()) {
         (None, None) => DirectiveArgumentName::Positional,
         (Some(name), Some(equals)) if !name.is_missing() && !equals.is_missing() => syntax
             .source()
             .text_slice(name.range())
             .and_then(SymbolName::try_new)
-            .map_or(
-                DirectiveArgumentName::Recovered,
-                DirectiveArgumentName::Named,
-            ),
+            .map_or(DirectiveArgumentName::Recovered, DirectiveArgumentName::Named),
         _ => DirectiveArgumentName::Recovered,
     };
 
-    let expression =
-        DeclarationExpressionTemplate::new(owner, SyntaxAnchor::from_node(&syntax.expression()));
+    let expression = DeclarationExpressionTemplate::new(owner, SyntaxAnchor::from_node(&syntax.expression()));
 
     DirectiveArgumentTemplate::new(name, expression)
 }
@@ -152,11 +137,6 @@ pub fn malformed_directive_argument_diagnostic(span: SourceSpan) -> Diagnostic {
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::DirectiveArgument,
-        span,
-    ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DirectiveArgument, span))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm))
 }

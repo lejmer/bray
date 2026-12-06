@@ -37,10 +37,15 @@ pub(super) struct Limit {
 }
 
 impl Limit {
-    fn new(offset: BigInt) -> Self { Self { offset, inclusive: true } }
+    fn new(offset: BigInt) -> Self {
+        Self { offset, inclusive: true }
+    }
 
     fn plus(&self, other: &Self) -> Self {
-        Self { offset: &self.offset + &other.offset, inclusive: self.inclusive && other.inclusive }
+        Self {
+            offset: &self.offset + &other.offset,
+            inclusive: self.inclusive && other.inclusive,
+        }
     }
 }
 
@@ -59,10 +64,20 @@ impl Comparison {
     pub(super) fn new(left: &Term, right: &Term, strict: bool, integer: bool) -> (Self, bool) {
         let mut offset = &right.constant - &left.constant;
 
-        if integer && strict { offset -= 1; }
+        if integer && strict {
+            offset -= 1;
+        }
 
         if integer && left.sum > right.sum {
-            (Self { left: right.sum, right: left.sum, integer, limit: Limit::new(-offset - 1) }, true)
+            (
+                Self {
+                    left: right.sum,
+                    right: left.sum,
+                    integer,
+                    limit: Limit::new(-offset - 1),
+                },
+                true,
+            )
         } else {
             let limit = Limit { offset, inclusive: integer || !strict };
 
@@ -96,14 +111,21 @@ pub(super) struct Terms {
 
 impl Terms {
     pub(super) fn new() -> Self {
-        let mut terms = Self { parts: Interned::new(), ranges: Vec::new(), sums: Interned::new(), levels: Vec::new() };
+        let mut terms = Self {
+            parts: Interned::new(),
+            ranges: Vec::new(),
+            sums: Interned::new(),
+            levels: Vec::new(),
+        };
 
         terms.sum(BTreeMap::new());
 
         terms
     }
 
-    pub(super) fn mark(&self) -> [usize; 2] { [self.parts.len(), self.sums.len()] }
+    pub(super) fn mark(&self) -> [usize; 2] {
+        [self.parts.len(), self.sums.len()]
+    }
 
     pub(super) fn undo(&mut self, [parts, sums]: [usize; 2]) {
         self.parts.truncate(parts);
@@ -115,25 +137,32 @@ impl Terms {
     fn sum(&mut self, parts: BTreeMap<usize, BigInt>) -> usize {
         let sum = parts.into_iter().filter(|(_, factor)| *factor != BigInt::ZERO).collect::<Sum>();
 
-        if let Some(id) = self.sums.get(&sum) { return id; }
+        if let Some(id) = self.sums.get(&sum) {
+            return id;
+        }
 
         let single = matches!(sum.as_slice(), [(_, factor)] if *factor == BigInt::from(1));
 
         let level = if single {
             match &self.parts.keys()[sum[0].0] {
                 Part::Value(_) => 0,
-                Part::Operation(_, operands) =>
-                    1 + operands.iter().map(|operand| self.levels[operand.sum]).max().unwrap_or(0),
+                Part::Operation(_, operands) => {
+                    1 + operands.iter().map(|operand| self.levels[operand.sum]).max().unwrap_or(0)
+                }
             }
         } else {
             let parts = sum.iter().map(|(part, _)| *part).collect::<Vec<_>>();
 
             // Each part of a sum is a value of its own.
-            parts.into_iter().map(|part| {
-                let part = self.part(part);
+            parts
+                .into_iter()
+                .map(|part| {
+                    let part = self.part(part);
 
-                self.levels[part] + 1
-            }).max().unwrap_or(0)
+                    self.levels[part] + 1
+                })
+                .max()
+                .unwrap_or(0)
         };
 
         let (id, _) = self.sums.insert(sum);
@@ -143,16 +172,24 @@ impl Terms {
         id
     }
 
-    fn part(&mut self, part: usize) -> usize { self.sum(BTreeMap::from([(part, BigInt::from(1))])) }
+    fn part(&mut self, part: usize) -> usize {
+        self.sum(BTreeMap::from([(part, BigInt::from(1))]))
+    }
 
-    pub(super) fn constant(constant: BigInt) -> Term { Term { sum: 0, constant } }
+    pub(super) fn constant(constant: BigInt) -> Term {
+        Term { sum: 0, constant }
+    }
 
     pub(super) fn operation(&mut self, operator: BoundOperator, mut operands: Vec<Term>) -> Term {
-        if operator == BoundOperator::Multiply { operands.sort_unstable(); }
+        if operator == BoundOperator::Multiply {
+            operands.sort_unstable();
+        }
 
         let (part, new) = self.parts.insert(Part::Operation(operator, operands));
 
-        if new { self.ranges.push(None); }
+        if new {
+            self.ranges.push(None);
+        }
 
         Term { sum: self.part(part), constant: BigInt::ZERO }
     }
@@ -164,14 +201,21 @@ impl Terms {
             *parts.entry(*part).or_default() += count * factor;
         }
 
-        Term { sum: self.sum(parts), constant: &left.constant + &right.constant * factor }
+        Term {
+            sum: self.sum(parts),
+            constant: &left.constant + &right.constant * factor,
+        }
     }
 
     /// The operands when this sum is only the result of one operation.
     pub(super) fn operands(&self, sum: usize, operator: BoundOperator) -> Option<[Term; 2]> {
-        let [(part, factor)] = self.sums.keys()[sum].as_slice() else { return None; };
+        let [(part, factor)] = self.sums.keys()[sum].as_slice() else {
+            return None;
+        };
 
-        let Part::Operation(other, operands) = &self.parts.keys()[*part] else { return None; };
+        let Part::Operation(other, operands) = &self.parts.keys()[*part] else {
+            return None;
+        };
 
         (*factor == BigInt::from(1) && *other == operator).then(|| operands.clone().try_into().ok()).flatten()
     }
@@ -180,7 +224,9 @@ impl Terms {
         let value = value.computed_value();
 
         match value.kind() {
-            K::Literal(literal) if let Some(integer) = super::types::literal_integer(literal) => Self::constant(integer),
+            K::Literal(literal) if let Some(integer) = super::types::literal_integer(literal) => {
+                Self::constant(integer)
+            }
             K::Operation(operator, operands) if types.is_integer(value) => {
                 let operands = operands.iter().map(|operand| self.term(operand, types)).collect::<Vec<_>>();
 
@@ -189,15 +235,18 @@ impl Terms {
                     (BoundOperator::Subtract, [operand]) => self.add(&Self::constant(BigInt::ZERO), operand, -1),
                     (BoundOperator::Add, [left, right]) => self.add(left, right, 1),
                     (BoundOperator::Subtract, [left, right]) => self.add(left, right, -1),
-                    (BoundOperator::Multiply, [one, operand] | [operand, one]) if *one == Self::constant(1.into()) => operand.clone(),
+                    (BoundOperator::Multiply, [one, operand] | [operand, one]) if *one == Self::constant(1.into()) => {
+                        operand.clone()
+                    }
                     (BoundOperator::BitwiseNot, _) => {
                         let range = types.operation_range(value);
                         let result = self.operation(*operator, operands);
 
                         match range.map(|range| (&range.minimum, &range.maximum)) {
                             // An unsigned type has no sign bit that could change.
-                            Some((Some(minimum), Some(maximum))) if *minimum == BigInt::ZERO =>
-                                self.operation(BoundOperator::BitwiseAnd, vec![result, Self::constant(maximum.clone())]),
+                            Some((Some(minimum), Some(maximum))) if *minimum == BigInt::ZERO => {
+                                self.operation(BoundOperator::BitwiseAnd, vec![result, Self::constant(maximum.clone())])
+                            }
                             Some(_) => result,
                             None => self.value(value, None),
                         }
@@ -213,30 +262,37 @@ impl Terms {
         // The table outlives the question.
         let (part, new) = self.parts.insert(Part::Value(value.clone()));
 
-        if new { self.ranges.push(range.cloned()); }
+        if new {
+            self.ranges.push(range.cloned());
+        }
 
         Term { sum: self.part(part), constant: BigInt::ZERO }
     }
 
     /// Everything that follows from comparisons. Returns nothing when they contradict each other.
-    pub(super) fn limits<'a>(
-        &self,
-        facts: impl Iterator<Item = (&'a Comparison, bool)>,
-    ) -> Option<Limits> {
+    pub(super) fn limits<'a>(&self, facts: impl Iterator<Item = (&'a Comparison, bool)>) -> Option<Limits> {
         let mut known = Limits::new(self.sums.len());
 
         for (comparison, holds) in facts {
-            if let Some((left, right, limit)) = comparison.fact(holds) { known.add(left, right, limit); }
+            if let Some((left, right, limit)) = comparison.fact(holds) {
+                known.add(left, right, limit);
+            }
         }
 
         let mut numbers = Vec::new();
 
         for (id, sum) in self.sums.keys().iter().enumerate() {
-            let [(part, _)] = sum.as_slice() else { continue; };
+            let [(part, _)] = sum.as_slice() else {
+                continue;
+            };
 
-            if self.levels[id] > 0 { continue; }
+            if self.levels[id] > 0 {
+                continue;
+            }
 
-            if let Some(range) = &self.ranges[*part] { known.add_range(id, range); }
+            if let Some(range) = &self.ranges[*part] {
+                known.add_range(id, range);
+            }
 
             if let Part::Value(value) = &self.parts.keys()[*part] && let K::Literal(literal) = value.kind()
                 && let number @ ConstantValueKind::Real(bits) = literal.kind()
@@ -252,42 +308,64 @@ impl Terms {
         // Chains relate the numbers that aren't next to each other.
         for [(lower, left), (higher, right)] in numbers.array_windows() {
             // The length says which type the numbers have.
-            if lower.0 != higher.0 { continue; }
+            if lower.0 != higher.0 {
+                continue;
+            }
 
             let is_equal = lower == higher;
 
             known.add(*left, *right, Limit { offset: BigInt::ZERO, inclusive: is_equal });
 
-            if is_equal { known.add(*right, *left, Limit::new(BigInt::ZERO)); }
+            if is_equal {
+                known.add(*right, *left, Limit::new(BigInt::ZERO));
+            }
         }
 
         let highest = self.levels.iter().copied().max().unwrap_or(0);
-        let shifts = if highest == 0 { Vec::new() } else { self.equal_differences() };
+
+        let shifts = if highest == 0 {
+            Vec::new()
+        } else {
+            self.equal_differences()
+        };
 
         for level in 0..=highest {
             let mut limits = known.clone();
 
-            if !limits.is_possible() { return None; }
+            if !limits.is_possible() {
+                return None;
+            }
 
-            let shifted = shifts.iter().filter_map(|pairs| {
-                let least = pairs.iter().filter_map(|(left, right)| limits.between(*left, *right).cloned())
-                    .min()?;
+            let shifted = shifts
+                .iter()
+                .filter_map(|pairs| {
+                    let least =
+                        pairs.iter().filter_map(|(left, right)| limits.between(*left, *right).cloned()).min()?;
 
-                Some((pairs, least))
-            }).collect::<Vec<_>>();
+                    Some((pairs, least))
+                })
+                .collect::<Vec<_>>();
 
             let changed = !shifted.is_empty();
 
             for (pairs, least) in shifted {
-                for (left, right) in pairs { limits.add(*left, *right, least.clone()); }
+                for (left, right) in pairs {
+                    limits.add(*left, *right, least.clone());
+                }
             }
 
-            if changed && !limits.is_possible() { return None; }
+            if changed && !limits.is_possible() {
+                return None;
+            }
 
-            if level == highest { return Some(limits); }
+            if level == highest {
+                return Some(limits);
+            }
 
             for id in (0..self.sums.len()).filter(|id| self.levels[*id] == level + 1) {
-                if let Some(range) = self.range_of_parts(id, &mut limits) { known.add_range(id, &range); }
+                if let Some(range) = self.range_of_parts(id, &mut limits) {
+                    known.add_range(id, &range);
+                }
             }
         }
 
@@ -317,8 +395,10 @@ impl Terms {
                 parts.into_iter().map(|(part, factor)| (*part, factor.magnitude().clone().into())).collect::<Sum>()
             });
 
-            if is_value(&positive) && is_value(&negative)
-                && let Some(left) = self.sums.get(&positive) && let Some(right) = self.sums.get(&negative)
+            if is_value(&positive)
+                && is_value(&negative)
+                && let Some(left) = self.sums.get(&positive)
+                && let Some(right) = self.sums.get(&negative)
             {
                 pairs.push((left, right));
             }
@@ -330,7 +410,8 @@ impl Terms {
     fn range_of_parts(&self, id: usize, limits: &mut Limits) -> Option<Range> {
         let sum = &self.sums.keys()[id];
 
-        if let [(part, factor)] = sum.as_slice() && *factor == BigInt::from(1)
+        if let [(part, factor)] = sum.as_slice()
+            && *factor == BigInt::from(1)
             && let Part::Operation(operator, operands) = &self.parts.keys()[*part]
         {
             let operands = operands.iter().map(|operand| limits.range(operand)).collect::<Vec<_>>();
@@ -338,13 +419,20 @@ impl Terms {
             return operation_range(*operator, &operands);
         }
 
-        let mut range = Range { minimum: Some(BigInt::ZERO), maximum: Some(BigInt::ZERO) };
+        let mut range = Range {
+            minimum: Some(BigInt::ZERO),
+            maximum: Some(BigInt::ZERO),
+        };
 
         for (part, factor) in sum {
-            let single = self.sums.get(&vec![(*part, BigInt::from(1))]).expect("each part of a sum is a value of its own");
+            let single =
+                self.sums.get(&vec![(*part, BigInt::from(1))]).expect("each part of a sum is a value of its own");
+
             let mut part = limits.range(&Term { sum: single, constant: BigInt::ZERO });
 
-            if *factor < BigInt::ZERO { std::mem::swap(&mut part.minimum, &mut part.maximum); }
+            if *factor < BigInt::ZERO {
+                std::mem::swap(&mut part.minimum, &mut part.maximum);
+            }
 
             range.minimum = range.minimum.zip(part.minimum).map(|(sum, value)| sum + value * factor);
             range.maximum = range.maximum.zip(part.maximum).map(|(sum, value)| sum + value * factor);
@@ -357,7 +445,9 @@ impl Terms {
 fn difference(left: &Sum, right: &Sum) -> Sum {
     let mut difference = left.iter().cloned().collect::<BTreeMap<_, _>>();
 
-    for (part, count) in right { *difference.entry(*part).or_default() -= count; }
+    for (part, count) in right {
+        *difference.entry(*part).or_default() -= count;
+    }
 
     difference.into_iter().filter(|(_, count)| *count != BigInt::ZERO).collect()
 }
@@ -370,7 +460,17 @@ fn real_position(number: RealConstantBits) -> (usize, BigInt) {
     bytes[0] &= !(1 << 7);
 
     // Without the sign, the encoding of a larger number is a larger integer.
-    (bytes.len(), BigInt::from_bytes_be(if is_negative { Sign::Minus } else { Sign::Plus }, &bytes))
+    (
+        bytes.len(),
+        BigInt::from_bytes_be(
+            if is_negative {
+                Sign::Minus
+            } else {
+                Sign::Plus
+            },
+            &bytes,
+        ),
+    )
 }
 
 /// The known limits between sums. The limits of a chain are calculated when someone asks for them.
@@ -382,7 +482,12 @@ pub(super) struct Limits {
 }
 
 impl Limits {
-    fn new(count: usize) -> Self { Self { edges: [vec![BTreeMap::new(); count], vec![BTreeMap::new(); count]], chains: HashMap::new() } }
+    fn new(count: usize) -> Self {
+        Self {
+            edges: [vec![BTreeMap::new(); count], vec![BTreeMap::new(); count]],
+            chains: HashMap::new(),
+        }
+    }
 
     fn add(&mut self, left: usize, right: usize, limit: Limit) {
         self.chains.clear();
@@ -390,15 +495,21 @@ impl Limits {
         for (edges, from, to) in [(0, left, right), (1, right, left)] {
             let known = self.edges[edges][from].entry(to).or_insert_with(|| limit.clone());
 
-            if limit < *known { known.clone_from(&limit); }
+            if limit < *known {
+                known.clone_from(&limit);
+            }
         }
     }
 
     fn add_range(&mut self, id: usize, range: &Range) {
         // The table's range stays available for the other sums with this type.
-        if let Some(maximum) = &range.maximum { self.add(id, 0, Limit::new(maximum.clone())); }
+        if let Some(maximum) = &range.maximum {
+            self.add(id, 0, Limit::new(maximum.clone()));
+        }
 
-        if let Some(minimum) = &range.minimum { self.add(0, id, Limit::new(-minimum)); }
+        if let Some(minimum) = &range.minimum {
+            self.add(0, id, Limit::new(-minimum));
+        }
     }
 
     /// Whether no chain leads back to its start with less than it began with.
@@ -409,7 +520,9 @@ impl Limits {
         let mut rounds = 0;
 
         while !pending.is_empty() {
-            if rounds > edges.len() { return false; }
+            if rounds > edges.len() {
+                return false;
+            }
 
             let mut next = Vec::new();
 
@@ -430,8 +543,13 @@ impl Limits {
             rounds += 1;
         }
 
-        let strict = edges.iter().enumerate().flat_map(|(from, edges)| edges.iter()
-            .filter(|(_, limit)| !limit.inclusive).map(move |(to, limit)| (from, *to, limit.clone()))).collect::<Vec<_>>();
+        let strict = edges
+            .iter()
+            .enumerate()
+            .flat_map(|(from, edges)| {
+                edges.iter().filter(|(_, limit)| !limit.inclusive).map(move |(to, limit)| (from, *to, limit.clone()))
+            })
+            .collect::<Vec<_>>();
 
         strict.into_iter().all(|(from, to, limit)| {
             from != to && self.between(to, from).is_none_or(|back| &back.offset + limit.offset > BigInt::ZERO)
@@ -443,7 +561,11 @@ impl Limits {
         // Older sums are compared with more others, so their chains answer more questions.
         let is_reversed = right < left;
 
-        let (first, last) = if is_reversed { (right, left) } else { (left, right) };
+        let (first, last) = if is_reversed {
+            (right, left)
+        } else {
+            (left, right)
+        };
 
         let edges = &self.edges[usize::from(is_reversed)];
 
@@ -452,7 +574,9 @@ impl Limits {
             let mut pending = VecDeque::from([(first, Limit::new(BigInt::ZERO))]);
 
             while let Some((from, start)) = pending.pop_front() {
-                if from != first && reached[from].as_ref().is_some_and(|reached: &Limit| *reached != start) { continue; }
+                if from != first && reached[from].as_ref().is_some_and(|reached: &Limit| *reached != start) {
+                    continue;
+                }
 
                 for (to, limit) in &edges[from] {
                     let candidate = start.plus(limit);
@@ -460,17 +584,22 @@ impl Limits {
                     if reached[*to].as_ref().is_none_or(|known| candidate < *known) {
                         reached[*to] = Some(candidate.clone());
 
-                        if *to != first { pending.push_back((*to, candidate)); }
+                        if *to != first {
+                            pending.push_back((*to, candidate));
+                        }
                     }
                 }
             }
 
             reached
-        })[last].as_ref()
+        })[last]
+            .as_ref()
     }
 
     pub(super) fn range(&mut self, term: &Term) -> Range {
-        if term.sum == 0 { return Range::new(term.constant.clone(), term.constant.clone()); }
+        if term.sum == 0 {
+            return Range::new(term.constant.clone(), term.constant.clone());
+        }
 
         Range {
             minimum: self.between(0, term.sum).map(|limit| &term.constant - &limit.offset),
@@ -481,7 +610,9 @@ impl Limits {
     pub(super) fn truth(&mut self, comparison: &Comparison) -> Option<bool> {
         let Comparison { left, right, limit, .. } = comparison;
 
-        if self.between(*left, *right).is_some_and(|known| known <= limit) { return Some(true); }
+        if self.between(*left, *right).is_some_and(|known| known <= limit) {
+            return Some(true);
+        }
 
         let sum = self.between(*right, *left)?.plus(limit);
 
@@ -490,7 +621,9 @@ impl Limits {
 
     /// Whether two integers are equal.
     pub(super) fn equal(&mut self, left: &Term, right: &Term) -> bool {
-        if left.sum == right.sum { return left.constant == right.constant; }
+        if left.sum == right.sum {
+            return left.constant == right.constant;
+        }
 
         let difference = &right.constant - &left.constant;
 

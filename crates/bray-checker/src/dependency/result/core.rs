@@ -1,7 +1,7 @@
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-    CheckedExpressionTypes, CheckedPatterns, CheckedSemanticSelections, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedExpressionTypes,
+    CheckedPatterns, CheckedSemanticSelections, SemanticSelection,
 };
 use bray_symbols::{AnyLocalSymbolId, DependencyRequirement, DependencyRequirementKind};
 use std::collections::BTreeSet;
@@ -106,11 +106,7 @@ impl<'a, 'state, C: CheckerRequestContext + ?Sized> Transfer<'a, 'state, C> {
 
         match operation.node() {
             bray_bound_tree::AnyBoundNodeId::Expression(id) => {
-                let expression = self
-                    .request
-                    .view()
-                    .expression(id)
-                    .expect("flow expression is bound");
+                let expression = self.request.view().expression(id).expect("flow expression is bound");
 
                 if expression.accumulates_generator_result() {
                     // Accepted yields already bound the prefix's complete dependency graph.
@@ -134,14 +130,10 @@ impl<'a, 'state, C: CheckerRequestContext + ?Sized> Transfer<'a, 'state, C> {
                     && let Some(operand) = transfer.operand()
                 {
                     // The selected branch supplies the enclosing expression's result at this edge.
-                    let values = self
-                        .state
-                        .values
-                        .get(&(operand).into())
-                        .cloned()
-                        .unwrap_or_default();
+                    let values = self.state.values.get(&(operand).into()).cloned().unwrap_or_default();
 
-                    if self.request.view().expression(target).is_some_and(BoundExpression::accumulates_generator_result) {
+                    if self.request.view().expression(target).is_some_and(BoundExpression::accumulates_generator_result)
+                    {
                         if !values.is_empty() {
                             self.state.values.entry(target.into()).or_default().extend(values);
                         }
@@ -174,9 +166,9 @@ impl<'a, 'state, C: CheckerRequestContext + ?Sized> Transfer<'a, 'state, C> {
                     let values = self.state.values.get(&source).cloned().unwrap_or_default();
 
                     match source {
-                        bray_bound_tree::BoundExecutionSite::Node(
-                            bray_bound_tree::AnyBoundNodeId::Expression(expression),
-                        ) => self.bind_pattern(pattern, expression, values)?,
+                        bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(
+                            expression,
+                        )) => self.bind_pattern(pattern, expression, values)?,
                         bray_bound_tree::BoundExecutionSite::Next(_)
                         | bray_bound_tree::BoundExecutionSite::ScopedEnter(_) => {
                             self.bind_pattern_values(pattern, None, BTreeSet::new(), values)?
@@ -206,14 +198,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         let mut call_result = false;
 
         let mut requirements = if let Some(initializer) = self.inputs.projected_initializer(id) {
-            self.state
-                .values
-                .get(&(initializer).into())
-                .cloned()
-                .unwrap_or_default()
+            self.state.values.get(&(initializer).into()).cloned().unwrap_or_default()
         } else if let Some(SemanticSelection::Operation(operation)) = self.selections.expression(id)
-            && let Some(template) =
-                crate::dependency::call::operation_result_dependencies(self.request, id, operation)?
+            && let Some(template) = crate::dependency::call::operation_result_dependencies(self.request, id, operation)?
         {
             call_result = true;
 
@@ -221,9 +208,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         } else {
             match expression {
                 BoundExpression::Unary(_) | BoundExpression::Binary(_) => BTreeSet::new(),
-                BoundExpression::Literal(_) | BoundExpression::AnonymousCallable(_) => {
-                    BTreeSet::new()
-                }
+                BoundExpression::Literal(_) | BoundExpression::AnonymousCallable(_) => BTreeSet::new(),
                 BoundExpression::Name(name) => match name.target() {
                     BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) => {
                         self.state.locals.get(&binding).cloned().unwrap_or_default()
@@ -239,76 +224,51 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                         })
                         .collect(),
                 },
-                BoundExpression::PatternReference(reference) => self
-                    .state
-                    .locals
-                    .get(&reference.binding())
-                    .cloned()
-                    .unwrap_or_default(),
-                BoundExpression::MemberAccess(member) => self.member_values(id, member.receiver())?,
-                BoundExpression::TraitQualifiedMember(member) => {
-                    self.member_values(id, member.receiver())?
+                BoundExpression::PatternReference(reference) => {
+                    self.state.locals.get(&reference.binding()).cloned().unwrap_or_default()
                 }
-                BoundExpression::Await(awaited) => completed.cloned().unwrap_or_else(|| {
-                    self.state.value_requirements(awaited.operand()).cloned().collect()
-                }),
+                BoundExpression::MemberAccess(member) => self.member_values(id, member.receiver())?,
+                BoundExpression::TraitQualifiedMember(member) => self.member_values(id, member.receiver())?,
+                BoundExpression::Await(awaited) => completed
+                    .cloned()
+                    .unwrap_or_else(|| self.state.value_requirements(awaited.operand()).cloned().collect()),
                 BoundExpression::Call(_)
-                    if matches!(
-                        self.selections.expression(id),
-                        Some(SemanticSelection::Call(_))
-                    ) =>
+                    if matches!(self.selections.expression(id), Some(SemanticSelection::Call(_))) =>
                 {
                     call_result = true;
 
                     self.call_values(id)?
                 }
-                BoundExpression::Structured(value)
-                    if value.kind() == BoundStructuredExpressionKind::With =>
-                {
+                BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::With => {
                     self.state.value_requirements(id).cloned().collect()
                 }
-                BoundExpression::Structured(value)
-                    if value.kind() == BoundStructuredExpressionKind::Catch =>
-                {
-                    self.state
-                        .values
-                        .get(&(id).into())
-                        .cloned()
-                        .unwrap_or_default()
+                BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::Catch => {
+                    self.state.values.get(&(id).into()).cloned().unwrap_or_default()
                 }
-                BoundExpression::Structured(value)
-                    if value.kind() == BoundStructuredExpressionKind::Borrow =>
-                {
-                    let operand = value.operands().first().copied().unwrap_or_else(|| {
-                        panic!("expression_values requires structured value operand, id: {id:?}")
-                    });
+                BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::Borrow => {
+                    let operand =
+                        value.operands().first().copied().unwrap_or_else(|| {
+                            panic!("expression_values requires structured value operand, id: {id:?}")
+                        });
 
                     self.borrowed_values(operand, &[])
                 }
                 _ => self
                     .inputs
                     .operands(id)
-                    .flat_map(|child| {
-                        self.state
-                            .values
-                            .get(&(child).into())
-                            .into_iter()
-                            .flatten()
-                            .cloned()
-                    })
+                    .flat_map(|child| self.state.values.get(&(child).into()).into_iter().flatten().cloned())
                     .collect(),
             }
         };
 
         if let Some(SemanticSelection::Operation(bray_bound_tree::SelectedOperation::TraitView {
-            requirement,
-            ..
+            requirement, ..
         })) = self.selections.expression(id)
         {
             requirements.insert(DependencyRequirement::direct(
-                bray_symbols::DependencySubject::root(
-                    bray_symbols::DependencySubjectRoot::ImplementationRequirement(*requirement),
-                ),
+                bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::ImplementationRequirement(
+                    *requirement,
+                )),
                 DependencyRequirementKind::ValueDependencies,
             ));
         }
@@ -318,15 +278,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         }
 
         if call_result
-            && requirements
-                .iter()
-                .any(|requirement| !matches!(requirement, DependencyRequirement::Direct { .. }))
+            && requirements.iter().any(|requirement| !matches!(requirement, DependencyRequirement::Direct { .. }))
         {
-            self.state
-                .call_definitions
-                .entry(id.ordinal())
-                .or_default()
-                .extend(requirements);
+            self.state.call_definitions.entry(id.ordinal()).or_default().extend(requirements);
 
             return Ok(BTreeSet::from([DependencyRequirement::variable(
                 0,
@@ -342,27 +296,17 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         id: BoundExpressionId,
         receiver: BoundExpressionId,
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
-        let Some(projection) = crate::dependency::assignment::member_projection(
-            self.request.unit(),
-            self.selections,
-            id,
-        ) else {
-            return Ok(self
-                .state
-                .values
-                .get(&receiver.into())
-                .cloned()
-                .unwrap_or_default());
+        let Some(projection) =
+            crate::dependency::assignment::member_projection(self.request.unit(), self.selections, id)
+        else {
+            return Ok(self.state.values.get(&receiver.into()).cloned().unwrap_or_default());
         };
 
         self.copied_values(receiver, &[projection])
     }
 }
 
-pub(super) fn extend<T: Ord>(
-    destination: &mut BTreeSet<T>,
-    values: impl IntoIterator<Item = T>,
-) -> bool {
+pub(super) fn extend<T: Ord>(destination: &mut BTreeSet<T>, values: impl IntoIterator<Item = T>) -> bool {
     let before = destination.len();
 
     destination.extend(values);

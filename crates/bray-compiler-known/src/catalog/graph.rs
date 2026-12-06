@@ -2,14 +2,12 @@ use std::borrow::Cow;
 
 use super::CompilerKnownCatalogRoleRegistry;
 use super::{
-    CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogTypeSurface,
-    CatalogTypeSurfaceSyntax, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId,
-    CompilerKnownDeclarationKey, CompilerKnownScopeDescriptor, CompilerKnownScopeId,
-    CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId,
-    CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor,
+    CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogTypeSurface, CatalogTypeSurfaceSyntax,
+    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
+    CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor,
+    CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor,
     RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId,
-    RecognizedStandardLibraryScopeKey,
+    RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
 };
 
 /// The immutable target-independent descriptor graph of the catalog.
@@ -20,8 +18,7 @@ pub struct CompilerKnownCatalog {
     pub(super) compiler_known_values: Cow<'static, [CompilerKnownValueDescriptor]>,
     pub(super) role_registry: CompilerKnownCatalogRoleRegistry,
     pub(super) recognized_scopes: Cow<'static, [RecognizedStandardLibraryScopeDescriptor]>,
-    pub(super) recognized_declarations:
-        Cow<'static, [RecognizedStandardLibraryDeclarationDescriptor]>,
+    pub(super) recognized_declarations: Cow<'static, [RecognizedStandardLibraryDeclarationDescriptor]>,
     pub(super) declaration_surfaces: Cow<'static, [CatalogDeclarationSurfaceSyntax]>,
     pub(super) type_surfaces: Cow<'static, [CatalogTypeSurfaceSyntax]>,
 }
@@ -48,16 +45,12 @@ impl CompilerKnownCatalog {
     }
 
     /// Returns recognized standard-library scopes in canonical key order.
-    pub fn recognized_standard_library_scopes(
-        &self,
-    ) -> &[RecognizedStandardLibraryScopeDescriptor] {
+    pub fn recognized_standard_library_scopes(&self) -> &[RecognizedStandardLibraryScopeDescriptor] {
         &self.recognized_scopes
     }
 
     /// Returns recognized standard-library declarations in canonical key order.
-    pub fn recognized_standard_library_declarations(
-        &self,
-    ) -> &[RecognizedStandardLibraryDeclarationDescriptor] {
+    pub fn recognized_standard_library_declarations(&self) -> &[RecognizedStandardLibraryDeclarationDescriptor] {
         &self.recognized_declarations
     }
 
@@ -72,10 +65,7 @@ impl CompilerKnownCatalog {
     }
 
     /// Resolves one declaration surface without reparsing Bray source.
-    pub fn declaration_surface(
-        &self,
-        surface: CatalogDeclarationSurface,
-    ) -> Option<&CatalogDeclarationSurfaceSyntax> {
+    pub fn declaration_surface(&self, surface: CatalogDeclarationSurface) -> Option<&CatalogDeclarationSurfaceSyntax> {
         self.declaration_surfaces
             .binary_search_by_key(&surface.anchor(), |syntax| syntax.surface().anchor())
             .ok()
@@ -91,10 +81,7 @@ impl CompilerKnownCatalog {
     }
 
     /// Resolves a compiler-known scope through a checked compact ID.
-    pub fn compiler_known_scope(
-        &self,
-        id: CompilerKnownScopeId,
-    ) -> Option<&CompilerKnownScopeDescriptor> {
+    pub fn compiler_known_scope(&self, id: CompilerKnownScopeId) -> Option<&CompilerKnownScopeDescriptor> {
         get_by_index(&self.compiler_known_scopes, id.to_index())
     }
 
@@ -107,21 +94,13 @@ impl CompilerKnownCatalog {
     }
 
     /// Resolves a compiler-known special value through a checked compact ID.
-    pub fn compiler_known_value(
-        &self,
-        id: CompilerKnownValueId,
-    ) -> Option<&CompilerKnownValueDescriptor> {
+    pub fn compiler_known_value(&self, id: CompilerKnownValueId) -> Option<&CompilerKnownValueDescriptor> {
         get_by_index(&self.compiler_known_values, id.to_index())
     }
 
     /// Finds a compiler-known scope by stable key.
-    pub fn compiler_known_scope_by_key(
-        &self,
-        key: &CompilerKnownScopeKey,
-    ) -> Option<&CompilerKnownScopeDescriptor> {
-        find_by_key(&self.compiler_known_scopes, key, |descriptor| {
-            descriptor.key()
-        })
+    pub fn compiler_known_scope_by_key(&self, key: &CompilerKnownScopeKey) -> Option<&CompilerKnownScopeDescriptor> {
+        find_by_key(&self.compiler_known_scopes, key, |descriptor| descriptor.key())
     }
 
     /// Finds a compiler-known declaration by stable key.
@@ -129,19 +108,12 @@ impl CompilerKnownCatalog {
         &self,
         key: &CompilerKnownDeclarationKey,
     ) -> Option<&CompilerKnownDeclarationDescriptor> {
-        find_by_key(&self.compiler_known_declarations, key, |descriptor| {
-            descriptor.key()
-        })
+        find_by_key(&self.compiler_known_declarations, key, |descriptor| descriptor.key())
     }
 
     /// Finds a compiler-known special value by stable key.
-    pub fn compiler_known_value_by_key(
-        &self,
-        key: &CompilerKnownValueKey,
-    ) -> Option<&CompilerKnownValueDescriptor> {
-        find_by_key(&self.compiler_known_values, key, |descriptor| {
-            descriptor.key()
-        })
+    pub fn compiler_known_value_by_key(&self, key: &CompilerKnownValueKey) -> Option<&CompilerKnownValueDescriptor> {
+        find_by_key(&self.compiler_known_values, key, |descriptor| descriptor.key())
     }
 
     /// Resolves a recognized scope through a checked compact ID.
@@ -173,9 +145,7 @@ impl CompilerKnownCatalog {
         &self,
         key: &RecognizedStandardLibraryDeclarationKey,
     ) -> Option<&RecognizedStandardLibraryDeclarationDescriptor> {
-        find_by_key(&self.recognized_declarations, key, |descriptor| {
-            descriptor.key()
-        })
+        find_by_key(&self.recognized_declarations, key, |descriptor| descriptor.key())
     }
 }
 
@@ -183,18 +153,11 @@ fn get_by_index<T>(items: &[T], index: Option<usize>) -> Option<&T> {
     index.and_then(|index| items.get(index))
 }
 
-fn find_by_key<'items, T, K>(
-    items: &'items [T],
-    key: &K,
-    item_key: impl Fn(&T) -> &K,
-) -> Option<&'items T>
+fn find_by_key<'items, T, K>(items: &'items [T], key: &K, item_key: impl Fn(&T) -> &K) -> Option<&'items T>
 where
     K: Ord,
 {
-    items
-        .binary_search_by(|item| item_key(item).cmp(key))
-        .ok()
-        .and_then(|index| items.get(index))
+    items.binary_search_by(|item| item_key(item).cmp(key)).ok().and_then(|index| items.get(index))
 }
 
 #[cfg(test)]
@@ -204,9 +167,8 @@ mod tests {
     use super::{CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry};
     use crate::catalog::test_support::{declaration_key, declaration_surface};
     use crate::catalog::{
-        CatalogDeclarationKind, CatalogScopeLocation, CompilerKnownDeclarationDescriptor,
-        CompilerKnownDeclarationId, CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor,
-        CompilerKnownScopeId, CompilerKnownScopeKey,
+        CatalogDeclarationKind, CatalogScopeLocation, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId,
+        CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey,
     };
     use crate::{AvailabilityRule, COMPILER_KNOWN_CATALOG, ImplementationHook, RepresentationRole};
 
@@ -221,10 +183,7 @@ mod tests {
             Some("RawPointer")
         );
 
-        assert_eq!(
-            catalog.compiler_known_declaration(CompilerKnownDeclarationId::new(2)),
-            None
-        );
+        assert_eq!(catalog.compiler_known_declaration(CompilerKnownDeclarationId::new(2)), None);
 
         assert_eq!(
             catalog
@@ -233,10 +192,7 @@ mod tests {
             Some(CompilerKnownDeclarationId::new(1))
         );
 
-        assert_eq!(
-            catalog.compiler_known_declaration_by_key(&declaration_key("Missing")),
-            None
-        );
+        assert_eq!(catalog.compiler_known_declaration_by_key(&declaration_key("Missing")), None);
     }
 
     #[test]
@@ -248,51 +204,25 @@ mod tests {
 
     #[test]
     fn published_catalog_uses_borrowed_static_tables() {
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.compiler_known_scopes,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.compiler_known_scopes, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.compiler_known_declarations,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.compiler_known_declarations, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.compiler_known_values,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.compiler_known_values, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.role_registry.representations,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.role_registry.representations, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.role_registry.implementations,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.role_registry.implementations, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.declaration_surfaces,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.declaration_surfaces, Cow::Borrowed(_)));
 
-        assert!(matches!(
-            COMPILER_KNOWN_CATALOG.type_surfaces,
-            Cow::Borrowed(_)
-        ));
+        assert!(matches!(COMPILER_KNOWN_CATALOG.type_surfaces, Cow::Borrowed(_)));
     }
 
     fn catalog() -> CompilerKnownCatalog {
         let declarations = vec![
             declaration_descriptor(0, "RawPointer", Some(RepresentationRole::RawPointer), None),
-            declaration_descriptor(
-                1,
-                "RawPointerRead",
-                None,
-                Some(ImplementationHook::RawPointerRead),
-            ),
+            declaration_descriptor(1, "RawPointerRead", None, Some(ImplementationHook::RawPointerRead)),
         ];
 
         let role_registry = CompilerKnownCatalogRoleRegistry::from_descriptors(
@@ -319,10 +249,7 @@ mod tests {
             id: CompilerKnownScopeId::new(0),
             key: scope_key("Ambient"),
             location: CatalogScopeLocation::Ambient,
-            declaration_ids: Cow::Owned(vec![
-                CompilerKnownDeclarationId::new(0),
-                CompilerKnownDeclarationId::new(1),
-            ]),
+            declaration_ids: Cow::Owned(vec![CompilerKnownDeclarationId::new(0), CompilerKnownDeclarationId::new(1)]),
             value_ids: Cow::Borrowed(&[]),
         }
     }

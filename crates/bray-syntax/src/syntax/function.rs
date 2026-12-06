@@ -1,14 +1,11 @@
-use super::callable::{
-    CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax,
-};
+use super::callable::{CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax};
 use super::directive::{
-    AbiDirectiveSyntax, EntrypointDirectiveSyntax, LinkDirectiveSyntax, SymbolDirectiveSyntax,
-    TestDirectiveSyntax,
+    AbiDirectiveSyntax, EntrypointDirectiveSyntax, LinkDirectiveSyntax, SymbolDirectiveSyntax, TestDirectiveSyntax,
 };
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    EnsuresClauseSyntax, GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken,
-    UsesClauseSyntax, WithClauseSyntax,
+    EnsuresClauseSyntax, GenericParameterListSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxToken, UsesClauseSyntax,
+    WithClauseSyntax,
 };
 
 define_source_syntax_node! {
@@ -123,8 +120,7 @@ define_source_syntax_node! {
 impl FunctionModifiersSyntax {
     /// Returns the first visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 
@@ -324,13 +320,10 @@ impl FunctionDeclarationSyntax {
 mod tests {
     use bray_source::{SourceSnapshot, TextRange, TextSize};
 
-    use crate::test_support::{
-        callable_body_block_expression, directive_argument, snapshot as test_snapshot, token,
-    };
+    use crate::test_support::{callable_body_block_expression, directive_argument, snapshot as test_snapshot, token};
     use crate::{
         DirectiveArgumentListSyntax, EntrypointDirectiveSyntax, FunctionDeclarationSyntax, FunctionDirectivesSyntax,
-        FunctionModifiersSyntax, LinkDirectiveSyntax, ParameterListSyntax, SyntaxKind, SyntaxText,
-        SyntaxTrivia,
+        FunctionModifiersSyntax, LinkDirectiveSyntax, ParameterListSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
     };
 
     #[test]
@@ -338,32 +331,26 @@ mod tests {
         let snapshot = test_snapshot("syntax-function-test", "public func main() {}");
         let mut builder = FunctionDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_function_directives(
-            FunctionDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_function_directives(FunctionDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_function_modifiers(function_modifiers(snapshot.clone()));
 
-        builder.push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(11), TextSize::new(12))),
-        ]));
+        builder
+            .push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([SyntaxTrivia::whitespace(
+                TextRange::new(TextSize::new(11), TextSize::new(12)),
+            )]));
 
         builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 12, 16));
         builder.push_parameter_list(parameter_list(snapshot.clone()));
 
-        builder.push_callable_body_block_expression(callable_body_block_expression(
-            snapshot, 19, false,
-        ));
+        builder.push_callable_body_block_expression(callable_body_block_expression(snapshot, 19, false));
 
         let declaration = builder.build();
 
         assert_eq!(declaration.full_text(), "public func main() {}");
 
         assert_eq!(
-            declaration
-                .function_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.function_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
@@ -379,17 +366,11 @@ mod tests {
         let mut directives = FunctionDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO);
         let mut link = LinkDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        let mut arguments =
-            DirectiveArgumentListSyntax::builder(snapshot.clone(), TextSize::new(5));
+        let mut arguments = DirectiveArgumentListSyntax::builder(snapshot.clone(), TextSize::new(5));
 
         arguments.push_open_paren_token(token(SyntaxKind::OpenParenToken, 5, 6));
 
-        arguments.push_directive_argument(directive_argument(
-            snapshot.clone(),
-            SyntaxKind::StringLiteralToken,
-            6,
-            9,
-        ));
+        arguments.push_directive_argument(directive_argument(snapshot.clone(), SyntaxKind::StringLiteralToken, 6, 9));
 
         arguments.push_close_paren_token(token(SyntaxKind::CloseParenToken, 9, 10));
 
@@ -407,29 +388,41 @@ mod tests {
 
         let directives = directives.build();
 
-        let kinds = directives.node.children().iter().map(|child| {
-            let crate::green::GreenElement::Node(node) = child else {
-                panic!("function directive collection contains only directive nodes");
-            };
+        let kinds = directives
+            .node
+            .children()
+            .iter()
+            .map(|child| {
+                let crate::green::GreenElement::Node(node) = child else {
+                    panic!("function directive collection contains only directive nodes");
+                };
 
-            node.kind()
-        }).collect::<Vec<_>>();
+                node.kind()
+            })
+            .collect::<Vec<_>>();
 
         assert_eq!(kinds, [SyntaxKind::LinkDirective, SyntaxKind::EntrypointDirective]);
-        assert_eq!(directives.link_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(), ["@link(\"m\")"]);
-        assert_eq!(directives.entrypoint_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(), ["@entrypoint"]);
+
+        assert_eq!(
+            directives.link_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(),
+            ["@link(\"m\")"]
+        );
+
+        assert_eq!(
+            directives.entrypoint_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(),
+            ["@entrypoint"]
+        );
+
         assert_eq!(directives.skipped_syntax().count(), 0);
     }
 
     fn function_modifiers(snapshot: SourceSnapshot) -> FunctionModifiersSyntax {
         let mut builder = FunctionModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia(
-            [SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(6),
-                TextSize::new(7),
-            ))],
-        ));
+        builder.push_visibility_token(
+            token(SyntaxKind::PublicKeyword, 0, 6)
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]),
+        );
 
         builder.build()
     }
@@ -439,11 +432,10 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 16, 17));
 
-        builder.push_close_paren_token(
-            token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([
+        builder
+            .push_close_paren_token(token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([
                 SyntaxTrivia::whitespace(TextRange::new(TextSize::new(18), TextSize::new(19))),
-            ]),
-        );
+            ]));
 
         builder.build()
     }

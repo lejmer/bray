@@ -33,18 +33,8 @@ pub struct CodegenDebugLocation {
 
 impl CodegenDebugLocation {
     /// Creates a one-based source location for a MIR anchor.
-    pub const fn new(
-        anchor: MirSourceAnchor,
-        file: CodegenSourceFile,
-        line: NonZeroU32,
-        column: NonZeroU32,
-    ) -> Self {
-        Self {
-            anchor,
-            file,
-            line,
-            column,
-        }
+    pub const fn new(anchor: MirSourceAnchor, file: CodegenSourceFile, line: NonZeroU32, column: NonZeroU32) -> Self {
+        Self { anchor, file, line, column }
     }
 
     /// Returns the MIR source anchor represented by this location.

@@ -11,8 +11,7 @@ pub(in crate::performance) const RUST_SIZE_BOUNDED_WORKLOAD: &str = "hello_world
 const RUST_SIZE_ALLOWANCE_PERCENT: u64 = 5;
 
 /// The Bray source of the size-bounded hello world, shared with the repository example.
-pub(crate) const HELLO_WORLD_SOURCE: &str =
-    include_str!("../../../../examples/hello_world/src/main.bray");
+pub(crate) const HELLO_WORLD_SOURCE: &str = include_str!("../../../../examples/hello_world/src/main.bray");
 
 /// Fails when a Bray executable exceeds the Rust peer of the same program by more than the allowance.
 pub(in crate::performance) fn validate_rust_size_bound(bray: u64, rust: u64) -> Result<(), String> {
@@ -34,8 +33,7 @@ pub(crate) fn guard_hello_world_size(
     bray_executable: &Path,
     output: &Path,
 ) -> Result<(), String> {
-    let rust_executable =
-        super::peer::build_rust_executable(root, output, target, RUST_SIZE_BOUNDED_WORKLOAD)?;
+    let rust_executable = super::peer::build_rust_executable(root, output, target, RUST_SIZE_BOUNDED_WORKLOAD)?;
 
     let bray = file_bytes(bray_executable)?;
     let rust = file_bytes(&rust_executable)?;
@@ -63,10 +61,8 @@ mod tests {
 
         assert_eq!(
             validate_rust_size_bound(85, 80),
-            Err(
-                "the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"
-                    .to_owned()
-            )
+            Err("the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"
+                .to_owned())
         );
     }
 }

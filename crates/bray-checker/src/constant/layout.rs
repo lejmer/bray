@@ -1,11 +1,11 @@
 use bray_bound_tree::MemoryLayoutQueryKind;
 use bray_compiler_known::ImplementationHook;
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticResult};
 use bray_symbols::{
-    CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
-    IntegerConstant, NamedTypeSymbolId, SemanticValueStoreError, TypeData, TypeId,
+    CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, IntegerConstant,
+    NamedTypeSymbolId, SemanticValueStoreError, TypeData, TypeId,
 };
-use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_symbols::{TargetInput, TargetInputs};
 use bray_target::TargetValueLayout;
 
@@ -24,12 +24,7 @@ pub fn evaluate_constant_layout_intrinsic<C>(
     arguments: &[ConstantValueId],
     result_type: TypeId,
     limits: ConstantEvaluationLimits,
-    layout: impl FnOnce(
-        TypeId,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<Option<ConstantMemoryLayout>>,
-        C::UpstreamError,
-    >,
+    layout: impl FnOnce(TypeId) -> CheckerQueryResult<DiagnosticResult<Option<ConstantMemoryLayout>>, C::UpstreamError>,
 ) -> CheckerOutcome<Option<EvaluatedConstantCall>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -60,10 +55,7 @@ where
         return CheckerOutcome::complete(None, diagnostics);
     }
 
-    CheckerOutcome::complete(
-        Some(EvaluatedConstantCall::new(value, budget.usage(limits))),
-        diagnostics,
-    )
+    CheckerOutcome::complete(Some(EvaluatedConstantCall::new(value, budget.usage(limits))), diagnostics)
 }
 
 fn evaluate_layout<C>(
@@ -72,12 +64,7 @@ fn evaluate_layout<C>(
     hook: ImplementationHook,
     arguments: &[ConstantValueId],
     result_type: TypeId,
-    resolve: impl FnOnce(
-        TypeId,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<Option<ConstantMemoryLayout>>,
-        C::UpstreamError,
-    >,
+    resolve: impl FnOnce(TypeId) -> CheckerQueryResult<DiagnosticResult<Option<ConstantMemoryLayout>>, C::UpstreamError>,
 ) -> CheckerQueryResult<DiagnosticResult<Option<(ConstantValueId, u64, TargetInputs)>>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -85,8 +72,8 @@ where
 {
     let values = context.semantic_values();
 
-    let kind = MemoryLayoutQueryKind::for_implementation_hook(hook)
-        .expect("constant layout dispatch requires a layout hook");
+    let kind =
+        MemoryLayoutQueryKind::for_implementation_hook(hook).expect("constant layout dispatch requires a layout hook");
 
     if !values.substitution_is_concrete(callable.substitution()) {
         return Ok(DiagnosticResult::without_diagnostics(None));
@@ -105,9 +92,7 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     if !crate::memory::layout_query_type_supported(context, ty, kind)? {
-        diagnostics.add(crate::memory::layout_query_type_diagnostic(
-            kind, hook, 0, None,
-        ));
+        diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, 0, None));
 
         return Ok(DiagnosticResult::new(None, diagnostics));
     }
@@ -118,9 +103,7 @@ where
 
     let Some((layout, trailing)) = *physical.value() else {
         if !diagnostics.has_errors() {
-            diagnostics.add(crate::memory::layout_query_type_diagnostic(
-                kind, hook, 0, None,
-            ));
+            diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, 0, None));
         }
 
         return Ok(DiagnosticResult::new(None, diagnostics));
@@ -136,10 +119,7 @@ where
     };
 
     if let Some(scalar) = scalar {
-        assert!(
-            arguments.is_empty(),
-            "scalar layout query has no value arguments"
-        );
+        assert!(arguments.is_empty(), "scalar layout query has no value arguments");
 
         let value = integer_value(context, result_type, scalar)?;
 
@@ -162,9 +142,7 @@ where
         return Ok(DiagnosticResult::new(None, diagnostics));
     };
 
-    let count_value = integer
-        .to_u64()
-        .expect("checked native usize count fits u64");
+    let count_value = integer.to_u64().expect("checked native usize count fits u64");
 
     let maximum = context.selected_target().machine().size_limit();
 
@@ -176,13 +154,7 @@ where
 
     let limit = bray_target::allocation_count_limit(prefix, stride, maximum);
 
-    let result = if layout.alignment()
-        > context
-            .selected_target()
-            .properties()
-            .alignments()
-            .max_allocation()
-    {
+    let result = if layout.alignment() > context.selected_target().properties().alignments().max_allocation() {
         Err(1)
     } else if !limit.is_some_and(|limit| count_value <= limit) {
         Err(0)
@@ -190,40 +162,31 @@ where
         Ok(prefix + count_value * stride)
     };
 
-    let elements = if result.is_ok() { 3 } else { 1 };
+    let elements = if result.is_ok() {
+        3
+    } else {
+        1
+    };
 
-    let value = allocation_value(
-        context,
-        result_type,
-        count.ty(),
-        result,
-        layout.alignment().get(),
-    )?;
+    let value = allocation_value(context, result_type, count.ty(), result, layout.alignment().get())?;
 
     // The size limit follows the pointer width, and the alignment limit the largest allocation alignment.
     // The layout of `ty` includes its trailing storage offset and element stride.
     let properties = context.available_compiler_known_symbols().provider();
 
     let targets = TargetInputs::new(
-        [
-            bray_target::TargetPropertyKind::PointerBits,
-            bray_target::TargetPropertyKind::AlignmentMaxAllocation,
-        ]
-        .into_iter()
-        .filter_map(|property| properties.target_property_symbol(property))
-        .map(TargetInput::Property)
-        .chain([TargetInput::Layout(ty)]),
+        [bray_target::TargetPropertyKind::PointerBits, bray_target::TargetPropertyKind::AlignmentMaxAllocation]
+            .into_iter()
+            .filter_map(|property| properties.target_property_symbol(property))
+            .map(TargetInput::Property)
+            .chain([TargetInput::Layout(ty)]),
     );
 
     Ok(DiagnosticResult::new(Some((value, elements, targets)), diagnostics))
 }
 
 /// Returns the answer of a layout query when it is the same on every target.
-pub(crate) fn portable_layout_answer<C>(
-    context: &C,
-    kind: MemoryLayoutQueryKind,
-    ty: TypeId,
-) -> Option<u64>
+pub(crate) fn portable_layout_answer<C>(context: &C, kind: MemoryLayoutQueryKind, ty: TypeId) -> Option<u64>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -252,10 +215,7 @@ where
 {
     context
         .semantic_values()
-        .intern_constant_value(ConstantValueData::new(
-            ty,
-            ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
-        ))
+        .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(value))))
         .map_err(|error| CheckerQueryError::Upstream(error.into()))
 }
 
@@ -301,8 +261,7 @@ where
             let data = values.type_data(*layout_type);
 
             let TypeData::Named {
-                definition: NamedTypeSymbolId::Struct(definition),
-                ..
+                definition: NamedTypeSymbolId::Struct(definition), ..
             } = *data
             else {
                 panic!("recognized MemoryLayout is a struct");
@@ -317,46 +276,29 @@ where
             }
 
             let payload = values
-                .intern_constant_value(ConstantValueData::new(
-                    *layout_type,
-                    ConstantValueKind::product(fields),
-                ))
+                .intern_constant_value(ConstantValueData::new(*layout_type, ConstantValueKind::product(fields)))
                 .map_err(|error| CheckerQueryError::Upstream(error.into()))?;
 
-            (
-                representation.success_variant(),
-                representation.success_field(),
-                payload,
-            )
+            (representation.success_variant(), representation.success_field(), payload)
         }
         Err(ordinal) => {
             let data = values.type_data(*error_type);
 
             let TypeData::Named {
-                definition: NamedTypeSymbolId::Union(definition),
-                ..
+                definition: NamedTypeSymbolId::Union(definition), ..
             } = *data
             else {
                 panic!("recognized MemoryLayoutError is a union");
             };
 
-            let variant = context
-                .union(definition)?
-                .expect("recognized MemoryLayoutError declaration")
-                .variants()[ordinal];
+            let variant =
+                context.union(definition)?.expect("recognized MemoryLayoutError declaration").variants()[ordinal];
 
             let payload = values
-                .intern_constant_value(ConstantValueData::new(
-                    *error_type,
-                    ConstantValueKind::union(variant, []),
-                ))
+                .intern_constant_value(ConstantValueData::new(*error_type, ConstantValueKind::union(variant, [])))
                 .map_err(|error| CheckerQueryError::Upstream(error.into()))?;
 
-            (
-                representation.error_variant(),
-                representation.error_field(),
-                payload,
-            )
+            (representation.error_variant(), representation.error_field(), payload)
         }
     };
 

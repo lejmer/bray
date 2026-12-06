@@ -8,10 +8,10 @@ use bray_bound_tree::{
     StorageExitPoint, StorageInitialization, StoragePath, StoragePlan, StorageReplacementState, StorageTarget,
 };
 
-use crate::analysis::storage_flow::model::StorageFlowState;
-use crate::analysis::id::{AnalysisBlockId, AnalysisOperationId};
 use crate::analysis::guarantee::CleanupSelection;
+use crate::analysis::id::{AnalysisBlockId, AnalysisOperationId};
 use crate::analysis::model::{AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
+use crate::analysis::storage_flow::model::StorageFlowState;
 
 pub(super) struct BlockRecords<Key, Value>(BTreeMap<AnalysisBlockId, Vec<(Key, Value)>>);
 
@@ -38,7 +38,9 @@ impl<Key: Ord, Value> BlockRecords<Key, Value> {
 
         for (key, value) in self.0.into_values().flatten() {
             match published.entry(key) {
-                std::collections::btree_map::Entry::Vacant(entry) => { entry.insert(value); }
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    entry.insert(value);
+                }
                 std::collections::btree_map::Entry::Occupied(mut entry) => merge(entry.get_mut(), &value),
             }
         }
@@ -117,8 +119,7 @@ impl ReachedLifecycle {
             Self::Multiple(accesses) => (None, Some(accesses)),
         };
 
-        ordered.into_iter().flatten()
-            .chain(alternatives.into_iter().flatten().flat_map(|order| order.iter())).copied()
+        ordered.into_iter().flatten().chain(alternatives.into_iter().flatten().flat_map(|order| order.iter())).copied()
     }
 }
 
@@ -167,11 +168,7 @@ impl CleanupSnapshots {
         });
     }
 
-    pub(super) fn record_entry(
-        &mut self,
-        operation: AnalysisOperationId,
-        selection: &CleanupSelection,
-    ) {
+    pub(super) fn record_entry(&mut self, operation: AnalysisOperationId, selection: &CleanupSelection) {
         use std::collections::btree_map::Entry;
 
         let order = selection.accesses.as_ref().filter(|order| !order.is_empty());
@@ -209,8 +206,8 @@ impl CleanupSnapshots {
         part: (StorageAccessId, usize, AsyncCleanupPhases),
         absent: bool,
     ) {
-        let entry = self.entries.get_mut(&(operation, after))
-            .expect("a checked cleanup part belongs to a reached schedule");
+        let entry =
+            self.entries.get_mut(&(operation, after)).expect("a checked cleanup part belongs to a reached schedule");
 
         entry.part_absence.entry(part).and_modify(|known| *known &= absent).or_insert(absent);
     }
@@ -290,27 +287,33 @@ impl CleanupSnapshots {
                 // The published decision outlives these records.
                 state.map(|state| state.initialization.clone()).unwrap_or_default(),
                 state.into_iter().flat_map(|state| state.active_borrows.iter().copied()),
-                snapshot.phase_recovered || !snapshot.cleanup_recoveries.is_empty() || state.is_some_and(|state| state.recovered),
-            ).with_scoped_exit(graph.scoped_uses().get(&point.scope()).copied()).with_cleanup_selection(
-                broadcast,
-                lifecycle,
-                snapshot.cleanup_recoveries.iter().copied(),
+                snapshot.phase_recovered
+                    || !snapshot.cleanup_recoveries.is_empty()
+                    || state.is_some_and(|state| state.recovered),
             )
+            .with_scoped_exit(graph.scoped_uses().get(&point.scope()).copied())
+            .with_cleanup_selection(broadcast, lifecycle, snapshot.cleanup_recoveries.iter().copied())
         })
     }
 
-    pub(super) fn into_entries(self) -> BTreeMap<(AnalysisOperationId, Option<StorageCleanupAction>), StorageCleanupEntry> {
-        self.entries.into_iter().map(|(point, entry)| {
-            let orders = match entry.orders {
-                None => Arc::from([]),
-                Some(ReachedLifecycle::Ordered(accesses)) => Arc::from([accesses]),
-                Some(ReachedLifecycle::Multiple(orders)) => orders.into_iter().collect(),
-            };
+    pub(super) fn into_entries(
+        self,
+    ) -> BTreeMap<(AnalysisOperationId, Option<StorageCleanupAction>), StorageCleanupEntry> {
+        self.entries
+            .into_iter()
+            .map(|(point, entry)| {
+                let orders = match entry.orders {
+                    None => Arc::from([]),
+                    Some(ReachedLifecycle::Ordered(accesses)) => Arc::from([accesses]),
+                    Some(ReachedLifecycle::Multiple(orders)) => orders.into_iter().collect(),
+                };
 
-            let absent_parts = entry.part_absence.into_iter().filter_map(|(part, absent)| absent.then_some(part)).collect();
+                let absent_parts =
+                    entry.part_absence.into_iter().filter_map(|(part, absent)| absent.then_some(part)).collect();
 
-            (point, StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement))
-        }).collect()
+                (point, StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement))
+            })
+            .collect()
     }
 }
 
@@ -394,10 +397,7 @@ impl ReplacementState {
         Self {
             state: availability,
             // Lowering's part table is indexed in the destination's planned coordinates.
-            moved: initialization
-                .moves(None)
-                .filter_map(|(path, _)| path.rebase(reached, planned))
-                .collect(),
+            moved: initialization.moves(None).filter_map(|(path, _)| path.rebase(reached, planned)).collect(),
             definitely_absent: state
                 .absent_paths(Some(reached.root))
                 .filter(|path| reached.contains(path) || path.contains(reached))
@@ -414,8 +414,7 @@ impl ReplacementState {
 
         self.moved.extend(incoming.moved);
 
-        self.definitely_absent
-            .retain(|access| incoming.definitely_absent.contains(access));
+        self.definitely_absent.retain(|access| incoming.definitely_absent.contains(access));
 
         self.recovered |= incoming.recovered;
     }
@@ -425,9 +424,8 @@ impl ReplacementState {
 mod tests {
 
     use bray_bound_tree::{
-        BorrowCapabilityOrigin, BoundErrorExpression, BoundExpression, BoundUnitId,
-        PlannedBorrowCapability, StorageAccess, StorageAccessPurpose, StorageAccessRoot,
-        StorageIdentity, StoragePlanBuilder,
+        BorrowCapabilityOrigin, BoundErrorExpression, BoundExpression, BoundUnitId, PlannedBorrowCapability,
+        StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StoragePlanBuilder,
     };
     use bray_symbols::BorrowKind;
 
@@ -447,7 +445,8 @@ mod tests {
         let owner = builder.push_identity(StorageIdentity::Temporary(expression)).expect("test owner builds");
         let access = StorageAccess::new(StorageAccessRoot::Storage(owner), [], error_type(), source, false);
 
-        let [first, second, third] = std::array::from_fn(|_| builder.push_access(access.clone()).expect("test access builds"));
+        let [first, second, third] =
+            std::array::from_fn(|_| builder.push_access(access.clone()).expect("test access builds"));
 
         let mut selection = ReachedLifecycle::Ordered([third, first].into());
 
@@ -480,40 +479,21 @@ mod tests {
     fn replacement_projection_preserves_moves_through_a_distinct_logical_alias() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(90), |tree, origin| {
             (0..2)
-                .map(|_| {
-                    push_expression(
-                        tree,
-                        BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                    )
-                })
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
                 .collect()
         });
 
-        let source = unit
-            .tree()
-            .expression(expressions[0])
-            .expect("test expression must exist")
-            .origin()
-            .source_anchor();
+        let source =
+            unit.tree().expression(expressions[0]).expect("test expression must exist").origin().source_anchor();
 
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
-        let owner = builder
-            .push_identity(StorageIdentity::Temporary(expressions[0]))
-            .expect("owner must build");
+        let owner = builder.push_identity(StorageIdentity::Temporary(expressions[0])).expect("owner must build");
 
-        let alias = builder
-            .push_identity(StorageIdentity::Temporary(expressions[1]))
-            .expect("alias must build");
+        let alias = builder.push_identity(StorageIdentity::Temporary(expressions[1])).expect("alias must build");
 
         let destination = builder
-            .push_access(StorageAccess::new(
-                StorageAccessRoot::Storage(owner),
-                [],
-                error_type(),
-                source,
-                false,
-            ))
+            .push_access(StorageAccess::new(StorageAccessRoot::Storage(owner), [], error_type(), source, false))
             .expect("destination must build");
 
         let capability = builder
@@ -529,10 +509,7 @@ mod tests {
 
         let moved = builder
             .push_access(StorageAccess::new(
-                StorageAccessRoot::BorrowedStorage {
-                    capability,
-                    storage: alias,
-                },
+                StorageAccessRoot::BorrowedStorage { capability, storage: alias },
                 [],
                 error_type(),
                 source,
@@ -541,12 +518,7 @@ mod tests {
             .expect("alias access must build");
 
         builder
-            .plan_access(
-                expressions[0].into(),
-                expressions[0],
-                StorageAccessPurpose::Assignment,
-                destination,
-            )
+            .plan_access(expressions[0].into(), expressions[0], StorageAccessPurpose::Assignment, destination)
             .expect("replacement plan must build");
 
         let storage = builder.finish();
@@ -566,10 +538,7 @@ mod tests {
             false,
         );
 
-        assert_ne!(
-            storage.root_identity(moved),
-            storage.root_identity(destination)
-        );
+        assert_ne!(storage.root_identity(moved), storage.root_identity(destination));
 
         assert!(storage.access_contains(destination, moved));
 
@@ -587,7 +556,12 @@ mod tests {
 
         let reached = bray_bound_tree::StorageTarget::storage(bray_bound_tree::StoragePath::root(alias));
 
-        state.initialization.record_move(reached.storage_path().expect("alias owns its slot").clone(), expressions[1], error_type(), true);
+        state.initialization.record_move(
+            reached.storage_path().expect("alias owns its slot").clone(),
+            expressions[1],
+            error_type(),
+            true,
+        );
 
         let replacement = ReplacementState::new(&state, plan, &storage, Some(&reached));
 
@@ -599,24 +573,16 @@ mod tests {
     fn exit_projection_uses_the_same_join_as_forward_availability() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(91), |tree, origin| {
             (0..2)
-                .map(|_| {
-                    push_expression(
-                        tree,
-                        BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-                    )
-                })
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
                 .collect()
         });
 
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
-        let identity = builder
-            .push_identity(StorageIdentity::Temporary(expressions[0]))
-            .expect("identity must build");
+        let identity = builder.push_identity(StorageIdentity::Temporary(expressions[0])).expect("identity must build");
 
-        let moved_identity = builder
-            .push_identity(StorageIdentity::Temporary(expressions[1]))
-            .expect("moved identity must build");
+        let moved_identity =
+            builder.push_identity(StorageIdentity::Temporary(expressions[1])).expect("moved identity must build");
 
         let mut left = StorageFlowState::default();
 
@@ -626,10 +592,7 @@ mod tests {
         left.initialization.create(moved_identity);
         left.initialization.move_whole(moved_identity);
 
-        left.memory.fresh(
-            crate::analysis::storage_flow::memory::Place::root(identity),
-            expressions[0],
-        );
+        left.memory.fresh(crate::analysis::storage_flow::memory::Place::root(identity), expressions[0]);
 
         left.memory.take_retirements();
 
@@ -667,7 +630,11 @@ mod tests {
         };
 
         let replacement = |status: Option<bool>| ReplacementState {
-            state: if status == Some(false) { StorageReplacementState::Present } else { StorageReplacementState::Absent },
+            state: if status == Some(false) {
+                StorageReplacementState::Present
+            } else {
+                StorageReplacementState::Absent
+            },
             moved: Default::default(),
             definitely_absent: Default::default(),
             recovered: false,

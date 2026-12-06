@@ -16,8 +16,7 @@ pub(super) const CASES: &[&str] = &[
     "selected-entry",
     "typed-error",
 ];
-const USAGE: &str =
-    "usage: cargo xtask composition [--case <name>] [--no-build] [--output <directory>]";
+const USAGE: &str = "usage: cargo xtask composition [--case <name>] [--no-build] [--output <directory>]";
 
 pub(crate) fn run(arguments: impl Iterator<Item = String>) -> ExitCode {
     match Options::parse(arguments).and_then(execute) {
@@ -38,11 +37,7 @@ struct Options {
 
 impl Options {
     fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Self, String> {
-        let mut options = Self {
-            case: None,
-            no_build: false,
-            output: None,
-        };
+        let mut options = Self { case: None, no_build: false, output: None };
 
         while let Some(argument) = arguments.next() {
             match argument.as_str() {
@@ -50,22 +45,14 @@ impl Options {
                     let case = arguments.next().ok_or("--case requires a name")?;
 
                     if !CASES.contains(&case.as_str()) {
-                        return Err(format!(
-                            "unknown composition case {case}. Available: {}",
-                            CASES.join(", ")
-                        ));
+                        return Err(format!("unknown composition case {case}. Available: {}", CASES.join(", ")));
                     }
 
                     options.case = Some(case);
                 }
                 "--no-build" if !options.no_build => options.no_build = true,
                 "--output" if options.output.is_none() => {
-                    options.output = Some(
-                        arguments
-                            .next()
-                            .ok_or("--output requires a directory")?
-                            .into(),
-                    )
+                    options.output = Some(arguments.next().ok_or("--output requires a directory")?.into())
                 }
                 _ => return Err(format!("unexpected composition argument {argument}")),
             }
@@ -79,18 +66,15 @@ fn execute(options: Options) -> Result<(), String> {
     let root = xtask::workspace::root()?;
     let target = NativeTarget::current().ok_or("composition requires a supported native host")?;
 
-    let directory = options
-        .output
-        .unwrap_or_else(|| xtask::workspace::cargo_target(&root).join("composition"));
+    let directory = options.output.unwrap_or_else(|| xtask::workspace::cargo_target(&root).join("composition"));
 
-    let directory = std::path::absolute(&directory)
-        .map_err(|error| xtask::workspace::io_error("resolve", &directory, error))?;
+    let directory =
+        std::path::absolute(&directory).map_err(|error| xtask::workspace::io_error("resolve", &directory, error))?;
 
     let workspace = directory.join("workspace");
     let toolchain = directory.join("toolchain");
 
-    fs::create_dir_all(&directory)
-        .map_err(|error| xtask::workspace::io_error("create", &directory, error))?;
+    fs::create_dir_all(&directory).map_err(|error| xtask::workspace::io_error("create", &directory, error))?;
 
     let lock_path = directory.join("composition.lock");
 
@@ -102,17 +86,9 @@ fn execute(options: Options) -> Result<(), String> {
         .open(&lock_path)
         .map_err(|error| xtask::workspace::io_error("open", &lock_path, error))?;
 
-    lock.try_lock().map_err(|error| {
-        format!(
-            "composition output is in use at {}: {error}",
-            directory.display()
-        )
-    })?;
+    lock.try_lock().map_err(|error| format!("composition output is in use at {}: {error}", directory.display()))?;
 
-    xtask::progress::message(&format!(
-        "Retaining composition products in {}",
-        directory.display()
-    ));
+    xtask::progress::message(&format!("Retaining composition products in {}", directory.display()));
 
     let result = (|| {
         if !options.no_build {
@@ -125,32 +101,18 @@ fn execute(options: Options) -> Result<(), String> {
 
         prepare_workspace(&root, &workspace, target)?;
 
-        for case in CASES.iter().copied().filter(|case| {
-            options
-                .case
-                .as_deref()
-                .is_none_or(|selected| selected == *case)
-        }) {
+        for case in
+            CASES.iter().copied().filter(|case| options.case.as_deref().is_none_or(|selected| selected == *case))
+        {
             xtask::progress::run(&format!("Composition {case}"), || {
-                run_case(
-                    &workspace,
-                    &toolchain,
-                    &directory,
-                    case,
-                    options.no_build,
-                )
+                run_case(&workspace, &toolchain, &directory, case, options.no_build)
             })?;
         }
 
         Ok(())
     })();
 
-    result.map_err(|error: String| {
-        format!(
-            "{error}\n{}",
-            report::evidence(&workspace, &toolchain)
-        )
-    })
+    result.map_err(|error: String| format!("{error}\n{}", report::evidence(&workspace, &toolchain)))
 }
 
 fn prepare_workspace(root: &Path, workspace: &Path, target: NativeTarget) -> Result<(), String> {
@@ -164,19 +126,19 @@ fn prepare_workspace(root: &Path, workspace: &Path, target: NativeTarget) -> Res
 
     let manifest = workspace.join("bray-workspace.json");
 
-    let bytes = fs::read(&manifest)
-        .map_err(|error| xtask::workspace::io_error("read", &manifest, error))?;
+    let bytes = fs::read(&manifest).map_err(|error| xtask::workspace::io_error("read", &manifest, error))?;
 
-    let mut value: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("{}: {error}", manifest.display()))?;
+    let mut value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", manifest.display()))?;
 
     value["targets"][0]["identity"] = target.as_str().into();
     xtask::json::write_pretty(&manifest, &value)?;
 
-    let fragments = workspace.join("compiler-request/source-files-in-a-deliberately-long-workspace-path-to-exercise-native-request-transport");
+    let fragments = workspace.join(
+        "compiler-request/source-files-in-a-deliberately-long-workspace-path-to-exercise-native-request-transport",
+    );
 
-    fs::create_dir_all(&fragments)
-        .map_err(|error| xtask::workspace::io_error("create", &fragments, error))?;
+    fs::create_dir_all(&fragments).map_err(|error| xtask::workspace::io_error("create", &fragments, error))?;
 
     for index in 0..256 {
         let path = fragments.join(format!("ordered-source-contribution-{index:03}.bray"));
@@ -189,49 +151,31 @@ fn prepare_workspace(root: &Path, workspace: &Path, target: NativeTarget) -> Res
 }
 
 fn remove_obsolete_sources(source: &Path, destination: &Path) -> Result<(), String> {
-    for entry in fs::read_dir(destination)
-        .map_err(|error| xtask::workspace::io_error("read", destination, error))?
-    {
-        let entry =
-            entry.map_err(|error| xtask::workspace::io_error("read", destination, error))?;
+    for entry in fs::read_dir(destination).map_err(|error| xtask::workspace::io_error("read", destination, error))? {
+        let entry = entry.map_err(|error| xtask::workspace::io_error("read", destination, error))?;
 
-        let file_type = entry
-            .file_type()
-            .map_err(|error| xtask::workspace::io_error("inspect", &entry.path(), error))?;
+        let file_type =
+            entry.file_type().map_err(|error| xtask::workspace::io_error("inspect", &entry.path(), error))?;
 
         let original = source.join(entry.file_name());
         let copied = entry.path();
 
         if file_type.is_symlink() {
-            return Err(format!(
-                "composition source cannot be a symbolic link: {}",
-                copied.display()
-            ));
+            return Err(format!("composition source cannot be a symbolic link: {}", copied.display()));
         }
 
         if file_type.is_dir() {
             remove_obsolete_sources(&original, &copied)?;
-        } else if copied
-            .extension()
-            .is_some_and(|extension| extension == "bray")
-            && !original.is_file()
-        {
-            fs::remove_file(&copied).map_err(|error| {
-                xtask::workspace::io_error("remove obsolete fixture", &copied, error)
-            })?;
+        } else if copied.extension().is_some_and(|extension| extension == "bray") && !original.is_file() {
+            fs::remove_file(&copied)
+                .map_err(|error| xtask::workspace::io_error("remove obsolete fixture", &copied, error))?;
         }
     }
 
     Ok(())
 }
 
-fn run_case(
-    workspace: &Path,
-    toolchain: &Path,
-    directory: &Path,
-    case: &str,
-    no_build: bool,
-) -> Result<(), String> {
+fn run_case(workspace: &Path, toolchain: &Path, directory: &Path, case: &str, no_build: bool) -> Result<(), String> {
     let first = invoke(workspace, toolchain, directory, case, no_build)?;
 
     if !no_build {
@@ -272,7 +216,11 @@ fn invoke(
 
     let report_path = directory.join(format!(
         "{case}-{}.json",
-        if no_build { "rerun" } else { "build" }
+        if no_build {
+            "rerun"
+        } else {
+            "build"
+        }
     ));
 
     fs::write(&report_path, &output.stdout)
@@ -281,35 +229,24 @@ fn invoke(
     report::validate(&output, workspace, case, no_build)
 }
 
-pub(super) fn test_command(
-    workspace: &Path,
-    toolchain: &Path,
-    case: &str,
-    no_build: bool,
-) -> Command {
+pub(super) fn test_command(workspace: &Path, toolchain: &Path, case: &str, no_build: bool) -> Command {
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
-    command
-        .current_dir(workspace)
-        .arg("--workspace")
-        .arg(workspace)
-        .arg("--toolchain-root")
-        .arg(toolchain)
-        .args([
-            "--format",
-            "json",
-            "test",
-            "--release",
-            "--target",
-            "native",
-            "--product",
-            case,
-            "run",
-            "--jobs",
-            "1",
-            "--timeout-ms",
-            "10000",
-        ]);
+    command.current_dir(workspace).arg("--workspace").arg(workspace).arg("--toolchain-root").arg(toolchain).args([
+        "--format",
+        "json",
+        "test",
+        "--release",
+        "--target",
+        "native",
+        "--product",
+        case,
+        "run",
+        "--jobs",
+        "1",
+        "--timeout-ms",
+        "10000",
+    ]);
 
     if no_build {
         command.arg("--no-build");
@@ -324,21 +261,10 @@ mod tests {
 
     #[test]
     fn selectors_reject_typos_and_duplicate_options() {
-        for arguments in [
-            vec!["--case", "typo"],
-            vec!["--case"],
-            vec!["--no-build", "--no-build"],
-        ] {
+        for arguments in [vec!["--case", "typo"], vec!["--case"], vec!["--no-build", "--no-build"]] {
             assert!(Options::parse(arguments.into_iter().map(str::to_owned)).is_err());
         }
 
-        assert!(
-            Options::parse(
-                ["--case", "cleanup", "--no-build"]
-                    .into_iter()
-                    .map(str::to_owned)
-            )
-            .is_ok()
-        );
+        assert!(Options::parse(["--case", "cleanup", "--no-build"].into_iter().map(str::to_owned)).is_ok());
     }
 }

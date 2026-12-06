@@ -1,28 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPattern,
-    BoundPatternId, BoundPatternKind, BoundPatternTarget, BoundWalkControl, BoundWalkEvent,
-    MatchCoverageEntry, PatternPredicate, PatternRefutability, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPattern, BoundPatternId,
+    BoundPatternKind, BoundPatternTarget, BoundWalkControl, BoundWalkEvent, MatchCoverageEntry, PatternPredicate,
+    PatternRefutability, walk_bound_unit_view,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticPatternCoverage,
+    DiagnosticPatternMissingCase, DiagnosticPatternUnreachability, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::TextRange;
 use bray_symbols::{
-    AnySymbolId, ConstantValueId, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery,
-    TypeData, UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
+    AnySymbolId, ConstantValueId, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery, TypeData,
+    UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
 };
 
 use super::check::{PatternChecker, available_dependency, effective_pattern_kind};
 use crate::constant::constant_values_equal;
 use crate::diagnostic::{diagnostic_id, diagnostic_type, expression_span, pattern_span};
-use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 impl<C> PatternChecker<'_, '_, C>
 where
@@ -39,8 +37,7 @@ where
                 return BoundWalkControl::Continue;
             };
 
-            let Some(BoundExpression::Match(expression)) = self.request.view().expression(id)
-            else {
+            let Some(BoundExpression::Match(expression)) = self.request.view().expression(id) else {
                 return BoundWalkControl::Continue;
             };
 
@@ -106,10 +103,7 @@ where
                 covered.merge(&arm_coverage);
             }
 
-            recovered |= self
-                .patterns
-                .get(&arm.pattern())
-                .is_none_or(|pattern| pattern.is_recovered());
+            recovered |= self.patterns.get(&arm.pattern()).is_none_or(|pattern| pattern.is_recovered());
 
             recovered |= arm_coverage.is_unknown && guard != GuardTruth::False;
         }
@@ -119,8 +113,7 @@ where
         if !exhaustive && !recovered && !matches!(subject_data, TypeData::Error) {
             let span = expression_span(self.request, expression_id);
 
-            let (missing, omitted_count) =
-                covered.missing_cases(self.request, subject_data)?;
+            let (missing, omitted_count) = covered.missing_cases(self.request, subject_data)?;
 
             let coverage = DiagnosticPatternCoverage::new(
                 diagnostic_type(self.request.context(), subject.ty)?,
@@ -135,33 +128,19 @@ where
                     SeverityKind::Error,
                 )
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(
-                    DiagnosticLabelKind::MatchCoverage,
-                    span,
-                ))
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MatchCoverage, span))
                 .with_arg(DiagnosticArg::pattern_coverage(coverage)),
             );
         }
 
-        self.matches.push(MatchCoverageEntry::new(
-            expression_id,
-            unreachable,
-            exhaustive,
-            recovered,
-        ));
+        self.matches.push(MatchCoverageEntry::new(expression_id, unreachable, exhaustive, recovered));
 
         Ok(())
     }
 
-    fn coverage(
-        &mut self,
-        id: BoundPatternId,
-    ) -> Result<Coverage, CheckerQueryError<C::UpstreamError>> {
+    fn coverage(&mut self, id: BoundPatternId) -> Result<Coverage, CheckerQueryError<C::UpstreamError>> {
         let Some(pattern) = self.request.view().pattern(id) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                id
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", id);
         };
 
         let Some(checked) = self.patterns.get(&id) else {
@@ -194,23 +173,17 @@ where
 
                 Coverage::nullable_present(id, contained)
             }
-            BoundPatternKind::Variant if self.children_are_irrefutable(pattern) => {
-                match checked.target() {
-                    Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))) => {
-                        Coverage::variant(variant, id)
-                    }
-                    _ => Coverage::default(),
-                }
-            }
+            BoundPatternKind::Variant if self.children_are_irrefutable(pattern) => match checked.target() {
+                Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))) => Coverage::variant(variant, id),
+                _ => Coverage::default(),
+            },
             BoundPatternKind::Alternative => {
                 let mut coverage = Coverage::default();
 
                 for child in pattern.children() {
                     let alternative = self.coverage(*child)?;
 
-                    if let Some(covering) =
-                        coverage.covering_patterns(self.request, &alternative)?
-                    {
+                    if let Some(covering) = coverage.covering_patterns(self.request, &alternative)? {
                         self.report_unreachable(
                             *child,
                             DiagnosticKind::CheckingUnreachablePatternAlternative,
@@ -239,17 +212,10 @@ where
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
 
-        let mut diagnostic = Diagnostic::new(
-            diagnostic_id(self.diagnostics.len()),
-            kind,
-            SeverityKind::Warning,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::PatternFailure,
-            span,
-        ))
-        .with_arg(DiagnosticArg::pattern_unreachability(reason));
+        let mut diagnostic = Diagnostic::new(diagnostic_id(self.diagnostics.len()), kind, SeverityKind::Warning)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+            .with_arg(DiagnosticArg::pattern_unreachability(reason));
 
         for covering in covering.into_iter().flatten().copied() {
             let related = pattern_span(self.request, covering);
@@ -269,9 +235,7 @@ where
 
     fn children_are_irrefutable(&self, pattern: &BoundPattern) -> bool {
         pattern.children().iter().all(|child| {
-            self.patterns
-                .get(child)
-                .is_some_and(|entry| entry.refutability() == PatternRefutability::Irrefutable)
+            self.patterns.get(child).is_some_and(|entry| entry.refutability() == PatternRefutability::Irrefutable)
         })
     }
 
@@ -280,10 +244,7 @@ where
             return Coverage::unknown();
         };
 
-        let term = self
-            .request
-            .semantic_values()
-            .constant_term_data(evidence.term());
+        let term = self.request.semantic_values().constant_term_data(evidence.term());
 
         let bray_symbols::ConstantTermData::Value(value) = term else {
             return Coverage::unknown();
@@ -298,10 +259,7 @@ where
         Coverage::constant(*value, pattern)
     }
 
-    fn guard_truth(
-        &self,
-        guard: Option<BoundExpressionId>,
-    ) -> Result<GuardTruth, CheckerQueryError<C::UpstreamError>> {
+    fn guard_truth(&self, guard: Option<BoundExpressionId>) -> Result<GuardTruth, CheckerQueryError<C::UpstreamError>> {
         let Some(guard) = guard else {
             return Ok(GuardTruth::True);
         };
@@ -324,13 +282,11 @@ where
             return Ok(GuardTruth::Unknown);
         }
 
-        Ok(
-            match self.boolean_literal_value(literal.origin(), literal.spelling_range())? {
-                Some(true) => GuardTruth::True,
-                Some(false) => GuardTruth::False,
-                None => GuardTruth::Unknown,
-            },
-        )
+        Ok(match self.boolean_literal_value(literal.origin(), literal.spelling_range())? {
+            Some(true) => GuardTruth::True,
+            Some(false) => GuardTruth::False,
+            None => GuardTruth::Unknown,
+        })
     }
 
     fn boolean_literal_value(
@@ -368,17 +324,11 @@ struct Coverage {
 
 impl Coverage {
     fn total(origin: BoundPatternId) -> Self {
-        Self {
-            total_origin: Some(origin),
-            ..Self::default()
-        }
+        Self { total_origin: Some(origin), ..Self::default() }
     }
 
     fn unknown() -> Self {
-        Self {
-            is_unknown: true,
-            ..Self::default()
-        }
+        Self { is_unknown: true, ..Self::default() }
     }
 
     fn constant(value: ConstantValueId, origin: BoundPatternId) -> Self {
@@ -389,10 +339,7 @@ impl Coverage {
     }
 
     fn nullable_absent(origin: BoundPatternId) -> Self {
-        Self {
-            nullable_absent: Some(origin),
-            ..Self::default()
-        }
+        Self { nullable_absent: Some(origin), ..Self::default() }
     }
 
     fn nullable_present(origin: BoundPatternId, contained: Self) -> Self {
@@ -416,9 +363,7 @@ impl Coverage {
         self.constants.extend_from_slice(&other.constants);
         self.nullable_absent = self.nullable_absent.or(other.nullable_absent);
 
-        self.nullable_present_origin = self
-            .nullable_present_origin
-            .or(other.nullable_present_origin);
+        self.nullable_present_origin = self.nullable_present_origin.or(other.nullable_present_origin);
 
         match (&mut self.nullable_present, &other.nullable_present) {
             (Some(current), Some(other)) => current.merge(other),
@@ -448,11 +393,7 @@ impl Coverage {
             return Ok(false);
         }
 
-        let constants_contained = constants_contain(
-            request,
-            self.constants.as_slice(),
-            other.constants.as_slice(),
-        )?;
+        let constants_contained = constants_contain(request, self.constants.as_slice(), other.constants.as_slice())?;
 
         let contains = other.total_origin.is_some() && self.total_origin.is_some()
             || other.total_origin.is_none()
@@ -464,10 +405,7 @@ impl Coverage {
                             self.nullable_present.as_deref(),
                             other.nullable_present.as_deref(),
                         )?
-                        && other
-                            .variants
-                            .keys()
-                            .all(|variant| self.variants.contains_key(variant)));
+                        && other.variants.keys().all(|variant| self.variants.contains_key(variant)));
 
         Ok(contains)
     }
@@ -554,10 +492,7 @@ impl Coverage {
 
                 missing
             }
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            } => {
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } => {
                 let Some(record) = available_dependency(request.union(*union))?.flatten() else {
                     return Ok((vec![DiagnosticPatternMissingCase::RemainingValues], 0));
                 };
@@ -572,16 +507,17 @@ impl Coverage {
                             .member_name((*variant).into())
                             .map(|name| {
                                 DiagnosticPatternMissingCase::UnionVariant(bray_diagnostics::DiagnosticName::of(&name))
-                            }).unwrap_or_else(|| panic!("checked union variant {variant:?} must have a source member name"))
+                            })
+                            .unwrap_or_else(|| {
+                                panic!("checked union variant {variant:?} must have a source member name")
+                            })
                     })
                     .collect::<Vec<_>>()
             }
             TypeData::Named { definition, .. }
                 if request
                     .available_compiler_known_symbols()
-                    .representation_symbol::<bray_symbols::StructSymbolId>(
-                        RepresentationRole::ScalarBool,
-                    )
+                    .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::ScalarBool)
                     .is_some_and(|boolean| *definition == NamedTypeSymbolId::Struct(boolean)) =>
             {
                 let mut covered = BTreeSet::new();
@@ -642,26 +578,17 @@ impl Coverage {
 
                 let target = request.semantic_values().type_data(*target);
 
-                self.nullable_absent.is_some()
-                    && coverage.is_exhaustive(request, target)?
+                self.nullable_absent.is_some() && coverage.is_exhaustive(request, target)?
             }
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            } => available_dependency(request.union(*union))?
-                .flatten()
-                .is_some_and(|record| {
-                    record
-                        .variants()
-                        .iter()
-                        .all(|variant| self.variants.contains_key(variant))
-                }),
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } => {
+                available_dependency(request.union(*union))?
+                    .flatten()
+                    .is_some_and(|record| record.variants().iter().all(|variant| self.variants.contains_key(variant)))
+            }
             TypeData::Named { definition, .. } => {
                 let is_boolean = request
                     .available_compiler_known_symbols()
-                    .representation_symbol::<bray_symbols::StructSymbolId>(
-                        RepresentationRole::ScalarBool,
-                    )
+                    .representation_symbol::<bray_symbols::StructSymbolId>(RepresentationRole::ScalarBool)
                     .is_some_and(|boolean| *definition == NamedTypeSymbolId::Struct(boolean));
 
                 if !is_boolean {

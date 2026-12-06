@@ -7,9 +7,7 @@ use crate::compilation::substitution::empty_substitution;
 use crate::{CancellationToken, Compilation};
 
 pub(super) fn source_union_type(compilation: &Compilation) -> TypeId {
-    let symbols = compilation
-        .symbol_graph()
-        .expect("test symbol graph must build");
+    let symbols = compilation.symbol_graph().expect("test symbol graph must build");
 
     let union = symbols
         .unions()
@@ -17,12 +15,9 @@ pub(super) fn source_union_type(compilation: &Compilation) -> TypeId {
         .find(|union| union.origin() == SymbolOrigin::Source)
         .expect("test source must declare one union");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("semantic values must resolve");
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let substitution =
-        empty_substitution(values, union.id().into()).expect("union substitution must intern");
+    let substitution = empty_substitution(values, union.id().into()).expect("union substitution must intern");
 
     values
         .intern_type(TypeData::Named {
@@ -38,12 +33,7 @@ pub(super) fn realized_types(
     demanded: impl IntoIterator<Item = TypeId>,
 ) -> BTreeMap<TypeId, CodegenTypeMapping> {
     compilation
-        .codegen_types(
-            demanded.into_iter().collect(),
-            None,
-            target,
-            &CancellationToken::new(),
-        )
+        .codegen_types(demanded.into_iter().collect(), None, target, &CancellationToken::new())
         .unwrap_or_else(|error| panic!("types must realize: {error:?}"))
         .into_iter()
         .map(|mapping| (mapping.ty(), mapping))

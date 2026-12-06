@@ -5,10 +5,7 @@ use crate::{MirHostOperation, MirUnit};
 
 use super::core::validate_runtime_role;
 
-pub(super) fn validate_host_operation(
-    unit: &MirUnit,
-    host_operation: &MirHostOperation,
-) -> Option<()> {
+pub(super) fn validate_host_operation(unit: &MirUnit, host_operation: &MirHostOperation) -> Option<()> {
     let crate::MirUnitKind::ExecutableHost(host) = unit.kind() else {
         return None;
     };
@@ -38,22 +35,13 @@ pub(super) fn validate_host_operation(
             Some(())
         }
         MirHostOperation::SelectTestEntry { entry, runtime } => {
-            if host.entry(*entry).is_none()
-                || !host
-                    .requirements()
-                    .requires_role(RuntimeAbiRole::TestEntrySelection)
-            {
+            if host.entry(*entry).is_none() || !host.requirements().requires_role(RuntimeAbiRole::TestEntrySelection) {
                 return None;
             }
 
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::TestEntrySelection)
         }
-        MirHostOperation::ExecuteRoot {
-            entry,
-            root,
-            execution,
-            runtime,
-        } => {
+        MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
             let contract_entry = host.entry(*entry)?;
 
             if root.kind() != BoundUnitKind::CallableBody || *execution != contract_entry.root() {
@@ -61,9 +49,7 @@ pub(super) fn validate_host_operation(
             }
 
             let role = if *execution == bray_runtime_interface::RootExecution::Synchronous
-                && host
-                    .requirements()
-                    .requires_role(RuntimeAbiRole::SynchronousRootExecution)
+                && host.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution)
             {
                 RuntimeAbiRole::SynchronousRootExecution
             } else {
@@ -77,19 +63,11 @@ pub(super) fn validate_host_operation(
 
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::RootTerminalObservation)
         }
-        MirHostOperation::ResolveRootTerminal {
-            entry,
-            error,
-            completion,
-            panic,
-            entry_failure,
-        } => {
+        MirHostOperation::ResolveRootTerminal { entry, error, completion, panic, entry_failure } => {
             let contract_entry = host.entry(*entry)?;
 
             let expected_error = match contract_entry.result() {
-                bray_runtime_interface::ExecutableEntryResult::Fallible { error, .. } => {
-                    Some(error)
-                }
+                bray_runtime_interface::ExecutableEntryResult::Fallible { error, .. } => Some(error),
                 bray_runtime_interface::ExecutableEntryResult::Unit
                 | bray_runtime_interface::ExecutableEntryResult::I32 => None,
             };
@@ -108,11 +86,7 @@ pub(super) fn validate_host_operation(
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentReporting)
         }
         MirHostOperation::StructuredShutdown { execution, runtime } => {
-            if execution.is_some()
-                != host
-                    .requirements()
-                    .requires_role(RuntimeAbiRole::ExecutionShutdown)
-            {
+            if execution.is_some() != host.requirements().requires_role(RuntimeAbiRole::ExecutionShutdown) {
                 return None;
             }
 

@@ -1,8 +1,7 @@
 use bray_syntax::{
-    GenericParameterListSyntax, StructBodySyntax, StructDeclarationSyntax,
-    StructDeclarationSyntaxBuilder, SyntaxKind, SyntaxToken, TypeDirectivesSyntax,
-    TypeDirectivesSyntaxBuilder, TypeModifiersSyntax, UnionBodySyntax, UnionDeclarationSyntax,
-    UnionDeclarationSyntaxBuilder,
+    GenericParameterListSyntax, StructBodySyntax, StructDeclarationSyntax, StructDeclarationSyntaxBuilder, SyntaxKind,
+    SyntaxToken, TypeDirectivesSyntax, TypeDirectivesSyntaxBuilder, TypeModifiersSyntax, UnionBodySyntax,
+    UnionDeclarationSyntax, UnionDeclarationSyntaxBuilder,
 };
 
 use super::contract::{BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS, WithClauseSyntaxSink};
@@ -27,11 +26,8 @@ const TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::UnionKeyword,
 ];
 
-const TYPE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const TYPE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 impl Parser {
     pub(super) fn parse_struct_declaration(&mut self) -> StructDeclarationSyntax {
@@ -82,9 +78,7 @@ impl Parser {
 
         while self.at(SyntaxKind::AtToken) {
             if self.at_directive_kind(SyntaxKind::LayoutDirective) {
-                builder.push_layout_directive(
-                    self.parse_layout_directive(&TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS),
-                );
+                builder.push_layout_directive(self.parse_layout_directive(&TYPE_DIRECTIVE_ARGUMENT_RECOVERY_KINDS));
 
                 continue;
             }
@@ -120,8 +114,7 @@ impl Parser {
     }
 
     fn at_type_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn parse_struct_body(&mut self) -> StructBodySyntax {
@@ -278,18 +271,12 @@ mod tests {
         assert_eq!(declaration.type_directives().copy_directives().count(), 1);
 
         assert_eq!(
-            declaration
-                .type_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.type_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(
-            declaration
-                .struct_body()
-                .unwrap_or_else(|| panic!("test struct must have a body"))
-                .full_text(),
+            declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body")).full_text(),
             "{}"
         );
 
@@ -309,10 +296,7 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let unions = module
-            .module_body()
-            .union_declarations()
-            .collect::<Vec<_>>();
+        let unions = module.module_body().union_declarations().collect::<Vec<_>>();
 
         let [declaration] = unions.as_slice() else {
             panic!("expected one union declaration: {unions:?}");
@@ -322,10 +306,7 @@ mod tests {
         assert_eq!(declaration.full_text(), "internal union Maybe {} ");
 
         assert_eq!(
-            declaration
-                .type_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.type_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
@@ -357,35 +338,21 @@ mod tests {
         assert_eq!(directives.full_text(), "@layout(c) ");
         assert_eq!(layout.directive_argument_list().full_text(), "(c) ");
 
-        assert_eq!(
-            layout
-                .directive_argument_list()
-                .directive_arguments()
-                .count(),
-            1
-        );
+        assert_eq!(layout.directive_argument_list().directive_arguments().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }
 
     #[test]
     fn parser_reports_known_directives_on_unsupported_declaration_forms() {
-        let source = concat!(
-            "module main; ",
-            "@link(name = \"native\") ",
-            "@entrypoint ",
-            "struct NativeMutex;",
-        );
+        let source = concat!("module main; ", "@link(name = \"native\") ", "@entrypoint ", "struct NativeMutex;",);
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
         assert_eq!(
             diagnostic_kinds(result.diagnostics()),
-            [
-                DiagnosticKind::SyntaxInvalidDirectiveTarget,
-                DiagnosticKind::SyntaxInvalidDirectiveTarget,
-            ]
+            [DiagnosticKind::SyntaxInvalidDirectiveTarget, DiagnosticKind::SyntaxInvalidDirectiveTarget,]
         );
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
@@ -393,10 +360,7 @@ mod tests {
 
         assert_eq!(declarations.len(), 1);
 
-        assert_eq!(
-            declarations[0].identifier_token().text(source),
-            Some("NativeMutex")
-        );
+        assert_eq!(declarations[0].identifier_token().text(source), Some("NativeMutex"));
     }
 
     #[test]
@@ -412,9 +376,7 @@ mod tests {
             panic!("expected one struct declaration: {declarations:?}");
         };
 
-        let body = declaration
-            .struct_body()
-            .unwrap_or_else(|| panic!("test struct must have a body"));
+        let body = declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body"));
 
         let fields = body.struct_field_declarations().collect::<Vec<_>>();
 
@@ -438,10 +400,7 @@ mod tests {
         assert_eq!(field.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(
-            declaration
-                .struct_body()
-                .unwrap_or_else(|| panic!("test struct must have a body"))
-                .full_text(),
+            declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body")).full_text(),
             "{ value: T; }"
         );
 
@@ -481,10 +440,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "union Maybe { @tag(1) Some(pos value: Int = fallback,); None; }"
-        );
+        assert_eq!(declaration.full_text(), "union Maybe { @tag(1) Some(pos value: Int = fallback,); None; }");
 
         assert_eq!(some.variant_directives().tag_directives().count(), 1);
 
@@ -493,29 +449,17 @@ mod tests {
             None => panic!("expected tag directive"),
         };
 
-        assert_eq!(
-            tag.directive_argument_list().directive_arguments().count(),
-            1
-        );
+        assert_eq!(tag.directive_argument_list().directive_arguments().count(), 1);
 
         assert_eq!(some.identifier_token().text(source), Some("Some"));
         assert_eq!(some_payload.separator_tokens().count(), 1);
 
-        assert_eq!(
-            field
-                .payload_field_modifiers()
-                .pos_token()
-                .map(|token| token.kind()),
-            Some(SyntaxKind::PosKeyword)
-        );
+        assert_eq!(field.payload_field_modifiers().pos_token().map(|token| token.kind()), Some(SyntaxKind::PosKeyword));
 
         assert!(field.equals_token().is_some());
         assert_eq!(field.type_expression().full_text(), "Int ");
 
-        assert_eq!(
-            field.expression().map(|expression| expression.full_text()),
-            Some(String::from("fallback"))
-        );
+        assert_eq!(field.expression().map(|expression| expression.full_text()), Some(String::from("fallback")));
 
         assert_eq!(none.full_text(), "None; ");
 
@@ -547,24 +491,15 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            member.full_text(),
-            "public static func make<T>() -> Point {} "
-        );
+        assert_eq!(member.full_text(), "public static func make<T>() -> Point {} ");
 
         assert_eq!(
-            member
-                .type_callable_member_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            member.type_callable_member_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(
-            member
-                .type_callable_member_modifiers()
-                .static_token()
-                .map(|token| token.kind()),
+            member.type_callable_member_modifiers().static_token().map(|token| token.kind()),
             Some(SyntaxKind::StaticKeyword)
         );
 
@@ -631,28 +566,15 @@ mod tests {
         assert_eq!(struct_constant.full_text(), "public const Max: Int = 10; ");
 
         assert_eq!(
-            struct_constant
-                .constant_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            struct_constant.constant_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(union_constant.full_text(), "const Tag: Int = 1; ");
 
-        assert_eq!(
-            struct_constant
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some(String::from("10"))
-        );
+        assert_eq!(struct_constant.expression().map(|expression| expression.full_text()), Some(String::from("10")));
 
-        assert_eq!(
-            union_constant
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some(String::from("1"))
-        );
+        assert_eq!(union_constant.expression().map(|expression| expression.full_text()), Some(String::from("1")));
 
         assert_eq!(variant.full_text(), "Some; ");
 
@@ -661,18 +583,13 @@ mod tests {
 
     #[test]
     fn parser_preserves_bodyless_and_flexible_struct_forms() {
-        let source = concat!(
-            "module main; ",
-            "struct FILE; ",
-            "@layout(c) struct Packet { length: usize; bytes: [u8; ..]; }"
-        );
+        let source =
+            concat!("module main; ", "struct FILE; ", "@layout(c) struct Packet { length: usize; bytes: [u8; ..]; }");
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
-        let declarations = result.syntax_tree().root().source_units()[0]
-            .struct_declarations()
-            .collect::<Vec<_>>();
+        let declarations = result.syntax_tree().root().source_units()[0].struct_declarations().collect::<Vec<_>>();
 
         let [incomplete, flexible] = declarations.as_slice() else {
             panic!("expected two struct declarations: {declarations:?}");
@@ -681,9 +598,7 @@ mod tests {
         assert!(incomplete.semicolon_token().is_some());
         assert!(incomplete.struct_body().is_none());
 
-        let body = flexible
-            .struct_body()
-            .unwrap_or_else(|| panic!("flexible struct must have a body"));
+        let body = flexible.struct_body().unwrap_or_else(|| panic!("flexible struct must have a body"));
 
         let fields = body.struct_field_declarations().collect::<Vec<_>>();
 
@@ -710,9 +625,7 @@ mod tests {
 
         let insertion = marker_offset(source, "using");
 
-        let body = declaration
-            .struct_body()
-            .unwrap_or_else(|| panic!("test struct must have a body"));
+        let body = declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body"));
 
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(source_unit.using_declarations().count(), 1);
@@ -725,10 +638,7 @@ mod tests {
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [
-                DiagnosticKind::SyntaxExpectedToken,
-                DiagnosticKind::SyntaxExpectedToken
-            ]
+            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
         );
     }
 

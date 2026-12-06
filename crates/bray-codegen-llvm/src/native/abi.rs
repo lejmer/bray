@@ -9,8 +9,8 @@ use inkwell::types::{AnyType, BasicMetadataTypeEnum, BasicType, BasicTypeEnum, F
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue};
 
 use super::core::{
-    aggregate_is_indirect, indirect_result_attribute, runtime_indirect_result_type,
-    runtime_value_type, uses_microsoft_x64_abi,
+    aggregate_is_indirect, indirect_result_attribute, runtime_indirect_result_type, runtime_value_type,
+    uses_microsoft_x64_abi,
 };
 
 pub(super) fn runtime_function_type<'context>(
@@ -30,24 +30,14 @@ pub(super) fn runtime_function_type<'context>(
         let physical = parameter_type(context, target, *kind)?;
 
         if expands_parameter(target, *kind) {
-            parameters.extend(
-                physical
-                    .into_struct_type()
-                    .get_field_types()
-                    .into_iter()
-                    .map(BasicMetadataTypeEnum::from),
-            );
+            parameters
+                .extend(physical.into_struct_type().get_field_types().into_iter().map(BasicMetadataTypeEnum::from));
         } else {
             parameters.push(physical.into());
         }
     }
 
-    if indirect
-        || matches!(
-            signature.result(),
-            RuntimeAbiType::Void | RuntimeAbiType::Never
-        )
-    {
+    if indirect || matches!(signature.result(), RuntimeAbiType::Void | RuntimeAbiType::Never) {
         return Some(context.void_type().fn_type(&parameters, false));
     }
 
@@ -62,50 +52,32 @@ pub(crate) fn runtime_attributes(
     let mut attributes = Vec::new();
 
     if role == RuntimeAbiRole::PanicReportConstruction {
-        attributes.push((
-            AttributeLoc::Function,
-            crate::mapping::enum_attribute("cold", 0, context)?,
-        ));
+        attributes.push((AttributeLoc::Function, crate::mapping::enum_attribute("cold", 0, context)?));
     }
 
     if let Some(result) = runtime_indirect_result_type(context, target, role) {
-        attributes.push((
-            AttributeLoc::Param(0),
-            indirect_result_attribute(context, result)?,
-        ));
+        attributes.push((AttributeLoc::Param(0), indirect_result_attribute(context, result)?));
     }
 
-    if target.machine().architecture() == TargetArchitecture::X86_64
-        && !uses_microsoft_x64_abi(target)
-    {
-        let signature = role
-            .native_signature()
-            .expect("runtime role has a native signature");
+    if target.machine().architecture() == TargetArchitecture::X86_64 && !uses_microsoft_x64_abi(target) {
+        let signature = role.native_signature().expect("runtime role has a native signature");
 
         let mut index = u32::from(runtime_indirect_result_type(context, target, role).is_some());
 
         for kind in signature.parameters() {
             if matches!(
                 kind,
-                RuntimeAbiType::InactiveFrame
-                    | RuntimeAbiType::PanicReport
-                    | RuntimeAbiType::Configuration
+                RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration
             ) {
                 let value = runtime_value_type(context, target, *kind)
                     .expect("indirect aggregate parameter has a native layout");
 
                 attributes.push((
                     AttributeLoc::Param(index),
-                    context.create_type_attribute(
-                        Attribute::get_named_enum_kind_id("byval"),
-                        value.as_any_type_enum(),
-                    ),
+                    context.create_type_attribute(Attribute::get_named_enum_kind_id("byval"), value.as_any_type_enum()),
                 ));
 
-                attributes.push((
-                    AttributeLoc::Param(index),
-                    crate::mapping::enum_attribute("align", 8, context)?,
-                ));
+                attributes.push((AttributeLoc::Param(index), crate::mapping::enum_attribute("align", 8, context)?));
             }
 
             index += if expands_parameter(target, *kind) {
@@ -119,8 +91,7 @@ pub(crate) fn runtime_attributes(
     let machine = target.machine();
 
     let extends_bytes = machine.object_format() == ObjectFormat::MachO
-        || machine.architecture() == TargetArchitecture::X86_64
-            && machine.object_format() == ObjectFormat::Elf;
+        || machine.architecture() == TargetArchitecture::X86_64 && machine.object_format() == ObjectFormat::Elf;
 
     if !extends_bytes {
         return Ok(attributes);
@@ -157,21 +128,14 @@ fn parameter_type<'context>(
 }
 
 fn parameter_is_indirect(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
-    matches!(
-        kind,
-        RuntimeAbiType::PanicReport | RuntimeAbiType::InactiveFrame | RuntimeAbiType::Configuration
-    ) || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
+    matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::InactiveFrame | RuntimeAbiType::Configuration)
+        || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
 }
 
 fn expands_parameter(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
     target.machine().architecture() == TargetArchitecture::X86_64
         && !uses_microsoft_x64_abi(target)
-        && !matches!(
-            kind,
-            RuntimeAbiType::InactiveFrame
-                | RuntimeAbiType::PanicReport
-                | RuntimeAbiType::Configuration
-        )
+        && !matches!(kind, RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
         && aggregate_is_indirect(kind)
 }
 
@@ -184,8 +148,7 @@ fn register_type<'context>(
         return Some(context.i64_type().into());
     }
 
-    if target.machine().architecture() == TargetArchitecture::Aarch64 && aggregate_is_indirect(kind)
-    {
+    if target.machine().architecture() == TargetArchitecture::Aarch64 && aggregate_is_indirect(kind) {
         return Some(context.i64_type().array_type(2).into());
     }
 
@@ -241,55 +204,38 @@ pub(crate) fn invoke_runtime_into<'context>(
 
     let storage = match destination {
         Some(destination) => Some(destination),
-        None => result
-            .map(|result| crate::translation::allocate_temporary(context, builder, result, name))
-            .transpose()?,
+        None => {
+            result.map(|result| crate::translation::allocate_temporary(context, builder, result, name)).transpose()?
+        }
     };
 
     let mut native_arguments = storage.into_iter().map(Into::into).collect::<Vec<_>>();
 
-    for (kind, argument) in signature
-        .parameters()
-        .iter()
-        .copied()
-        .zip(arguments.iter().copied())
-    {
-        let value = BasicValueEnum::try_from(argument).unwrap_or_else(|_| {
-            panic!("runtime argument for {role:?} must be a basic LLVM value, got {argument:?}")
-        });
+    for (kind, argument) in signature.parameters().iter().copied().zip(arguments.iter().copied()) {
+        let value = BasicValueEnum::try_from(argument)
+            .unwrap_or_else(|_| panic!("runtime argument for {role:?} must be a basic LLVM value, got {argument:?}"));
 
         let physical = parameter_type(context, target, kind)
             .expect("native ABI lowering requires an established mapping or value");
 
         if kind == RuntimeAbiType::PanicReportPointer && value.is_pointer_value() {
             native_arguments.push(value.into());
-        } else if parameter_is_indirect(target, kind) || kind == RuntimeAbiType::PanicReportPointer
-        {
+        } else if parameter_is_indirect(target, kind) || kind == RuntimeAbiType::PanicReportPointer {
             let name = format!("{name}.argument");
 
             let storage = if uses_microsoft_x64_abi(target) && parameter_is_indirect(target, kind) {
                 // Win64 indirect value arguments require 16-byte temporary alignment,
                 // even when the record's fields only require native-word alignment.
-                crate::translation::allocate_aligned_temporary(
-                    context,
-                    builder,
-                    value.get_type(),
-                    16,
-                    &name,
-                )?
+                crate::translation::allocate_aligned_temporary(context, builder, value.get_type(), 16, &name)?
             } else {
                 crate::translation::allocate_temporary(context, builder, value.get_type(), &name)?
             };
 
-            builder
-                .build_store(storage, value)
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_store(storage, value).map_err(CodegenFailure::backend_library)?;
 
             native_arguments.push(storage.into());
         } else {
-            let value = crate::translation::reinterpret_value(
-                context, builder, value, physical, physical, name,
-            )?;
+            let value = crate::translation::reinterpret_value(context, builder, value, physical, physical, name)?;
 
             if expands_parameter(target, kind) {
                 for index in 0..value.into_struct_value().get_type().count_fields() {
@@ -306,9 +252,7 @@ pub(crate) fn invoke_runtime_into<'context>(
         }
     }
 
-    let call = builder
-        .build_call(function, &native_arguments, name)
-        .map_err(CodegenFailure::backend_library)?;
+    let call = builder.build_call(function, &native_arguments, name).map_err(CodegenFailure::backend_library)?;
 
     for (location, attribute) in runtime_attributes(context, target, role)? {
         call.add_attribute(location, attribute);
@@ -319,10 +263,7 @@ pub(crate) fn invoke_runtime_into<'context>(
     }
 
     if let (Some(result), Some(storage)) = (result, storage) {
-        return builder
-            .build_load(result, storage, name)
-            .map(Some)
-            .map_err(CodegenFailure::backend_library);
+        return builder.build_load(result, storage, name).map(Some).map_err(CodegenFailure::backend_library);
     }
 
     let Some(value) = call.try_as_basic_value().basic() else {
@@ -332,8 +273,7 @@ pub(crate) fn invoke_runtime_into<'context>(
     let logical = runtime_value_type(context, target, signature.result())
         .expect("native ABI lowering requires an established mapping or value");
 
-    crate::translation::reinterpret_value(context, builder, value, logical, value.get_type(), name)
-        .map(Some)
+    crate::translation::reinterpret_value(context, builder, value, logical, value.get_type(), name).map(Some)
 }
 
 pub(crate) fn call_void_intrinsic<'context>(
@@ -342,13 +282,11 @@ pub(crate) fn call_void_intrinsic<'context>(
     builder: &Builder<'context>,
     name: &str,
 ) -> Result<(), CodegenFailure> {
-    let function = module.get_function(name).unwrap_or_else(|| {
-        module.add_function(name, context.void_type().fn_type(&[], false), None)
-    });
+    let function = module
+        .get_function(name)
+        .unwrap_or_else(|| module.add_function(name, context.void_type().fn_type(&[], false), None));
 
-    builder
-        .build_call(function, &[], "")
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_call(function, &[], "").map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -364,20 +302,11 @@ pub(crate) fn declare_callback<'context>(
 
     callback.set_linkage(inkwell::module::Linkage::WeakODR);
 
-    callback
-        .as_global_value()
-        .set_visibility(inkwell::GlobalVisibility::Hidden);
+    callback.as_global_value().set_visibility(inkwell::GlobalVisibility::Hidden);
 
-    crate::comdat::attach_any(
-        module,
-        callback.as_global_value(),
-        name,
-        target.machine().object_format(),
-    );
+    crate::comdat::attach_any(module, callback.as_global_value(), name, target.machine().object_format());
 
-    module
-        .get_context()
-        .append_basic_block(callback, block_name);
+    module.get_context().append_basic_block(callback, block_name);
 
     callback
 }
@@ -399,38 +328,20 @@ mod tests {
 
             let target = CodegenTarget::for_native(native);
 
-            let constructor = declare_runtime_function(
-                &module,
-                &context,
-                &target,
-                RuntimeAbiRole::PanicReportConstruction,
-            )
-            .expect("panic construction has a native declaration");
+            let constructor =
+                declare_runtime_function(&module, &context, &target, RuntimeAbiRole::PanicReportConstruction)
+                    .expect("panic construction has a native declaration");
 
-            let merge = declare_runtime_function(
-                &module,
-                &context,
-                &target,
-                RuntimeAbiRole::PanicReportSuppression,
-            )
-            .expect("report suppression has a native declaration");
+            let merge = declare_runtime_function(&module, &context, &target, RuntimeAbiRole::PanicReportSuppression)
+                .expect("report suppression has a native declaration");
 
             let cold = inkwell::attributes::Attribute::get_named_enum_kind_id("cold");
 
-            assert!(
-                constructor
-                    .get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold)
-                    .is_some()
-            );
+            assert!(constructor.get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold).is_some());
 
-            assert!(
-                merge
-                    .get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold)
-                    .is_none()
-            );
+            assert!(merge.get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold).is_none());
 
-            let caller =
-                module.add_function("construct", context.void_type().fn_type(&[], false), None);
+            let caller = module.add_function("construct", context.void_type().fn_type(&[], false), None);
 
             let builder = context.create_builder();
 
@@ -442,10 +353,7 @@ mod tests {
                 .parameters()
                 .iter()
                 .map(|kind| {
-                    runtime_value_type(&context, &target, *kind)
-                        .expect("native parameter type")
-                        .const_zero()
-                        .into()
+                    runtime_value_type(&context, &target, *kind).expect("native parameter type").const_zero().into()
                 })
                 .collect::<Vec<_>>();
 
@@ -462,9 +370,7 @@ mod tests {
 
             builder.build_return(None).expect("native caller returns");
 
-            module
-                .verify()
-                .expect("cold declarations and calls verify on every native ABI");
+            module.verify().expect("cold declarations and calls verify on every native ABI");
         }
     }
 
@@ -506,8 +412,8 @@ mod tests {
     #[test]
     fn protected_callbacks_pack_returns_and_restore_logical_records_on_every_target() {
         use crate::native::core::{
-            frame_operation_type, frame_progress_type, frame_state_type, invoke_function,
-            return_frame_result, return_frame_state,
+            frame_operation_type, frame_progress_type, frame_state_type, invoke_function, return_frame_result,
+            return_frame_state,
         };
 
         use bray_codegen::CodegenSymbolKey;
@@ -528,19 +434,12 @@ mod tests {
             ] {
                 let name = format!("{operation:?}");
 
-                let function = module.add_function(
-                    &name,
-                    frame_operation_type(&context, &target, operation),
-                    None,
-                );
+                let function = module.add_function(&name, frame_operation_type(&context, &target, operation), None);
 
                 builder.position_at_end(context.append_basic_block(function, "entry"));
 
                 let logical = if operation == ProtectedFrameOperation::StateDescription {
-                    assert_eq!(
-                        function.get_type().get_return_type(),
-                        Some(context.i64_type().into())
-                    );
+                    assert_eq!(function.get_type().get_return_type(), Some(context.i64_type().into()));
 
                     return_frame_state(&context, &builder, 1, 2)
                         .expect("fixture `return_frame_state` call must succeed");
@@ -555,29 +454,17 @@ mod tests {
                         context.i32_type().const_int(1, false).into(),
                         context.i32_type().const_int(2, false).into(),
                         context.i64_type().const_int(3, false).into(),
-                        crate::native::panic_report_type(&context)
-                            .const_zero()
-                            .into(),
+                        crate::native::panic_report_type(&context).const_zero().into(),
                     ]);
 
-                    return_frame_result(
-                        &context,
-                        &builder,
-                        function,
-                        &target,
-                        operation,
-                        value.into(),
-                    )
-                    .expect("fixture `return_frame_result` call must succeed");
+                    return_frame_result(&context, &builder, function, &target, operation, value.into())
+                        .expect("fixture `return_frame_result` call must succeed");
 
                     logical
                 };
 
-                let caller = module.add_function(
-                    &format!("{name}.caller"),
-                    context.void_type().fn_type(&[], false),
-                    None,
-                );
+                let caller =
+                    module.add_function(&format!("{name}.caller"), context.void_type().fn_type(&[], false), None);
 
                 builder.position_at_end(context.append_basic_block(caller, "entry"));
 
@@ -594,28 +481,16 @@ mod tests {
                     arguments.push(context.i64_type().const_zero().into());
                 }
 
-                let result = invoke_function(
-                    &context, &builder, &target, &key, function, &arguments, "callback",
-                )
-                .expect("fixture `invoke_function` call must succeed")
-                .expect("successful fixture query must contain its expected result");
+                let result = invoke_function(&context, &builder, &target, &key, function, &arguments, "callback")
+                    .expect("fixture `invoke_function` call must succeed")
+                    .expect("successful fixture query must contain its expected result");
 
-                assert_eq!(
-                    result.get_type(),
-                    logical.into(),
-                    "{native:?} {operation:?}"
-                );
+                assert_eq!(result.get_type(), logical.into(), "{native:?} {operation:?}");
 
-                builder
-                    .build_return(None)
-                    .expect("fixture `build_return` call must succeed");
+                builder.build_return(None).expect("fixture `build_return` call must succeed");
             }
 
-            let resolution = frame_operation_type(
-                &context,
-                &target,
-                ProtectedFrameOperation::LifecycleResolution,
-            );
+            let resolution = frame_operation_type(&context, &target, ProtectedFrameOperation::LifecycleResolution);
 
             assert_eq!(resolution.get_return_type(), None);
 
@@ -628,9 +503,7 @@ mod tests {
                 ]
             );
 
-            module
-                .verify()
-                .unwrap_or_else(|error| panic!("{native:?}: {error}"));
+            module.verify().unwrap_or_else(|error| panic!("{native:?}: {error}"));
         }
     }
 
@@ -641,22 +514,19 @@ mod tests {
         for native in NativeTarget::ALL {
             let target = CodegenTarget::for_native(native);
 
-            let progress =
-                runtime_function_type(&context, &target, RuntimeAbiRole::SuspensionRegistration)
-                    .expect("fixture `runtime_function_type` call must succeed");
+            let progress = runtime_function_type(&context, &target, RuntimeAbiRole::SuspensionRegistration)
+                .expect("fixture `runtime_function_type` call must succeed");
 
-            let state =
-                runtime_function_type(&context, &target, RuntimeAbiRole::TaskObservationQuery)
-                    .expect("fixture `runtime_function_type` call must succeed");
+            let state = runtime_function_type(&context, &target, RuntimeAbiRole::TaskObservationQuery)
+                .expect("fixture `runtime_function_type` call must succeed");
 
             let root = runtime_function_type(&context, &target, RuntimeAbiRole::RootExecution)
                 .expect("fixture `runtime_function_type` call must succeed");
 
             let mut expected_root_parameters = match native {
-                NativeTarget::X86_64WindowsMsvc => vec![
-                    context.ptr_type(inkwell::AddressSpace::default()).into(),
-                    context.i64_type().into(),
-                ],
+                NativeTarget::X86_64WindowsMsvc => {
+                    vec![context.ptr_type(inkwell::AddressSpace::default()).into(), context.i64_type().into()]
+                }
                 NativeTarget::X86_64LinuxGnu
                 | NativeTarget::X86_64MacOs
                 | NativeTarget::Aarch64LinuxGnu
@@ -664,22 +534,13 @@ mod tests {
                 | NativeTarget::Aarch64MacOs => vec![context.i64_type().into()],
             };
 
-            expected_root_parameters
-                .push(context.ptr_type(inkwell::AddressSpace::default()).into());
+            expected_root_parameters.push(context.ptr_type(inkwell::AddressSpace::default()).into());
 
             assert_eq!(progress.get_return_type(), None, "{native:?}");
 
-            assert_eq!(
-                state.get_return_type(),
-                Some(context.i64_type().into()),
-                "{native:?}"
-            );
+            assert_eq!(state.get_return_type(), Some(context.i64_type().into()), "{native:?}");
 
-            assert_eq!(
-                root.get_param_types(),
-                expected_root_parameters,
-                "{native:?}"
-            );
+            assert_eq!(root.get_param_types(), expected_root_parameters, "{native:?}");
         }
     }
 
@@ -691,8 +552,7 @@ mod tests {
             let target = CodegenTarget::for_native(native);
             let module = context.create_module("runtime.calls");
 
-            let wrapper =
-                module.add_function("wrapper", context.void_type().fn_type(&[], false), None);
+            let wrapper = module.add_function("wrapper", context.void_type().fn_type(&[], false), None);
 
             let builder = context.create_builder();
 
@@ -717,16 +577,8 @@ mod tests {
                     })
                     .collect::<Vec<_>>();
 
-                let value = invoke_runtime(
-                    &context,
-                    &builder,
-                    &target,
-                    role,
-                    function,
-                    &arguments,
-                    role.as_str(),
-                )
-                .expect("fixture `invoke_runtime` call must succeed");
+                let value = invoke_runtime(&context, &builder, &target, role, function, &arguments, role.as_str())
+                    .expect("fixture `invoke_runtime` call must succeed");
 
                 assert_eq!(
                     value.map(|value| value.get_type()),
@@ -735,20 +587,12 @@ mod tests {
                 );
             }
 
-            builder
-                .build_return(None)
-                .expect("fixture `build_return` call must succeed");
+            builder.build_return(None).expect("fixture `build_return` call must succeed");
 
-            module
-                .verify()
-                .unwrap_or_else(|error| panic!("{native:?}: {error}"));
+            module.verify().unwrap_or_else(|error| panic!("{native:?}: {error}"));
 
-            let extends_bytes = matches!(
-                native,
-                NativeTarget::X86_64LinuxGnu
-                    | NativeTarget::X86_64MacOs
-                    | NativeTarget::Aarch64MacOs
-            );
+            let extends_bytes =
+                matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs);
 
             let ir = module.print_to_string().to_string();
 
@@ -757,20 +601,15 @@ mod tests {
                     continue;
                 };
 
-                let symbol = format!(
-                    "@{}(",
-                    role.native_symbol()
-                        .expect("fixture runtime role must have a native symbol")
-                );
+                let symbol =
+                    format!("@{}(", role.native_symbol().expect("fixture runtime role must have a native symbol"));
 
                 if native == NativeTarget::X86_64WindowsMsvc {
                     let name = format!("%{}.argument", role.as_str());
 
                     let arguments = ir
                         .lines()
-                        .filter(|line| {
-                            line.trim_start().starts_with(&name) && line.contains(" = alloca ")
-                        })
+                        .filter(|line| line.trim_start().starts_with(&name) && line.contains(" = alloca "))
                         .collect::<Vec<_>>();
 
                     let expected = signature
@@ -794,7 +633,11 @@ mod tests {
                     .count()
                     + usize::from(signature.result() == bray_runtime_interface::RuntimeAbiType::U8);
 
-                let expected = if extends_bytes { byte_count } else { 0 };
+                let expected = if extends_bytes {
+                    byte_count
+                } else {
+                    0
+                };
 
                 let declaration = ir
                     .lines()
@@ -806,22 +649,11 @@ mod tests {
                     .find(|line| line.contains(" call ") && line.contains(&symbol))
                     .expect("fixture lookup must find its expected value");
 
-                assert_eq!(
-                    declaration.matches("zeroext").count(),
-                    expected,
-                    "{native:?} {role:?} declaration"
-                );
+                assert_eq!(declaration.matches("zeroext").count(), expected, "{native:?} {role:?} declaration");
 
-                assert_eq!(
-                    call.matches("zeroext").count(),
-                    expected,
-                    "{native:?} {role:?} call"
-                );
+                assert_eq!(call.matches("zeroext").count(), expected, "{native:?} {role:?} call");
 
-                let indirect_values = if matches!(
-                    native,
-                    NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs
-                ) {
+                let indirect_values = if matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs) {
                     signature
                         .parameters()
                         .iter()
@@ -839,11 +671,7 @@ mod tests {
                 };
 
                 for (kind, instruction) in [("declaration", declaration), ("call", call)] {
-                    assert_eq!(
-                        instruction.matches("byval(").count(),
-                        indirect_values,
-                        "{native:?} {role:?} {kind}"
-                    );
+                    assert_eq!(instruction.matches("byval(").count(), indirect_values, "{native:?} {role:?} {kind}");
                 }
             }
         }

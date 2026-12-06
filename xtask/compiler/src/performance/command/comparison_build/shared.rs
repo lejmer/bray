@@ -3,12 +3,10 @@ use std::path::{Path, PathBuf};
 
 use bray_target::{NativeTarget, ObjectFormat};
 
-use crate::performance::compilation::{
-    authority, external_invocation, source_bytes, source_digest,
-};
+use crate::performance::compilation::{authority, external_invocation, source_bytes, source_digest};
 use crate::performance::model::{
-    CompilationBuildReport, CompilationEvidenceReport, CompilationKind, CompilationReuseEvidence,
-    LibraryReuse, LinkerInvocationReport, PeerBatching, PeerCompilerConfiguration,
+    CompilationBuildReport, CompilationEvidenceReport, CompilationKind, CompilationReuseEvidence, LibraryReuse,
+    LinkerInvocationReport, PeerBatching, PeerCompilerConfiguration,
 };
 
 pub(super) struct PeerReportInput<'a> {
@@ -35,35 +33,19 @@ pub(super) fn peer_report(input: PeerReportInput<'_>) -> Result<CompilationBuild
                 driver: input.compiler.to_owned(),
                 arguments: arguments.clone(),
             },
-            input
-                .evidence
-                .map(|configuration| CompilationEvidenceReport {
-                    compiler: external_invocation(
-                        input.compiler,
-                        configuration.arguments,
-                        configuration.environment,
-                    ),
-                    linker_map: input.linker_map,
-                }),
+            input.evidence.map(|configuration| CompilationEvidenceReport {
+                compiler: external_invocation(input.compiler, configuration.arguments, configuration.environment),
+                linker_map: input.linker_map,
+            }),
         ),
-        CompilationKind::Library => (
-            LibraryReuse::Source,
-            LinkerInvocationReport::NotApplicable,
-            None,
-        ),
+        CompilationKind::Library => (LibraryReuse::Source, LinkerInvocationReport::NotApplicable, None),
     };
 
     Ok(CompilationBuildReport {
         toolchain: input.toolchain,
         source_sha256: source_digest(input.source),
         elapsed_nanoseconds: input.elapsed_nanoseconds,
-        authority: authority(
-            1,
-            source_bytes(input.source)?,
-            input.packages,
-            input.modules,
-            library_reuse,
-        ),
+        authority: authority(1, source_bytes(input.source)?, input.packages, input.modules, library_reuse),
         compiler: external_invocation(input.compiler, arguments, input.configuration.environment),
         linker,
         evidence,
@@ -89,23 +71,16 @@ pub(super) fn object_name(target: NativeTarget) -> PathBuf {
 }
 
 pub(super) fn require_object(path: &Path) -> Result<(), String> {
-    let metadata = std::fs::metadata(path)
-        .map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
+    let metadata = std::fs::metadata(path).map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
 
     if metadata.is_file() && metadata.len() > 0 {
         Ok(())
     } else {
-        Err(format!(
-            "matched library object is empty: {}",
-            path.display()
-        ))
+        Err(format!("matched library object is empty: {}", path.display()))
     }
 }
 
-pub(super) fn require_object_in_directory(
-    directory: &Path,
-    target: NativeTarget,
-) -> Result<(), String> {
+pub(super) fn require_object_in_directory(directory: &Path, target: NativeTarget) -> Result<(), String> {
     let suffix = match target.object_format() {
         ObjectFormat::Coff => "obj",
         ObjectFormat::Elf | ObjectFormat::MachO => "o",
@@ -118,10 +93,7 @@ pub(super) fn require_object_in_directory(
         .map_err(|error| format!("could not inspect {}: {error}", directory.display()))?
         .into_iter()
         .any(|entry| {
-            entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension == suffix)
+            entry.path().extension().is_some_and(|extension| extension == suffix)
                 && entry.metadata().is_ok_and(|metadata| metadata.len() > 0)
         });
 

@@ -4,8 +4,12 @@ use bray_bound_tree::{StorageOutcomeRows, StorageValueBoundary};
 
 use super::super::super::fixed_point::{FixedPointDomain, FlowDirection};
 use super::super::super::id::AnalysisBlockId;
-use super::super::super::model::{AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisOperation, AnalysisOperationKind, ControlFlowGraph};
-use super::super::super::outcomes::{FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, catch_path, continue_cleanup, edge_path, extend_path};
+use super::super::super::model::{
+    AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisOperation, AnalysisOperationKind, ControlFlowGraph,
+};
+use super::super::super::outcomes::{
+    FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, catch_path, continue_cleanup, edge_path, extend_path,
+};
 use super::super::state::ExecutionState;
 use super::merge::{ExecutionJoin, join_states};
 use super::model::{BlockExecutionEvidence, ExecutionFlow, ExecutionFlowDomain, OperationDomainEvidence};
@@ -23,15 +27,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn entry(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
         let join = ExecutionJoin::incoming_block(self.domain.graph, block);
 
-        self.states.state(block)?.joined(|state, next| { join_states(state, next, join); })
+        self.states.state(block)?.joined(|state, next| {
+            join_states(state, next, join);
+        })
     }
 
-    pub(in crate::analysis::guarantee) fn output_states(&self, block: AnalysisBlockId) -> impl Iterator<Item = &ExecutionState> {
+    pub(in crate::analysis::guarantee) fn output_states(
+        &self,
+        block: AnalysisBlockId,
+    ) -> impl Iterator<Item = &ExecutionState> {
         self.states.output(block).into_iter().flat_map(FlowOutcomes::states)
     }
 
     pub(in crate::analysis::guarantee) fn output(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
-        self.states.output(block)?.joined(|state, next| { join_states(state, next, ExecutionJoin::Block(block)); })
+        self.states.output(block)?.joined(|state, next| {
+            join_states(state, next, ExecutionJoin::Block(block));
+        })
     }
 
     /// Returns the state of every outcome that crosses `edge`.
@@ -90,11 +101,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn replay_admission(
-        &self, state: &mut ExecutionState, point: &AnalysisOperation, selection: Option<&StorageOutcomeRows>,
+        &self,
+        state: &mut ExecutionState,
+        point: &AnalysisOperation,
+        selection: Option<&StorageOutcomeRows>,
     ) {
         let operation = point.kind();
         let invocation = operation.occurrence();
-        let flow = self.checked_body.expect("execution admission retains its checked storage transition").storage_flow();
+
+        let flow =
+            self.checked_body.expect("execution admission retains its checked storage transition").storage_flow();
 
         let retirements = flow.operation_retirements(point.id(), StorageValueBoundary::Admission, selection);
 
@@ -104,7 +120,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // replace it at the same stable operation site.
         state.admitted_failure = None;
 
-        if !bray_symbols::DependencyFailureKind::ALL.into_iter().any(|kind| flow.invocation_can_fail(invocation, kind)) {
+        if !bray_symbols::DependencyFailureKind::ALL.into_iter().any(|kind| flow.invocation_can_fail(invocation, kind))
+        {
             return;
         }
 
@@ -118,23 +135,32 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn prepare_replay_outputs(&self, state: &mut ExecutionState, operation: &AnalysisOperation) {
-        let AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } = operation.kind() else { return; };
+        let AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } = operation.kind() else {
+            return;
+        };
 
-        if state.admitted_call(invocation).is_none_or(|entry| !entry.outputs.0.is_empty()) { return; }
+        if state.admitted_call(invocation).is_none_or(|entry| !entry.outputs.0.is_empty()) {
+            return;
+        }
 
-        if let Some(values) = self.checked_body.and_then(|body|
-            body.storage_flow().attempt_values(operation.id(), None))
+        if let Some(values) =
+            self.checked_body.and_then(|body| body.storage_flow().attempt_values(operation.id(), None))
         {
             self.prepare_captured_values(state, invocation, values);
         }
     }
 
-    fn replay_outcomes(&self, outcomes: &mut FlowOutcomes<ExecutionState>, block: AnalysisBlockId, point: &AnalysisOperation,
+    fn replay_outcomes(
+        &self,
+        outcomes: &mut FlowOutcomes<ExecutionState>,
+        block: AnalysisBlockId,
+        point: &AnalysisOperation,
         evidence: &mut BlockExecutionEvidence,
     ) {
         let operation = point.kind();
 
-        let expression = operation.explicit_attempt_expression()
+        let expression = operation
+            .explicit_attempt_expression()
             .filter(|_| self.certify_predicate || self.has_restricted_operations);
 
         let mut captured = Vec::new();
@@ -144,7 +170,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if let Some(expression) = expression
                     && let Some(proof) = self.operation_domain(&state, expression)
                 {
-                    evidence.operation_domains.entry(expression)
+                    evidence
+                        .operation_domains
+                        .entry(expression)
                         .and_modify(|current| current.merge(proof))
                         .or_insert(proof);
                 }
@@ -163,11 +191,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         };
 
-        continue_cleanup(point.id(), captured,
+        continue_cleanup(
+            point.id(),
+            captured,
             |continued, next| self.replay_with_cleanup_continuations(continued, point, next, &mut observe),
             |current, incoming| join_states(current, incoming, ExecutionJoin::Boundary),
             |path, continued| {
-                outcomes.merge(path, Cow::Owned(continued), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
+                outcomes.merge(path, Cow::Owned(continued), |state, next| {
+                    join_states(state, next, ExecutionJoin::Block(block))
+                });
             },
         );
     }
@@ -186,17 +218,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let mut integer_maximum = None;
 
-        let proven = self.operation_is_valid(
-            state, expression, &mut integer_maximum,
-        );
+        let proven = self.operation_is_valid(state, expression, &mut integer_maximum);
 
         Some(OperationDomainEvidence { proven, integer_maximum })
     }
 
     fn replay_outcome(
-        &self, outcomes: &mut FlowOutcomes<ExecutionState>, block: AnalysisBlockId, point: &AnalysisOperation,
+        &self,
+        outcomes: &mut FlowOutcomes<ExecutionState>,
+        block: AnalysisBlockId,
+        point: &AnalysisOperation,
         (budget, evidence, captured): (&mut usize, &mut BlockExecutionEvidence, &mut CapturedCleanup),
-        path: Option<OutcomePath>, mut state: ExecutionState,
+        path: Option<OutcomePath>,
+        mut state: ExecutionState,
     ) {
         let operation = point.kind();
         let invocation = operation.occurrence();
@@ -206,11 +240,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         {
             *budget -= alternatives.len() - 1;
 
-            self.visit_deferred_alternatives(state, operation, (frame, alternatives), |branch| branch, |producer, branch| {
-                let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(invocation, producer)));
+            self.visit_deferred_alternatives(
+                state,
+                operation,
+                (frame, alternatives),
+                |branch| branch,
+                |producer, branch| {
+                    let path = Some(extend_path(path.as_ref(), OutcomeStep::Frame(invocation, producer)));
 
-                self.replay_outcome(outcomes, block, point, (budget, evidence, captured), path, branch);
-            });
+                    self.replay_outcome(outcomes, block, point, (budget, evidence, captured), path, branch);
+                },
+            );
 
             return;
         }
@@ -226,7 +266,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     let path = Some(extend_path(path.as_ref(), OutcomeStep::TaskCompletion(invocation, outcome)));
 
-                    outcomes.merge(path, Cow::Owned(branch), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
+                    outcomes.merge(path, Cow::Owned(branch), |state, next| {
+                        join_states(state, next, ExecutionJoin::Block(block))
+                    });
                 }
             }
 
@@ -276,7 +318,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     evidence.record_call(&state, point);
                 }
 
-                outcomes.merge(path, Cow::Owned(state), |state, next| join_states(state, next, ExecutionJoin::Block(block)));
+                outcomes.merge(path, Cow::Owned(state), |state, next| {
+                    join_states(state, next, ExecutionJoin::Block(block))
+                });
             }
         });
     }
@@ -300,7 +344,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         self.replay_operation(
-            state, point,
+            state,
+            point,
             cleanup.then_some(&mut emit as &mut super::super::cleanup::Observer<'_>),
             None,
         )
@@ -310,14 +355,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain<'_, '_, C> {
     type State = FlowOutcomes<ExecutionState>;
 
-    fn direction(&self) -> FlowDirection { FlowDirection::Forward }
+    fn direction(&self) -> FlowDirection {
+        FlowDirection::Forward
+    }
 
-    fn bottom(&self) -> Self::State { FlowOutcomes::default() }
+    fn bottom(&self) -> Self::State {
+        FlowOutcomes::default()
+    }
 
     fn boundary(&self) -> Self::State {
         let body = self.checked_body.expect("execution certification reuses the checked storage flow");
 
-        self.entry_state(body.storage_flow().entry_observations()).map_or_else(FlowOutcomes::default, FlowOutcomes::entry)
+        self.entry_state(body.storage_flow().entry_observations())
+            .map_or_else(FlowOutcomes::default, FlowOutcomes::entry)
     }
 
     fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
@@ -369,7 +419,10 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
 
         for (path, state) in source.into_states() {
             if !state.completion_dependencies.is_empty() {
-                self.consumed_completion_dependencies.lock().expect("completion dependency lock is not poisoned").extend(state.completion_dependencies.iter().copied());
+                self.consumed_completion_dependencies
+                    .lock()
+                    .expect("completion dependency lock is not poisoned")
+                    .extend(state.completion_dependencies.iter().copied());
             }
 
             if let Some(incoming) = self.finish_edge(state, edge) {
@@ -381,7 +434,9 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize {
-        graph.blocks().len()
+        graph
+            .blocks()
+            .len()
             .saturating_mul(graph.operations().len().saturating_add(graph.edges().len()).saturating_add(1))
             .saturating_mul(16)
     }

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
-    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId,
-    BoundLiteralKind, BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
+    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind,
+    BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
@@ -47,9 +47,7 @@ pub(super) fn add_intrinsic_constraints(
 
 fn intrinsic_representation_role(expression: &BoundExpression) -> Option<RepresentationRole> {
     match expression {
-        BoundExpression::Assignment(_) | BoundExpression::Generator(_) => {
-            Some(RepresentationRole::Unit)
-        }
+        BoundExpression::Assignment(_) | BoundExpression::Generator(_) => Some(RepresentationRole::Unit),
         BoundExpression::Literal(literal) => match literal.kind() {
             BoundLiteralKind::Boolean => Some(RepresentationRole::ScalarBool),
             BoundLiteralKind::Character => Some(RepresentationRole::ScalarChar),
@@ -85,13 +83,7 @@ pub(super) fn add_semantic_context_constraints<C>(
         (
             SemanticUnitContext::PredicateDefinition(_) | SemanticUnitContext::TargetGate(_),
             CheckerUnitRoot::Expression(expression),
-        ) => add_operand_expectation(
-            request,
-            Some(expression),
-            Some(boolean),
-            variables,
-            inference,
-        ),
+        ) => add_operand_expectation(request, Some(expression), Some(boolean), variables, inference),
         (
             SemanticUnitContext::Constraint(_) | SemanticUnitContext::ContractClause(_),
             CheckerUnitRoot::ExpressionSequence(block),
@@ -105,13 +97,7 @@ pub(super) fn add_semantic_context_constraints<C>(
                 !matches!(request.view().expression(*expression), Some(BoundExpression::Structured(structured))
                     if structured.kind() == BoundStructuredExpressionKind::Assertion)
             }) {
-                add_operand_expectation(
-                    request,
-                    Some(expression),
-                    Some(boolean),
-                    variables,
-                    inference,
-                );
+                add_operand_expectation(request, Some(expression), Some(boolean), variables, inference);
             }
         }
         (
@@ -165,8 +151,7 @@ where
                         .and_then(|target| regions.result(target))
                         .map_or(types.never, |region| match region.kind() {
                             ResultRegionKind::SingleYield => types.never,
-                            ResultRegionKind::ArrayGenerator
-                            | ResultRegionKind::GeneralGenerator => types.unit,
+                            ResultRegionKind::ArrayGenerator | ResultRegionKind::GeneralGenerator => types.unit,
                         }),
                     BoundControlTransferKind::Return
                     | BoundControlTransferKind::Break
@@ -182,13 +167,7 @@ where
             }
             BoundExpression::Match(expression) => {
                 for arm in expression.arms() {
-                    add_operand_expectation(
-                        request,
-                        arm.guard(),
-                        Some(types.boolean),
-                        variables,
-                        inference,
-                    );
+                    add_operand_expectation(request, arm.guard(), Some(types.boolean), variables, inference);
 
                     if let Some(block_variable) = block_variables.get(&arm.body()).copied() {
                         inference.unify(variable, block_variable, expression_id);
@@ -208,13 +187,7 @@ where
                 if structured.kind() == BoundStructuredExpressionKind::Conditional =>
             {
                 for condition in structured.operands() {
-                    add_operand_expectation(
-                        request,
-                        Some(*condition),
-                        Some(types.boolean),
-                        variables,
-                        inference,
-                    );
+                    add_operand_expectation(request, Some(*condition), Some(types.boolean), variables, inference);
                 }
 
                 for block in structured.blocks() {
@@ -227,9 +200,7 @@ where
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
-            BoundExpression::Structured(structured)
-                if structured.kind() == BoundStructuredExpressionKind::While =>
-            {
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::While => {
                 add_operand_expectation(
                     request,
                     structured.operands().first().copied(),
@@ -246,14 +217,10 @@ where
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
-            BoundExpression::Structured(structured)
-                if structured.kind() == BoundStructuredExpressionKind::Loop =>
-            {
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Loop => {
                 inference.add_evidence(variable, types.never, expression_id);
             }
-            BoundExpression::Structured(structured)
-                if structured.kind() == BoundStructuredExpressionKind::With =>
-            {
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
                 if !types.scoped_failures.contains_key(&expression_id)
                     && let Some(block) = structured.blocks().first()
                     && let Some(block_variable) = block_variables.get(block).copied()
@@ -301,7 +268,9 @@ where
                         Some(BoundExpression::Structured(message)) if message.kind() == BoundStructuredExpressionKind::Absence);
 
                 let message_type = if absent {
-                    request.semantic_values().intern_type(TypeData::Nullable(types.string))
+                    request
+                        .semantic_values()
+                        .intern_type(TypeData::Nullable(types.string))
                         .unwrap_or_else(|error| panic!("semantic store interns the absent message type: {error:?}"))
                 } else {
                     types.string
@@ -309,9 +278,7 @@ where
 
                 add_operand_expectation(request, message, Some(message_type), variables, inference);
             }
-            BoundExpression::Structured(structured)
-                if structured.kind() == BoundStructuredExpressionKind::Panic =>
-            {
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Panic => {
                 add_operand_expectation(
                     request,
                     structured.operands().first().copied(),
@@ -340,12 +307,7 @@ pub(super) fn add_operand_expectation<C>(
         return;
     };
 
-    add_expectations(
-        request,
-        [ExpressionTypeExpectation::new(expression, expected)],
-        variables,
-        inference,
-    );
+    add_expectations(request, [ExpressionTypeExpectation::new(expression, expected)], variables, inference);
 }
 
 pub(super) fn block_expectations<C>(
@@ -381,11 +343,7 @@ where
                     push_expected_initializer(&mut expectations, binding.initializer(), expected);
                 }
                 BoundBlockItem::LocalConstant(constant) => {
-                    push_expected_initializer(
-                        &mut expectations,
-                        constant.initializer(),
-                        constant.declared_type().ty(),
-                    );
+                    push_expected_initializer(&mut expectations, constant.initializer(), constant.declared_type().ty());
                 }
                 BoundBlockItem::Expression(_) => {}
             }
@@ -424,25 +382,14 @@ where
             return None;
         }
 
-        let variable = variables
-            .get(&expectation.expression())
-            .copied()
-            .unwrap_or_else(|| {
-                panic!(
-                    "expectation expression {:?} must have an inference variable",
-                    expectation.expression()
-                )
-            });
+        let variable = variables.get(&expectation.expression()).copied().unwrap_or_else(|| {
+            panic!("expectation expression {:?} must have an inference variable", expectation.expression())
+        });
 
         let expression = request
             .view()
             .expression(expectation.expression())
-            .unwrap_or_else(|| {
-                panic!(
-                    "expectation expression {:?} must be committed",
-                    expectation.expression()
-                )
-            });
+            .unwrap_or_else(|| panic!("expectation expression {:?} must be committed", expectation.expression()));
 
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
@@ -459,10 +406,7 @@ where
                 || is_contextual_numeric_literal(request, expectation.expression());
 
             if present {
-                pending.push(ExpressionTypeExpectation::new(
-                    expectation.expression(),
-                    *contained,
-                ));
+                pending.push(ExpressionTypeExpectation::new(expectation.expression(), *contained));
 
                 continue;
             }
@@ -478,10 +422,7 @@ where
             (BoundExpression::Structured(borrow), TypeData::Borrow { kind, target })
                 if borrow.kind() == BoundStructuredExpressionKind::Borrow
                     && borrow.borrow_kind() == Some(*kind)
-                    && matches!(
-                        request.semantic_values().type_data(*target),
-                        TypeData::TraitView(_)
-                    ) =>
+                    && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
             {
                 inference.replace_evidence(variable, expectation.ty());
             }
@@ -496,20 +437,13 @@ where
             }
             (
                 BoundExpression::StructConstruction(construction),
-                TypeData::Named {
-                    definition: NamedTypeSymbolId::Struct(_),
-                    ..
-                },
+                TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. },
             ) if construction.head().is_none() => {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());
             }
-            (
-                expression,
-                TypeData::Named {
-                    definition: NamedTypeSymbolId::Union(expected),
-                    ..
-                },
-            ) if qualified_union_construction(request, expression) == Some(*expected) => {
+            (expression, TypeData::Named { definition: NamedTypeSymbolId::Union(expected), .. })
+                if qualified_union_construction(request, expression) == Some(*expected) =>
+            {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());
             }
             (BoundExpression::Structured(structured), TypeData::Tuple(expected_elements))
@@ -528,8 +462,7 @@ where
             (BoundExpression::Structured(structured), TypeData::Array { element, .. })
                 if matches!(
                     structured.kind(),
-                    BoundStructuredExpressionKind::Array
-                        | BoundStructuredExpressionKind::RepeatedArray
+                    BoundStructuredExpressionKind::Array | BoundStructuredExpressionKind::RepeatedArray
                 ) =>
             {
                 if structured.kind() == BoundStructuredExpressionKind::RepeatedArray {
@@ -554,9 +487,13 @@ where
             (BoundExpression::Structured(structured), _)
                 if structured.kind() == BoundStructuredExpressionKind::TrustBoundary =>
             {
-                pending.extend(structured.operands().first().copied().map(|expression| {
-                    ExpressionTypeExpectation::new(expression, expectation.ty())
-                }));
+                pending.extend(
+                    structured
+                        .operands()
+                        .first()
+                        .copied()
+                        .map(|expression| ExpressionTypeExpectation::new(expression, expectation.ty())),
+                );
             }
             _ => {}
         }
@@ -570,9 +507,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     match request.view().expression(expression) {
-        Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)) => {
-            true
-        }
+        Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)) => true,
         Some(BoundExpression::Call(call)) => matches!(
             request.view().expression(call.callee()),
             Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_))
@@ -581,28 +516,18 @@ where
     }
 }
 
-fn is_contextual_numeric_literal<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-) -> bool
+fn is_contextual_numeric_literal<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
     match request.view().expression(expression) {
-        Some(BoundExpression::Literal(literal)) => matches!(
-            literal.kind(),
-            BoundLiteralKind::Integer | BoundLiteralKind::Real | BoundLiteralKind::Imaginary
-        ),
+        Some(BoundExpression::Literal(literal)) => {
+            matches!(literal.kind(), BoundLiteralKind::Integer | BoundLiteralKind::Real | BoundLiteralKind::Imaginary)
+        }
         Some(BoundExpression::Unary(unary))
-            if matches!(
-                unary.operator(),
-                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
-            ) =>
+            if matches!(unary.operator(), BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot) =>
         {
-            unary
-                .operands()
-                .first()
-                .is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
+            unary.operands().first().is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
         }
         _ => false,
     }
@@ -618,8 +543,7 @@ where
     let member = match expression {
         BoundExpression::MemberAccess(member) => member,
         BoundExpression::Call(call) => {
-            let BoundExpression::MemberAccess(member) = request.view().expression(call.callee())?
-            else {
+            let BoundExpression::MemberAccess(member) = request.view().expression(call.callee())? else {
                 return None;
             };
 
@@ -636,8 +560,7 @@ where
         return None;
     }
 
-    let BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::Union(union)) = receiver.target()
-    else {
+    let BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::Union(union)) = receiver.target() else {
         return None;
     };
 

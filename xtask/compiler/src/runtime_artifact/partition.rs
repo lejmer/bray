@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit, NativeUnitKind,
-    NativeUnitResolver, NativeUnitSummary, scan_object_unit_summary,
+    NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitResolver,
+    NativeUnitSummary, scan_object_unit_summary,
 };
 use bray_target::NativeTarget;
 use sha2::{Digest, Sha256};
@@ -65,8 +65,7 @@ impl RuntimeArchivePartitioner {
                 .ok_or(CommandError::RuntimePartitionFailed)?
                 .to_owned();
 
-            let summary =
-                scan_object_unit_summary(&member.bytes).unwrap_or(NativeUnitSummary::opaque([]));
+            let summary = scan_object_unit_summary(&member.bytes).unwrap_or(NativeUnitSummary::opaque([]));
 
             units.push(NativeUnit::new(digest, NativeUnitKind::Object, summary, []));
             member_bytes.insert(digest, member.bytes);
@@ -95,32 +94,25 @@ impl RuntimeArchivePartitioner {
         let index = NativeArtifactIndex::try_new(self.target, producer, units, groups)
             .map_err(CommandError::RuntimePartitionIndex)?;
 
-        let reachable =
-            NativeUnitResolver::new([index])
-                .select_seeded([], owned.keys().map(|&digest| {
-                    bray_native_artifact::NativeUnitLocation {
-                        artifact: 0,
-                        digest,
-                    }
-                }))
-                .map_err(CommandError::RuntimePartitionResolution)?;
+        let reachable = NativeUnitResolver::new([index])
+            .select_seeded(
+                [],
+                owned.keys().map(|&digest| bray_native_artifact::NativeUnitLocation { artifact: 0, digest }),
+            )
+            .map_err(CommandError::RuntimePartitionResolution)?;
 
         for location in reachable.units() {
             let digest = location.digest;
 
-            let bytes = member_bytes
-                .remove(&digest)
-                .ok_or(CommandError::RuntimePartitionFailed)?;
+            let bytes = member_bytes.remove(&digest).ok_or(CommandError::RuntimePartitionFailed)?;
 
             if let Some(owner) = owned.get_mut(&digest) {
                 *owner = bytes;
             } else if test_support {
                 self.test_support.entry(digest).or_insert(bytes);
             } else {
-                let support = self.support.entry(digest).or_insert_with(|| SupportMember {
-                    bytes,
-                    owners: BTreeSet::new(),
-                });
+                let support =
+                    self.support.entry(digest).or_insert_with(|| SupportMember { bytes, owners: BTreeSet::new() });
 
                 support.owners.insert(kind);
             }
@@ -131,21 +123,14 @@ impl RuntimeArchivePartitioner {
         Ok(())
     }
 
-    pub(super) fn write(
-        self,
-        target: NativeTarget,
-        output: &Path,
-    ) -> Result<Vec<RuntimeSupportArchive>, CommandError> {
+    pub(super) fn write(self, target: NativeTarget, output: &Path) -> Result<Vec<RuntimeSupportArchive>, CommandError> {
         let mut grouped = BTreeMap::<BTreeSet<RuntimeArchiveKind>, Vec<Vec<u8>>>::new();
 
         for member in self.support.into_values() {
             grouped.entry(member.owners).or_default().push(member.bytes);
         }
 
-        grouped.insert(
-            BTreeSet::from([RuntimeArchiveKind::TestHost]),
-            self.test_support.into_values().collect(),
-        );
+        grouped.insert(BTreeSet::from([RuntimeArchiveKind::TestHost]), self.test_support.into_values().collect());
 
         let mut support = Vec::with_capacity(grouped.len());
 
@@ -164,12 +149,9 @@ impl RuntimeArchivePartitioner {
         for (kind, members) in self.components {
             let archive = output.join(super::command::archive_file_name(target, kind));
 
-            let bytes = crate::native_archive::archive_bytes(
-                &self.tool,
-                &members.into_values().collect::<Vec<_>>(),
-                "o",
-            )
-            .map_err(CommandError::RuntimePartitionTool)?;
+            let bytes =
+                crate::native_archive::archive_bytes(&self.tool, &members.into_values().collect::<Vec<_>>(), "o")
+                    .map_err(CommandError::RuntimePartitionTool)?;
 
             fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
         }
@@ -179,20 +161,13 @@ impl RuntimeArchivePartitioner {
 }
 
 fn support_name(owners: &BTreeSet<RuntimeArchiveKind>) -> String {
-    owners
-        .iter()
-        .map(|owner| owner.component_name())
-        .collect::<Vec<_>>()
-        .join("_")
+    owners.iter().map(|owner| owner.component_name()).collect::<Vec<_>>().join("_")
 }
 
 fn support_archive_file_name(target: NativeTarget, name: &str) -> String {
-    bray_target::TargetOutputName::for_native(
-        target.object_format(),
-        bray_target::TargetOutputKind::StaticLibrary,
-    )
-    .file_name(&format!("bray_runtime_support_{name}"))
-    .unwrap_or_else(|| panic!("runtime support identity must form a native archive name"))
+    bray_target::TargetOutputName::for_native(target.object_format(), bray_target::TargetOutputKind::StaticLibrary)
+        .file_name(&format!("bray_runtime_support_{name}"))
+        .unwrap_or_else(|| panic!("runtime support identity must form a native archive name"))
 }
 
 pub(super) struct ArchiveMember {
@@ -200,15 +175,8 @@ pub(super) struct ArchiveMember {
     pub(super) bytes: Vec<u8>,
 }
 
-pub(super) fn extract_members(
-    tool: &Path,
-    archive: &Path,
-) -> Result<Vec<ArchiveMember>, CommandError> {
-    let listing = Command::new(tool)
-        .arg("t")
-        .arg(archive)
-        .output()
-        .map_err(CommandError::RuntimePartitionTool)?;
+pub(super) fn extract_members(tool: &Path, archive: &Path) -> Result<Vec<ArchiveMember>, CommandError> {
+    let listing = Command::new(tool).arg("t").arg(archive).output().map_err(CommandError::RuntimePartitionTool)?;
 
     if !listing.status.success() {
         return Err(CommandError::RuntimePartitionFailed);
@@ -220,8 +188,8 @@ pub(super) fn extract_members(
         .map(str::to_owned)
         .collect::<Vec<_>>();
 
-    let directory = xtask::workspace::scratch_directory("bray-runtime-members-")
-        .map_err(CommandError::TemporaryDirectory)?;
+    let directory =
+        xtask::workspace::scratch_directory("bray-runtime-members-").map_err(CommandError::TemporaryDirectory)?;
 
     let extraction = Command::new(tool)
         .current_dir(directory.path())
@@ -238,9 +206,7 @@ pub(super) fn extract_members(
     let mut members = Vec::with_capacity(names.len());
 
     for name in names {
-        let file_name = Path::new(&name)
-            .file_name()
-            .ok_or(CommandError::RuntimePartitionFailed)?;
+        let file_name = Path::new(&name).file_name().ok_or(CommandError::RuntimePartitionFailed)?;
 
         if !seen.insert(file_name.to_owned()) {
             continue;

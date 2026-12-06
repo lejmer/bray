@@ -51,10 +51,7 @@ impl ModulePathKey {
         I: IntoIterator<Item = S>,
         S: Into<Arc<str>>,
     {
-        let segments: Option<Vec<_>> = segments
-            .into_iter()
-            .map(NonEmptySharedStr::try_new)
-            .collect();
+        let segments: Option<Vec<_>> = segments.into_iter().map(NonEmptySharedStr::try_new).collect();
 
         let segments = segments?;
 
@@ -186,11 +183,7 @@ pub struct SynthesizedSymbolKey {
 
 impl SynthesizedSymbolKey {
     /// Creates a synthesized key when the role and ordinal shape agree.
-    pub fn try_new(
-        role: SynthesizedSymbolRole,
-        subject: SymbolKey,
-        ordinal: Option<SymbolOrdinal>,
-    ) -> Option<Self> {
+    pub fn try_new(role: SynthesizedSymbolRole, subject: SymbolKey, ordinal: Option<SymbolOrdinal>) -> Option<Self> {
         match (role, ordinal) {
             (
                 SynthesizedSymbolRole::DeclaredGenericTypeParameter
@@ -219,20 +212,12 @@ impl SynthesizedSymbolKey {
 
     /// Creates a written generic type-parameter key for generated declaration syntax.
     pub fn declared_generic_type_parameter(subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
-        Self::with_ordinal(
-            SynthesizedSymbolRole::DeclaredGenericTypeParameter,
-            subject,
-            ordinal,
-        )
+        Self::with_ordinal(SynthesizedSymbolRole::DeclaredGenericTypeParameter, subject, ordinal)
     }
 
     /// Creates a written generic constant-parameter key for generated declaration syntax.
     pub fn declared_generic_const_parameter(subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
-        Self::with_ordinal(
-            SynthesizedSymbolRole::DeclaredGenericConstParameter,
-            subject,
-            ordinal,
-        )
+        Self::with_ordinal(SynthesizedSymbolRole::DeclaredGenericConstParameter, subject, ordinal)
     }
 
     /// Creates a written callable-parameter key for generated declaration syntax.
@@ -246,35 +231,18 @@ impl SynthesizedSymbolKey {
     }
 
     /// Creates an inferred implementation type-parameter key.
-    pub fn inferred_implementation_type_parameter(
-        subject: SymbolKey,
-        ordinal: SymbolOrdinal,
-    ) -> Self {
-        Self::with_ordinal(
-            SynthesizedSymbolRole::InferredImplementationTypeParameter,
-            subject,
-            ordinal,
-        )
+    pub fn inferred_implementation_type_parameter(subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
+        Self::with_ordinal(SynthesizedSymbolRole::InferredImplementationTypeParameter, subject, ordinal)
     }
 
     /// Creates an inferred implementation constant-parameter key.
-    pub fn inferred_implementation_const_parameter(
-        subject: SymbolKey,
-        ordinal: SymbolOrdinal,
-    ) -> Self {
-        Self::with_ordinal(
-            SynthesizedSymbolRole::InferredImplementationConstParameter,
-            subject,
-            ordinal,
-        )
+    pub fn inferred_implementation_const_parameter(subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
+        Self::with_ordinal(SynthesizedSymbolRole::InferredImplementationConstParameter, subject, ordinal)
     }
 
     /// Creates a callable parameter default-provider key.
     pub fn callable_parameter_default_provider(subject: SymbolKey) -> Self {
-        Self::without_ordinal(
-            SynthesizedSymbolRole::CallableParameterDefaultProvider,
-            subject,
-        )
+        Self::without_ordinal(SynthesizedSymbolRole::CallableParameterDefaultProvider, subject)
     }
 
     /// Creates a struct field default-provider key.
@@ -308,23 +276,11 @@ impl SynthesizedSymbolKey {
     }
 
     fn without_ordinal(role: SynthesizedSymbolRole, subject: SymbolKey) -> Self {
-        Self {
-            role,
-            subject,
-            ordinal: None,
-        }
+        Self { role, subject, ordinal: None }
     }
 
-    fn with_ordinal(
-        role: SynthesizedSymbolRole,
-        subject: SymbolKey,
-        ordinal: SymbolOrdinal,
-    ) -> Self {
-        Self {
-            role,
-            subject,
-            ordinal: Some(ordinal),
-        }
+    fn with_ordinal(role: SynthesizedSymbolRole, subject: SymbolKey, ordinal: SymbolOrdinal) -> Self {
+        Self { role, subject, ordinal: Some(ordinal) }
     }
 }
 
@@ -399,35 +355,21 @@ impl SymbolKey {
     /// Creates a key for a source declaration under its immediate semantic owner.
     ///
     /// Returns `None` for roots, modules, synthesized-only kinds, and body-local kinds.
-    pub fn source_declaration(
-        owner: SymbolKey,
-        kind: SymbolKind,
-        declaration: DeclarationId,
-    ) -> Option<Self> {
+    pub fn source_declaration(owner: SymbolKey, kind: SymbolKind, declaration: DeclarationId) -> Option<Self> {
         if !kind.can_be_source_declared() {
             return None;
         }
 
-        Some(Self(Arc::new(SymbolKeyData::SourceDeclaration {
-            owner,
-            kind,
-            declaration,
-        })))
+        Some(Self(Arc::new(SymbolKeyData::SourceDeclaration { owner, kind, declaration })))
     }
 
     /// Creates a key for one compiler-known declaration.
-    pub fn compiler_known_declaration(
-        key: CompilerKnownDeclarationKey,
-        kind: SymbolKind,
-    ) -> Option<Self> {
+    pub fn compiler_known_declaration(key: CompilerKnownDeclarationKey, kind: SymbolKind) -> Option<Self> {
         if !kind.can_be_source_declared() {
             return None;
         }
 
-        Some(Self(Arc::new(SymbolKeyData::CompilerKnownDeclaration {
-            key,
-            kind,
-        })))
+        Some(Self(Arc::new(SymbolKeyData::CompilerKnownDeclaration { key, kind })))
     }
 
     /// Creates a key for a synthesized declaration-surface symbol.
@@ -454,18 +396,12 @@ impl SymbolKey {
     pub fn package_identity(&self) -> Option<&PackageIdentity> {
         match self.data() {
             SymbolKeyData::Root(SymbolRootKey::Package(package))
-            | SymbolKeyData::Module {
-                owner: SymbolRootKey::Package(package),
-                ..
-            } => Some(package),
+            | SymbolKeyData::Module { owner: SymbolRootKey::Package(package), .. } => Some(package),
             SymbolKeyData::SourceDeclaration { owner, .. } => owner.package_identity(),
             SymbolKeyData::Synthesized(key) => key.subject().package_identity(),
             SymbolKeyData::External(key) => Some(key.package_identity()),
             SymbolKeyData::Root(SymbolRootKey::CompilerKnownEnvironment)
-            | SymbolKeyData::Module {
-                owner: SymbolRootKey::CompilerKnownEnvironment,
-                ..
-            }
+            | SymbolKeyData::Module { owner: SymbolRootKey::CompilerKnownEnvironment, .. }
             | SymbolKeyData::CompilerKnownDeclaration { .. } => None,
         }
     }
@@ -498,8 +434,8 @@ mod tests {
     use bray_declarations::DeclarationId;
 
     use super::{
-        ModulePathKey, PackageIdentity, SymbolKey, SymbolOrdinal, SymbolRootKey,
-        SynthesizedSymbolKey, SynthesizedSymbolRole,
+        ModulePathKey, PackageIdentity, SymbolKey, SymbolOrdinal, SymbolRootKey, SynthesizedSymbolKey,
+        SynthesizedSymbolRole,
     };
     use crate::SymbolKind;
 
@@ -558,10 +494,7 @@ mod tests {
 
         assert_eq!(source.package_identity(), Some(&package));
 
-        assert_eq!(
-            SymbolKey::compiler_known_environment().package_identity(),
-            None
-        );
+        assert_eq!(SymbolKey::compiler_known_environment().package_identity(), None);
     }
 
     #[test]
@@ -576,18 +509,14 @@ mod tests {
     fn roots_and_module_owners_participate_in_identity() {
         let package_module = module_key();
 
-        let compiler_module =
-            SymbolKey::module(SymbolRootKey::CompilerKnownEnvironment, module_path());
+        let compiler_module = SymbolKey::module(SymbolRootKey::CompilerKnownEnvironment, module_path());
 
         assert_ne!(package_module, compiler_module);
 
         assert_eq!(package_module.kind(), SymbolKind::Module);
         assert_eq!(compiler_module.kind(), SymbolKind::Module);
 
-        assert_ne!(
-            SymbolKey::package(package_identity()),
-            SymbolKey::compiler_known_environment()
-        );
+        assert_ne!(SymbolKey::package(package_identity()), SymbolKey::compiler_known_environment());
     }
 
     #[test]
@@ -595,45 +524,30 @@ mod tests {
         let owner = module_key();
 
         assert_eq!(
-            SymbolKey::source_declaration(
-                owner.clone(),
-                SymbolKind::ReceiverParameter,
-                DeclarationId::new(0)
-            ),
+            SymbolKey::source_declaration(owner.clone(), SymbolKind::ReceiverParameter, DeclarationId::new(0)),
             None
         );
 
-        assert_eq!(
-            SymbolKey::source_declaration(owner, SymbolKind::LocalBinding, DeclarationId::new(1)),
-            None
-        );
+        assert_eq!(SymbolKey::source_declaration(owner, SymbolKind::LocalBinding, DeclarationId::new(1)), None);
     }
 
     #[test]
     fn synthesized_roles_determine_kinds_and_ordinals() {
         let implementation = source_key(SymbolKind::InherentImplementation, 8);
 
-        let first = SynthesizedSymbolKey::inferred_implementation_type_parameter(
-            implementation.clone(),
-            SymbolOrdinal::new(0),
-        );
+        let first =
+            SynthesizedSymbolKey::inferred_implementation_type_parameter(implementation.clone(), SymbolOrdinal::new(0));
 
-        let second = SynthesizedSymbolKey::inferred_implementation_type_parameter(
-            implementation,
-            SymbolOrdinal::new(1),
-        );
+        let second =
+            SynthesizedSymbolKey::inferred_implementation_type_parameter(implementation, SymbolOrdinal::new(1));
 
-        assert_eq!(
-            first.role(),
-            SynthesizedSymbolRole::InferredImplementationTypeParameter
-        );
+        assert_eq!(first.role(), SynthesizedSymbolRole::InferredImplementationTypeParameter);
 
         assert_eq!(first.kind(), SymbolKind::GenericTypeParameter);
         assert_eq!(first.ordinal(), Some(SymbolOrdinal::new(0)));
         assert_ne!(first, second);
 
-        let receiver =
-            SynthesizedSymbolKey::receiver_parameter(source_key(SymbolKind::TypeCallableMember, 9));
+        let receiver = SynthesizedSymbolKey::receiver_parameter(source_key(SymbolKind::TypeCallableMember, 9));
 
         assert_eq!(receiver.kind(), SymbolKind::ReceiverParameter);
         assert_eq!(receiver.ordinal(), None);
@@ -642,10 +556,7 @@ mod tests {
 
         assert_eq!(receiver.kind(), SymbolKind::ReceiverParameter);
 
-        assert_eq!(
-            receiver.source_declaration_id(),
-            Some(DeclarationId::new(9))
-        );
+        assert_eq!(receiver.source_declaration_id(), Some(DeclarationId::new(9)));
     }
 
     #[test]

@@ -11,10 +11,7 @@ pub(super) struct ProfileSubjectRecord {
     pub(super) fingerprint: u64,
 }
 
-pub(super) fn profile_subject(
-    query: ProfileQueryKind,
-    key: &CompilationFactKey,
-) -> ProfileSubjectRecord {
+pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey) -> ProfileSubjectRecord {
     let kind = match key {
         CompilationFactKey::SourceUnitSyntax(_)
         | CompilationFactKey::SourceReferenceIndex(_)
@@ -60,10 +57,7 @@ pub(super) fn profile_subject(
         }
     }
 
-    ProfileSubjectRecord {
-        kind,
-        fingerprint: encoder.finish(),
-    }
+    ProfileSubjectRecord { kind, fingerprint: encoder.finish() }
 }
 
 const fn subject_kind_code(kind: CompilationProfileSubjectKind) -> u8 {

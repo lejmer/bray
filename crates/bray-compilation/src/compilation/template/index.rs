@@ -1,9 +1,7 @@
 use super::build::{SourceTemplateBuilder, incomplete};
 use crate::fact::FactQueryError;
 use bray_bound_tree::CheckedTemplateOperation;
-use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpressionKind, SelectedOperation, SemanticSelection,
-};
+use bray_bound_tree::{BoundExpressionId, BoundStructuredExpressionKind, SelectedOperation, SemanticSelection};
 
 impl SourceTemplateBuilder<'_, '_, '_> {
     pub(super) fn index(
@@ -18,47 +16,29 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         let call = match target {
-            bray_bound_tree::IndexTarget::Custom {
-                borrow_kind,
-                fulfillment,
-                witness,
-                ..
-            } => {
+            bray_bound_tree::IndexTarget::Custom { borrow_kind, fulfillment, witness, .. } => {
                 let (callable, substitution) = (fulfillment.definition().symbol(), fulfillment.substitution());
 
-                Some(std::sync::Arc::new(
-                    bray_bound_tree::CheckedTemplateIndexCall {
-                        callable,
-                        substitution,
-                        borrow_kind: *borrow_kind,
-                        dispatch: {
-                            let (implementation, substitution) =
-                                self.implementation_reference(*witness);
+                Some(std::sync::Arc::new(bray_bound_tree::CheckedTemplateIndexCall {
+                    callable,
+                    substitution,
+                    borrow_kind: *borrow_kind,
+                    dispatch: {
+                        let (implementation, substitution) = self.implementation_reference(*witness);
 
-                            bray_bound_tree::CheckedTemplateDispatch::Implementation(
-                                implementation,
-                                substitution,
-                            )
-                        },
+                        bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution)
                     },
-                ))
+                }))
             }
-            bray_bound_tree::IndexTarget::TraitConstraint {
-                borrow_kind,
-                member,
-                dispatch,
-                ..
-            } => {
+            bray_bound_tree::IndexTarget::TraitConstraint { borrow_kind, member, dispatch, .. } => {
                 let (callable, substitution) = (member.definition().symbol(), member.substitution());
 
-                Some(std::sync::Arc::new(
-                    bray_bound_tree::CheckedTemplateIndexCall {
-                        callable,
-                        substitution,
-                        borrow_kind: *borrow_kind,
-                        dispatch: self.constraint_dispatch(*dispatch)?,
-                    },
-                ))
+                Some(std::sync::Arc::new(bray_bound_tree::CheckedTemplateIndexCall {
+                    callable,
+                    substitution,
+                    borrow_kind: *borrow_kind,
+                    dispatch: self.constraint_dispatch(*dispatch)?,
+                }))
             }
             _ => None,
         };
@@ -80,21 +60,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     return Err(incomplete("invalid_slice_operand_count"));
                 };
 
-                let bounds = expression
-                    .slice_bounds()
-                    .ok_or_else(|| incomplete("missing_slice_bounds"))?;
+                let bounds = expression.slice_bounds().ok_or_else(|| incomplete("missing_slice_bounds"))?;
 
                 Ok(CheckedTemplateOperation::Slice {
                     call,
                     subject: self.place_expression(*subject)?,
-                    lower: bounds
-                        .lower()
-                        .map(|bound| self.expression(bound))
-                        .transpose()?,
-                    upper: bounds
-                        .upper()
-                        .map(|bound| self.expression(bound))
-                        .transpose()?,
+                    lower: bounds.lower().map(|bound| self.expression(bound)).transpose()?,
+                    upper: bounds.upper().map(|bound| self.expression(bound)).transpose()?,
                 })
             }
             _ => Err(incomplete("invalid_index_expression_kind")),

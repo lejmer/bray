@@ -40,50 +40,31 @@ where
 {
     let color = state_color(state);
 
-    let fields = fields
-        .iter()
-        .map(|field| field_template(*field, color))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let fields = fields.iter().map(|field| field_template(*field, color)).collect::<Vec<_>>().join(" ");
 
     let template = format!("   {} {fields}", state_marker(state));
 
     let style = progress_style(&template)
-        .with_key(
-            "path",
-            move |_: &ProgressState, writer: &mut dyn std::fmt::Write| {
-                let _ = writer.write_str(&path);
-            },
-        )
-        .with_key(
-            "count",
-            move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
-                let _ = writer.write_str(&count(state.pos(), state.len().unwrap_or_default()));
-            },
-        )
-        .with_key(
-            "detail",
-            move |_: &ProgressState, writer: &mut dyn std::fmt::Write| {
-                let _ = writer.write_str(&detail);
-            },
-        )
-        .with_key(
-            "duration",
-            move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
-                let _ = writer.write_str(&duration(state.elapsed()));
-            },
-        )
-        .with_key(
-            "percentage",
-            move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
-                let value = match state.len().unwrap_or_default() {
-                    0 => 100,
-                    total => state.pos().saturating_mul(100) / total,
-                };
+        .with_key("path", move |_: &ProgressState, writer: &mut dyn std::fmt::Write| {
+            let _ = writer.write_str(&path);
+        })
+        .with_key("count", move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
+            let _ = writer.write_str(&count(state.pos(), state.len().unwrap_or_default()));
+        })
+        .with_key("detail", move |_: &ProgressState, writer: &mut dyn std::fmt::Write| {
+            let _ = writer.write_str(&detail);
+        })
+        .with_key("duration", move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
+            let _ = writer.write_str(&duration(state.elapsed()));
+        })
+        .with_key("percentage", move |state: &ProgressState, writer: &mut dyn std::fmt::Write| {
+            let value = match state.len().unwrap_or_default() {
+                0 => 100,
+                total => state.pos().saturating_mul(100) / total,
+            };
 
-                let _ = writer.write_str(&percentage(value));
-            },
-        )
+            let _ = writer.write_str(&percentage(value));
+        })
         .progress_chars("━╸ ");
 
     match state {
@@ -99,11 +80,7 @@ pub(in crate::tack) fn render_plain_line(
     state: ProgressVisualState,
     mut value: impl FnMut(ProgressField) -> Option<String>,
 ) -> String {
-    let fields = fields
-        .iter()
-        .filter_map(|field| value(*field))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let fields = fields.iter().filter_map(|field| value(*field)).collect::<Vec<_>>().join(" ");
 
     format!("   {} {fields}", plain_marker(state))
 }
@@ -117,14 +94,8 @@ pub(in crate::tack) const fn plain_marker(state: ProgressVisualState) -> &'stati
     }
 }
 
-pub(in crate::tack) fn max_column_width<'text>(
-    values: impl IntoIterator<Item = &'text str>,
-) -> usize {
-    values
-        .into_iter()
-        .map(|value| value.chars().count())
-        .max()
-        .unwrap_or(0)
+pub(in crate::tack) fn max_column_width<'text>(values: impl IntoIterator<Item = &'text str>) -> usize {
+    values.into_iter().map(|value| value.chars().count()).max().unwrap_or(0)
 }
 
 pub(in crate::tack) fn padded(value: &str, width: usize) -> String {
@@ -210,15 +181,7 @@ mod tests {
             (ProgressVisualState::Complete, "✓"),
             (ProgressVisualState::Failed, "×"),
         ] {
-            let style = terminal_line_style(
-                &fields,
-                state,
-                String::new(),
-                String::new(),
-                count,
-                duration,
-                percentage,
-            );
+            let style = terminal_line_style(&fields, state, String::new(), String::new(), count, duration, percentage);
 
             assert_eq!(style.get_tick_str(0), marker);
             assert_eq!(style.get_final_tick_str(), marker);

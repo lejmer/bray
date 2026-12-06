@@ -6,14 +6,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Scope;
 
 use super::super::task::run_with_evaluations;
-use super::super::{
-    FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand,
-    SchedulerLocalOperation,
-};
+use super::super::{FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand, SchedulerLocalOperation};
 use crate::WorkerBudget;
-use crate::profile::{
-    CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileSession,
-};
+use crate::profile::{CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileSession};
 
 use super::execution::{ExecutionLease, ExecutionSlot, ExecutionSlots};
 #[cfg(test)]
@@ -50,10 +45,7 @@ impl FactScheduler {
         Self::with_profile(worker_budget, None)
     }
 
-    pub(crate) fn with_profile(
-        worker_budget: WorkerBudget,
-        profile: Option<Arc<ProfileSession>>,
-    ) -> Self {
+    pub(crate) fn with_profile(worker_budget: WorkerBudget, profile: Option<Arc<ProfileSession>>) -> Self {
         let worker_count = worker_budget.get();
 
         Self {
@@ -63,11 +55,7 @@ impl FactScheduler {
         }
     }
 
-    pub(crate) fn run<T>(
-        &self,
-        priority: QueryPriority,
-        operation: impl FnOnce() -> T,
-    ) -> Result<T, FactQueryError> {
+    pub(crate) fn run<T>(&self, priority: QueryPriority, operation: impl FnOnce() -> T) -> Result<T, FactQueryError> {
         self.run_demand(&QueryPriorityDemand::new(priority), operation)
     }
 
@@ -128,9 +116,7 @@ impl FactScheduler {
     where
         T: Send,
     {
-        let results = (0..len)
-            .map(|_| Mutex::new(None))
-            .collect::<Vec<Mutex<Option<T>>>>();
+        let results = (0..len).map(|_| Mutex::new(None)).collect::<Vec<Mutex<Option<T>>>>();
 
         let evaluate = |index: usize| -> Result<(), FactQueryError> {
             let value = operation(index);
@@ -199,11 +185,7 @@ impl FactScheduler {
         }
     }
 
-    fn run_lane<'scope>(
-        &'scope self,
-        scope: &'scope Scope<'scope, '_>,
-        work: &'scope IndexedWork<'scope>,
-    ) {
+    fn run_lane<'scope>(&'scope self, scope: &'scope Scope<'scope, '_>, work: &'scope IndexedWork<'scope>) {
         loop {
             self.add_helpers(scope, work);
 
@@ -222,11 +204,7 @@ impl FactScheduler {
     }
 
     /// Spawns a helper for each free slot while more items wait than this lane claims next.
-    fn add_helpers<'scope>(
-        &'scope self,
-        scope: &'scope Scope<'scope, '_>,
-        work: &'scope IndexedWork<'scope>,
-    ) {
+    fn add_helpers<'scope>(&'scope self, scope: &'scope Scope<'scope, '_>, work: &'scope IndexedWork<'scope>) {
         while work.next.load(Ordering::Relaxed).saturating_add(1) < work.len
             && work
                 .helpers
@@ -252,8 +230,7 @@ impl FactScheduler {
 
             work.running.fetch_add(1, Ordering::Relaxed);
 
-            let spawned = std::thread::Builder::new()
-                .spawn_scoped(scope, move || self.run_helper(scope, slot, work));
+            let spawned = std::thread::Builder::new().spawn_scoped(scope, move || self.run_helper(scope, slot, work));
 
             // A failed spawn drops the helper with its slot, and the existing lanes finish the
             // items.
@@ -307,19 +284,26 @@ impl FactScheduler {
         ACTIVE_SCHEDULERS
             .try_with(|active| {
                 let active = active.try_borrow().unwrap_or_else(|_| {
-                    panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::CurrentPriority, LocalStateFailure::BorrowConflict)
+                    panic!(
+                        "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                        SchedulerLocalOperation::CurrentPriority,
+                        LocalStateFailure::BorrowConflict
+                    )
                 });
 
                 Ok(active
                     .iter()
                     .rev()
-                    .find(|active| {
-                        active.identity == self.identity()
-                            && active.lease.held.load(Ordering::Relaxed)
-                    })
+                    .find(|active| active.identity == self.identity() && active.lease.held.load(Ordering::Relaxed))
                     .map(|active| active.lease.priority.current()))
             })
-            .unwrap_or_else(|_| panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::CurrentPriority, LocalStateFailure::Unavailable))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    SchedulerLocalOperation::CurrentPriority,
+                    LocalStateFailure::Unavailable
+                )
+            })
     }
 
     pub(crate) fn promote(&self, priority: &QueryPriorityDemand, requested: QueryPriority) {
@@ -327,19 +311,12 @@ impl FactScheduler {
         self.slots.priority_changed();
     }
 
-    fn execute<T>(
-        &self,
-        priority: &QueryPriorityDemand,
-        operation: impl FnOnce() -> T,
-    ) -> Result<T, FactQueryError> {
+    fn execute<T>(&self, priority: &QueryPriorityDemand, operation: impl FnOnce() -> T) -> Result<T, FactQueryError> {
         if self.is_active()? {
             return Ok(operation());
         }
 
-        let queue_span = self
-            .profile
-            .as_deref()
-            .map(|profile| profile.start(ProfileOperation::SchedulerQueue, None));
+        let queue_span = self.profile.as_deref().map(|profile| profile.start(ProfileOperation::SchedulerQueue, None));
 
         let _slot = self.slots.acquire(priority)?;
 
@@ -358,35 +335,52 @@ impl FactScheduler {
         ACTIVE_SCHEDULERS
             .try_with(|active| {
                 let active = active.try_borrow().unwrap_or_else(|_| {
-                    panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Inspect, LocalStateFailure::BorrowConflict)
+                    panic!(
+                        "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                        SchedulerLocalOperation::Inspect,
+                        LocalStateFailure::BorrowConflict
+                    )
                 });
 
-                Ok(active.iter().any(|active| {
-                    active.identity == self.identity() && active.lease.held.load(Ordering::Relaxed)
-                }))
+                Ok(active
+                    .iter()
+                    .any(|active| active.identity == self.identity() && active.lease.held.load(Ordering::Relaxed)))
             })
-            .unwrap_or_else(|_| panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Inspect, LocalStateFailure::Unavailable))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    SchedulerLocalOperation::Inspect,
+                    LocalStateFailure::Unavailable
+                )
+            })
     }
 
     fn suspend_current_slot(&self) -> Result<Option<Arc<ExecutionLease>>, FactQueryError> {
         let lease = ACTIVE_SCHEDULERS
             .try_with(|active| {
                 let active = active.try_borrow().unwrap_or_else(|_| {
-                    panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Inspect, LocalStateFailure::BorrowConflict)
+                    panic!(
+                        "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                        SchedulerLocalOperation::Inspect,
+                        LocalStateFailure::BorrowConflict
+                    )
                 });
 
                 Ok::<_, FactQueryError>(
                     active
                         .iter()
                         .rev()
-                        .find(|active| {
-                            active.identity == self.identity()
-                                && active.lease.held.load(Ordering::Relaxed)
-                        })
+                        .find(|active| active.identity == self.identity() && active.lease.held.load(Ordering::Relaxed))
                         .map(|active| Arc::clone(&active.lease)),
                 )
             })
-            .unwrap_or_else(|_| panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Inspect, LocalStateFailure::Unavailable))?;
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    SchedulerLocalOperation::Inspect,
+                    LocalStateFailure::Unavailable
+                )
+            })?;
 
         if let Some(lease) = &lease {
             lease.suspend(&self.slots)?;
@@ -403,38 +397,21 @@ impl FactScheduler {
 impl IndexedWork<'_> {
     fn record_panic(&self, panic: Box<dyn Any + Send>) {
         // The owner resumes the first panic once every helper has finished.
-        self.panic
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert(panic);
+        self.panic.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(panic);
     }
 }
 
-fn record_scheduler_error(
-    storage: &Mutex<Option<(usize, FactQueryError)>>,
-    item: usize,
-    error: FactQueryError,
-) {
+fn record_scheduler_error(storage: &Mutex<Option<(usize, FactQueryError)>>, item: usize, error: FactQueryError) {
     let mut current = storage.lock().unwrap_or_else(PoisonError::into_inner);
 
-    if current
-        .as_ref()
-        .is_none_or(|(current_item, _)| item < *current_item)
-    {
+    if current.as_ref().is_none_or(|(current_item, _)| item < *current_item) {
         *current = Some((item, error));
     }
 }
 
-fn publish_scheduled_result<T>(
-    slot: &Mutex<Option<T>>,
-    item: usize,
-    value: T,
-) -> Result<(), FactQueryError> {
+fn publish_scheduled_result<T>(slot: &Mutex<Option<T>>, item: usize, value: T) -> Result<(), FactQueryError> {
     let mut slot = slot.lock().unwrap_or_else(|_| {
-        panic!(
-            "query runtime SchedulerResultStatePoisoned contract failed: item={:?}",
-            Some(item)
-        )
+        panic!("query runtime SchedulerResultStatePoisoned contract failed: item={:?}", Some(item))
     });
 
     *slot = Some(value);
@@ -448,18 +425,10 @@ fn collect_scheduled_results<T>(slots: Vec<Mutex<Option<T>>>) -> Result<Vec<T>, 
         .enumerate()
         .map(|(index, slot)| {
             let result = slot.into_inner().unwrap_or_else(|_| {
-                panic!(
-                    "query runtime SchedulerResultStatePoisoned contract failed: item={:?}",
-                    Some(index)
-                )
+                panic!("query runtime SchedulerResultStatePoisoned contract failed: item={:?}", Some(index))
             });
 
-            result.ok_or_else(|| {
-                panic!(
-                    "query runtime WorkerTerminated contract failed: item={:?}",
-                    Some(index)
-                )
-            })
+            result.ok_or_else(|| panic!("query runtime WorkerTerminated contract failed: item={:?}", Some(index)))
         })
         .collect()
 }
@@ -473,14 +442,24 @@ impl ActiveSchedulerGuard {
         ACTIVE_SCHEDULERS
             .try_with(|active| {
                 let mut active = active.try_borrow_mut().unwrap_or_else(|_| {
-                    panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Enter, LocalStateFailure::BorrowConflict)
+                    panic!(
+                        "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                        SchedulerLocalOperation::Enter,
+                        LocalStateFailure::BorrowConflict
+                    )
                 });
 
                 active.push(ActiveScheduler { identity, lease });
 
                 Ok::<_, FactQueryError>(())
             })
-            .unwrap_or_else(|_| panic!("query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}", SchedulerLocalOperation::Enter, LocalStateFailure::Unavailable))?;
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SchedulerLocalStateUnavailable contract failed: operation={:?}, cause={:?}",
+                    SchedulerLocalOperation::Enter,
+                    LocalStateFailure::Unavailable
+                )
+            })?;
 
         Ok(Self { identity })
     }
@@ -490,33 +469,21 @@ impl Drop for ActiveSchedulerGuard {
     fn drop(&mut self) {
         let result = ACTIVE_SCHEDULERS.try_with(|active| {
             let Ok(mut active) = active.try_borrow_mut() else {
-                assert!(
-                    std::thread::panicking(),
-                    "active scheduler stack must be exclusively accessible at exit"
-                );
+                assert!(std::thread::panicking(), "active scheduler stack must be exclusively accessible at exit");
 
                 return;
             };
 
-            let matches = active
-                .last()
-                .is_some_and(|active| active.identity == self.identity);
+            let matches = active.last().is_some_and(|active| active.identity == self.identity);
 
             if matches {
                 active.pop();
             } else {
-                assert!(
-                    std::thread::panicking(),
-                    "active scheduler exit must match entry identity {}",
-                    self.identity
-                );
+                assert!(std::thread::panicking(), "active scheduler exit must match entry identity {}", self.identity);
             }
         });
 
-        assert!(
-            result.is_ok() || std::thread::panicking(),
-            "active scheduler stack must remain available at exit"
-        );
+        assert!(result.is_ok() || std::thread::panicking(), "active scheduler stack must remain available at exit");
     }
 }
 
@@ -533,15 +500,13 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        ExecutionSlots, FactScheduler, SlotState, collect_scheduled_results, grant_slot,
-        publish_scheduled_result, register_waiter, unregister_waiter,
+        ExecutionSlots, FactScheduler, SlotState, collect_scheduled_results, grant_slot, publish_scheduled_result,
+        register_waiter, unregister_waiter,
     };
     use crate::fact::{CapacityResource, FactQueryError, FactRuntimeFailure, QueryPriorityDemand};
     use crate::profile::ProfileSession;
     use crate::test_support::profile_context;
-    use crate::{
-        CompilationProfileConfiguration, CompilationProfileMode, QueryPriority, WorkerBudget,
-    };
+    use crate::{CompilationProfileConfiguration, CompilationProfileMode, QueryPriority, WorkerBudget};
 
     #[test]
     fn indexed_work_is_bounded_and_retains_input_order() {
@@ -594,19 +559,14 @@ mod tests {
             let callers = [0, 1].map(|_| {
                 scope.spawn(|| {
                     scheduler
-                        .run(QueryPriority::Normal, || {
-                            scheduler.map_indexed(QueryPriority::Normal, 6, item)
-                        })
+                        .run(QueryPriority::Normal, || scheduler.map_indexed(QueryPriority::Normal, 6, item))
                         .expect("caller must get a slot")
                         .expect("caller's indexed work must complete")
                 })
             });
 
             for caller in callers {
-                assert_eq!(
-                    caller.join().expect("caller must not panic"),
-                    (0..6).collect::<Vec<_>>()
-                );
+                assert_eq!(caller.join().expect("caller must not panic"), (0..6).collect::<Vec<_>>());
             }
         });
 
@@ -629,17 +589,15 @@ mod tests {
         // happens, so its lane adds a helper on the free slot. The last two items then run on
         // both slots while the first item is still in flight.
         scheduler
-            .map_indexed(QueryPriority::Normal, 4, |_| {
-                match started.fetch_add(1, Ordering::SeqCst) {
-                    0 => scheduler
-                        .wait_without_slot(|| {
-                            suspended.store(true, Ordering::SeqCst);
-                            wait_until(|| started.load(Ordering::SeqCst) == 4);
-                        })
-                        .expect("fixture `wait_without_slot` call must succeed"),
-                    1 => wait_until(|| suspended.load(Ordering::SeqCst)),
-                    _ => wait_until(|| started.load(Ordering::SeqCst) == 4),
-                }
+            .map_indexed(QueryPriority::Normal, 4, |_| match started.fetch_add(1, Ordering::SeqCst) {
+                0 => scheduler
+                    .wait_without_slot(|| {
+                        suspended.store(true, Ordering::SeqCst);
+                        wait_until(|| started.load(Ordering::SeqCst) == 4);
+                    })
+                    .expect("fixture `wait_without_slot` call must succeed"),
+                1 => wait_until(|| suspended.load(Ordering::SeqCst)),
+                _ => wait_until(|| started.load(Ordering::SeqCst) == 4),
             })
             .expect("fixture `map_indexed` call must succeed");
 
@@ -659,13 +617,10 @@ mod tests {
         let (order_sender, order_receiver) = mpsc::channel();
 
         std::thread::scope(|scope| {
-            let first = slots
-                .acquire(&occupied)
-                .unwrap_or_else(|error| panic!("test must occupy one slot: {error:?}"));
+            let first = slots.acquire(&occupied).unwrap_or_else(|error| panic!("test must occupy one slot: {error:?}"));
 
-            let second = slots
-                .acquire(&occupied)
-                .unwrap_or_else(|error| panic!("test must occupy another slot: {error:?}"));
+            let second =
+                slots.acquire(&occupied).unwrap_or_else(|error| panic!("test must occupy another slot: {error:?}"));
 
             let background_slots = Arc::clone(&slots);
             let background_sender = order_sender.clone();
@@ -777,9 +732,7 @@ mod tests {
         let scheduler = FactScheduler::new(WorkerBudget::serial());
 
         let results = scheduler
-            .run(QueryPriority::Normal, || {
-                scheduler.map_indexed(QueryPriority::Normal, 8, |index| index)
-            })
+            .run(QueryPriority::Normal, || scheduler.map_indexed(QueryPriority::Normal, 8, |index| index))
             .unwrap_or_else(|error| panic!("outer work must complete: {error:?}"))
             .unwrap_or_else(|error| panic!("nested indexed work must complete: {error:?}"));
 
@@ -847,19 +800,11 @@ mod tests {
                     .map_indexed(QueryPriority::Normal, 3, |index| {
                         match index {
                             0 => {
-                                started_sender
-                                    .send(())
-                                    .expect("fixture channel must accept its message");
+                                started_sender.send(()).expect("fixture channel must accept its message");
 
                                 let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
-                                while scheduler
-                                    .slots
-                                    .state()
-                                    .expect("fixture `state` call must succeed")
-                                    .active
-                                    != 1
-                                {
+                                while scheduler.slots.state().expect("fixture `state` call must succeed").active != 1 {
                                     assert!(std::time::Instant::now() < deadline);
                                     std::thread::yield_now();
                                 }
@@ -871,9 +816,7 @@ mod tests {
                                     .recv_timeout(Duration::from_secs(5))
                                     .expect("nested work must use the newly available worker");
                             }
-                            2 => second_sender
-                                .send(())
-                                .expect("fixture channel must accept its message"),
+                            2 => second_sender.send(()).expect("fixture channel must accept its message"),
                             _ => unreachable!(),
                         }
 
@@ -919,18 +862,11 @@ mod tests {
                                 0 => {
                                     // Keep the parent's slot held until the child starts serially.
                                     // Otherwise nested work may already reuse that slot.
-                                    started_sender
-                                        .send(())
-                                        .expect("fixture channel must accept its message");
+                                    started_sender.send(()).expect("fixture channel must accept its message");
 
-                                    let deadline =
-                                        std::time::Instant::now() + Duration::from_secs(5);
+                                    let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
-                                    while scheduler
-                                        .slots
-                                        .state()
-                                        .expect("fixture `state` call must succeed")
-                                        .active
+                                    while scheduler.slots.state().expect("fixture `state` call must succeed").active
                                         != 1
                                     {
                                         assert!(std::time::Instant::now() < deadline);
@@ -942,13 +878,9 @@ mod tests {
                                         .lock()
                                         .expect("fixture mutex must not be poisoned")
                                         .recv_timeout(Duration::from_secs(5))
-                                        .expect(
-                                            "waiting parent must release its slot to the children",
-                                        );
+                                        .expect("waiting parent must release its slot to the children");
                                 }
-                                2 => second_sender
-                                    .send(())
-                                    .expect("fixture channel must accept its message"),
+                                2 => second_sender.send(()).expect("fixture channel must accept its message"),
                                 _ => unreachable!(),
                             }
 
@@ -960,19 +892,9 @@ mod tests {
             .expect("fixture `run` call must succeed")
             .expect("successful fixture query must contain its expected result");
 
-        assert_eq!(
-            results.into_iter().flatten().collect::<Vec<_>>(),
-            vec![0, 1, 2]
-        );
+        assert_eq!(results.into_iter().flatten().collect::<Vec<_>>(), vec![0, 1, 2]);
 
-        assert_eq!(
-            scheduler
-                .slots
-                .state()
-                .expect("fixture `state` call must succeed")
-                .active,
-            0
-        );
+        assert_eq!(scheduler.slots.state().expect("fixture `state` call must succeed").active, 0);
     }
 
     #[test]
@@ -998,19 +920,11 @@ mod tests {
                         return;
                     }
 
-                    started_sender
-                        .send(())
-                        .expect("fixture channel must accept its message");
+                    started_sender.send(()).expect("fixture channel must accept its message");
 
                     let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
-                    while scheduler
-                        .slots
-                        .state()
-                        .expect("fixture `state` call must succeed")
-                        .active
-                        != 1
-                    {
+                    while scheduler.slots.state().expect("fixture `state` call must succeed").active != 1 {
                         assert!(std::time::Instant::now() < deadline);
                         std::thread::yield_now();
                     }
@@ -1022,21 +936,9 @@ mod tests {
 
         assert!(panic.is_err());
 
-        assert_eq!(
-            scheduler
-                .slots
-                .state()
-                .expect("fixture `state` call must succeed")
-                .active,
-            0
-        );
+        assert_eq!(scheduler.slots.state().expect("fixture `state` call must succeed").active, 0);
 
-        assert_eq!(
-            scheduler
-                .run(QueryPriority::Normal, || 42)
-                .expect("fixture `run` call must succeed"),
-            42
-        );
+        assert_eq!(scheduler.run(QueryPriority::Normal, || 42).expect("fixture `run` call must succeed"), 42);
     }
 
     #[test]
@@ -1048,9 +950,7 @@ mod tests {
             .run(QueryPriority::Interactive, || {
                 scheduler.map_indexed(QueryPriority::Interactive, 3, |index| {
                     assert_eq!(
-                        scheduler
-                            .current_priority()
-                            .expect("fixture `scheduler` call must succeed"),
+                        scheduler.current_priority().expect("fixture `scheduler` call must succeed"),
                         Some(QueryPriority::Interactive)
                     );
 
@@ -1075,14 +975,7 @@ mod tests {
 
         assert_eq!(results, vec![0, 1, 2]);
 
-        assert_eq!(
-            scheduler
-                .slots
-                .state()
-                .expect("fixture `state` call must succeed")
-                .active,
-            0
-        );
+        assert_eq!(scheduler.slots.state().expect("fixture `state` call must succeed").active, 0);
     }
 
     #[test]
@@ -1119,15 +1012,12 @@ mod tests {
         let slot = Mutex::new(None);
 
         let _ = std::panic::catch_unwind(|| {
-            let _guard = slot
-                .lock()
-                .unwrap_or_else(|_| panic!("test result slot must initially be available"));
+            let _guard = slot.lock().unwrap_or_else(|_| panic!("test result slot must initially be available"));
 
             panic!("poison test result slot");
         });
 
-        let panic = catch_unwind(|| publish_scheduled_result(&slot, 7, 42))
-            .expect_err("compiler invariant must panic");
+        let panic = catch_unwind(|| publish_scheduled_result(&slot, 7, 42)).expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -1200,18 +1090,14 @@ mod tests {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
         while !condition() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "fixture condition must hold before the deadline"
-            );
+            assert!(std::time::Instant::now() < deadline, "fixture condition must hold before the deadline");
 
             std::thread::yield_now();
         }
     }
 
     fn worker_budget(workers: usize) -> WorkerBudget {
-        WorkerBudget::new(workers)
-            .unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"))
+        WorkerBudget::new(workers).unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"))
     }
 
     fn acquire_and_report(
@@ -1219,12 +1105,9 @@ mod tests {
         priority: QueryPriorityDemand,
         sender: mpsc::Sender<QueryPriority>,
     ) {
-        let _slot = slots
-            .acquire(&priority)
-            .unwrap_or_else(|error| panic!("scheduled priority work must run: {error:?}"));
+        let _slot =
+            slots.acquire(&priority).unwrap_or_else(|error| panic!("scheduled priority work must run: {error:?}"));
 
-        sender
-            .send(priority.current())
-            .unwrap_or_else(|_| panic!("test must observe scheduled priority work"));
+        sender.send(priority.current()).unwrap_or_else(|_| panic!("test must observe scheduled priority work"));
     }
 }

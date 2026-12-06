@@ -2,15 +2,12 @@ use bray_bound_tree::{BoundBlockItem, BoundUnit, BoundUnitKey, CheckedExpression
 use bray_checker::CheckerRequestContext;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit,
-    DiagnosticSuggestion, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, DiagnosticSourceEdit, DiagnosticSuggestion,
+    DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_syntax::{
-    BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-};
+use bray_syntax::{BlockExpressionSyntax, BlockItemSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind};
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -45,10 +42,8 @@ impl Compilation {
                         return None;
                     };
 
-                    let result = semantics
-                        .types()
-                        .expression(*expression)
-                        .expect("block expression has its final checked type");
+                    let result =
+                        semantics.types().expression(*expression).expect("block expression has its final checked type");
 
                     (!result.is_recovered()
                         && !matches!(
@@ -84,8 +79,7 @@ impl Compilation {
                     continue;
                 };
 
-                let span =
-                    SourceSpan::new(expression.source().source_id(), expression.range());
+                let span = SourceSpan::new(expression.source().source_id(), expression.range());
 
                 let actual = bray_checker::diagnostic_type(&context, ty)?;
 
@@ -96,14 +90,9 @@ impl Compilation {
                         SeverityKind::Warning,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::IgnoredExpressionResult,
-                        span,
-                    ))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IgnoredExpressionResult, span))
                     .with_arg(DiagnosticArg::actual_type(actual))
-                    .with_note(DiagnosticNote::new(
-                        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult,
-                    ))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult))
                     .with_suggestion(discard_suggestion(&syntax, &expression)),
                 );
             }
@@ -113,23 +102,14 @@ impl Compilation {
     }
 }
 
-fn discard_suggestion(
-    item: &BlockItemSyntax,
-    expression: &ExpressionSyntax,
-) -> DiagnosticSuggestion {
+fn discard_suggestion(item: &BlockItemSyntax, expression: &ExpressionSyntax) -> DiagnosticSuggestion {
     let source = expression.source().source_id();
     let range = expression.range();
 
-    let mut edits = vec![DiagnosticSourceEdit::new(
-        SourceSpan::empty(source, range.start()),
-        "_ = ",
-    )];
+    let mut edits = vec![DiagnosticSourceEdit::new(SourceSpan::empty(source, range.start()), "_ = ")];
 
     if item.sequenced_expression().is_none() {
-        edits.push(DiagnosticSourceEdit::new(
-            SourceSpan::empty(source, range.end()),
-            ";",
-        ));
+        edits.push(DiagnosticSourceEdit::new(SourceSpan::empty(source, range.end()), ";"));
     }
 
     DiagnosticSuggestion::try_edits(
@@ -137,9 +117,7 @@ fn discard_suggestion(
         DiagnosticSuggestionApplicability::MaybeApplicable,
         edits,
     )
-    .expect(
-        "a discard correction inserts a prefix and an optional terminator at distinct boundaries",
-    )
+    .expect("a discard correction inserts a prefix and an optional terminator at distinct boundaries")
 }
 
 #[cfg(test)]
@@ -166,15 +144,9 @@ mod tests {
         let compilation = compilation(text);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::CheckingIgnoredExpressionResult,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIgnoredExpressionResult);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingIgnoredExpressionResult]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingIgnoredExpressionResult]);
 
         let diagnostic = diagnostics
             .by_kind(DiagnosticKind::CheckingIgnoredExpressionResult)
@@ -183,10 +155,7 @@ mod tests {
 
         let rendered = DiagnosticRenderer::english().render(diagnostic);
 
-        assert_eq!(
-            diagnostic.severity(),
-            bray_diagnostics::SeverityKind::Warning
-        );
+        assert_eq!(diagnostic.severity(), bray_diagnostics::SeverityKind::Warning);
 
         assert!(rendered.message().contains("i32"), "{rendered:?}");
         assert!(rendered.message().contains("is ignored"));
@@ -194,10 +163,7 @@ mod tests {
 
         let suggestion = &diagnostic.suggestions()[0];
 
-        assert_eq!(
-            suggestion.applicability(),
-            bray_diagnostics::DiagnosticSuggestionApplicability::MaybeApplicable
-        );
+        assert_eq!(suggestion.applicability(), bray_diagnostics::DiagnosticSuggestionApplicability::MaybeApplicable);
 
         assert_eq!(suggestion.edits().len(), 1);
 
@@ -205,8 +171,7 @@ mod tests {
         let mut fixed = text.to_owned();
 
         fixed.insert_str(
-            usize::try_from(edit.span().start().bytes())
-                .expect("fixture value must fit the requested representation"),
+            usize::try_from(edit.span().start().bytes()).expect("fixture value must fit the requested representation"),
             edit.replacement(),
         );
 
@@ -214,25 +179,15 @@ mod tests {
 
         let fixed_compilation = crate::test_support::compilation(&fixed);
 
-        assert!(
-            fixed_compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            fixed_compilation.check_diagnostics()
-        );
+        assert!(fixed_compilation.check_diagnostics().is_empty(), "{:#?}", fixed_compilation.check_diagnostics());
     }
 
     #[test]
     fn discard_edits_preserve_indentation_and_leading_comments() {
         for (body, corrected) in [
             ("    value();", "    _ = value();"),
-            (
-                "    // acknowledgement\n    value();",
-                "    // acknowledgement\n    _ = value();",
-            ),
-            (
-                "    /* acknowledgement */ value();",
-                "    /* acknowledgement */ _ = value();",
-            ),
+            ("    // acknowledgement\n    value();", "    // acknowledgement\n    _ = value();"),
+            ("    /* acknowledgement */ value();", "    /* acknowledgement */ _ = value();"),
         ] {
             let prefix = "module app; func value() -> i32 { return 7; } func main() {\n";
             let text = format!("{prefix}{body}\n}}");
@@ -294,9 +249,7 @@ mod tests {
 
             assert!(!diagnostics.has_errors(), "{statement}: {diagnostics:#?}");
 
-            let warnings = diagnostics
-                .by_kind(DiagnosticKind::CheckingIgnoredExpressionResult)
-                .collect::<Vec<_>>();
+            let warnings = diagnostics.by_kind(DiagnosticKind::CheckingIgnoredExpressionResult).collect::<Vec<_>>();
 
             assert_eq!(warnings.len(), 1, "{statement}: {diagnostics:#?}");
 
@@ -340,10 +293,6 @@ mod tests {
         "#,
         );
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
     }
 }

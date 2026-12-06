@@ -14,26 +14,17 @@ pub(super) fn configure(
     root: &Path,
     compiler_root: Option<&Path>,
 ) -> Result<(), String> {
-    let root = root
-        .canonicalize()
-        .map_err(|error| format!("could not resolve SDK root {}: {error}", root.display()))?;
+    let root =
+        root.canonicalize().map_err(|error| format!("could not resolve SDK root {}: {error}", root.display()))?;
 
     match &description.sdk.revision {
-        SdkRevision::Linux {
-            distribution,
-            release,
-            ..
-        } => configure_linux(command, compiler, target, &root, distribution, release),
+        SdkRevision::Linux { distribution, release, .. } => {
+            configure_linux(command, compiler, target, &root, distribution, release)
+        }
         SdkRevision::MacOs { version } => configure_macos(command, &root, version),
-        SdkRevision::Windows { version } => configure_windows(
-            command,
-            compiler,
-            target,
-            &root,
-            version,
-            compiler_root,
-            description,
-        ),
+        SdkRevision::Windows { version } => {
+            configure_windows(command, compiler, target, &root, version, compiler_root, description)
+        }
     }
 }
 
@@ -56,10 +47,7 @@ fn configure_linux(
         _ => return Err(format!("{} is not a Linux SDK target", target.as_str())),
     };
 
-    let architecture_include = required_directory(
-        system_include.join(architecture),
-        "Linux target include root",
-    )?;
+    let architecture_include = required_directory(system_include.join(architecture), "Linux target include root")?;
 
     command
         .arg(format!("--sysroot={}", root.display()))
@@ -84,13 +72,8 @@ fn verify_linux_release(root: &Path, distribution: &str, release: &str) -> Resul
     let actual_id = release_field(&contents, "ID");
     let actual_version = release_field(&contents, "VERSION_ID");
 
-    if actual_id.as_deref() != Some(expected_id.as_str())
-        || actual_version.as_deref() != Some(release)
-    {
-        return Err(format!(
-            "{} is not a {distribution} {release} sysroot",
-            root.display()
-        ));
+    if actual_id.as_deref() != Some(expected_id.as_str()) || actual_version.as_deref() != Some(release) {
+        return Err(format!("{} is not a {distribution} {release} sysroot", root.display()));
     }
 
     Ok(())
@@ -107,17 +90,13 @@ fn release_field(contents: &str, name: &str) -> Option<String> {
 fn configure_macos(command: &mut Command, root: &Path, version: &str) -> Result<(), String> {
     let settings = root.join("SDKSettings.json");
 
-    let bytes = std::fs::read(&settings)
-        .map_err(|error| format!("could not read {}: {error}", settings.display()))?;
+    let bytes = std::fs::read(&settings).map_err(|error| format!("could not read {}: {error}", settings.display()))?;
 
-    let settings: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("could not parse {}: {error}", settings.display()))?;
+    let settings: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|error| format!("could not parse {}: {error}", settings.display()))?;
 
     if settings.get("Version").and_then(serde_json::Value::as_str) != Some(version) {
-        return Err(format!(
-            "{} is not macOS SDK revision {version}",
-            root.display()
-        ));
+        return Err(format!("{} is not macOS SDK revision {version}", root.display()));
     }
 
     command.arg("-isysroot").arg(root);
@@ -144,11 +123,8 @@ fn configure_windows(
     let library = root.join("Lib").join(version);
 
     // Model validation requires one compiler runtime for every Windows SDK.
-    let runtime = description
-        .sdk
-        .compiler_runtime
-        .as_ref()
-        .expect("validated Windows SDKs identify a compiler runtime");
+    let runtime =
+        description.sdk.compiler_runtime.as_ref().expect("validated Windows SDKs identify a compiler runtime");
 
     let compiler_root = compiler_root
         .ok_or_else(|| "Windows SDK probes require --compiler-root".to_owned())?
@@ -156,37 +132,23 @@ fn configure_windows(
         .map_err(|error| format!("could not resolve compiler root: {error}"))?;
 
     if compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
-        return Err(format!(
-            "{} is not compiler runtime revision {}",
-            compiler_root.display(),
-            runtime.revision
-        ));
+        return Err(format!("{} is not compiler runtime revision {}", compiler_root.display(), runtime.revision));
     }
 
     let resource_include = compiler_resource_include(compiler)?;
 
-    let runtime_include =
-        required_directory(compiler_root.join("include"), "Visual C++ include root")?;
+    let runtime_include = required_directory(compiler_root.join("include"), "Visual C++ include root")?;
 
     let shared = required_directory(include.join("shared"), "Windows shared include root")?;
     let ucrt = required_directory(include.join("ucrt"), "Windows UCRT include root")?;
     let um = required_directory(include.join("um"), "Windows UM include root")?;
     let winrt = required_directory(include.join("winrt"), "Windows WinRT include root")?;
 
-    let ucrt_library = required_directory(
-        library.join("ucrt").join(architecture),
-        "Windows UCRT library root",
-    )?;
+    let ucrt_library = required_directory(library.join("ucrt").join(architecture), "Windows UCRT library root")?;
 
-    let um_library = required_directory(
-        library.join("um").join(architecture),
-        "Windows UM library root",
-    )?;
+    let um_library = required_directory(library.join("um").join(architecture), "Windows UM library root")?;
 
-    let runtime_library = required_directory(
-        compiler_root.join("lib").join(architecture),
-        "Visual C++ library root",
-    )?;
+    let runtime_library = required_directory(compiler_root.join("lib").join(architecture), "Visual C++ library root")?;
 
     command
         .arg(crate::windows_crt::CLANG_DYNAMIC_RUNTIME)
@@ -228,10 +190,7 @@ fn compiler_resource_include(compiler: &Path) -> Result<PathBuf, String> {
     let directory = String::from_utf8(output.stdout)
         .map_err(|error| format!("the C compiler resource directory is not UTF-8: {error}"))?;
 
-    required_directory(
-        PathBuf::from(directory.trim()).join("include"),
-        "C compiler resource include root",
-    )
+    required_directory(PathBuf::from(directory.trim()).join("include"), "C compiler resource include root")
 }
 
 fn required_directory(path: PathBuf, role: &str) -> Result<PathBuf, String> {

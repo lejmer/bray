@@ -21,26 +21,13 @@ mod tests {
 
     #[test]
     fn exit_code_comes_from_error_severity() {
-        let warning = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::LexicalInvalidCharacter,
-            SeverityKind::Warning,
-        );
+        let warning =
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
-        let error = Diagnostic::new(
-            DiagnosticId::new(1),
-            DiagnosticKind::SourceInvalidUtf8,
-            SeverityKind::Error,
-        );
+        let error = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        assert_eq!(
-            exit_code_from_diagnostics(&DiagnosticBag::single(warning)),
-            ExitCode::SUCCESS
-        );
+        assert_eq!(exit_code_from_diagnostics(&DiagnosticBag::single(warning)), ExitCode::SUCCESS);
 
-        assert_eq!(
-            exit_code_from_diagnostics(&DiagnosticBag::single(error)),
-            ExitCode::FAILURE
-        );
+        assert_eq!(exit_code_from_diagnostics(&DiagnosticBag::single(error)), ExitCode::FAILURE);
     }
 }

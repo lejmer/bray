@@ -5,10 +5,7 @@ use crate::CompilerKnownIterationRole;
 use super::super::{CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind};
 use super::model::{RawDeclaration, ValidatedDeclarationOwner};
 
-pub(super) fn validate_iteration_protocol(
-    declarations: &[RawDeclaration],
-    diagnostics: &mut Vec<CatalogDiagnostic>,
-) {
+pub(super) fn validate_iteration_protocol(declarations: &[RawDeclaration], diagnostics: &mut Vec<CatalogDiagnostic>) {
     let mut roles = BTreeMap::new();
 
     for (index, declaration) in declarations.iter().enumerate() {
@@ -30,10 +27,7 @@ pub(super) fn validate_iteration_protocol(
         {
             diagnostics.push(CatalogDiagnostic::new(
                 declaration.anchor,
-                CatalogDiagnosticKind::IncompatibleIterationRole {
-                    role,
-                    declaration: kind,
-                },
+                CatalogDiagnosticKind::IncompatibleIterationRole { role, declaration: kind },
             ));
         }
     }
@@ -42,19 +36,10 @@ pub(super) fn validate_iteration_protocol(
         return;
     }
 
-    if CompilerKnownIterationRole::ALL
-        .iter()
-        .any(|role| !roles.contains_key(role))
-    {
-        let anchor = roles
-            .values()
-            .next()
-            .map_or(declarations[0].anchor, |index| declarations[*index].anchor);
+    if CompilerKnownIterationRole::ALL.iter().any(|role| !roles.contains_key(role)) {
+        let anchor = roles.values().next().map_or(declarations[0].anchor, |index| declarations[*index].anchor);
 
-        diagnostics.push(CatalogDiagnostic::new(
-            anchor,
-            CatalogDiagnosticKind::IncompleteIterationProtocol,
-        ));
+        diagnostics.push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::IncompleteIterationProtocol));
 
         return;
     }
@@ -75,10 +60,7 @@ pub(super) fn validate_iteration_protocol(
         declarations,
         &roles,
         CompilerKnownIterationRole::IteratorTrait,
-        [
-            CompilerKnownIterationRole::IteratorElement,
-            CompilerKnownIterationRole::IteratorNext,
-        ],
+        [CompilerKnownIterationRole::IteratorElement, CompilerKnownIterationRole::IteratorNext],
         diagnostics,
     );
 }
@@ -99,9 +81,7 @@ fn validate_members<const N: usize>(
             continue;
         };
 
-        if declarations[member_index].owner
-            != Some(ValidatedDeclarationOwner::Declaration(trait_index))
-        {
+        if declarations[member_index].owner != Some(ValidatedDeclarationOwner::Declaration(trait_index)) {
             diagnostics.push(CatalogDiagnostic::new(
                 declarations[member_index].anchor,
                 CatalogDiagnosticKind::InvalidIterationComponentOwner { role },

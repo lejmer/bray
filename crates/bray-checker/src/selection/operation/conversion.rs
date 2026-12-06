@@ -47,27 +47,15 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     if source == target {
-        return Some(SelectedConversion::new(
-            source,
-            target,
-            ConversionTarget::Identity,
-        ));
+        return Some(SelectedConversion::new(source, target, ConversionTarget::Identity));
     }
 
     if callable_contract_conversion_is_valid(request.semantic_values(), source, target) {
-        return Some(SelectedConversion::new(
-            source,
-            target,
-            ConversionTarget::CallableContract,
-        ));
+        return Some(SelectedConversion::new(source, target, ConversionTarget::CallableContract));
     }
 
     if scalar_conversion_is_valid(request, source, target) {
-        return Some(SelectedConversion::new(
-            source,
-            target,
-            ConversionTarget::BuiltInScalar,
-        ));
+        return Some(SelectedConversion::new(source, target, ConversionTarget::BuiltInScalar));
     }
 
     let children = composite_conversion_children_for_context(request, source, target)?;
@@ -80,17 +68,10 @@ where
         plans.push(plan);
     }
 
-    Some(SelectedConversion::new(
-        source,
-        target,
-        ConversionTarget::Composite(plans.into()),
-    ))
+    Some(SelectedConversion::new(source, target, ConversionTarget::Composite(plans.into())))
 }
 
-pub(super) fn validate_conversion<C>(
-    request: CheckerUnitView<'_, C>,
-    conversion: &SelectedConversion,
-) -> bool
+pub(super) fn validate_conversion<C>(request: CheckerUnitView<'_, C>, conversion: &SelectedConversion) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -110,15 +91,10 @@ where
 
                 matches!(target, TypeData::Nullable(contained) if *contained == source)
             }
-            ConversionTarget::BuiltInScalar => {
-                scalar_conversion_is_valid(request.context(), source, target)
-            }
-            ConversionTarget::CVariadicPromotion => {
-                c_variadic_promotion_target(request, source) == Some(target)
-            }
+            ConversionTarget::BuiltInScalar => scalar_conversion_is_valid(request.context(), source, target),
+            ConversionTarget::CVariadicPromotion => c_variadic_promotion_target(request, source) == Some(target),
             ConversionTarget::Composite(children) => {
-                let is_valid =
-                    composite_conversion_shape_is_valid(request, source, target, children);
+                let is_valid = composite_conversion_shape_is_valid(request, source, target, children);
 
                 if is_valid {
                     pending.extend(children.iter());
@@ -153,9 +129,7 @@ pub fn callable_contract_conversion_is_valid(
 
     let target = values.type_data(target);
 
-    let (TypeData::Callable(source), TypeData::Callable(target)) =
-        (source, target)
-    else {
+    let (TypeData::Callable(source), TypeData::Callable(target)) = (source, target) else {
         return false;
     };
 
@@ -235,32 +209,31 @@ fn phase_guarantees_are_compatible(
         predicate
             .condition()
             .map(|term| {
-                crate::execution_guarantees::execution_condition_from_type_term(
-                    values,
-                    term,
-                    parameter_count,
-                )
-                .expect("published callable predicates retain valid semantic identities")
+                crate::execution_guarantees::execution_condition_from_type_term(values, term, parameter_count)
+                    .expect("published callable predicates retain valid semantic identities")
             })
             .unwrap_or_else(ExecutionCondition::unknown)
     };
 
-    let requirements = source.predicate_requirements().iter().all(|condition| {
-        // Whether a contract asserts a condition doesn't change the condition.
-        if target.predicate_requirements().iter().any(|candidate| {
-            candidate.condition() == condition.condition() && candidate.domain() == condition.domain()
-        }) {
-            return true;
-        }
+    let requirements =
+        source.predicate_requirements().iter().all(|condition| {
+            // Whether a contract asserts a condition doesn't change the condition.
+            if target.predicate_requirements().iter().any(|candidate| {
+                candidate.condition() == condition.condition() && candidate.domain() == condition.domain()
+            }) {
+                return true;
+            }
 
-        let mut known = std::collections::BTreeSet::new();
+            let mut known = std::collections::BTreeSet::new();
 
-        for candidate in target.predicate_requirements().iter().filter(|candidate| candidate.domain() == condition.domain()) {
-            decode(candidate).assume(true, &mut known);
-        }
+            for candidate in
+                target.predicate_requirements().iter().filter(|candidate| candidate.domain() == condition.domain())
+            {
+                decode(candidate).assume(true, &mut known);
+            }
 
-        decode(condition).prove(&known) == Some(true)
-    });
+            decode(condition).prove(&known) == Some(true)
+        });
 
     let promised = |entry: &[bray_symbols::PredicateSemanticSummary], property| {
         if source.execution_properties().contains(&property) {
@@ -275,9 +248,7 @@ fn phase_guarantees_are_compatible(
 
         source.execution_promises().iter().any(|promise| {
             promise.properties().contains(&property)
-                && promise.entry().iter().all(|predicate| {
-                    decode(predicate).prove(&known) == Some(true)
-                })
+                && promise.entry().iter().all(|predicate| decode(predicate).prove(&known) == Some(true))
         })
     };
 
@@ -286,77 +257,57 @@ fn phase_guarantees_are_compatible(
     let completion = |predicate| {
         // Conversion has no captured invocation inputs. Exit facts must not prove an
         // entry guard, even when both snapshots name the same formal parameter.
-        decode(predicate).capture_entry(
-            &|_| ExecutionCondition::unknown(),
-            &entry_facts,
-            &entry_facts,
-        )
+        decode(predicate).capture_entry(&|_| ExecutionCondition::unknown(), &entry_facts, &entry_facts)
     };
 
-    let postconditions = target.predicate_guarantees().iter().all(|condition| {
-        if source.predicate_guarantees().iter().any(|candidate| {
-            candidate.condition() == condition.condition()
-                && candidate.domain() == condition.domain()
-        }) {
-            return true;
-        }
+    let postconditions =
+        target.predicate_guarantees().iter().all(|condition| {
+            if source.predicate_guarantees().iter().any(|candidate| {
+                candidate.condition() == condition.condition() && candidate.domain() == condition.domain()
+            }) {
+                return true;
+            }
 
-        let mut known = std::collections::BTreeSet::new();
+            let mut known = std::collections::BTreeSet::new();
 
-        for candidate in source
-            .predicate_guarantees()
-            .iter()
-            .filter(|candidate| candidate.domain() == condition.domain())
-        {
-            completion(candidate).assume(true, &mut known);
-        }
+            for candidate in
+                source.predicate_guarantees().iter().filter(|candidate| candidate.domain() == condition.domain())
+            {
+                completion(candidate).assume(true, &mut known);
+            }
 
-        completion(condition).prove(&known) == Some(true)
-    });
+            completion(condition).prove(&known) == Some(true)
+        });
 
-    requirements && postconditions
+    requirements
+        && postconditions
+        && target.execution_properties().iter().all(|property| promised(&[], *property))
         && target
-            .execution_properties()
+            .execution_promises()
             .iter()
-            .all(|property| promised(&[], *property))
-        && target.execution_promises().iter().all(|promise| {
-            promise
-                .properties()
-                .iter()
-                .all(|property| promised(promise.entry(), *property))
-        })
+            .all(|promise| promise.properties().iter().all(|property| promised(promise.entry(), *property)))
 }
 
 fn scalar_conversion_is_valid<C>(request: &C, source: TypeId, target: TypeId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(source) = crate::representation::type_representation_for_context(request, source)
-    else {
+    let Some(source) = crate::representation::type_representation_for_context(request, source) else {
         return false;
     };
 
-    let Some(target) = crate::representation::type_representation_for_context(request, target)
-    else {
+    let Some(target) = crate::representation::type_representation_for_context(request, target) else {
         return false;
     };
 
-    let target_width = request
-        .selected_target()
-        .machine()
-        .pointer_width_bits()
-        .get();
+    let target_width = request.selected_target().machine().pointer_width_bits().get();
 
     ScalarShape::for_role(source, target_width).is_some_and(|source| {
-        ScalarShape::for_role(target, target_width)
-            .is_some_and(|target| source.converts_losslessly_to(target))
+        ScalarShape::for_role(target, target_width).is_some_and(|target| source.converts_losslessly_to(target))
     })
 }
 
-pub(crate) fn c_variadic_promotion_target<C>(
-    request: CheckerUnitView<'_, C>,
-    source: TypeId,
-) -> Option<TypeId>
+pub(crate) fn c_variadic_promotion_target<C>(request: CheckerUnitView<'_, C>, source: TypeId) -> Option<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -384,9 +335,7 @@ fn composite_conversion_shape_is_valid<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(expected) =
-        composite_conversion_children_for_context(request.context(), source, target)
-    else {
+    let Some(expected) = composite_conversion_children_for_context(request.context(), source, target) else {
         return false;
     };
 
@@ -429,31 +378,17 @@ where
 
     let expected = match (source_data, target_data) {
         (TypeData::Tuple(source), TypeData::Tuple(target)) if source.len() == target.len() => {
-            source
-                .iter()
-                .copied()
-                .zip(target.iter().copied())
-                .collect::<Vec<_>>()
+            source.iter().copied().zip(target.iter().copied()).collect::<Vec<_>>()
         }
         (
-            TypeData::Array {
-                element: source_element,
-                length: source_length,
-            },
-            TypeData::Array {
-                element: target_element,
-                length: target_length,
-            },
+            TypeData::Array { element: source_element, length: source_length },
+            TypeData::Array { element: target_element, length: target_length },
         ) if source_length == target_length => vec![(*source_element, *target_element)],
         (TypeData::Nullable(source), TypeData::Nullable(target)) => vec![(*source, *target)],
         (TypeData::Tuple(elements), _) if elements.len() == 2 => {
             let component = complex_component_type(request, target)?;
 
-            elements
-                .iter()
-                .copied()
-                .map(|element| (element, component))
-                .collect()
+            elements.iter().copied().map(|element| (element, component)).collect()
         }
         _ => return None,
     };
@@ -475,9 +410,7 @@ where
         _ => return None,
     };
 
-    Some(crate::representation::representation_type_for_context(
-        request, component,
-    ))
+    Some(crate::representation::representation_type_for_context(request, component))
 }
 
 fn trait_application_targets<C>(
@@ -488,13 +421,9 @@ fn trait_application_targets<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let application = request
-        .semantic_values()
-        .trait_application_data(application);
+    let application = request.semantic_values().trait_application_data(application);
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(application.substitution());
+    let substitution = request.semantic_values().generic_substitution_data(application.substitution());
 
     matches!(
         substitution.bindings(),
@@ -525,8 +454,7 @@ mod tests {
 
     use crate::CheckerUnitView;
     use crate::test_support::{
-        TestCheckerContext, callable_entry, expression_unit, integer_literal_expression,
-        push_expression, tuple_type,
+        TestCheckerContext, callable_entry, expression_unit, integer_literal_expression, push_expression, tuple_type,
     };
 
     use super::{c_variadic_promotion_target, validate_conversion};
@@ -542,26 +470,15 @@ mod tests {
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
         let result = values
-            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-                bray_symbols::SymbolOrdinal::new(0),
-            ))
+            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(bray_symbols::SymbolOrdinal::new(0)))
             .expect("fixture completion result term must be valid");
 
         for condition in [None, Some(result)] {
-            for source in [
-                PredicateDomain::Value,
-                PredicateDomain::Trusted,
-                PredicateDomain::Execution,
-            ] {
-                for target in [
-                    PredicateDomain::Value,
-                    PredicateDomain::Trusted,
-                    PredicateDomain::Execution,
-                ] {
+            for source in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
+                for target in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
                     for guarantee in [false, true] {
                         let phase = |domain| {
-                            let condition = PredicateSemanticSummary::new(dependency)
-                                .with_condition(condition, domain);
+                            let condition = PredicateSemanticSummary::new(dependency).with_condition(condition, domain);
 
                             let (requirements, guarantees) = if guarantee {
                                 (Vec::new(), vec![condition])
@@ -569,17 +486,11 @@ mod tests {
                                 (vec![condition], Vec::new())
                             };
 
-                            CallablePhaseBehavior::empty(dependency)
-                                .with_predicates(requirements, guarantees)
+                            CallablePhaseBehavior::empty(dependency).with_predicates(requirements, guarantees)
                         };
 
                         assert_eq!(
-                            super::phase_contract_is_compatible(
-                                values,
-                                0,
-                                &phase(source),
-                                &phase(target)
-                            ),
+                            super::phase_contract_is_compatible(values, 0, &phase(source), &phase(target)),
                             source == target
                         );
                     }
@@ -598,10 +509,7 @@ mod tests {
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
         for (source, target) in [
-            (
-                RepresentationRole::ScalarBool,
-                RepresentationRole::ScalarI32,
-            ),
+            (RepresentationRole::ScalarBool, RepresentationRole::ScalarI32),
             (RepresentationRole::ScalarI8, RepresentationRole::ScalarI32),
             (RepresentationRole::ScalarI16, RepresentationRole::ScalarI32),
             (RepresentationRole::ScalarU8, RepresentationRole::ScalarI32),
@@ -615,11 +523,7 @@ mod tests {
             assert_eq!(c_variadic_promotion_target(request, source), Some(target));
         }
 
-        for role in [
-            RepresentationRole::ScalarI32,
-            RepresentationRole::ScalarU32,
-            RepresentationRole::ScalarR64,
-        ] {
+        for role in [RepresentationRole::ScalarI32, RepresentationRole::ScalarU32, RepresentationRole::ScalarR64] {
             let ty = crate::representation::representation_type(request, role);
 
             assert_eq!(c_variadic_promotion_target(request, ty), None);
@@ -650,21 +554,14 @@ mod tests {
 
         let child = SelectedConversion::new(element, element, ConversionTarget::Identity);
 
-        let conversion = SelectedConversion::new(
-            source,
-            target,
-            ConversionTarget::Composite([child.clone()].into()),
-        );
+        let conversion = SelectedConversion::new(source, target, ConversionTarget::Composite([child.clone()].into()));
 
         let unit = test_unit(BoundUnitId::new(85), source);
         let context = TestCheckerContext::new(false);
 
         assert!(validate(&unit, &context, &conversion));
 
-        assert_eq!(
-            conversion.target(),
-            &ConversionTarget::Composite([child].into())
-        );
+        assert_eq!(conversion.target(), &ConversionTarget::Composite([child].into()));
     }
 
     #[test]
@@ -673,8 +570,7 @@ mod tests {
         let source = tuple_type([element]);
         let target = tuple_type([element]);
 
-        let conversion =
-            SelectedConversion::new(source, target, ConversionTarget::Composite([].into()));
+        let conversion = SelectedConversion::new(source, target, ConversionTarget::Composite([].into()));
 
         let unit = test_unit(BoundUnitId::new(86), source);
         let context = TestCheckerContext::new(false);

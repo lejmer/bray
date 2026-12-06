@@ -3,14 +3,11 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use bray_binder::{
-    BindingQueryContext, BindingQueryError, SymbolQueryErrorProvider, SymbolQueryProvider,
-};
+use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::{
-    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
-    DefaultTargetValidityChecker, ImplementationHookResolution, TargetValidity,
-    TargetValidityChecker, TargetValidityContext, TargetValidityRequest,
+    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, DefaultTargetValidityChecker,
+    ImplementationHookResolution, TargetValidity, TargetValidityChecker, TargetValidityContext, TargetValidityRequest,
 };
 use bray_compiler_known::{
     COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationDescriptor,
@@ -18,24 +15,19 @@ use bray_compiler_known::{
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSnapshot;
-use bray_standard_library::{
-    PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, is_public_standard_library_package,
-};
+use bray_standard_library::{PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, is_public_standard_library_package};
 use bray_symbols::{
-    AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericOwnerId,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    MemberLookupResult, NamedTypeSymbolId, PackageIdentity, SemanticValueStore, StructSymbol,
-    StructSymbolId, SymbolName, SymbolQueryContract, SymbolQueryRequest, SymbolRelationshipKind,
-    TraitApplicationId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId, UnionSymbol, UnionSymbolId,
-    UnionVariantSymbol, UnionVariantSymbolId, catalog_declaration_symbol_kind,
+    AnySymbolId, AvailableCompilerKnownSymbols, DeclaredTypeRepresentation, GenericOwnerId, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, PackageIdentity,
+    SemanticValueStore, StructSymbol, StructSymbolId, SymbolName, SymbolQueryContract, SymbolQueryRequest,
+    SymbolRelationshipKind, TraitApplicationId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId, UnionSymbol,
+    UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId, catalog_declaration_symbol_kind,
 };
 use bray_target::{TargetAtomicRepresentation, TargetProfile};
 
 use super::Compilation;
 use super::binder::CompilationBindingContext;
-use super::implementation::{
-    TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member,
-};
+use super::implementation::{TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member};
 use super::standard_library::{ImportedStandardLibraryRecognition, source_standard_library_scope_owner};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -73,10 +65,8 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         mut self,
         constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
     ) -> Self {
-        let equalities = constraints
-            .iter()
-            .filter_map(|(_, constraint)| constraint.type_equality_requirement())
-            .collect();
+        let equalities =
+            constraints.iter().filter_map(|(_, constraint)| constraint.type_equality_requirement()).collect();
 
         self.type_equalities = DiagnosticResult::new(equalities, DiagnosticBag::new());
 
@@ -88,10 +78,8 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         binding: Option<(bray_symbols::SelfTypeContext, TypeId)>,
     ) -> Result<Self, FactQueryError> {
         if let Some((context, subject)) = binding {
-            let contextual = self
-                .binding_context
-                .semantic_values()
-                .intern_type(bray_symbols::TypeData::ContextualSelf(context))?;
+            let contextual =
+                self.binding_context.semantic_values().intern_type(bray_symbols::TypeData::ContextualSelf(context))?;
 
             let (mut equalities, diagnostics) = self.type_equalities.into_parts();
 
@@ -111,12 +99,9 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         requirement: ImplementationRequirementKey,
         witnesses: &[ImplementationInstanceId],
     ) -> CheckerQueryResult<Option<ImplementationInstanceId>> {
-        let selected = super::implementation::matching_implementation_witness(
-            &self.binding_context,
-            requirement,
-            witnesses,
-        )
-        .map_err(checker_query_error)?;
+        let selected =
+            super::implementation::matching_implementation_witness(&self.binding_context, requirement, witnesses)
+                .map_err(checker_query_error)?;
 
         match selected {
             Some(witness) => Ok(Some(witness)),
@@ -140,10 +125,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .available_compiler_known_symbols()
             .declaration_symbol::<TraitSymbolId>(&copyable_key).unwrap_or_else(|| panic!("statically_establishes_copyability requires retained checked input: self .available_compiler_known_symbols() .declaration_symbol::<TraitSymbolId>(&copyable_key), ty: {ty:?}"));
 
-        let Some(mut symbol) = self
-            .symbols()
-            .symbol_for_key(context.key().declared_owner())
-        else {
+        let Some(mut symbol) = self.symbols().symbol_for_key(context.key().declared_owner()) else {
             panic!(
                 "Canonical semantic value construction or lookup failed without an available store cause. in statically_establishes_copyability"
             );
@@ -181,9 +163,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
 
         let constraints = self
             .binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::GenericTypeConstraintsQuery,
-            >::new(owner))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericTypeConstraintsQuery>::new(owner))
             .map_err(checker_binder_error)?;
 
         if constraints.diagnostics().has_errors() {
@@ -197,18 +177,13 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
                 continue;
             };
 
-            let application = self
-                .binding_context
-                .semantic_values()
-                .trait_application_data(application);
+            let application = self.binding_context.semantic_values().trait_application_data(application);
 
             if application.definition() != copyable {
                 continue;
             }
 
-            if subject == ty
-                || normalizer.normalize_type(subject)? == normalizer.normalize_type(ty)?
-            {
+            if subject == ty || normalizer.normalize_type(subject)? == normalizer.normalize_type(ty)? {
                 return Ok(true);
             }
         }
@@ -226,19 +201,11 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         let standard_library = standard_library_package_identity()?;
         let symbols = self.symbols();
 
-        let Some(package) = symbols
-            .packages()
-            .iter()
-            .find(|package| package.identity() == &standard_library)
-        else {
+        let Some(package) = symbols.packages().iter().find(|package| package.identity() == &standard_library) else {
             return Ok(BTreeMap::new());
         };
 
-        let target = self
-            .binding_context
-            .compilation()
-            .selected_target()
-            .target();
+        let target = self.binding_context.compilation().selected_target().target();
 
         let mut implementations = BTreeMap::new();
         let mut declarations = BTreeMap::new();
@@ -246,9 +213,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         for descriptor in COMPILER_KNOWN_CATALOG.recognized_standard_library_declarations() {
             let owner = match descriptor.owner() {
                 RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
-                    let Some(owner) =
-                        source_standard_library_scope_owner(symbols, package.id(), scope)
-                    else {
+                    let Some(owner) = source_standard_library_scope_owner(symbols, package.id(), scope) else {
                         continue;
                     };
 
@@ -263,8 +228,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
                 }
             };
 
-            let Some(symbol) = source_standard_library_declaration(symbols, owner, descriptor)
-            else {
+            let Some(symbol) = source_standard_library_declaration(symbols, owner, descriptor) else {
                 continue;
             };
 
@@ -276,10 +240,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
 
             implementations.insert(
                 symbol,
-                ImplementationHookResolution::new(
-                    hook,
-                    target.supports(descriptor.availability_rule()),
-                ),
+                ImplementationHookResolution::new(hook, target.supports(descriptor.availability_rule())),
             );
         }
 
@@ -296,8 +257,7 @@ fn source_standard_library_declaration(
 
     match descriptor.identity() {
         RecognizedStandardLibraryDeclarationIdentity::Name(name) => {
-            let MemberLookupResult::Found(symbol) = symbols.lookup_member(owner, name.as_ref())
-            else {
+            let MemberLookupResult::Found(symbol) = symbols.lookup_member(owner, name.as_ref()) else {
                 return None;
             };
 
@@ -311,10 +271,7 @@ fn source_standard_library_declaration(
                 .declaration_children(owner)
                 .iter()
                 .copied()
-                .filter(|member| {
-                    SymbolRelationshipKind::between(owner.kind(), member.kind())
-                        == Some(relationship)
-                })
+                .filter(|member| SymbolRelationshipKind::between(owner.kind(), member.kind()) == Some(relationship))
                 .nth(ordinal)?;
 
             (symbol.kind() == kind).then_some(symbol)
@@ -328,29 +285,18 @@ fn is_public_standard_library_source(compilation: &Compilation) -> bool {
 }
 
 fn standard_library_package_identity() -> CheckerQueryResult<PackageIdentity> {
-    Ok(
-        PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).unwrap_or_else(|| {
-            panic!(
-                "standard_library_package_identity must satisfy its checked construction contract"
-            )
-        }),
-    )
+    Ok(PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        .unwrap_or_else(|| panic!("standard_library_package_identity must satisfy its checked construction contract")))
 }
 
 impl CheckerRequestContext for CompilationCheckerContext<'_> {
     type UpstreamError = FactQueryError;
 
     fn maximum_recursion_depth(&self) -> usize {
-        self.binding_context
-            .compilation()
-            .semantic_recursion_limit()
+        self.binding_context.compilation().semantic_recursion_limit()
     }
 
-    fn for_each_index(
-        &self,
-        count: usize,
-        work: &(dyn Fn(usize) + Sync),
-    ) -> CheckerQueryResult<()> {
+    fn for_each_index(&self, count: usize, work: &(dyn Fn(usize) + Sync)) -> CheckerQueryResult<()> {
         self.binding_context
             .compilation()
             .state
@@ -365,12 +311,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         context: &bray_checker::SemanticUnitContext,
         owner: GenericOwnerId,
     ) -> CheckerQueryResult<DiagnosticResult<bray_checker::GenericConstraintScope>> {
-        super::generic_constraint::generic_constraint_scope(
-            &self.binding_context,
-            context.key(),
-            owner,
-        )
-        .map_err(checker_query_error)
+        super::generic_constraint::generic_constraint_scope(&self.binding_context, context.key(), owner)
+            .map_err(checker_query_error)
     }
 
     fn inherited_callable_substitution(
@@ -387,9 +329,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         symbol: AnySymbolId,
     ) -> CheckerQueryResult<Option<bray_symbols::SelfTypeContext>> {
-        self.binding_context
-            .enclosing_self_type_context(symbol)
-            .map_err(checker_binder_error)
+        self.binding_context.enclosing_self_type_context(symbol).map_err(checker_binder_error)
     }
 
     fn implementation_subject_type(
@@ -401,11 +341,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let ty = self
             .binding_context
             .compilation()
-            .resolve_implementation_self_type(
-                &self.binding_context,
-                implementation,
-                &mut diagnostics,
-            )
+            .resolve_implementation_self_type(&self.binding_context, implementation, &mut diagnostics)
             .map_err(checker_query_error)?;
 
         Ok(DiagnosticResult::new(ty, diagnostics))
@@ -436,29 +372,17 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             return Ok(None);
         };
 
-        super::implementation::witness_callable(
-            &self.binding_context,
-            callable,
-            requirement,
-            *witness,
-        )
+        super::implementation::witness_callable(&self.binding_context, callable, requirement, *witness)
     }
 
     fn callable_predicate_contracts(
         &self,
         callable: bray_symbols::CallableSymbolId,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<Arc<[bray_symbols::CallableContractClause]>>,
-    > {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Arc<[bray_symbols::CallableContractClause]>>> {
         self.binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::CallablePredicateContractsQuery,
-            >::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable))
             .map(|result| {
-                bray_diagnostics::DiagnosticResult::new(
-                    Arc::clone(result.value()),
-                    result.diagnostics().clone(),
-                )
+                bray_diagnostics::DiagnosticResult::new(Arc::clone(result.value()), result.diagnostics().clone())
             })
             .map_err(checker_binder_error)
     }
@@ -468,7 +392,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         contract: &mut bray_checker::TrustedCallContract,
         diagnostics: &mut bray_diagnostics::DiagnosticBag,
     ) -> CheckerQueryResult<()> {
-        self.binding_context.compilation()
+        self.binding_context
+            .compilation()
             .classify_trusted_completion(contract, self.binding_context.cancellation(), diagnostics)
             .map_err(checker_query_error)
     }
@@ -478,9 +403,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         callable: bray_symbols::CallableSymbolId,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
         self.binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::CallableResultDependenciesQuery,
-            >::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable))
             .map(|result| *result.value())
             .map_err(checker_binder_error)
     }
@@ -507,8 +430,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         provider: bray_symbols::DefaultValueProvider,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId> {
-        super::binder::default_result_dependencies(&self.binding_context, provider)
-            .map_err(checker_binder_error)
+        super::binder::default_result_dependencies(&self.binding_context, provider).map_err(checker_binder_error)
     }
 
     fn semantic_values(&self) -> &SemanticValueStore {
@@ -517,33 +439,19 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
     fn type_equalities(&self) -> DiagnosticResult<&[(TypeId, TypeId)]> {
         // Normalization shares the immutable diagnostics of the lexical premises.
-        DiagnosticResult::new(
-            self.type_equalities.value().as_slice(),
-            self.type_equalities.diagnostics().clone(),
-        )
+        DiagnosticResult::new(self.type_equalities.value().as_slice(), self.type_equalities.diagnostics().clone())
     }
 
     fn symbols(&self) -> &bray_symbols::SymbolGraph {
         CompilationCheckerContext::symbols(self)
     }
 
-    fn symbol_key(
-        &self,
-        symbol: AnySymbolId,
-    ) -> CheckerQueryResult<Option<&bray_symbols::SymbolKey>> {
-        self.binding_context
-            .symbol_key(symbol)
-            .map_err(checker_binder_error)
+    fn symbol_key(&self, symbol: AnySymbolId) -> CheckerQueryResult<Option<&bray_symbols::SymbolKey>> {
+        self.binding_context.symbol_key(symbol).map_err(checker_binder_error)
     }
 
-    fn lookup_member(
-        &self,
-        owner: AnySymbolId,
-        name: &str,
-    ) -> CheckerQueryResult<MemberLookupResult<AnySymbolId>> {
-        self.binding_context
-            .lookup_member(owner, name)
-            .map_err(checker_binder_error)
+    fn lookup_member(&self, owner: AnySymbolId, name: &str) -> CheckerQueryResult<MemberLookupResult<AnySymbolId>> {
+        self.binding_context.lookup_member(owner, name).map_err(checker_binder_error)
     }
 
     fn check_member_access(
@@ -555,23 +463,15 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<bool>> {
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let accessible = bray_binder::check_member_access(
-            &self.binding_context,
-            unit,
-            reference,
-            owner,
-            member,
-            &mut diagnostics,
-        )
-        .map_err(checker_binder_error)?;
+        let accessible =
+            bray_binder::check_member_access(&self.binding_context, unit, reference, owner, member, &mut diagnostics)
+                .map_err(checker_binder_error)?;
 
         Ok(DiagnosticResult::new(accessible, diagnostics))
     }
 
     fn member_name(&self, member: AnySymbolId) -> CheckerQueryResult<Option<&SymbolName>> {
-        self.binding_context
-            .member_name(member)
-            .map_err(checker_binder_error)
+        self.binding_context.member_name(member).map_err(checker_binder_error)
     }
 
     fn callable_parameter(
@@ -582,9 +482,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     }
 
     fn structure(&self, id: StructSymbolId) -> CheckerQueryResult<Option<&StructSymbol>> {
-        self.binding_context
-            .structure(id)
-            .map_err(checker_binder_error)
+        self.binding_context.structure(id).map_err(checker_binder_error)
     }
 
     fn open_named_type(&self, definition: NamedTypeSymbolId) -> CheckerQueryResult<TypeId> {
@@ -595,38 +493,26 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         id: bray_symbols::StructFieldSymbolId,
     ) -> CheckerQueryResult<Option<&bray_symbols::StructFieldSymbol>> {
-        self.binding_context
-            .struct_field(id)
-            .map_err(checker_binder_error)
+        self.binding_context.struct_field(id).map_err(checker_binder_error)
     }
 
     fn union(&self, id: UnionSymbolId) -> CheckerQueryResult<Option<&UnionSymbol>> {
         self.binding_context.union(id).map_err(checker_binder_error)
     }
 
-    fn union_variant(
-        &self,
-        id: UnionVariantSymbolId,
-    ) -> CheckerQueryResult<Option<&UnionVariantSymbol>> {
-        self.binding_context
-            .union_variant(id)
-            .map_err(checker_binder_error)
+    fn union_variant(&self, id: UnionVariantSymbolId) -> CheckerQueryResult<Option<&UnionVariantSymbol>> {
+        self.binding_context.union_variant(id).map_err(checker_binder_error)
     }
 
     fn union_payload_field(
         &self,
         id: bray_symbols::UnionPayloadFieldSymbolId,
     ) -> CheckerQueryResult<Option<&bray_symbols::UnionPayloadFieldSymbol>> {
-        self.binding_context
-            .union_payload_field(id)
-            .map_err(checker_binder_error)
+        self.binding_context.union_payload_field(id).map_err(checker_binder_error)
     }
 
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
-        self.binding_context
-            .compilation()
-            .selected_target()
-            .available_compiler_known_symbols()
+        self.binding_context.compilation().selected_target().available_compiler_known_symbols()
     }
 
     fn recognized_standard_library_implementation_hook(
@@ -659,9 +545,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     fn recognized_standard_library_callable(
         &self,
         hook: bray_compiler_known::ImplementationHook,
-    ) -> CheckerQueryResult<
-        Option<(bray_symbols::CallableSymbolId, Vec<bray_symbols::GenericParameterSymbolId>)>,
-    > {
+    ) -> CheckerQueryResult<Option<(bray_symbols::CallableSymbolId, Vec<bray_symbols::GenericParameterSymbolId>)>> {
         let compilation = self.binding_context.compilation();
 
         let imported = compilation
@@ -676,8 +560,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 .map_err(checker_binder_error)?
                 .expect("an imported recognized declaration retains its provider");
 
-            let parameters = super::binder::generic_parameter_ids(symbols, callable.into_any())
-                .map_err(checker_binder_error)?;
+            let parameters =
+                super::binder::generic_parameter_ids(symbols, callable.into_any()).map_err(checker_binder_error)?;
 
             return Ok(Some((callable, parameters)));
         }
@@ -700,18 +584,14 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             return Ok(None);
         };
 
-        let parameters = super::binder::generic_parameter_ids(self.symbols(), callable.into_any())
-            .map_err(checker_binder_error)?;
+        let parameters =
+            super::binder::generic_parameter_ids(self.symbols(), callable.into_any()).map_err(checker_binder_error)?;
 
         Ok(Some((callable, parameters)))
     }
 
     fn selected_target(&self) -> &TargetProfile {
-        self.binding_context
-            .compilation()
-            .selected_target()
-            .target()
-            .profile()
+        self.binding_context.compilation().selected_target().target().profile()
     }
 
     fn checked_constant_expression(
@@ -721,10 +601,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         // The checker request contract returns an owned result across the crate boundary.
         self.binding_context
             .compilation()
-            .embedded_constant_term_with_cancellation(
-                occurrence,
-                self.binding_context.cancellation(),
-            )
+            .embedded_constant_term_with_cancellation(occurrence, self.binding_context.cancellation())
             .map(|result| (*result).clone())
             .map_err(checker_query_error)
     }
@@ -752,19 +629,11 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         )
         .with_implementation_witnesses(&self.implementation_witnesses);
 
-        let result_type = bray_checker::representation_type_for_context(
-            self,
-            bray_compiler_known::RepresentationRole::ScalarUsize,
-        );
+        let result_type =
+            bray_checker::representation_type_for_context(self, bray_compiler_known::RepresentationRole::ScalarUsize);
 
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(
-            self,
-            term,
-            result_type,
-            &resolver,
-            None,
-        ))
-        .map_err(checker_query_error)?;
+        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, result_type, &resolver, None))
+            .map_err(checker_query_error)?;
 
         Ok(evaluated.map(|evaluated| {
             let Some(evaluated) = evaluated else {
@@ -796,19 +665,17 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         let values = self.semantic_values();
 
-        if matches!(
-            values.constant_term_data(term),
-            bray_symbols::ConstantTermData::Value(_)
-        ) || !values.constant_term_is_closed(term)
+        if matches!(values.constant_term_data(term), bray_symbols::ConstantTermData::Value(_))
+            || !values.constant_term_is_closed(term)
         {
             return Ok(DiagnosticResult::without_diagnostics(term));
         }
 
         let template = self
             .binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::GenericConstParameterDeclaredTypeQuery,
-            >::new(parameter))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericConstParameterDeclaredTypeQuery>::new(
+                parameter,
+            ))
             .map_err(checker_binder_error)?;
 
         let compilation = self.binding_context.compilation();
@@ -820,19 +687,14 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             )
             .map_err(checker_query_error)?;
 
-        let mut diagnostics =
-            DiagnosticBag::merged_all([template.diagnostics(), constants.diagnostics()]);
+        let mut diagnostics = DiagnosticBag::merged_all([template.diagnostics(), constants.diagnostics()]);
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(term, diagnostics));
         }
 
-        let ty = bray_checker::resolve_type_expression_template(
-            values,
-            template.value(),
-            constants.value(),
-        )
-        .expect("checked constant parameter retains its declared type");
+        let ty = bray_checker::resolve_type_expression_template(values, template.value(), constants.value())
+            .expect("checked constant parameter retains its declared type");
 
         let ty = values
             .substitute_type(ty, substitution)
@@ -859,10 +721,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             self.binding_context.cancellation(),
         );
 
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(
-            self, term, ty, &resolver, None,
-        ))
-        .map_err(checker_query_error)?;
+        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, ty, &resolver, None))
+            .map_err(checker_query_error)?;
 
         diagnostics.extend(evaluated.diagnostics().iter().cloned());
 
@@ -882,14 +742,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         match self
             .binding_context
             .compilation()
-            .generic_constraint_satisfaction_with_cancellation(
-                obligation,
-                self.binding_context.cancellation(),
-            ) {
+            .generic_constraint_satisfaction_with_cancellation(obligation, self.binding_context.cancellation())
+        {
             Ok(result) => Ok((*result).clone()),
-            Err(FactQueryError::Cycle(_)) => Ok(DiagnosticResult::without_diagnostics(
-                bray_symbols::ProofOutcome::Unknown,
-            )),
+            Err(FactQueryError::Cycle(_)) => {
+                Ok(DiagnosticResult::without_diagnostics(bray_symbols::ProofOutcome::Unknown))
+            }
             Err(error) => Err(checker_query_error(error)),
         }
     }
@@ -900,17 +758,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         witnesses: &[ImplementationInstanceId],
     ) -> CheckerQueryResult<DiagnosticResult<ImplementationSelection>> {
         if let Some(witness) = self.matching_implementation_witness(requirement, witnesses)? {
-            return Ok(DiagnosticResult::without_diagnostics(
-                ImplementationSelection::Selected(witness),
-            ));
+            return Ok(DiagnosticResult::without_diagnostics(ImplementationSelection::Selected(witness)));
         }
 
         self.binding_context
             .compilation()
-            .implementation_selection_result_with_cancellation(
-                requirement,
-                self.binding_context.cancellation(),
-            )
+            .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
             .map(|result| (*result).clone())
             .map_err(checker_query_error)
     }
@@ -921,9 +774,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         evidence: &[(TypeId, TraitApplicationId)],
     ) -> CheckerQueryResult<DiagnosticResult<ImplementationSelection>> {
         if let Some(witness) = self.matching_implementation_witness(requirement, &[])? {
-            return Ok(DiagnosticResult::without_diagnostics(
-                ImplementationSelection::Selected(witness),
-            ));
+            return Ok(DiagnosticResult::without_diagnostics(ImplementationSelection::Selected(witness)));
         }
 
         self.binding_context
@@ -942,9 +793,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         application: TraitApplicationId,
         member: TraitTypeMemberSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
-        if let Some(ty) =
-            bray_checker::built_in_operation_result_type(self, subject, application, member)
-        {
+        if let Some(ty) = bray_checker::built_in_operation_result_type(self, subject, application, member) {
             return Ok(DiagnosticResult::without_diagnostics(Some(ty)));
         }
 
@@ -957,10 +806,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 let selection = self
                     .binding_context
                     .compilation()
-                    .implementation_selection_result_with_cancellation(
-                        requirement,
-                        self.binding_context.cancellation(),
-                    )
+                    .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
                     .map_err(checker_query_error)?;
 
                 let diagnostics = selection.diagnostics().clone();
@@ -972,13 +818,10 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 (*instance, diagnostics)
             };
 
-        let instance = self
-            .semantic_values()
-            .implementation_instance_data(instance);
+        let instance = self.semantic_values().implementation_instance_data(instance);
 
         let fulfillments =
-            implementation_fulfillments(&self.binding_context, instance.definition())
-                .map_err(checker_query_error)?;
+            implementation_fulfillments(&self.binding_context, instance.definition()).map_err(checker_query_error)?;
 
         let resolved = selected_type_valued_member(
             &self.binding_context,
@@ -1002,21 +845,15 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         member: AnySymbolId,
     ) -> CheckerQueryResult<Arc<DiagnosticResult<bray_symbols::TypeExpressionTemplate>>> {
         match member {
-            AnySymbolId::StructField(field) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::StructFieldTypeQuery,
-                >::new(field))
-            }
-            AnySymbolId::UnionPayloadField(field) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::UnionPayloadFieldTypeQuery,
-                >::new(field))
-            }
-            AnySymbolId::Static(declaration) => {
-                self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::StaticDeclaredTypeQuery,
-                >::new(declaration))
-            }
+            AnySymbolId::StructField(field) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::StructFieldTypeQuery,
+            >::new(field)),
+            AnySymbolId::UnionPayloadField(field) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::UnionPayloadFieldTypeQuery,
+            >::new(field)),
+            AnySymbolId::Static(declaration) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
+                bray_symbols::StaticDeclaredTypeQuery,
+            >::new(declaration)),
             _ => panic!("storage declaration type requires a checked field or static: {member:?}"),
         }
     }
@@ -1028,10 +865,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         // The checker request contract returns an owned result across the crate boundary.
         self.binding_context
             .compilation()
-            .declared_type_representation_with_cancellation(
-                subject,
-                self.binding_context.cancellation(),
-            )
+            .declared_type_representation_with_cancellation(subject, self.binding_context.cancellation())
             .map(|result| (*result).clone())
             .map_err(checker_query_error)
     }
@@ -1043,11 +877,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<Option<TypeId>> {
         self.binding_context
             .compilation()
-            .raw_buffer_element(
-                definition,
-                substitution,
-                self.binding_context.cancellation(),
-            )
+            .raw_buffer_element(definition, substitution, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 
@@ -1074,12 +904,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         target: TypeId,
         member: &bray_compiler_known::CompilerKnownDeclarationKey,
     ) -> CheckerQueryResult<
-        DiagnosticResult<
-            Option<(
-                bray_symbols::CallableInstanceData,
-                bray_symbols::CallableSignature,
-            )>,
-        >,
+        DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
     > {
         let selected = super::operation::selected_storage_callable(
             self.binding_context.compilation(),
@@ -1093,10 +918,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
         let (selected, diagnostics) = selected.into_parts();
 
-        Ok(DiagnosticResult::new(
-            selected.map(|(_, _, callable, signature)| (callable, signature)),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(selected.map(|(_, _, callable, signature)| (callable, signature)), diagnostics))
     }
 
     fn constrained_storage_protocol_callable(
@@ -1128,12 +950,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         ty: TypeId,
         slot: bray_symbols::TypeAssociatedLifecycleSlot,
     ) -> CheckerQueryResult<
-        DiagnosticResult<
-            Option<(
-                bray_symbols::CallableInstanceData,
-                bray_symbols::CallableSignature,
-            )>,
-        >,
+        DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
     > {
         self.binding_context
             .compilation()
@@ -1148,29 +965,20 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let surface = self
             .binding_context
             .compilation()
-            .type_associated_surface_result_with_cancellation(
-                subject,
-                self.binding_context.cancellation(),
-            )
+            .type_associated_surface_result_with_cancellation(subject, self.binding_context.cancellation())
             .map_err(checker_query_error)?;
 
         use bray_symbols::{TypeAssociatedLifecycleSlot, TypeLifecycle};
 
-        let lifecycle = surface.value().lifecycle_members().iter().fold(
-            TypeLifecycle::None,
-            |current, member| match member.slot() {
+        let lifecycle = surface.value().lifecycle_members().iter().fold(TypeLifecycle::None, |current, member| {
+            match member.slot() {
                 TypeAssociatedLifecycleSlot::Finalizer => TypeLifecycle::Graceful,
-                TypeAssociatedLifecycleSlot::Destructor if current == TypeLifecycle::None => {
-                    TypeLifecycle::Destruction
-                }
+                TypeAssociatedLifecycleSlot::Destructor if current == TypeLifecycle::None => TypeLifecycle::Destruction,
                 _ => current,
-            },
-        );
+            }
+        });
 
-        Ok(DiagnosticResult::new(
-            lifecycle,
-            surface.diagnostics().clone(),
-        ))
+        Ok(DiagnosticResult::new(lifecycle, surface.diagnostics().clone()))
     }
 
     fn statically_establishes_copyability(
@@ -1220,10 +1028,7 @@ impl TargetValidityContext for CompilationTargetValidityContext<'_> {
     }
 }
 
-fn checker_source_snapshot(
-    compilation: &Compilation,
-    anchor: BoundSourceAnchor,
-) -> &SourceSnapshot {
+fn checker_source_snapshot(compilation: &Compilation, anchor: BoundSourceAnchor) -> &SourceSnapshot {
     let source_id = anchor.syntax().source_id();
 
     let Some(source) = compilation.source(source_id) else {
@@ -1242,16 +1047,10 @@ fn checker_source_snapshot(
 }
 
 fn checker_source(compilation: &Compilation, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
-    CheckerSource::new(
-        checker_source_snapshot(compilation, anchor),
-        anchor.syntax().range(),
-    )
+    CheckerSource::new(checker_source_snapshot(compilation, anchor), anchor.syntax().range())
 }
 
-fn checker_syntax_source(
-    compilation: &Compilation,
-    anchor: bray_declarations::SyntaxAnchor,
-) -> CheckerSource<'_> {
+fn checker_syntax_source(compilation: &Compilation, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'_> {
     let source_id = anchor.source_id();
 
     let Some(source) = compilation.source(source_id) else {
@@ -1261,9 +1060,7 @@ fn checker_syntax_source(
     CheckerSource::new(source, anchor.range())
 }
 
-pub(in crate::compilation) fn checker_binder_error(
-    error: BindingQueryError<FactQueryError>,
-) -> CheckerQueryError {
+pub(in crate::compilation) fn checker_binder_error(error: BindingQueryError<FactQueryError>) -> CheckerQueryError {
     match super::binder::binding_query_error(error) {
         FactQueryError::Cancelled => CheckerQueryError::Cancelled,
         error => CheckerQueryError::Upstream(error),
@@ -1279,12 +1076,9 @@ where
     fn resolve_symbol_query(
         &self,
         request: SymbolQueryRequest<C>,
-    ) -> CheckerQueryResult<
-        Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
-    > {
-        self.binding_context
-            .resolve_symbol_query(request)
-            .map_err(checker_binder_error)
+    ) -> CheckerQueryResult<Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>>
+    {
+        self.binding_context.resolve_symbol_query(request).map_err(checker_binder_error)
     }
 }
 
@@ -1298,15 +1092,13 @@ impl Compilation {
             &self.state.imported_standard_library_recognition,
             cancellation,
             |cancellation| {
-                let imported =
-                    self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
+                let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
                 let Some(imported) = imported.value() else {
                     return Ok(None);
                 };
 
-                let standard_library =
-                    standard_library_package_identity().map_err(FactQueryError::from)?;
+                let standard_library = standard_library_package_identity().map_err(FactQueryError::from)?;
 
                 let target = self.selected_target().target();
 
@@ -1340,15 +1132,9 @@ impl Compilation {
             &cell,
             cancellation,
             |cancellation| {
-                let context = CompilationTargetValidityContext {
-                    compilation: self,
-                    cancellation,
-                };
+                let context = CompilationTargetValidityContext { compilation: self, cancellation };
 
-                checker_result(
-                    DefaultTargetValidityChecker.check_target_validity(&context, &request),
-                )
-                .map(Arc::new)
+                checker_result(DefaultTargetValidityChecker.check_target_validity(&context, &request)).map(Arc::new)
             },
         )?;
 
@@ -1372,8 +1158,7 @@ impl Compilation {
     ) -> Result<CompilationCheckerContext<'compilation>, FactQueryError> {
         let binding_context = self.binding_context_for(key, cancellation)?;
 
-        let type_equalities =
-            super::generic_constraint::lexical_type_equalities(&binding_context, key)?;
+        let type_equalities = super::generic_constraint::lexical_type_equalities(&binding_context, key)?;
 
         let mut context = CompilationCheckerContext::new(binding_context);
 
@@ -1400,18 +1185,15 @@ where
 mod tests {
     use std::sync::Arc;
 
-    use bray_checker::semantic_unit_context;
     use bray_bound_tree::BoundSourceAnchor;
+    use bray_checker::semantic_unit_context;
     use bray_checker::{
-        CheckerRequestContext, CheckerUnitView, TargetValidity, TargetValidityRequest,
-        TargetValidityRequirement,
+        CheckerRequestContext, CheckerUnitView, TargetValidity, TargetValidityRequest, TargetValidityRequirement,
     };
     use bray_compiler_known::{ImplementationHook, RepresentationRole};
     use bray_diagnostics::DiagnosticKind;
     use bray_source::SourceVersion;
-    use bray_symbols::{
-        CallableSignatureQuery, CallableSymbolId, PackageIdentity, SymbolOrigin, SymbolQueryRequest,
-    };
+    use bray_symbols::{CallableSignatureQuery, CallableSymbolId, PackageIdentity, SymbolOrigin, SymbolQueryRequest};
 
     use super::{Compilation, checker_query_error, checker_result, is_public_standard_library_source};
     use crate::fact::{CompilationFactKey, FactQueryError};
@@ -1421,19 +1203,11 @@ mod tests {
     fn checker_boundaries_preserve_exact_compilation_failures() {
         let error = FactQueryError::SymbolCapacity { index: 7 };
 
-        assert_eq!(
-            checker_query_error(error.clone()),
-            bray_checker::CheckerQueryError::Upstream(error.clone()),
-        );
+        assert_eq!(checker_query_error(error.clone()), bray_checker::CheckerQueryError::Upstream(error.clone()),);
 
-        assert_eq!(
-            checker_result::<(), _>(bray_checker::CheckerOutcome::UpstreamFailure(error.clone())),
-            Err(error),
-        );
+        assert_eq!(checker_result::<(), _>(bray_checker::CheckerOutcome::UpstreamFailure(error.clone())), Err(error),);
     }
-    use crate::test_support::{
-        compilation, source_callable_body_key, source_function_body_key, source_input,
-    };
+    use crate::test_support::{compilation, source_callable_body_key, source_function_body_key, source_input};
 
     #[test]
     fn contexts_resolve_only_the_source_range_named_by_a_bound_anchor() {
@@ -1475,10 +1249,7 @@ mod tests {
 
         let source = key.source();
 
-        let stale = BoundSourceAnchor::new(
-            source.syntax(),
-            SourceVersion::new(source.source_version().raw() + 1),
-        );
+        let stale = BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
 
         context.source(stale);
     }
@@ -1507,19 +1278,15 @@ mod tests {
             Err(error) => panic!("symbol graph must be available: {error:?}"),
         };
 
-        let source_functions = graph
-            .functions()
-            .iter()
-            .filter(|function| function.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let source_functions =
+            graph.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
         let [function] = source_functions.as_slice() else {
             panic!("test source must contain one function");
         };
 
-        let signature_request = SymbolQueryRequest::<CallableSignatureQuery>::new(
-            CallableSymbolId::from(function.id()),
-        );
+        let signature_request =
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function.id()));
 
         let signature = request.resolve_symbol_query(signature_request);
 
@@ -1547,24 +1314,16 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.cmp(&second), std::cmp::Ordering::Equal);
 
-        assert_eq!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&second, &())
-        );
+        assert_eq!(crate::fact::fact_fingerprint(&first, &()), crate::fact::fact_fingerprint(&second, &()));
 
         assert_ne!(first, different);
 
-        assert_ne!(
-            crate::fact::fact_fingerprint(&first, &()),
-            crate::fact::fact_fingerprint(&different, &())
-        );
+        assert_ne!(crate::fact::fact_fingerprint(&first, &()), crate::fact::fact_fingerprint(&different, &()));
 
         let cloned = first.clone();
 
-        let (
-            CompilationFactKey::TargetValidity(original),
-            CompilationFactKey::TargetValidity(shared),
-        ) = (&first, &cloned)
+        let (CompilationFactKey::TargetValidity(original), CompilationFactKey::TargetValidity(shared)) =
+            (&first, &cloned)
         else {
             panic!("cloned fact key must preserve its variant");
         };
@@ -1600,10 +1359,8 @@ mod tests {
         let compilation = callable_compilation();
         let source = source_callable_body_key(&compilation).source();
 
-        let stale_source = BoundSourceAnchor::new(
-            source.syntax(),
-            SourceVersion::new(source.source_version().raw() + 1),
-        );
+        let stale_source =
+            BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
 
         let request = TargetValidityRequest::new(
             stale_source,
@@ -1655,15 +1412,9 @@ mod tests {
 
         assert_eq!(*validity.value(), TargetValidity::Invalid);
 
-        assert_eq!(
-            diagnostic.kind(),
-            DiagnosticKind::CheckingTargetRepresentationUnavailable
-        );
+        assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetRepresentationUnavailable);
 
-        assert_eq!(
-            diagnostic.primary_span().map(|span| span.range()),
-            Some(source.syntax().range())
-        );
+        assert_eq!(diagnostic.primary_span().map(|span| span.range()), Some(source.syntax().range()));
 
         assert_eq!(
             dependencies.as_ref(),
@@ -1685,16 +1436,13 @@ mod tests {
 
     #[test]
     fn standard_library_source_facade_selects_checked_conversion() {
-        let package = PackageIdentity::try_new("std")
-            .unwrap_or_else(|| panic!("standard library identity must be valid"));
+        let package =
+            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(
-                    include_str!("../../../../standard-library/std/src/std.bray"),
-                    0,
-                ),
+                source_input(include_str!("../../../../standard-library/std/src/std.bray"), 0),
                 source_input(
                     r#"module std;
 struct Number
@@ -1730,27 +1478,20 @@ func exercise(pos value: Number) -> Result<u8, ConversionError>
             .lowered_unit(source_function_body_key(&compilation, "exercise"))
             .unwrap_or_else(|error| panic!("source checked conversion must lower: {error:?}"));
 
-        assert!(
-            lowered.diagnostics().is_empty(),
-            "{:#?}",
-            lowered.diagnostics()
-        );
+        assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
         assert!(lowered.value().is_some());
     }
 
     #[test]
     fn standard_library_source_facade_reports_unavailable_conversion() {
-        let package = PackageIdentity::try_new("std")
-            .unwrap_or_else(|| panic!("standard library identity must be valid"));
+        let package =
+            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(
-                    include_str!("../../../../standard-library/std/src/std.bray"),
-                    0,
-                ),
+                source_input(include_str!("../../../../standard-library/std/src/std.bray"), 0),
                 source_input(
                     r#"module std;
 struct Missing {}
@@ -1784,16 +1525,13 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
 
     #[test]
     fn source_standard_library_recognizes_numeric_truncation() {
-        let package = PackageIdentity::try_new("std")
-            .unwrap_or_else(|| panic!("standard library identity must be valid"));
+        let package =
+            PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
         let request = CompilationRequest::new(
             package,
             vec![
-                source_input(
-                    include_str!("../../../../standard-library/std/src/numeric/policy.bray"),
-                    0,
-                ),
+                source_input(include_str!("../../../../standard-library/std/src/numeric/policy.bray"), 0),
                 source_input(
                     concat!(
                         "module std.numeric;\n",
@@ -1822,10 +1560,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             .functions()
             .iter()
             .find(|function| {
-                context
-                    .symbols()
-                    .member_name(function.id().into())
-                    .is_some_and(|name| name.as_ref() == "truncate_to")
+                context.symbols().member_name(function.id().into()).is_some_and(|name| name.as_ref() == "truncate_to")
             })
             .unwrap_or_else(|| panic!("truncate_to must be declared"));
 
@@ -1833,9 +1568,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             .implementation_hook(function.id().into())
             .unwrap_or_else(|error| panic!("implementation hook must resolve: {error:?}"));
 
-        assert!(hook.is_some_and(|hook| {
-            hook.hook() == ImplementationHook::NumericTruncate && hook.is_available()
-        }));
+        assert!(hook.is_some_and(|hook| { hook.hook() == ImplementationHook::NumericTruncate && hook.is_available() }));
     }
 
     #[test]
@@ -1847,44 +1580,25 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             vec![source_input("module app; func main() {}", 0)],
         )
         .with_dependency_interfaces([dependency])
-        .with_profile(crate::CompilationProfileConfiguration::new(
-            bray_profile::CompilationProfileMode::Summary,
-        ));
+        .with_profile(crate::CompilationProfileConfiguration::new(bray_profile::CompilationProfileMode::Summary));
 
         let compilation = Compilation::load(request).expect("hook fixture must load");
 
-        assert!(
-            compilation
-                .state
-                .imported_standard_library_recognition
-                .get()
-                .is_none()
-        );
+        assert!(compilation.state.imported_standard_library_recognition.get().is_none());
 
-        let context = compilation
-            .checker_context(&compilation.state.cancellation)
-            .expect("checker context must load");
+        let context = compilation.checker_context(&compilation.state.cancellation).expect("checker context must load");
 
         let function = context
             .symbols()
             .functions()
             .iter()
             .find(|function| {
-                context
-                    .symbols()
-                    .member_name(function.id().into())
-                    .is_some_and(|name| name.as_ref() == "main")
+                context.symbols().member_name(function.id().into()).is_some_and(|name| name.as_ref() == "main")
             })
             .expect("ordinary source function must exist")
             .id();
 
-        assert!(
-            compilation
-                .state
-                .imported_standard_library_recognition
-                .get()
-                .is_none()
-        );
+        assert!(compilation.state.imported_standard_library_recognition.get().is_none());
 
         std::thread::scope(|scope| {
             for _ in 0..8 {
@@ -1895,42 +1609,21 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                         .checker_context(&compilation.state.cancellation)
                         .expect("parallel checker context must load");
 
-                    assert_eq!(
-                        context.recognized_standard_library_implementation_hook(function.into()),
-                        Ok(None)
-                    );
+                    assert_eq!(context.recognized_standard_library_implementation_hook(function.into()), Ok(None));
 
-                    assert!(
-                        context
-                            .source_standard_library_implementations
-                            .get()
-                            .is_none()
-                    );
+                    assert!(context.source_standard_library_implementations.get().is_none());
                 });
             }
         });
 
-        let inventory = compilation
-            .state
-            .imported_standard_library_recognition
-            .get()
-            .expect("imported hooks must publish");
+        let inventory =
+            compilation.state.imported_standard_library_recognition.get().expect("imported hooks must publish");
 
-        assert!(
-            inventory
-                .as_ref()
-                .is_some_and(|recognition| !recognition.all.declarations().is_empty())
-        );
+        assert!(inventory.as_ref().is_some_and(|recognition| !recognition.all.declarations().is_empty()));
 
-        let report = compilation
-            .profile_report()
-            .expect("fixture profile must exist");
+        let report = compilation.profile_report().expect("fixture profile must exist");
 
-        let query = report
-            .queries
-            .iter()
-            .find(|query| query.id == 1_080)
-            .expect("imported hooks must be profiled");
+        let query = report.queries.iter().find(|query| query.id == 1_080).expect("imported hooks must be profiled");
 
         assert_eq!(query.evaluations, 1);
         assert_eq!(query.requests, 8);
@@ -1942,11 +1635,8 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
         let dependency = standard_library_hook_dependency();
 
         let request = || {
-            CompilationRequest::new(
-                crate::test_support::package_identity(),
-                vec![source_input("module app;", 0)],
-            )
-            .with_dependency_interfaces([dependency.clone()])
+            CompilationRequest::new(crate::test_support::package_identity(), vec![source_input("module app;", 0)])
+                .with_dependency_interfaces([dependency.clone()])
         };
 
         let previous = Compilation::load(request()).expect("hook fixture must load");
@@ -1958,9 +1648,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .is_some_and(|recognition| !recognition.all.declarations().is_empty())
         );
 
-        let stable = previous
-            .updated(request())
-            .expect("stable snapshot must load");
+        let stable = previous.updated(request()).expect("stable snapshot must load");
 
         assert!(
             previous
@@ -1979,13 +1667,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             )
             .expect("changed source snapshot must load");
 
-        assert!(
-            source_changed
-                .state
-                .imported_standard_library_recognition
-                .get()
-                .is_none()
-        );
+        assert!(source_changed.state.imported_standard_library_recognition.get().is_none());
 
         assert_ne!(
             previous
@@ -1999,10 +1681,8 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 .expect("changed source hooks must resolve"),
         );
 
-        let changed_target = crate::SelectedTarget::new(
-            target.profile().clone(),
-            bray_runtime_interface::RuntimeAbiVersion::new(1, 1),
-        );
+        let changed_target =
+            crate::SelectedTarget::new(target.profile().clone(), bray_runtime_interface::RuntimeAbiVersion::new(1, 1));
 
         let changed = previous
             .updated(
@@ -2019,13 +1699,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             )
             .expect("target snapshot must load");
 
-        assert!(
-            changed
-                .state
-                .imported_standard_library_recognition
-                .get()
-                .is_none()
-        );
+        assert!(changed.state.imported_standard_library_recognition.get().is_none());
 
         assert!(
             !previous
@@ -2041,13 +1715,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             ))
             .expect("snapshot without imports must load");
 
-        assert!(
-            no_imports
-                .state
-                .imported_standard_library_recognition
-                .get()
-                .is_none()
-        );
+        assert!(no_imports.state.imported_standard_library_recognition.get().is_none());
 
         assert!(
             no_imports
@@ -2058,10 +1726,8 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
     }
 
     fn standard_library_hook_dependency() -> crate::DependencyInterfaceInput {
-        let package = PackageIdentity::try_new(
-            bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
-        )
-        .expect("standard-library package must be valid");
+        let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+            .expect("standard-library package must be valid");
 
         let product = bray_package_interface::InterfaceProductIdentity::try_new(
             bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
@@ -2085,11 +1751,11 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
                 "module std.numeric; extern const func truncate_to<Target, Source>(pos source: Source) -> Target;",
                 0,
             )],
-        ).with_standard_library_source_authority()
+        )
+        .with_standard_library_source_authority()
         .with_package_interface_export(crate::request::PackageInterfaceExportRequest::new(identity, revision));
 
-        let compilation =
-            Compilation::load(request).expect("standard-library hook fixture must load");
+        let compilation = Compilation::load(request).expect("standard-library hook fixture must load");
 
         assert!(compilation.check_diagnostics().is_empty());
 
@@ -2099,8 +1765,8 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             .as_ref()
             .expect("standard-library interface must export");
 
-        let interface = bray_package_interface::encode_package_interface(bundle)
-            .expect("standard-library interface must encode");
+        let interface =
+            bray_package_interface::encode_package_interface(bundle).expect("standard-library interface must encode");
 
         crate::DependencyInterfaceInput::new(
             package,
@@ -2122,13 +1788,12 @@ func main()
     }
 
     fn standard_library_compilation(package: &str) -> Compilation {
-        let package = PackageIdentity::try_new(package)
-            .unwrap_or_else(|| panic!("test package identity must be valid"));
+        let package =
+            PackageIdentity::try_new(package).unwrap_or_else(|| panic!("test package identity must be valid"));
 
         let request = CompilationRequest::new(package, vec![source_input("module std;", 0)])
             .with_standard_library_source_authority();
 
-        Compilation::load(request)
-            .unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"))
+        Compilation::load(request).unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"))
     }
 }

@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an exact native link-requirement argument.
     pub fn link_requirement(requirement: DiagnosticLinkRequirement) -> Self {
-        Self::new(
-            DiagnosticArgName::LinkRequirement,
-            DiagnosticArgValue::LinkRequirement(requirement),
-        )
+        Self::new(DiagnosticArgName::LinkRequirement, DiagnosticArgValue::LinkRequirement(requirement))
     }
 }
 
@@ -74,31 +71,22 @@ impl DiagnosticLinkRequirement {
             | Self::InputTerminationObject
             | Self::InputNativeLibrary
             | Self::InputFramework => DiagnosticLinkRequirementKind::Input,
-            Self::InputModeOrdinary | Self::InputModeWholeArchive => {
-                DiagnosticLinkRequirementKind::InputMode
-            }
+            Self::InputModeOrdinary | Self::InputModeWholeArchive => DiagnosticLinkRequirementKind::InputMode,
             Self::OutputExecutable
             | Self::OutputSharedLibrary
             | Self::OutputStaticLibrary
             | Self::OutputImportLibrary
             | Self::OutputDebugCompanion
             | Self::OutputPlatformCompanion => DiagnosticLinkRequirementKind::Output,
-            Self::SearchPathLibrary | Self::SearchPathFramework => {
-                DiagnosticLinkRequirementKind::SearchPath
-            }
+            Self::SearchPathLibrary | Self::SearchPathFramework => DiagnosticLinkRequirementKind::SearchPath,
             Self::LinkModelDefault | Self::LinkModelStatic | Self::LinkModelDynamic => {
                 DiagnosticLinkRequirementKind::LinkModel
             }
-            Self::DeadStripPreserve | Self::DeadStripRemoveUnreachable => {
-                DiagnosticLinkRequirementKind::DeadStrip
-            }
-            Self::SectionGarbageCollectionPreserve
-            | Self::SectionGarbageCollectionRemoveUnreferenced => {
+            Self::DeadStripPreserve | Self::DeadStripRemoveUnreachable => DiagnosticLinkRequirementKind::DeadStrip,
+            Self::SectionGarbageCollectionPreserve | Self::SectionGarbageCollectionRemoveUnreferenced => {
                 DiagnosticLinkRequirementKind::SectionGarbageCollection
             }
-            Self::DebugNone | Self::DebugEmbedded | Self::DebugCompanion => {
-                DiagnosticLinkRequirementKind::Debug
-            }
+            Self::DebugNone | Self::DebugEmbedded | Self::DebugCompanion => DiagnosticLinkRequirementKind::Debug,
             Self::SubsystemConsole
             | Self::SubsystemWindowed
             | Self::SubsystemNative
@@ -107,9 +95,9 @@ impl DiagnosticLinkRequirement {
             Self::SymbolEntryPoint | Self::SymbolExportedSymbols | Self::SymbolRetainedSymbols => {
                 DiagnosticLinkRequirementKind::Symbol
             }
-            Self::StartupNotApplicable
-            | Self::StartupExplicitInputs
-            | Self::StartupPlatformCompilerDriver => DiagnosticLinkRequirementKind::Startup,
+            Self::StartupNotApplicable | Self::StartupExplicitInputs | Self::StartupPlatformCompilerDriver => {
+                DiagnosticLinkRequirementKind::Startup
+            }
             Self::RuntimeExplicitInput => DiagnosticLinkRequirementKind::Runtime,
             Self::OptimizationThinLto => DiagnosticLinkRequirementKind::Optimization,
         }

@@ -4,6 +4,6 @@ mod descriptor;
 
 pub use catalog::FormatterRule;
 pub use descriptor::{
-    FormatterDecision, FormatterDependency, FormatterParameter, FormatterParameterSchema,
-    FormatterRuleDescriptor, FormatterStage,
+    FormatterDecision, FormatterDependency, FormatterParameter, FormatterParameterSchema, FormatterRuleDescriptor,
+    FormatterStage,
 };

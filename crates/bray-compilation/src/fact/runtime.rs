@@ -5,22 +5,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::WorkerBudget;
 use crate::profile::{
-    CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport,
-    ProfileQueryKind, ProfileSession,
+    CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport, ProfileQueryKind,
+    ProfileSession,
 };
 #[cfg(test)]
 use std::fmt;
 
 use super::scheduler::FactScheduler;
 use super::task::{
-    FactTaskContext, FactTaskIdentity, RuntimeIdentity, capture_evaluations, check_request_cycle,
-    current_context, current_cycle, record_completed_request, record_frozen_fact, record_input,
-    run_with_evaluations,
+    FactTaskContext, FactTaskIdentity, RuntimeIdentity, capture_evaluations, check_request_cycle, current_context,
+    current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
 };
 use super::{
-    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle,
-    FactDependencyRecord, FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand,
-    SynchronizationComponent, fact_fingerprint,
+    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle, FactDependencyRecord,
+    FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, SynchronizationComponent, fact_fingerprint,
 };
 
 #[derive(Debug)]
@@ -79,9 +77,8 @@ impl FactRuntime {
         worker_budget: WorkerBudget,
         profile: Option<(CompilationProfileConfiguration, CompilationProfileContext)>,
     ) -> Self {
-        let profile = profile.map(|(configuration, context)| {
-            ProfileSession::new(configuration, worker_budget.get(), context)
-        });
+        let profile =
+            profile.map(|(configuration, context)| ProfileSession::new(configuration, worker_budget.get(), context));
 
         Self {
             next_task: AtomicU64::new(0),
@@ -100,10 +97,7 @@ impl FactRuntime {
         inputs: CompilationInputs,
         profile: Option<Arc<ProfileSession>>,
     ) -> (Self, BTreeSet<CompilationFactKey>) {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
+        let state = self.state.lock().unwrap_or_else(|_| panic!("fact dependency state must remain available"));
 
         let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs);
 
@@ -115,10 +109,7 @@ impl FactRuntime {
 
         let runtime = Self {
             next_task: AtomicU64::new(0),
-            state: Mutex::new(RuntimeState {
-                records,
-                ..RuntimeState::default()
-            }),
+            state: Mutex::new(RuntimeState { records, ..RuntimeState::default() }),
             inputs,
             scheduler: FactScheduler::with_profile(worker_budget, profile.as_ref().map(Arc::clone)),
             profile,
@@ -138,24 +129,14 @@ impl FactRuntime {
     }
 
     pub(crate) fn record_input(&self, key: CompilationInputKey) -> Result<(), FactQueryError> {
-        let fingerprint = key
-            .fixed_bit()
-            .is_none()
-            .then(|| self.inputs.get(&key))
-            .flatten();
+        let fingerprint = key.fixed_bit().is_none().then(|| self.inputs.get(&key)).flatten();
 
         record_input(self.identity(), &key, fingerprint)
     }
 
-    pub(crate) fn record_frozen_fact(
-        &self,
-        key: &CompilationFactKey,
-    ) -> Result<(), FactQueryError> {
+    pub(crate) fn record_frozen_fact(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
         let Some(bit) = key.frozen_bit() else {
-            panic!(
-                "query runtime InvalidFrozenFact contract failed: fact={:?}",
-                key
-            );
+            panic!("query runtime InvalidFrozenFact contract failed: fact={:?}", key);
         };
 
         record_frozen_fact(self.identity(), bit)
@@ -203,11 +184,7 @@ impl FactRuntime {
         self.scheduler.current_priority()
     }
 
-    pub(crate) fn promote_priority(
-        &self,
-        priority: &QueryPriorityDemand,
-        requested: QueryPriority,
-    ) {
+    pub(crate) fn promote_priority(&self, priority: &QueryPriorityDemand, requested: QueryPriority) {
         self.scheduler.promote(priority, requested);
     }
 
@@ -223,24 +200,18 @@ impl FactRuntime {
 
         let priority = self.current_priority()?.unwrap_or(QueryPriority::Normal);
 
-        let results = self.scheduler.map_indexed(priority, len, |index| {
-            run_with_evaluations(&evaluations, || Ok(operation(index)))
-        })?;
+        let results = self
+            .scheduler
+            .map_indexed(priority, len, |index| run_with_evaluations(&evaluations, || Ok(operation(index))))?;
 
         results.into_iter().collect()
     }
 
-    pub(crate) fn check_request_cycle(
-        &self,
-        cycle_key: &CompilationFactKey,
-    ) -> Result<(), FactQueryError> {
+    pub(crate) fn check_request_cycle(&self, cycle_key: &CompilationFactKey) -> Result<(), FactQueryError> {
         check_request_cycle(self.identity(), cycle_key)
     }
 
-    pub(crate) fn record_completed_request(
-        &self,
-        key: &CompilationFactKey,
-    ) -> Result<(), FactQueryError> {
+    pub(crate) fn record_completed_request(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
         record_completed_request(self.identity(), key)
     }
 
@@ -255,9 +226,7 @@ impl FactRuntime {
     ) -> Result<FactTaskContext, FactQueryError> {
         let identity = self
             .next_task
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
             .map(FactTaskIdentity)
             .map_err(|_| FactRuntimeFailure::CapacityExhausted {
                 resource: CapacityResource::TaskIdentity,
@@ -265,18 +234,10 @@ impl FactRuntime {
                 task: None,
             })?;
 
-        Ok(FactTaskContext::with_cycle_key(
-            self.identity(),
-            identity,
-            key,
-            cycle_key,
-        ))
+        Ok(FactTaskContext::with_cycle_key(self.identity(), identity, key, cycle_key))
     }
 
-    pub(crate) fn begin(
-        &self,
-        context: FactTaskContext,
-    ) -> Result<EvaluationGuard<'_>, FactQueryError> {
+    pub(crate) fn begin(&self, context: FactTaskContext) -> Result<EvaluationGuard<'_>, FactQueryError> {
         // Runtime ownership outlives this borrowed view of the shared task context.
         let key = context.key().clone();
         let task = context.identity();
@@ -287,18 +248,12 @@ impl FactRuntime {
             Entry::Vacant(entry) => {
                 entry.insert(task);
             }
-            Entry::Occupied(entry) => panic!(
-                "fact {key:?} already has owner {:?}, cannot begin task {task:?}",
-                entry.get()
-            ),
+            Entry::Occupied(entry) => {
+                panic!("fact {key:?} already has owner {:?}, cannot begin task {task:?}", entry.get())
+            }
         }
 
-        let evaluation = EvaluationGuard {
-            runtime: self,
-            key,
-            context,
-            active: true,
-        };
+        let evaluation = EvaluationGuard { runtime: self, key, context, active: true };
 
         drop(state);
 
@@ -309,10 +264,7 @@ impl FactRuntime {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_test_observer(
-        &self,
-        observer: FactEvaluationTestObserver,
-    ) -> Result<(), FactQueryError> {
+    pub(crate) fn set_test_observer(&self, observer: FactEvaluationTestObserver) -> Result<(), FactQueryError> {
         let mut current = self.observer.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}",
@@ -330,7 +282,13 @@ impl FactRuntime {
         let observer = self
             .observer
             .lock()
-            .unwrap_or_else(|_| panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}", SynchronizationComponent::RuntimeDependencies, Some(key)))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}",
+                    SynchronizationComponent::RuntimeDependencies,
+                    Some(key)
+                )
+            })
             .clone();
 
         if let Some(observer) = observer {
@@ -340,10 +298,7 @@ impl FactRuntime {
         Ok(())
     }
 
-    pub(crate) fn same_task_cycle(
-        &self,
-        key: &CompilationFactKey,
-    ) -> Result<FactCycle, FactQueryError> {
+    pub(crate) fn same_task_cycle(&self, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
         current_cycle(self.identity(), key)
     }
 
@@ -365,17 +320,10 @@ impl FactRuntime {
         }
 
         // The guard owns the exact observed edge after the caller releases its cache lock.
-        let edge = WaitEdge {
-            fact: key.clone(),
-            owner,
-        };
+        let edge = WaitEdge { fact: key.clone(), owner };
 
         let Some(requester) = requester else {
-            return Ok(Some(WaitingGuard {
-                runtime: self,
-                task: None,
-                edge,
-            }));
+            return Ok(Some(WaitingGuard { runtime: self, task: None, edge }));
         };
 
         let requester_identity = requester.identity();
@@ -384,21 +332,13 @@ impl FactRuntime {
         let waiting = state.waiting.entry(requester_identity).or_default();
         let count = waiting.entry(edge.clone()).or_default();
 
-        *count = count
-            .checked_add(1)
-            .ok_or_else(|| FactRuntimeFailure::CapacityExhausted {
-                resource: CapacityResource::SchedulerWaitRegistrations,
-                fact: Some(key.clone()),
-                task: Some(requester_identity),
-            })?;
+        *count = count.checked_add(1).ok_or_else(|| FactRuntimeFailure::CapacityExhausted {
+            resource: CapacityResource::SchedulerWaitRegistrations,
+            fact: Some(key.clone()),
+            task: Some(requester_identity),
+        })?;
 
-        let cycle = cross_task_cycle(
-            &state,
-            requester_identity,
-            requester.key().clone(),
-            owner,
-            key,
-        );
+        let cycle = cross_task_cycle(&state, requester_identity, requester.key().clone(), owner, key);
 
         let cycle = match cycle {
             Ok(cycle) => cycle,
@@ -428,7 +368,12 @@ impl FactRuntime {
         task: Option<FactTaskIdentity>,
     ) -> Result<MutexGuard<'_, RuntimeState>, FactQueryError> {
         self.state.lock().map_err(|_| {
-            panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::RuntimeDependencies, fact.cloned(), task)
+            panic!(
+                "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
+                SynchronizationComponent::RuntimeDependencies,
+                fact.cloned(),
+                task
+            )
         })
     }
 
@@ -464,10 +409,7 @@ impl FactRuntime {
             }
 
             let fingerprint = self.inputs.get(input).unwrap_or_else(|| {
-                panic!(
-                    "fact {key:?}, task {:?}: fixed input {input:?} has no fingerprint",
-                    context.identity()
-                )
+                panic!("fact {key:?}, task {:?}: fixed input {input:?} has no fingerprint", context.identity())
             });
 
             input_dependencies.insert(input.clone(), fingerprint);
@@ -489,7 +431,12 @@ impl FactRuntime {
                     .get(dependency)
                     .map(FactDependencyRecord::fingerprint)
                     .map(|fingerprint| (dependency.clone(), fingerprint))
-                    .unwrap_or_else(|| panic!("fact {key:?}, task {:?}: completed dependency {dependency:?} has no record", context.identity()))
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "fact {key:?}, task {:?}: completed dependency {dependency:?} has no record",
+                            context.identity()
+                        )
+                    })
             })
             .collect::<BTreeMap<_, _>>();
 
@@ -507,10 +454,7 @@ impl FactRuntime {
     fn abandon_evaluation(&self, context: &FactTaskContext, key: &CompilationFactKey) {
         // Preserve an existing unwind if evaluation cleanup also encounters poisoned state.
         let Ok(mut state) = self.state.lock() else {
-            assert!(
-                std::thread::panicking(),
-                "query guard state must remain unpoisoned"
-            );
+            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
 
             return;
         };
@@ -521,10 +465,7 @@ impl FactRuntime {
     fn finish_waiting(&self, task: FactTaskIdentity, edge: &WaitEdge) {
         // Preserve an existing unwind if wait cleanup also encounters poisoned state.
         let Ok(mut state) = self.state.lock() else {
-            assert!(
-                std::thread::panicking(),
-                "query guard state must remain unpoisoned"
-            );
+            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
 
             return;
         };
@@ -534,15 +475,9 @@ impl FactRuntime {
 
     #[cfg(test)]
     pub(super) fn assert_no_dependency_record_after_unwind(&self, key: &CompilationFactKey) {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        assert!(
-            !state.records.contains_key(key),
-            "unwound fact {key:?} committed dependencies"
-        );
+        assert!(!state.records.contains_key(key), "unwound fact {key:?} committed dependencies");
     }
 
     #[cfg(test)]
@@ -552,13 +487,7 @@ impl FactRuntime {
     ) -> Result<Option<Box<[CompilationFactKey]>>, FactQueryError> {
         let state = self.state_for(Some(key), None)?;
 
-        Ok(state.records.get(key).map(|record| {
-            record
-                .facts()
-                .iter()
-                .map(|(key, _)| key.clone())
-                .collect::<Box<[_]>>()
-        }))
+        Ok(state.records.get(key).map(|record| record.facts().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
     }
 
     #[cfg(test)]
@@ -568,13 +497,10 @@ impl FactRuntime {
     ) -> Result<Option<Box<[CompilationInputKey]>>, FactQueryError> {
         let state = self.state_for(Some(key), None)?;
 
-        Ok(state.records.get(key).map(|record| {
-            record
-                .inputs()
-                .iter()
-                .map(|(key, _)| key.clone())
-                .collect::<Box<[_]>>()
-        }))
+        Ok(state
+            .records
+            .get(key)
+            .map(|record| record.inputs().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
     }
 }
 
@@ -582,10 +508,7 @@ fn retained_records(
     state: &RuntimeState,
     inputs: &CompilationInputs,
     identity_namespace_matches: bool,
-) -> (
-    BTreeMap<CompilationFactKey, FactDependencyRecord>,
-    BTreeSet<CompilationFactKey>,
-) {
+) -> (BTreeMap<CompilationFactKey, FactDependencyRecord>, BTreeSet<CompilationFactKey>) {
     let mut invalidated = direct_invalidations(state, inputs, identity_namespace_matches);
     let dependents = reverse_dependencies(state);
     let mut pending = invalidated.iter().cloned().collect::<VecDeque<_>>();
@@ -622,33 +545,21 @@ fn direct_invalidations(
         .iter()
         .filter(|(key, record)| {
             (!identity_namespace_matches && !key.has_stable_snapshot_identity())
-                || record
-                    .inputs()
-                    .iter()
-                    .any(|(key, fingerprint)| inputs.get(key) != Some(*fingerprint))
+                || record.inputs().iter().any(|(key, fingerprint)| inputs.get(key) != Some(*fingerprint))
                 || record.facts().iter().any(|(key, fingerprint)| {
-                    state
-                        .records
-                        .get(key)
-                        .map(FactDependencyRecord::fingerprint)
-                        != Some(*fingerprint)
+                    state.records.get(key).map(FactDependencyRecord::fingerprint) != Some(*fingerprint)
                 })
         })
         .map(|(key, _)| key.clone())
         .collect()
 }
 
-fn reverse_dependencies(
-    state: &RuntimeState,
-) -> BTreeMap<CompilationFactKey, Vec<CompilationFactKey>> {
+fn reverse_dependencies(state: &RuntimeState) -> BTreeMap<CompilationFactKey, Vec<CompilationFactKey>> {
     let mut dependents = BTreeMap::<CompilationFactKey, Vec<CompilationFactKey>>::new();
 
     for (fact, record) in &state.records {
         for (dependency, _) in record.facts() {
-            dependents
-                .entry(dependency.clone())
-                .or_default()
-                .push(fact.clone());
+            dependents.entry(dependency.clone()).or_default().push(fact.clone());
         }
     }
 
@@ -669,10 +580,7 @@ fn record_snapshot_profile(
         profile.record_cross_snapshot_reuse(ProfileQueryKind::from_key(fact));
     }
 
-    for fact in invalidated
-        .iter()
-        .filter(|fact| state.records.contains_key(*fact))
-    {
+    for fact in invalidated.iter().filter(|fact| state.records.contains_key(*fact)) {
         profile.record_invalidation(ProfileQueryKind::from_key(fact));
     }
 }
@@ -793,10 +701,7 @@ pub(crate) struct EvaluationGuard<'a> {
 }
 
 impl<'a> EvaluationGuard<'a> {
-    pub(crate) fn run<T>(
-        &self,
-        operation: impl FnOnce() -> Result<T, FactQueryError>,
-    ) -> Result<T, FactQueryError> {
+    pub(crate) fn run<T>(&self, operation: impl FnOnce() -> Result<T, FactQueryError>) -> Result<T, FactQueryError> {
         self.context.run(operation)
     }
 
@@ -804,9 +709,7 @@ impl<'a> EvaluationGuard<'a> {
     where
         T: Hash + ?Sized,
     {
-        let commit = self
-            .runtime
-            .prepare_evaluation(&self.key, &self.context, value)?;
+        let commit = self.runtime.prepare_evaluation(&self.key, &self.context, value)?;
 
         self.active = false;
 
@@ -882,8 +785,8 @@ mod tests {
     use super::{FactEvaluationTestObserver, FactRuntime};
     use crate::WorkerBudget;
     use crate::fact::{
-        CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell,
-        FactDependencyRecord, fact_fingerprint,
+        CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactDependencyRecord,
+        fact_fingerprint,
     };
 
     #[test]
@@ -899,9 +802,7 @@ mod tests {
 
         impl Hash for PausedValue {
             fn hash<H: Hasher>(&self, state: &mut H) {
-                self.entered
-                    .send(())
-                    .expect("fixture channel must accept its message");
+                self.entered.send(()).expect("fixture channel must accept its message");
 
                 self.resume
                     .lock()
@@ -927,17 +828,9 @@ mod tests {
         std::thread::scope(|scope| {
             let first_request = scope.spawn(|| {
                 first
-                    .get_or_compute(
-                        &runtime,
-                        CompilationFactKey::SyntaxTree,
-                        &cancellation,
-                        || {
-                            Ok(PausedValue {
-                                entered,
-                                resume: Mutex::new(paused),
-                            })
-                        },
-                    )
+                    .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
+                        Ok(PausedValue { entered, resume: Mutex::new(paused) })
+                    })
                     .expect("fixture query must complete successfully");
             });
 
@@ -947,37 +840,21 @@ mod tests {
 
             let second_request = scope.spawn(|| {
                 let result = second
-                    .get_or_compute(
-                        &runtime,
-                        CompilationFactKey::DeclarationTable,
-                        &cancellation,
-                        || Ok(7_u8),
-                    )
+                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || Ok(7_u8))
                     .expect("fixture query must complete successfully");
 
-                published
-                    .send(*result)
-                    .expect("fixture channel must accept its message");
+                published.send(*result).expect("fixture channel must accept its message");
             });
 
             let independent = publication.recv_timeout(Duration::from_secs(5));
 
-            resume
-                .send(())
-                .expect("fixture channel must accept its message");
+            resume.send(()).expect("fixture channel must accept its message");
 
-            first_request
-                .join()
-                .expect("fixture worker must join successfully");
+            first_request.join().expect("fixture worker must join successfully");
 
-            second_request
-                .join()
-                .expect("fixture worker must join successfully");
+            second_request.join().expect("fixture worker must join successfully");
 
-            assert_eq!(
-                independent.expect("fixture `independent` call must succeed"),
-                7
-            );
+            assert_eq!(independent.expect("fixture `independent` call must succeed"), 7);
         });
     }
 
@@ -991,10 +868,7 @@ mod tests {
 
         impl Hash for Value {
             fn hash<H: Hasher>(&self, state: &mut H) {
-                assert!(
-                    !self.panic_on_hash,
-                    "test result hash must unwind before publication"
-                );
+                assert!(!self.panic_on_hash, "test result hash must unwind before publication");
 
                 1_u8.hash(state);
             }
@@ -1006,11 +880,7 @@ mod tests {
         let key = CompilationFactKey::SyntaxTree;
 
         let failed = catch_unwind(AssertUnwindSafe(|| {
-            cell.get_or_compute(&runtime, key.clone(), &cancellation, || {
-                Ok(Value {
-                    panic_on_hash: true,
-                })
-            })
+            cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(Value { panic_on_hash: true }))
         }));
 
         assert!(failed.is_err());
@@ -1018,11 +888,7 @@ mod tests {
         runtime.assert_no_dependency_record_after_unwind(&key);
 
         let retried = cell
-            .get_or_compute(&runtime, key, &cancellation, || {
-                Ok(Value {
-                    panic_on_hash: false,
-                })
-            })
+            .get_or_compute(&runtime, key, &cancellation, || Ok(Value { panic_on_hash: false }))
             .expect("fixture query must complete successfully");
 
         assert!(!retried.panic_on_hash);
@@ -1045,27 +911,15 @@ mod tests {
             }))
             .unwrap_or_else(|error| panic!("runtime must accept test observation: {error:?}"));
 
-        let first = cell.get_or_compute(
-            &runtime,
-            CompilationFactKey::SyntaxTree,
-            &cancellation,
-            || Ok(7_u32),
-        );
+        let first = cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(7_u32));
 
-        let repeated = cell.get_or_compute(
-            &runtime,
-            CompilationFactKey::SyntaxTree,
-            &cancellation,
-            || Ok(9_u32),
-        );
+        let repeated = cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(9_u32));
 
         assert_eq!(first, Ok(&7));
         assert_eq!(repeated, Ok(&7));
 
         assert_eq!(
-            *observed
-                .lock()
-                .unwrap_or_else(|_| panic!("evaluation log must remain available")),
+            *observed.lock().unwrap_or_else(|_| panic!("evaluation log must remain available")),
             [CompilationFactKey::SyntaxTree]
         );
     }
@@ -1099,10 +953,7 @@ mod tests {
 
         let (_, unchanged) = runtime.updated(WorkerBudget::serial(), inputs, None);
 
-        assert_eq!(
-            unchanged,
-            BTreeSet::from([source_key.clone(), consumer_key.clone()])
-        );
+        assert_eq!(unchanged, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
 
         let mut changed_inputs = CompilationInputs::default();
 
@@ -1128,11 +979,7 @@ mod tests {
             .records
             .insert(
                 key.clone(),
-                FactDependencyRecord::new(
-                    fact_fingerprint(&key, &17_u8),
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                ),
+                FactDependencyRecord::new(fact_fingerprint(&key, &17_u8), BTreeMap::new(), BTreeMap::new()),
             );
 
         let mut updated_inputs = CompilationInputs::default();
@@ -1232,11 +1079,7 @@ mod tests {
 
             state.records.insert(
                 unrelated.clone(),
-                FactDependencyRecord::new(
-                    fact_fingerprint(&unrelated, &unrelated),
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                ),
+                FactDependencyRecord::new(fact_fingerprint(&unrelated, &unrelated), BTreeMap::new(), BTreeMap::new()),
             );
         }
 
@@ -1273,10 +1116,7 @@ mod tests {
         let runtime = FactRuntime::default();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
+            let _state = runtime.state.lock().unwrap_or_else(|_| panic!("test runtime state should begin available"));
 
             panic!("poison runtime dependency state");
         }));
@@ -1303,18 +1143,14 @@ mod tests {
         let task = context.identity();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
+            let _state = runtime.state.lock().unwrap_or_else(|_| panic!("test runtime state should begin available"));
 
             panic!("poison runtime evaluation state");
         }));
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.begin(context)))
-                .err()
-                .expect("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runtime.begin(context)))
+            .err()
+            .expect("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 

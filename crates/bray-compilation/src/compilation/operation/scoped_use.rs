@@ -1,11 +1,9 @@
 use bray_binder::BindingQueryContext;
+use bray_bound_tree::{BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, SelectedScopedUse};
 use bray_checker::semantic_unit_context;
-use bray_bound_tree::{
-    BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, SelectedScopedUse,
-};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticSelectionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
@@ -30,36 +28,24 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let [initializer] = expression.operands() else {
-            panic!(
-                "with occurrence {:?} must retain its sole initializer",
-                key.expression()
-            );
+            panic!("with occurrence {:?} must retain its sole initializer", key.expression());
         };
 
-        let source = types
-            .expression(*initializer)
-            .expect("scoped initializer has provisional type evidence");
+        let source = types.expression(*initializer).expect("scoped initializer has provisional type evidence");
 
         if source.is_recovered() {
             return Ok(None);
         }
 
-        let subject =
-            self.resolve_access_subject_type(binding_context, source.ty(), diagnostics)?;
+        let subject = self.resolve_access_subject_type(binding_context, source.ty(), diagnostics)?;
 
-        let enter = self.selected_lifecycle_signature(
-            subject,
-            TypeAssociatedLifecycleSlot::ScopeEnter,
-            cancellation,
-        )?;
+        let enter =
+            self.selected_lifecycle_signature(subject, TypeAssociatedLifecycleSlot::ScopeEnter, cancellation)?;
 
         diagnostics.add_range(enter.diagnostics().iter().cloned());
 
         let Some(enter) = enter.into_parts().0 else {
-            diagnostics.add(scoped_selection_diagnostic(
-                expression,
-                DiagnosticSelectionKind::ScopeEnter,
-            ));
+            diagnostics.add(scoped_selection_diagnostic(expression, DiagnosticSelectionKind::ScopeEnter));
 
             return Ok(None);
         };
@@ -68,48 +54,31 @@ impl Compilation {
         let symbols = self.available_compiler_known_symbols();
         let enter_type = enter.1.result();
 
-        let (capability, enter_failure) = symbols.result_payloads(values, enter_type)
+        let (capability, enter_failure) = symbols
+            .result_payloads(values, enter_type)
             .map_or((enter_type, None), |([success, error], _)| (success, Some(error)));
 
-        let exit = self.selected_lifecycle_signature(
-            subject,
-            TypeAssociatedLifecycleSlot::ScopeExit,
-            cancellation,
-        )?;
+        let exit = self.selected_lifecycle_signature(subject, TypeAssociatedLifecycleSlot::ScopeExit, cancellation)?;
 
         diagnostics.add_range(exit.diagnostics().iter().cloned());
 
         let Some(exit) = exit.into_parts().0 else {
-            diagnostics.add(scoped_selection_diagnostic(
-                expression,
-                DiagnosticSelectionKind::ScopeExit,
-            ));
+            diagnostics.add(scoped_selection_diagnostic(expression, DiagnosticSelectionKind::ScopeExit));
 
             return Ok(None);
         };
 
         let [parameter] = exit.1.parameters() else {
-            panic!(
-                "selected scoped exit at {:?} must retain its sole capability parameter",
-                key.expression()
-            );
+            panic!("selected scoped exit at {:?} must retain its sole capability parameter", key.expression());
         };
 
         if parameter.ty() != capability {
-            self.scoped_type_mismatch(
-                unit,
-                expression,
-                parameter.ty(),
-                capability,
-                cancellation,
-                diagnostics,
-            )?;
+            self.scoped_type_mismatch(unit, expression, parameter.ty(), capability, cancellation, diagnostics)?;
 
             return Ok(None);
         }
 
-        let exit_failure = symbols.result_payloads(values, exit.1.result())
-            .map(|([_, error], _)| error);
+        let exit_failure = symbols.result_payloads(values, exit.1.result()).map(|([_, error], _)| error);
 
         if let (Some(enter), Some(exit)) = (enter_failure, exit_failure)
             && enter != exit
@@ -138,19 +107,17 @@ impl Compilation {
         let enter_result = invocation_result(&enter.1);
         let exit_result = invocation_result(&exit.1);
 
-        Ok(Some(SemanticResolution::scoped_use(
-            SelectedScopedUse::new(
-                key.expression(),
-                *initializer,
-                source.ty(),
-                capability,
-                failure,
-                enter,
-                exit,
-                enter_result,
-                exit_result,
-            ),
-        )))
+        Ok(Some(SemanticResolution::scoped_use(SelectedScopedUse::new(
+            key.expression(),
+            *initializer,
+            source.ty(),
+            capability,
+            failure,
+            enter,
+            exit,
+            enter_result,
+            exit_result,
+        ))))
     }
 
     fn scoped_type_mismatch(
@@ -173,30 +140,17 @@ impl Compilation {
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::IncompatibleExpressionType,
-                span,
-            ))
-            .with_arg(DiagnosticArg::expected_type(bray_checker::diagnostic_type(
-                &context, expected,
-            )?))
-            .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
-                &context, actual,
-            )?))
-            .with_arg(DiagnosticArg::selection_kind(
-                DiagnosticSelectionKind::ScopeExit,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+            .with_arg(DiagnosticArg::expected_type(bray_checker::diagnostic_type(&context, expected)?))
+            .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(&context, actual)?))
+            .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::ScopeExit)),
         );
 
         Ok(())
     }
-
 }
 
-fn scoped_selection_diagnostic(
-    expression: &BoundStructuredExpression,
-    kind: DiagnosticSelectionKind,
-) -> Diagnostic {
+fn scoped_selection_diagnostic(expression: &BoundStructuredExpression, kind: DiagnosticSelectionKind) -> Diagnostic {
     let anchor = expression.origin().source_anchor().syntax();
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
@@ -206,9 +160,6 @@ fn scoped_selection_diagnostic(
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::SelectionFailure,
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
     .with_arg(DiagnosticArg::selection_kind(kind))
 }

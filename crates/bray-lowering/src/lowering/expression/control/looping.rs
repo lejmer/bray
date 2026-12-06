@@ -13,24 +13,16 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [condition_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let ([body] | [body, _]) = expression.blocks() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let source = self.source(expression.origin());
 
-        let header = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -38,13 +30,9 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         )?;
 
-        let body_entry = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let body_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let exhausted = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
@@ -74,15 +62,13 @@ impl Lowerer<'_> {
         let mut completion = self.lower_block(*body, body_entry)?;
 
         if let (Some(scope), Some(block)) = (scope, completion.block) {
-            completion.block =
-                Some(self.finish_scope(scope.into(), block, &source, (*body).into())?);
+            completion.block = Some(self.finish_scope(scope.into(), block, &source, (*body).into())?);
         }
 
         self.finish_edge(completion, header)?;
 
         let exhausted = if let Some(scope) = scope {
-            let completion =
-                self.finish_scope(scope.into(), exhausted, &source, (*condition_id).into())?;
+            let completion = self.finish_scope(scope.into(), exhausted, &source, (*condition_id).into())?;
 
             self.active_scopes.pop();
 
@@ -119,17 +105,12 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [body] = expression.blocks() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let source = self.source(expression.origin());
 
-        let header = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
@@ -179,17 +160,11 @@ impl Lowerer<'_> {
         let entry = current;
 
         let [pattern] = expression.patterns() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let [initializer_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
@@ -201,26 +176,20 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = initializer.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = *initializer_id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *initializer_id);
         };
 
         let [body] = expression.blocks() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let current = self.bind_scoped_capability(id, *pattern, *body, value, current)?;
 
         let success_type = match self.input.semantic_selections().expression(id) {
-            Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped))
-                if scoped.failure_type().is_some() =>
-            {
-                let ([success, _], _) = self.input.available_compiler_known_symbols()
+            Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) if scoped.failure_type().is_some() => {
+                let ([success, _], _) = self
+                    .input
+                    .available_compiler_known_symbols()
                     .result_payloads(self.input.semantic_values(), result_type)
                     .expect("a fallible with expression retains its checked Result");
 
@@ -229,14 +198,8 @@ impl Lowerer<'_> {
             _ => None,
         };
 
-        let body = self.lower_yielding_block(
-            *body,
-            current,
-            join,
-            result_type,
-            self.active_scopes.len(),
-            success_type,
-        )?;
+        let body =
+            self.lower_yielding_block(*body, current, join, result_type, self.active_scopes.len(), success_type)?;
 
         self.finish_result_edge(body, join, result_type)?;
 

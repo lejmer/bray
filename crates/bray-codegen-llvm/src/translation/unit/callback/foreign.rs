@@ -1,6 +1,4 @@
-use bray_codegen::{
-    CodegenFailure, CodegenRequest, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping,
-};
+use bray_codegen::{CodegenFailure, CodegenRequest, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping};
 use bray_ir::MirRuntimeReference;
 use bray_runtime_abi::NativeRunState;
 use bray_runtime_interface::RuntimeAbiRole;
@@ -12,14 +10,11 @@ use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicMetadataValueEnum, FunctionValue, PointerValue};
 
 use super::super::support::{
-    int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is,
-    pointer_value,
+    int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value,
 };
 use crate::mapping::{LlvmTypeMappings, apply_signature_call_attributes, declare_native_entry};
 
-use super::boundary::{
-    resolve_callback_outcome, resolve_terminal_status, translate_runtime_boundary,
-};
+use super::boundary::{resolve_callback_outcome, resolve_terminal_status, translate_runtime_boundary};
 
 pub(in crate::translation::unit) fn prepare<'context, 'request>(
     module: &Module<'context>,
@@ -47,12 +42,11 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
     trampoline: FunctionValue<'context>,
     types: &mut LlvmTypeMappings<'context, 'request>,
 ) -> Result<(), CodegenFailure> {
-    if symbol.native_entry().is_some_and(|entry| {
-        entry.kind() != bray_runtime_interface::NativeEntryKind::ForeignCallback
-    }) {
-        return translate_runtime_boundary(
-            context, module, request, symbol, body, trampoline, types,
-        );
+    if symbol
+        .native_entry()
+        .is_some_and(|entry| entry.kind() != bray_runtime_interface::NativeEntryKind::ForeignCallback)
+    {
+        return translate_runtime_boundary(context, module, request, symbol, body, trampoline, types);
     }
 
     let builder = context.create_builder();
@@ -60,8 +54,7 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     builder.position_at_end(entry);
 
-    let (state_type, state, result_field) =
-        prepare_state(context, &builder, symbol, trampoline, types)?;
+    let (state_type, state, result_field) = prepare_state(context, &builder, symbol, trampoline, types)?;
 
     let result_type = trampoline.get_type().get_return_type();
 
@@ -75,8 +68,7 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
         &builder,
         bray_runtime_abi::NativeProductHostOperation::ACQUIRE_ENTRY,
     )? {
-        let status =
-            super::super::support::extract_value(&builder, observation, 0)?.into_int_value();
+        let status = super::super::support::extract_value(&builder, observation, 0)?.into_int_value();
 
         let admitted = llvm(builder.build_int_compare(
             inkwell::IntPredicate::EQ,
@@ -97,10 +89,8 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
     let usize = crate::native::pointer_integer_type(context, request.target());
     let state_handle = llvm(builder.build_ptr_to_int(state, usize, "callback.state.handle"))?;
 
-    let runtime = MirRuntimeReference::new(
-        RuntimeAbiRole::ForeignCallbackExecution,
-        request.unit().target().runtime_abi(),
-    );
+    let runtime =
+        MirRuntimeReference::new(RuntimeAbiRole::ForeignCallbackExecution, request.unit().target().runtime_abi());
 
     let key = CodegenSymbolKey::Runtime(runtime);
 
@@ -124,11 +114,8 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     llvm(builder.build_store(destination, initial))?;
 
-    let arguments: [BasicMetadataValueEnum<'context>; 3] = [
-        callback.as_global_value().as_pointer_value().into(),
-        state_handle.into(),
-        destination.into(),
-    ];
+    let arguments: [BasicMetadataValueEnum<'context>; 3] =
+        [callback.as_global_value().as_pointer_value().into(), state_handle.into(), destination.into()];
 
     let terminal_status = crate::native::invoke_function(
         context,
@@ -145,14 +132,7 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     resolve_callback_outcome(context, module, request, &builder, trampoline, outcome)?;
 
-    resolve_terminal_status(
-        context,
-        module,
-        request,
-        &builder,
-        trampoline,
-        terminal_status,
-    )?;
+    resolve_terminal_status(context, module, request, &builder, trampoline, terminal_status)?;
 
     if let Some(observation) = crate::translation::product::control(
         context,
@@ -161,33 +141,22 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
         &builder,
         bray_runtime_abi::NativeProductHostOperation::RELEASE_ENTRY,
     )? {
-        let status =
-            super::super::support::extract_value(&builder, observation, 0)?.into_int_value();
+        let status = super::super::support::extract_value(&builder, observation, 0)?.into_int_value();
 
-        let failure = llvm(builder.build_int_compare(
-            inkwell::IntPredicate::EQ,
-            status,
-            status.get_type().const_int(
-                u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()),
-                false,
+        let failure = llvm(
+            builder.build_int_compare(
+                inkwell::IntPredicate::EQ,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()), false),
+                "callback.product.failure",
             ),
-            "callback.product.failure",
-        ))?;
-
-        let failure = llvm(builder.build_int_z_extend(
-            failure,
-            context.i32_type(),
-            "callback.product.status",
-        ))?;
-
-        resolve_terminal_status(
-            context,
-            module,
-            request,
-            &builder,
-            trampoline,
-            failure.into(),
         )?;
+
+        let failure = llvm(builder.build_int_z_extend(failure, context.i32_type(), "callback.product.status"))?;
+
+        resolve_terminal_status(context, module, request, &builder, trampoline, failure.into())?;
     }
 
     llvm(builder.build_unconditional_branch(return_block))?;
@@ -195,11 +164,9 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     match result_field {
         Some(field) => {
-            let source =
-                field_pointer(&builder, state_type, state, field, "callback.result.source")?;
+            let source = field_pointer(&builder, state_type, state, field, "callback.result.source")?;
 
-            let result_type = result_type
-                .expect("checked MIR translation requires an established mapping or value");
+            let result_type = result_type.expect("checked MIR translation requires an established mapping or value");
 
             let result = llvm(builder.build_load(result_type, source, "callback.result"))?;
 
@@ -219,19 +186,11 @@ fn prepare_state<'context>(
     symbol: &CodegenSymbolMapping,
     trampoline: FunctionValue<'context>,
     types: &mut LlvmTypeMappings<'context, '_>,
-) -> Result<
-    (
-        inkwell::types::StructType<'context>,
-        PointerValue<'context>,
-        Option<usize>,
-    ),
-    CodegenFailure,
-> {
+) -> Result<(inkwell::types::StructType<'context>, PointerValue<'context>, Option<usize>), CodegenFailure> {
     let parameters = trampoline.get_params();
     let result_type = trampoline.get_type().get_return_type();
 
-    let mut fields: Vec<BasicTypeEnum<'context>> =
-        parameters.iter().map(|value| value.get_type()).collect();
+    let mut fields: Vec<BasicTypeEnum<'context>> = parameters.iter().map(|value| value.get_type()).collect();
 
     let result_field = result_type.map(|result| {
         let field = fields.len();
@@ -251,16 +210,9 @@ fn prepare_state<'context>(
     }
 
     if let Some(field) = result_field {
-        let destination = field_pointer(
-            builder,
-            state_type,
-            state,
-            field,
-            "callback.result.destination",
-        )?;
+        let destination = field_pointer(builder, state_type, state, field, "callback.result.destination")?;
 
-        let result_type =
-            result_type.expect("checked MIR translation requires an established mapping or value");
+        let result_type = result_type.expect("checked MIR translation requires an established mapping or value");
 
         llvm(builder.build_store(destination, result_type.const_zero()))?;
     }
@@ -325,11 +277,8 @@ fn declare_callback<'context>(
         .and_then(int_value)
         .expect("checked MIR translation requires an established mapping or value");
 
-    let state = llvm(builder.build_int_to_ptr(
-        state_handle,
-        context.ptr_type(AddressSpace::default()),
-        "callback.state",
-    ))?;
+    let state =
+        llvm(builder.build_int_to_ptr(state_handle, context.ptr_type(AddressSpace::default()), "callback.state"))?;
 
     assert!(symbol.signature().has_panic_report_context());
 
@@ -346,20 +295,8 @@ fn declare_callback<'context>(
 
     let mut arguments = Vec::with_capacity(parameter_count + 1);
 
-    for (field, parameter) in body
-        .get_params()
-        .iter()
-        .copied()
-        .take(parameter_count)
-        .enumerate()
-    {
-        let source = field_pointer(
-            &builder,
-            state_type,
-            state,
-            field,
-            "callback.argument.source",
-        )?;
+    for (field, parameter) in body.get_params().iter().copied().take(parameter_count).enumerate() {
+        let source = field_pointer(&builder, state_type, state, field, "callback.argument.source")?;
 
         let argument = llvm(builder.build_load(parameter.get_type(), source, "callback.argument"))?;
 
@@ -377,12 +314,7 @@ fn declare_callback<'context>(
 
     let (run_state, _) = native_run_outcome(&builder, returned)?;
 
-    let completed = native_run_state_is(
-        &builder,
-        run_state,
-        NativeRunState::COMPLETED,
-        "callback.completed",
-    )?;
+    let completed = native_run_state_is(&builder, run_state, NativeRunState::COMPLETED, "callback.completed")?;
 
     let publish = context.append_basic_block(callback, "callback.publish");
     let finish = context.append_basic_block(callback, "callback.finish");
@@ -393,13 +325,7 @@ fn declare_callback<'context>(
     if let Some(result) = call.try_as_basic_value().basic() {
         let field = parameter_count;
 
-        let destination = field_pointer(
-            &builder,
-            state_type,
-            state,
-            field,
-            "callback.result.destination",
-        )?;
+        let destination = field_pointer(&builder, state_type, state, field, "callback.result.destination")?;
 
         llvm(builder.build_store(destination, result))?;
     }
@@ -411,14 +337,8 @@ fn declare_callback<'context>(
     // report while its entry attachment and optional execution bridge remain live.
     resolve_callback_outcome(context, module, request, &builder, callback, returned)?;
 
-    let completed = native_run_outcome_value(
-        context,
-        &builder,
-        target,
-        NativeRunState::COMPLETED,
-        Some(state_handle),
-        None,
-    )?;
+    let completed =
+        native_run_outcome_value(context, &builder, target, NativeRunState::COMPLETED, Some(state_handle), None)?;
 
     llvm(builder.build_store(outcome, completed))?;
     llvm(builder.build_return(None))?;

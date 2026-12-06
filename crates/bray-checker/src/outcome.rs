@@ -12,11 +12,7 @@ pub struct ControlFlowCheckResult {
 }
 
 impl ControlFlowCheckResult {
-    pub(crate) const fn new(
-        unit: BoundUnitId,
-        kind: BoundUnitKind,
-        completion: ControlCompletion,
-    ) -> Self {
+    pub(crate) const fn new(unit: BoundUnitId, kind: BoundUnitKind, completion: ControlCompletion) -> Self {
         Self {
             control_flow: CheckedControlFlow::new(unit, kind, completion),
         }
@@ -124,10 +120,8 @@ mod tests {
     fn control_flow_results_keep_unit_category_completion_and_recovery_together() {
         let unit = BoundUnitId::new(4);
 
-        let completion = ControlCompletion::from_kinds([
-            ControlCompletionKind::Return,
-            ControlCompletionKind::Recovered,
-        ]);
+        let completion =
+            ControlCompletion::from_kinds([ControlCompletionKind::Return, ControlCompletionKind::Recovered]);
 
         let result = ControlFlowCheckResult::new(unit, BoundUnitKind::CallableBody, completion);
 
@@ -139,20 +133,13 @@ mod tests {
 
     #[test]
     fn completed_outcomes_keep_typed_values_with_owned_diagnostics() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(3),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        );
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
 
-        let result = ControlFlowCheckResult::new(
-            BoundUnitId::new(4),
-            BoundUnitKind::CallableBody,
-            ControlCompletion::default(),
-        );
+        let result =
+            ControlFlowCheckResult::new(BoundUnitId::new(4), BoundUnitKind::CallableBody, ControlCompletion::default());
 
-        let outcome =
-            CheckerOutcome::<_>::complete(result, DiagnosticBag::single(diagnostic.clone()));
+        let outcome = CheckerOutcome::<_>::complete(result, DiagnosticBag::single(diagnostic.clone()));
 
         let Some(completed) = outcome.result() else {
             panic!("completed checker outcomes retain their result");
@@ -160,10 +147,7 @@ mod tests {
 
         assert_eq!(completed.value(), &result);
 
-        assert_eq!(
-            completed.diagnostics().iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(completed.diagnostics().iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]

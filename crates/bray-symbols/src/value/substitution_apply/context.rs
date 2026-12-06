@@ -8,10 +8,7 @@ pub(in crate::value) enum Substitution<'a> {
 }
 
 impl Substitution<'_> {
-    pub(super) fn argument_for(
-        &self,
-        parameter: GenericParameterSymbolId,
-    ) -> Option<GenericArgument> {
+    pub(super) fn argument_for(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
         match self {
             Self::Generic(generic) => generic.argument_for(parameter),
             Self::Types(_) => None,
@@ -43,7 +40,11 @@ pub(super) struct SubstitutionMap<'a> {
 
 impl<'a> SubstitutionMap<'a> {
     pub(super) fn new(store: &'a crate::SemanticValueStore, substitution: &'a Substitution<'a>) -> Self {
-        Self { store, substitution, constant_values: BTreeMap::new() }
+        Self {
+            store,
+            substitution,
+            constant_values: BTreeMap::new(),
+        }
     }
 }
 
@@ -79,7 +80,10 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
         self.store.substitute_trait_application_data(*id, self.substitution)
     }
 
-    fn dependency_contract(&mut self, id: &crate::DependencyContractTemplateId) -> Result<crate::DependencyContractTemplateId, Self::Error> {
+    fn dependency_contract(
+        &mut self,
+        id: &crate::DependencyContractTemplateId,
+    ) -> Result<crate::DependencyContractTemplateId, Self::Error> {
         self.store.substitute_dependency_contract_data(*id, self.substitution)
     }
 

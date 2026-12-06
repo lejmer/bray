@@ -1,9 +1,5 @@
-use bray_bound_tree::{
-    BoundReferenceTarget, CheckedTemplate, CheckedTemplateInput, CheckedTemplateInputKind,
-};
-use bray_symbols::{
-    CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId,
-};
+use bray_bound_tree::{BoundReferenceTarget, CheckedTemplate, CheckedTemplateInput, CheckedTemplateInputKind};
+use bray_symbols::{CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::SourceTemplateInput;
 use crate::compilation::Compilation;
@@ -34,8 +30,7 @@ pub(in crate::compilation) fn callable_template_inputs(
     for (ordinal, (parameter, ty)) in signature.parameters().iter().zip(&types).enumerate() {
         inputs.push(SourceTemplateInput::new(
             CheckedTemplateInputKind::Parameter(bray_symbols::SymbolOrdinal::new(
-                u32::try_from(ordinal)
-                    .expect("declaration parameter ordinal fits its symbol table"),
+                u32::try_from(ordinal).expect("declaration parameter ordinal fits its symbol table"),
             )),
             Some(BoundReferenceTarget::Surface((*parameter).into())),
             resolved_input_type(compilation, ty)?,
@@ -111,10 +106,7 @@ pub(in crate::compilation) fn generic_template_inputs(
                         .symbol_type_template(symbol)?
                         .expect("checked generic constant input has its declared type");
 
-                    assert!(
-                        !template.diagnostics().has_errors(),
-                        "checked generic constant input has a valid type"
-                    );
+                    assert!(!template.diagnostics().has_errors(), "checked generic constant input has a valid type");
 
                     (
                         CheckedTemplateInputKind::GenericConstant(symbol),
@@ -135,17 +127,10 @@ pub(in crate::compilation) fn resolved_input_type(
 ) -> Result<TypeId, FactQueryError> {
     let constants = compilation.checked_constant_terms(template)?;
 
-    assert!(
-        !constants.diagnostics().has_errors(),
-        "checked template input has valid constant type arguments"
-    );
+    assert!(!constants.diagnostics().has_errors(), "checked template input has valid constant type arguments");
 
-    Ok(bray_checker::resolve_type_expression_template(
-        compilation.semantic_value_store()?,
-        template,
-        constants.value(),
-    )
-    .expect("checked template input type resolves from its constant terms"))
+    Ok(bray_checker::resolve_type_expression_template(compilation.semantic_value_store()?, template, constants.value())
+        .expect("checked template input type resolves from its constant terms"))
 }
 
 impl Compilation {
@@ -158,13 +143,10 @@ impl Compilation {
 
         let symbols = self.symbol_graph()?;
 
-        let provider = symbols
-            .symbol_for_key(key.declared_owner())
-            .expect("default unit retains its provider");
+        let provider = symbols.symbol_for_key(key.declared_owner()).expect("default unit retains its provider");
 
-        let subject = symbols
-            .runtime_default_subject(provider)
-            .expect("default provider retains its declaration input");
+        let subject =
+            symbols.runtime_default_subject(provider).expect("default provider retains its declaration input");
 
         let parameters = crate::compilation::binder::visible_generic_parameters(symbols, subject);
 
@@ -172,16 +154,14 @@ impl Compilation {
             return generic_template_inputs(self, parameters);
         };
 
-        let parameter = symbols
-            .callable_parameter(parameter)
-            .expect("source default retains its parameter");
+        let parameter = symbols.callable_parameter(parameter).expect("source default retains its parameter");
 
         let context = self.binding_context(cancellation)?;
 
         let signature = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableSignatureQuery,
-            >::new(parameter.owner()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                parameter.owner(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         let mut inputs = callable_template_inputs(self, signature.value(), parameters)?;
@@ -198,14 +178,8 @@ impl Compilation {
         &self,
         provider: bray_symbols::DefaultValueProvider,
         cancellation: &crate::fact::CancellationToken,
-    ) -> Result<
-        bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
-        FactQueryError,
-    > {
-        if let Some(key) = self.declared_unit_key(
-            provider.symbol(),
-            bray_bound_tree::BoundUnitKind::RuntimeDefault,
-        )? {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, FactQueryError> {
+        if let Some(key) = self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)? {
             let result = self.constant_body_template(key, cancellation)?;
 
             // Both publications retain the same immutable, Arc-backed operation graph.
@@ -240,16 +214,13 @@ impl Compilation {
                 continue;
             };
 
-            let term =
-                bray_bound_tree::DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(owner));
+            let term = bray_bound_tree::DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(owner));
 
             let index = evidence.partition_point(|entry| entry.term() < term);
 
             if let Some(entry) = evidence.get(index).filter(|entry| entry.term() == term) {
-                let constants = self.checked_constant_terms_for_templates_with_cancellation(
-                    [entry.template()],
-                    cancellation,
-                )?;
+                let constants =
+                    self.checked_constant_terms_for_templates_with_cancellation([entry.template()], cancellation)?;
 
                 diagnostics.add_range(constants.diagnostics().clone());
 

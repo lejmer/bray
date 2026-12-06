@@ -1,11 +1,11 @@
 use bray_bound_tree::{
-    AsyncCleanupPhases, AsyncStorageCleanupRequirement, BoundCallableTarget, BoundExpressionId,
-    SelectedArgument, StorageAccessId,
+    AsyncCleanupPhases, AsyncStorageCleanupRequirement, BoundCallableTarget, BoundExpressionId, SelectedArgument,
+    StorageAccessId,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCleanupPhase,
-    MirOperand, MirOperationKind, MirPlace, MirSourceAnchor,
+    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCleanupPhase, MirOperand,
+    MirOperationKind, MirPlace, MirSourceAnchor,
 };
 use bray_symbols::TypeId;
 
@@ -75,21 +75,14 @@ impl Lowerer<'_> {
         argument: &SelectedArgument,
         arguments: &mut Vec<MirCallArgument>,
     ) -> Result<Option<MirBlockId>, LoweringError> {
-        let SelectedArgument::Default {
-            parameter,
-            ordinal,
-            provider,
-            ty,
-        } = argument
-        else {
+        let SelectedArgument::Default { parameter, ordinal, provider, ty } = argument else {
             panic!("selected default input retains its provider and parameter");
         };
 
         let callable = match selection.target() {
-            BoundCallableTarget::Declaration(callable)
-            | BoundCallableTarget::TraitView {
-                member: callable, ..
-            } => MirCallableReference::new(callable, selection.abi()),
+            BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => {
+                MirCallableReference::new(callable, selection.abi())
+            }
             _ => panic!("selected defaults retain their declaration owner at {id:?}"),
         };
 
@@ -100,11 +93,9 @@ impl Lowerer<'_> {
             selection.receiver().map(|receiver| receiver.mode()),
             arguments.iter().filter_map(|argument| match argument {
                 MirCallArgument::Receiver { value, .. } => Some((None, value)),
-                MirCallArgument::Explicit {
-                    ordinal: previous,
-                    value,
-                    ..
-                } if previous < ordinal => Some((Some(*previous), value)),
+                MirCallArgument::Explicit { ordinal: previous, value, .. } if previous < ordinal => {
+                    Some((Some(*previous), value))
+                }
                 MirCallArgument::Explicit { .. } => None,
             }),
         )?;
@@ -131,17 +122,11 @@ impl Lowerer<'_> {
             }
         };
 
-        let default = MirCall::protocol(
-            default_target,
-            bray_bound_tree::BoundCallResult::Immediate(*ty),
-            preceding,
-            [],
-        );
+        let default =
+            MirCall::protocol(default_target, bray_bound_tree::BoundCallResult::Immediate(*ty), preceding, []);
 
         let input = selection
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(*ordinal),
-            ))
+            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(*ordinal)))
             .expect("selected default has its input ordinal");
 
         let site = bray_bound_tree::BoundExecutionSite::CallInput { expression: id, ordinal: input };
@@ -168,7 +153,11 @@ impl Lowerer<'_> {
         ty: TypeId,
     ) -> Result<Option<(MirBlockId, MirOperand)>, LoweringError> {
         let (current, value) = self.push_checked_value_operation(
-            site, current, Self::retained_source(source), MirOperationKind::Call(call), ty,
+            site,
+            current,
+            Self::retained_source(source),
+            MirOperationKind::Call(call),
+            ty,
         )?;
 
         if self.terminate_noncompleting_invocation(site, current, source)? {
@@ -194,12 +183,7 @@ impl Lowerer<'_> {
                 .implementation_witnesses()
                 .iter()
                 .copied()
-                .chain(
-                    selection
-                        .witnesses()
-                        .iter()
-                        .map(|selection| selection.witness()),
-                ),
+                .chain(selection.witnesses().iter().map(|selection| selection.witness())),
         ))
     }
 
@@ -219,10 +203,7 @@ impl Lowerer<'_> {
             .into_iter()
             .map(|(ordinal, input)| {
                 let MirOperand::Move(place) = input else {
-                    panic!(
-                        "lowering contract violation: MissingOperationResult {value:?}",
-                        value = expression
-                    );
+                    panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression);
                 };
 
                 let mut place = Self::retained_place(place);
@@ -230,10 +211,7 @@ impl Lowerer<'_> {
                 if ordinal.is_none()
                     && matches!(
                         receiver,
-                        Some(
-                            bray_symbols::ReceiverMode::Shared
-                                | bray_symbols::ReceiverMode::Mutable
-                        )
+                        Some(bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable)
                     )
                 {
                     let data = self.input.semantic_values().type_data(place.ty());
@@ -247,13 +225,10 @@ impl Lowerer<'_> {
 
                 let kind = bray_symbols::BorrowKind::Shared;
 
-                let ty =
-                    self.input
-                        .semantic_values()
-                        .intern_type(bray_symbols::TypeData::Borrow {
-                            kind,
-                            target: place.ty(),
-                        })?;
+                let ty = self
+                    .input
+                    .semantic_values()
+                    .intern_type(bray_symbols::TypeData::Borrow { kind, target: place.ty() })?;
 
                 self.push_typed_value_operation(
                     expression,
@@ -284,9 +259,7 @@ impl Lowerer<'_> {
         let Some(decision) = self.find_storage_decision_matching(input, |plan| {
             matches!(
                 plan.purpose(),
-                StorageAccessPurpose::ValueTransfer
-                    | StorageAccessPurpose::Move
-                    | StorageAccessPurpose::Copy,
+                StorageAccessPurpose::ValueTransfer | StorageAccessPurpose::Move | StorageAccessPurpose::Copy,
             )
         }) else {
             return Ok((block, value));
@@ -297,10 +270,7 @@ impl Lowerer<'_> {
         };
 
         if decision.purpose() != StorageAccessPurpose::Move
-            || matches!(
-                self.input.semantic_values().type_data(place.ty()),
-                bray_symbols::TypeData::Borrow { .. }
-            )
+            || matches!(self.input.semantic_values().type_data(place.ty()), bray_symbols::TypeData::Borrow { .. })
         {
             return Ok((block, MirOperand::Copy(place)));
         }
@@ -332,15 +302,14 @@ impl Lowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirOperand, LoweringError> {
-        let bray_bound_tree::BoundExecutionSite::CallInput {
-            expression,
-            ordinal,
-        } = input
-        else {
+        let bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } = input else {
             panic!("selected input materialization has its exact occurrence");
         };
 
-        let stages = self.input.semantic_selections().expression(expression)
+        let stages = self
+            .input
+            .semantic_selections()
+            .expression(expression)
             .expect("selected input materialization retains its checked selection")
             .stages_inputs();
 
@@ -356,19 +325,10 @@ impl Lowerer<'_> {
             .invocation_input(expression, ordinal)
             .expect("staged selected input retains its planned private storage");
 
-        let identity = self
-            .input
-            .storage_plan()
-            .root_identity(access)
-            .expect("staged input owns a storage root");
+        let identity = self.input.storage_plan().root_identity(access).expect("staged input owns a storage root");
 
-        let origin = self
-            .input
-            .unit()
-            .view()
-            .expression(expression)
-            .expect("selected input retains its source owner")
-            .origin();
+        let origin =
+            self.input.unit().view().expression(expression).expect("selected input retains its source owner").origin();
 
         let place = self.place_for_identity(identity, ty, origin)?;
 
@@ -385,21 +345,11 @@ impl Lowerer<'_> {
 
         // The staged slot owns the checked input's duty. An inline assembly input
         // stores only its runtime operands, which carry no additional cleanup.
-        let planned = self
-            .input
-            .storage_plan()
-            .identity_type(identity)
-            .expect("staged input retains its planned type");
+        let planned = self.input.storage_plan().identity_type(identity).expect("staged input retains its planned type");
 
         let phases = self.input_cleanup_phases(planned);
 
-        self.track_input(
-            block,
-            source,
-            Self::retained_place(&place),
-            InputCleanup::Value(phases),
-            None,
-        )?;
+        self.track_input(block, source, Self::retained_place(&place), InputCleanup::Value(phases), None)?;
 
         self.initialized_temporaries.insert(identity);
 
@@ -415,10 +365,7 @@ impl Lowerer<'_> {
         let storage = self.input.storage_plan();
 
         let Some(identity) = storage.root_identity(access).filter(|identity| {
-            matches!(
-                storage.identity(*identity),
-                Some(bray_bound_tree::StorageIdentity::InvocationInput { .. })
-            )
+            matches!(storage.identity(*identity), Some(bray_bound_tree::StorageIdentity::InvocationInput { .. }))
         }) else {
             return false;
         };
@@ -427,9 +374,7 @@ impl Lowerer<'_> {
             return false;
         };
 
-        temporaries.iter().any(|temporary| {
-            temporary.requires_cleanup(phase) && temporary.place.storage() == *storage
-        })
+        temporaries.iter().any(|temporary| temporary.requires_cleanup(phase) && temporary.place.storage() == *storage)
     }
 
     pub(super) fn materialize_owned_input(
@@ -439,18 +384,11 @@ impl Lowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirOperand, LoweringError> {
-        let place =
-            self.materialize_synthetic_place(block, Self::retained_source(source), value, ty)?;
+        let place = self.materialize_synthetic_place(block, Self::retained_source(source), value, ty)?;
 
         let phases = self.input_cleanup_phases(ty);
 
-        self.track_input(
-            block,
-            source,
-            Self::retained_place(&place),
-            InputCleanup::Value(phases),
-            None,
-        )?;
+        self.track_input(block, source, Self::retained_place(&place), InputCleanup::Value(phases), None)?;
 
         Ok(MirOperand::Move(place))
     }
@@ -467,18 +405,7 @@ impl Lowerer<'_> {
 
         let phases = self.input_cleanup_phases(place.ty());
 
-        self.track_input(
-            block,
-            source,
-            place,
-            InputCleanup::Array {
-                phases,
-                element,
-                first,
-                end,
-            },
-            None,
-        )
+        self.track_input(block, source, place, InputCleanup::Array { phases, element, first, end }, None)
     }
 
     pub(super) fn track_generator_input(
@@ -510,21 +437,14 @@ impl Lowerer<'_> {
         // A partial array is owned exactly by its range. It has no whole-value
         // initialization flag. Ordinary inputs need a guard because a call can
         // consume their complete value before a later input fails.
-        if matches!(action, InputCleanup::Value(Some(_)))
-            && self.initialization_guards.contains_key(&place.storage())
-        {
+        if matches!(action, InputCleanup::Value(Some(_))) && self.initialization_guards.contains_key(&place.storage()) {
             self.set_storage_initialized(block, source, &place, true)?;
         } else if matches!(action, InputCleanup::Value(Some(_))) {
             let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
             let guard = self.new_initialization_guard(block, source, boolean, &[], true)?;
 
-            self.initialization_guards.insert(
-                place.storage(),
-                InitializationState {
-                    guard,
-                    parts: Default::default(),
-                },
-            );
+            self.initialization_guards
+                .insert(place.storage(), InitializationState { guard, parts: Default::default() });
         }
 
         self.input_temporaries.push(InputTemporary {
@@ -596,9 +516,7 @@ impl Lowerer<'_> {
                 }
 
                 match temporary.action {
-                    InputCleanup::Value(_) | InputCleanup::Array { .. } => {
-                        temporary.action.phases().is_some()
-                    }
+                    InputCleanup::Value(_) | InputCleanup::Array { .. } => temporary.action.phases().is_some(),
                     InputCleanup::ScopeAdmission(_) => true,
                     InputCleanup::ScopedUse(expression) => {
                         let bray_bound_tree::BoundExpression::Structured(bound) = self
@@ -629,14 +547,11 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         match temporary.action {
             InputCleanup::ScopeAdmission(expression) => {
-                return self
-                    .discharge_scoped_exit(block, &temporary.source, expression, None)
-                    .map(|(block, _)| block);
+                return self.discharge_scoped_exit(block, &temporary.source, expression, None).map(|(block, _)| block);
             }
             InputCleanup::ScopedUse(expression) => {
-                let previous = self
-                    .cleanup_occurrence
-                    .replace(bray_bound_tree::BoundExecutionSite::ScopedExit(expression));
+                let previous =
+                    self.cleanup_occurrence.replace(bray_bound_tree::BoundExecutionSite::ScopedExit(expression));
 
                 let result = self.push_scope_exit(block, &temporary.source, expression, None, None);
 
@@ -647,18 +562,10 @@ impl Lowerer<'_> {
             InputCleanup::Value(_) | InputCleanup::Array { .. } => {}
         }
 
-        let guard = self
-            .initialization_guards
-            .get(&temporary.place.storage())
-            .map(|state| Self::retained_place(&state.guard));
+        let guard =
+            self.initialization_guards.get(&temporary.place.storage()).map(|state| Self::retained_place(&state.guard));
 
-        if let InputCleanup::Array {
-            element,
-            ref first,
-            ref end,
-            ..
-        } = temporary.action
-        {
+        if let InputCleanup::Array { element, ref first, ref end, .. } = temporary.action {
             return self.push_array_input_cleanup(
                 block,
                 phase,
@@ -702,8 +609,7 @@ impl Lowerer<'_> {
                 let integer = lowerer.builder.operand_type(range[1]);
                 let boolean = lowerer.representation_type(RepresentationRole::ScalarBool)?;
 
-                let one =
-                    crate::operand::integer_constant(lowerer.input.semantic_values(), integer, 1)?;
+                let one = crate::operand::integer_constant(lowerer.input.semantic_values(), integer, 1)?;
 
                 let cleanup = crate::cleanup_loop::ReverseCleanupLoop::new(
                     &mut lowerer.builder,
@@ -719,15 +625,11 @@ impl Lowerer<'_> {
 
                 let projected = MirPlace::new(
                     place.storage(),
-                    place
-                        .projections()
-                        .iter()
-                        .cloned()
-                        .chain([bray_ir::MirProjection::new(
-                            bray_ir::MirProjectionKind::Index(Self::retained_operand(&cursor)),
-                            place.ty(),
-                            element,
-                        )]),
+                    place.projections().iter().cloned().chain([bray_ir::MirProjection::new(
+                        bray_ir::MirProjectionKind::Index(Self::retained_operand(&cursor)),
+                        place.ty(),
+                        element,
+                    )]),
                     element,
                 );
 
@@ -746,9 +648,9 @@ impl Lowerer<'_> {
 
                         Some(super::cleanup::CleanupStep::temporary(occurrence, remaining))
                     },
-                    |lowerer| lowerer.push_guarded_cleanup(
-                        cleanup.body, source, phase, projected, None, None, false, None,
-                    ),
+                    |lowerer| {
+                        lowerer.push_guarded_cleanup(cleanup.body, source, phase, projected, None, None, false, None)
+                    },
                 )?;
 
                 cleanup.close(&mut lowerer.builder, completed, source, None)?;
@@ -779,12 +681,9 @@ mod tests {
 
     #[test]
     fn crossed_boundaries_preserve_inputs_outside_an_inner_catch_or_scope() {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let temporary = InputTemporary {
             place: MirPlace::new(MirStorageId::from_slot(MirUnitId::new(1), 0), [], ty),

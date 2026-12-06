@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundUnitKey, CheckedBodySemantics, StoragePlan};
+use bray_checker::semantic_unit_context;
 use bray_checker::{BodySemanticChecker, DefaultBodySemanticChecker};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -18,10 +18,7 @@ impl Compilation {
         selections: &bray_bound_tree::CheckedSemanticSelections,
         cancellation: &CancellationToken,
     ) -> Result<
-        std::collections::BTreeMap<
-            bray_symbols::StaticSymbolId,
-            bray_symbols::DependencySubjectRoot,
-        >,
+        std::collections::BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>,
         FactQueryError,
     > {
         let binding = self.binding_context_for(key, cancellation)?;
@@ -58,18 +55,15 @@ impl Compilation {
             |cancellation| {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let declared = self
-                    .declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+                let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-                let expressions =
-                    self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context =
-                    semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
                 let result = plan_storage(
                     bound.result().value(),
@@ -108,16 +102,14 @@ impl Compilation {
             |cancellation| {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let expressions =
-                    self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
                 let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
                 let context = self.checker_context_for(&key, cancellation)?;
                 let semantic = semantic_unit_context(context.symbols(), bound.result().value());
 
-                let request =
-                    bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
+                let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
 
                 let result = checker_result(bray_checker::prepare_body_analysis(
                     request,
@@ -158,20 +150,13 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
-        let contracts = self.trusted_contract_inputs(
-            &key,
-            bound.result().value(),
-            expressions.result().value(),
-            cancellation,
-        )?;
+        let contracts =
+            self.trusted_contract_inputs(&key, bound.result().value(), expressions.result().value(), cancellation)?;
 
         let non_unwinding = self.checked_unwind(key.clone(), cancellation)?;
 
-        let static_dependencies = self.static_dependency_roots(
-            &key,
-            expressions.result().value().selections(),
-            cancellation,
-        )?;
+        let static_dependencies =
+            self.static_dependency_roots(&key, expressions.result().value().selections(), cancellation)?;
 
         Ok(BodyAnalysisInputs {
             key,
@@ -201,9 +186,7 @@ impl Compilation {
             |cancellation| {
                 let source_static = key.kind() == bray_bound_tree::BoundUnitKind::ConstantTemplate
                     && matches!(
-                        self.binding_context_for(&key, cancellation)?
-                            .symbols()
-                            .symbol_for_key(key.declared_owner()),
+                        self.binding_context_for(&key, cancellation)?.symbols().symbol_for_key(key.declared_owner()),
                         Some(bray_symbols::AnySymbolId::Static(_))
                     );
 
@@ -236,21 +219,15 @@ impl Compilation {
 pub(in crate::compilation) struct BodyAnalysisInputs {
     key: BoundUnitKey,
     pub(in crate::compilation) bound: Arc<PublishedUnitResult<bray_bound_tree::BoundUnit>>,
-    pub(in crate::compilation) expressions:
-        Arc<PublishedUnitResult<bray_bound_tree::CheckedExpressionSemantics>>,
+    pub(in crate::compilation) expressions: Arc<PublishedUnitResult<bray_bound_tree::CheckedExpressionSemantics>>,
     pub(in crate::compilation) patterns: Arc<PublishedUnitResult<bray_bound_tree::CheckedPatterns>>,
-    pub(in crate::compilation) behavior:
-        Arc<PublishedUnitResult<bray_bound_tree::BodyBehaviorContributions>>,
-    pub(in crate::compilation) prepared:
-        Arc<PublishedUnitResult<bray_checker::PreparedBodyAnalysis>>,
+    pub(in crate::compilation) behavior: Arc<PublishedUnitResult<bray_bound_tree::BodyBehaviorContributions>>,
+    pub(in crate::compilation) prepared: Arc<PublishedUnitResult<bray_checker::PreparedBodyAnalysis>>,
     storage: Arc<PublishedUnitResult<StoragePlan>>,
     memory: Arc<PublishedUnitResult<bray_bound_tree::CheckedMemoryOperations>>,
     contracts: DiagnosticResult<bray_checker::TrustedContractInputs>,
     non_unwinding: bray_bound_tree::CheckedUnwind,
-    static_dependencies: std::collections::BTreeMap<
-        bray_symbols::StaticSymbolId,
-        bray_symbols::DependencySubjectRoot,
-    >,
+    static_dependencies: std::collections::BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot>,
 }
 
 impl BodyAnalysisInputs {
@@ -268,25 +245,19 @@ impl BodyAnalysisInputs {
     ) -> Result<DiagnosticResult<Arc<CheckedBodySemantics>>, FactQueryError> {
         let context = compilation.checker_context_for(&self.key, cancellation)?;
 
-        let semantic_context =
-            semantic_unit_context(context.symbols(), self.bound.result().value());
+        let semantic_context = semantic_unit_context(context.symbols(), self.bound.result().value());
 
-        let mut unit = bray_checker::CheckerUnitView::new(
-            self.bound.result().value(),
-            &semantic_context,
-            &context,
-        )
-        .with_trusted_contracts(self.contracts.value())
-        .with_unwind(&self.non_unwinding)
-        .with_static_dependencies(&self.static_dependencies);
+        let mut unit = bray_checker::CheckerUnitView::new(self.bound.result().value(), &semantic_context, &context)
+            .with_trusted_contracts(self.contracts.value())
+            .with_unwind(&self.non_unwinding)
+            .with_static_dependencies(&self.static_dependencies);
 
         let settled;
 
         let templates = if let Some(templates) = templates {
             templates
         } else {
-            settled = compilation
-                .execution_default_inputs(self.behavior.result().value(), cancellation)?;
+            settled = compilation.execution_default_inputs(self.behavior.result().value(), cancellation)?;
 
             &settled
         };
@@ -309,10 +280,7 @@ impl BodyAnalysisInputs {
         diagnostics.add_range(self.prepared.result().diagnostics().iter().cloned());
         diagnostics.add_range(self.behavior.result().diagnostics().iter().cloned());
 
-        Ok(DiagnosticResult::new(
-            Arc::new(semantics.with_unwind(self.non_unwinding.clone())),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(Arc::new(semantics.with_unwind(self.non_unwinding.clone())), diagnostics))
     }
 }
 
@@ -342,8 +310,7 @@ mod tests {
             );
 
             for _ in 0..count {
-                writeln!(source, "value = identity(value);")
-                    .expect("fixture source must be constructed");
+                writeln!(source, "value = identity(value);").expect("fixture source must be constructed");
             }
 
             source.push_str("\nreturn value;\n}\n");
@@ -356,10 +323,7 @@ mod tests {
             assert_eq!(flow.value().replacements().len(), count);
 
             assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| exit.initialization().live().count() <= 8),
+                flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
                 "expired scalar temporaries must not accumulate in exit state"
             );
         }
@@ -394,47 +358,34 @@ mod tests {
 
                 for index in 0..count {
                     if partial {
-                        writeln!(
-                            source,
-                            "let wrapper{index} = Wrapper {{ value = Item {{}}, }};"
-                        )
-                        .expect("fixture source must be constructed");
+                        writeln!(source, "let wrapper{index} = Wrapper {{ value = Item {{}}, }};")
+                            .expect("fixture source must be constructed");
 
                         writeln!(source, "let moved{index} = wrapper{index}.value;")
                             .expect("fixture source must be constructed");
                     } else {
-                        writeln!(source, "let item{index} = Item {{}};")
-                            .expect("fixture source must be constructed");
+                        writeln!(source, "let item{index} = Item {{}};").expect("fixture source must be constructed");
 
                         writeln!(source, "let moved{index} = item{index};")
                             .expect("fixture source must be constructed");
                     }
 
-                    writeln!(source, "take(moved{index});")
-                        .expect("fixture source must be constructed");
+                    writeln!(source, "take(moved{index});").expect("fixture source must be constructed");
                 }
 
                 source.push_str("\n}\n");
 
                 let compilation = compilation(&source);
 
-                assert!(
-                    compilation.check_diagnostics().is_empty(),
-                    "{:?}",
-                    compilation.check_diagnostics()
-                );
+                assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
                 let key = source_function_body_key(&compilation, "caller");
 
-                let liveness = compilation
-                    .liveness(key.clone())
-                    .expect("fixture `liveness` call must succeed");
+                let liveness = compilation.liveness(key.clone()).expect("fixture `liveness` call must succeed");
 
                 assert!(!liveness.value().is_recovered());
 
-                let flow = compilation
-                    .storage_flow(key)
-                    .expect("cleanup-free move-only body must check");
+                let flow = compilation.storage_flow(key).expect("cleanup-free move-only body must check");
 
                 assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -444,26 +395,19 @@ mod tests {
                         .iter()
                         .filter(|operation| {
                             operation.purpose() == bray_bound_tree::StorageAccessPurpose::Move
-                                && operation.status()
-                                    == bray_bound_tree::StorageOperationStatus::Valid
+                                && operation.status() == bray_bound_tree::StorageOperationStatus::Valid
                         })
                         .count()
                         >= count
                 );
 
                 assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| exit.initialization().live().count() <= 8),
+                    flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
                     "expired move-only storage must not accumulate at exits"
                 );
 
                 assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| exit.initialization().moves(None).count() <= 8),
+                    flow.value().exits().iter().all(|exit| exit.initialization().moves(None).count() <= 8),
                     "expired move history must not accumulate at exits"
                 );
             }
@@ -539,10 +483,7 @@ mod tests {
         assert_eq!(flow.value().replacements().len(), 3);
 
         assert!(
-            flow.value()
-                .exits()
-                .iter()
-                .all(|exit| exit.initialization().live().count() <= 8),
+            flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
             "expired branch and loop temporaries must not accumulate"
         );
     }
@@ -578,28 +519,27 @@ mod tests {
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .expect("guard body must bind");
+        let bound = compilation.bound_unit(key.clone()).expect("guard body must bind");
 
         let call = bound
             .value()
             .tree()
             .expressions()
-            .find_map(|(id, expression)| {
-                matches!(expression, bray_bound_tree::BoundExpression::Call(_)).then_some(id)
-            })
+            .find_map(|(id, expression)| matches!(expression, bray_bound_tree::BoundExpression::Call(_)).then_some(id))
             .expect("guard creation must retain its call");
 
-        let storage = compilation
-            .storage_plan(key.clone())
-            .expect("guard storage must plan");
+        let storage = compilation.storage_plan(key.clone()).expect("guard storage must plan");
 
-        let identity = storage.value().identity_entries().find_map(|(id, identity)| matches!(identity, bray_bound_tree::StorageIdentity::Temporary(expression) if expression == call).then_some(id)).expect("guard result must retain a temporary identity");
+        let identity = storage
+            .value()
+            .identity_entries()
+            .find_map(|(id, identity)| {
+                matches!(identity, bray_bound_tree::StorageIdentity::Temporary(expression) if expression == call)
+                    .then_some(id)
+            })
+            .expect("guard result must retain a temporary identity");
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("guard cleanup must check");
+        let flow = compilation.storage_flow(key).expect("guard cleanup must check");
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
@@ -607,8 +547,7 @@ mod tests {
             flow.value()
                 .exits()
                 .iter()
-                .any(|exit| exit.initialization().is_live(identity)
-                    && exit.initialization().is_initialized(identity)),
+                .any(|exit| exit.initialization().is_live(identity) && exit.initialization().is_initialized(identity)),
             "unused cleanup-bearing temporary must survive to scope exit"
         );
     }
@@ -640,7 +579,10 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert_bounded_caller_storage(&compilation, "unused scalar locals must not accumulate in later flow states");
+            assert_bounded_caller_storage(
+                &compilation,
+                "unused scalar locals must not accumulate in later flow states",
+            );
         }
     }
 
@@ -651,8 +593,7 @@ mod tests {
             let mut source = String::from("module example;\nfunc caller(\n");
 
             for index in 0..count {
-                writeln!(source, "pos value_{index}: bool,")
-                    .expect("fixture source must be constructed");
+                writeln!(source, "pos value_{index}: bool,").expect("fixture source must be constructed");
             }
 
             source.push_str(
@@ -666,9 +607,7 @@ mod tests {
             let compilation = compilation(&source);
             let key = source_function_body_key(&compilation, "caller");
 
-            let storage = compilation
-                .storage_plan(key.clone())
-                .expect("parameters must plan");
+            let storage = compilation.storage_plan(key.clone()).expect("parameters must plan");
 
             let parameters = storage
                 .value()
@@ -678,18 +617,13 @@ mod tests {
                 })
                 .collect::<Vec<_>>();
 
-            let flow = compilation
-                .storage_flow(key)
-                .expect("unused parameters must check");
+            let flow = compilation.storage_flow(key).expect("unused parameters must check");
 
             assert_eq!(parameters.len(), count);
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
             assert!(
-                flow.value()
-                    .exits()
-                    .iter()
-                    .all(|exit| parameters.iter().all(|id| !exit.initialization().is_live(*id))),
+                flow.value().exits().iter().all(|exit| parameters.iter().all(|id| !exit.initialization().is_live(*id))),
                 "unused cleanup-free parameters must not multiply flow availability"
             );
         }
@@ -697,10 +631,7 @@ mod tests {
 
     #[test]
     fn recurrent_parameter_uses_without_a_final_use_remain_available() {
-        for body in [
-            "loop\n{\nidentity(input);\n}\n",
-            "loop\n{\nidentity(input);\ncontinue;\n}\n",
-        ] {
+        for body in ["loop\n{\nidentity(input);\n}\n", "loop\n{\nidentity(input);\ncontinue;\n}\n"] {
             let source = format!(
                 r#"
                 module example;
@@ -770,9 +701,7 @@ mod tests {
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let storage = compilation
-            .storage_plan(key.clone())
-            .expect("owned values must plan");
+        let storage = compilation.storage_plan(key.clone()).expect("owned values must plan");
 
         let obligations = storage
             .value()
@@ -780,24 +709,22 @@ mod tests {
             .filter_map(|(id, identity)| {
                 matches!(
                     identity,
-                    bray_bound_tree::StorageIdentity::Parameter(_)
-                        | bray_bound_tree::StorageIdentity::LocalOwned(_)
+                    bray_bound_tree::StorageIdentity::Parameter(_) | bray_bound_tree::StorageIdentity::LocalOwned(_)
                 )
                 .then_some(id)
             })
             .collect::<Vec<_>>();
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("owned cleanup must check");
+        let flow = compilation.storage_flow(key).expect("owned cleanup must check");
 
         assert_eq!(obligations.len(), 2);
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
         assert!(
-            flow.value().exits().iter().any(|exit| obligations
+            flow.value()
+                .exits()
                 .iter()
-                .all(|id| exit.initialization().is_initialized(*id))),
+                .any(|exit| obligations.iter().all(|id| exit.initialization().is_initialized(*id))),
             "unused owned parameters and locals must survive until cleanup"
         );
     }
@@ -826,11 +753,8 @@ mod tests {
                         .expect("fixture source must be constructed");
 
                     if short_circuit {
-                        writeln!(
-                            source,
-                            "let discarded_{index}: bool = condition && identity(value_{index});"
-                        )
-                        .expect("fixture source must be constructed");
+                        writeln!(source, "let discarded_{index}: bool = condition && identity(value_{index});")
+                            .expect("fixture source must be constructed");
                     } else {
                         writeln!(source, "if condition\n{{\nidentity(value_{index});\n}}")
                             .expect("fixture source must be constructed");
@@ -841,7 +765,10 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                assert_bounded_caller_storage(&compilation, "skipped branches and short-circuit operands must not retain dead locals");
+                assert_bounded_caller_storage(
+                    &compilation,
+                    "skipped branches and short-circuit operands must not retain dead locals",
+                );
             }
         }
     }
@@ -870,11 +797,8 @@ mod tests {
             );
 
             for index in 0..count {
-                writeln!(
-                    source,
-                    "let value_{index}: bool = true;\ncatch\n{{\nidentity(value_{index});\n}};"
-                )
-                .expect("fixture source must be constructed");
+                writeln!(source, "let value_{index}: bool = true;\ncatch\n{{\nidentity(value_{index});\n}};")
+                    .expect("fixture source must be constructed");
             }
 
             source.push_str("\n}\n");
@@ -882,22 +806,17 @@ mod tests {
             let compilation = compilation(&source);
             let key = source_function_body_key(&compilation, "caller");
 
-            let storage = compilation
-                .storage_plan(key.clone())
-                .expect("caught inputs must plan");
+            let storage = compilation.storage_plan(key.clone()).expect("caught inputs must plan");
 
             let inputs = storage
                 .value()
                 .identity_entries()
                 .filter_map(|(id, identity)| {
-                    matches!(identity, bray_bound_tree::StorageIdentity::LocalOwned(_))
-                        .then_some(id)
+                    matches!(identity, bray_bound_tree::StorageIdentity::LocalOwned(_)).then_some(id)
                 })
                 .collect::<Vec<_>>();
 
-            let flow = compilation
-                .storage_flow(key)
-                .expect("caught calls must check");
+            let flow = compilation.storage_flow(key).expect("caught calls must check");
 
             assert_eq!(inputs.len(), count);
 
@@ -934,11 +853,8 @@ mod tests {
             );
 
             for index in 0..count {
-                writeln!(
-                    source,
-                    "let value_{index}: bool = true;\necho(&value_{index});"
-                )
-                .expect("fixture source must be constructed");
+                writeln!(source, "let value_{index}: bool = true;\necho(&value_{index});")
+                    .expect("fixture source must be constructed");
             }
 
             source.push_str("\n}\n");
@@ -1004,8 +920,10 @@ mod tests {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(
-            diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind()
+                    == bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency),
             "returning a local borrow must remain rejected: {diagnostics:?}"
         );
     }
@@ -1017,12 +935,6 @@ mod tests {
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
-        assert!(
-            flow.value()
-                .exits()
-                .iter()
-                .all(|exit| exit.initialization().live().count() <= 8),
-            "{reason}"
-        );
+        assert!(flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8), "{reason}");
     }
 }

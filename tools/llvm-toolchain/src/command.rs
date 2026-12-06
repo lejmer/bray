@@ -54,8 +54,7 @@ fn fetch() -> Result<(), ToolchainError> {
         .filter(|marker| marker.matches_package(&manifest.version, package, &manifest.source));
 
     if installed.as_ref().is_some_and(|marker| {
-        marker.identity
-            == crate::instrumentation::identity(&manifest.version, &manifest.source.sha256)
+        marker.identity == crate::instrumentation::identity(&manifest.version, &manifest.source.sha256)
             && marker.instrumentation_digest == crate::instrumentation::digest()
     }) {
         println!("{}", active.display());
@@ -63,17 +62,11 @@ fn fetch() -> Result<(), ToolchainError> {
         return Ok(());
     }
 
-    fs::create_dir_all(root.join(DOWNLOAD_DIRECTORY))
-        .map_err(|error| ToolchainError::io("create", &root, error))?;
+    fs::create_dir_all(root.join(DOWNLOAD_DIRECTORY)).map_err(|error| ToolchainError::io("create", &root, error))?;
 
     let source_archive = root.join(DOWNLOAD_DIRECTORY).join(&manifest.source.archive);
 
-    acquire_archive(
-        &manifest.source.url,
-        manifest.source.size,
-        &manifest.source.sha256,
-        &source_archive,
-    )?;
+    acquire_archive(&manifest.source.url, manifest.source.size, &manifest.source.sha256, &source_archive)?;
 
     if installed.is_some() {
         let identity = crate::instrumentation::identity(&manifest.version, &manifest.source.sha256);
@@ -87,14 +80,7 @@ fn fetch() -> Result<(), ToolchainError> {
 
         acquire_archive(&package.url, package.size, &package.sha256, &archive)?;
 
-        install_archive(
-            &root,
-            &archive,
-            &source_archive,
-            &manifest.version,
-            package,
-            &manifest.source,
-        )?;
+        install_archive(&root, &archive, &source_archive, &manifest.version, package, &manifest.source)?;
     }
 
     println!("{}", active.display());
@@ -136,8 +122,7 @@ fn print_host() -> Result<(), ToolchainError> {
 }
 
 fn manifest() -> Result<ToolchainManifest, ToolchainError> {
-    let manifest: ToolchainManifest =
-        serde_json::from_str(MANIFEST).map_err(ToolchainError::Manifest)?;
+    let manifest: ToolchainManifest = serde_json::from_str(MANIFEST).map_err(ToolchainError::Manifest)?;
 
     manifest.validate()?;
 
@@ -152,8 +137,7 @@ fn toolchain_directory() -> Result<PathBuf, ToolchainError> {
 
 /// Returns a tool path inside the provisioned LLVM installation.
 pub fn tool_path(root: &Path, name: &str) -> PathBuf {
-    let configured =
-        std::env::var_os(BRAY_LLVM_PREFIX).or_else(|| std::env::var_os(LLVM_SYS_PREFIX));
+    let configured = std::env::var_os(BRAY_LLVM_PREFIX).or_else(|| std::env::var_os(LLVM_SYS_PREFIX));
 
     tool_path_with_prefix(root, name, configured.as_deref())
 }
@@ -162,10 +146,7 @@ fn tool_path_with_prefix(root: &Path, name: &str, configured: Option<&OsStr>) ->
     let prefix = match configured.map(Path::new) {
         Some(prefix) if prefix.is_absolute() => prefix.to_path_buf(),
         Some(prefix) => root.join(prefix),
-        None => root
-            .join("target")
-            .join(TOOLCHAIN_DIRECTORY)
-            .join(ACTIVE_DIRECTORY),
+        None => root.join("target").join(TOOLCHAIN_DIRECTORY).join(ACTIVE_DIRECTORY),
     };
 
     prefix.join("bin").join(if cfg!(windows) {
@@ -176,30 +157,19 @@ fn tool_path_with_prefix(root: &Path, name: &str, configured: Option<&OsStr>) ->
 }
 
 fn rustc_host() -> Result<String, ToolchainError> {
-    let output = Command::new("rustc").arg("-vV").output().map_err(|error| {
-        ToolchainError::ProcessStart {
-            program: "rustc",
-            error,
-        }
-    })?;
+    let output = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .map_err(|error| ToolchainError::ProcessStart { program: "rustc", error })?;
 
     if !output.status.success() {
-        return Err(ToolchainError::ProcessFailed {
-            program: "rustc",
-            detail: output_detail(&output),
-        });
+        return Err(ToolchainError::ProcessFailed { program: "rustc", detail: output_detail(&output) });
     }
 
-    parse_rustc_host(&String::from_utf8_lossy(&output.stdout))
-        .ok_or(ToolchainError::MissingRustcHost)
+    parse_rustc_host(&String::from_utf8_lossy(&output.stdout)).ok_or(ToolchainError::MissingRustcHost)
 }
 
-fn acquire_archive(
-    url: &str,
-    size: u64,
-    sha256: &str,
-    archive: &Path,
-) -> Result<(), ToolchainError> {
+fn acquire_archive(url: &str, size: u64, sha256: &str, archive: &Path) -> Result<(), ToolchainError> {
     if archive.is_file() && verify_archive(size, sha256, archive).is_ok() {
         return Ok(());
     }
@@ -219,28 +189,14 @@ fn acquire_archive(
     }
 
     let output = Command::new("curl")
-        .args([
-            "--fail",
-            "--location",
-            "--retry",
-            "3",
-            "--proto",
-            "=https",
-            "--output",
-        ])
+        .args(["--fail", "--location", "--retry", "3", "--proto", "=https", "--output"])
         .arg(&partial)
         .arg(url)
         .output()
-        .map_err(|error| ToolchainError::ProcessStart {
-            program: "curl",
-            error,
-        })?;
+        .map_err(|error| ToolchainError::ProcessStart { program: "curl", error })?;
 
     if !output.status.success() {
-        return Err(ToolchainError::ProcessFailed {
-            program: "curl",
-            detail: output_detail(&output),
-        });
+        return Err(ToolchainError::ProcessFailed { program: "curl", detail: output_detail(&output) });
     }
 
     verify_archive(size, sha256, &partial)?;
@@ -249,25 +205,16 @@ fn acquire_archive(
 }
 
 fn verify_archive(size: u64, sha256: &str, archive: &Path) -> Result<(), ToolchainError> {
-    let metadata =
-        fs::metadata(archive).map_err(|error| ToolchainError::io("read", archive, error))?;
+    let metadata = fs::metadata(archive).map_err(|error| ToolchainError::io("read", archive, error))?;
 
     if metadata.len() != size {
-        return Err(ToolchainError::ArchiveSize {
-            expected: size,
-            actual: metadata.len(),
-        });
+        return Err(ToolchainError::ArchiveSize { expected: size, actual: metadata.len() });
     }
 
-    let actual = lowercase_hex(
-        &sha256_file(archive).map_err(|error| ToolchainError::io("read", archive, error))?,
-    );
+    let actual = lowercase_hex(&sha256_file(archive).map_err(|error| ToolchainError::io("read", archive, error))?);
 
     if actual != sha256 {
-        return Err(ToolchainError::ArchiveDigest {
-            expected: sha256.to_owned(),
-            actual,
-        });
+        return Err(ToolchainError::ArchiveDigest { expected: sha256.to_owned(), actual });
     }
 
     Ok(())
@@ -289,8 +236,7 @@ fn install_archive(
 
     fs::create_dir_all(&staging).map_err(|error| ToolchainError::io("create", &staging, error))?;
 
-    if let Err(error) = prepare_staging(&staging, archive, source_archive, version, package, source)
-    {
+    if let Err(error) = prepare_staging(&staging, archive, source_archive, version, package, source) {
         return cleanup_after_failure(root, &staging, error);
     }
 
@@ -369,26 +315,16 @@ fn extract_archive(staging: &Path, archive: &Path) -> Result<(), ToolchainError>
             "--exclude=*/lib/libMLIR*.lib",
         ])
         .output()
-        .map_err(|error| ToolchainError::ProcessStart {
-            program: "tar",
-            error,
-        })?;
+        .map_err(|error| ToolchainError::ProcessStart { program: "tar", error })?;
 
     if !output.status.success() {
-        return Err(ToolchainError::ProcessFailed {
-            program: "tar",
-            detail: output_detail(&output),
-        });
+        return Err(ToolchainError::ProcessFailed { program: "tar", detail: output_detail(&output) });
     }
 
     Ok(())
 }
 
-fn cleanup_after_failure(
-    root: &Path,
-    staging: &Path,
-    installation: ToolchainError,
-) -> Result<(), ToolchainError> {
+fn cleanup_after_failure(root: &Path, staging: &Path, installation: ToolchainError) -> Result<(), ToolchainError> {
     if let Err(cleanup) = remove_owned_directory(root, staging) {
         return Err(ToolchainError::CleanupAfterFailure {
             installation: Box::new(installation),
@@ -421,10 +357,7 @@ fn validate_root(root: &Path, expected_version: &str) -> Result<(), ToolchainErr
         return Err(ToolchainError::MissingDevelopmentFile(include));
     }
 
-    let _ = process_stdout(
-        Command::new(&config).args(["--link-static", "--libs", "core", "target"]),
-        "llvm-config",
-    )?;
+    let _ = process_stdout(Command::new(&config).args(["--link-static", "--libs", "core", "target"]), "llvm-config")?;
 
     Ok(())
 }
@@ -440,15 +373,10 @@ fn llvm_config(root: &Path) -> PathBuf {
 }
 
 fn process_stdout(command: &mut Command, program: &'static str) -> Result<String, ToolchainError> {
-    let output = command
-        .output()
-        .map_err(|error| ToolchainError::ProcessStart { program, error })?;
+    let output = command.output().map_err(|error| ToolchainError::ProcessStart { program, error })?;
 
     if !output.status.success() {
-        return Err(ToolchainError::ProcessFailed {
-            program,
-            detail: output_detail(&output),
-        });
+        return Err(ToolchainError::ProcessFailed { program, detail: output_detail(&output) });
     }
 
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
@@ -503,10 +431,7 @@ fn reject_trailing(mut arguments: impl Iterator<Item = String>) -> Result<(), To
 }
 
 fn parse_rustc_host(output: &str) -> Option<String> {
-    output
-        .lines()
-        .find_map(|line| line.strip_prefix("host: "))
-        .map(str::to_owned)
+    output.lines().find_map(|line| line.strip_prefix("host: ")).map(str::to_owned)
 }
 
 #[derive(Deserialize)]
@@ -522,13 +447,7 @@ impl ToolchainManifest {
             return Err(ToolchainError::InvalidManifest);
         }
 
-        validate_archive(
-            &self.source.archive,
-            &self.source.url,
-            self.source.size,
-            &self.source.sha256,
-            &self.version,
-        )?;
+        validate_archive(&self.source.archive, &self.source.url, self.source.size, &self.source.sha256, &self.version)?;
 
         let mut hosts = BTreeSet::new();
 
@@ -537,13 +456,7 @@ impl ToolchainManifest {
                 return Err(ToolchainError::InvalidManifest);
             }
 
-            validate_archive(
-                &package.archive,
-                &package.url,
-                package.size,
-                &package.sha256,
-                &self.version,
-            )?;
+            validate_archive(&package.archive, &package.url, package.size, &package.sha256, &self.version)?;
         }
 
         Ok(())
@@ -557,15 +470,8 @@ impl ToolchainManifest {
     }
 }
 
-fn validate_archive(
-    archive: &str,
-    url: &str,
-    size: u64,
-    sha256: &str,
-    version: &str,
-) -> Result<(), ToolchainError> {
-    let unsafe_archive =
-        archive == "." || archive == ".." || archive.contains('/') || archive.contains('\\');
+fn validate_archive(archive: &str, url: &str, size: u64, sha256: &str, version: &str) -> Result<(), ToolchainError> {
+    let unsafe_archive = archive == "." || archive == ".." || archive.contains('/') || archive.contains('\\');
 
     if archive.is_empty()
         || unsafe_archive
@@ -611,12 +517,7 @@ struct ToolchainMarker {
 }
 
 impl ToolchainMarker {
-    fn matches_package(
-        &self,
-        version: &str,
-        package: &ToolchainPackage,
-        source: &ToolchainSource,
-    ) -> bool {
+    fn matches_package(&self, version: &str, package: &ToolchainPackage, source: &ToolchainSource) -> bool {
         self.version == version
             && self.host == package.host
             && self.archive == package.archive
@@ -681,11 +582,7 @@ enum ToolchainError {
 
 impl ToolchainError {
     fn io(action: &'static str, path: &Path, error: io::Error) -> Self {
-        Self::Io {
-            action,
-            path: path.to_path_buf(),
-            error,
-        }
+        Self::Io { action, path: path.to_path_buf(), error }
     }
 
     fn rename(source: &Path, destination: &Path, error: io::Error) -> Self {
@@ -719,70 +616,33 @@ impl fmt::Display for ToolchainError {
                 write!(formatter, "{program} failed: {detail}")
             }
             Self::MissingLlvmConfig(path) => {
-                write!(
-                    formatter,
-                    "LLVM development tool is missing: {}",
-                    path.display()
-                )
+                write!(formatter, "LLVM development tool is missing: {}", path.display())
             }
             Self::MissingDevelopmentFile(path) => {
-                write!(
-                    formatter,
-                    "LLVM development file is missing: {}",
-                    path.display()
-                )
+                write!(formatter, "LLVM development file is missing: {}", path.display())
             }
             Self::Version { expected, actual } => {
                 write!(formatter, "expected LLVM {expected}, found {actual}")
             }
             Self::ArchiveSize { expected, actual } => {
-                write!(
-                    formatter,
-                    "expected LLVM archive size {expected}, found {actual}"
-                )
+                write!(formatter, "expected LLVM archive size {expected}, found {actual}")
             }
             Self::ArchiveDigest { expected, actual } => {
-                write!(
-                    formatter,
-                    "expected LLVM SHA-256 {expected}, found {actual}"
-                )
+                write!(formatter, "expected LLVM SHA-256 {expected}, found {actual}")
             }
-            Self::Io {
-                action,
-                path,
-                error,
-            } => write!(formatter, "failed to {action} {}: {error}", path.display()),
-            Self::Rename {
-                source,
-                destination,
-                error,
-            } => write!(
-                formatter,
-                "failed to rename {} to {}: {error}",
-                source.display(),
-                destination.display()
-            ),
+            Self::Io { action, path, error } => write!(formatter, "failed to {action} {}: {error}", path.display()),
+            Self::Rename { source, destination, error } => {
+                write!(formatter, "failed to rename {} to {}: {error}", source.display(), destination.display())
+            }
             Self::UnsafeCleanup(path) => {
-                write!(
-                    formatter,
-                    "refusing to remove unowned path {}",
-                    path.display()
-                )
+                write!(formatter, "refusing to remove unowned path {}", path.display())
             }
-            Self::CleanupAfterFailure {
-                installation,
-                cleanup,
-            } => write!(
-                formatter,
-                "LLVM installation failed ({installation}) and staging cleanup failed ({cleanup})"
-            ),
-            Self::PublicationRollback {
-                publication,
-                rollback,
-            } => write!(
-                formatter,
-                "LLVM publication failed ({publication}) and rollback failed ({rollback})"
-            ),
+            Self::CleanupAfterFailure { installation, cleanup } => {
+                write!(formatter, "LLVM installation failed ({installation}) and staging cleanup failed ({cleanup})")
+            }
+            Self::PublicationRollback { publication, rollback } => {
+                write!(formatter, "LLVM publication failed ({publication}) and rollback failed ({rollback})")
+            }
             Self::Instrumentation(error) => write!(formatter, "{error}"),
         }
     }
@@ -813,16 +673,11 @@ mod tests {
 
         assert_eq!(
             tool_path_with_prefix(root, "lld-link", None),
-            root.join("target/toolchains/llvm/active/bin")
-                .join(executable)
+            root.join("target/toolchains/llvm/active/bin").join(executable)
         );
 
         assert_eq!(
-            tool_path_with_prefix(
-                root,
-                "lld-link",
-                Some(std::ffi::OsStr::new("configured/llvm")),
-            ),
+            tool_path_with_prefix(root, "lld-link", Some(std::ffi::OsStr::new("configured/llvm")),),
             root.join("configured/llvm/bin").join(executable)
         );
 
@@ -847,11 +702,7 @@ mod tests {
         assert_eq!(manifest.version, "23.1.5");
 
         assert_eq!(
-            manifest
-                .hosts
-                .iter()
-                .map(|package| package.host.as_str())
-                .collect::<Vec<_>>(),
+            manifest.hosts.iter().map(|package| package.host.as_str()).collect::<Vec<_>>(),
             [
                 "aarch64-apple-darwin",
                 "aarch64-pc-windows-msvc",
@@ -880,10 +731,7 @@ mod tests {
 
         manifest.hosts[0].archive = "../LLVM-22.1.8.tar.xz".to_owned();
 
-        assert!(matches!(
-            manifest.validate(),
-            Err(ToolchainError::InvalidManifest)
-        ));
+        assert!(matches!(manifest.validate(), Err(ToolchainError::InvalidManifest)));
     }
 
     #[test]
@@ -911,20 +759,12 @@ mod tests {
     fn changed_instrumentation_reuses_only_the_exact_installed_package() {
         let manifest = manifest().expect("checked-in LLVM manifest must validate");
 
-        let package = manifest
-            .hosts
-            .first()
-            .expect("manifest must contain a test package");
+        let package = manifest.hosts.first().expect("manifest must contain a test package");
 
         let directory = crate::test_support::temporary_directory();
 
-        write_marker(
-            directory.path(),
-            &manifest.version,
-            package,
-            &manifest.source,
-        )
-        .expect("test marker must be written");
+        write_marker(directory.path(), &manifest.version, package, &manifest.source)
+            .expect("test marker must be written");
 
         let mut marker = read_marker(directory.path()).expect("test marker must be readable");
 
@@ -987,9 +827,14 @@ mod tests {
 
         fs::create_dir(&staging).expect("staging directory must be created");
 
-        let output = Command::new("tar").arg("-cJf").arg(&archive)
-            .arg("--directory").arg(&source).arg("package")
-            .output().expect("toolchain provisioning requires tar");
+        let output = Command::new("tar")
+            .arg("-cJf")
+            .arg(&archive)
+            .arg("--directory")
+            .arg(&source)
+            .arg("package")
+            .output()
+            .expect("toolchain provisioning requires tar");
 
         assert!(output.status.success(), "{}", output_detail(&output));
         extract_archive(&staging, &archive).expect("toolchain archive must extract");
@@ -1009,8 +854,7 @@ mod tests {
             panic!("test staging directory must be created: {error}");
         }
 
-        let result =
-            cleanup_after_failure(directory.path(), &staging, ToolchainError::InvalidManifest);
+        let result = cleanup_after_failure(directory.path(), &staging, ToolchainError::InvalidManifest);
 
         assert!(matches!(result, Err(ToolchainError::InvalidManifest)));
         assert!(!staging.exists());

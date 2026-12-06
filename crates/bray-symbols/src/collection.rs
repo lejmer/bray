@@ -11,16 +11,9 @@ where
     I: Copy + Ord,
 {
     pub(crate) fn new(records: Vec<R>, id: impl Fn(&R) -> I) -> Self {
-        let indexes = records
-            .iter()
-            .enumerate()
-            .map(|(index, record)| (id(record), index))
-            .collect();
+        let indexes = records.iter().enumerate().map(|(index, record)| (id(record), index)).collect();
 
-        Self {
-            records: records.into_boxed_slice(),
-            indexes,
-        }
+        Self { records: records.into_boxed_slice(), indexes }
     }
 
     pub(crate) fn get(&self, id: I) -> Option<&R> {

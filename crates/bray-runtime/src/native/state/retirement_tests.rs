@@ -1,9 +1,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use bray_runtime_abi::{
-    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit,
-    NativeFrameProgress, NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements,
-    NativeRuntimeConfiguration, NativeRuntimeStatus,
+    NativeActivationDescriptor, NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit, NativeFrameProgress,
+    NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements, NativeRuntimeConfiguration, NativeRuntimeStatus,
 };
 
 use crate::native::{export, fixtures};
@@ -16,18 +15,12 @@ fn thread_exit_retires_its_source_claims_with_or_without_explicit_shutdown() {
         for explicit_shutdown in [false, true] {
             let task = std::thread::spawn(move || {
                 if observe_first {
-                    assert!(
-                        super::retain_current_runtime()
-                            .expect("Source lookup succeeds")
-                            .is_none()
-                    );
+                    assert!(super::retain_current_runtime().expect("Source lookup succeeds").is_none());
                 }
 
                 assert!(super::initialize(NativeRuntimeConfiguration::new(4, 4)).is_success());
 
-                let task = export::bray_runtime_task_allocation()
-                    .task()
-                    .expect("the Source admission succeeds");
+                let task = export::bray_runtime_task_allocation().task().expect("the Source admission succeeds");
 
                 assert_eq!(fixtures::snapshot(&fixtures::task(task)).phase, 0);
 
@@ -70,11 +63,9 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
     }
 
     extern "C-unwind" fn resume(output: &mut NativeFrameProgress, _: usize) {
-        let owner = crate::current_task_execution_context()
-            .expect("Source installs the actual admitted context");
+        let owner = crate::current_task_execution_context().expect("Source installs the actual admitted context");
 
-        let lane = crate::context::current_task_execution_lane()
-            .expect("Source retains its selected lane");
+        let lane = crate::context::current_task_execution_lane().expect("Source retains its selected lane");
 
         crate::context::with_native_thread_cancellation(requested, 0, || {
             let result = catch_unwind(AssertUnwindSafe(|| {
@@ -89,8 +80,7 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
 
             assert_eq!(bray_testing::panic_payload_text(panic.as_ref()), "exercise complete context restoration");
 
-            let restored =
-                crate::current_task_execution_context().expect("the same Source owner is restored");
+            let restored = crate::current_task_execution_context().expect("the same Source owner is restored");
 
             assert_eq!(restored.task(), owner.task());
             assert_eq!(restored.state(), owner.state());
@@ -105,9 +95,7 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
 
     assert!(fixtures::startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-    let task = export::bray_runtime_task_allocation()
-        .task()
-        .expect("the Source admission succeeds");
+    let task = export::bray_runtime_task_allocation().task().expect("the Source admission succeeds");
 
     let frame = fixtures::admit(
         0,
@@ -128,18 +116,11 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
         },
     );
 
-    let mut rejected =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut rejected = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
-    assert!(
-        export::bray_runtime_task_start(task, std::ptr::from_ref(&frame).addr(), &mut rejected)
-            .is_success()
-    );
+    assert!(export::bray_runtime_task_start(task, std::ptr::from_ref(&frame).addr(), &mut rejected).is_success());
 
-    assert_eq!(
-        fixtures::observe(task).state(),
-        bray_runtime_abi::NativeRunState::COMPLETED
-    );
+    assert_eq!(fixtures::observe(task).state(), bray_runtime_abi::NativeRunState::COMPLETED);
 
     assert!(fixtures::complete(task).is_success());
     assert!(super::shutdown().is_success());
@@ -152,23 +133,17 @@ fn cleanup_binding_restores_an_unrelated_execution_owner() {
     let retained = std::thread::spawn(|| {
         assert!(super::initialize(NativeRuntimeConfiguration::new(2, 1)).is_success());
 
-        super::retain_current_runtime()
-            .expect("the execution is open")
-            .expect("the actual owner is retained")
+        super::retain_current_runtime().expect("the execution is open").expect("the actual owner is retained")
     })
     .join()
     .expect("the Source owner transfers between native threads");
 
     assert!(fixtures::startup(NativeRuntimeConfiguration::new(2, 1)).is_success());
 
-    let outer = export::bray_runtime_task_allocation()
-        .task()
-        .expect("the outer execution admits its task");
+    let outer = export::bray_runtime_task_allocation().task().expect("the outer execution admits its task");
 
     let ((inner, event), status) = super::with_cleanup_runtime(&retained, || {
-        let task = export::bray_runtime_task_allocation()
-            .task()
-            .expect("the borrowed execution admits its own task");
+        let task = export::bray_runtime_task_allocation().task().expect("the borrowed execution admits its own task");
 
         (task, export::bray_runtime_task_event_creation())
     })
@@ -188,10 +163,7 @@ fn cleanup_binding_restores_an_unrelated_execution_owner() {
     assert!(export::bray_runtime_task_destruction(outer).is_success());
 
     let ((destroyed, withdrawn), status) = super::with_cleanup_runtime(&retained, || {
-        (
-            export::bray_runtime_task_destruction(inner),
-            export::bray_runtime_task_event_destruction(event),
-        )
+        (export::bray_runtime_task_destruction(inner), export::bray_runtime_task_event_destruction(event))
     })
     .expect("the same retained execution can resolve its source claim");
 
@@ -211,9 +183,7 @@ fn cloned_service_claims_keep_admission_open_until_the_last_owner_retires() {
     drop(retained);
 
     let (task, status) = super::with_cleanup_runtime(&remaining, || {
-        export::bray_runtime_task_allocation()
-            .task()
-            .expect("an independent service owner keeps admission open")
+        export::bray_runtime_task_allocation().task().expect("an independent service owner keeps admission open")
     })
     .expect("the remaining owner supplies the cleanup context");
 
@@ -226,11 +196,7 @@ fn cloned_service_claims_keep_admission_open_until_the_last_owner_retires() {
         "the last owner retires its remaining unstarted admissions"
     );
 
-    assert!(
-        super::retain_current_runtime()
-            .expect("lookup succeeds after retirement")
-            .is_none()
-    );
+    assert!(super::retain_current_runtime().expect("lookup succeeds after retirement").is_none());
 }
 
 extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {

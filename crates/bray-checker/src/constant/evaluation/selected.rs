@@ -1,13 +1,12 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundMemberSelector, BoundOperator, ConstructionInputId, ConstructionTarget,
-    ConversionTarget, IndexTarget, OperatorTarget, SelectedConstructionInput, SelectedOperation,
-    SemanticSelection,
+    BoundExpressionId, BoundMemberSelector, BoundOperator, ConstructionInputId, ConstructionTarget, ConversionTarget,
+    IndexTarget, OperatorTarget, SelectedConstructionInput, SelectedOperation, SemanticSelection,
 };
 use bray_compiler_known::NumericRepresentationKind;
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantValueId, ConstantValueKind, SymbolOrdinal, TypeId,
+    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
+    SymbolOrdinal, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -39,39 +38,26 @@ where
 
         match target {
             OperatorTarget::BuiltIn(selected) if *selected != operation => {
-                panic!(
-                    "built-in operator selection at {expression:?} must match {operation:?}, actual: {target:?}"
-                );
+                panic!("built-in operator selection at {expression:?} must match {operation:?}, actual: {target:?}");
             }
             OperatorTarget::BuiltIn(_) => {}
-            OperatorTarget::Trait {
-                operator,
-                fulfillment,
-                witness,
-                ..
-            } if *operator == operation => {
+            OperatorTarget::Trait { operator, fulfillment, witness, .. } if *operator == operation => {
                 return self.evaluate_call(expression, *fulfillment, Some(*witness), operands, ty);
             }
             OperatorTarget::Trait { .. } => {
-                panic!(
-                    "trait operator selection at {expression:?} must match {operation:?}, actual: {target:?}"
-                );
+                panic!("trait operator selection at {expression:?} must match {operation:?}, actual: {target:?}");
             }
             OperatorTarget::TraitConstraint { operator, .. } if *operator == operation => {
                 return Err(EvaluationFailure::invalid_expression(expression));
             }
             OperatorTarget::TraitConstraint { .. } => {
-                panic!(
-                    "trait constraint selection at {expression:?} must match {operation:?}, actual: {target:?}"
-                );
+                panic!("trait constraint selection at {expression:?} must match {operation:?}, actual: {target:?}");
             }
         }
 
         match operands {
             [operand] => self.evaluate_unary_operator(expression, operation, *operand, ty),
-            [left, right] => {
-                self.evaluate_binary_operator(expression, operation, *left, *right, ty)
-            }
+            [left, right] => self.evaluate_binary_operator(expression, operation, *left, *right, ty),
             _ => panic!(
                 "checked operator {operation:?} at {expression:?} must have unary or binary operands, actual: {operands:?}"
             ),
@@ -101,10 +87,8 @@ where
 
         let target_width = self.target_integer_width(representation);
 
-        let kind =
-            fold_unary(operation, value.kind(), representation, target_width).map_err(|error| {
-                EvaluationFailure::operation(expression, diagnostic_operation(operation), error)
-            })?;
+        let kind = fold_unary(operation, value.kind(), representation, target_width)
+            .map_err(|error| EvaluationFailure::operation(expression, diagnostic_operation(operation), error))?;
 
         Ok(self.intern_value_term(ty, kind))
     }
@@ -132,35 +116,15 @@ where
                 return Err(EvaluationFailure::invalid_expression(expression));
             };
 
-            return self.intern_typed_term(
-                ty,
-                ConstantTermData::Binary {
-                    operation,
-                    left,
-                    right,
-                },
-            );
+            return self.intern_typed_term(ty, ConstantTermData::Binary { operation, left, right });
         };
 
-        let left_value = self
-            .request
-            .semantic_values()
-            .constant_value_data(left_value);
+        let left_value = self.request.semantic_values().constant_value_data(left_value);
 
-        let right_value = self
-            .request
-            .semantic_values()
-            .constant_value_data(right_value);
+        let right_value = self.request.semantic_values().constant_value_data(right_value);
 
-        let kind = fold_binary(
-            operation,
-            left_value.kind(),
-            right_value.kind(),
-            self.input.limits().integer_bits(),
-        )
-        .map_err(|error| {
-            EvaluationFailure::operation(expression, diagnostic_operation(operation), error)
-        })?;
+        let kind = fold_binary(operation, left_value.kind(), right_value.kind(), self.input.limits().integer_bits())
+            .map_err(|error| EvaluationFailure::operation(expression, diagnostic_operation(operation), error))?;
 
         Ok(self.intern_value_term(ty, kind))
     }
@@ -172,10 +136,7 @@ where
         left: ConstantTermId,
         ty: TypeId,
     ) -> Result<Option<ConstantTermId>, EvaluationFailure> {
-        if !matches!(
-            operation,
-            BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        ) {
+        if !matches!(operation, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
             return Ok(None);
         }
 
@@ -206,18 +167,11 @@ where
     ) -> Result<ConstantTermId, EvaluationFailure> {
         // The evaluator mutates its budget while the immutable selection plan is used recursively.
         let conversion = match self.input.semantic_selections().expression(expression) {
-            Some(SemanticSelection::Operation(SelectedOperation::Conversion(conversion))) => {
-                conversion.clone()
-            }
+            Some(SemanticSelection::Operation(SelectedOperation::Conversion(conversion))) => conversion.clone(),
             _ => return Err(EvaluationFailure::invalid_expression(expression)),
         };
 
-        if let ConversionTarget::Trait {
-            fulfillment,
-            witness,
-            ..
-        } = conversion.target()
-        {
+        if let ConversionTarget::Trait { fulfillment, witness, .. } = conversion.target() {
             return self.evaluate_call(
                 expression,
                 *fulfillment,
@@ -230,9 +184,7 @@ where
         let operand = self.evaluate(source.operand())?;
 
         if conversion.target_type() != ty {
-            panic!(
-                "selected conversion at {expression:?} must have result type {ty:?}, actual: {conversion:?}"
-            );
+            panic!("selected conversion at {expression:?} must have result type {ty:?}, actual: {conversion:?}");
         }
 
         self.apply_selected_conversion(expression, &conversion, operand)
@@ -259,30 +211,18 @@ where
             }
             ConversionTarget::NullablePresent => ConstantValueKind::NullablePresent(value),
             ConversionTarget::BuiltInScalar | ConversionTarget::CVariadicPromotion => {
-                let Some(target) = type_representation(self.request, conversion.target_type())
-                else {
+                let Some(target) = type_representation(self.request, conversion.target_type()) else {
                     return Err(EvaluationFailure::invalid_expression(expression));
                 };
 
-                convert_scalar(data.kind(), target, || {
-                    self.pointer_width_bits()
-                })
-                .map_err(|error| {
-                    EvaluationFailure::operation(
-                        expression,
-                        DiagnosticConstantOperation::Conversion,
-                        error,
-                    )
+                convert_scalar(data.kind(), target, || self.pointer_width_bits()).map_err(|error| {
+                    EvaluationFailure::operation(expression, DiagnosticConstantOperation::Conversion, error)
                 })?
             }
             ConversionTarget::Composite(children) => {
                 self.convert_composite(expression, conversion.target_type(), data.kind(), children)?
             }
-            ConversionTarget::Trait {
-                fulfillment,
-                witness,
-                ..
-            } => {
+            ConversionTarget::Trait { fulfillment, witness, .. } => {
                 return self.evaluate_call_values(
                     expression,
                     *fulfillment,
@@ -311,17 +251,12 @@ where
             .is_some_and(|role| role.numeric_kind() == Some(NumericRepresentationKind::Complex));
 
         match value {
-            ConstantValueKind::Tuple(values)
-                if target_is_complex && values.len() == 2 && children.len() == 2 =>
-            {
+            ConstantValueKind::Tuple(values) if target_is_complex && values.len() == 2 && children.len() == 2 => {
                 let real = self.convert_value(expression, &children[0], values[0])?;
                 let imaginary = self.convert_value(expression, &children[1], values[1])?;
 
-                crate::constant::conversion::complex_from_components(
-                    self.request.semantic_values(),
-                    [real, imaginary],
-                )
-                .ok_or_else(|| EvaluationFailure::invalid_expression(expression))
+                crate::constant::conversion::complex_from_components(self.request.semantic_values(), [real, imaginary])
+                    .ok_or_else(|| EvaluationFailure::invalid_expression(expression))
             }
             ConstantValueKind::Tuple(values) if values.len() == children.len() => values
                 .iter()
@@ -336,12 +271,10 @@ where
                 .map(|value| self.convert_value(expression, &children[0], value))
                 .collect::<Result<Vec<_>, _>>()
                 .map(ConstantValueKind::array),
-            ConstantValueKind::NullableAbsent if children.len() == 1 => {
-                Ok(ConstantValueKind::NullableAbsent)
+            ConstantValueKind::NullableAbsent if children.len() == 1 => Ok(ConstantValueKind::NullableAbsent),
+            ConstantValueKind::NullablePresent(value) if children.len() == 1 => {
+                self.convert_value(expression, &children[0], *value).map(ConstantValueKind::NullablePresent)
             }
-            ConstantValueKind::NullablePresent(value) if children.len() == 1 => self
-                .convert_value(expression, &children[0], *value)
-                .map(ConstantValueKind::NullablePresent),
             _ => Err(EvaluationFailure::invalid_expression(expression)),
         }
     }
@@ -362,10 +295,7 @@ where
             return self.evaluate_slice(expression, structured, ty);
         }
 
-        if !matches!(
-            target,
-            IndexTarget::ArrayElement | IndexTarget::SliceElement
-        ) {
+        if !matches!(target, IndexTarget::ArrayElement | IndexTarget::SliceElement) {
             return Err(EvaluationFailure::invalid_expression(expression));
         }
 
@@ -380,9 +310,7 @@ where
         let subject = self.evaluate(*subject)?;
         let index = self.evaluate(*index)?;
 
-        let (Some(subject_value), Some(index_value)) =
-            (self.term_value(subject), self.term_value(index))
-        else {
+        let (Some(subject_value), Some(index_value)) = (self.term_value(subject), self.term_value(index)) else {
             return self.intern_typed_term(
                 ty,
                 ConstantTermData::Projection(ConstantProjection::new(
@@ -392,10 +320,7 @@ where
             );
         };
 
-        let subject_value = self
-            .request
-            .semantic_values()
-            .constant_value_data(subject_value);
+        let subject_value = self.request.semantic_values().constant_value_data(subject_value);
 
         let ConstantValueKind::Array(elements) = subject_value.kind() else {
             return Err(EvaluationFailure::invalid_expression(expression));
@@ -422,19 +347,11 @@ where
 
         let subject = self.evaluate(subject)?;
 
-        let bounds = structured
-            .slice_bounds()
-            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
+        let bounds = structured.slice_bounds().ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
 
-        let lower = bounds
-            .lower()
-            .map(|bound| self.evaluate(bound))
-            .transpose()?;
+        let lower = bounds.lower().map(|bound| self.evaluate(bound)).transpose()?;
 
-        let upper = bounds
-            .upper()
-            .map(|bound| self.evaluate(bound))
-            .transpose()?;
+        let upper = bounds.upper().map(|bound| self.evaluate(bound)).transpose()?;
 
         let mut closed = true;
 
@@ -489,14 +406,13 @@ where
         member: &bray_bound_tree::BoundMemberAccessExpression,
         ty: TypeId,
     ) -> Result<ConstantTermId, EvaluationFailure> {
-        let projection = if let Some(BoundMemberSelector::TupleElement(ordinal)) = member.selector()
-        {
+        let projection = if let Some(BoundMemberSelector::TupleElement(ordinal)) = member.selector() {
             ConstantProjectionKind::TupleElement(SymbolOrdinal::new(*ordinal))
         } else {
             match self.input.semantic_selections().expression(expression) {
-                Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => target
-                    .projection()
-                    .and_then(crate::storage::constant_projection),
+                Some(SemanticSelection::Operation(SelectedOperation::Member(target))) => {
+                    target.projection().and_then(crate::storage::constant_projection)
+                }
                 _ => None,
             }
             .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?
@@ -505,10 +421,8 @@ where
         let receiver = self.evaluate(member.receiver())?;
 
         if self.term_value(receiver).is_none() {
-            return self.intern_typed_term(
-                ty,
-                ConstantTermData::Projection(ConstantProjection::new(receiver, projection)),
-            );
+            return self
+                .intern_typed_term(ty, ConstantTermData::Projection(ConstantProjection::new(receiver, projection)));
         }
 
         let receiver = self.closed_value(receiver, expression)?;
@@ -519,18 +433,11 @@ where
                 elements.get(ordinal.raw() as usize).copied()
             }
             (ConstantValueKind::Product(fields), ConstantProjectionKind::ProductField(field)) => {
-                fields
-                    .iter()
-                    .find(|entry| entry.0 == field)
-                    .map(|entry| entry.1)
+                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
             }
-            (
-                ConstantValueKind::Union { fields, .. },
-                ConstantProjectionKind::UnionPayloadField { field, .. },
-            ) => fields
-                .iter()
-                .find(|entry| entry.0 == field)
-                .map(|entry| entry.1),
+            (ConstantValueKind::Union { fields, .. }, ConstantProjectionKind::UnionPayloadField { field, .. }) => {
+                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1)
+            }
             _ => None,
         };
 
@@ -541,9 +448,7 @@ where
         let value_data = self.request.semantic_values().constant_value_data(value);
 
         if value_data.ty() != ty {
-            panic!(
-                "constant member projection at {expression:?} must produce type {ty:?}, actual: {value_data:?}"
-            );
+            panic!("constant member projection at {expression:?} must produce type {ty:?}, actual: {value_data:?}");
         }
 
         Ok(self.intern_term(ConstantTermData::Value(value)))
@@ -564,15 +469,11 @@ where
         let inputs = construction.inputs().to_vec();
 
         match target {
-            ConstructionTarget::Struct(_) => {
-                self.evaluate_product_construction(expression, ty, &inputs)
-            }
+            ConstructionTarget::Struct(_) => self.evaluate_product_construction(expression, ty, &inputs),
             ConstructionTarget::UnionVariant(variant) => {
                 self.evaluate_union_construction(expression, ty, variant, &inputs)
             }
-            ConstructionTarget::TypeForm {
-                callable, witness, ..
-            } => {
+            ConstructionTarget::TypeForm { callable, witness, .. } => {
                 let inputs = self.evaluate_construction_inputs(expression, &inputs)?;
 
                 self.evaluate_call_terms(
@@ -629,9 +530,7 @@ where
         }
 
         match self.closed_fields(&fields)? {
-            Some(fields) => {
-                Ok(self.intern_value_term(ty, ConstantValueKind::union(variant, fields)))
-            }
+            Some(fields) => Ok(self.intern_value_term(ty, ConstantValueKind::union(variant, fields))),
             None => self.intern_typed_term(ty, ConstantTermData::union(variant, fields)),
         }
     }
@@ -644,12 +543,7 @@ where
         let mut evaluated = Vec::with_capacity(inputs.len());
 
         for input in inputs {
-            let SelectedConstructionInput::Explicit {
-                expression: value,
-                input,
-                ordinal,
-                ref conversion,
-            } = *input
+            let SelectedConstructionInput::Explicit { expression: value, input, ordinal, ref conversion } = *input
             else {
                 return Err(EvaluationFailure::invalid_expression(expression));
             };
@@ -662,10 +556,7 @@ where
 
         evaluated.sort_unstable_by_key(|(ordinal, ..)| *ordinal);
 
-        Ok(evaluated
-            .into_iter()
-            .map(|(_, input, value, ty)| (input, value, ty))
-            .collect())
+        Ok(evaluated.into_iter().map(|(_, input, value, ty)| (input, value, ty)).collect())
     }
 
     fn closed_fields<I>(

@@ -9,22 +9,15 @@ pub(in crate::publication) const PRIVATE_GENERATION_PREFIX: &str = ".bray-genera
 pub(super) const STAGING_DIRECTORY: &str = "staging";
 
 pub(super) fn is_product_intermediate(name: &str) -> bool {
-    name == STAGING_DIRECTORY
-        || name.starts_with(PRIVATE_GENERATION_PREFIX)
-        || bray_base::is_staged_file_name(name)
+    name == STAGING_DIRECTORY || name.starts_with(PRIVATE_GENERATION_PREFIX) || bray_base::is_staged_file_name(name)
 }
 
-pub(super) fn product_store_relative(
-    public_directory: &Path,
-    product: &ProductIdentity,
-) -> PathBuf {
+pub(super) fn product_store_relative(public_directory: &Path, product: &ProductIdentity) -> PathBuf {
     let mut identity = StableDigestHasher::new();
 
     (public_directory, product).hash(&mut identity);
 
-    Path::new(METADATA_DIRECTORY)
-        .join("products")
-        .join(lowercase_hex(&identity.finalize()))
+    Path::new(METADATA_DIRECTORY).join("products").join(lowercase_hex(&identity.finalize()))
 }
 
 pub(in crate::publication) fn product_store(
@@ -67,8 +60,7 @@ mod tests {
         let first = crate::test_support::product_identity();
 
         let second = ProductIdentity::try_new(
-            PackageIdentity::try_new("other.package")
-                .expect("fixture package identity must be valid"),
+            PackageIdentity::try_new("other.package").expect("fixture package identity must be valid"),
             first.name(),
         )
         .expect("fixture product identity must be valid");
@@ -78,9 +70,6 @@ mod tests {
             product_store_relative(Path::new("native/release"), &first)
         );
 
-        assert_ne!(
-            product_store_relative(Path::new(""), &first),
-            product_store_relative(Path::new(""), &second)
-        );
+        assert_ne!(product_store_relative(Path::new(""), &first), product_store_relative(Path::new(""), &second));
     }
 }

@@ -1,13 +1,10 @@
 use std::collections::BTreeMap;
 
-use bray_declarations::{
-    ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor,
-};
+use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor};
 use bray_syntax::{
-    ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax,
-    SourceSyntaxNode, SyntaxCast, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
-    TypeExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
+    ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax, InherentImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode, SyntaxCast, SyntaxTree, SyntaxWalkControl,
+    SyntaxWalkEvent, TypeExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
 };
 
 use crate::allocator::SymbolIdAllocator;
@@ -15,9 +12,8 @@ use crate::build::OwnerIdentity;
 use crate::graph::SymbolGraphBuilder;
 use crate::record::DeclarationSymbolIdentity;
 use crate::{
-    AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId,
-    GenericTypeParameterSymbolId, MemberLookupResult, MemberValidity, SymbolGraphBuildError,
-    SymbolName, SymbolOrdinal, SynthesizedSymbolKey,
+    AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
+    MemberLookupResult, MemberValidity, SymbolGraphBuildError, SymbolName, SymbolOrdinal, SynthesizedSymbolKey,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,49 +41,35 @@ pub(crate) fn push_inferred_implementation_parameters(
             continue;
         }
 
-        let owner = source_identities.get(&declaration.id()).ok_or(
-            SymbolGraphBuildError::MissingSourceSymbol {
-                declaration: declaration.id(),
-            },
-        )?;
+        let owner = source_identities
+            .get(&declaration.id())
+            .ok_or(SymbolGraphBuildError::MissingSourceSymbol { declaration: declaration.id() })?;
 
-        let module = module_owners.get(&declaration.owning_container()).ok_or(
-            SymbolGraphBuildError::MissingModuleOwner {
+        let module =
+            module_owners.get(&declaration.owning_container()).ok_or(SymbolGraphBuildError::MissingModuleOwner {
                 declaration: declaration.id(),
                 container: declaration.owning_container(),
-            },
-        )?;
+            })?;
 
         let lookup = HeaderLookup::new(graph, module.id);
         let parameters = infer_parameters(declaration, syntax, &lookup);
 
         for (ordinal, parameter) in parameters.into_iter().enumerate() {
-            let ordinal =
-                SymbolOrdinal::new(u32::try_from(ordinal).map_err(|_| {
-                    SymbolGraphBuildError::SymbolCapacityExceeded { index: ordinal }
-                })?);
+            let ordinal = SymbolOrdinal::new(
+                u32::try_from(ordinal).map_err(|_| SymbolGraphBuildError::SymbolCapacityExceeded { index: ordinal })?,
+            );
 
             let raw_id = allocator.next()?;
 
             // Synthesized keys share the implementation's immutable key storage.
             let (id, synthesized_key) = match parameter.kind {
                 ParameterKind::Type => (
-                    GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(
-                        raw_id,
-                    )),
-                    SynthesizedSymbolKey::inferred_implementation_type_parameter(
-                        owner.key.clone(),
-                        ordinal,
-                    ),
+                    GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(raw_id)),
+                    SynthesizedSymbolKey::inferred_implementation_type_parameter(owner.key.clone(), ordinal),
                 ),
                 ParameterKind::Const => (
-                    GenericParameterSymbolId::from(GenericConstParameterSymbolId::from_symbol_id(
-                        raw_id,
-                    )),
-                    SynthesizedSymbolKey::inferred_implementation_const_parameter(
-                        owner.key.clone(),
-                        ordinal,
-                    ),
+                    GenericParameterSymbolId::from(GenericConstParameterSymbolId::from_symbol_id(raw_id)),
+                    SynthesizedSymbolKey::inferred_implementation_const_parameter(owner.key.clone(), ordinal),
                 ),
             };
 
@@ -130,24 +112,18 @@ fn infer_parameters(
 
     match declaration.kind() {
         DeclarationKind::InherentImplementation => {
-            if let Some(declaration) =
-                anchor.find_descendant::<InherentImplementationDeclarationSyntax>(syntax)
-            {
+            if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(syntax) {
                 collector.collect_subject(&declaration.implementation_subject());
             }
         }
         DeclarationKind::UnnamedTraitImplementation => {
-            if let Some(declaration) =
-                anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(syntax)
-            {
+            if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(syntax) {
                 collector.collect_subject(&declaration.implementation_subject());
                 collector.collect_trait_application(&declaration.trait_application());
             }
         }
         DeclarationKind::NamedTraitImplementation => {
-            if let Some(declaration) =
-                anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(syntax)
-            {
+            if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(syntax) {
                 collector.collect_subject(&declaration.implementation_subject());
                 collector.collect_trait_application(&declaration.trait_application());
             }
@@ -189,34 +165,26 @@ impl<'graph> HeaderLookup<'graph> {
                 .or_insert(resolution);
         }
 
-        Self {
-            graph,
-            source_names,
-        }
+        Self { graph, source_names }
     }
 
     fn resolve_name(&self, name: &str) -> HeaderNameResolution {
-        let source = self
-            .source_names
-            .get(name)
-            .copied()
-            .unwrap_or(HeaderNameResolution::NotFound);
+        let source = self.source_names.get(name).copied().unwrap_or(HeaderNameResolution::NotFound);
 
         let compiler_known = self.graph.compiler_known_provider();
         let ambient = compiler_known.environment().id().into();
 
-        let compiler_known =
-            match compiler_known.lookup_member_with_access(ambient, name, |_, _| true) {
-                MemberLookupResult::Found(candidate) => HeaderNameResolution::Unique(candidate),
-                MemberLookupResult::NotFound => HeaderNameResolution::NotFound,
-                MemberLookupResult::UndeclaredDependency => {
-                    panic!("identity-only header lookup cannot produce a source dependency failure")
-                }
-                MemberLookupResult::WrongKind(_)
-                | MemberLookupResult::Ambiguous(_)
-                | MemberLookupResult::Inaccessible(_)
-                | MemberLookupResult::Malformed(_) => HeaderNameResolution::Occupied,
-            };
+        let compiler_known = match compiler_known.lookup_member_with_access(ambient, name, |_, _| true) {
+            MemberLookupResult::Found(candidate) => HeaderNameResolution::Unique(candidate),
+            MemberLookupResult::NotFound => HeaderNameResolution::NotFound,
+            MemberLookupResult::UndeclaredDependency => {
+                panic!("identity-only header lookup cannot produce a source dependency failure")
+            }
+            MemberLookupResult::WrongKind(_)
+            | MemberLookupResult::Ambiguous(_)
+            | MemberLookupResult::Inaccessible(_)
+            | MemberLookupResult::Malformed(_) => HeaderNameResolution::Occupied,
+        };
 
         combine_name_resolutions(source, compiler_known)
     }
@@ -225,9 +193,7 @@ impl<'graph> HeaderLookup<'graph> {
         let source_children = self.graph.relationship_children(owner);
 
         let children = if source_children.is_empty() {
-            self.graph
-                .compiler_known_provider()
-                .completion_children(owner)
+            self.graph.compiler_known_provider().completion_children(owner)
         } else {
             source_children
         };
@@ -243,20 +209,13 @@ impl<'graph> HeaderLookup<'graph> {
     }
 }
 
-fn combine_name_resolutions(
-    first: HeaderNameResolution,
-    second: HeaderNameResolution,
-) -> HeaderNameResolution {
+fn combine_name_resolutions(first: HeaderNameResolution, second: HeaderNameResolution) -> HeaderNameResolution {
     match (first, second) {
-        (HeaderNameResolution::NotFound, result) | (result, HeaderNameResolution::NotFound) => {
-            result
-        }
+        (HeaderNameResolution::NotFound, result) | (result, HeaderNameResolution::NotFound) => result,
         (HeaderNameResolution::Unique(_), HeaderNameResolution::Unique(_))
         | (HeaderNameResolution::Unique(_), HeaderNameResolution::Occupied)
         | (HeaderNameResolution::Occupied, HeaderNameResolution::Unique(_))
-        | (HeaderNameResolution::Occupied, HeaderNameResolution::Occupied) => {
-            HeaderNameResolution::Occupied
-        }
+        | (HeaderNameResolution::Occupied, HeaderNameResolution::Occupied) => HeaderNameResolution::Occupied,
     }
 }
 
@@ -315,14 +274,8 @@ impl<'lookup> ParameterCollector<'lookup> {
         }
     }
 
-    fn collect_arguments(
-        &mut self,
-        arguments: GenericArgumentListSyntax,
-        target: Option<AnySymbolId>,
-    ) {
-        let kinds = target
-            .map(|target| self.lookup.generic_parameter_kinds(target))
-            .unwrap_or_default();
+    fn collect_arguments(&mut self, arguments: GenericArgumentListSyntax, target: Option<AnySymbolId>) {
+        let kinds = target.map(|target| self.lookup.generic_parameter_kinds(target)).unwrap_or_default();
 
         for (ordinal, argument) in arguments.generic_arguments().enumerate() {
             self.collect_argument(argument, kinds.get(ordinal).copied());
@@ -401,11 +354,7 @@ impl<'lookup> ParameterCollector<'lookup> {
         // The index and record share the name's immutable text storage.
         self.indexes.insert(name.clone(), self.parameters.len());
 
-        self.parameters.push(InferredParameter {
-            name,
-            kind,
-            sources: vec![source],
-        });
+        self.parameters.push(InferredParameter { name, kind, sources: vec![source] });
     }
 
     fn resolve_path(&self, path: &PathSyntax) -> Option<AnySymbolId> {
@@ -437,10 +386,7 @@ fn path_text(path: &PathSyntax) -> Option<&str> {
 mod tests {
     use std::sync::Arc;
 
-    use crate::{
-        PackageIdentity, SymbolGraph, SymbolKeyData, SymbolOrdinal, SymbolOrigin,
-        SynthesizedSymbolRole,
-    };
+    use crate::{PackageIdentity, SymbolGraph, SymbolKeyData, SymbolOrdinal, SymbolOrigin, SynthesizedSymbolRole};
 
     #[test]
     fn unresolved_implementation_names_publish_typed_parameter_identities() {
@@ -475,15 +421,9 @@ mod tests {
             panic!("inferred constant parameter ID should resolve");
         };
 
-        assert_eq!(
-            type_parameter.inferred_name().map(|name| name.as_str()),
-            Some("T")
-        );
+        assert_eq!(type_parameter.inferred_name().map(|name| name.as_str()), Some("T"));
 
-        assert_eq!(
-            const_parameter.inferred_name().map(|name| name.as_str()),
-            Some("count")
-        );
+        assert_eq!(const_parameter.inferred_name().map(|name| name.as_str()), Some("count"));
 
         assert_eq!(type_parameter.origin(), SymbolOrigin::Synthesized);
         assert_eq!(const_parameter.origin(), SymbolOrigin::Synthesized);
@@ -500,17 +440,11 @@ mod tests {
             panic!("inferred constant parameter should use a synthesized key");
         };
 
-        assert_eq!(
-            type_key.role(),
-            SynthesizedSymbolRole::InferredImplementationTypeParameter
-        );
+        assert_eq!(type_key.role(), SynthesizedSymbolRole::InferredImplementationTypeParameter);
 
         assert_eq!(type_key.ordinal(), Some(SymbolOrdinal::new(0)));
 
-        assert_eq!(
-            const_key.role(),
-            SynthesizedSymbolRole::InferredImplementationConstParameter
-        );
+        assert_eq!(const_key.role(), SynthesizedSymbolRole::InferredImplementationConstParameter);
 
         assert_eq!(const_key.ordinal(), Some(SymbolOrdinal::new(1)));
     }
@@ -624,9 +558,7 @@ mod tests {
         implementation
     }
 
-    fn source_unnamed_trait_implementation(
-        graph: &SymbolGraph,
-    ) -> &crate::UnnamedTraitImplementationSymbol {
+    fn source_unnamed_trait_implementation(graph: &SymbolGraph) -> &crate::UnnamedTraitImplementationSymbol {
         let implementations = graph
             .unnamed_trait_implementations()
             .iter()

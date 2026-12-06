@@ -3,18 +3,12 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an external-tool failure-category argument.
     pub const fn external_tool_failure_kind(kind: DiagnosticExternalToolFailureKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ExternalToolFailureKind,
-            DiagnosticArgValue::ExternalToolFailureKind(kind),
-        )
+        Self::new(DiagnosticArgName::ExternalToolFailureKind, DiagnosticArgValue::ExternalToolFailureKind(kind))
     }
 
     /// Creates an exact completed external-tool failure result argument.
     pub const fn external_tool_exit(exit: crate::DiagnosticExternalToolExit) -> Self {
-        Self::new(
-            DiagnosticArgName::ExternalToolExit,
-            DiagnosticArgValue::ExternalToolExit(exit),
-        )
+        Self::new(DiagnosticArgName::ExternalToolExit, DiagnosticArgValue::ExternalToolExit(exit))
     }
 }
 

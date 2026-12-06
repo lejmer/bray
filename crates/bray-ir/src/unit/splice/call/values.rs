@@ -1,8 +1,8 @@
 use super::super::mapping::LocalIds;
 use crate::unit::local_id_remap::MirLocalIdMapping;
 use crate::{
-    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirPlace, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirCapacityError, MirOperand, MirOperationId, MirPlace, MirStorageId, MirStorageKind,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,10 +41,7 @@ impl InlineValues {
             for parameter in &values.parameter_order {
                 let ty = ids.ty(callee.storage(*parameter).expect("callee parameter").ty());
 
-                inputs.insert(
-                    *parameter,
-                    builder.push_block_parameter(ids.block(block), source.clone(), ty)?,
-                );
+                inputs.insert(*parameter, builder.push_block_parameter(ids.block(block), source.clone(), ty)?);
             }
 
             values.parameters.insert(block, inputs);
@@ -64,20 +61,15 @@ impl InlineValues {
             );
         }
 
-        let has_failure = callee.blocks().iter().any(|block| {
-            matches!(
-                block.terminator().kind(),
-                MirTerminatorKind::CheckCallOutcome { .. }
-            )
-        });
+        let has_failure = callee
+            .blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
 
         for value in retained {
             let ty = caller.value(value).expect("caller value").ty();
 
-            values.continuation.insert(
-                value,
-                builder.push_block_parameter(continuation.0, source.clone(), ty)?,
-            );
+            values.continuation.insert(value, builder.push_block_parameter(continuation.0, source.clone(), ty)?);
 
             if has_failure {
                 let storage = builder.push_storage(source.clone(), MirStorageKind::Local, ty)?;
@@ -89,11 +81,7 @@ impl InlineValues {
         Ok(values)
     }
 
-    pub(super) fn map_caller(
-        &self,
-        ids: &mut LocalIds<'_>,
-        values: impl IntoIterator<Item = MirValueId>,
-    ) {
+    pub(super) fn map_caller(&self, ids: &mut LocalIds<'_>, values: impl IntoIterator<Item = MirValueId>) {
         for (old, value) in self.continuation.keys().zip(values) {
             ids.values[old.to_index().expect("caller value slot")] = Some(value);
         }
@@ -117,11 +105,7 @@ fn continuation_values(
                 .operations()
                 .iter()
                 .take_while(|operation| **operation != site)
-                .filter_map(|operation| {
-                    unit.operation(*operation)
-                        .expect("valid prefix operation")
-                        .result()
-                }),
+                .filter_map(|operation| unit.operation(*operation).expect("valid prefix operation").result()),
         )
         .collect::<BTreeSet<_>>();
 
@@ -135,16 +119,8 @@ fn continuation_values(
         }
     };
 
-    for operation in block
-        .operations()
-        .iter()
-        .skip_while(|operation| **operation != site)
-        .skip(1)
-    {
-        unit.operation(*operation)
-            .expect("valid suffix operation")
-            .kind()
-            .for_each_operand(&mut visit);
+    for operation in block.operations().iter().skip_while(|operation| **operation != site).skip(1) {
+        unit.operation(*operation).expect("valid suffix operation").kind().for_each_operand(&mut visit);
     }
 
     continuation.for_each_input(&mut visit);
@@ -171,8 +147,8 @@ mod tests {
 
     use super::continuation_values;
     use crate::{
-        MirBlock, MirBlockKind, MirImmediateValue, MirOperand, MirOperationKind, MirSourceAnchor,
-        MirTerminatorKind, MirUnaryOperator, MirUnitBuilder, MirUnitKind,
+        MirBlock, MirBlockKind, MirImmediateValue, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
+        MirUnaryOperator, MirUnitBuilder, MirUnitKind,
     };
 
     #[test]
@@ -197,40 +173,25 @@ mod tests {
                 .push_operation(
                     entry,
                     source.clone(),
-                    MirOperationKind::Unary {
-                        operator: MirUnaryOperator::Not,
-                        operand,
-                    },
+                    MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand },
                     Some(ty),
                 )
                 .expect("fixture operation must fit its identity space")
         };
 
-        let prefix = unary(MirOperand::Immediate {
-            ty,
-            value: MirImmediateValue::Boolean(false),
-        });
+        let prefix = unary(MirOperand::Immediate { ty, value: MirImmediateValue::Boolean(false) });
 
-        let suffix = unary(MirOperand::Value(
-            prefix.result().expect("fixture `result` call must succeed"),
-        ));
+        let suffix = unary(MirOperand::Value(prefix.result().expect("fixture `result` call must succeed")));
 
-        let use_suffix = unary(MirOperand::Value(
-            suffix.result().expect("fixture `result` call must succeed"),
-        ));
+        let use_suffix = unary(MirOperand::Value(suffix.result().expect("fixture `result` call must succeed")));
 
-        let site = unary(MirOperand::Immediate {
-            ty,
-            value: MirImmediateValue::Boolean(true),
-        });
+        let site = unary(MirOperand::Immediate { ty, value: MirImmediateValue::Boolean(true) });
 
         builder.set_terminator(
             entry,
             source,
             MirTerminatorKind::Return {
-                value: Some(MirOperand::Value(
-                    site.result().expect("fixture `result` call must succeed"),
-                )),
+                value: Some(MirOperand::Value(site.result().expect("fixture `result` call must succeed"))),
                 report: None,
             },
         );
@@ -243,12 +204,7 @@ mod tests {
             block.source().clone(),
             block.kind(),
             block.parameters().to_vec(),
-            vec![
-                prefix.operation(),
-                site.operation(),
-                suffix.operation(),
-                use_suffix.operation(),
-            ],
+            vec![prefix.operation(), site.operation(), suffix.operation(), use_suffix.operation()],
             block.terminator().clone(),
         );
 

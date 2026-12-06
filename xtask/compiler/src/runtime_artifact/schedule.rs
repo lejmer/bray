@@ -13,8 +13,8 @@ use bray_compilation::{CompilationOptions, CompilationRequest, SelectedTarget, W
 use bray_diagnostics::DiagnosticLlvmToolRole;
 use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_linker::{
-    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput,
-    ExternalToolResponseFile, LinkSearchPath, LinkSearchPathKind, NativeExternalToolHost,
+    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, ExternalToolResponseFile,
+    LinkSearchPath, LinkSearchPathKind, NativeExternalToolHost,
 };
 use bray_native_artifact::NativeUnitKind;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -55,27 +55,17 @@ const SYSTEM_FUNCTIONS: [&str; 13] = [
     "os_sync_wake_by_address_all",
 ];
 
-pub(super) fn smoke_test(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
-    let objects = runtime
-        .metadata
-        .parent()
-        .expect("runtime package has an artifact directory")
-        .join("native");
+pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
+    let objects = runtime.metadata.parent().expect("runtime package has an artifact directory").join("native");
 
     let host = Arc::new(ControlledLinkHost {
         native: NativeExternalToolHost::default(),
-        runtime: std::path::absolute(&objects)
-            .map_err(|error| CommandError::read(&objects, error))?,
+        runtime: std::path::absolute(&objects).map_err(|error| CommandError::read(&objects, error))?,
         directory: directory.to_path_buf(),
         archive: runtime_archive(runtime, target, directory)?,
     });
 
-    let controller =
-        c_fixture_library("bray_thread_schedule", CONTROLLER, target, directory)?;
+    let controller = c_fixture_library("bray_thread_schedule", CONTROLLER, target, directory)?;
 
     let executable = build(runtime, target, directory, controller, host)?;
 
@@ -95,16 +85,13 @@ pub(super) fn smoke_test(
             })
             .collect::<Vec<_>>();
 
-        workers
-            .into_iter()
-            .map(|worker| worker.join().expect("seed worker must not panic"))
-            .collect::<Vec<_>>()
+        workers.into_iter().map(|worker| worker.join().expect("seed worker must not panic")).collect::<Vec<_>>()
     });
 
     match failures.into_iter().flatten().min_by_key(|(seed, _)| *seed) {
-        Some((seed, error)) => Err(CommandError::EntrySmoke(format!(
-            "{PROGRAM_NAME} failed with seed {seed}: {error}"
-        ))),
+        Some((seed, error)) => {
+            Err(CommandError::EntrySmoke(format!("{PROGRAM_NAME} failed with seed {seed}: {error}")))
+        }
         None => Ok(()),
     }
 }
@@ -124,26 +111,15 @@ fn build(
     controller: NativeLinkRequirement,
     host: Arc<ControlledLinkHost>,
 ) -> Result<PathBuf, CommandError> {
-    let package = PackageIdentity::try_new("bray.runtime.schedule.smoke")
-        .expect("fixture package identity is valid");
+    let package = PackageIdentity::try_new("bray.runtime.schedule.smoke").expect("fixture package identity is valid");
 
-    let product = ProductIdentity::try_new(package.clone(), PROGRAM_NAME)
-        .expect("fixture product identity is valid");
+    let product = ProductIdentity::try_new(package.clone(), PROGRAM_NAME).expect("fixture product identity is valid");
 
     let request = CompilationRequest::with_options(
         package,
-        vec![SourceInput::virtual_text(
-            SourceIdentity::new(0),
-            PROGRAM_NAME,
-            SourceVersion::new(0),
-            PROGRAM,
-        )],
-        CompilationOptions::new(
-            WorkerBudget::default(),
-            ProductKind::Executable,
-            SelectedTarget::for_native(target),
-        )
-        .with_native_link_inputs([controller]),
+        vec![SourceInput::virtual_text(SourceIdentity::new(0), PROGRAM_NAME, SourceVersion::new(0), PROGRAM)],
+        CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, SelectedTarget::for_native(target))
+            .with_native_link_inputs([controller]),
     )
     .with_standard_library_root(standard_library(target)?);
 
@@ -164,8 +140,7 @@ fn build(
     )
     .map_err(CommandError::EntrySmoke)?;
 
-    let destination =
-        crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
+    let destination = crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
 
     resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
         .map(|artifact| artifact.path().to_path_buf())
@@ -173,25 +148,16 @@ fn build(
 }
 
 /// Packs the runtime's bitcode into an archive whose code calls the controller.
-fn runtime_archive(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<PathBuf, CommandError> {
+fn runtime_archive(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<PathBuf, CommandError> {
     let package = BrayRuntimeComponent::Bootstrap.artifact_path(
-        runtime
-            .metadata
-            .parent()
-            .expect("runtime package has an artifact directory"),
+        runtime.metadata.parent().expect("runtime package has an artifact directory"),
         target,
         TargetOutputKind::PackageNativeImplementation,
     );
 
     let package = bray_package_interface::PackageArtifactInput::file(package, None)
         .load_implementation()
-        .map_err(|error| {
-            CommandError::EntrySmoke(format!("runtime bitcode could not load: {error:?}"))
-        })?;
+        .map_err(|error| CommandError::EntrySmoke(format!("runtime bitcode could not load: {error:?}")))?;
 
     let index = package
         .native_variant(NativeUnitKind::Bitcode)
@@ -216,13 +182,13 @@ fn runtime_archive(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let archiver = llvm_tool_path(DiagnosticLlvmToolRole::Archiver)
-        .map_err(CommandError::NativeCompilerToolUnavailable)?;
+    let archiver =
+        llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
     let archive = directory.join("controlled-runtime.a");
 
-    let bytes = crate::native_archive::archive_bytes(&archiver, &members, "bc")
-        .map_err(CommandError::RuntimePartitionTool)?;
+    let bytes =
+        crate::native_archive::archive_bytes(&archiver, &members, "bc").map_err(CommandError::RuntimePartitionTool)?;
 
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 
@@ -233,16 +199,11 @@ fn runtime_archive(
 fn call_controller(input: &Path, output: &Path) {
     let context = Context::create();
 
-    let module = Module::parse_bitcode_from_path(input, &context)
-        .expect("compiler-produced bitcode can be read");
+    let module = Module::parse_bitcode_from_path(input, &context).expect("compiler-produced bitcode can be read");
 
     let builder = context.create_builder();
 
-    let step = module.add_function(
-        "bray_thread_step",
-        context.void_type().fn_type(&[], false),
-        None,
-    );
+    let step = module.add_function("bray_thread_step", context.void_type().fn_type(&[], false), None);
 
     let operations = module
         .get_functions()
@@ -254,42 +215,30 @@ fn call_controller(input: &Path, output: &Path) {
     for operation in operations {
         builder.position_before(&operation);
 
-        builder
-            .build_call(step, &[], "")
-            .expect("a call can precede an atomic operation");
+        builder.build_call(step, &[], "").expect("a call can precede an atomic operation");
     }
 
     for name in SYSTEM_FUNCTIONS {
         if let Some(function) = module.get_function(name) {
-            function
-                .as_global_value()
-                .set_name(&format!("bray_thread_{name}"));
+            function.as_global_value().set_name(&format!("bray_thread_{name}"));
         }
     }
 
     for hint in ["llvm.x86.sse2.pause", "llvm.aarch64.hint"] {
         if let Some(function) = module.get_function(hint) {
-            function.replace_all_uses_with(module.add_function(
-                "bray_thread_spin",
-                function.get_type(),
-                None,
-            ));
+            function.replace_all_uses_with(module.add_function("bray_thread_spin", function.get_type(), None));
         }
     }
 
-    assert!(
-        module.write_bitcode_to_path(output),
-        "controlled bitcode can be written to {}",
-        output.display()
-    );
+    assert!(module.write_bitcode_to_path(output), "controlled bitcode can be written to {}", output.display());
 }
 
 fn is_atomic(instruction: InstructionValue<'_>) -> bool {
     match instruction.get_opcode() {
         InstructionOpcode::AtomicRMW | InstructionOpcode::AtomicCmpXchg => true,
-        InstructionOpcode::Load | InstructionOpcode::Store => instruction
-            .get_atomic_ordering()
-            .is_ok_and(|ordering| ordering != AtomicOrdering::NotAtomic),
+        InstructionOpcode::Load | InstructionOpcode::Store => {
+            instruction.get_atomic_ordering().is_ok_and(|ordering| ordering != AtomicOrdering::NotAtomic)
+        }
         _ => false,
     }
 }
@@ -347,10 +296,7 @@ impl ExternalToolHost for ControlledLinkHost {
             invocation.arguments().iter().cloned(),
             invocation.environment().iter().cloned(),
             invocation.current_directory().map(Path::to_path_buf),
-            invocation
-                .response_files()
-                .iter()
-                .map(|file| self.response_file(file)),
+            invocation.response_files().iter().map(|file| self.response_file(file)),
         )
         .expect("the controlled link keeps a valid invocation");
 

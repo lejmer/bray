@@ -200,7 +200,10 @@ fn inactive_cleanup_retains_only_its_independent_native_destination() {
         ("", false),
         ("trusted destination(output = outcome),", true),
         ("trusted destination(output = other),", false),
-    ].into_iter().enumerate().map(|(case, (authority, valid))| {
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (authority, valid))| {
         let source = format!(
             r#"
             trusted internal module bray.runtime.bootstrap.activation.inactive;
@@ -230,8 +233,12 @@ fn inactive_cleanup_retains_only_its_independent_native_destination() {
             "#,
         );
 
-        (source, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            "_ = trusted resolve", "destination")
+        (
+            source,
+            (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
+            "_ = trusted resolve",
+            "destination",
+        )
     });
 
     super::fixtures::assert_production_contracts(cases);

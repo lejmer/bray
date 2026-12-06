@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, ConstructionInputId,
-    ConstructionTarget, SelectedOperation, SemanticSelection, StorageProjection,
+    BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, ConstructionInputId, ConstructionTarget,
+    SelectedOperation, SemanticSelection, StorageProjection,
 };
 use bray_symbols::{ConstantValueKind, SemanticValueStore};
 
@@ -17,12 +17,8 @@ pub(crate) fn construction_condition(
         .inputs()
         .iter()
         .filter_map(|input| {
-            let (bray_bound_tree::SelectedConstructionInput::Explicit {
-                input: identity, ..
-            }
-            | bray_bound_tree::SelectedConstructionInput::Default {
-                input: identity, ..
-            }) = input;
+            let (bray_bound_tree::SelectedConstructionInput::Explicit { input: identity, .. }
+            | bray_bound_tree::SelectedConstructionInput::Default { input: identity, .. }) = input;
 
             let field = match (construction.target(), identity) {
                 (_, ConstructionInputId::StructField(field)) => StorageProjection::ProductField(*field),
@@ -55,14 +51,10 @@ pub(super) fn constructed_condition(
     values: &SemanticValueStore,
     value: &mut impl FnMut(BoundExpressionId) -> ExecutionCondition,
 ) -> Option<ExecutionCondition> {
-    if let Some(SemanticSelection::Propagation(selection)) =
-        semantics.selections().expression(expression)
+    if let Some(SemanticSelection::Propagation(selection)) = semantics.selections().expression(expression)
         && let BoundExpression::Structured(operation) = bound
     {
-        let operand = operation
-            .operands()
-            .first()
-            .expect("checked propagation retains its operand");
+        let operand = operation.operands().first().expect("checked propagation retains its operand");
 
         return Some(value(*operand).project(selection.success_projection()));
     }
@@ -71,28 +63,15 @@ pub(super) fn constructed_condition(
         semantics.selections().expression(expression)
         && matches!(
             construction.target(),
-            bray_bound_tree::ConstructionTarget::Struct(_)
-                | bray_bound_tree::ConstructionTarget::UnionVariant(_)
+            bray_bound_tree::ConstructionTarget::Struct(_) | bray_bound_tree::ConstructionTarget::UnionVariant(_)
         )
     {
-        return Some(construction_condition(
-            expression,
-            construction,
-            |input| match input {
-                bray_bound_tree::SelectedConstructionInput::Explicit {
-                    expression,
-                    conversion,
-                    ..
-                } => value(*expression).coerce(
-                    values,
-                    conversion.source_type(),
-                    conversion.target_type(),
-                ),
-                bray_bound_tree::SelectedConstructionInput::Default { .. } => {
-                    ExecutionCondition::unknown()
-                }
-            },
-        ));
+        return Some(construction_condition(expression, construction, |input| match input {
+            bray_bound_tree::SelectedConstructionInput::Explicit { expression, conversion, .. } => {
+                value(*expression).coerce(values, conversion.source_type(), conversion.target_type())
+            }
+            bray_bound_tree::SelectedConstructionInput::Default { .. } => ExecutionCondition::unknown(),
+        }));
     }
 
     match bound {
@@ -109,32 +88,32 @@ pub(super) fn constructed_condition(
                 .enumerate()
                 .map(|(index, operand)| {
                     let index = bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(index)
-                            .expect("checked aggregate index must fit its bound unit"),
+                        u32::try_from(index).expect("checked aggregate index must fit its bound unit"),
                     );
 
-                    let projection = if operation.kind()
-                        == bray_bound_tree::BoundStructuredExpressionKind::Tuple
-                    {
+                    let projection = if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Tuple {
                         bray_bound_tree::StorageProjection::TupleElement(index)
                     } else {
                         bray_bound_tree::StorageProjection::ElementFromStart(index)
                     };
 
-                    let ty = semantics.types().expression(*operand)
-                        .expect("checked aggregate element retains its value type").ty();
+                    let ty = semantics
+                        .types()
+                        .expression(*operand)
+                        .expect("checked aggregate element retains its value type")
+                        .ty();
 
                     (projection, value(*operand).coerce(values, ty, ty))
                 })
                 .collect::<Vec<_>>();
 
-            Some(ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
+            Some(ExecutionCondition::constructed(
+                ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
                 fields.into(),
             ))
         }
         BoundExpression::Structured(operation)
-            if operation.kind()
-                == bray_bound_tree::BoundStructuredExpressionKind::RepeatedArray =>
+            if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::RepeatedArray =>
         {
             let [operand] = operation.runtime_operands() else {
                 return None;
@@ -142,28 +121,26 @@ pub(super) fn constructed_condition(
 
             let ty = semantics.types().expression(expression)?.ty();
 
-            let count = crate::constant::known_array_length(values, ty)?
-                .min(ExecutionCondition::WORK_LIMIT);
+            let count = crate::constant::known_array_length(values, ty)?.min(ExecutionCondition::WORK_LIMIT);
 
-            let element = semantics.types().expression(*operand)
-                .expect("checked repeated element retains its value type").ty();
+            let element =
+                semantics.types().expression(*operand).expect("checked repeated element retains its value type").ty();
 
             let value = value(*operand).coerce(values, element, element);
 
             let fields = (0..count)
                 .map(|index| {
                     (
-                        bray_bound_tree::StorageProjection::ElementFromStart(
-                            bray_symbols::SymbolOrdinal::new(
-                                u32::try_from(index).expect("bounded repeat index must fit"),
-                            ),
-                        ),
+                        bray_bound_tree::StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(
+                            u32::try_from(index).expect("bounded repeat index must fit"),
+                        )),
                         value.clone(),
                     )
                 })
                 .collect::<Vec<_>>();
 
-            Some(ExecutionCondition::constructed(ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
+            Some(ExecutionCondition::constructed(
+                ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
                 fields.into(),
             ))
         }
@@ -193,10 +170,7 @@ pub(crate) fn condition_literals(
 }
 
 pub(super) fn pattern_condition(
-    patterns: &BTreeMap<
-        bray_bound_tree::BoundPatternId,
-        crate::execution_guarantees::PatternMeaning,
-    >,
+    patterns: &BTreeMap<bray_bound_tree::BoundPatternId, crate::execution_guarantees::PatternMeaning>,
     semantics: &CheckedExpressionSemantics,
     values: &SemanticValueStore,
     expression: BoundExpressionId,
@@ -213,12 +187,7 @@ pub(super) fn pattern_condition(
         BoundStructuredExpressionKind::Absence => {
             let ty = semantics.types().expression(expression)?.ty();
 
-            pattern_value(
-                values,
-                ty,
-                bray_bound_tree::PatternPredicate::NullableAbsent,
-            )
-            .map(|(_, value)| value)
+            pattern_value(values, ty, bray_bound_tree::PatternPredicate::NullableAbsent).map(|(_, value)| value)
         }
         BoundStructuredExpressionKind::PatternTest => {
             let ([subject], [pattern]) = (operation.operands(), operation.patterns()) else {
@@ -243,12 +212,9 @@ pub(crate) fn pattern_value(
     }
 
     let expected = match predicate {
-        PatternPredicate::NullablePresent | PatternPredicate::NullableAbsent => {
-            std::sync::Arc::new(bray_symbols::ConstantValueData::new(
-                values.unborrowed_type(ty),
-                ConstantValueKind::NullableAbsent,
-            ))
-        }
+        PatternPredicate::NullablePresent | PatternPredicate::NullableAbsent => std::sync::Arc::new(
+            bray_symbols::ConstantValueData::new(values.unborrowed_type(ty), ConstantValueKind::NullableAbsent),
+        ),
         PatternPredicate::Literal(literal) => values.shared_constant_value_data(literal.value()),
         PatternPredicate::Constant(term) => {
             let term = values.constant_term_data(term);
@@ -280,11 +246,7 @@ pub(crate) fn pattern_value(
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum PatternMeaning {
     /// The part reached through these projections compares to a value or has a variant.
-    Test(
-        std::sync::Arc<[bray_bound_tree::StorageProjection]>,
-        bray_bound_tree::BoundOperator,
-        ExecutionCondition,
-    ),
+    Test(std::sync::Arc<[bray_bound_tree::StorageProjection]>, bray_bound_tree::BoundOperator, ExecutionCondition),
     /// Every meaning holds. Without meanings, the pattern states nothing.
     All(std::sync::Arc<[PatternMeaning]>),
     /// One of the alternatives holds.
@@ -323,9 +285,7 @@ pub(crate) fn pattern_conditions(
     patterns
         .patterns()
         .iter()
-        .filter_map(|entry| {
-            Some((entry.pattern(), pattern_meaning(unit, patterns, values, entry.pattern(), &[])?))
-        })
+        .filter_map(|entry| Some((entry.pattern(), pattern_meaning(unit, patterns, values, entry.pattern(), &[])?)))
         .collect()
 }
 
@@ -379,7 +339,11 @@ fn pattern_meaning(
 
     parts.retain(|part| !matches!(part, PatternMeaning::All(parts) if parts.is_empty()));
 
-    Some(if parts.len() == 1 { parts.remove(0) } else { PatternMeaning::All(parts.into()) })
+    Some(if parts.len() == 1 {
+        parts.remove(0)
+    } else {
+        PatternMeaning::All(parts.into())
+    })
 }
 
 pub(super) fn conversion_condition(
@@ -389,9 +353,7 @@ pub(super) fn conversion_condition(
     values: &SemanticValueStore,
     resolve: &mut impl FnMut(BoundExpressionId) -> ExecutionCondition,
 ) -> Option<ExecutionCondition> {
-    use bray_bound_tree::{
-        BoundExpression, ConversionTarget, SelectedOperation, SemanticSelection,
-    };
+    use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedOperation, SemanticSelection};
 
     let BoundExpression::Conversion(conversion) = bound else {
         return None;
@@ -404,14 +366,12 @@ pub(super) fn conversion_condition(
     };
 
     match selected.target() {
-        ConversionTarget::Identity
-        | ConversionTarget::CallableContract
-        | ConversionTarget::BuiltInScalar => Some(resolve(conversion.operand())),
-        ConversionTarget::NullablePresent => Some(resolve(conversion.operand()).coerce(
-            values,
-            selected.source_type(),
-            selected.target_type(),
-        )),
+        ConversionTarget::Identity | ConversionTarget::CallableContract | ConversionTarget::BuiltInScalar => {
+            Some(resolve(conversion.operand()))
+        }
+        ConversionTarget::NullablePresent => {
+            Some(resolve(conversion.operand()).coerce(values, selected.source_type(), selected.target_type()))
+        }
         _ => None,
     }
 }
@@ -426,20 +386,24 @@ pub(crate) fn storage_borrow_identity(
 ) -> Option<ExecutionCondition> {
     let root = crate::ExecutionPlace::storage_identity(storage, path.root)?;
 
-    let mut identity = if matches!(storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::PostconditionResult(_))) {
-        ExecutionCondition::result()
-    } else {
-        let aggregate = !path.projections.is_empty() && storage.storage_type(path.root)
-            .is_some_and(|ty| !known.type_representation(values, ty)
-                .is_some_and(crate::representation::is_scalar_value));
-
-        if aggregate && let Some(value) = root.value_in(current)
-            .filter(|value| value.ownership_identity().is_some() || value.is_reference()) {
-            value.referent_owner_identity()
+    let mut identity =
+        if matches!(storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::PostconditionResult(_))) {
+            ExecutionCondition::result()
         } else {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&root)))
-        }
-    };
+            let aggregate = !path.projections.is_empty()
+                && storage.storage_type(path.root).is_some_and(|ty| {
+                    !known.type_representation(values, ty).is_some_and(crate::representation::is_scalar_value)
+                });
+
+            if aggregate
+                && let Some(value) =
+                    root.value_in(current).filter(|value| value.ownership_identity().is_some() || value.is_reference())
+            {
+                value.referent_owner_identity()
+            } else {
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&root)))
+            }
+        };
 
     // Follow the checked reference boundaries in this existing access path.
     // A stored view observes its referent, not the slot storing the view.
@@ -447,8 +411,10 @@ pub(crate) fn storage_borrow_identity(
         let ty = if index == 0 {
             storage.storage_type(path.root)
         } else {
-            storage.access_at(path.root, &path.projections[..index])
-                .and_then(|access| storage.access(access)).map(|access| access.reached_type())
+            storage
+                .access_at(path.root, &path.projections[..index])
+                .and_then(|access| storage.access(access))
+                .map(|access| access.reached_type())
         };
 
         if ty.is_some_and(|ty| matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. })) {
@@ -476,7 +442,9 @@ pub(super) fn borrowed_condition(
     operand: BoundExpressionId,
     value: ExecutionCondition,
 ) -> ExecutionCondition {
-    let scalar = semantics.types().expression(operand)
+    let scalar = semantics
+        .types()
+        .expression(operand)
         .and_then(|entry| known.type_representation(values, entry.ty()))
         .is_some_and(crate::representation::is_scalar_value);
 
@@ -485,21 +453,34 @@ pub(super) fn borrowed_condition(
     }
 
     // Equal scalar contents can prove ordinary tests without equating storage authority.
-    let identity = storage.and_then(|storage| {
-        let plan = storage.occurrence_plans(expression.into())
-            .find(|plan| matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_)))?;
+    let identity = storage
+        .and_then(|storage| {
+            let plan = storage
+                .occurrence_plans(expression.into())
+                .find(|plan| matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_)))?;
 
-        storage_borrow_identity(values, known, storage, current, storage.logical_path(plan.access())?)
-    }).or_else(|| super::expression::expression_place(unit, semantics, values, operand).map(|place| {
-        let result = matches!(place.reference(), Some(bray_bound_tree::BoundReferenceTarget::Local(
-            bray_symbols::AnyLocalSymbolId::PostconditionResult(_))));
+            storage_borrow_identity(values, known, storage, current, storage.logical_path(plan.access())?)
+        })
+        .or_else(|| {
+            super::expression::expression_place(unit, semantics, values, operand).map(|place| {
+                let result = matches!(
+                    place.reference(),
+                    Some(bray_bound_tree::BoundReferenceTarget::Local(
+                        bray_symbols::AnyLocalSymbolId::PostconditionResult(_)
+                    ))
+                );
 
-        if result {
-            place.projections.iter().fold(ExecutionCondition::result(), |value, projection| value.project(*projection))
-        } else {
-            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)))
-        }
-    })).unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(operand)));
+                if result {
+                    place
+                        .projections
+                        .iter()
+                        .fold(ExecutionCondition::result(), |value, projection| value.project(*projection))
+                } else {
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)))
+                }
+            })
+        })
+        .unwrap_or_else(|| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(operand)));
 
     if !scalar {
         return ExecutionCondition::reference_value(identity.borrowed(), value);
@@ -526,22 +507,12 @@ pub(super) fn structured_condition(
     evaluate: &mut impl FnMut(BoundExpressionId) -> ExecutionCondition,
 ) -> ExecutionCondition {
     match operation {
-        operation
-            if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Absence =>
-        {
-            let ty = semantics
-                .types()
-                .expression(expression)
-                .expect("checked absence retains its nullable type")
-                .ty();
+        operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Absence => {
+            let ty = semantics.types().expression(expression).expect("checked absence retains its nullable type").ty();
 
-            pattern_value(
-                values,
-                ty,
-                bray_bound_tree::PatternPredicate::NullableAbsent,
-            )
-            .expect("nullable absence has an established value")
-            .1
+            pattern_value(values, ty, bray_bound_tree::PatternPredicate::NullableAbsent)
+                .expect("nullable absence has an established value")
+                .1
         }
         operation
             if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::SliceIndex
@@ -585,13 +556,10 @@ pub(super) fn structured_condition(
                 return ExecutionCondition::unknown();
             };
 
-            evaluate(*receiver).project(bray_bound_tree::StorageProjection::ElementFromStart(
-                bray_symbols::SymbolOrdinal::new(index),
-            ))
+            evaluate(*receiver)
+                .project(bray_bound_tree::StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index)))
         }
-        operation
-            if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Conditional =>
-        {
+        operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Conditional => {
             if operation.blocks().len() != operation.operands().len() + 1 {
                 return ExecutionCondition::unknown();
             }
@@ -599,18 +567,13 @@ pub(super) fn structured_condition(
             let mut branches = Vec::new();
 
             for block in operation.blocks() {
-                let block = unit
-                    .view()
-                    .block(*block)
-                    .expect("conditional retains its branch block");
+                let block = unit.view().block(*block).expect("conditional retains its branch block");
 
                 let [bray_bound_tree::BoundBlockItem::Expression(yielded)] = block.items() else {
                     return ExecutionCondition::unknown();
                 };
 
-                let Some(BoundExpression::ControlTransfer(transfer)) =
-                    unit.view().expression(*yielded)
-                else {
+                let Some(BoundExpression::ControlTransfer(transfer)) = unit.view().expression(*yielded) else {
                     return ExecutionCondition::unknown();
                 };
 
@@ -625,9 +588,7 @@ pub(super) fn structured_condition(
                 branches.push(evaluate(operand));
             }
 
-            let mut value = branches
-                .pop()
-                .expect("Boolean conditional retains its else branch");
+            let mut value = branches.pop().expect("Boolean conditional retains its else branch");
 
             for (guard, branch) in operation.operands().iter().zip(branches).rev() {
                 let guard = evaluate(*guard);
@@ -642,10 +603,7 @@ pub(super) fn structured_condition(
                         ExecutionCondition::operation(
                             bray_bound_tree::BoundOperator::LogicalAnd,
                             vec![
-                                ExecutionCondition::operation(
-                                    bray_bound_tree::BoundOperator::LogicalNot,
-                                    vec![guard],
-                                ),
+                                ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![guard]),
                                 value,
                             ],
                         ),
@@ -670,9 +628,7 @@ pub(super) fn structured_condition(
             let value = evaluate(*operand);
 
             match operation.kind() {
-                bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary => {
-                    value.requiring_trusted_predicates()
-                }
+                bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary => value.requiring_trusted_predicates(),
                 bray_bound_tree::BoundStructuredExpressionKind::Borrow => {
                     borrowed_condition(unit, semantics, values, known, storage, current, expression, *operand, value)
                 }

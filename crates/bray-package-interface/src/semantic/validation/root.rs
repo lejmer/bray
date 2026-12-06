@@ -1,6 +1,5 @@
 use crate::{
-    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
-    PackageInterfaceSurface,
+    InterfaceLimit, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceSurface,
 };
 
 impl InterfaceSemantics {
@@ -59,8 +58,6 @@ pub(in crate::semantic) fn checked_index(
 ) -> Result<usize, InterfaceValidationError> {
     match index {
         Some(index) if index < length => Ok(index),
-        _ => Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Discriminant,
-        )),
+        _ => Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Discriminant)),
     }
 }

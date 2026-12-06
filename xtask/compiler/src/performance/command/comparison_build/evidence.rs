@@ -21,31 +21,26 @@ pub(super) fn bray_reuse_evidence(
 
     let packaged_library_names = resolver
         .target_artifacts(selected.profile().identity(), selected.runtime_abi())
-        .map_err(|error| {
-            format!("could not resolve matched standard-library artifacts: {error:?}")
-        })?
+        .map_err(|error| format!("could not resolve matched standard-library artifacts: {error:?}"))?
         .iter()
         .filter_map(|artifact| artifact.path().file_name())
         .map(|name| name.to_string_lossy().to_ascii_lowercase())
         .collect::<BTreeSet<_>>();
 
-    let runtime_names = bray_tooling::load_runtime_artifact(
-        runtime,
-        selected.profile().identity(),
-        selected.runtime_abi(),
-    )
-    .map_err(|error| format!("could not resolve matched runtime artifacts: {error:?}"))?
-    .native_indexes()
-    .iter()
-    .flat_map(|index| {
-        let index = index.index();
-
-        index
-            .units()
+    let runtime_names =
+        bray_tooling::load_runtime_artifact(runtime, selected.profile().identity(), selected.runtime_abi())
+            .map_err(|error| format!("could not resolve matched runtime artifacts: {error:?}"))?
+            .native_indexes()
             .iter()
-            .map(|unit| unit.kind().file_name(unit.digest(), index.target()).to_ascii_lowercase())
-    })
-    .collect::<BTreeSet<_>>();
+            .flat_map(|index| {
+                let index = index.index();
+
+                index
+                    .units()
+                    .iter()
+                    .map(|unit| unit.kind().file_name(unit.digest(), index.target()).to_ascii_lowercase())
+            })
+            .collect::<BTreeSet<_>>();
 
     Ok(reuse_evidence(std::slice::from_ref(artifact), |input| {
         let name = retained_artifact_name(input);
@@ -73,9 +68,8 @@ pub(super) fn rust_reuse_role(input: &RetainedInput) -> Option<CompilationReuseR
 pub(super) fn cpp_reuse_role(input: &RetainedInput) -> Option<CompilationReuseRole> {
     let name = retained_artifact_name(input);
 
-    let packaged = ["libc++", "libstdc++", "libcpmt", "libcmt", "msvcprt"]
-        .iter()
-        .any(|identity| name.contains(identity));
+    let packaged =
+        ["libc++", "libstdc++", "libcpmt", "libcmt", "msvcprt"].iter().any(|identity| name.contains(identity));
 
     Some(if packaged {
         CompilationReuseRole::PackagedLibrary
@@ -85,10 +79,5 @@ pub(super) fn cpp_reuse_role(input: &RetainedInput) -> Option<CompilationReuseRo
 }
 
 fn retained_artifact_name(input: &RetainedInput) -> String {
-    input
-        .artifact
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(&input.artifact)
-        .to_ascii_lowercase()
+    input.artifact.rsplit(['/', '\\']).next().unwrap_or(&input.artifact).to_ascii_lowercase()
 }

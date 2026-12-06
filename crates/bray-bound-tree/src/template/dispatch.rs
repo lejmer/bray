@@ -32,26 +32,20 @@ impl CheckedTemplateDispatch {
     ) -> Result<Option<bray_symbols::TraitConstraintDispatch>, bray_symbols::SemanticValueStoreError> {
         Ok(match self {
             Self::Implementation(..) => None,
-            Self::Constraint { owner, ordinal } => {
-                Some(bray_symbols::TraitConstraintDispatch::Constraint {
-                    owner: bray_symbols::GenericOwnerId::try_new(*owner)
-                        .expect("checked callable constraint retains its generic owner"),
-                    ordinal: *ordinal,
-                })
-            }
-            Self::TraitDefault {
-                subject,
-                substitution,
-            } => {
+            Self::Constraint { owner, ordinal } => Some(bray_symbols::TraitConstraintDispatch::Constraint {
+                owner: bray_symbols::GenericOwnerId::try_new(*owner)
+                    .expect("checked callable constraint retains its generic owner"),
+                ordinal: *ordinal,
+            }),
+            Self::TraitDefault { subject, substitution } => {
                 let owner = values.generic_substitution_data(*substitution).owner();
 
                 let AnySymbolId::Trait(definition) = owner.symbol() else {
                     panic!("checked default dispatch retains its trait");
                 };
 
-                let application = values.intern_trait_application(
-                    bray_symbols::TraitApplicationData::new(definition, *substitution),
-                )?;
+                let application = values
+                    .intern_trait_application(bray_symbols::TraitApplicationData::new(definition, *substitution))?;
 
                 Some(bray_symbols::TraitConstraintDispatch::TraitDefault(
                     bray_symbols::ImplementationRequirementKey::new(*subject, application),

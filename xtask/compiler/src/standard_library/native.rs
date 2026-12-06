@@ -14,8 +14,8 @@ use serde::Deserialize;
 use super::command::BuildError;
 use super::test_catalog::{SourceTestInventory, VerifiedTestCatalog};
 use crate::native_test_report::{
-    NativeOutcome, NativeSourceAnchor, NativeStream, NativeTestBuildProvenance,
-    NativeTestProductGeneration, NativeTestReport,
+    NativeOutcome, NativeSourceAnchor, NativeStream, NativeTestBuildProvenance, NativeTestProductGeneration,
+    NativeTestReport,
 };
 
 const PACKAGE_IDENTITY: &str = "std";
@@ -27,16 +27,12 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "assertion-failure",
         "assertion_failure",
-        OutcomeExpectation::Assertion {
-            message: "expected assertion failure",
-        },
+        OutcomeExpectation::Assertion { message: "expected assertion failure" },
     ),
     OutcomeCase::new(
         "asserted-requirement-failure",
         "asserted_requirement_failure",
-        OutcomeExpectation::Assertion {
-            message: "expected asserted requirement failure",
-        },
+        OutcomeExpectation::Assertion { message: "expected asserted requirement failure" },
     ),
     OutcomeCase::new(
         "asserted-requirement-condition-failure",
@@ -46,9 +42,7 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "asserted-postcondition-failure",
         "asserted_postcondition_failure",
-        OutcomeExpectation::Assertion {
-            message: "expected asserted postcondition failure",
-        },
+        OutcomeExpectation::Assertion { message: "expected asserted postcondition failure" },
     ),
     OutcomeCase::new(
         "asserted-postcondition-after-move-failure",
@@ -88,58 +82,42 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "explicit-failure",
         "explicit_failure",
-        OutcomeExpectation::Explicit {
-            message: "expected explicit failure",
-        },
+        OutcomeExpectation::Explicit { message: "expected explicit failure" },
     ),
     OutcomeCase::new(
         "assert-ok-rejects-error",
         "assert_ok_rejects_an_error",
-        OutcomeExpectation::Explicit {
-            message: "expected Result.Ok",
-        },
+        OutcomeExpectation::Explicit { message: "expected Result.Ok" },
     ),
     OutcomeCase::new(
         "assert-error-rejects-success",
         "assert_error_rejects_success",
-        OutcomeExpectation::Explicit {
-            message: "expected Result.Error",
-        },
+        OutcomeExpectation::Explicit { message: "expected Result.Error" },
     ),
     OutcomeCase::new(
         "assert-present-rejects-absence",
         "assert_present_rejects_absence",
-        OutcomeExpectation::Explicit {
-            message: "expected a present nullable value",
-        },
+        OutcomeExpectation::Explicit { message: "expected a present nullable value" },
     ),
     OutcomeCase::new(
         "assert-absent-rejects-presence",
         "assert_absent_rejects_presence",
-        OutcomeExpectation::Explicit {
-            message: "expected an absent nullable value",
-        },
+        OutcomeExpectation::Explicit { message: "expected an absent nullable value" },
     ),
     OutcomeCase::new(
         "assert-completed-rejects-cancellation",
         "assert_completed_rejects_cancellation",
-        OutcomeExpectation::Explicit {
-            message: "expected RunResult.Completed",
-        },
+        OutcomeExpectation::Explicit { message: "expected RunResult.Completed" },
     ),
     OutcomeCase::new(
         "assert-panicked-rejects-completion",
         "assert_panicked_rejects_completion",
-        OutcomeExpectation::Explicit {
-            message: "expected RunResult.Panicked",
-        },
+        OutcomeExpectation::Explicit { message: "expected RunResult.Panicked" },
     ),
     OutcomeCase::new(
         "assert-cancelled-rejects-completion",
         "assert_cancelled_rejects_completion",
-        OutcomeExpectation::Explicit {
-            message: "expected RunResult.Cancelled",
-        },
+        OutcomeExpectation::Explicit { message: "expected RunResult.Cancelled" },
     ),
     OutcomeCase::new(
         "assert-not-completed-rejects-completion",
@@ -158,9 +136,7 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "allocation-size-overflow",
         "allocation_size_overflow",
-        OutcomeExpectation::Assertion {
-            message: "memory allocation failed",
-        },
+        OutcomeExpectation::Assertion { message: "memory allocation failed" },
     ),
     OutcomeCase::new(
         "allocation-then-panic-report",
@@ -252,16 +228,8 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
             source_available: true,
         },
     ),
-    OutcomeCase::new(
-        "recoverable-error",
-        "recoverable_error",
-        OutcomeExpectation::ReturnedError,
-    ),
-    OutcomeCase::timed(
-        "timeout-observes-cancellation",
-        "timeout_observes_cancellation",
-        OutcomeExpectation::TimedOut,
-    ),
+    OutcomeCase::new("recoverable-error", "recoverable_error", OutcomeExpectation::ReturnedError),
+    OutcomeCase::timed("timeout-observes-cancellation", "timeout_observes_cancellation", OutcomeExpectation::TimedOut),
     OutcomeCase::timed(
         "timeout-requires-forced-termination",
         "timeout_requires_forced_termination",
@@ -297,34 +265,18 @@ pub(super) fn test(parts: &[TestPart], profile_output: Option<&Path>) -> Result<
     let target = NativeTarget::current()
         .ok_or_else(|| BuildError::conformance("native", "the compiler host is not supported"))?;
 
-    println!(
-        "Native standard-library execution target: {}",
-        target.as_str()
-    );
+    println!("Native standard-library execution target: {}", target.as_str());
 
-    for unavailable in NativeTarget::ALL
-        .into_iter()
-        .filter(|other| *other != target)
-    {
-        println!(
-            "  execution unavailable in this run for {}, requires a matching native host",
-            unavailable.as_str()
-        );
+    for unavailable in NativeTarget::ALL.into_iter().filter(|other| *other != target) {
+        println!("  execution unavailable in this run for {}, requires a matching native host", unavailable.as_str());
     }
 
-    crate::native_toolchain::build_compiler(&root)
-        .map_err(|error| BuildError::conformance("native", error))?;
+    crate::native_toolchain::build_compiler(&root).map_err(|error| BuildError::conformance("native", error))?;
 
-    let temporary_directory = xtask::workspace::test_directory("bray-standard-library-native-")
-        .map_err(BuildError::TemporaryDirectory)?;
+    let temporary_directory =
+        xtask::workspace::test_directory("bray-standard-library-native-").map_err(BuildError::TemporaryDirectory)?;
 
-    let result = test_in(
-        &root,
-        temporary_directory.path(),
-        target,
-        parts,
-        profile_output,
-    );
+    let result = test_in(&root, temporary_directory.path(), target, parts, profile_output);
 
     crate::native_toolchain::retain_failed_artifacts(temporary_directory, result)
 }
@@ -337,7 +289,7 @@ fn test_in(
     profile_output: Option<&Path>,
 ) -> Result<(), BuildError> {
     let (runtime_package, standard_library) = crate::native_toolchain::prepare_bundles(root, target)
-    .map_err(|error| BuildError::conformance("native runtime", error))?;
+        .map_err(|error| BuildError::conformance("native runtime", error))?;
 
     let runtime = runtime_package.metadata;
 
@@ -379,14 +331,9 @@ fn test_in(
             copy_standard_library_workspace(root, &workspace)
         })?;
 
-        let graph = load_standard_library_project_graph(&root.join("standard-library")).map_err(
-            |error| {
-                BuildError::conformance(
-                    "native test sources",
-                    format!("could not load source graph: {error:?}"),
-                )
-            },
-        )?;
+        let graph = load_standard_library_project_graph(&root.join("standard-library")).map_err(|error| {
+            BuildError::conformance("native test sources", format!("could not load source graph: {error:?}"))
+        })?;
 
         if selected(parts, TestPart::Api) {
             xtask::progress::run("Running native standard library API test plans", || {
@@ -395,13 +342,9 @@ fn test_in(
         }
 
         if selected(parts, TestPart::Outcomes) {
-            xtask::progress::run(
-                &format!(
-                    "Checking native test outcomes ({} cases)",
-                    OUTCOME_CASES.len()
-                ),
-                || audit_outcomes(root, &workspace, &toolchain, target, profile_output, &graph),
-            )?;
+            xtask::progress::run(&format!("Checking native test outcomes ({} cases)", OUTCOME_CASES.len()), || {
+                audit_outcomes(root, &workspace, &toolchain, target, profile_output, &graph)
+            })?;
         }
     }
 
@@ -418,22 +361,13 @@ fn source_inventory(
     name: &str,
     target: NativeTarget,
 ) -> Result<SourceTestInventory, BuildError> {
-    let package = PackageIdentity::try_new(PACKAGE_IDENTITY)
-        .expect("standard library package identity is valid");
+    let package = PackageIdentity::try_new(PACKAGE_IDENTITY).expect("standard library package identity is valid");
 
     let product = graph
         .package(&package)
-        .and_then(|package| {
-            package
-                .products()
-                .iter()
-                .find(|product| product.identity().name() == name)
-        })
+        .and_then(|package| package.products().iter().find(|product| product.identity().name() == name))
         .ok_or_else(|| {
-            BuildError::conformance(
-                "native test sources",
-                format!("missing standard library product {name}"),
-            )
+            BuildError::conformance("native test sources", format!("missing standard library product {name}"))
         })?;
 
     SourceTestInventory::load(&root.join("standard-library"), product, target)
@@ -450,35 +384,16 @@ fn audit_api(
     let source = source_inventory(root, graph, API_PRODUCT, target)?;
 
     let request = test_batch_request([
-        test_batch_plan(
-            "startup-byte-buffer",
-            ["byte_buffer_mutation"],
-            1,
-            Some(1000),
-        )?,
-        test_batch_plan(
-            "startup-output-lock",
-            ["repeated_standard_output_locks_are_released"],
-            1,
-            Some(1000),
-        )?,
+        test_batch_plan("startup-byte-buffer", ["byte_buffer_mutation"], 1, Some(1000))?,
+        test_batch_plan("startup-output-lock", ["repeated_standard_output_locks_are_released"], 1, Some(1000))?,
         test_batch_plan("api-sequential", std::iter::empty::<&str>(), 1, Some(5000))?,
         test_batch_plan("api-parallel", std::iter::empty::<&str>(), 2, Some(5000))?,
         test_batch_plan("api-filtered", ["standard_output"], 2, Some(1000))?,
         test_batch_plan("concurrency-model", ["concurrency_model_"], 2, Some(5000))?,
     ])?;
 
-    let output = run_test_batch(
-        root,
-        workspace,
-        toolchain,
-        target,
-        API_PRODUCT,
-        &request,
-        profile_output,
-        "api",
-        false,
-    )?;
+    let output =
+        run_test_batch(root, workspace, toolchain, target, API_PRODUCT, &request, profile_output, "api", false)?;
 
     require_success("native API batch", &output)?;
 
@@ -494,14 +409,7 @@ fn audit_api(
         validate_api_report(plan.identity(), report)?;
     }
 
-    audit_no_build_rerun(
-        root,
-        workspace,
-        toolchain,
-        target,
-        &catalog,
-        &batch.build.products,
-    )
+    audit_no_build_rerun(root, workspace, toolchain, target, &catalog, &batch.build.products)
 }
 
 pub(super) fn api_selection<'catalog>(
@@ -512,12 +420,8 @@ pub(super) fn api_selection<'catalog>(
         "api-sequential" | "api-parallel" => {
             return Ok(catalog.identities().iter().map(String::as_str).collect());
         }
-        "startup-byte-buffer" | "no-build" => {
-            &["bray.standard_library_tests.bytes.byte_buffer_mutation"]
-        }
-        "startup-output-lock" => {
-            &["bray.standard_library_tests.lifecycle.repeated_standard_output_locks_are_released"]
-        }
+        "startup-byte-buffer" | "no-build" => &["bray.standard_library_tests.bytes.byte_buffer_mutation"],
+        "startup-output-lock" => &["bray.standard_library_tests.lifecycle.repeated_standard_output_locks_are_released"],
         "api-filtered" => &[
             "bray.standard_library_tests.io_async.asynchronous_standard_output_is_captured",
             "bray.standard_library_tests.io_print.standard_output_is_captured",
@@ -546,24 +450,9 @@ fn audit_no_build_rerun(
     catalog: &VerifiedTestCatalog,
     original: &[NativeTestProductGeneration],
 ) -> Result<(), BuildError> {
-    let request = test_batch_request([test_batch_plan(
-        "no-build",
-        ["byte_buffer_mutation"],
-        1,
-        Some(1000),
-    )?])?;
+    let request = test_batch_request([test_batch_plan("no-build", ["byte_buffer_mutation"], 1, Some(1000))?])?;
 
-    let output = run_test_batch(
-        root,
-        workspace,
-        toolchain,
-        target,
-        API_PRODUCT,
-        &request,
-        None,
-        "no-build",
-        true,
-    )?;
+    let output = run_test_batch(root, workspace, toolchain, target, API_PRODUCT, &request, None, "no-build", true)?;
 
     require_success("native no-build rerun", &output)?;
 
@@ -625,10 +514,7 @@ fn audit_outcomes(
     )?;
 
     if output.status.success() {
-        return Err(BuildError::conformance(
-            "native outcomes",
-            "the failing outcome batch unexpectedly succeeded",
-        ));
+        return Err(BuildError::conformance("native outcomes", "the failing outcome batch unexpectedly succeeded"));
     }
 
     let batch = parse_batch_report("native outcomes", &output, &request)?;
@@ -650,16 +536,11 @@ fn audit_outcomes(
     Ok(())
 }
 
-pub(super) fn outcome_plan_identities(
-    catalog: &VerifiedTestCatalog,
-) -> Result<Vec<&str>, BuildError> {
+pub(super) fn outcome_plan_identities(catalog: &VerifiedTestCatalog) -> Result<Vec<&str>, BuildError> {
     let mut identities = Vec::new();
 
     for case in OUTCOME_CASES {
-        identities.extend(catalog.focused(&[&format!(
-            "bray.standard_library_tests.outcomes.{}",
-            case.test_identity
-        )])?);
+        identities.extend(catalog.focused(&[&format!("bray.standard_library_tests.outcomes.{}", case.test_identity)])?);
     }
 
     catalog.require_plan_coverage(&identities)?;
@@ -670,14 +551,7 @@ pub(super) fn outcome_plan_identities(
 fn outcome_batch_request() -> Result<TestBatchRequest, BuildError> {
     let plans = OUTCOME_CASES
         .iter()
-        .map(|case| {
-            test_batch_plan(
-                case.plan_identity,
-                [case.test_identity],
-                1,
-                case.timed.then_some(100),
-            )
-        })
+        .map(|case| test_batch_plan(case.plan_identity, [case.test_identity], 1, case.timed.then_some(100)))
         .collect::<Result<Vec<_>, _>>()?;
 
     test_batch_request(plans)
@@ -705,35 +579,17 @@ fn audit_outcome(
         ));
     };
 
-    case.expectation
-        .validate(case.test_identity, &test.outcome)?;
+    case.expectation.validate(case.test_identity, &test.outcome)?;
 
-    if let (
-        OutcomeExpectation::Explicit { message },
-        NativeOutcome::ExplicitFailure {
-            source: Some(source),
-            ..
-        },
-    ) = (case.expectation, &test.outcome)
+    if let (OutcomeExpectation::Explicit { message }, NativeOutcome::ExplicitFailure { source: Some(source), .. }) =
+        (case.expectation, &test.outcome)
     {
         audit_explicit_source(workspace, graph, case.test_identity, message, source)?;
     }
 
-    require_stream(
-        case.plan_identity,
-        &test.identity,
-        "stdout",
-        &test.stdout,
-        &[],
-    )?;
+    require_stream(case.plan_identity, &test.identity, "stdout", &test.stdout, &[])?;
 
-    require_stream(
-        case.plan_identity,
-        &test.identity,
-        "stderr",
-        &test.stderr,
-        &[],
-    )
+    require_stream(case.plan_identity, &test.identity, "stderr", &test.stderr, &[])
 }
 
 fn audit_explicit_source(
@@ -743,8 +599,7 @@ fn audit_explicit_source(
     message: &str,
     source: &crate::native_test_report::NativeSourceAnchor,
 ) -> Result<(), BuildError> {
-    let package = PackageIdentity::try_new(PACKAGE_IDENTITY)
-        .expect("standard library package identity is valid");
+    let package = PackageIdentity::try_new(PACKAGE_IDENTITY).expect("standard library package identity is valid");
 
     let product_name = if identity == "explicit_failure" {
         OUTCOME_PRODUCT
@@ -760,12 +615,7 @@ fn audit_explicit_source(
 
     let product = graph
         .package(&package)
-        .and_then(|package| {
-            package
-                .products()
-                .iter()
-                .find(|product| product.identity().name() == product_name)
-        })
+        .and_then(|package| package.products().iter().find(|product| product.identity().name() == product_name))
         .expect("standard library outcome sources must have known products");
 
     let expected_source = product
@@ -777,16 +627,13 @@ fn audit_explicit_source(
     let expected_source = u32::try_from(expected_source).expect("source index must fit u32");
     let source_file = workspace.join(source_path);
 
-    let contents =
-        fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
+    let contents = fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
 
-    let source_is_in_call =
-        anchors_fail_call(&contents, source.start as usize, source.end as usize, message);
+    let source_is_in_call = anchors_fail_call(&contents, source.start as usize, source.end as usize, message);
 
     let expected_package = lowercase_hex(&product.identity().source_namespace());
 
-    if source.package != expected_package || source.source != expected_source || !source_is_in_call
-    {
+    if source.package != expected_package || source.source != expected_source || !source_is_in_call {
         return Err(BuildError::conformance(
             "native outcomes",
             format!(
@@ -801,10 +648,7 @@ fn audit_explicit_source(
 fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), BuildError> {
     let tests = &report.products[0].tests;
 
-    if let Some(test) = tests
-        .iter()
-        .find(|test| !matches!(test.outcome, NativeOutcome::Passed))
-    {
+    if let Some(test) = tests.iter().find(|test| !matches!(test.outcome, NativeOutcome::Passed)) {
         return Err(BuildError::conformance(
             "native execution",
             format!("{} did not pass: {:?}", test.identity, test.outcome),
@@ -820,25 +664,15 @@ fn validate_api_report(plan: &str, report: &NativeTestReport) -> Result<(), Buil
             == "std/api::bray.standard_library_tests.lifecycle.repeated_standard_output_locks_are_released"
         {
             (b"first-lock|second-lock".as_slice(), &[][..])
-        } else if test.identity
-            == "std/api::bray.standard_library_tests.io_print.standard_output_is_captured"
-        {
+        } else if test.identity == "std/api::bray.standard_library_tests.io_print.standard_output_is_captured" {
             (b"captured-standard-output".as_slice(), &[][..])
-        } else if test.identity
-            == "std/api::bray.standard_library_tests.io_print.standard_error_is_captured"
-        {
+        } else if test.identity == "std/api::bray.standard_library_tests.io_print.standard_error_is_captured" {
             (&[][..], b"captured-standard-error".as_slice())
         } else {
             (&[][..], &[][..])
         };
 
-        require_stream(
-            plan,
-            &test.identity,
-            "stdout",
-            &test.stdout,
-            expected_output,
-        )?;
+        require_stream(plan, &test.identity, "stdout", &test.stdout, expected_output)?;
 
         require_stream(plan, &test.identity, "stderr", &test.stderr, expected_error)?;
     }
@@ -882,23 +716,12 @@ fn bytes_preview(bytes: &[u8]) -> String {
         return format!("{bytes:?}");
     }
 
-    format!(
-        "{:?} followed by {} more bytes",
-        &bytes[..MAXIMUM_PREVIEW_LENGTH],
-        bytes.len() - MAXIMUM_PREVIEW_LENGTH,
-    )
+    format!("{:?} followed by {} more bytes", &bytes[..MAXIMUM_PREVIEW_LENGTH], bytes.len() - MAXIMUM_PREVIEW_LENGTH,)
 }
 
 fn require_catalog_separation(bytes: &[u8]) -> Result<(), BuildError> {
-    for source_message in [
-        "expected assertion failure",
-        "expected explicit failure",
-        "expected panic",
-    ] {
-        if bytes
-            .windows(source_message.len())
-            .any(|window| window == source_message.as_bytes())
-        {
+    for source_message in ["expected assertion failure", "expected explicit failure", "expected panic"] {
+        if bytes.windows(source_message.len()).any(|window| window == source_message.as_bytes()) {
             return Err(BuildError::conformance(
                 "catalog metadata",
                 format!("catalog contains source body text {source_message:?}"),
@@ -924,11 +747,8 @@ fn test_batch_plan(
     .map_err(|error| BuildError::conformance("native test batch", format!("{error:?}")))
 }
 
-fn test_batch_request(
-    plans: impl IntoIterator<Item = TestBatchPlan>,
-) -> Result<TestBatchRequest, BuildError> {
-    TestBatchRequest::try_new(plans)
-        .map_err(|error| BuildError::conformance("native test batch", format!("{error:?}")))
+fn test_batch_request(plans: impl IntoIterator<Item = TestBatchPlan>) -> Result<TestBatchRequest, BuildError> {
+    TestBatchRequest::try_new(plans).map_err(|error| BuildError::conformance("native test batch", format!("{error:?}")))
 }
 
 #[expect(
@@ -948,15 +768,10 @@ fn run_test_batch(
 ) -> Result<Output, BuildError> {
     let request_path = workspace.join(format!(".{product}-test-batch.json"));
 
-    let request_bytes = serde_json::to_vec(request).map_err(|error| {
-        BuildError::conformance(
-            "native test batch",
-            format!("could not encode request: {error}"),
-        )
-    })?;
+    let request_bytes = serde_json::to_vec(request)
+        .map_err(|error| BuildError::conformance("native test batch", format!("could not encode request: {error}")))?;
 
-    fs::write(&request_path, request_bytes)
-        .map_err(|error| BuildError::write(&request_path, error))?;
+    fs::write(&request_path, request_bytes).map_err(|error| BuildError::write(&request_path, error))?;
 
     let executable = crate::native_toolchain::compiler_executable("bray");
 
@@ -972,9 +787,7 @@ fn run_test_batch(
         .arg("--standard-library-source");
 
     if let Some(profile_output) = profile_output {
-        command
-            .args(["--profile", "trace", "--profile-output"])
-            .arg(profile_output.join(profile_identity));
+        command.args(["--profile", "trace", "--profile-output"]).arg(profile_output.join(profile_identity));
     }
 
     command.args(["--format", "json", "test"]);
@@ -989,11 +802,7 @@ fn run_test_batch(
         .map_err(|error| BuildError::conformance("native link inputs", error))?;
 
     for input in native_links {
-        command.arg("--native-link-input").arg(format!(
-            "{}={}",
-            input.name(),
-            input.kind().as_str()
-        ));
+        command.arg("--native-link-input").arg(format!("{}={}", input.name(), input.kind().as_str()));
     }
 
     command
@@ -1011,10 +820,7 @@ fn require_success(operation: &'static str, output: &Output) -> Result<(), Build
         return Ok(());
     }
 
-    Err(BuildError::conformance(
-        operation,
-        xtask::command::failure(operation, output),
-    ))
+    Err(BuildError::conformance(operation, xtask::command::failure(operation, output)))
 }
 
 fn parse_batch_report(
@@ -1022,27 +828,19 @@ fn parse_batch_report(
     output: &Output,
     request: &TestBatchRequest,
 ) -> Result<NativeTestBatchReport, BuildError> {
-    let report =
-        serde_json::from_slice::<NativeTestBatchReport>(&output.stdout).map_err(|error| {
-            BuildError::conformance(
-                operation,
-                format!(
-                    "could not decode JSON report: {error}. {}",
-                    xtask::command::failure(operation, output)
-                ),
-            )
-        })?;
+    let report = serde_json::from_slice::<NativeTestBatchReport>(&output.stdout).map_err(|error| {
+        BuildError::conformance(
+            operation,
+            format!("could not decode JSON report: {error}. {}", xtask::command::failure(operation, output)),
+        )
+    })?;
 
     report.validate(request)?;
 
     Ok(report)
 }
 
-fn product_catalog(
-    workspace: &Path,
-    target: NativeTarget,
-    product: &str,
-) -> Result<PathBuf, BuildError> {
+fn product_catalog(workspace: &Path, target: NativeTarget, product: &str) -> Result<PathBuf, BuildError> {
     let destination = native_product_destination(workspace, target)?;
 
     let name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::TestCatalog)
@@ -1056,16 +854,11 @@ fn native_product_destination(
     workspace: &Path,
     target: NativeTarget,
 ) -> Result<bray_emitter::ManagedFilesystemDestination, BuildError> {
-    let directory = bray_emitter::ManagedOutputDirectory::try_new(format!(
-        "{}/release/{PACKAGE_IDENTITY}",
-        target_name(target)
-    ))
-    .ok_or_else(|| BuildError::conformance("native artifacts", "invalid output directory"))?;
+    let directory =
+        bray_emitter::ManagedOutputDirectory::try_new(format!("{}/release/{PACKAGE_IDENTITY}", target_name(target)))
+            .ok_or_else(|| BuildError::conformance("native artifacts", "invalid output directory"))?;
 
-    Ok(bray_emitter::ManagedFilesystemDestination::new(
-        workspace.join("build"),
-        directory,
-    ))
+    Ok(bray_emitter::ManagedFilesystemDestination::new(workspace.join("build"), directory))
 }
 
 fn read_artifact(path: &Path) -> Result<Vec<u8>, BuildError> {
@@ -1090,15 +883,10 @@ fn copy_fixture(source: &Path, destination: &Path) -> Result<(), BuildError> {
         let source = entry.path();
         let destination = destination.join(entry.file_name());
 
-        if entry
-            .file_type()
-            .map_err(|error| BuildError::read(&source, error))?
-            .is_dir()
-        {
+        if entry.file_type().map_err(|error| BuildError::read(&source, error))?.is_dir() {
             copy_fixture(&source, &destination)?;
         } else {
-            fs::copy(&source, &destination)
-                .map_err(|error| BuildError::write(&destination, error))?;
+            fs::copy(&source, &destination).map_err(|error| BuildError::write(&destination, error))?;
         }
     }
 
@@ -1112,8 +900,7 @@ fn copy_standard_library_workspace(root: &Path, destination: &Path) -> Result<()
     let manifest = source.join("bray-workspace.json");
     let destination_manifest = destination.join("bray-workspace.json");
 
-    fs::copy(&manifest, &destination_manifest)
-        .map_err(|error| BuildError::write(&destination_manifest, error))?;
+    fs::copy(&manifest, &destination_manifest).map_err(|error| BuildError::write(&destination_manifest, error))?;
 
     copy_fixture(&source.join("std"), &destination.join("std"))
 }
@@ -1138,11 +925,7 @@ struct OutcomeCase {
 }
 
 impl OutcomeCase {
-    const fn new(
-        plan_identity: &'static str,
-        test_identity: &'static str,
-        expectation: OutcomeExpectation,
-    ) -> Self {
+    const fn new(plan_identity: &'static str, test_identity: &'static str, expectation: OutcomeExpectation) -> Self {
         Self {
             plan_identity,
             test_identity,
@@ -1151,11 +934,7 @@ impl OutcomeCase {
         }
     }
 
-    const fn timed(
-        plan_identity: &'static str,
-        test_identity: &'static str,
-        expectation: OutcomeExpectation,
-    ) -> Self {
+    const fn timed(plan_identity: &'static str, test_identity: &'static str, expectation: OutcomeExpectation) -> Self {
         Self {
             plan_identity,
             test_identity,
@@ -1186,20 +965,11 @@ enum OutcomeExpectation {
 impl OutcomeExpectation {
     fn validate(self, identity: &str, outcome: &NativeOutcome) -> Result<(), BuildError> {
         let valid = match (self, outcome) {
-            (
-                Self::Assertion {
-                    message: expected_message,
-                },
-                NativeOutcome::AssertionFailure { source, message },
-            ) => source.is_valid() && message.as_deref() == Some(expected_message),
-            (
-                Self::Explicit {
-                    message: expected_message,
-                },
-                NativeOutcome::ExplicitFailure { source, message },
-            ) => {
-                source.as_ref().is_some_and(NativeSourceAnchor::is_valid)
-                    && message == expected_message
+            (Self::Assertion { message: expected_message }, NativeOutcome::AssertionFailure { source, message }) => {
+                source.is_valid() && message.as_deref() == Some(expected_message)
+            }
+            (Self::Explicit { message: expected_message }, NativeOutcome::ExplicitFailure { source, message }) => {
+                source.as_ref().is_some_and(NativeSourceAnchor::is_valid) && message == expected_message
             }
             (
                 Self::Panic {
@@ -1207,11 +977,7 @@ impl OutcomeExpectation {
                     message: expected_message,
                     source_available,
                 },
-                NativeOutcome::Panicked {
-                    cause,
-                    source,
-                    message,
-                },
+                NativeOutcome::Panicked { cause, source, message },
             ) => {
                 cause == expected_cause
                     && match (source_available, source) {
@@ -1221,38 +987,21 @@ impl OutcomeExpectation {
                     }
                     && message == expected_message
             }
-            (
-                Self::ReturnedError,
-                NativeOutcome::ReturnedError {
-                    error_type,
-                    formatted_value,
-                },
-            ) => is_lowercase_sha256(error_type) && formatted_value.is_none(),
-            (Self::TimedOut, NativeOutcome::TimedOut { nanoseconds }) => {
-                *nanoseconds == 100_000_000
+            (Self::ReturnedError, NativeOutcome::ReturnedError { error_type, formatted_value }) => {
+                is_lowercase_sha256(error_type) && formatted_value.is_none()
             }
+            (Self::TimedOut, NativeOutcome::TimedOut { nanoseconds }) => *nanoseconds == 100_000_000,
             (
                 Self::ForcedTermination,
-                NativeOutcome::InfrastructureFailed {
-                    failure,
-                    detail_code,
-                    host_termination,
-                },
-            ) => {
-                failure == "forced_termination"
-                    && detail_code.is_none()
-                    && host_termination.is_none()
-            }
+                NativeOutcome::InfrastructureFailed { failure, detail_code, host_termination },
+            ) => failure == "forced_termination" && detail_code.is_none() && host_termination.is_none(),
             _ => false,
         };
 
         if !valid {
             return Err(BuildError::conformance(
                 "native outcomes",
-                format!(
-                    "{identity} produced an invalid {} payload: {outcome:?}",
-                    outcome.kind()
-                ),
+                format!("{identity} produced an invalid {} payload: {outcome:?}", outcome.kind()),
             ));
         }
 
@@ -1270,10 +1019,7 @@ struct NativeTestBatchReport {
 impl NativeTestBatchReport {
     fn validate(&self, request: &TestBatchRequest) -> Result<(), BuildError> {
         if self.format != 1 || self.plans.len() != request.plans().len() {
-            return Err(BuildError::conformance(
-                "native test batch",
-                "the report header does not match the request",
-            ));
+            return Err(BuildError::conformance("native test batch", "the report header does not match the request"));
         }
 
         for (actual, expected) in self.plans.iter().zip(request.plans()) {
@@ -1294,16 +1040,9 @@ impl NativeTestBatchReport {
     }
 
     fn report(&self, identity: &str) -> Result<&NativeTestReport, BuildError> {
-        self.plans
-            .iter()
-            .find(|plan| plan.identity == identity)
-            .map(|plan| &plan.report)
-            .ok_or_else(|| {
-                BuildError::conformance(
-                    "native test batch",
-                    format!("the {identity} plan report is absent"),
-                )
-            })
+        self.plans.iter().find(|plan| plan.identity == identity).map(|plan| &plan.report).ok_or_else(|| {
+            BuildError::conformance("native test batch", format!("the {identity} plan report is absent"))
+        })
     }
 }
 
@@ -1329,9 +1068,7 @@ fn anchors_fail_call(contents: &str, start: usize, end: usize, message: &str) ->
 
     callee_path.is_empty()
         || callee_path.ends_with('.')
-            && callee_path
-                .chars()
-                .all(|character| character == '.' || character == '_' || character.is_alphanumeric())
+            && callee_path.chars().all(|character| character == '.' || character == '_' || character.is_alphanumeric())
 }
 
 #[cfg(test)]
@@ -1359,11 +1096,8 @@ mod tests {
 
     #[test]
     fn native_product_destination_matches_project_build_output() {
-        let destination = super::native_product_destination(
-            Path::new("workspace"),
-            NativeTarget::X86_64WindowsMsvc,
-        )
-        .unwrap_or_else(|error| panic!("native product destination must build: {error:?}"));
+        let destination = super::native_product_destination(Path::new("workspace"), NativeTarget::X86_64WindowsMsvc)
+            .unwrap_or_else(|error| panic!("native product destination must build: {error:?}"));
 
         assert_eq!(destination.root(), Path::new("workspace/build"));
 
@@ -1386,17 +1120,13 @@ mod tests {
         ])
         .unwrap_or_else(|error| panic!("batch request must build: {error:?}"));
 
-        let encoded = serde_json::to_vec(&request)
-            .unwrap_or_else(|error| panic!("batch request must encode: {error:?}"));
+        let encoded =
+            serde_json::to_vec(&request).unwrap_or_else(|error| panic!("batch request must encode: {error:?}"));
 
         let decoded = serde_json::from_slice::<bray_test_protocol::TestBatchRequest>(&encoded)
             .unwrap_or_else(|error| panic!("batch request must decode: {error:?}"));
 
-        let identities = decoded
-            .plans()
-            .iter()
-            .map(bray_test_protocol::TestBatchPlan::identity)
-            .collect::<Vec<_>>();
+        let identities = decoded.plans().iter().map(bray_test_protocol::TestBatchPlan::identity).collect::<Vec<_>>();
 
         assert_eq!(identities, ["sequential", "filtered"]);
         assert_eq!(decoded.plans()[0].maximum_concurrency(), 1);
@@ -1405,8 +1135,8 @@ mod tests {
 
     #[test]
     fn outcome_batch_uses_portable_plan_identities_and_exact_source_filters() {
-        let request = super::outcome_batch_request()
-            .unwrap_or_else(|error| panic!("outcome batch must build: {error:?}"));
+        let request =
+            super::outcome_batch_request().unwrap_or_else(|error| panic!("outcome batch must build: {error:?}"));
 
         assert_eq!(request.plans().len(), super::OUTCOME_CASES.len());
 
@@ -1418,13 +1148,8 @@ mod tests {
 
     #[test]
     fn batch_report_rejects_a_child_report_with_an_unknown_format() {
-        let request = super::test_batch_request([super::test_batch_plan(
-            "plan",
-            std::iter::empty::<&str>(),
-            1,
-            None,
-        )
-        .unwrap_or_else(|error| panic!("plan must build: {error:?}"))])
+        let request = super::test_batch_request([super::test_batch_plan("plan", std::iter::empty::<&str>(), 1, None)
+            .unwrap_or_else(|error| panic!("plan must build: {error:?}"))])
         .unwrap_or_else(|error| panic!("batch request must build: {error:?}"));
 
         let report = serde_json::from_value::<super::NativeTestBatchReport>(serde_json::json!({
@@ -1486,10 +1211,8 @@ mod tests {
     #[test]
     fn batch_report_requires_every_requested_plan_in_request_order() {
         let request = super::test_batch_request([
-            super::test_batch_plan("first", std::iter::empty::<&str>(), 1, None)
-                .expect("first plan"),
-            super::test_batch_plan("second", std::iter::empty::<&str>(), 1, None)
-                .expect("second plan"),
+            super::test_batch_plan("first", std::iter::empty::<&str>(), 1, None).expect("first plan"),
+            super::test_batch_plan("second", std::iter::empty::<&str>(), 1, None).expect("second plan"),
         ])
         .expect("batch request");
 
@@ -1500,11 +1223,7 @@ mod tests {
             "products":[], "summary":{"passed":0,"failed":0}
         });
 
-        for identities in [
-            vec!["first"],
-            vec!["second", "first"],
-            vec!["first", "first"],
-        ] {
+        for identities in [vec!["first"], vec!["second", "first"], vec!["first", "first"]] {
             let batch: super::NativeTestBatchReport = serde_json::from_value(serde_json::json!({
                 "format":1,
                 "build":{"reused":false,"compilation":true,"emission":true,"linking":true,"products":[]},

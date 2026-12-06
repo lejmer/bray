@@ -25,13 +25,9 @@ pub(super) fn from_native_archive(
 
     let members = prepare_units(root, work, members, target)?;
 
-    crate::native_archive::archive_bytes(
-        &bray_llvm_toolchain::tool_path(root, "llvm-ar"),
-        &members,
-        "o",
-    )
-    .map(Some)
-    .map_err(|error| BuildError::NativeArchive(error.to_string()))
+    crate::native_archive::archive_bytes(&bray_llvm_toolchain::tool_path(root, "llvm-ar"), &members, "o")
+        .map(Some)
+        .map_err(|error| BuildError::NativeArchive(error.to_string()))
 }
 
 fn prepare_units(
@@ -40,10 +36,8 @@ fn prepare_units(
     mut modules: Vec<Vec<u8>>,
     target: NativeTarget,
 ) -> Result<Vec<Vec<u8>>, BuildError> {
-    let staging = tempfile::Builder::new()
-        .prefix("bray-thin-lto-")
-        .tempdir_in(work)
-        .map_err(BuildError::TemporaryDirectory)?;
+    let staging =
+        tempfile::Builder::new().prefix("bray-thin-lto-").tempdir_in(work).map_err(BuildError::TemporaryDirectory)?;
 
     let mut contract = None;
 
@@ -54,10 +48,7 @@ fn prepare_units(
 
         let (output, module_contract) = prepare_module(root, staging.path(), index, bytes, target)?;
 
-        if contract
-            .as_ref()
-            .is_some_and(|expected| expected != &module_contract)
-        {
+        if contract.as_ref().is_some_and(|expected| expected != &module_contract) {
             return Err(BuildError::NativeArchive(
                 "optimization modules have incompatible target contracts".to_owned(),
             ));
@@ -92,20 +83,11 @@ fn prepare_module(
     Ok((output, contract))
 }
 
-fn summarize_module(
-    root: &Path,
-    input: &Path,
-    output: &Path,
-    target_triple: &str,
-) -> Result<(), BuildError> {
+fn summarize_module(root: &Path, input: &Path, output: &Path, target_triple: &str) -> Result<(), BuildError> {
     let canonical = canonicalize_module(root, input)?;
     let mut summarize = Command::new(bray_llvm_toolchain::tool_path(root, "opt"));
 
-    summarize
-        .args(["-module-summary", "-module-hash"])
-        .arg(canonical)
-        .arg("-o")
-        .arg(output);
+    summarize.args(["-module-summary", "-module-hash"]).arg(canonical).arg("-o").arg(output);
 
     summarize.arg(format!("-mtriple={target_triple}"));
 
@@ -113,9 +95,7 @@ fn summarize_module(
 
     let mut verify = Command::new(bray_llvm_toolchain::tool_path(root, "opt"));
 
-    verify
-        .args(["-passes=verify", "-disable-output"])
-        .arg(output);
+    verify.args(["-passes=verify", "-disable-output"]).arg(output);
 
     require_success(verify, "LLVM rejected an optimization module")
 }
@@ -124,8 +104,7 @@ fn canonicalize_module(checkout_root: &Path, input: &Path) -> Result<PathBuf, Bu
     let canonical = input.with_extension("canonical.bc");
     let context = Context::create();
 
-    let buffer = MemoryBuffer::create_from_file(input)
-        .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
+    let buffer = MemoryBuffer::create_from_file(input).map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
     let module = Module::parse_bitcode_from_buffer(&buffer, &context)
         .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
@@ -133,17 +112,12 @@ fn canonicalize_module(checkout_root: &Path, input: &Path) -> Result<PathBuf, Bu
     let llvm_ir_text = remap_checkout_path(&module.print_to_string().to_string(), checkout_root);
 
     if contains_checkout_path(&llvm_ir_text, checkout_root) {
-        return Err(BuildError::NativeArchive(
-            "optimization module retains the checkout path".to_owned(),
-        ));
+        return Err(BuildError::NativeArchive("optimization module retains the checkout path".to_owned()));
     }
 
-    let buffer =
-        MemoryBuffer::create_from_memory_range_copy(llvm_ir_text.as_bytes(), "canonical module");
+    let buffer = MemoryBuffer::create_from_memory_range_copy(llvm_ir_text.as_bytes(), "canonical module");
 
-    let module = context
-        .create_module_from_ir(buffer)
-        .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
+    let module = context.create_module_from_ir(buffer).map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
     fs::write(&canonical, bray_codegen_llvm::bitcode_bytes(&module))
         .map_err(|error| BuildError::write(&canonical, error))?;
@@ -157,16 +131,9 @@ fn remap_checkout_path(llvm_ir: &str, root: &Path) -> String {
     let escaped = native.replace('\\', "\\\\");
     let llvm_escaped = native.replace('\\', "\\5C");
 
-    [
-        escaped.as_str(),
-        llvm_escaped.as_str(),
-        slash.as_str(),
-        native.as_ref(),
-    ]
-    .into_iter()
-    .fold(llvm_ir.to_owned(), |normalized, spelling| {
-        normalized.replace(spelling, ".")
-    })
+    [escaped.as_str(), llvm_escaped.as_str(), slash.as_str(), native.as_ref()]
+        .into_iter()
+        .fold(llvm_ir.to_owned(), |normalized, spelling| normalized.replace(spelling, "."))
 }
 
 fn contains_checkout_path(llvm_ir: &str, root: &Path) -> bool {
@@ -175,9 +142,7 @@ fn contains_checkout_path(llvm_ir: &str, root: &Path) -> bool {
     let escaped = native.replace('\\', "\\\\");
     let llvm_escaped = native.replace('\\', "\\5C");
 
-    [native.as_ref(), &slash, &escaped, &llvm_escaped]
-        .into_iter()
-        .any(|spelling| llvm_ir.contains(spelling))
+    [native.as_ref(), &slash, &escaped, &llvm_escaped].into_iter().any(|spelling| llvm_ir.contains(spelling))
 }
 
 fn inspect_module_contract(
@@ -187,22 +152,15 @@ fn inspect_module_contract(
 ) -> Result<(String, String), BuildError> {
     let context = Context::create();
 
-    let module = bray_codegen_llvm::parse_bitcode(bytes, &context).map_err(|error| {
-        BuildError::NativeArchive(format!("LLVM rejected an optimization module: {error:?}"))
-    })?;
+    let module = bray_codegen_llvm::parse_bitcode(bytes, &context)
+        .map_err(|error| BuildError::NativeArchive(format!("LLVM rejected an optimization module: {error:?}")))?;
 
     let triple = module.get_triple().as_str().to_string_lossy().into_owned();
 
-    let data_layout = module
-        .get_data_layout()
-        .as_str()
-        .to_string_lossy()
-        .into_owned();
+    let data_layout = module.get_data_layout().as_str().to_string_lossy().into_owned();
 
     if triple.is_empty() || data_layout.is_empty() {
-        return Err(BuildError::NativeArchive(
-            "optimization module target is incomplete".to_owned(),
-        ));
+        return Err(BuildError::NativeArchive("optimization module target is incomplete".to_owned()));
     }
 
     if check_checkout_path && contains_checkout_path(&module.print_to_string().to_string(), root) {
@@ -231,10 +189,7 @@ fn require_success(mut command: Command, failure: &'static str) -> Result<(), Bu
 
     let detail = String::from_utf8_lossy(&output.stderr);
 
-    Err(BuildError::NativeArchive(format!(
-        "{failure}: {}",
-        detail.trim()
-    )))
+    Err(BuildError::NativeArchive(format!("{failure}: {}", detail.trim())))
 }
 
 pub(super) fn verify_relocated_native_modules(
@@ -264,10 +219,7 @@ pub(super) fn verify_relocated_native_modules(
             .arg("-o")
             .arg(&module);
 
-        require_success(
-            compile,
-            "LLVM could not build the relocated optimization fixture",
-        )?;
+        require_success(compile, "LLVM could not build the relocated optimization fixture")?;
 
         let canonical = canonicalize_module(&directory, &module)?;
 
@@ -275,9 +227,7 @@ pub(super) fn verify_relocated_native_modules(
     }
 
     if modules.windows(2).any(|pair| pair[0] != pair[1]) {
-        return Err(BuildError::NativeArchive(
-            "optimization module identity depends on the checkout path".to_owned(),
-        ));
+        return Err(BuildError::NativeArchive("optimization module identity depends on the checkout path".to_owned()));
     }
 
     Ok(())
@@ -302,18 +252,13 @@ mod tests {
         let directory = xtask::workspace::temporary_directory();
         let program = directory.path().join("nonexistent-llvm-ar");
 
-        let error = super::require_success(
-            std::process::Command::new(&program),
-            "create optimization archive",
-        )
-        .expect_err("missing archiver must fail to launch");
+        let error = super::require_success(std::process::Command::new(&program), "create optimization archive")
+            .expect_err("missing archiver must fail to launch");
 
         assert!(error.to_string().contains("create optimization archive"));
 
-        assert!(
-            matches!(error, super::BuildError::ToolLaunch { program: actual, source, .. }
-            if actual == program && source.kind() == std::io::ErrorKind::NotFound)
-        );
+        assert!(matches!(error, super::BuildError::ToolLaunch { program: actual, source, .. }
+            if actual == program && source.kind() == std::io::ErrorKind::NotFound));
     }
 
     #[test]
@@ -329,46 +274,28 @@ mod tests {
 
         let buffer = module.write_bitcode_to_memory();
 
-        let contract = super::inspect_module_contract(
-            std::path::Path::new("C:\\workspace\\bray"),
-            buffer.as_slice(),
-            false,
-        )
-        .expect("fixture `super::inspect_module_contract` call must succeed");
+        let contract =
+            super::inspect_module_contract(std::path::Path::new("C:\\workspace\\bray"), buffer.as_slice(), false)
+                .expect("fixture `super::inspect_module_contract` call must succeed");
 
-        assert_eq!(
-            contract,
-            (
-                "x86_64-pc-windows-msvc".to_owned(),
-                "e-p:64:64-i128:128".to_owned()
-            ),
-        );
+        assert_eq!(contract, ("x86_64-pc-windows-msvc".to_owned(), "e-p:64:64-i128:128".to_owned()),);
     }
 
     #[test]
     fn checkout_path_detection_covers_native_and_llvm_escaped_paths() {
         let root = std::path::Path::new("C:\\workspace\\bray");
 
-        assert!(contains_checkout_path(
-            "source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"",
-            root,
-        ));
+        assert!(contains_checkout_path("source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"", root,));
 
         assert!(contains_checkout_path(
             "!DIFile(filename: \"source.cpp\", directory: \"C:\\5Cworkspace\\5Cbray\")",
             root,
         ));
 
-        assert!(!contains_checkout_path(
-            "source_filename = \"./source.cpp\"",
-            root,
-        ));
+        assert!(!contains_checkout_path("source_filename = \"./source.cpp\"", root,));
 
         assert_eq!(
-            remap_checkout_path(
-                "source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"",
-                root,
-            ),
+            remap_checkout_path("source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"", root,),
             "source_filename = \".\\\\source.cpp\""
         );
     }

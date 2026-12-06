@@ -1,10 +1,8 @@
-use crate::compilation::binder::{
-    BindingQueryResult, semantic_contract_binding_error as binding_contract,
-};
+use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_error as binding_contract};
 use bray_binder::{BindingQueryContext, BindingQueryError};
 use bray_bound_tree::{
-    BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedBodySemantics, CheckedExpressionSemantics,
-    SemanticSelection, StoragePlan,
+    BoundUnit, BoundUnitKey, BoundUnitRoot, CheckedBodySemantics, CheckedExpressionSemantics, SemanticSelection,
+    StoragePlan,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{CallableExecutionRequirement, DependencyContractTemplateId, TypeId};
@@ -19,22 +17,16 @@ pub(super) fn checked_bound_contract(
     declared: &bray_bound_tree::DeclaredValueTypeTemplates,
     syntax: Option<bray_syntax::SyntaxNodeView<'_>>,
 ) -> BindingQueryResult<
-    bray_diagnostics::DiagnosticResult<(
-        CheckedExpressionSemantics,
-        bray_bound_tree::CheckedPatterns,
-    )>,
+    bray_diagnostics::DiagnosticResult<(CheckedExpressionSemantics, bray_bound_tree::CheckedPatterns)>,
 > {
     use bray_checker::{ExpressionSemanticChecker, PatternChecker};
 
     let compilation = context.compilation();
 
-    let candidates =
-        crate::compilation::unit::expression_candidates_in_syntax(context, bound, syntax)
-            .map_err(super::super::binding::binder_error)?;
-
-    let checker = compilation
-        .checker_context(context.cancellation)
+    let candidates = crate::compilation::unit::expression_candidates_in_syntax(context, bound, syntax)
         .map_err(super::super::binding::binder_error)?;
+
+    let checker = compilation.checker_context(context.cancellation).map_err(super::super::binding::binder_error)?;
 
     let semantic = bray_checker::semantic_unit_context(context.symbols(), bound);
     let mut request = bray_checker::CheckerUnitView::new(bound, &semantic, &checker);
@@ -43,9 +35,8 @@ pub(super) fn checked_bound_contract(
         request = request.with_source_snapshot(syntax.source());
     }
 
-    let operations =
-        crate::compilation::operation::operation_expressions(context, bound, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
+    let operations = crate::compilation::operation::operation_expressions(context, bound, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
 
     let mut resolutions = Vec::new();
 
@@ -70,26 +61,18 @@ pub(super) fn checked_bound_contract(
             .expect("contract expression semantics describe the supplied bound unit");
 
         let (next, operation_diagnostics) = compilation
-            .semantic_selection_inputs(
-                bound.key(),
-                bound,
-                &semantics,
-                &operations,
-                &resolutions,
-                context.cancellation,
-            )
+            .semantic_selection_inputs(bound.key(), bound, &semantics, &operations, &resolutions, context.cancellation)
             .map_err(super::super::binding::binder_error)?;
 
         if next == resolutions {
-            let (patterns, pattern_diagnostics) = crate::compilation::checker::checker_result(
-                bray_checker::DefaultPatternChecker.check_patterns(
+            let (patterns, pattern_diagnostics) =
+                crate::compilation::checker::checker_result(bray_checker::DefaultPatternChecker.check_patterns(
                     request,
                     semantics.types(),
                     &bray_checker::PatternCheckInput::new(),
-                ),
-            )
-            .map_err(super::super::binding::binder_error)?
-            .into_parts();
+                ))
+                .map_err(super::super::binding::binder_error)?
+                .into_parts();
 
             return Ok(bray_diagnostics::DiagnosticResult::new(
                 (semantics, patterns),
@@ -115,10 +98,8 @@ pub(in crate::compilation) struct CheckedSourceExpression {
 }
 
 pub(in crate::compilation::binder::symbol) struct CheckedSourcePredicateSequence {
-    pub(in crate::compilation::binder::symbol) predicates:
-        Vec<bray_symbols::PredicateSemanticSummary>,
-    pub(in crate::compilation::binder::symbol) execution_requirements:
-        Vec<CallableExecutionRequirement>,
+    pub(in crate::compilation::binder::symbol) predicates: Vec<bray_symbols::PredicateSemanticSummary>,
+    pub(in crate::compilation::binder::symbol) execution_requirements: Vec<CallableExecutionRequirement>,
     pub(in crate::compilation::binder::symbol) diagnostics: DiagnosticBag,
 }
 
@@ -133,10 +114,7 @@ pub(in crate::compilation) fn checked_source_expression(
         .map_err(super::super::binding::binder_error)?;
 
     let BoundUnitRoot::Expression(root) = bound.result().value().root() else {
-        panic!(
-            "checked expression unit {key:?} has unexpected root {:?}",
-            bound.result().value().root()
-        );
+        panic!("checked expression unit {key:?} has unexpected root {:?}", bound.result().value().root());
     };
 
     let semantics = compilation
@@ -151,61 +129,39 @@ pub(in crate::compilation) fn checked_source_expression(
         .body_semantics_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let result = semantics
-        .result()
-        .value()
-        .types()
-        .expression(root)
-        .ok_or_else(|| {
-            binding_contract(
-                crate::compilation::SemanticQueryContext::Expression {
-                    unit: key.clone(),
-                    expression: root,
-                },
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::Type,
-                ),
-            )
-        })?;
+    let result = semantics.result().value().types().expression(root).ok_or_else(|| {
+        binding_contract(
+            crate::compilation::SemanticQueryContext::Expression { unit: key.clone(), expression: root },
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Type),
+        )
+    })?;
 
-    let expression = bound
-        .result()
-        .value()
-        .view()
-        .expression(root)
-        .ok_or_else(|| {
-            binding_contract(
-                crate::compilation::SemanticQueryContext::Unit(key.clone()),
-                crate::compilation::SemanticQueryViolation::MissingBoundNode(root.into()),
-            )
-        })?;
+    let expression = bound.result().value().view().expression(root).ok_or_else(|| {
+        binding_contract(
+            crate::compilation::SemanticQueryContext::Unit(key.clone()),
+            crate::compilation::SemanticQueryViolation::MissingBoundNode(root.into()),
+        )
+    })?;
 
     let dependencies = body.result().value().dependencies();
 
     let contract = dependencies
         .expression(root)
         .and_then(|contract| dependencies.contract(contract))
-        .unwrap_or_else(|| {
-            panic!("checked expression {root:?} in {key:?} retains its dependency contract")
-        });
+        .unwrap_or_else(|| panic!("checked expression {root:?} in {key:?} retains its dependency contract"));
 
-    let dependency_contract =
-        portable_dependency_contract(context, storage.result().value(), contract)?;
+    let dependency_contract = portable_dependency_contract(context, storage.result().value(), contract)?;
 
-    let returned =
-        super::super::result_dependencies::expression_result_dependencies(context, &key)?;
+    let returned = super::super::result_dependencies::expression_result_dependencies(context, &key)?;
 
-    let diagnostics = checked_source_diagnostics(&bound, &semantics, &storage, &body)
-        .merged(returned.diagnostics());
+    let diagnostics = checked_source_diagnostics(&bound, &semantics, &storage, &body).merged(returned.diagnostics());
 
     Ok(CheckedSourceExpression {
         result: result.ty(),
         dependency_contract,
         result_dependencies: *returned.value(),
         diagnostics,
-        is_recovered: expression.is_recovered()
-            || result.is_recovered()
-            || dependencies.is_recovered(),
+        is_recovered: expression.is_recovered() || result.is_recovered() || dependencies.is_recovered(),
     })
 }
 
@@ -219,13 +175,8 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .bound_unit_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let (BoundUnitRoot::ExpressionSequence(_) | BoundUnitRoot::Expression(_)) =
-        bound.result().value().root()
-    else {
-        panic!(
-            "checked predicate unit {key:?} has unexpected root {:?}",
-            bound.result().value().root()
-        );
+    let (BoundUnitRoot::ExpressionSequence(_) | BoundUnitRoot::Expression(_)) = bound.result().value().root() else {
+        panic!("checked predicate unit {key:?} has unexpected root {:?}", bound.result().value().root());
     };
 
     let semantics = compilation
@@ -279,11 +230,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .map_err(super::super::binding::binder_error)?;
 
     let predicate_definitions = compilation
-        .execution_predicate_inputs(
-            semantics.result().value(),
-            context.cancellation,
-            &mut diagnostics,
-        )
+        .execution_predicate_inputs(semantics.result().value(), context.cancellation, &mut diagnostics)
         .map_err(super::super::binding::binder_error)?;
 
     let normalized = bray_checker::predicate_conditions_with_inputs(
@@ -293,10 +240,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         context.semantic_values(),
         compilation.available_compiler_known_symbols(),
         &constants,
-        Some((
-            storage.result().value(),
-            body.result().value().storage_flow(),
-        )),
+        Some((storage.result().value(), body.result().value().storage_flow())),
         Some(&predicate_definitions),
     )
     .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
@@ -305,19 +249,12 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
     let mut execution_requirements = Vec::new();
 
     for entry in normalized {
-        let assertion = contract_assertion(
-            context,
-            bound.result().value(),
-            semantics.result().value(),
-            &entry,
-            &mut diagnostics,
-        )?;
+        let assertion =
+            contract_assertion(context, bound.result().value(), semantics.result().value(), &entry, &mut diagnostics)?;
 
         let bray_checker::PredicateEntry { expression, condition, domain, .. } = entry;
 
-        let contract = dependencies
-            .expression(expression)
-            .and_then(|contract| dependencies.contract(contract));
+        let contract = dependencies.expression(expression).and_then(|contract| dependencies.contract(contract));
 
         let Some(contract) = contract else {
             panic!("checked predicate {expression:?} in {key:?} retains its dependency contract");
@@ -325,15 +262,8 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
 
         let dependency = portable_dependency_contract(context, storage.result().value(), contract)?;
 
-        let term = bray_checker::execution_condition_term(
-            context.semantic_values(),
-            &condition,
-            &inputs,
-            boolean,
-        )
-        .map_err(|error| {
-            BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error))
-        })?;
+        let term = bray_checker::execution_condition_term(context.semantic_values(), &condition, &inputs, boolean)
+            .map_err(|error| BindingQueryError::Binding(bray_binder::BindingError::SemanticValue(error)))?;
 
         predicates.push(
             bray_symbols::PredicateSemanticSummary::new(dependency)
@@ -341,22 +271,13 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
                 .with_assertion(assertion),
         );
 
-        if let Some(requirement) = execution_requirement(
-            semantics
-                .result()
-                .value()
-                .selections()
-                .expression(expression),
-        ) {
+        if let Some(requirement) = execution_requirement(semantics.result().value().selections().expression(expression))
+        {
             execution_requirements.push(requirement);
         }
     }
 
-    Ok(CheckedSourcePredicateSequence {
-        predicates,
-        execution_requirements,
-        diagnostics,
-    })
+    Ok(CheckedSourcePredicateSequence { predicates, execution_requirements, diagnostics })
 }
 
 /// Returns the explicit message of a contract assertion, `Some(None)` for an assertion without
@@ -380,7 +301,8 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
     };
 
     let source = |expression| {
-        let origin = bound.view().expression(expression).expect("checked contract entry retains its expressions").origin();
+        let origin =
+            bound.view().expression(expression).expect("checked contract entry retains its expressions").origin();
 
         super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
     };
@@ -391,8 +313,10 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
 
     let message = structured.operands().get(1).copied();
 
-    let literal = message.filter(|message| matches!(bound.view().expression(*message),
-        Some(BoundExpression::Literal(literal)) if literal.kind() == BoundLiteralKind::String));
+    let literal = message.filter(|message| {
+        matches!(bound.view().expression(*message),
+        Some(BoundExpression::Literal(literal)) if literal.kind() == BoundLiteralKind::String)
+    });
 
     let uncheckable = match entry.domain {
         bray_symbols::PredicateDomain::Value => None,
@@ -410,8 +334,12 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
             Some(bray_diagnostics::DiagnosticArg::uncheckable_condition(condition)),
         ))
     } else {
-        message.filter(|message| literal.is_none() && !matches!(bound.view().expression(*message),
-            Some(BoundExpression::Structured(absent)) if absent.kind() == BoundStructuredExpressionKind::Absence))
+        message
+            .filter(|message| {
+                literal.is_none()
+                    && !matches!(bound.view().expression(*message),
+            Some(BoundExpression::Structured(absent)) if absent.kind() == BoundStructuredExpressionKind::Absence)
+            })
             .map(|message| {
                 (
                     DiagnosticKind::CheckingContractAssertionMessageNotLiteral,
@@ -426,8 +354,8 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
         let node = source(expression)?;
         let span = bray_source::SourceSpan::new(node.source().source_id(), node.range());
 
-        let diagnostic = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
-            .with_primary_span(span);
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error).with_primary_span(span);
 
         // The uncheckable condition names its cause in the message and in the label.
         diagnostics.add(match argument {
@@ -444,9 +372,7 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
     Ok(Some(literal.and_then(|literal| semantics.literals().expression(literal))))
 }
 
-fn execution_requirement(
-    selection: Option<&SemanticSelection>,
-) -> Option<CallableExecutionRequirement> {
+fn execution_requirement(selection: Option<&SemanticSelection>) -> Option<CallableExecutionRequirement> {
     let SemanticSelection::Call(call) = selection? else {
         return None;
     };
@@ -459,9 +385,7 @@ fn execution_requirement(
         return None;
     };
 
-    Some(CallableExecutionRequirement::new(
-        instance.definition().into_any(),
-    ))
+    Some(CallableExecutionRequirement::new(instance.definition().into_any()))
 }
 
 fn checked_source_diagnostics(
@@ -492,8 +416,7 @@ pub(super) fn syntax_diagnostics(
             .iter()
             .filter(|diagnostic| {
                 diagnostic.primary_span().is_some_and(|span| {
-                    span.source_id() == anchor.source_id()
-                        && anchor.full_range().contains_range(span.range())
+                    span.source_id() == anchor.source_id() && anchor.full_range().contains_range(span.range())
                 })
             })
             .cloned(),

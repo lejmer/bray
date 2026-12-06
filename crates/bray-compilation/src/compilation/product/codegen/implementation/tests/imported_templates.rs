@@ -1,15 +1,12 @@
 use super::support::artifacts::assert_source_emits_valid_native_units;
 use super::support::compilation::{product_codegen_reachability, test_product_identity};
 use super::support::dependencies::{
-    GenericDependencyFixture, generic_consumer_for_target_with_source,
-    generic_dependency_from_fixture,
+    GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
 };
 use super::support::mappings::realize_codegen_mappings;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
-use crate::{
-    CancellationToken, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget,
-};
+use crate::{CancellationToken, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
 use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization};
 use bray_ir::{MirOperationKind, MirUnitKey};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
@@ -41,11 +38,7 @@ const SCALAR_COMPARISON_CALL_SOURCE: &str = concat!(
 fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() {
     let compilation = generic_consumer(generic_dependency(true));
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let cancellation = CancellationToken::new();
 
@@ -55,23 +48,15 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+    let semantic =
+        compilation.product_semantics().unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let imported = reachability
@@ -112,9 +97,7 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
         let first = compilation
             .codegen_partition_compatibility(
                 instance,
-                reachability
-                    .instance(instance.key())
-                    .expect("retained instance must be concrete"),
+                reachability.instance(instance.key()).expect("retained instance must be concrete"),
                 &first_product,
                 &roots,
                 &cancellation,
@@ -124,9 +107,7 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
         let other = compilation
             .codegen_partition_compatibility(
                 instance,
-                reachability
-                    .instance(instance.key())
-                    .expect("retained instance must be concrete"),
+                reachability.instance(instance.key()).expect("retained instance must be concrete"),
                 &other_product,
                 &roots,
                 &cancellation,
@@ -181,11 +162,7 @@ public func invoke<T>(pos value: T)
         ),
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
@@ -208,10 +185,7 @@ public func invoke<T>(pos value: T)
 #[test]
 #[ignore = "tier:native"]
 fn scalar_comparison_callable_is_lowered_as_native_intrinsic() {
-    assert_source_emits_valid_native_units(
-        SCALAR_COMPARISON_CALL_SOURCE,
-        crate::BuildConfiguration::Development,
-    );
+    assert_source_emits_valid_native_units(SCALAR_COMPARISON_CALL_SOURCE, crate::BuildConfiguration::Development);
 }
 
 #[test]
@@ -223,11 +197,7 @@ fn imported_trait_default_bodies_specialize_with_the_consumer_implementation() {
         TRAIT_DEFAULT_CONSUMER_SOURCE,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
@@ -256,11 +226,7 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
         CONSTRAINED_IMPLEMENTATION_CONSUMER_SOURCE,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let cancellation = CancellationToken::new();
 
@@ -270,9 +236,8 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+    let semantic =
+        compilation.product_semantics().unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
@@ -280,19 +245,11 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
 
     // The wrapper member dispatches through `S: Source`, so its instance carries that witness.
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     assert!(reachability.graph().instances().iter().any(|instance| {
-        matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-            && instance.key().witnesses().len() == 2
+        matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)) && instance.key().witnesses().len() == 2
     }));
 
     realize_codegen_mappings(&compilation, &reachability);
@@ -303,11 +260,7 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
 fn imported_generic_template_families_merge_protected_frame_requirements() {
     let compilation = async_generic_consumer(generic_async_dependency());
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let address = imported_nested_template_address(&compilation).symbol();
 
@@ -332,28 +285,15 @@ fn imported_generic_template_families_merge_protected_frame_requirements() {
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+    let semantic =
+        compilation.product_semantics().unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
 
     let roots = compilation
-        .product_root_instances(
-            semantic.value(),
-            None,
-            &target,
-            &compilation.state.cancellation,
-        )
+        .product_root_instances(semantic.value(), None, &target, &compilation.state.cancellation)
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &compilation.state.cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &compilation.state.cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let frames = reachability
@@ -400,21 +340,12 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
+    let target =
+        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
 
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
+    let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
     let cancellation = &compilation.state.cancellation;
 
@@ -423,14 +354,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let mut checked = 0;
@@ -444,9 +368,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
             continue;
         };
 
-        let completion = frame
-            .completion_state()
-            .expect("imported owned result retains disposal");
+        let completion = frame.completion_state().expect("imported owned result retains disposal");
 
         let state = frame
             .states()
@@ -457,30 +379,21 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         assert!(state.retention().is_completion_cleanup());
 
         assert!(
-            state
-                .retention()
-                .initialized_storages()
-                .iter()
-                .any(|storage| {
-                    instance.mir().storage(*storage).is_some_and(|storage| {
-                        matches!(storage.kind(), bray_ir::MirStorageKind::FrameCompletion)
-                    })
-                }),
+            state.retention().initialized_storages().iter().any(|storage| {
+                instance
+                    .mir()
+                    .storage(*storage)
+                    .is_some_and(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::FrameCompletion))
+            }),
             "imported generic cleanup retains its completed owner storage"
         );
 
-        assert_eq!(
-            state.retention().lane_requirements(),
-            [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
-        );
+        assert_eq!(state.retention().lane_requirements(), [bray_runtime_interface::ExecutionLaneRequirement::Blocking]);
 
         checked += 1;
     }
 
-    assert_eq!(
-        checked, 3,
-        "all imported generic async bodies must retain the concrete result contract"
-    );
+    assert_eq!(checked, 3, "all imported generic async bodies must retain the concrete result contract");
 
     realize_codegen_mappings(&compilation, &reachability);
 }
@@ -493,17 +406,11 @@ fn imported_generic_templates_are_shared_by_concurrent_requests() {
 
     std::thread::scope(|scope| {
         let first = scope.spawn(|| {
-            compilation.imported_executable_template_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            compilation.imported_executable_template_with_cancellation(address, &compilation.state.cancellation)
         });
 
         let second = scope.spawn(|| {
-            compilation.imported_executable_template_with_cancellation(
-                address,
-                &compilation.state.cancellation,
-            )
+            compilation.imported_executable_template_with_cancellation(address, &compilation.state.cancellation)
         });
 
         let first = first
@@ -532,22 +439,14 @@ fn imported_executable_templates_reject_a_different_target_contract() {
 
     let result = compilation
         .imported_executable_template_with_cancellation(
-            crate::fact::ImportedExecutableTemplateAddress::root(first_imported_function_address(
-                &compilation,
-            )),
+            crate::fact::ImportedExecutableTemplateAddress::root(first_imported_function_address(&compilation)),
             &compilation.state.cancellation,
         )
         .unwrap_or_else(|error| panic!("target mismatch must be diagnosed: {error:?}"));
 
     assert!(result.value().is_none());
 
-    assert_eq!(
-        result
-            .diagnostics()
-            .by_kind(bray_diagnostics::DiagnosticKind::InterfaceValidationFailed)
-            .count(),
-        1
-    );
+    assert_eq!(result.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::InterfaceValidationFailed).count(), 1);
 }
 
 #[test]
@@ -557,22 +456,14 @@ fn malformed_imported_executable_templates_publish_dependency_diagnostics() {
 
     let result = compilation
         .imported_executable_template_with_cancellation(
-            crate::fact::ImportedExecutableTemplateAddress::root(first_imported_function_address(
-                &compilation,
-            )),
+            crate::fact::ImportedExecutableTemplateAddress::root(first_imported_function_address(&compilation)),
             &compilation.state.cancellation,
         )
         .unwrap_or_else(|error| panic!("malformed template must be diagnosed: {error:?}"));
 
     assert!(result.value().is_none());
 
-    assert_eq!(
-        result
-            .diagnostics()
-            .by_kind(bray_diagnostics::DiagnosticKind::InterfaceValidationFailed)
-            .count(),
-        1
-    );
+    assert_eq!(result.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::InterfaceValidationFailed).count(), 1);
 }
 
 #[test]
@@ -580,11 +471,7 @@ fn malformed_imported_executable_templates_publish_dependency_diagnostics() {
 fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
     let compilation = generic_consumer(generic_dependency(false));
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let cancellation = CancellationToken::new();
 
@@ -594,36 +481,25 @@ fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
-    let semantic = compilation
-        .product_semantics()
-        .unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
+    let semantic =
+        compilation.product_semantics().unwrap_or_else(|error| panic!("consumer product plan must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
-    let error = match compilation.codegen_reachability(
-        roots,
-        None,
-        &target,
-        CodegenOptions::default(),
-        false,
-        &cancellation,
-    ) {
-        Ok(_) => panic!("missing imported templates must stop code generation reachability"),
-        Err(error) => error,
-    };
+    let error =
+        match compilation.codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation) {
+            Ok(_) => panic!("missing imported templates must stop code generation reachability"),
+            Err(error) => error,
+        };
 
-    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) =
-        error
-    else {
+    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("missing imported template must preserve its diagnostics: {error:?}");
     };
 
     assert_eq!(
-        diagnostics
-            .by_kind(bray_diagnostics::DiagnosticKind::InterfaceExecutableTemplateUnavailable)
-            .count(),
+        diagnostics.by_kind(bray_diagnostics::DiagnosticKind::InterfaceExecutableTemplateUnavailable).count(),
         1
     );
 }
@@ -816,17 +692,10 @@ fn generic_consumer(dependency: DependencyInterfaceInput) -> crate::Compilation 
 }
 
 fn async_generic_consumer(dependency: DependencyInterfaceInput) -> crate::Compilation {
-    generic_consumer_for_target_with_source(
-        dependency,
-        SelectedTarget::baseline(),
-        ASYNC_GENERIC_CONSUMER_SOURCE,
-    )
+    generic_consumer_for_target_with_source(dependency, SelectedTarget::baseline(), ASYNC_GENERIC_CONSUMER_SOURCE)
 }
 
-fn generic_consumer_for_target(
-    dependency: DependencyInterfaceInput,
-    target: SelectedTarget,
-) -> crate::Compilation {
+fn generic_consumer_for_target(dependency: DependencyInterfaceInput, target: SelectedTarget) -> crate::Compilation {
     generic_consumer_for_target_with_source(dependency, target, GENERIC_CONSUMER_SOURCE)
 }
 
@@ -846,24 +715,16 @@ fn generic_dependency_with_templates(
     include_implementation: bool,
     malformed_templates: bool,
 ) -> DependencyInterfaceInput {
-    generic_dependency_from_fixture(
-        include_implementation,
-        malformed_templates,
-        GENERIC_DEPENDENCY,
-    )
+    generic_dependency_from_fixture(include_implementation, malformed_templates, GENERIC_DEPENDENCY)
 }
 
-fn first_imported_function_address(
-    compilation: &crate::Compilation,
-) -> bray_symbols::ImportedSemanticAddress {
+fn first_imported_function_address(compilation: &crate::Compilation) -> bray_symbols::ImportedSemanticAddress {
     let skeleton = compilation
         .imported_symbol_skeleton_result()
         .unwrap_or_else(|error| panic!("imported skeleton must load: {error:?}"));
 
-    let skeleton = skeleton
-        .value()
-        .as_deref()
-        .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
+    let skeleton =
+        skeleton.value().as_deref().unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
     skeleton
         .functions()
@@ -880,10 +741,8 @@ fn imported_nested_template_address(
         .imported_symbol_skeleton_result()
         .unwrap_or_else(|error| panic!("imported skeleton must load: {error:?}"));
 
-    let skeleton = skeleton
-        .value()
-        .as_deref()
-        .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
+    let skeleton =
+        skeleton.value().as_deref().unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
     skeleton
         .functions()
@@ -897,23 +756,15 @@ fn imported_nested_template_address(
                 )
                 .ok()?;
 
-            root.value()
-                .as_ref()?
-                .operations()
-                .iter()
-                .find_map(|operation| {
-                    let MirOperationKind::AnonymousCallable(
-                        bray_ir::MirAnonymousCallableReference::Imported(key),
-                    ) = operation.kind()
-                    else {
-                        return None;
-                    };
+            root.value().as_ref()?.operations().iter().find_map(|operation| {
+                let MirOperationKind::AnonymousCallable(bray_ir::MirAnonymousCallableReference::Imported(key)) =
+                    operation.kind()
+                else {
+                    return None;
+                };
 
-                    Some(crate::fact::ImportedExecutableTemplateAddress::new(
-                        symbol,
-                        key.template(),
-                    ))
-                })
+                Some(crate::fact::ImportedExecutableTemplateAddress::new(symbol, key.template()))
+            })
         })
         .unwrap_or_else(|| panic!("imported generic callable must reference a nested template"))
 }
@@ -967,29 +818,17 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
 
     let cancellation = CancellationToken::new();
 
-    let target = consumer
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
+    let target =
+        consumer.selected_target().target().codegen_target().expect("fixture target must support code generation");
 
-    let semantics = consumer
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
+    let semantics = consumer.product_semantics().expect("fixture product semantics must resolve");
 
     let roots = consumer
         .product_root_instances(semantics.value(), None, &target, &cancellation)
         .expect("fixture product roots must resolve");
 
     let reachability = consumer
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let destructor = reachability
@@ -998,22 +837,16 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         .iter()
         .find(|instance| {
             matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-                && instance.mir().storages().iter().any(|storage| {
-                    matches!(
-                        storage.kind(),
-                        bray_ir::MirStorageKind::BorrowedParameter(0)
-                    )
-                })
+                && instance
+                    .mir()
+                    .storages()
+                    .iter()
+                    .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BorrowedParameter(0)))
         })
         .expect("the imported consuming body remains one shared callable");
 
     let template = consumer
-        .codegen_mir_for_plan(
-            destructor.key(),
-            bray_ir::MirUnitId::new(0),
-            None,
-            &cancellation,
-        )
+        .codegen_mir_for_plan(destructor.key(), bray_ir::MirUnitId::new(0), None, &cancellation)
         .expect("fixture `codegen_mir_for_plan` call must succeed");
 
     assert!(template.is_valid());

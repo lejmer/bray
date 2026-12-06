@@ -17,13 +17,9 @@ impl StorageLease {
     pub(crate) fn acquire(path: &Path) -> Result<Self, StorageError> {
         let file = open_lock(path)?;
 
-        file.lock_shared()
-            .map_err(|error| StorageError::io(path, StorageOperation::Lock, error))?;
+        file.lock_shared().map_err(|error| StorageError::io(path, StorageOperation::Lock, error))?;
 
-        Ok(Self {
-            path: path.to_owned(),
-            _file: Arc::new(file),
-        })
+        Ok(Self { path: path.to_owned(), _file: Arc::new(file) })
     }
 
     /// The caller keeps the coordination lock until removal finishes or the entry is retired.
@@ -33,9 +29,7 @@ impl StorageLease {
         match file.try_lock() {
             Ok(()) => Ok(Some(file)),
             Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => {
-                Err(StorageError::io(path, StorageOperation::Lock, error))
-            }
+            Err(TryLockError::Error(error)) => Err(StorageError::io(path, StorageOperation::Lock, error)),
         }
     }
 }

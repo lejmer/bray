@@ -64,9 +64,7 @@ pub(crate) struct GreenNodeBuilder {
 
 impl GreenNodeBuilder {
     pub(crate) const fn new() -> Self {
-        Self {
-            children: Vec::new(),
-        }
+        Self { children: Vec::new() }
     }
 
     pub(crate) fn push_element(&mut self, element: GreenElement) {
@@ -113,10 +111,7 @@ fn skipped_syntax_node(tokens: impl IntoIterator<Item = SyntaxToken>) -> Option<
     let mut has_tokens = false;
 
     for token in tokens {
-        assert!(
-            token.is_present(),
-            "skipped syntax can only contain present source tokens"
-        );
+        assert!(token.is_present(), "skipped syntax can only contain present source tokens");
 
         has_tokens = true;
 
@@ -130,18 +125,8 @@ fn skipped_syntax_node(tokens: impl IntoIterator<Item = SyntaxToken>) -> Option<
     }
 }
 
-pub(crate) fn require_token_kind(
-    actual: SyntaxKind,
-    expected: SyntaxKind,
-    slot_name: &'static str,
-) {
-    assert_eq!(
-        actual,
-        expected,
-        "syntax slot `{}` expected token kind `{}`",
-        slot_name,
-        expected.as_str()
-    );
+pub(crate) fn require_token_kind(actual: SyntaxKind, expected: SyntaxKind, slot_name: &'static str) {
+    assert_eq!(actual, expected, "syntax slot `{}` expected token kind `{}`", slot_name, expected.as_str());
 }
 
 #[cfg(test)]
@@ -181,10 +166,8 @@ mod tests {
     fn green_node_builders_accept_token_elements() {
         let mut child_builder = GreenNodeBuilder::new();
 
-        child_builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        child_builder
+            .push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
 
         let child = child_builder.build(SyntaxKind::SourceUnit);
 
@@ -193,10 +176,7 @@ mod tests {
         parent_builder.push_element(child.into());
         parent_builder.push_tokens([SyntaxToken::end_of_file(TextSize::new(4))]);
 
-        assert_eq!(
-            parent_builder.last_token().map(|(kind, _presence)| kind),
-            Some(SyntaxKind::EndOfFileToken)
-        );
+        assert_eq!(parent_builder.last_token().map(|(kind, _presence)| kind), Some(SyntaxKind::EndOfFileToken));
     }
 
     #[test]
@@ -204,10 +184,8 @@ mod tests {
         let mut first_builder = GreenNodeBuilder::new();
         let mut second_builder = GreenNodeBuilder::new();
 
-        first_builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        first_builder
+            .push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
 
         second_builder.push_token(SyntaxToken::end_of_file(TextSize::new(4)));
 
@@ -218,33 +196,22 @@ mod tests {
 
         parent_builder.push_elements([first.into(), second.into()]);
 
-        assert_eq!(
-            parent_builder.last_token().map(|(kind, _presence)| kind),
-            Some(SyntaxKind::EndOfFileToken)
-        );
+        assert_eq!(parent_builder.last_token().map(|(kind, _presence)| kind), Some(SyntaxKind::EndOfFileToken));
     }
 
     #[test]
     fn green_node_builders_attach_skipped_syntax_nodes() {
         let mut builder = GreenNodeBuilder::new();
 
-        builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        builder.push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
 
-        builder.push_skipped_tokens([SyntaxToken::invalid(TextRange::new(
-            TextSize::new(4),
-            TextSize::new(5),
-        ))]);
+        builder.push_skipped_tokens([SyntaxToken::invalid(TextRange::new(TextSize::new(4), TextSize::new(5)))]);
 
         builder.push_token(SyntaxToken::end_of_file(TextSize::new(5)));
 
         let node = builder.build(SyntaxKind::SourceUnit);
 
-        let skipped_nodes = node
-            .skipped_syntax_nodes(TextSize::ZERO)
-            .collect::<Vec<_>>();
+        let skipped_nodes = node.skipped_syntax_nodes(TextSize::ZERO).collect::<Vec<_>>();
 
         assert_eq!(skipped_nodes.len(), 1);
         assert_eq!(skipped_nodes[0].0.kind(), SyntaxKind::SkippedSyntax);
@@ -257,11 +224,7 @@ mod tests {
 
         let missing = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4));
 
-        require_token_kind(
-            missing.kind(),
-            SyntaxKind::SemicolonToken,
-            "statement.semicolon_token",
-        );
+        require_token_kind(missing.kind(), SyntaxKind::SemicolonToken, "statement.semicolon_token");
 
         slot.set(missing.clone());
 

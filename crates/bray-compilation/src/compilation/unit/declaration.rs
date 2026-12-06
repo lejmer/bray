@@ -6,8 +6,7 @@ use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, SymbolGraph, Symbol
 use bray_syntax::{SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 
 use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
+    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CompilationFactKey, FactQueryError};
 
@@ -48,27 +47,20 @@ impl DeclaredUnitIndex {
             }
         }
 
-        Ok(Self {
-            keys: keys.into_boxed_slice(),
-            primary,
-        })
+        Ok(Self { keys: keys.into_boxed_slice(), primary })
     }
 }
 
 impl Compilation {
     fn declared_units(&self) -> Result<&DeclaredUnitIndex, FactQueryError> {
-        self.evaluate_query(
-            CompilationFactKey::DeclaredUnits,
-            &self.state.declared_units,
-            || DeclaredUnitIndex::new(self.compute_declared_unit_keys()?),
-        )
+        self.evaluate_query(CompilationFactKey::DeclaredUnits, &self.state.declared_units, || {
+            DeclaredUnitIndex::new(self.compute_declared_unit_keys()?)
+        })
         .as_ref()
         .map_err(Clone::clone)
     }
 
-    pub(in crate::compilation) fn declared_unit_keys(
-        &self,
-    ) -> Result<&[BoundUnitKey], FactQueryError> {
+    pub(in crate::compilation) fn declared_unit_keys(&self) -> Result<&[BoundUnitKey], FactQueryError> {
         Ok(&self.declared_units()?.keys)
     }
 
@@ -84,11 +76,7 @@ impl Compilation {
         };
 
         // Lookup and the returned request share Arc-backed identities with the immutable index.
-        Ok(self
-            .declared_units()?
-            .primary
-            .get(&(owner.clone(), kind))
-            .cloned())
+        Ok(self.declared_units()?.primary.get(&(owner.clone(), kind)).cloned())
     }
 
     pub(in crate::compilation) fn predicate_definition_key(
@@ -99,9 +87,7 @@ impl Compilation {
     }
 
     #[cfg(test)]
-    pub(in crate::compilation) fn declared_unit_keys_for_test(
-        &self,
-    ) -> Result<Vec<BoundUnitKey>, FactQueryError> {
+    pub(in crate::compilation) fn declared_unit_keys_for_test(&self) -> Result<Vec<BoundUnitKey>, FactQueryError> {
         // Test callers reorder or retain their own unit inventory.
         Ok(self.declared_unit_keys()?.to_vec())
     }
@@ -129,14 +115,7 @@ impl Compilation {
 
             self.push_primary_unit_key(&mut keys, declaration, owner.clone(), &syntax_index)?;
 
-            self.push_surface_unit_keys(
-                &mut keys,
-                declaration,
-                symbol,
-                owner,
-                symbols,
-                &syntax_index,
-            )?;
+            self.push_surface_unit_keys(&mut keys, declaration, symbol, owner, symbols, &syntax_index)?;
         }
 
         Ok(keys)
@@ -154,22 +133,16 @@ impl Compilation {
         if callable_body_kind(declaration.kind()) && syntax.has_callable_body(anchor) {
             let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-            push_key(
-                keys,
-                BoundUnitKey::callable_body(owner, self.bound_source(anchor)?),
-                context,
-            )?;
+            push_key(keys, BoundUnitKey::callable_body(owner, self.bound_source(anchor)?), context)?;
 
             return Ok(());
         }
 
         let constructor = match declaration.kind() {
-            DeclarationKind::Constant
-            | DeclarationKind::Static
-            | DeclarationKind::TraitConstantMember => BoundUnitKey::constant_template,
-            DeclarationKind::Predicate | DeclarationKind::TraitPredicateMember => {
-                BoundUnitKey::predicate_definition
+            DeclarationKind::Constant | DeclarationKind::Static | DeclarationKind::TraitConstantMember => {
+                BoundUnitKey::constant_template
             }
+            DeclarationKind::Predicate | DeclarationKind::TraitPredicateMember => BoundUnitKey::predicate_definition,
             _ => return Ok(()),
         };
 
@@ -179,11 +152,7 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-        push_key(
-            keys,
-            constructor(owner, self.bound_source(expression)?),
-            context,
-        )
+        push_key(keys, constructor(owner, self.bound_source(expression)?), context)
     }
 
     fn push_surface_unit_keys(
@@ -206,12 +175,12 @@ impl Compilation {
 
             let generic = self
                 .binding_context(&self.state.cancellation)?
-                .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                    bray_symbols::GenericDeclarationTemplateQuery,
-                >::new(
-                    bray_symbols::GenericOwnerId::try_new(symbol)
-                        .expect("static constraints belong to a generic owner"),
-                ))
+                .resolve_symbol_query(
+                    bray_symbols::SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
+                        bray_symbols::GenericOwnerId::try_new(symbol)
+                            .expect("static constraints belong to a generic owner"),
+                    ),
+                )
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             for constraint in generic.value().constraints() {
@@ -227,16 +196,10 @@ impl Compilation {
 
         for anchor in declaration.surface().contract_clauses() {
             // Static predicates already have their individual constraint units above.
-            if anchor.syntax_kind() != SyntaxKind::WithClause
-                && syntax.surface_expression(*anchor).is_some()
-            {
+            if anchor.syntax_kind() != SyntaxKind::WithClause && syntax.surface_expression(*anchor).is_some() {
                 let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-                push_key(
-                    keys,
-                    BoundUnitKey::contract_clause(owner.clone(), self.bound_source(*anchor)?),
-                    context,
-                )?;
+                push_key(keys, BoundUnitKey::contract_clause(owner.clone(), self.bound_source(*anchor)?), context)?;
             }
         }
 
@@ -265,11 +228,7 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
-        push_key(
-            keys,
-            BoundUnitKey::runtime_default(provider, self.bound_source(expression)?),
-            context,
-        )
+        push_key(keys, BoundUnitKey::runtime_default(provider, self.bound_source(expression)?), context)
     }
 }
 
@@ -343,9 +302,7 @@ impl SemanticSyntaxIndex {
                 let expression_depth = depth - active_depth;
 
                 if node.kind() == SyntaxKind::Expression
-                    && entry
-                        .surface_expression_depth
-                        .is_none_or(|current| expression_depth < current)
+                    && entry.surface_expression_depth.is_none_or(|current| expression_depth < current)
                 {
                     entry.surface_expression = Some(anchor);
                     entry.surface_expression_depth = Some(expression_depth);
@@ -359,9 +316,7 @@ impl SemanticSyntaxIndex {
     }
 
     fn has_callable_body(&self, anchor: SyntaxAnchor) -> bool {
-        self.entries
-            .get(&anchor)
-            .is_some_and(|entry| entry.has_callable_body)
+        self.entries.get(&anchor).is_some_and(|entry| entry.has_callable_body)
     }
 
     fn surface_expression(&self, anchor: SyntaxAnchor) -> Option<SyntaxAnchor> {
@@ -434,31 +389,15 @@ mod tests {
         "#,
         );
 
-        let index = compilation
-            .declared_units()
-            .expect("fixture declarations must bind their units");
+        let index = compilation.declared_units().expect("fixture declarations must bind their units");
 
-        let constraints = index
-            .keys
-            .iter()
-            .filter(|key| key.kind() == BoundUnitKind::Constraint)
-            .collect::<Vec<_>>();
+        let constraints = index.keys.iter().filter(|key| key.kind() == BoundUnitKind::Constraint).collect::<Vec<_>>();
 
         assert_eq!(constraints.len(), 1);
 
-        assert_eq!(
-            constraints[0].source().syntax().syntax_kind(),
-            bray_syntax::SyntaxKind::Expression
-        );
+        assert_eq!(constraints[0].source().syntax().syntax_kind(), bray_syntax::SyntaxKind::Expression);
 
-        assert_eq!(
-            index
-                .keys
-                .iter()
-                .filter(|key| key.kind() == BoundUnitKind::ContractClause)
-                .count(),
-            1
-        );
+        assert_eq!(index.keys.iter().filter(|key| key.kind() == BoundUnitKind::ContractClause).count(), 1);
     }
 
     #[test]
@@ -479,21 +418,16 @@ mod tests {
         "#,
         );
 
-        let index = compilation
-            .declared_units()
-            .expect("fixture declarations must bind their units");
+        let index = compilation.declared_units().expect("fixture declarations must bind their units");
 
-        let symbols = compilation
-            .symbol_graph()
-            .expect("fixture compilation must build its symbol graph");
+        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
 
         assert_eq!(index.primary.len(), 5);
         assert_eq!(index.keys.len(), 7);
 
         for key in index.primary.values() {
-            let owner = symbols
-                .symbol_for_key(key.declared_owner())
-                .expect("fixture `symbol_for_key` call must succeed");
+            let owner =
+                symbols.symbol_for_key(key.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
 
             assert_eq!(
                 compilation
@@ -509,9 +443,8 @@ mod tests {
             .find(|key| key.kind() == BoundUnitKind::CallableBody)
             .expect("fixture lookup must find its expected value");
 
-        let callable_owner = symbols
-            .symbol_for_key(callable.declared_owner())
-            .expect("fixture `symbol_for_key` call must succeed");
+        let callable_owner =
+            symbols.symbol_for_key(callable.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
 
         assert_eq!(
             compilation
@@ -527,18 +460,11 @@ mod tests {
             None
         );
 
-        assert!(std::ptr::eq(
-            index,
-            compilation
-                .declared_units()
-                .expect("fixture declarations must bind their units")
-        ));
+        assert!(std::ptr::eq(index, compilation.declared_units().expect("fixture declarations must bind their units")));
 
         assert!(std::ptr::eq(
             index.keys.as_ref(),
-            compilation
-                .declared_unit_keys()
-                .expect("fixture `declared_unit_keys` call must succeed"),
+            compilation.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed"),
         ));
     }
 
@@ -562,36 +488,22 @@ mod tests {
                     scope.spawn(move || {
                         barrier.wait();
 
-                        compilation
-                            .declared_units()
-                            .expect("fixture declarations must bind their units")
+                        compilation.declared_units().expect("fixture declarations must bind their units")
                     })
                 })
                 .collect::<Vec<_>>();
 
             let inventories = requests
                 .into_iter()
-                .map(|request| {
-                    request
-                        .join()
-                        .expect("fixture worker must join successfully")
-                })
+                .map(|request| request.join().expect("fixture worker must join successfully"))
                 .collect::<Vec<_>>();
 
             assert!(inventories.iter().all(|index| {
-                std::ptr::eq(
-                    *index,
-                    compilation
-                        .declared_units()
-                        .expect("fixture declarations must bind their units"),
-                )
+                std::ptr::eq(*index, compilation.declared_units().expect("fixture declarations must bind their units"))
             }));
 
             assert_eq!(
-                compilation
-                    .declared_unit_keys()
-                    .expect("fixture `declared_unit_keys` call must succeed")
-                    .len(),
+                compilation.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(),
                 2
             );
         });
@@ -605,20 +517,13 @@ mod tests {
 
         let previous = compilation(SOURCE);
 
-        let index = previous
-            .declared_units()
-            .expect("fixture declarations must bind their units");
+        let index = previous.declared_units().expect("fixture declarations must bind their units");
 
         let unchanged = previous
             .updated_sources(vec![source_input(SOURCE, 0)])
             .expect("fixture `updated_sources` call must succeed");
 
-        assert!(std::ptr::eq(
-            index,
-            unchanged
-                .declared_units()
-                .expect("fixture declarations must bind their units")
-        ));
+        assert!(std::ptr::eq(index, unchanged.declared_units().expect("fixture declarations must bind their units")));
 
         let changed = previous
             .updated_sources(vec![source_input(
@@ -632,28 +537,11 @@ mod tests {
 
         assert!(changed.state.declared_units.get().is_none());
 
-        assert_eq!(
-            changed
-                .declared_unit_keys()
-                .expect("fixture `declared_unit_keys` call must succeed")
-                .len(),
-            2
-        );
+        assert_eq!(changed.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(), 2);
 
-        assert_eq!(
-            previous
-                .declared_unit_keys()
-                .expect("fixture `declared_unit_keys` call must succeed")
-                .len(),
-            1
-        );
+        assert_eq!(previous.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(), 1);
 
-        assert!(!std::ptr::eq(
-            index,
-            changed
-                .declared_units()
-                .expect("fixture declarations must bind their units")
-        ));
+        assert!(!std::ptr::eq(index, changed.declared_units().expect("fixture declarations must bind their units")));
     }
 
     #[test]

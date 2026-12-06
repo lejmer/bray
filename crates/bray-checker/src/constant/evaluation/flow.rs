@@ -3,9 +3,7 @@ use bray_bound_tree::{
     BoundStructuredExpression, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_symbols::{
-    AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueKind, TypeId, UnionSymbolId,
-};
+use bray_symbols::{AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueKind, TypeId, UnionSymbolId};
 
 use crate::CheckerRequestContext;
 use crate::representation::type_representation;
@@ -27,14 +25,10 @@ impl<'view, 'input, 'types, C> Evaluator<'view, 'input, 'types, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    pub(super) fn evaluate_flow(
-        &mut self,
-        expression: BoundExpressionId,
-    ) -> Result<EvaluationFlow, EvaluationFailure> {
-        let bound =
-            self.request
-                .view()
-                .expression(expression).unwrap_or_else(|| panic!("evaluate_flow requires checked expression type or node, expression: {expression:?}"));
+    pub(super) fn evaluate_flow(&mut self, expression: BoundExpressionId) -> Result<EvaluationFlow, EvaluationFailure> {
+        let bound = self.request.view().expression(expression).unwrap_or_else(|| {
+            panic!("evaluate_flow requires checked expression type or node, expression: {expression:?}")
+        });
 
         let evaluated = match bound {
             BoundExpression::Block(block) => {
@@ -82,9 +76,7 @@ where
                 };
 
                 match transfer.kind() {
-                    BoundControlTransferKind::Yield => {
-                        Ok(EvaluationFlow::Yield { term, source_type })
-                    }
+                    BoundControlTransferKind::Yield => Ok(EvaluationFlow::Yield { term, source_type }),
                     BoundControlTransferKind::Return => {
                         let result_type = self.input.result_type().unwrap_or(source_type);
 
@@ -136,9 +128,7 @@ where
             if let Some(ty) = result.map_err(|error| self.record_query_failure(error))? {
                 return Err(EvaluationFailure::Source {
                     expression,
-                    diagnostic: crate::constant::diagnostic::ConstantDiagnostic::NonMaterializable(
-                        ty,
-                    ),
+                    diagnostic: crate::constant::diagnostic::ConstantDiagnostic::NonMaterializable(ty),
                 });
             }
         }
@@ -151,10 +141,9 @@ where
         block: BoundBlockId,
         result_type: TypeId,
     ) -> Result<EvaluationFlow, EvaluationFailure> {
-        let block = self
-            .request
-            .view()
-            .block(block).unwrap_or_else(|| panic!("evaluate_block requires checked input, block: {block:?}, result_type: {result_type:?}"));
+        let block = self.request.view().block(block).unwrap_or_else(|| {
+            panic!("evaluate_block requires checked input, block: {block:?}, result_type: {result_type:?}")
+        });
 
         let initial = self.intern_value_term(result_type, ConstantValueKind::Unit);
         let mut result = (initial, result_type);
@@ -165,9 +154,7 @@ where
             match item {
                 BoundBlockItem::LocalConstant(constant) => {
                     let Some(symbol) = constant.symbol() else {
-                        return Err(EvaluationFailure::invalid_expression(
-                            constant.initializer(),
-                        ));
+                        return Err(EvaluationFailure::invalid_expression(constant.initializer()));
                     };
 
                     let value = self.evaluate(constant.initializer())?;
@@ -208,8 +195,7 @@ where
             }
         }
 
-        self.adapt_nullable_present(result.0, result.1, result_type)
-            .map(EvaluationFlow::Value)
+        self.adapt_nullable_present(result.0, result.1, result_type).map(EvaluationFlow::Value)
     }
 
     fn evaluate_conditional(
@@ -217,9 +203,7 @@ where
         expression: BoundExpressionId,
         conditional: &BoundStructuredExpression,
     ) -> Result<EvaluationFlow, EvaluationFailure> {
-        if conditional.operands().is_empty()
-            || conditional.blocks().len() < conditional.operands().len()
-        {
+        if conditional.operands().is_empty() || conditional.blocks().len() < conditional.operands().len() {
             return Err(EvaluationFailure::invalid_expression(expression));
         }
 
@@ -233,9 +217,7 @@ where
 
         match conditional.blocks().get(conditional.operands().len()) {
             Some(block) => self.evaluate_block(*block, ty?),
-            None => Ok(EvaluationFlow::Value(
-                self.intern_value_term(ty?, ConstantValueKind::Unit),
-            )),
+            None => Ok(EvaluationFlow::Value(self.intern_value_term(ty?, ConstantValueKind::Unit))),
         }
     }
 
@@ -251,18 +233,11 @@ where
         let condition = self.evaluate(condition)?;
         let condition = self.closed_value(condition, expression)?;
 
-        let condition = self
-            .request
-            .semantic_values()
-            .constant_value_data(condition);
+        let condition = self.request.semantic_values().constant_value_data(condition);
 
         match condition.kind() {
-            ConstantValueKind::Boolean(true) => {
-                self.unit_term(expression).map(EvaluationFlow::Value)
-            }
-            ConstantValueKind::Boolean(false) => {
-                Err(EvaluationFailure::invalid_expression(expression))
-            }
+            ConstantValueKind::Boolean(true) => self.unit_term(expression).map(EvaluationFlow::Value),
+            ConstantValueKind::Boolean(false) => Err(EvaluationFailure::invalid_expression(expression)),
             _ => Err(EvaluationFailure::invalid_expression(expression)),
         }
     }
@@ -281,9 +256,9 @@ where
         let value = self.request.semantic_values().constant_value_data(value);
 
         match value.kind() {
-            ConstantValueKind::NullablePresent(value) => Ok(EvaluationFlow::Value(
-                self.intern_term(bray_symbols::ConstantTermData::Value(*value)),
-            )),
+            ConstantValueKind::NullablePresent(value) => {
+                Ok(EvaluationFlow::Value(self.intern_term(bray_symbols::ConstantTermData::Value(*value))))
+            }
             ConstantValueKind::NullableAbsent => Ok(EvaluationFlow::Propagate(operand)),
             _ => Err(EvaluationFailure::invalid_expression(expression)),
         }
@@ -319,9 +294,7 @@ where
                 return Err(EvaluationFailure::invalid_expression(expression));
             };
 
-            return Ok(EvaluationFlow::Value(
-                self.intern_term(ConstantTermData::Value(field.1)),
-            ));
+            return Ok(EvaluationFlow::Value(self.intern_term(ConstantTermData::Value(field.1))));
         }
 
         if *variant == failure {
@@ -340,12 +313,8 @@ where
 
         let value = self.request.semantic_values().constant_value_data(value);
 
-        if matches!(
-            self.request
-                .semantic_values()
-                .type_data(result_type),
-            bray_symbols::TypeData::Nullable(_)
-        ) && matches!(value.kind(), ConstantValueKind::NullableAbsent)
+        if matches!(self.request.semantic_values().type_data(result_type), bray_symbols::TypeData::Nullable(_))
+            && matches!(value.kind(), ConstantValueKind::NullableAbsent)
         {
             return Some(self.intern_value_term(result_type, ConstantValueKind::NullableAbsent));
         }
@@ -363,12 +332,7 @@ where
         None
     }
 
-    fn result_variants(
-        &self,
-    ) -> (
-        bray_symbols::UnionVariantSymbolId,
-        bray_symbols::UnionVariantSymbolId,
-    ) {
+    fn result_variants(&self) -> (bray_symbols::UnionVariantSymbolId, bray_symbols::UnionVariantSymbolId) {
         let Some(result) = self
             .request
             .available_compiler_known_symbols()
@@ -382,18 +346,13 @@ where
         };
 
         let [success, failure] = result.variants() else {
-            panic!(
-                "Result union must have exactly success and failure variants, actual: {result:?}"
-            );
+            panic!("Result union must have exactly success and failure variants, actual: {result:?}");
         };
 
         (*success, *failure)
     }
 
-    fn unit_term(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    fn unit_term(&self, expression: BoundExpressionId) -> Result<ConstantTermId, EvaluationFailure> {
         Ok(self.intern_value_term(self.expression_type(expression)?, ConstantValueKind::Unit))
     }
 }

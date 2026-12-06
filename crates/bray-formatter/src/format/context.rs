@@ -28,47 +28,38 @@ pub(super) fn token_spacing(
 ) -> Option<TokenSpacing> {
     let previous = previous?;
 
-    let generic =
-        (current_is_generic_delimiter || previous_was_generic_delimiter).then_some(TokenSpacing {
-            rule: FormatterRule::GenericDelimiterSpacing,
-            uses_space: !current_is_generic_delimiter && is_operator(current),
-        });
+    let generic = (current_is_generic_delimiter || previous_was_generic_delimiter).then_some(TokenSpacing {
+        rule: FormatterRule::GenericDelimiterSpacing,
+        uses_space: !current_is_generic_delimiter && is_operator(current),
+    });
 
-    let range = (previous == SyntaxKind::DotDotToken || current == SyntaxKind::DotDotToken)
-        .then_some(TokenSpacing {
-            rule: FormatterRule::RangeSpacing,
-            uses_space: previous == SyntaxKind::DotDotToken
-                && matches!(current, SyntaxKind::PlusToken | SyntaxKind::MinusToken)
-                || previous == SyntaxKind::SemicolonToken,
-        });
+    let range = (previous == SyntaxKind::DotDotToken || current == SyntaxKind::DotDotToken).then_some(TokenSpacing {
+        rule: FormatterRule::RangeSpacing,
+        uses_space: previous == SyntaxKind::DotDotToken
+            && matches!(current, SyntaxKind::PlusToken | SyntaxKind::MinusToken)
+            || previous == SyntaxKind::SemicolonToken,
+    });
 
     let leading_dot_pattern = current == SyntaxKind::DotToken
-        && matches!(
-            previous,
-            SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword | SyntaxKind::MatchesKeyword
-        );
+        && matches!(previous, SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword | SyntaxKind::MatchesKeyword);
 
     let member = (previous == SyntaxKind::DotToken
-        || current == SyntaxKind::DotToken
-            && (can_end_expression(previous) || previous_was_generic_delimiter))
+        || current == SyntaxKind::DotToken && (can_end_expression(previous) || previous_was_generic_delimiter))
         .then_some(no_space(FormatterRule::MemberAccessSpacing));
 
-    let directive = (previous == SyntaxKind::AtToken)
-        .then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
+    let directive = (previous == SyntaxKind::AtToken).then_some(no_space(FormatterRule::DirectiveMarkerSpacing));
 
-    let previous_operator =
-        (is_operator(previous) && !leading_dot_pattern).then_some(TokenSpacing {
-            rule: if previous_operator_was_prefix {
-                FormatterRule::PrefixOperatorSpacing
-            } else {
-                FormatterRule::OperatorSpacing
-            },
-            uses_space: !previous_operator_was_prefix,
-        });
+    let previous_operator = (is_operator(previous) && !leading_dot_pattern).then_some(TokenSpacing {
+        rule: if previous_operator_was_prefix {
+            FormatterRule::PrefixOperatorSpacing
+        } else {
+            FormatterRule::OperatorSpacing
+        },
+        uses_space: !previous_operator_was_prefix,
+    });
 
-    let uses_space = !current_operator_is_prefix
-        || is_word(previous)
-        || (is_operator(previous) && !previous_operator_was_prefix);
+    let uses_space =
+        !current_operator_is_prefix || is_word(previous) || (is_operator(previous) && !previous_operator_was_prefix);
 
     let current_operator = is_operator(current).then_some(TokenSpacing {
         rule: if current_operator_is_prefix && !uses_space {
@@ -79,8 +70,7 @@ pub(super) fn token_spacing(
         uses_space,
     });
 
-    let word = (is_word(previous) || closes_delimiter(previous))
-        .then_some(space(FormatterRule::WordSpacing));
+    let word = (is_word(previous) || closes_delimiter(previous)).then_some(space(FormatterRule::WordSpacing));
 
     [
         generic,
@@ -95,11 +85,7 @@ pub(super) fn token_spacing(
     .into_iter()
     .flatten()
     .reduce(|left, right| {
-        if left
-            .rule
-            .preferred_for(right.rule, FormatterDecision::TokenSpacing)
-            == left.rule
-        {
+        if left.rule.preferred_for(right.rule, FormatterDecision::TokenSpacing) == left.rule {
             left
         } else {
             right
@@ -119,10 +105,7 @@ pub(super) fn is_prefix_operator(operator: SyntaxKind, previous: SyntaxKind) -> 
 
     matches!(
         operator,
-        SyntaxKind::PlusToken
-            | SyntaxKind::MinusToken
-            | SyntaxKind::StarToken
-            | SyntaxKind::AmpersandToken
+        SyntaxKind::PlusToken | SyntaxKind::MinusToken | SyntaxKind::StarToken | SyntaxKind::AmpersandToken
     ) && !can_end_expression(previous)
 }
 
@@ -138,9 +121,7 @@ pub(super) const fn comma_layout_rule(parent: Option<SyntaxKind>) -> Option<Form
     }
 }
 
-pub(super) const fn list_layout_rule(
-    parent: Option<SyntaxKind>,
-) -> Option<(FormatterRule, FormatterDecision)> {
+pub(super) const fn list_layout_rule(parent: Option<SyntaxKind>) -> Option<(FormatterRule, FormatterDecision)> {
     match parent {
         Some(
             SyntaxKind::DirectiveArgumentList
@@ -158,26 +139,13 @@ pub(super) const fn list_layout_rule(
             | SyntaxKind::BooleanFoldExpression
             | SyntaxKind::TupleExpression
             | SyntaxKind::TypeExpression,
-        ) => Some((
-            FormatterRule::ParenthesizedListLayout,
-            FormatterDecision::ParenthesizedListBreaks,
-        )),
-        Some(
-            SyntaxKind::ArrayExpression
-            | SyntaxKind::ElementIndexOperation
-            | SyntaxKind::SliceIndexOperation,
-        ) => Some((
-            FormatterRule::BracketedListLayout,
-            FormatterDecision::BracketedListBreaks,
-        )),
-        Some(
-            SyntaxKind::GenericParameterList
-            | SyntaxKind::GenericArgumentList
-            | SyntaxKind::TypeFormArgumentList,
-        ) => Some((
-            FormatterRule::GenericListLayout,
-            FormatterDecision::GenericListBreaks,
-        )),
+        ) => Some((FormatterRule::ParenthesizedListLayout, FormatterDecision::ParenthesizedListBreaks)),
+        Some(SyntaxKind::ArrayExpression | SyntaxKind::ElementIndexOperation | SyntaxKind::SliceIndexOperation) => {
+            Some((FormatterRule::BracketedListLayout, FormatterDecision::BracketedListBreaks))
+        }
+        Some(SyntaxKind::GenericParameterList | SyntaxKind::GenericArgumentList | SyntaxKind::TypeFormArgumentList) => {
+            Some((FormatterRule::GenericListLayout, FormatterDecision::GenericListBreaks))
+        }
         _ => None,
     }
 }
@@ -185,16 +153,10 @@ pub(super) const fn list_layout_rule(
 pub(super) const fn is_list_delimiter(kind: SyntaxKind, parent: Option<SyntaxKind>) -> bool {
     match list_layout_rule(parent) {
         Some((FormatterRule::ParenthesizedListLayout, _)) => {
-            matches!(
-                kind,
-                SyntaxKind::OpenParenToken | SyntaxKind::CloseParenToken
-            )
+            matches!(kind, SyntaxKind::OpenParenToken | SyntaxKind::CloseParenToken)
         }
         Some((FormatterRule::BracketedListLayout, _)) => {
-            matches!(
-                kind,
-                SyntaxKind::OpenBracketToken | SyntaxKind::CloseBracketToken
-            )
+            matches!(kind, SyntaxKind::OpenBracketToken | SyntaxKind::CloseBracketToken)
         }
         Some((FormatterRule::GenericListLayout, _)) => {
             matches!(kind, SyntaxKind::LessToken | SyntaxKind::GreaterToken)
@@ -204,10 +166,7 @@ pub(super) const fn is_list_delimiter(kind: SyntaxKind, parent: Option<SyntaxKin
 }
 
 pub(super) fn semicolon_stays_inline(parent: Option<SyntaxKind>) -> bool {
-    matches!(
-        parent,
-        Some(SyntaxKind::ArrayExpression | SyntaxKind::TypeExpression)
-    )
+    matches!(parent, Some(SyntaxKind::ArrayExpression | SyntaxKind::TypeExpression))
 }
 
 pub(super) fn is_directive(kind: SyntaxKind) -> bool {
@@ -243,14 +202,8 @@ pub(super) fn is_callable_declaration(kind: SyntaxKind) -> bool {
     )
 }
 
-pub(super) fn separation_rule(
-    kind: SyntaxKind,
-    parent: Option<SyntaxKind>,
-) -> Option<FormatterRule> {
-    if matches!(
-        parent,
-        Some(SyntaxKind::SourceUnit | SyntaxKind::ModuleBody)
-    ) {
+pub(super) fn separation_rule(kind: SyntaxKind, parent: Option<SyntaxKind>) -> Option<FormatterRule> {
+    if matches!(parent, Some(SyntaxKind::SourceUnit | SyntaxKind::ModuleBody)) {
         return is_module_declaration(kind).then_some(FormatterRule::ModuleItemSpacing);
     }
 
@@ -262,10 +215,8 @@ pub(super) fn leading_separation_rule(
     parent: Option<SyntaxKind>,
     previous: Option<SyntaxKind>,
 ) -> Option<FormatterRule> {
-    if matches!(
-        parent,
-        Some(SyntaxKind::SourceUnit | SyntaxKind::ModuleBody)
-    ) && is_ordinary_module_declaration(kind)
+    if matches!(parent, Some(SyntaxKind::SourceUnit | SyntaxKind::ModuleBody))
+        && is_ordinary_module_declaration(kind)
         && previous == Some(SyntaxKind::SemicolonToken)
     {
         return Some(FormatterRule::ModuleItemSpacing);
@@ -277,10 +228,7 @@ pub(super) fn leading_separation_rule(
 }
 
 pub(super) fn is_line_comment(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::LineCommentTrivia | SyntaxKind::DocumentationLineCommentTrivia
-    )
+    matches!(kind, SyntaxKind::LineCommentTrivia | SyntaxKind::DocumentationLineCommentTrivia)
 }
 
 fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<TokenSpacing> {
@@ -320,10 +268,7 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
             Some(no_space(FormatterRule::ParenthesizedListLayout))
         }
         SyntaxKind::OpenBracketToken
-            if matches!(
-                previous,
-                SyntaxKind::MutKeyword | SyntaxKind::LetKeyword | SyntaxKind::CaseKeyword
-            ) =>
+            if matches!(previous, SyntaxKind::MutKeyword | SyntaxKind::LetKeyword | SyntaxKind::CaseKeyword) =>
         {
             Some(space(FormatterRule::WordSpacing))
         }
@@ -333,15 +278,11 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
         SyntaxKind::CommaToken => Some(no_space(FormatterRule::CommaSpacing)),
         SyntaxKind::SemicolonToken => Some(no_space(FormatterRule::SemicolonLayout)),
         SyntaxKind::ColonToken => Some(no_space(FormatterRule::ColonSpacing)),
-        SyntaxKind::QuestionToken
-            if matches!(previous, SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword) =>
-        {
+        SyntaxKind::QuestionToken if matches!(previous, SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword) => {
             Some(space(FormatterRule::WordSpacing))
         }
         // Prefix nullable patterns use their enclosing boundary's spacing.
-        SyntaxKind::QuestionToken if can_end_expression(previous) => {
-            Some(no_space(FormatterRule::MemberAccessSpacing))
-        }
+        SyntaxKind::QuestionToken if can_end_expression(previous) => Some(no_space(FormatterRule::MemberAccessSpacing)),
         _ => match previous {
             SyntaxKind::OpenParenToken => Some(no_space(FormatterRule::ParenthesizedListLayout)),
             SyntaxKind::OpenBracketToken => Some(no_space(FormatterRule::BracketedListLayout)),
@@ -351,27 +292,17 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
 }
 
 const fn no_space(rule: FormatterRule) -> TokenSpacing {
-    TokenSpacing {
-        rule,
-        uses_space: false,
-    }
+    TokenSpacing { rule, uses_space: false }
 }
 
 const fn space(rule: FormatterRule) -> TokenSpacing {
-    TokenSpacing {
-        rule,
-        uses_space: true,
-    }
+    TokenSpacing { rule, uses_space: true }
 }
 
 const fn generic_list(parent: Option<SyntaxKind>) -> bool {
     matches!(
         parent,
-        Some(
-            SyntaxKind::GenericParameterList
-                | SyntaxKind::GenericArgumentList
-                | SyntaxKind::TypeFormArgumentList
-        )
+        Some(SyntaxKind::GenericParameterList | SyntaxKind::GenericArgumentList | SyntaxKind::TypeFormArgumentList)
     )
 }
 
@@ -380,17 +311,12 @@ fn is_word(kind: SyntaxKind) -> bool {
         || kind.is_literal()
         || matches!(
             kind,
-            SyntaxKind::IdentifierToken
-                | SyntaxKind::TupleElementIndexToken
-                | SyntaxKind::UnderscoreToken
+            SyntaxKind::IdentifierToken | SyntaxKind::TupleElementIndexToken | SyntaxKind::UnderscoreToken
         )
 }
 
 fn closes_delimiter(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::CloseBraceToken
-    )
+    matches!(kind, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::CloseBraceToken)
 }
 
 fn can_end_expression(kind: SyntaxKind) -> bool {
@@ -433,10 +359,7 @@ fn is_module_declaration(kind: SyntaxKind) -> bool {
 
 fn is_ordinary_module_declaration(kind: SyntaxKind) -> bool {
     is_module_declaration(kind)
-        && !matches!(
-            kind,
-            SyntaxKind::SourceUnitModuleDeclaration | SyntaxKind::BlockModuleDeclaration
-        )
+        && !matches!(kind, SyntaxKind::SourceUnitModuleDeclaration | SyntaxKind::BlockModuleDeclaration)
 }
 
 fn is_separated_member(kind: SyntaxKind) -> bool {

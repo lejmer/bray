@@ -4,4 +4,7 @@ mod cleanup;
 mod model;
 
 pub use cleanup::{StorageCleanupEntry, StorageCleanupRemainder, StorageCleanupSchedule};
-pub use model::{AnalysisEdgeId, AnalysisOperationId, StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError, StorageOperationDecision, StorageOperationStatus, StorageStateTarget, StorageSuspensionState};
+pub use model::{
+    AnalysisEdgeId, AnalysisOperationId, StorageExitDecision, StorageExitPoint, StorageFlow, StorageFlowBuildError,
+    StorageOperationDecision, StorageOperationStatus, StorageStateTarget, StorageSuspensionState,
+};

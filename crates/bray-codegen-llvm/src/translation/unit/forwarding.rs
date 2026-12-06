@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
-    MirStoreKind, MirTerminatorKind, MirUnit, MirValueId,
+    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStoreKind, MirTerminatorKind,
+    MirUnit, MirValueId,
 };
 
 /// Reports that their producers write straight into the storage that first receives
@@ -39,8 +39,7 @@ impl ForwardedReports {
     /// Returns whether a value's report already rests in `destination`, so an edge that
     /// carries it to a parameter resting there transfers nothing.
     pub(super) fn rests_in(&self, value: MirValueId, destination: &MirPlace) -> bool {
-        self.parameters.get(&value) == Some(destination)
-            || self.constructed.get(&value) == Some(destination)
+        self.parameters.get(&value) == Some(destination) || self.constructed.get(&value) == Some(destination)
     }
 
     /// Returns where a report construction writes its report instead of producing a value.
@@ -62,10 +61,7 @@ impl ForwardedReports {
 /// Finds report transfers that can initialize their destination directly. A failure
 /// edge forwards when its single-predecessor target moves the otherwise unused edge
 /// report. A report block parameter forwards when its only use initializes a storage.
-pub(super) fn forwarded_reports(
-    unit: &MirUnit,
-    is_report: impl Fn(bray_symbols::TypeId) -> bool,
-) -> ForwardedReports {
+pub(super) fn forwarded_reports(unit: &MirUnit, is_report: impl Fn(bray_symbols::TypeId) -> bool) -> ForwardedReports {
     let mut forwarded = ForwardedReports::default();
 
     forward_failure_edges(unit, &mut forwarded);
@@ -106,16 +102,14 @@ pub(super) fn resident_report(
 
     for block in unit.blocks() {
         block.terminator().kind().for_each_edge(|edge| {
-            incoming
-                .entry(edge.target())
-                .or_default()
-                .push(edge.arguments());
+            incoming.entry(edge.target()).or_default().push(edge.arguments());
         });
     }
 
     let propagated = unit.blocks().iter().filter_map(|block| match block.terminator().kind() {
-        MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. } => Some(report),
+        MirTerminatorKind::PropagatePanic { report, .. } | MirTerminatorKind::PropagateCancellation { report, .. } => {
+            Some(report)
+        }
         _ => None,
     });
 
@@ -124,9 +118,7 @@ pub(super) fn resident_report(
     for block in unit.blocks() {
         for operation in block.operations() {
             bray_ir::for_each_operation_storage(
-                unit.operation(*operation)
-                    .expect("MIR block retains its operations")
-                    .kind(),
+                unit.operation(*operation).expect("MIR block retains its operations").kind(),
                 |storage| *references.entry(storage).or_default() += 1,
             );
         }
@@ -140,8 +132,7 @@ pub(super) fn resident_report(
         .into_iter()
         .filter(|storage| {
             unit.storage(*storage).is_some_and(|declaration| {
-                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary)
-                    && is_report(declaration.ty())
+                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) && is_report(declaration.ty())
             })
         })
         .collect();
@@ -150,9 +141,9 @@ pub(super) fn resident_report(
     // so the most used slot rests in the outcome.
     candidates.sort_by_key(|storage| std::cmp::Reverse(references.get(storage).copied()));
 
-    candidates.into_iter().find_map(|storage| {
-        resident_region(unit, storage).map(|region| ResidentReport { storage, region })
-    })
+    candidates
+        .into_iter()
+        .find_map(|storage| resident_region(unit, storage).map(|region| ResidentReport { storage, region }))
 }
 
 /// Returns the whole storages that propagated reports move. Cleanup edges carry reports
@@ -177,21 +168,14 @@ fn published_storages<'unit>(
                     bray_ir::MirValueOrigin::BlockParameter(block) => block,
                     // A fresh panic owns no slot, like an empty report.
                     bray_ir::MirValueOrigin::Operation(operation)
-                        if matches!(
-                            unit.operation(operation)?.kind(),
-                            MirOperationKind::PanicReport(_)
-                        ) =>
+                        if matches!(unit.operation(operation)?.kind(), MirOperationKind::PanicReport(_)) =>
                     {
                         continue;
                     }
                     bray_ir::MirValueOrigin::Operation(_) => return None,
                 };
 
-                let index = unit
-                    .block(block)?
-                    .parameters()
-                    .iter()
-                    .position(|parameter| parameter == value)?;
+                let index = unit.block(block)?.parameters().iter().position(|parameter| parameter == value)?;
 
                 for arguments in incoming.get(&block).into_iter().flatten() {
                     pending.push(arguments.get(index)?);
@@ -213,9 +197,7 @@ fn resident_region(unit: &MirUnit, storage: MirStorageId) -> Option<BTreeSet<Mir
 
         for operation in block.operations() {
             bray_ir::for_each_operation_storage(
-                unit.operation(*operation)
-                    .expect("MIR block retains its operations")
-                    .kind(),
+                unit.operation(*operation).expect("MIR block retains its operations").kind(),
                 |referenced| references |= referenced == storage,
             );
         }
@@ -267,22 +249,15 @@ pub(super) fn local_outcome_aliases(
 
     for block in unit.blocks() {
         for operation in block.operations() {
-            let kind = unit
-                .operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind();
+            let kind = unit.operation(*operation).expect("MIR block retains its operations").kind();
 
             let consumed = match kind {
                 MirOperationKind::Store {
                     kind: MirStoreKind::Initialize,
                     destination,
                     value: MirOperand::Move(source),
-                } if whole(source) && destination.storage() != source.storage() => {
-                    Some(source.storage())
-                }
-                MirOperationKind::SuppressReport { incident, .. } if whole(incident) => {
-                    Some(incident.storage())
-                }
+                } if whole(source) && destination.storage() != source.storage() => Some(source.storage()),
+                MirOperationKind::SuppressReport { incident, .. } if whole(incident) => Some(incident.storage()),
                 _ => None,
             };
 
@@ -296,21 +271,14 @@ pub(super) fn local_outcome_aliases(
         let terminator = block.terminator().kind();
 
         let receiving: Vec<(MirStorageId, MirBlockId)> = match terminator {
-            MirTerminatorKind::CheckCallOutcome {
-                completed,
-                panicked,
-                cancelled,
-                completed_report,
-            } => [
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => [
                 (Some(panicked.report()), panicked.target()),
                 (Some(cancelled.report()), cancelled.target()),
                 (completed_report.as_ref(), completed.target()),
             ]
             .into_iter()
             .filter_map(|(report, target)| {
-                report
-                    .filter(|report| whole(report))
-                    .map(|report| (report.storage(), target))
+                report.filter(|report| whole(report)).map(|report| (report.storage(), target))
             })
             .collect(),
             MirTerminatorKind::TakeCallReport { completed, report } if whole(report) => {
@@ -337,15 +305,10 @@ pub(super) fn local_outcome_aliases(
         .filter(|(storage, _)| !rejected.contains(storage))
         .filter(|(storage, _)| {
             unit.storage(*storage).is_some_and(|declaration| {
-                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary)
-                    && is_report(declaration.ty())
+                matches!(declaration.kind(), bray_ir::MirStorageKind::Temporary) && is_report(declaration.ty())
             })
         })
-        .filter(|(storage, targets)| {
-            targets
-                .iter()
-                .all(|target| consumed_before_calls(unit, *target, *storage))
-        })
+        .filter(|(storage, targets)| targets.iter().all(|target| consumed_before_calls(unit, *target, *storage)))
         .map(|(storage, _)| storage)
         .collect()
 }
@@ -368,10 +331,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
         let mut consumed = false;
 
         for operation in block.operations() {
-            let kind = unit
-                .operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind();
+            let kind = unit.operation(*operation).expect("MIR block retains its operations").kind();
 
             let mut references = false;
 
@@ -408,10 +368,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
 
         let terminator = block.terminator().kind();
 
-        if matches!(
-            terminator,
-            MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::TakeCallReport { .. }
-        ) {
+        if matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::TakeCallReport { .. }) {
             return false;
         }
 
@@ -436,19 +393,14 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
     for block in unit.blocks() {
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|successor| *predecessors.entry(successor).or_default() += 1);
+        block.terminator().kind().for_each_successor(|successor| *predecessors.entry(successor).or_default() += 1);
 
         bray_ir::for_each_terminator_storage(block.terminator().kind(), |storage| {
             *references.entry(storage).or_default() += 1;
         });
 
         for operation in block.operations() {
-            let operation = unit
-                .operation(*operation)
-                .expect("MIR block retains its operations");
+            let operation = unit.operation(*operation).expect("MIR block retains its operations");
 
             bray_ir::for_each_operation_storage(operation.kind(), |storage| {
                 *references.entry(storage).or_default() += 1;
@@ -457,12 +409,8 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     }
 
     for block in unit.blocks() {
-        let MirTerminatorKind::CheckCallOutcome {
-            panicked,
-            cancelled,
-            completed_report,
-            ..
-        } = block.terminator().kind()
+        let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, completed_report, .. } =
+            block.terminator().kind()
         else {
             continue;
         };
@@ -490,10 +438,9 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
                 continue;
             }
 
-            let Some((operation, destination)) =
-                (predecessors.get(&target) == Some(&1) && target != unit.entry())
-                    .then(|| first_report_move(unit, target, report))
-                    .flatten()
+            let Some((operation, destination)) = (predecessors.get(&target) == Some(&1) && target != unit.entry())
+                .then(|| first_report_move(unit, target, report))
+                .flatten()
             else {
                 candidates.clear();
 
@@ -535,10 +482,7 @@ fn forward_parameters(
 
     for block in unit.blocks() {
         for operation in block.operations() {
-            unit.operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind()
-                .for_each_operand(&mut count);
+            unit.operation(*operation).expect("MIR block retains its operations").kind().for_each_operand(&mut count);
         }
 
         let terminator = block.terminator().kind();
@@ -555,34 +499,24 @@ fn forward_parameters(
                 argument.for_each_operand(&mut count);
             }
 
-            entering
-                .entry(edge.target())
-                .or_default()
-                .extend(storages.iter().copied());
+            entering.entry(edge.target()).or_default().extend(storages.iter().copied());
         });
     }
 
     for (id, block) in unit.blocks_with_ids() {
         for parameter in block.parameters() {
-            let ty = unit
-                .value(*parameter)
-                .expect("block parameter has its checked type")
-                .ty();
+            let ty = unit.value(*parameter).expect("block parameter has its checked type").ty();
 
             if !is_report(ty) || uses.get(parameter) != Some(&1) {
                 continue;
             }
 
-            let Some((operation, destination)) = first_parameter_move(unit, id, *parameter, ty)
-            else {
+            let Some((operation, destination)) = first_parameter_move(unit, id, *parameter, ty) else {
                 continue;
             };
 
             // Each incoming edge writes the destination before its other arguments settle.
-            if entering
-                .get(&id)
-                .is_some_and(|storages| storages.contains(&destination.storage()))
-            {
+            if entering.get(&id).is_some_and(|storages| storages.contains(&destination.storage())) {
                 continue;
             }
 
@@ -598,24 +532,17 @@ fn forward_parameters(
 
         for (id, block) in unit.blocks_with_ids() {
             for parameter in block.parameters() {
-                let ty = unit
-                    .value(*parameter)
-                    .expect("block parameter has its checked type")
-                    .ty();
+                let ty = unit.value(*parameter).expect("block parameter has its checked type").ty();
 
                 if !is_report(ty) || forwarded.parameters.contains_key(parameter) {
                     continue;
                 }
 
-                let Some(destination) = carried_destination(unit, forwarded, &uses, id, *parameter)
-                else {
+                let Some(destination) = carried_destination(unit, forwarded, &uses, id, *parameter) else {
                     continue;
                 };
 
-                if entering
-                    .get(&id)
-                    .is_some_and(|storages| storages.contains(&destination.storage()))
-                {
+                if entering.get(&id).is_some_and(|storages| storages.contains(&destination.storage())) {
                     continue;
                 }
 
@@ -669,9 +596,7 @@ fn carried_destination(
     });
 
     // A panic terminator names its report besides carrying it along its cleanup edge.
-    let named = usize::from(
-        matches!(terminator, MirTerminatorKind::Panic { report, .. } if report == &operand),
-    );
+    let named = usize::from(matches!(terminator, MirTerminatorKind::Panic { report, .. } if report == &operand));
 
     let destination = destination.filter(|_| consistent)?;
 
@@ -683,9 +608,7 @@ fn carried_destination(
 
     for operation in home.operations() {
         bray_ir::for_each_operation_storage(
-            unit.operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind(),
+            unit.operation(*operation).expect("MIR block retains its operations").kind(),
             |storage| touched |= storage == destination.storage(),
         );
     }
@@ -708,10 +631,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
     for block in unit.blocks() {
         for operation in block.operations() {
-            unit.operation(*operation)
-                .expect("MIR block retains its operations")
-                .kind()
-                .for_each_operand(&mut count);
+            unit.operation(*operation).expect("MIR block retains its operations").kind().for_each_operand(&mut count);
         }
 
         let terminator = block.terminator().kind();
@@ -729,13 +649,9 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
         let operations = block.operations();
 
         for (position, operation_id) in operations.iter().enumerate() {
-            let operation = unit
-                .operation(*operation_id)
-                .expect("MIR block retains its operations");
+            let operation = unit.operation(*operation_id).expect("MIR block retains its operations");
 
-            let (MirOperationKind::PanicReport(_), Some(result)) =
-                (operation.kind(), operation.result())
-            else {
+            let (MirOperationKind::PanicReport(_), Some(result)) = (operation.kind(), operation.result()) else {
                 continue;
             };
 
@@ -758,8 +674,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
                 _ => false,
             };
 
-            if position + 1 == operations.len() && uses.get(&result) == Some(&panic_uses) && direct
-            {
+            if position + 1 == operations.len() && uses.get(&result) == Some(&panic_uses) && direct {
                 forwarded.results.insert(*operation_id, ReportDestination::Outcome);
                 forwarded.direct_panics.insert(id);
 
@@ -772,9 +687,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             {
                 forwarded.constructed.insert(result, destination.clone());
 
-                forwarded
-                    .results
-                    .insert(*operation_id, ReportDestination::Place(destination));
+                forwarded.results.insert(*operation_id, ReportDestination::Place(destination));
 
                 continue;
             }
@@ -786,15 +699,11 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
             let mut earlier = BTreeSet::new();
 
             for later in &operations[position + 1..] {
-                let later_operation = unit
-                    .operation(*later)
-                    .expect("MIR block retains its operations");
+                let later_operation = unit.operation(*later).expect("MIR block retains its operations");
 
                 let mut reads = false;
 
-                later_operation
-                    .kind()
-                    .for_each_operand(|operand| reads |= operand == &value);
+                later_operation.kind().for_each_operand(|operand| reads |= operand == &value);
 
                 if !reads {
                     bray_ir::for_each_operation_storage(later_operation.kind(), |storage| {
@@ -814,9 +723,7 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
                     && destination.projections().is_empty()
                     && !earlier.contains(&destination.storage())
                 {
-                    forwarded
-                        .results
-                        .insert(*operation_id, ReportDestination::Place(destination.clone()));
+                    forwarded.results.insert(*operation_id, ReportDestination::Place(destination.clone()));
 
                     forwarded.moves.insert(*later);
                 }
@@ -837,15 +744,11 @@ fn first_parameter_move(
     let mut earlier = BTreeSet::new();
 
     for id in unit.block(target)?.operations() {
-        let operation = unit
-            .operation(*id)
-            .expect("MIR block retains its operations");
+        let operation = unit.operation(*id).expect("MIR block retains its operations");
 
         let mut reads = false;
 
-        operation
-            .kind()
-            .for_each_operand(|operand| reads |= operand == &value);
+        operation.kind().for_each_operand(|operand| reads |= operand == &value);
 
         if !reads {
             bray_ir::for_each_operation_storage(operation.kind(), |storage| {
@@ -875,11 +778,7 @@ fn first_parameter_move(
     None
 }
 
-fn first_report_move(
-    unit: &MirUnit,
-    target: MirBlockId,
-    report: &MirPlace,
-) -> Option<(MirOperationId, MirPlace)> {
+fn first_report_move(unit: &MirUnit, target: MirBlockId, report: &MirPlace) -> Option<(MirOperationId, MirPlace)> {
     let block = unit.block(target)?;
 
     if !block.parameters().is_empty() {
@@ -889,9 +788,7 @@ fn first_report_move(
     let mut earlier = BTreeSet::new();
 
     for id in block.operations() {
-        let operation = unit
-            .operation(*id)
-            .expect("MIR block retains its operations");
+        let operation = unit.operation(*id).expect("MIR block retains its operations");
 
         let mut storages = BTreeSet::new();
 
@@ -929,9 +826,9 @@ fn first_report_move(
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockId, MirBlockKind, MirCallFailureEdge, MirEdge, MirOperand, MirOperationKind,
-        MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind,
-        MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValueId,
+        MirBlockId, MirBlockKind, MirCallFailureEdge, MirEdge, MirOperand, MirOperationKind, MirPlace,
+        MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+        MirUnitKind, MirValueId,
     };
     use bray_runtime_interface::RuntimeAbiRole;
 
@@ -1030,7 +927,16 @@ mod tests {
             builder.set_terminator(block, source.clone(), terminator);
         }
 
-        Fixture { builder, source, entry, completed, panicked, cancelled, report, primary }
+        Fixture {
+            builder,
+            source,
+            entry,
+            completed,
+            panicked,
+            cancelled,
+            report,
+            primary,
+        }
     }
 
     fn forwarded(unit: &MirUnit, panicked: MirBlockId) -> Option<MirPlace> {
@@ -1098,7 +1004,15 @@ mod tests {
 
     #[test]
     fn destination_readers_on_other_paths_keep_forwarding() {
-        let Fixture { mut builder, source, entry, panicked, report, primary, .. } = fixture();
+        let Fixture {
+            mut builder,
+            source,
+            entry,
+            panicked,
+            report,
+            primary,
+            ..
+        } = fixture();
 
         let unit = {
             let earlier = builder
@@ -1164,11 +1078,7 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        builder.set_terminator(
-            start,
-            source,
-            MirTerminatorKind::Goto(MirEdge::new(join, [MirOperand::Move(report)])),
-        );
+        builder.set_terminator(start, source, MirTerminatorKind::Goto(MirEdge::new(join, [MirOperand::Move(report)])));
 
         (builder.finish(entry), parameter, primary)
     }
@@ -1238,9 +1148,7 @@ mod tests {
     }
 
     /// Adds a cancellation that propagates a report carried by a block parameter.
-    fn carried_cancellation(
-        carried: impl FnOnce(&mut MirUnitBuilder, MirPlace) -> MirOperand,
-    ) -> (MirUnit, MirPlace) {
+    fn carried_cancellation(carried: impl FnOnce(&mut MirUnitBuilder, MirPlace) -> MirOperand) -> (MirUnit, MirPlace) {
         let Fixture { mut builder, source, entry, primary, .. } = fixture();
         let resident = primary.clone();
 
@@ -1256,11 +1164,7 @@ mod tests {
 
         let argument = carried(&mut builder, primary);
 
-        builder.set_terminator(
-            carrier,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(propagation, [argument])),
-        );
+        builder.set_terminator(carrier, source.clone(), MirTerminatorKind::Goto(MirEdge::new(propagation, [argument])));
 
         let runtime = builder.target().runtime_abi();
 
@@ -1322,11 +1226,7 @@ mod tests {
             )
             .expect("fixture operation must fit its identity space");
 
-        let report = MirOperand::Value(
-            construction
-                .result()
-                .expect("report construction publishes its report"),
-        );
+        let report = MirOperand::Value(construction.result().expect("report construction publishes its report"));
 
         finish(&mut builder, block, report, &primary);
 

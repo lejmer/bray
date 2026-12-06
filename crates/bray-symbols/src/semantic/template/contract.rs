@@ -37,12 +37,7 @@ impl CallableContractExpressionTemplate {
         unit_syntax: SyntaxAnchor,
         expression: DeclarationExpressionTemplate,
     ) -> Self {
-        Self {
-            ordinal,
-            kind,
-            unit_syntax,
-            expression,
-        }
+        Self { ordinal, kind, unit_syntax, expression }
     }
 
     /// Returns the expression's stable declaration-order position.
@@ -169,11 +164,7 @@ impl CallableContractTemplate {
         expressions: impl IntoIterator<Item = CallableContractExpressionTemplate>,
         capabilities: impl IntoIterator<Item = DeclarationCapabilityTemplate>,
     ) -> Self {
-        Self::Source(SourceCallableContractTemplate::new(
-            owner,
-            expressions,
-            capabilities,
-        ))
+        Self::Source(SourceCallableContractTemplate::new(owner, expressions, capabilities))
     }
 
     /// Returns source-backed clauses when this declaration has source syntax.

@@ -1,6 +1,4 @@
-use crate::{
-    BoundExpressionId, StorageAccessId, StorageBinding, StorageBindingTarget, StoragePlan,
-};
+use crate::{BoundExpressionId, StorageAccessId, StorageBinding, StorageBindingTarget, StoragePlan};
 use bray_symbols::LocalBindingSymbolId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,12 +25,7 @@ impl GeneratorObservations {
         folds: BTreeMap<BoundExpressionId, BoundExpressionId>,
         members: BTreeSet<BoundExpressionId>,
     ) -> Self {
-        Self {
-            aliases,
-            bindings,
-            folds,
-            members,
-        }
+        Self { aliases, bindings, folds, members }
     }
 
     /// Returns the eager producer whose evaluation supplies this alias.
@@ -56,19 +49,15 @@ impl GeneratorObservations {
             return false;
         };
 
-        if storage
-            .identity(root)
-            .and_then(|identity| identity.definition_node())
-            .is_some_and(|node| match node {
-                crate::AnyBoundNodeId::Expression(expression) => {
-                    self.producer(expression).is_some()
-                }
-                _ => false,
-            })
-        {
+        if storage.identity(root).and_then(|identity| identity.definition_node()).is_some_and(|node| match node {
+            crate::AnyBoundNodeId::Expression(expression) => self.producer(expression).is_some(),
+            _ => false,
+        }) {
             return true;
         }
 
-        storage.binding_targets(StorageBinding::Identity(root)).any(|target| matches!(target, StorageBindingTarget::Local(binding) if self.bindings.contains_key(&binding)))
+        storage.binding_targets(StorageBinding::Identity(root)).any(
+            |target| matches!(target, StorageBindingTarget::Local(binding) if self.bindings.contains_key(&binding)),
+        )
     }
 }

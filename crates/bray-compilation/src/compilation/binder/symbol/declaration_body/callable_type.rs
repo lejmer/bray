@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundReferenceTarget, BoundSourceAnchor, BoundUnitId, Boun
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallablePhaseBehaviors, ConstantValueId, PredicateDomain,
-    PredicateSemanticSummary, TypeData, TypeExpressionTemplate,
+    AnySymbolId, CallablePhaseBehaviors, ConstantValueId, PredicateDomain, PredicateSemanticSummary, TypeData,
+    TypeExpressionTemplate,
 };
 use bray_syntax::SyntaxNodeView;
 
@@ -25,11 +25,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .checked_constant_terms_for_templates_with_cancellation([template], context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let ty = bray_checker::resolve_type_expression_template(
-        context.semantic_values(),
-        template,
-        constants.value(),
-    );
+    let ty = bray_checker::resolve_type_expression_template(context.semantic_values(), template, constants.value());
 
     let Some(ty) = ty else {
         return Err(BindingQueryError::DependencyUnavailable);
@@ -65,14 +61,11 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(BindingQueryError::SemanticValue)?;
+    let dependency =
+        context.semantic_values().empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)?;
 
     for (clause, _, postcondition, _) in clauses {
-        let (entries, clause_diagnostics) =
-            callable_clause_entries(context, owner, syntax, clause)?.into_parts();
+        let (entries, clause_diagnostics) = callable_clause_entries(context, owner, syntax, clause)?.into_parts();
 
         diagnostics.add_range(clause_diagnostics);
 
@@ -101,9 +94,8 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
                 domain = domain.max(*guard_domain);
             }
 
-            let predicate = PredicateSemanticSummary::new(dependency)
-                .with_condition(term, domain)
-                .with_assertion(assertion);
+            let predicate =
+                PredicateSemanticSummary::new(dependency).with_condition(term, domain).with_assertion(assertion);
 
             if postcondition {
                 guarantees.push(predicate);
@@ -116,18 +108,15 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     let capabilities = super::super::contract::bind_trusted_capability_clauses(
         context,
         owner,
-        super::super::contract::direct_contract_clauses(syntax)
-            .into_iter()
-            .filter_map(|clause| match clause {
-                super::super::contract::ContractClauseSyntax::Uses(clause)
-                    if selected_clauses.is_none_or(|selected| {
-                        selected.contains(&bray_declarations::SyntaxAnchor::from_node(&clause))
-                    }) =>
-                {
-                    Some(clause)
-                }
-                _ => None,
-            }),
+        super::super::contract::direct_contract_clauses(syntax).into_iter().filter_map(|clause| match clause {
+            super::super::contract::ContractClauseSyntax::Uses(clause)
+                if selected_clauses
+                    .is_none_or(|selected| selected.contains(&bray_declarations::SyntaxAnchor::from_node(&clause))) =>
+            {
+                Some(clause)
+            }
+            _ => None,
+        }),
         Some(&parameters),
     )?;
 
@@ -158,12 +147,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .clone()
         .with_predicates(requirements, guarantees)
         .with_execution_promises(execution_promises)
-        .with_trusted_capabilities(
-            capabilities
-                .value()
-                .iter()
-                .map(|capability| capability.requirement()),
-        );
+        .with_trusted_capabilities(capabilities.value().iter().map(|capability| capability.requirement()));
 
     let normalized = bray_checker::normalize_numeric_phase_requirements(
         &crate::compilation::checker::CompilationCheckerContext::new(*context),
@@ -172,10 +156,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     .map_err(crate::fact::FactQueryError::from)
     .map_err(super::super::binding::binder_error)?;
 
-    Ok(DiagnosticResult::new(
-        normalized.unwrap_or(phases),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(normalized.unwrap_or(phases), diagnostics))
 }
 
 /// The normalized entries of one clause of a callable type or anonymous callable.
@@ -213,17 +194,11 @@ pub(in crate::compilation) fn callable_clause_entries(
         .find(|(anchor, ..)| *anchor == clause)
         .map_or(0, |(.., guards)| guards.len());
 
-    let owner_key = context
-        .symbols()
-        .symbol_key(owner)
-        .expect("contract type has a lexical owner");
+    let owner_key = context.symbols().symbol_key(owner).expect("contract type has a lexical owner");
 
     let key = BoundUnitKey::callable_type_clause(
         owner_key.clone(),
-        BoundSourceAnchor::new(
-            bray_declarations::SyntaxAnchor::from_node(&syntax),
-            syntax.source().version(),
-        ),
+        BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&syntax), syntax.source().version()),
         BoundSourceAnchor::new(clause, syntax.source().version()),
     );
 
@@ -233,9 +208,8 @@ pub(in crate::compilation) fn callable_clause_entries(
 
     let bound = computation.result().value();
 
-    let references = compilation
-        .execution_unit_inputs(&key, context.cancellation)
-        .map_err(super::super::binding::binder_error)?;
+    let references =
+        compilation.execution_unit_inputs(&key, context.cancellation).map_err(super::super::binding::binder_error)?;
 
     let guard_expressions = callable_type_guard_expressions(bound, guard_count);
 
@@ -265,7 +239,9 @@ pub(in crate::compilation) fn callable_clause_entries(
 
         (
             place.clone(),
-            bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(bray_checker::ValueName::initial(&place))),
+            bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                bray_checker::ValueName::initial(&place),
+            )),
         )
     }));
 
@@ -288,13 +264,7 @@ pub(in crate::compilation) fn callable_clause_entries(
     let mut entries = Vec::new();
 
     for entry in conditions {
-        let message = super::shared::contract_assertion(
-            context,
-            bound,
-            semantics,
-            &entry,
-            &mut diagnostics,
-        )?;
+        let message = super::shared::contract_assertion(context, bound, semantics, &entry, &mut diagnostics)?;
 
         let assertion = entry.assertion.map(|assertion| {
             let anchor = bound
@@ -317,18 +287,10 @@ pub(in crate::compilation) fn callable_clause_entries(
         });
     }
 
-    diagnostics.add_range(DiagnosticBag::merged_all([
-        computation.result().diagnostics(),
-        checked.result().diagnostics(),
-    ]));
+    diagnostics
+        .add_range(DiagnosticBag::merged_all([computation.result().diagnostics(), checked.result().diagnostics()]));
 
-    Ok(DiagnosticResult::new(
-        CallableClauseEntries {
-            inputs: references,
-            entries,
-        },
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(CallableClauseEntries { inputs: references, entries }, diagnostics))
 }
 
 fn checked_callable_execution_promises(
@@ -341,19 +303,8 @@ fn checked_callable_execution_promises(
     let mut diagnostics = declared.diagnostics().clone();
     let mut execution_promises = Vec::new();
 
-    for domain in declared
-        .value()
-        .domains()
-        .iter()
-        .filter(|domain| !domain.guards.is_empty())
-    {
-        let checked = checked_callable_type_contracts(
-            context,
-            owner,
-            syntax,
-            template,
-            Some(&domain.guards),
-        )?;
+    for domain in declared.value().domains().iter().filter(|domain| !domain.guards.is_empty()) {
+        let checked = checked_callable_type_contracts(context, owner, syntax, template, Some(&domain.guards))?;
 
         diagnostics.add_range(checked.diagnostics().iter().cloned());
 
@@ -370,16 +321,10 @@ fn checked_callable_execution_promises(
     Ok(DiagnosticResult::new(execution_promises, diagnostics))
 }
 
-type CallableTypeClause = (
-    bray_declarations::SyntaxAnchor,
-    Vec<bray_syntax::ExpressionSyntax>,
-    bool,
-    Vec<bray_syntax::ExpressionSyntax>,
-);
+type CallableTypeClause =
+    (bray_declarations::SyntaxAnchor, Vec<bray_syntax::ExpressionSyntax>, bool, Vec<bray_syntax::ExpressionSyntax>);
 
-fn callable_type_clauses(
-    syntax: SyntaxNodeView<'_>,
-) -> (bray_syntax::ParameterListSyntax, Vec<CallableTypeClause>) {
+fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterListSyntax, Vec<CallableTypeClause>) {
     let mut parameter_list = None;
     let mut clauses = Vec::new();
 
@@ -441,13 +386,8 @@ fn callable_type_guard_expressions(
 
     while let Some(expression) = pending.pop() {
         if guard_expressions.insert(expression) {
-            pending.extend(
-                bound
-                    .view()
-                    .expression(expression)
-                    .expect("guard owns its descendants")
-                    .child_expressions(),
-            );
+            pending
+                .extend(bound.view().expression(expression).expect("guard owns its descendants").child_expressions());
         }
     }
 
@@ -459,37 +399,26 @@ pub(in crate::compilation) fn callable_clause_header(
     context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::CallableTypeData>> {
-    let anchor = key
-        .callable_type_header()
-        .expect("type clause retains its callable header");
+    let anchor = key.callable_type_header().expect("type clause retains its callable header");
 
     let syntax = context
         .compilation()
         .execution_declaration_node(anchor.syntax())
         .map_err(super::super::binding::binder_error)?;
 
-    let owner = context
-        .symbols()
-        .symbol_for_key(key.declared_owner())
-        .expect("type clause retains its lexical declaration");
+    let owner =
+        context.symbols().symbol_for_key(key.declared_owner()).expect("type clause retains its lexical declaration");
 
-    let template =
-        super::super::environment::type_binder(context, owner)?.bind_callable_header(syntax)?;
+    let template = super::super::environment::type_binder(context, owner)?.bind_callable_header(syntax)?;
 
     let constants = context
         .compilation()
-        .checked_constant_terms_for_templates_with_cancellation(
-            [template.value()],
-            context.cancellation,
-        )
+        .checked_constant_terms_for_templates_with_cancellation([template.value()], context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let ty = bray_checker::resolve_type_expression_template(
-        context.semantic_values(),
-        template.value(),
-        constants.value(),
-    )
-    .expect("bound callable header retains its checked type constants");
+    let ty =
+        bray_checker::resolve_type_expression_template(context.semantic_values(), template.value(), constants.value())
+            .expect("bound callable header retains its checked type constants");
 
     let data = context.semantic_values().type_data(ty);
 
@@ -508,21 +437,14 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
     context: &CompilationBindingContext<'_>,
     unit: BoundUnitId,
     key: BoundUnitKey,
-) -> Result<
-    bray_binder::BoundUnitComputation,
-    bray_binder::BoundUnitBindingError<crate::fact::FactQueryError>,
-> {
+) -> Result<bray_binder::BoundUnitComputation, bray_binder::BoundUnitBindingError<crate::fact::FactQueryError>> {
     let header = callable_clause_header(context, &key)
         .map_err(crate::compilation::binder::binding_query_error)
         .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
 
     let syntax = context
         .compilation()
-        .execution_declaration_node(
-            key.callable_type_header()
-                .expect("clause retains its header")
-                .syntax(),
-        )
+        .execution_declaration_node(key.callable_type_header().expect("clause retains its header").syntax())
         .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
 
     let (parameters, clauses) = callable_type_clauses(syntax);
@@ -533,11 +455,7 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
         .iter()
         .zip(parameters.parameters())
         .map(|(parameter, syntax)| {
-            (
-                parameter.name().clone(),
-                parameter.ty(),
-                bray_declarations::SyntaxAnchor::from_node(&syntax),
-            )
+            (parameter.name().clone(), parameter.ty(), bray_declarations::SyntaxAnchor::from_node(&syntax))
         })
         .collect::<Vec<_>>();
 
@@ -550,22 +468,13 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
 
         vec![guard.condition()]
     } else {
-        let (_, expressions, _, guards) = clauses
-            .into_iter()
-            .find(|(clause, ..)| *clause == anchor)
-            .expect("header owns its selected clause");
+        let (_, expressions, _, guards) =
+            clauses.into_iter().find(|(clause, ..)| *clause == anchor).expect("header owns its selected clause");
 
         guards.into_iter().chain(expressions).collect()
     };
 
-    let (bound, _) = bind_callable_type_clause(
-        context,
-        unit,
-        key,
-        &inputs,
-        header.value().result(),
-        expressions,
-    )?;
+    let (bound, _) = bind_callable_type_clause(context, unit, key, &inputs, header.value().result(), expressions)?;
 
     let (result, dependencies) = bound.into_parts();
 
@@ -580,21 +489,15 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
 pub(in crate::compilation) fn callable_requirement_source(
     syntax: SyntaxNodeView<'_>,
     index: usize,
-) -> (
-    bray_declarations::SyntaxAnchor,
-    bray_declarations::SyntaxAnchor,
-) {
+) -> (bray_declarations::SyntaxAnchor, bray_declarations::SyntaxAnchor) {
     callable_type_clauses(syntax)
         .1
         .into_iter()
         .filter(|(_, _, postcondition, _)| !postcondition)
         .flat_map(|(clause, expressions, _, _)| {
-            expressions.into_iter().map(move |expression| {
-                (
-                    clause,
-                    bray_declarations::SyntaxAnchor::from_node(&expression),
-                )
-            })
+            expressions
+                .into_iter()
+                .map(move |expression| (clause, bray_declarations::SyntaxAnchor::from_node(&expression)))
         })
         .nth(index)
         .expect("selected callable requirement retains its source expression")

@@ -4,20 +4,19 @@ use bray_base::NonEmptySharedStr;
 use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId,
-    DependencyContractTemplateId, GenericDeclarationTemplate, GenericOwnerId,
-    GenericSubstitutionId, ImplementationCoherenceEvidence, ImplementationInstanceId,
-    ImplementationSubject, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError,
-    SymbolKeyData, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
+    GenericDeclarationTemplate, GenericOwnerId, GenericSubstitutionId, ImplementationCoherenceEvidence,
+    ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId, SemanticValueStore,
+    SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
 
 use super::InternState;
 use crate::semantic::model::{
-    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault,
-    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
-    ImportedDeclaredType, ImportedPredicateDefinition, ImportedTargetProperty,
+    ImportedAbiDependency, ImportedCallableContract, ImportedCallableParameterDefault, ImportedCallableSignature,
+    ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType, ImportedPredicateDefinition,
+    ImportedTargetProperty,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -262,8 +261,7 @@ impl ImportedSemantics {
         template: &crate::InterfaceCheckedTemplate,
         limits: crate::InterfaceValidationLimits,
     ) -> Result<(), crate::InterfaceValidationError> {
-        self.interface_semantics
-            .validate_checked_template(surface, template, limits)
+        self.interface_semantics.validate_checked_template(surface, template, limits)
     }
 
     /// Returns the exact semantics selected by symbol owner and category.
@@ -423,11 +421,7 @@ impl ImportedSemantics {
     }
 
     /// Returns whether `ty` names one exact compiler-known declaration.
-    pub(crate) fn is_compiler_known_type(
-        &self,
-        ty: TypeId,
-        expected: &CompilerKnownDeclarationKey,
-    ) -> bool {
+    pub(crate) fn is_compiler_known_type(&self, ty: TypeId, expected: &CompilerKnownDeclarationKey) -> bool {
         let Some(crate::InterfaceType::Named {
             definition: crate::InterfaceSymbolReference::CompilerKnown(reference),
             ..
@@ -448,11 +442,7 @@ impl ImportedSemantics {
         ty: TypeId,
         expected: &CompilerKnownDeclarationKey,
     ) -> Option<TypeId> {
-        let crate::InterfaceType::Named {
-            definition,
-            substitution,
-        } = self.interface_type(ty)?
-        else {
+        let crate::InterfaceType::Named { definition, substitution } = self.interface_type(ty)? else {
             return None;
         };
 
@@ -467,10 +457,7 @@ impl ImportedSemantics {
             return None;
         }
 
-        let substitution = self
-            .interface_semantics
-            .substitutions
-            .get(substitution.to_index()?)?;
+        let substitution = self.interface_semantics.substitutions.get(substitution.to_index()?)?;
 
         if substitution.owner() != *definition {
             return None;
@@ -487,11 +474,7 @@ impl ImportedSemantics {
         self.types.get(argument.to_index()?).copied()
     }
 
-    pub(crate) fn borrow_target(
-        &self,
-        ty: TypeId,
-        expected: bray_symbols::BorrowKind,
-    ) -> Option<TypeId> {
+    pub(crate) fn borrow_target(&self, ty: TypeId, expected: bray_symbols::BorrowKind) -> Option<TypeId> {
         let crate::InterfaceType::Borrow { kind, target } = self.interface_type(ty)? else {
             return None;
         };
@@ -510,10 +493,7 @@ impl ImportedSemantics {
     }
 
     fn resolve_interface_types(&self, types: &[crate::InterfaceTypeId]) -> Option<Vec<TypeId>> {
-        types
-            .iter()
-            .map(|ty| self.types.get(ty.to_index()?).copied())
-            .collect()
+        types.iter().map(|ty| self.types.get(ty.to_index()?).copied()).collect()
     }
 
     /// Returns canonical open constant terms in interface table order.

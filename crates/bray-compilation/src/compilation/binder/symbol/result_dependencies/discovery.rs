@@ -22,9 +22,7 @@ pub(super) fn source_component(
 
     let owner = component.iter().min().expect("call component is nonempty");
 
-    let key = body_key(compilation, owner)
-        .map_err(binder_error)?
-        .expect("source component owner retains its body");
+    let key = body_key(compilation, owner).map_err(binder_error)?.expect("source component owner retains its body");
 
     let published = compilation
         .unit_query(
@@ -115,11 +113,7 @@ fn source_members(
     }
 
     let components = bray_base::strongly_connected_components(units.iter(), |callable| {
-        edges
-            .get(callable)
-            .into_iter()
-            .flatten()
-            .filter(|callee| units.contains(*callee))
+        edges.get(callable).into_iter().flatten().filter(|callee| units.contains(*callee))
     });
 
     // Binding and query waits hold no index lock, so independent discovery stays parallel.
@@ -130,25 +124,19 @@ fn source_members(
         .expect("source component membership index must remain available");
 
     for component in components {
-        if component
-            .iter()
-            .any(|member| membership.contains_key(*member))
-        {
+        if component.iter().any(|member| membership.contains_key(*member)) {
             // Concurrent publication can prune a suffix during this walk. Its complete
             // component already owns every member of the resulting partial component.
             assert!(
-                component
-                    .iter()
-                    .all(|member| membership.contains_key(*member)),
+                component.iter().all(|member| membership.contains_key(*member)),
                 "source component publication must cover its complete outgoing closure"
             );
 
             continue;
         }
 
-        let component = std::sync::Arc::<[ResultDependencyOwner]>::from(
-            component.into_iter().cloned().collect::<Vec<_>>(),
-        );
+        let component =
+            std::sync::Arc::<[ResultDependencyOwner]>::from(component.into_iter().cloned().collect::<Vec<_>>());
 
         for member in component.iter() {
             membership.insert(member.clone(), std::sync::Arc::clone(&component));
@@ -170,10 +158,7 @@ fn discovered_callees(
     };
 
     #[cfg(test)]
-    compilation
-        .state
-        .result_dependency_discoveries
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    compilation.state.result_dependency_discoveries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
     let behavior = compilation
         .selected_body_behavior_with_cancellation(key.clone(), context.cancellation)
@@ -183,13 +168,10 @@ fn discovered_callees(
         .prepared_body_analysis_with_cancellation(key.clone(), context.cancellation)
         .map_err(binder_error)?;
 
-    let expressions = compilation
-        .expression_semantics_with_cancellation(key.clone(), context.cancellation)
-        .map_err(binder_error)?;
+    let expressions =
+        compilation.expression_semantics_with_cancellation(key.clone(), context.cancellation).map_err(binder_error)?;
 
-    let bound = compilation
-        .bound_unit_with_cancellation(key, context.cancellation)
-        .map_err(binder_error)?;
+    let bound = compilation.bound_unit_with_cancellation(key, context.cancellation).map_err(binder_error)?;
 
     let mut callees = body_callees(
         bound.result().value(),
@@ -212,13 +194,19 @@ fn witness_members(
 ) -> BindingQueryResult<Vec<ResultDependencyOwner>> {
     let values = context.semantic_values();
 
-    let witnesses = expressions.selections().entries().iter()
+    let witnesses = expressions
+        .selections()
+        .entries()
+        .iter()
         .filter_map(|entry| match entry.selection() {
             bray_bound_tree::SemanticSelection::Call(call) => Some(call),
             _ => None,
         })
-        .flat_map(|call| call.dispatch_implementation().into_iter()
-            .chain(call.resolution().implementation_witnesses().iter().copied()))
+        .flat_map(|call| {
+            call.dispatch_implementation()
+                .into_iter()
+                .chain(call.resolution().implementation_witnesses().iter().copied())
+        })
         .collect::<BTreeSet<_>>();
 
     let mut members = Vec::new();
@@ -229,7 +217,9 @@ fn witness_members(
         let fulfillments = crate::compilation::implementation::implementation_fulfillments(context, implementation)
             .map_err(binder_error)?;
 
-        members.extend(fulfillments.callables.iter().map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))));
+        members.extend(
+            fulfillments.callables.iter().map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))),
+        );
 
         // An omitted member selects the trait's default body.
         let requirement = crate::compilation::implementation::implementation_instance_requirement(context, witness)
@@ -238,8 +228,12 @@ fn witness_members(
         let definition = values.trait_application_data(requirement.trait_application()).definition();
 
         if let Some(declaration) = context.symbols().trait_symbol(definition) {
-            members.extend(declaration.callable_members().iter()
-                .map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))));
+            members.extend(
+                declaration
+                    .callable_members()
+                    .iter()
+                    .map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))),
+            );
         }
     }
 
@@ -276,57 +270,35 @@ pub(super) fn body_callees<'a>(
         .calls()
         .iter()
         .filter_map(|call| match call.target() {
-            BoundCallableTarget::Declaration(instance) => Some(ResultDependencyOwner::Declaration(
-                instance.definition().callable_symbol().into_any(),
-            )),
+            BoundCallableTarget::Declaration(instance) => {
+                Some(ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
+            }
             BoundCallableTarget::Anonymous(_)
             | BoundCallableTarget::Predicate(_)
             | BoundCallableTarget::Indirect(_)
             | BoundCallableTarget::TraitView { .. } => None,
         })
         // Inactive async construction also needs the body's deferred result summary.
-        .chain(
-            expressions
-                .selections()
-                .entries()
-                .iter()
-                .filter_map(|entry| {
-                    let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
-                        return None;
-                    };
+        .chain(expressions.selections().entries().iter().filter_map(|entry| {
+            let bray_bound_tree::SemanticSelection::Call(call) = entry.selection() else {
+                return None;
+            };
 
-                    call.resolution()
-                        .declaration_source()
-                        .map(|instance| {
-                            ResultDependencyOwner::Declaration(
-                                instance.definition().callable_symbol().into_any(),
-                            )
-                        })
-                        .or_else(|| {
-                            call.resolution()
-                                .anonymous_body()
-                                .map(|(key, _)| ResultDependencyOwner::Anonymous(key.clone()))
-                        })
-                }),
-        )
-        .chain(
-            expressions
-                .selections()
-                .entries()
-                .iter()
-                .filter_map(|entry| {
-                    // A callable value checks its declaration's cleanup where it is formed.
-                    let bray_bound_tree::SemanticSelection::CallableReference(instance) =
-                        entry.selection()
-                    else {
-                        return None;
-                    };
+            call.resolution()
+                .declaration_source()
+                .map(|instance| ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
+                .or_else(|| {
+                    call.resolution().anonymous_body().map(|(key, _)| ResultDependencyOwner::Anonymous(key.clone()))
+                })
+        }))
+        .chain(expressions.selections().entries().iter().filter_map(|entry| {
+            // A callable value checks its declaration's cleanup where it is formed.
+            let bray_bound_tree::SemanticSelection::CallableReference(instance) = entry.selection() else {
+                return None;
+            };
 
-                    Some(ResultDependencyOwner::Declaration(
-                        instance.definition().callable_symbol().into_any(),
-                    ))
-                }),
-        )
+            Some(ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
+        }))
         .chain(bound.tree().expressions().filter_map(|(_, node)| {
             let bray_bound_tree::BoundExpression::AnonymousCallable(body) = node else {
                 return None;
@@ -334,12 +306,7 @@ pub(super) fn body_callees<'a>(
 
             Some(ResultDependencyOwner::Anonymous(body.unit().clone()))
         }))
-        .chain(
-            behavior
-                .defaults()
-                .iter()
-                .map(|provider| ResultDependencyOwner::Declaration(provider.symbol())),
-        )
+        .chain(behavior.defaults().iter().map(|provider| ResultDependencyOwner::Declaration(provider.symbol())))
         .chain(
             behavior
                 .static_dependencies()
@@ -347,9 +314,5 @@ pub(super) fn body_callees<'a>(
                 .copied()
                 .map(|symbol| ResultDependencyOwner::Declaration(AnySymbolId::Static(symbol))),
         )
-        .chain(
-            prepared
-                .lifecycle_callees()
-                .map(|callable| ResultDependencyOwner::Declaration(callable.into_any())),
-        )
+        .chain(prepared.lifecycle_callees().map(|callable| ResultDependencyOwner::Declaration(callable.into_any())))
 }

@@ -2,9 +2,7 @@ use bray_symbols::DefaultValueProvider;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_bound_tree::{
-    BoundExpressionId, ConstructionInputId, ConstructionTarget, SelectedOperation, SelectionKind,
-};
+use bray_bound_tree::{BoundExpressionId, ConstructionInputId, ConstructionTarget, SelectedOperation, SelectionKind};
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_symbols::{CallableInstanceData, CallableSignature, ImplementationRequirementKey};
 use bray_symbols::{CallablePosition, SymbolKey, SymbolName, TypeId};
@@ -52,12 +50,7 @@ impl CompilerKnownOperationEvidence {
         callable: CallableInstanceData,
         signature: CallableSignature,
     ) -> Self {
-        Self {
-            role,
-            requirement,
-            callable,
-            signature,
-        }
+        Self { role, requirement, callable, signature }
     }
 
     /// Returns the language-defined compiler-known operation role.
@@ -91,14 +84,7 @@ impl ConstructionInputSurface {
         default: Option<DefaultValueProvider>,
         ordinal: u32,
     ) -> Self {
-        Self {
-            input,
-            name,
-            position,
-            ty,
-            default,
-            ordinal,
-        }
+        Self { input, name, position, ty, default, ordinal }
     }
 
     /// Returns the exact field or parameter identity.
@@ -172,12 +158,7 @@ impl OperationCandidate {
         operand_types: impl IntoIterator<Item = TypeId>,
         state: OperationCandidateState,
     ) -> Self {
-        Self::exact(
-            SelectionCandidateKey::BuiltIn,
-            operation,
-            operand_types,
-            state,
-        )
+        Self::exact(SelectionCandidateKey::BuiltIn, operation, operand_types, state)
     }
 
     /// Creates one declaration-backed construction candidate.
@@ -198,13 +179,7 @@ impl OperationCandidate {
         inputs: impl IntoIterator<Item = ConstructionInputSurface>,
         state: OperationCandidateState,
     ) -> Self {
-        Self::construction(
-            SelectionCandidateKey::BuiltIn,
-            target,
-            result_type,
-            inputs,
-            state,
-        )
+        Self::construction(SelectionCandidateKey::BuiltIn, target, result_type, inputs, state)
     }
 
     fn exact(
@@ -234,11 +209,7 @@ impl OperationCandidate {
     ) -> Self {
         Self {
             key,
-            plan: OperationCandidatePlan::Construction {
-                target,
-                result_type,
-                inputs: shared_slice(inputs),
-            },
+            plan: OperationCandidatePlan::Construction { target, result_type, inputs: shared_slice(inputs) },
             implementation_selections: Arc::new([]),
             compiler_known_operations: Arc::new([]),
             state,
@@ -284,13 +255,7 @@ impl OperationCandidate {
         Arc<[CompilerKnownOperationEvidence]>,
         OperationCandidateState,
     ) {
-        (
-            self.key,
-            self.plan,
-            self.implementation_selections,
-            self.compiler_known_operations,
-            self.state,
-        )
+        (self.key, self.plan, self.implementation_selections, self.compiler_known_operations, self.state)
     }
 }
 

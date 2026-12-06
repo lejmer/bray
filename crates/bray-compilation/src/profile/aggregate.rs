@@ -21,12 +21,7 @@ pub(super) struct ProfileAggregate {
 }
 
 impl ProfileAggregate {
-    pub(super) fn record(
-        &mut self,
-        duration: u64,
-        self_nanoseconds: u64,
-        outcome: CompilationProfileOutcome,
-    ) {
+    pub(super) fn record(&mut self, duration: u64, self_nanoseconds: u64, outcome: CompilationProfileOutcome) {
         self.executions = self.executions.saturating_add(1);
         self.total_nanoseconds = self.total_nanoseconds.saturating_add(duration);
         self.self_nanoseconds = self.self_nanoseconds.saturating_add(self_nanoseconds);
@@ -49,9 +44,7 @@ impl ProfileAggregate {
         self.cancelled = self.cancelled.saturating_add(other.cancelled);
         self.abandoned = self.abandoned.saturating_add(other.abandoned);
 
-        self.total_nanoseconds = self
-            .total_nanoseconds
-            .saturating_add(other.total_nanoseconds);
+        self.total_nanoseconds = self.total_nanoseconds.saturating_add(other.total_nanoseconds);
 
         self.self_nanoseconds = self.self_nanoseconds.saturating_add(other.self_nanoseconds);
         self.maximum_nanoseconds = self.maximum_nanoseconds.max(other.maximum_nanoseconds);
@@ -91,68 +84,44 @@ impl ProfileQueryAggregate {
         self.cache_hits = self.cache_hits.saturating_add(other.cache_hits);
         self.cache_misses = self.cache_misses.saturating_add(other.cache_misses);
 
-        self.cross_snapshot_reuses = self
-            .cross_snapshot_reuses
-            .saturating_add(other.cross_snapshot_reuses);
+        self.cross_snapshot_reuses = self.cross_snapshot_reuses.saturating_add(other.cross_snapshot_reuses);
 
         self.invalidations = self.invalidations.saturating_add(other.invalidations);
         self.evaluations = self.evaluations.saturating_add(other.evaluations);
         self.waits = self.waits.saturating_add(other.waits);
 
-        self.evaluation_nanoseconds = self
-            .evaluation_nanoseconds
-            .saturating_add(other.evaluation_nanoseconds);
+        self.evaluation_nanoseconds = self.evaluation_nanoseconds.saturating_add(other.evaluation_nanoseconds);
 
-        self.evaluation_self_nanoseconds = self
-            .evaluation_self_nanoseconds
-            .saturating_add(other.evaluation_self_nanoseconds);
+        self.evaluation_self_nanoseconds =
+            self.evaluation_self_nanoseconds.saturating_add(other.evaluation_self_nanoseconds);
 
         self.evaluation_latency.merge(&other.evaluation_latency);
         self.wait_nanoseconds = self.wait_nanoseconds.saturating_add(other.wait_nanoseconds);
 
-        self.ready_value_nanoseconds = self
-            .ready_value_nanoseconds
-            .saturating_add(other.ready_value_nanoseconds);
+        self.ready_value_nanoseconds = self.ready_value_nanoseconds.saturating_add(other.ready_value_nanoseconds);
 
-        self.ready_value_maximum_nanoseconds = self
-            .ready_value_maximum_nanoseconds
-            .max(other.ready_value_maximum_nanoseconds);
+        self.ready_value_maximum_nanoseconds =
+            self.ready_value_maximum_nanoseconds.max(other.ready_value_maximum_nanoseconds);
 
         self.published_values = self.published_values.saturating_add(other.published_values);
 
-        self.published_inline_bytes = self
-            .published_inline_bytes
-            .saturating_add(other.published_inline_bytes);
+        self.published_inline_bytes = self.published_inline_bytes.saturating_add(other.published_inline_bytes);
 
-        self.diagnostic_collections = self
-            .diagnostic_collections
-            .saturating_add(other.diagnostic_collections);
+        self.diagnostic_collections = self.diagnostic_collections.saturating_add(other.diagnostic_collections);
 
-        self.result_diagnostics = self
-            .result_diagnostics
-            .saturating_add(other.result_diagnostics);
+        self.result_diagnostics = self.result_diagnostics.saturating_add(other.result_diagnostics);
 
         self.cloned_values = self.cloned_values.saturating_add(other.cloned_values);
 
-        self.cloned_inline_bytes = self
-            .cloned_inline_bytes
-            .saturating_add(other.cloned_inline_bytes);
+        self.cloned_inline_bytes = self.cloned_inline_bytes.saturating_add(other.cloned_inline_bytes);
 
-        self.diagnostic_copies = self
-            .diagnostic_copies
-            .saturating_add(other.diagnostic_copies);
+        self.diagnostic_copies = self.diagnostic_copies.saturating_add(other.diagnostic_copies);
 
-        self.cloned_diagnostics = self
-            .cloned_diagnostics
-            .saturating_add(other.cloned_diagnostics);
+        self.cloned_diagnostics = self.cloned_diagnostics.saturating_add(other.cloned_diagnostics);
 
-        self.diagnostic_merges = self
-            .diagnostic_merges
-            .saturating_add(other.diagnostic_merges);
+        self.diagnostic_merges = self.diagnostic_merges.saturating_add(other.diagnostic_merges);
 
-        self.merged_diagnostics = self
-            .merged_diagnostics
-            .saturating_add(other.merged_diagnostics);
+        self.merged_diagnostics = self.merged_diagnostics.saturating_add(other.merged_diagnostics);
     }
 }
 
@@ -166,9 +135,7 @@ pub(super) struct ProfileSchedulerAggregate {
 
 impl ProfileSchedulerAggregate {
     pub(super) fn merge(&mut self, other: Self) {
-        self.active_worker_nanoseconds = self
-            .active_worker_nanoseconds
-            .saturating_add(other.active_worker_nanoseconds);
+        self.active_worker_nanoseconds = self.active_worker_nanoseconds.saturating_add(other.active_worker_nanoseconds);
 
         self.ready_waves = self.ready_waves.saturating_add(other.ready_waves);
         self.ready_items = self.ready_items.saturating_add(other.ready_items);
@@ -262,30 +229,17 @@ impl ProfileShard {
 }
 
 pub(super) fn available_shard(shard: &Mutex<ProfileShard>) -> MutexGuard<'_, ProfileShard> {
-    shard
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    shard.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-pub(super) fn finish_active_span(
-    spans: &mut Vec<ActiveSpan>,
-    thread: ThreadId,
-    span_id: u64,
-    duration: u64,
-) -> u64 {
-    let Some(index) = spans
-        .iter()
-        .rposition(|span| span.thread == thread && span.id == span_id)
-    else {
+pub(super) fn finish_active_span(spans: &mut Vec<ActiveSpan>, thread: ThreadId, span_id: u64, duration: u64) -> u64 {
+    let Some(index) = spans.iter().rposition(|span| span.thread == thread && span.id == span_id) else {
         return duration;
     };
 
     let span = spans.remove(index);
 
-    if let Some(parent) = spans[..index]
-        .iter_mut()
-        .rfind(|parent| parent.thread == thread)
-    {
+    if let Some(parent) = spans[..index].iter_mut().rfind(|parent| parent.thread == thread) {
         parent.child_nanoseconds = parent.child_nanoseconds.saturating_add(duration);
     }
 

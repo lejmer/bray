@@ -18,27 +18,25 @@ impl Compilation {
         }
 
         if self.compiler_provided_heap_method(definition).is_some()
-            || self
-                .compiler_provided_hook(definition, cancellation)?
-                .is_some()
+            || self.compiler_provided_hook(definition, cancellation)?.is_some()
         {
             return Ok(MirUnitKey::CompilerProvidedCallable(definition));
         }
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
-        let Some(address) = skeleton.value().as_ref().and_then(|skeleton| {
-            skeleton.imported_semantic_address(definition.callable_symbol().into_any())
-        }) else {
+        let Some(address) = skeleton
+            .value()
+            .as_ref()
+            .and_then(|skeleton| skeleton.imported_semantic_address(definition.callable_symbol().into_any()))
+        else {
             return self.codegen_external_callable_template(definition, cancellation);
         };
 
         let binding_context = self.binding_context(cancellation)?;
 
         let signature = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                definition.callable_symbol(),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))
             .map_err(binding_query_error)?;
 
         if !signature.value().has_body() {
@@ -76,8 +74,7 @@ impl Compilation {
 
         Ok(hook
             .filter(|hook| {
-                hook.is_available()
-                    && (hook.hook().is_numeric_policy() || hook.hook().is_generator_iteration())
+                hook.is_available() && (hook.hook().is_numeric_policy() || hook.hook().is_generator_iteration())
             })
             .map(|hook| hook.hook()))
     }
@@ -94,9 +91,8 @@ impl Compilation {
             return self.codegen_heap_method_mir(instance, unit, cancellation);
         };
 
-        let callable = instance
-            .callable_instance()
-            .expect("compiler-provided callable body retains its selected instance");
+        let callable =
+            instance.callable_instance().expect("compiler-provided callable body retains its selected instance");
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
@@ -143,8 +139,7 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        let bray_codegen::CodegenResultMapping::Direct { ty: result, .. } = signature.result()
-        else {
+        let bray_codegen::CodegenResultMapping::Direct { ty: result, .. } = signature.result() else {
             panic!("checked numeric policy has a direct scalar result");
         };
 
@@ -167,23 +162,21 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<MirUnitKey, CodegenPreparationError> {
         if let bray_symbols::CallableSymbolId::Function(function) = definition.callable_symbol() {
-            let source =
-                self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+            let source = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
             if source.diagnostics().has_errors() {
-                return Err(CodegenPreparationError::Diagnostics(
-                    source.diagnostics().clone(),
-                ));
+                return Err(CodegenPreparationError::Diagnostics(source.diagnostics().clone()));
             }
 
-            let imported =
-                self.imported_native_boundary_with_cancellation(function.into(), cancellation)?;
+            let imported = self.imported_native_boundary_with_cancellation(function.into(), cancellation)?;
 
-            if source.value().as_ref().is_some_and(|contract| {
-                contract.direction() == bray_symbols::ForeignCallableDirection::Import
-            }) || imported.is_some_and(|contract| {
-                contract.direction() == bray_symbols::ForeignCallableDirection::Import
-            }) {
+            if source
+                .value()
+                .as_ref()
+                .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Import)
+                || imported
+                    .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Import)
+            {
                 return Ok(MirUnitKey::ExternalCallable(definition));
             }
         }
@@ -208,9 +201,7 @@ mod tests {
     use bray_symbols::{CallableDefinitionId, NativeLinkKind, NativeLinkRequirement, ProductKind};
 
     #[test]
-    #[should_panic(
-        expected = "has no executable body, compiler-provided implementation or native import"
-    )]
+    #[should_panic(expected = "has no executable body, compiler-provided implementation or native import")]
     fn demanded_callables_require_an_executable_implementation() {
         let compilation = compilation(
             r#"
@@ -222,24 +213,19 @@ mod tests {
 
         let function = source_function(&compilation, "missing");
 
-        let definition = CallableDefinitionId::try_new(function.into())
-            .expect("fixture callable definition id must be valid");
+        let definition =
+            CallableDefinitionId::try_new(function.into()).expect("fixture callable definition id must be valid");
 
         let _ = compilation.codegen_callable_template(definition, &CancellationToken::new());
     }
 
     #[test]
     fn native_imports_require_a_valid_foreign_contract() {
-        let options = CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        )
-        .with_native_link_inputs([NativeLinkRequirement::new(
-            NonEmptySharedStr::try_new("native")
-                .expect("fixture non empty shared str must be valid"),
-            NativeLinkKind::Dynamic,
-        )]);
+        let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
+            .with_native_link_inputs([NativeLinkRequirement::new(
+                NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
+                NativeLinkKind::Dynamic,
+            )]);
 
         let compilation = compilation_with_options(
             r#"trusted module app;
@@ -251,9 +237,8 @@ extern trusted func native_read(pos value: i32) -> i32 uses(foreign_call);
             options,
         );
 
-        let definition =
-            CallableDefinitionId::try_new(source_function(&compilation, "native_read").into())
-                .expect("fixture callable definition id must be valid");
+        let definition = CallableDefinitionId::try_new(source_function(&compilation, "native_read").into())
+            .expect("fixture callable definition id must be valid");
 
         assert_eq!(
             compilation
@@ -268,16 +253,11 @@ extern trusted func native_read(pos value: i32) -> i32 uses(foreign_call);
 @abi(c)
 extern func invalid_read(pos value: i32) -> i32;
 "#,
-            CompilationOptions::new(
-                WorkerBudget::serial(),
-                ProductKind::Library,
-                SelectedTarget::baseline(),
-            ),
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
         );
 
-        let definition =
-            CallableDefinitionId::try_new(source_function(&invalid, "invalid_read").into())
-                .expect("fixture callable definition id must be valid");
+        let definition = CallableDefinitionId::try_new(source_function(&invalid, "invalid_read").into())
+            .expect("fixture callable definition id must be valid");
 
         assert!(
             matches!(invalid.codegen_callable_template(definition, &CancellationToken::new()), Err(CodegenPreparationError::Diagnostics(diagnostics)) if diagnostics.has_errors())
@@ -286,19 +266,11 @@ extern func invalid_read(pos value: i32) -> i32;
 
     #[test]
     fn source_names_cannot_select_compiler_provided_heap_bodies() {
-        for name in [
-            "HeapStorageCreate",
-            "create",
-            "borrow",
-            "borrow_mut",
-            "destroy",
-            "release",
-        ] {
+        for name in ["HeapStorageCreate", "create", "borrow", "borrow_mut", "destroy", "release"] {
             let compilation = compilation(&format!("module app; func {name}() {{}}"));
 
-            let definition =
-                CallableDefinitionId::try_new(source_function(&compilation, name).into())
-                    .expect("fixture callable definition id must be valid");
+            let definition = CallableDefinitionId::try_new(source_function(&compilation, name).into())
+                .expect("fixture callable definition id must be valid");
 
             assert_eq!(compilation.compiler_provided_heap_method(definition), None);
 

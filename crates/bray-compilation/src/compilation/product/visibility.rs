@@ -3,18 +3,16 @@ use std::collections::BTreeSet;
 use bray_binder::SymbolQueryProvider;
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractTypeQuery, CallableInstanceData, CallableSignatureQuery,
-    CallableSymbolId, ConstantDeclaredTypeQuery, GenericArgument, GenericArgumentTemplate,
-    GenericConstParameterDeclaredTypeQuery, GenericSubstitutionId, ImplementationInstanceId,
-    InherentTypeMemberValueQuery, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
-    SemanticReference, SemanticValueStore, StructFieldTypeQuery, SymbolGraph, SymbolKey,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
-    TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableContractTypeQuery, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
+    ConstantDeclaredTypeQuery, GenericArgument, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery,
+    GenericSubstitutionId, ImplementationInstanceId, InherentTypeMemberValueQuery, PredicateDefinitionSymbolId,
+    PredicateSignatureTemplateQuery, SemanticReference, SemanticValueStore, StructFieldTypeQuery, SymbolGraph,
+    SymbolKey, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
     UnionPayloadFieldTypeQuery,
 };
 
@@ -42,16 +40,14 @@ pub(super) fn validate_public_surface(
                 declarations,
                 diagnostics,
             )?,
-            AnySymbolId::TraitConstantMember(owner) => {
-                validate_type_template::<TraitConstantMemberDeclaredTypeQuery>(
-                    binder,
-                    owner,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
-            }
+            AnySymbolId::TraitConstantMember(owner) => validate_type_template::<TraitConstantMemberDeclaredTypeQuery>(
+                binder,
+                owner,
+                semantic_values,
+                symbols,
+                declarations,
+                diagnostics,
+            )?,
             AnySymbolId::TraitConstantFulfillment(owner) => {
                 validate_type_template::<TraitConstantFulfillmentDeclaredTypeQuery>(
                     binder,
@@ -80,77 +76,54 @@ pub(super) fn validate_public_surface(
                 declarations,
                 diagnostics,
             )?,
-            AnySymbolId::UnionPayloadField(owner) => {
-                validate_type_template::<UnionPayloadFieldTypeQuery>(
-                    binder,
-                    owner,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
-            }
-            AnySymbolId::InherentTypeMember(owner) => {
-                validate_type_template::<InherentTypeMemberValueQuery>(
-                    binder,
-                    owner,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
-            }
-            AnySymbolId::TraitTypeFulfillment(owner) => {
-                validate_type_template::<TraitTypeFulfillmentValueQuery>(
-                    binder,
-                    owner,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
-            }
-            AnySymbolId::CallableContract(owner) => {
-                validate_type_template::<CallableContractTypeQuery>(
-                    binder,
-                    owner,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
-            }
-            _ => None,
-        };
-
-        let exposes_internal = if let Some(callable) = CallableSymbolId::try_from_any(*symbol) {
-            validate_callable_signature(
+            AnySymbolId::UnionPayloadField(owner) => validate_type_template::<UnionPayloadFieldTypeQuery>(
                 binder,
-                callable,
+                owner,
                 semantic_values,
                 symbols,
                 declarations,
                 diagnostics,
-            )?
-            .or(exposes_internal)
+            )?,
+            AnySymbolId::InherentTypeMember(owner) => validate_type_template::<InherentTypeMemberValueQuery>(
+                binder,
+                owner,
+                semantic_values,
+                symbols,
+                declarations,
+                diagnostics,
+            )?,
+            AnySymbolId::TraitTypeFulfillment(owner) => validate_type_template::<TraitTypeFulfillmentValueQuery>(
+                binder,
+                owner,
+                semantic_values,
+                symbols,
+                declarations,
+                diagnostics,
+            )?,
+            AnySymbolId::CallableContract(owner) => validate_type_template::<CallableContractTypeQuery>(
+                binder,
+                owner,
+                semantic_values,
+                symbols,
+                declarations,
+                diagnostics,
+            )?,
+            _ => None,
+        };
+
+        let exposes_internal = if let Some(callable) = CallableSymbolId::try_from_any(*symbol) {
+            validate_callable_signature(binder, callable, semantic_values, symbols, declarations, diagnostics)?
+                .or(exposes_internal)
         } else {
             exposes_internal
         };
 
-        let exposes_internal =
-            if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(*symbol) {
-                validate_predicate_signature(
-                    binder,
-                    predicate,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                    diagnostics,
-                )?
+        let exposes_internal = if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(*symbol) {
+            validate_predicate_signature(binder, predicate, semantic_values, symbols, declarations, diagnostics)?
                 .or(exposes_internal)
-            } else {
-                exposes_internal
-            };
+        } else {
+            exposes_internal
+        };
 
         if let Some(internal) = exposes_internal {
             add_internal_dependency_diagnostic(*symbol, internal, symbols, diagnostics)?;
@@ -176,12 +149,7 @@ fn validate_callable_signature(
 
     *diagnostics = diagnostics.merged(signature.diagnostics());
 
-    template_internal_dependency(
-        signature.value().callable_type(),
-        semantic_values,
-        symbols,
-        declarations,
-    )
+    template_internal_dependency(signature.value().callable_type(), semantic_values, symbols, declarations)
 }
 
 fn validate_predicate_signature(
@@ -193,17 +161,13 @@ fn validate_predicate_signature(
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
     let signature = binder
-        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-            predicate,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))
         .map_err(binding_query_error)?;
 
     *diagnostics = diagnostics.merged(signature.diagnostics());
 
     for parameter in signature.value().parameters() {
-        if let Some(internal) =
-            template_internal_dependency(parameter.ty(), semantic_values, symbols, declarations)?
-        {
+        if let Some(internal) = template_internal_dependency(parameter.ty(), semantic_values, symbols, declarations)? {
             return Ok(Some(internal));
         }
     }
@@ -221,12 +185,10 @@ fn validate_type_template<C>(
 ) -> Result<Option<AnySymbolId>, FactQueryError>
 where
     C: SymbolQueryContract<Value = TypeExpressionTemplate>,
-    for<'binding> CompilationBindingContext<'binding>: bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError>
-        + SymbolQueryProvider<C>,
+    for<'binding> CompilationBindingContext<'binding>:
+        bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<C>,
 {
-    let result = binder
-        .resolve_symbol_query(SymbolQueryRequest::<C>::new(owner))
-        .map_err(binding_query_error)?;
+    let result = binder.resolve_symbol_query(SymbolQueryRequest::<C>::new(owner)).map_err(binding_query_error)?;
 
     *diagnostics = diagnostics.merged(result.diagnostics());
 
@@ -243,21 +205,15 @@ pub(super) fn add_internal_dependency_diagnostic(
         return Ok(());
     };
 
-    let identity =
-        crate::compilation::diagnostics::symbol_diagnostic_identity(symbols, None, internal)?;
+    let identity = crate::compilation::diagnostics::symbol_diagnostic_identity(symbols, None, internal)?;
 
-    let mut diagnostic = source_diagnostic(
-        anchor,
-        DiagnosticKind::CheckingExportDependsOnInternalDeclaration,
-    )
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::InvalidProductConfiguration,
-        bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
-    ))
-    .with_arg(DiagnosticArg::interface_symbol_identity(identity))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::PublicDependencyRequired,
-    ));
+    let mut diagnostic = source_diagnostic(anchor, DiagnosticKind::CheckingExportDependsOnInternalDeclaration)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::InvalidProductConfiguration,
+            bray_source::SourceSpan::new(anchor.source_id(), anchor.range()),
+        ))
+        .with_arg(DiagnosticArg::interface_symbol_identity(identity))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PublicDependencyRequired));
 
     if let Some(internal_anchor) = symbols.declaration_syntax_anchor(internal) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -282,22 +238,13 @@ fn template_internal_dependency(
     while let Some(template) = pending.pop() {
         match template {
             TypeExpressionTemplate::Resolved(ty) => {
-                if let Some(internal) =
-                    resolved_type_internal_dependency(*ty, semantic_values, symbols, declarations)?
+                if let Some(internal) = resolved_type_internal_dependency(*ty, semantic_values, symbols, declarations)?
                 {
                     return Ok(Some(internal));
                 }
             }
-            TypeExpressionTemplate::Named {
-                definition,
-                arguments,
-                ..
-            } => {
-                if source_symbol_is_not_publicly_reachable(
-                    definition.into_any(),
-                    declarations,
-                    symbols,
-                ) {
+            TypeExpressionTemplate::Named { definition, arguments, .. } => {
+                if source_symbol_is_not_publicly_reachable(definition.into_any(), declarations, symbols) {
                     return Ok(Some(definition.into_any()));
                 }
 
@@ -311,17 +258,8 @@ fn template_internal_dependency(
                     return Ok(Some(internal));
                 }
             }
-            TypeExpressionTemplate::CallableContract {
-                definition,
-                target,
-                arguments,
-                ..
-            } => {
-                if source_symbol_is_not_publicly_reachable(
-                    (*definition).into(),
-                    declarations,
-                    symbols,
-                ) {
+            TypeExpressionTemplate::CallableContract { definition, target, arguments, .. } => {
+                if source_symbol_is_not_publicly_reachable((*definition).into(), declarations, symbols) {
                     return Ok(Some((*definition).into()));
                 }
 
@@ -337,16 +275,8 @@ fn template_internal_dependency(
                     return Ok(Some(internal));
                 }
             }
-            TypeExpressionTemplate::TypeValuedMemberProjection {
-                subject,
-                application,
-                ..
-            } => {
-                if source_symbol_is_not_publicly_reachable(
-                    application.definition().into(),
-                    declarations,
-                    symbols,
-                ) {
+            TypeExpressionTemplate::TypeValuedMemberProjection { subject, application, .. } => {
+                if source_symbol_is_not_publicly_reachable(application.definition().into(), declarations, symbols) {
                     return Ok(Some(application.definition().into()));
                 }
 
@@ -377,11 +307,7 @@ fn template_internal_dependency(
                 pending.push(callable.result());
             }
             TypeExpressionTemplate::TraitView(application) => {
-                if source_symbol_is_not_publicly_reachable(
-                    application.definition().into(),
-                    declarations,
-                    symbols,
-                ) {
+                if source_symbol_is_not_publicly_reachable(application.definition().into(), declarations, symbols) {
                     return Ok(Some(application.definition().into()));
                 }
 
@@ -411,12 +337,7 @@ fn template_arguments_internal_dependency<'a>(
     let mut internal = None;
 
     for argument in arguments {
-        internal = resolved_template_argument_internal_dependency(
-            argument,
-            semantic_values,
-            symbols,
-            declarations,
-        )?;
+        internal = resolved_template_argument_internal_dependency(argument, semantic_values, symbols, declarations)?;
 
         if internal.is_some() {
             break;
@@ -452,12 +373,7 @@ pub(super) fn resolved_type_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    Ok(semantic_value_internal_dependency(
-        SemanticReference::Type(ty),
-        semantic_values,
-        symbols,
-        declarations,
-    ))
+    Ok(semantic_value_internal_dependency(SemanticReference::Type(ty), semantic_values, symbols, declarations))
 }
 
 pub(super) fn substitution_internal_dependency(
@@ -480,19 +396,10 @@ pub(super) fn callable_instance_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    if source_symbol_is_not_publicly_reachable(
-        instance.definition().symbol(),
-        declarations,
-        symbols,
-    ) {
+    if source_symbol_is_not_publicly_reachable(instance.definition().symbol(), declarations, symbols) {
         Ok(Some(instance.definition().symbol()))
     } else {
-        substitution_internal_dependency(
-            instance.substitution(),
-            semantic_values,
-            symbols,
-            declarations,
-        )
+        substitution_internal_dependency(instance.substitution(), semantic_values, symbols, declarations)
     }
 }
 
@@ -566,9 +473,9 @@ pub(in crate::compilation) fn symbol_is_publicly_reachable(
         }
 
         if let AnySymbolId::Module(module) = symbol {
-            return symbols.module(module).is_some_and(|module| {
-                module.origin() == SymbolOrigin::Source && module.visibility().is_public()
-            });
+            return symbols
+                .module(module)
+                .is_some_and(|module| module.origin() == SymbolOrigin::Source && module.visibility().is_public());
         }
 
         let Some(owner) = symbols.containing_symbol(symbol) else {
@@ -584,9 +491,6 @@ pub(super) fn source_symbol_is_not_publicly_reachable(
     declarations: &DeclarationTable,
     symbols: &SymbolGraph,
 ) -> bool {
-    symbols
-        .symbol_key(symbol)
-        .and_then(SymbolKey::source_declaration_id)
-        .is_some()
+    symbols.symbol_key(symbol).and_then(SymbolKey::source_declaration_id).is_some()
         && !symbol_is_publicly_reachable(declarations, symbols, symbol)
 }

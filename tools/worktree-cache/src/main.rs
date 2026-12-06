@@ -9,8 +9,8 @@
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::{env, fs};
 use std::process::{Command, ExitCode};
+use std::{env, fs};
 
 /// The first port of the range that checkout servers use.
 const FIRST_PORT: u16 = 42_000;
@@ -37,16 +37,11 @@ fn main() -> ExitCode {
     }
 
     if let Some(root) = env::current_dir().ok().as_deref().and_then(checkout_root) {
-        command
-            .env("SCCACHE_BASEDIRS", &root)
-            .env("SCCACHE_SERVER_PORT", port(&root).to_string());
+        command.env("SCCACHE_BASEDIRS", &root).env("SCCACHE_SERVER_PORT", port(&root).to_string());
     }
 
     match command.status() {
-        Ok(status) => status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .map_or(ExitCode::FAILURE, ExitCode::from),
+        Ok(status) => status.code().and_then(|code| u8::try_from(code).ok()).map_or(ExitCode::FAILURE, ExitCode::from),
         Err(error) => {
             eprintln!("bray-worktree-cache: could not run sccache: {error}");
 
@@ -76,10 +71,7 @@ fn crate_types(arguments: &[OsString]) -> Vec<&str> {
 /// Whether the invocation builds only libraries that `rustc` archives itself. `sccache` caches
 /// exactly these invocations and leaves linked crate types to the compiler.
 fn builds_only_archives(crate_types: &[&str]) -> bool {
-    !crate_types.is_empty()
-        && crate_types
-            .iter()
-            .all(|crate_type| matches!(*crate_type, "lib" | "rlib" | "staticlib"))
+    !crate_types.is_empty() && crate_types.iter().all(|crate_type| matches!(*crate_type, "lib" | "rlib" | "staticlib"))
 }
 
 /// Returns the `rustc` arguments with the output directory in verbatim `\\?\` form.
@@ -91,9 +83,8 @@ fn builds_only_archives(crate_types: &[&str]) -> bool {
 /// take this form, because the MSVC linker does not reliably open verbatim paths. A missing
 /// directory keeps its plain form, because `rustc` creates it.
 fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
-    let verbatim = |directory: &OsStr| {
-        fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string)
-    };
+    let verbatim =
+        |directory: &OsStr| fs::canonicalize(directory).map_or_else(|_| directory.to_owned(), PathBuf::into_os_string);
 
     let mut rewritten = Vec::with_capacity(arguments.len());
     let mut arguments = arguments.iter();
@@ -102,10 +93,7 @@ fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
         if argument == "--out-dir" {
             rewritten.push(argument.clone());
             rewritten.extend(arguments.next().map(|directory| verbatim(directory)));
-        } else if let Some(directory) = argument
-            .to_str()
-            .and_then(|argument| argument.strip_prefix("--out-dir="))
-        {
+        } else if let Some(directory) = argument.to_str().and_then(|argument| argument.strip_prefix("--out-dir=")) {
             let mut joined = OsString::from("--out-dir=");
 
             joined.push(verbatim(OsStr::new(directory)));
@@ -120,10 +108,7 @@ fn with_verbatim_out_dir(arguments: &[OsString]) -> Vec<OsString> {
 
 /// Returns the nearest ancestor that holds a Git checkout, the main one or a linked worktree.
 fn checkout_root(directory: &Path) -> Option<PathBuf> {
-    directory
-        .ancestors()
-        .find(|ancestor| ancestor.join(".git").exists())
-        .map(Path::to_path_buf)
+    directory.ancestors().find(|ancestor| ancestor.join(".git").exists()).map(Path::to_path_buf)
 }
 
 /// Derives a stable server port from the checkout root. Paths compare case-insensitively on
@@ -135,9 +120,7 @@ fn port(root: &Path) -> u16 {
     let hash = key
         .as_encoded_bytes()
         .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        });
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3));
 
     FIRST_PORT + u16::try_from(hash % u64::from(PORTS)).expect("the port offset fits the range")
 }
@@ -172,9 +155,7 @@ mod tests {
 
         let source = std::fs::canonicalize("src").expect("the package has a source directory");
 
-        let arguments = ["--crate-name", "probe", "--out-dir", "src", "--out-dir=src"]
-            .map(OsString::from)
-            .to_vec();
+        let arguments = ["--crate-name", "probe", "--out-dir", "src", "--out-dir=src"].map(OsString::from).to_vec();
 
         let mut joined = OsString::from("--out-dir=");
 
@@ -202,9 +183,6 @@ mod tests {
     fn checkout_roots_select_stable_ports_regardless_of_case() {
         assert_eq!(port(Path::new("C:/work/bray")), port(Path::new("c:/WORK/bray")));
 
-        assert_ne!(
-            port(Path::new("C:/work/bray")),
-            port(Path::new("C:/work/bray/.claude/worktrees/other"))
-        );
+        assert_ne!(port(Path::new("C:/work/bray")), port(Path::new("C:/work/bray/.claude/worktrees/other")));
     }
 }

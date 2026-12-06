@@ -43,12 +43,7 @@ impl LocalSymbolRegionKey {
             return None;
         }
 
-        Some(Self {
-            owner,
-            role,
-            anchors,
-            ordinal,
-        })
+        Some(Self { owner, role, anchors, ordinal })
     }
 
     /// Returns the declaration-surface symbol that owns this region.
@@ -98,12 +93,7 @@ impl LocalSymbolKey {
             return None;
         }
 
-        Some(Self {
-            region,
-            kind,
-            anchors,
-            ordinal,
-        })
+        Some(Self { region, kind, anchors, ordinal })
     }
 
     /// Returns the deterministic region key that owns this local symbol.

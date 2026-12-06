@@ -4,23 +4,17 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedLiteralValues,
-    CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedSemanticSelections,
-    ConstructionTarget, InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
-    MAX_INLINE_ASSEMBLY_OPERANDS, MemoryOrder, MemoryReadKind, PointerAddressComparison,
-    SelectedOperation, SemanticSelection, VolatileAddressSpace,
+    CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedSemanticSelections, ConstructionTarget,
+    InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
+    MemoryOrder, MemoryReadKind, PointerAddressComparison, SelectedOperation, SemanticSelection, VolatileAddressSpace,
 };
 use bray_compiler_known::{ImplementationHook, IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{CallableExecution, ConstantValueId, ConstantValueKind, TypeData, TypeId};
 use bray_target::{InlineAssemblyOptions, TargetControlSupport};
 
-use crate::target_control_contract::{
-    clobbers_valid, feature_name_valid, parse_constraint, separated_values,
-};
-use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitView,
-};
+use crate::target_control_contract::{clobbers_valid, feature_name_valid, parse_constraint, separated_values};
+use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 pub(crate) enum TargetControlCheck {
     NotApplicable,
@@ -41,10 +35,7 @@ pub(crate) fn classify_operation<C>(
     types: &[TypeId],
     read_kinds: &mut BTreeMap<TypeId, MemoryReadKind>,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<CheckedMemoryOperationKind>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<CheckedMemoryOperationKind>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -79,11 +70,7 @@ where
                 VolatileAddressSpace::Host
             };
 
-            CheckedMemoryOperationKind::VolatileRead {
-                pointee,
-                address_space,
-                kind,
-            }
+            CheckedMemoryOperationKind::VolatileRead { pointee, address_space, kind }
         }
         ImplementationHook::VolatileStore | ImplementationHook::DeviceVolatileStore => {
             let address_space = if hook == ImplementationHook::DeviceVolatileStore {
@@ -92,14 +79,9 @@ where
                 VolatileAddressSpace::Host
             };
 
-            CheckedMemoryOperationKind::VolatileWrite {
-                pointee: one()?,
-                address_space,
-            }
+            CheckedMemoryOperationKind::VolatileWrite { pointee: one()?, address_space }
         }
-        ImplementationHook::PointerExposeAddress => {
-            CheckedMemoryOperationKind::ExposeAddress { pointee: one()? }
-        }
+        ImplementationHook::PointerExposeAddress => CheckedMemoryOperationKind::ExposeAddress { pointee: one()? },
         ImplementationHook::PointerFromExposedAddress => {
             CheckedMemoryOperationKind::FromExposedAddress { pointee: one()? }
         }
@@ -110,10 +92,7 @@ where
                 PointerAddressComparison::Less
             };
 
-            CheckedMemoryOperationKind::CompareAddress {
-                pointee: one()?,
-                comparison,
-            }
+            CheckedMemoryOperationKind::CompareAddress { pointee: one()?, comparison }
         }
         ImplementationHook::CatastrophicAbort => {
             no_types()?;
@@ -150,9 +129,7 @@ pub(crate) fn check_contract<C>(
     selections: &CheckedSemanticSelections,
 ) -> Result<TargetControlCheck, CheckerQueryError<C::UpstreamError>>
 where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery>
-        + ?Sized,
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery> + ?Sized,
 {
     let control = TargetControlSupport::for_profile(request.selected_target());
 
@@ -172,9 +149,7 @@ where
 
             Ok(match literal_string(request, literals, *feature) {
                 Some((feature, _)) => {
-                    TargetControlCheck::Valid(CheckedMemoryOperationKind::TargetFeatureEnabled {
-                        feature,
-                    })
+                    TargetControlCheck::Valid(CheckedMemoryOperationKind::TargetFeatureEnabled { feature })
                 }
                 None => TargetControlCheck::Invalid,
             })
@@ -192,37 +167,29 @@ where
                 );
             };
 
-            Ok(
-                match literal_memory_order(request, literals, selections, *order)? {
-                    Some(order) if order.valid_for_fence() => {
-                        TargetControlCheck::Valid(CheckedMemoryOperationKind::Fence {
-                            compiler_only: hook == ImplementationHook::CompilerFence,
-                            order,
-                        })
-                    }
-                    _ => TargetControlCheck::Invalid,
-                },
-            )
+            Ok(match literal_memory_order(request, literals, selections, *order)? {
+                Some(order) if order.valid_for_fence() => {
+                    TargetControlCheck::Valid(CheckedMemoryOperationKind::Fence {
+                        compiler_only: hook == ImplementationHook::CompilerFence,
+                        order,
+                    })
+                }
+                _ => TargetControlCheck::Invalid,
+            })
         }
         ImplementationHook::InlineAssembly
         | ImplementationHook::DivergingInlineAssembly
         | ImplementationHook::BranchingInlineAssembly => {
             let (inputs, output, labels, continuation) = match (hook, types) {
-                (ImplementationHook::InlineAssembly, [inputs, output]) => (
-                    *inputs,
-                    Some(*output),
-                    None,
-                    AssemblyContinuation::Continuing,
-                ),
+                (ImplementationHook::InlineAssembly, [inputs, output]) => {
+                    (*inputs, Some(*output), None, AssemblyContinuation::Continuing)
+                }
                 (ImplementationHook::DivergingInlineAssembly, [inputs]) => {
                     (*inputs, None, None, AssemblyContinuation::Diverging)
                 }
-                (ImplementationHook::BranchingInlineAssembly, [inputs, output, labels]) => (
-                    *inputs,
-                    Some(*output),
-                    Some(*labels),
-                    AssemblyContinuation::Branching,
-                ),
+                (ImplementationHook::BranchingInlineAssembly, [inputs, output, labels]) => {
+                    (*inputs, Some(*output), Some(*labels), AssemblyContinuation::Branching)
+                }
                 _ => {
                     panic!(
                         "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_contract"
@@ -230,28 +197,15 @@ where
                 }
             };
 
-            Ok(
-                match assembly_contract(
-                    request,
-                    arguments,
-                    literals,
-                    control,
+            Ok(match assembly_contract(request, arguments, literals, control, inputs, output, labels, continuation)? {
+                Some(contract) => TargetControlCheck::Valid(CheckedMemoryOperationKind::InlineAssembly {
                     inputs,
                     output,
                     labels,
-                    continuation,
-                )? {
-                    Some(contract) => {
-                        TargetControlCheck::Valid(CheckedMemoryOperationKind::InlineAssembly {
-                            inputs,
-                            output,
-                            labels,
-                            contract: contract.into(),
-                        })
-                    }
-                    None => TargetControlCheck::Invalid,
-                },
-            )
+                    contract: contract.into(),
+                }),
+                None => TargetControlCheck::Invalid,
+            })
         }
         _ => Ok(TargetControlCheck::NotApplicable),
     }
@@ -272,35 +226,15 @@ fn assembly_contract<C>(
     continuation: AssemblyContinuation,
 ) -> Result<Option<InlineAssemblyContract>, CheckerQueryError<C::UpstreamError>>
 where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery>
-        + ?Sized,
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery> + ?Sized,
 {
     let (template, constraints, clobbers, features, options, inputs) = match arguments {
-        [template, constraints, clobbers, features, options, inputs] if labels_type.is_none() => (
-            *template,
-            *constraints,
-            *clobbers,
-            *features,
-            *options,
-            *inputs,
-        ),
-        [
-            template,
-            constraints,
-            clobbers,
-            features,
-            options,
-            inputs,
-            _,
-        ] if labels_type.is_some() => (
-            *template,
-            *constraints,
-            *clobbers,
-            *features,
-            *options,
-            *inputs,
-        ),
+        [template, constraints, clobbers, features, options, inputs] if labels_type.is_none() => {
+            (*template, *constraints, *clobbers, *features, *options, *inputs)
+        }
+        [template, constraints, clobbers, features, options, inputs, _] if labels_type.is_some() => {
+            (*template, *constraints, *clobbers, *features, *options, *inputs)
+        }
         _ => panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in assembly_contract"
         ),
@@ -310,8 +244,7 @@ where
         return Ok(None);
     };
 
-    let Some((constraints_value, constraints)) = literal_string(request, literals, constraints)
-    else {
+    let Some((constraints_value, constraints)) = literal_string(request, literals, constraints) else {
         return Ok(None);
     };
 
@@ -361,9 +294,7 @@ where
     let valid = control.inline_assembly()
         && clobbers_valid(control, &clobbers, options)
         && features.iter().all(|feature| feature_name_valid(feature))
-        && features
-            .iter()
-            .all(|feature| control.supports_feature(feature))
+        && features.iter().all(|feature| control.supports_feature(feature))
         && (!options.intel_dialect() || control.intel_assembly_dialect())
         && (continuation != AssemblyContinuation::Diverging || !options.pure())
         && !options.may_unwind();
@@ -385,10 +316,7 @@ where
     ))
 }
 
-type CheckedAssemblyOperands = (
-    [Option<InlineAssemblyOperand>; MAX_INLINE_ASSEMBLY_OPERANDS],
-    u8,
-);
+type CheckedAssemblyOperands = ([Option<InlineAssemblyOperand>; MAX_INLINE_ASSEMBLY_OPERANDS], u8);
 
 #[expect(
     clippy::too_many_arguments,
@@ -406,9 +334,7 @@ fn checked_operands<C>(
     inputs_expression: BoundExpressionId,
 ) -> crate::CheckerQueryResult<Option<CheckedAssemblyOperands>, C::UpstreamError>
 where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery>
-        + ?Sized,
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<bray_symbols::CallableSignatureQuery> + ?Sized,
 {
     if ranges.len() > MAX_INLINE_ASSEMBLY_OPERANDS {
         return Ok(None);
@@ -446,14 +372,10 @@ where
         }
     }
 
-    let input_expressions = tuple_expression_elements(request, inputs_expression)
-        .filter(|elements| elements.len() == inputs.len());
+    let input_expressions =
+        tuple_expression_elements(request, inputs_expression).filter(|elements| elements.len() == inputs.len());
 
-    let pointer_width = request
-        .selected_target()
-        .machine()
-        .pointer_width_bits()
-        .get();
+    let pointer_width = request.selected_target().machine().pointer_width_bits().get();
 
     let mut descriptors = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
     let mut input_index = 0_usize;
@@ -505,11 +427,7 @@ where
                         return Ok(None);
                     };
 
-                    crate::target_control_symbol::callable_symbol(
-                        request,
-                        expressions[input_index],
-                        ty,
-                    )?
+                    crate::target_control_symbol::callable_symbol(request, expressions[input_index], ty)?
                 } else {
                     None
                 };
@@ -524,9 +442,7 @@ where
                 (None, Some(output_index), ty, None, None)
             }
             InlineAssemblyOperandKind::InOut | InlineAssemblyOperandKind::EarlyInOut => {
-                let (Some(&input), Some(&output)) =
-                    (inputs.get(input_index), outputs.get(output_index))
-                else {
+                let (Some(&input), Some(&output)) = (inputs.get(input_index), outputs.get(output_index)) else {
                     return Ok(None);
                 };
 
@@ -545,14 +461,7 @@ where
             }
         };
 
-        if !operand_type_valid(
-            request,
-            parsed.kind(),
-            parsed.class(),
-            ty,
-            constant,
-            pointer_width,
-        ) {
+        if !operand_type_valid(request, parsed.kind(), parsed.class(), ty, constant, pointer_width) {
             return Ok(None);
         }
 
@@ -569,11 +478,8 @@ where
         };
 
         let runtime_input = input.and_then(|_| {
-            (!matches!(
-                parsed.kind(),
-                InlineAssemblyOperandKind::Immediate | InlineAssemblyOperandKind::Symbol
-            ))
-            .then_some(runtime_input_index)
+            (!matches!(parsed.kind(), InlineAssemblyOperandKind::Immediate | InlineAssemblyOperandKind::Symbol))
+                .then_some(runtime_input_index)
         });
 
         descriptors[descriptor_index] = Some(InlineAssemblyOperand::new(
@@ -662,52 +568,35 @@ where
             }
             None => false,
         },
-        InlineAssemblyOperandKind::Symbol => matches!(
-            request.semantic_values().type_data(ty),
-            TypeData::Callable(_)
-        ),
-        InlineAssemblyOperandKind::Memory => matches!(
-            representation,
-            Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer)
-        ),
+        InlineAssemblyOperandKind::Symbol => matches!(request.semantic_values().type_data(ty), TypeData::Callable(_)),
+        InlineAssemblyOperandKind::Memory => {
+            matches!(representation, Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer))
+        }
         InlineAssemblyOperandKind::Label => label_type_valid(request, ty),
         InlineAssemblyOperandKind::Input
         | InlineAssemblyOperandKind::Output
         | InlineAssemblyOperandKind::LateOutput
         | InlineAssemblyOperandKind::InOut
-        | InlineAssemblyOperandKind::EarlyInOut => {
-            register_type_valid(representation, class, pointer_width)
-        }
+        | InlineAssemblyOperandKind::EarlyInOut => register_type_valid(representation, class, pointer_width),
     }
 }
 
-fn register_type_valid(
-    representation: Option<RepresentationRole>,
-    class: &str,
-    pointer_width: u16,
-) -> bool {
+fn register_type_valid(representation: Option<RepresentationRole>, class: &str, pointer_width: u16) -> bool {
     let Some(role) = representation else {
         return false;
     };
 
-    if matches!(
-        role,
-        RepresentationRole::RawPointer | RepresentationRole::DevicePointer
-    ) {
-        return !floating_register_class(class)
-            && pointer_width <= register_width_limit(class, pointer_width);
+    if matches!(role, RepresentationRole::RawPointer | RepresentationRole::DevicePointer) {
+        return !floating_register_class(class) && pointer_width <= register_width_limit(class, pointer_width);
     }
 
     if let Some(integer) = role.integer_representation() {
         let width = match integer {
             IntegerRepresentation::Signed(width) | IntegerRepresentation::Unsigned(width) => width,
-            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => {
-                pointer_width
-            }
+            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
         };
 
-        return !floating_register_class(class)
-            && width <= register_width_limit(class, pointer_width);
+        return !floating_register_class(class) && width <= register_width_limit(class, pointer_width);
     }
 
     let width = match role {
@@ -718,9 +607,7 @@ fn register_type_valid(
         _ => None,
     };
 
-    width.is_some_and(|width| {
-        floating_register_class(class) && width <= register_width_limit(class, pointer_width)
-    })
+    width.is_some_and(|width| floating_register_class(class) && width <= register_width_limit(class, pointer_width))
 }
 
 fn register_width_limit(class: &str, pointer_width: u16) -> u16 {
@@ -745,10 +632,7 @@ fn floating_register_class(class: &str) -> bool {
     class.contains("xmm")
         || class.contains("ymm")
         || class.contains("zmm")
-        || matches!(
-            class,
-            "x" | "w" | "f" | "v" | "sreg" | "dreg" | "qreg" | "vreg" | "freg"
-        )
+        || matches!(class, "x" | "w" | "f" | "v" | "sreg" | "dreg" | "qreg" | "vreg" | "freg")
 }
 
 fn label_type_valid<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool
@@ -763,8 +647,7 @@ where
 
     callable.parameters().is_empty()
         && callable.execution() == CallableExecution::Synchronous
-        && crate::representation::type_representation(request, callable.result())
-            == Some(RepresentationRole::Never)
+        && crate::representation::type_representation(request, callable.result()) == Some(RepresentationRole::Never)
 }
 
 fn tuple_elements<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<Vec<TypeId>>
@@ -775,9 +658,7 @@ where
 
     match data {
         TypeData::Tuple(elements) => Some(elements.to_vec()),
-        _ if crate::representation::type_representation(request, ty)
-            == Some(RepresentationRole::Unit) =>
-        {
+        _ if crate::representation::type_representation(request, ty) == Some(RepresentationRole::Unit) => {
             Some(Vec::new())
         }
         _ => None,
@@ -879,50 +760,23 @@ mod tests {
 
         use bray_bound_tree::InlineAssemblyOperandKind as Kind;
 
-        assert_eq!(
-            parse_constraint(control, "+{rax}").map(|constraint| constraint.kind()),
-            Some(Kind::InOut)
-        );
+        assert_eq!(parse_constraint(control, "+{rax}").map(|constraint| constraint.kind()), Some(Kind::InOut));
 
-        assert_eq!(
-            parse_constraint(control, "+&reg").map(|constraint| constraint.kind()),
-            Some(Kind::EarlyInOut)
-        );
+        assert_eq!(parse_constraint(control, "+&reg").map(|constraint| constraint.kind()), Some(Kind::EarlyInOut));
 
-        assert_eq!(
-            parse_constraint(control, "=&reg").map(|constraint| constraint.kind()),
-            Some(Kind::Output)
-        );
+        assert_eq!(parse_constraint(control, "=&reg").map(|constraint| constraint.kind()), Some(Kind::Output));
 
-        assert_eq!(
-            parse_constraint(control, "=reg").map(|constraint| constraint.kind()),
-            Some(Kind::LateOutput)
-        );
+        assert_eq!(parse_constraint(control, "=reg").map(|constraint| constraint.kind()), Some(Kind::LateOutput));
 
-        assert_eq!(
-            parse_constraint(control, "reg").map(|constraint| constraint.kind()),
-            Some(Kind::Input)
-        );
+        assert_eq!(parse_constraint(control, "reg").map(|constraint| constraint.kind()), Some(Kind::Input));
 
-        assert_eq!(
-            parse_constraint(control, "i").map(|constraint| constraint.kind()),
-            Some(Kind::Immediate)
-        );
+        assert_eq!(parse_constraint(control, "i").map(|constraint| constraint.kind()), Some(Kind::Immediate));
 
-        assert_eq!(
-            parse_constraint(control, "s").map(|constraint| constraint.kind()),
-            Some(Kind::Symbol)
-        );
+        assert_eq!(parse_constraint(control, "s").map(|constraint| constraint.kind()), Some(Kind::Symbol));
 
-        assert_eq!(
-            parse_constraint(control, "m").map(|constraint| constraint.kind()),
-            Some(Kind::Memory)
-        );
+        assert_eq!(parse_constraint(control, "m").map(|constraint| constraint.kind()), Some(Kind::Memory));
 
-        assert_eq!(
-            parse_constraint(control, "label").map(|constraint| constraint.kind()),
-            Some(Kind::Label)
-        );
+        assert_eq!(parse_constraint(control, "label").map(|constraint| constraint.kind()), Some(Kind::Label));
 
         assert!(parse_constraint(control, "={x0}").is_none());
         assert!(parse_constraint(control, "rax").is_none());
@@ -933,53 +787,21 @@ mod tests {
 
     #[test]
     fn register_constraints_validate_exact_representation_classes_and_widths() {
-        assert!(register_type_valid(
-            Some(RepresentationRole::ScalarI8),
-            "reg_byte",
-            64
-        ));
+        assert!(register_type_valid(Some(RepresentationRole::ScalarI8), "reg_byte", 64));
 
-        assert!(!register_type_valid(
-            Some(RepresentationRole::ScalarI32),
-            "reg_byte",
-            64
-        ));
+        assert!(!register_type_valid(Some(RepresentationRole::ScalarI32), "reg_byte", 64));
 
-        assert!(register_type_valid(
-            Some(RepresentationRole::ScalarI32),
-            "reg",
-            64
-        ));
+        assert!(register_type_valid(Some(RepresentationRole::ScalarI32), "reg", 64));
 
-        assert!(register_type_valid(
-            Some(RepresentationRole::ScalarR32),
-            "xmm_reg",
-            64
-        ));
+        assert!(register_type_valid(Some(RepresentationRole::ScalarR32), "xmm_reg", 64));
 
-        assert!(!register_type_valid(
-            Some(RepresentationRole::ScalarR32),
-            "reg",
-            64
-        ));
+        assert!(!register_type_valid(Some(RepresentationRole::ScalarR32), "reg", 64));
 
-        assert!(register_type_valid(
-            Some(RepresentationRole::RawPointer),
-            "reg",
-            64
-        ));
+        assert!(register_type_valid(Some(RepresentationRole::RawPointer), "reg", 64));
 
-        assert!(!register_type_valid(
-            Some(RepresentationRole::DevicePointer),
-            "xmm_reg",
-            64
-        ));
+        assert!(!register_type_valid(Some(RepresentationRole::DevicePointer), "xmm_reg", 64));
 
-        assert!(!register_type_valid(
-            Some(RepresentationRole::Unit),
-            "reg",
-            64
-        ));
+        assert!(!register_type_valid(Some(RepresentationRole::Unit), "reg", 64));
     }
 
     #[test]
@@ -1005,10 +827,7 @@ mod tests {
     fn separated_contract_values_reject_implicit_empty_entries() {
         assert_eq!(separated_values("").map(|values| values.len()), Some(0));
 
-        assert_eq!(
-            separated_values("r, =r").map(|values| values.len()),
-            Some(2)
-        );
+        assert_eq!(separated_values("r, =r").map(|values| values.len()), Some(2));
 
         assert!(separated_values("r,,=r").is_none());
     }

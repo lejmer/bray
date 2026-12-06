@@ -148,17 +148,11 @@ impl Parser {
         token.text(self.snapshot.text())
     }
 
-    pub(super) fn skip_until(
-        &mut self,
-        recovery_set: crate::cursor::RecoverySet<'_>,
-    ) -> Vec<SyntaxToken> {
+    pub(super) fn skip_until(&mut self, recovery_set: crate::cursor::RecoverySet<'_>) -> Vec<SyntaxToken> {
         self.cursor.skip_until(recovery_set)
     }
 
-    pub(super) fn skip_current_and_until(
-        &mut self,
-        recovery_set: crate::cursor::RecoverySet<'_>,
-    ) -> Vec<SyntaxToken> {
+    pub(super) fn skip_current_and_until(&mut self, recovery_set: crate::cursor::RecoverySet<'_>) -> Vec<SyntaxToken> {
         self.cursor.skip_current_and_until(recovery_set)
     }
 
@@ -174,16 +168,14 @@ impl Parser {
         &mut self,
         recovery_set: crate::cursor::RecoverySet<'_>,
     ) -> Vec<SyntaxToken> {
-        self.cursor
-            .skip_until_balanced_close_brace_or_recovery(recovery_set)
+        self.cursor.skip_until_balanced_close_brace_or_recovery(recovery_set)
     }
 
     pub(super) fn skip_current_and_until_balanced_close_brace_or_recovery(
         &mut self,
         recovery_set: crate::cursor::RecoverySet<'_>,
     ) -> Vec<SyntaxToken> {
-        self.cursor
-            .skip_current_and_until_balanced_close_brace_or_recovery(recovery_set)
+        self.cursor.skip_current_and_until_balanced_close_brace_or_recovery(recovery_set)
     }
 }
 
@@ -253,10 +245,7 @@ mod tests {
 
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -265,8 +254,7 @@ mod tests {
         let snapshot = source(&sources, 0);
         let mut parser = Parser::new(snapshot);
 
-        let inserted_missing_token =
-            parser.scan_ahead(|scan| scan.expect(SyntaxKind::FuncKeyword).is_missing());
+        let inserted_missing_token = parser.scan_ahead(|scan| scan.expect(SyntaxKind::FuncKeyword).is_missing());
 
         assert!(inserted_missing_token);
         assert_eq!(parser.peek().kind(), SyntaxKind::IdentifierToken);
@@ -278,10 +266,7 @@ mod tests {
 
     #[test]
     fn deeply_nested_expressions_recover_without_exhausting_the_native_stack() {
-        let expression_text = format!(
-            "{}value",
-            "- ".repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2))
-        );
+        let expression_text = format!("{}value", "- ".repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2)));
 
         let sources = source_store([format!("{expression_text};")]);
         let snapshot = source(&sources, 0);
@@ -295,15 +280,9 @@ mod tests {
 
         let diagnostics = parser.finish();
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::SyntaxNestingLimitExceeded,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SyntaxNestingLimitExceeded);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxNestingLimitExceeded]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxNestingLimitExceeded]);
     }
 
     #[test]
@@ -321,19 +300,13 @@ mod tests {
 
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxNestingLimitExceeded]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxNestingLimitExceeded]);
     }
 
     #[test]
     fn deeply_nested_types_recover_without_losing_source_text() {
         for prefix in ["& ", "&"] {
-            let type_text = format!(
-                "{}Value",
-                prefix.repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2))
-            );
+            let type_text = format!("{}Value", prefix.repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2)));
 
             let sources = source_store([type_text.as_str()]);
             let snapshot = source(&sources, 0);
@@ -347,19 +320,13 @@ mod tests {
 
             let diagnostics = parser.finish();
 
-            assert_eq!(
-                diagnostic_kinds(&diagnostics),
-                [DiagnosticKind::SyntaxNestingLimitExceeded]
-            );
+            assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxNestingLimitExceeded]);
         }
     }
 
     #[test]
     fn deeply_nested_patterns_recover_without_losing_source_text() {
-        let pattern_text = format!(
-            "{}value",
-            "? ".repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2))
-        );
+        let pattern_text = format!("{}value", "? ".repeat(MAX_SYNTAX_NESTING_DEPTH.saturating_mul(2)));
 
         let sources = source_store([format!("{pattern_text};")]);
         let snapshot = source(&sources, 0);
@@ -373,9 +340,6 @@ mod tests {
 
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxNestingLimitExceeded]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxNestingLimitExceeded]);
     }
 }

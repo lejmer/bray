@@ -39,10 +39,7 @@ impl<'symbols> ImportedPathRoot<'symbols> {
         let consumed_components = package_identity.as_str().split('.').count();
 
         if consumed_components > components.len()
-            || !package_identity
-                .as_str()
-                .split('.')
-                .eq(components[..consumed_components].iter().copied())
+            || !package_identity.as_str().split('.').eq(components[..consumed_components].iter().copied())
         {
             return None;
         }
@@ -61,10 +58,7 @@ impl<'symbols> ImportedPathRoot<'symbols> {
         self
     }
 
-    pub(crate) const fn name_access(
-        self,
-        requested: bray_symbols::NameAccess,
-    ) -> bray_symbols::NameAccess {
+    pub(crate) const fn name_access(self, requested: bray_symbols::NameAccess) -> bray_symbols::NameAccess {
         if matches!(requested, bray_symbols::NameAccess::Local) && self.permits_internal_access {
             bray_symbols::NameAccess::Internal
         } else {

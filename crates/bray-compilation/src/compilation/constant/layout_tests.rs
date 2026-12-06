@@ -13,12 +13,7 @@ fn constant_layout_queries_use_physical_layout_on_every_native_target() {
 
         assert_boolean_constants(
             &compilation,
-            &[
-                ("SCALARS", true),
-                ("AGGREGATES", true),
-                ("FIXED", true),
-                ("FLEXIBLE", true),
-            ],
+            &[("SCALARS", true), ("AGGREGATES", true), ("FIXED", true), ("FLEXIBLE", true)],
         );
     }
 }
@@ -63,10 +58,7 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
 
         let diagnostics = evaluated.diagnostics();
 
-        assert!(
-            diagnostics.by_kind(expected).next().is_some(),
-            "{source}: {diagnostics:?}"
-        );
+        assert!(diagnostics.by_kind(expected).next().is_some(), "{source}: {diagnostics:?}");
 
         if expected == bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow {
             bray_testing::assert_goal_state_diagnostic_kind(
@@ -74,17 +66,13 @@ fn constant_layout_queries_reject_invalid_fixed_and_trailing_types() {
                 bray_diagnostics::DiagnosticKind::CheckingTypeLayoutOverflow,
             );
 
-            let overflow = diagnostics
-                .by_kind(expected)
-                .next()
-                .expect("layout overflow");
+            let overflow = diagnostics.by_kind(expected).next().expect("layout overflow");
 
             assert!(overflow.primary_span().is_some());
 
-            for name in [
-                bray_diagnostics::DiagnosticArgName::ActualType,
-                bray_diagnostics::DiagnosticArgName::TargetTriple,
-            ] {
+            for name in
+                [bray_diagnostics::DiagnosticArgName::ActualType, bray_diagnostics::DiagnosticArgName::TargetTriple]
+            {
                 assert!(overflow.args().iter().any(|arg| arg.name() == name));
             }
         }
@@ -131,28 +119,20 @@ const SIZE: usize = std.memory.size_of<u64>();
     }
 }
 
-fn named_constant_key(
-    compilation: &crate::Compilation,
-    name: &str,
-) -> bray_symbols::ConstantInstanceKey {
+fn named_constant_key(compilation: &crate::Compilation, name: &str) -> bray_symbols::ConstantInstanceKey {
     let symbols = compilation.symbol_graph().expect("layout symbols");
     let values = compilation.semantic_value_store().expect("layout values");
 
     let symbol = symbols
         .constants()
         .iter()
-        .find(|symbol| {
-            symbols
-                .member_name(symbol.id().into())
-                .is_some_and(|actual| actual.as_str() == name)
-        })
+        .find(|symbol| symbols.member_name(symbol.id().into()).is_some_and(|actual| actual.as_str() == name))
         .expect("named layout constant");
 
     let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
 
-    let substitution =
-        crate::compilation::substitution::empty_substitution(values, definition.into_any())
-            .expect("closed layout constant");
+    let substitution = crate::compilation::substitution::empty_substitution(values, definition.into_any())
+        .expect("closed layout constant");
 
     bray_symbols::ConstantInstanceKey::new(definition, substitution, None)
 }

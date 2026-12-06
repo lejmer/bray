@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{
-    CallableContractsQuery, CallableInstanceData, SymbolQueryRequest, TypeData, TypeId,
-};
+use bray_symbols::{CallableContractsQuery, CallableInstanceData, SymbolQueryRequest, TypeData, TypeId};
 
 use super::shape::CleanupShapeResolver;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider};
@@ -16,17 +14,12 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         completed: &mut F,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
     where
-        F: FnMut(
-            bray_bound_tree::LifecycleCallable,
-        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
     {
-        let selected = self
-            .request
-            .context()
-            .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
+        let selected =
+            self.request.context().lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
 
-        self.diagnostics
-            .add_range(selected.diagnostics().iter().cloned());
+        self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
         let Some((target, _)) = selected.value() else {
             return Ok(true);
@@ -43,15 +36,11 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         &mut self,
         target: CallableInstanceData,
     ) -> Result<Vec<(TypeId, bool)>, CheckerQueryError<C::UpstreamError>> {
-        let contract = self
-            .request
-            .context()
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                target.definition().callable_symbol(),
-            ))?;
+        let contract = self.request.context().resolve_symbol_query(
+            SymbolQueryRequest::<CallableContractsQuery>::new(target.definition().callable_symbol()),
+        )?;
 
-        self.diagnostics
-            .add_range(contract.diagnostics().iter().cloned());
+        self.diagnostics.add_range(contract.diagnostics().iter().cloned());
 
         Ok(contract
             .value()
@@ -77,9 +66,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         dependency: &mut G,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
     where
-        F: FnMut(
-            bray_bound_tree::LifecycleCallable,
-        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
         G: FnMut(bray_symbols::DependencyRequirement),
     {
         // Instantiated generic cleanup has no report collection for inactive futures.
@@ -93,9 +80,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         dependency: &mut G,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
     where
-        F: FnMut(
-            bray_bound_tree::LifecycleCallable,
-        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
         G: FnMut(bray_symbols::DependencyRequirement),
     {
         let mut expanded = BTreeSet::new();
@@ -124,36 +109,20 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         dependency: &mut G,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
     where
-        F: FnMut(
-            bray_bound_tree::LifecycleCallable,
-        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
         G: FnMut(bray_symbols::DependencyRequirement),
     {
-        let parts = super::super::parts::full_cleanup_parts(
-            self,
-            ty,
-            self.request.unit().key().source(),
-            false,
-        )?;
+        let parts = super::super::parts::full_cleanup_parts(self, ty, self.request.unit().key().source(), false)?;
 
-        self.diagnostics
-            .add_range(parts.diagnostics().iter().cloned());
+        self.diagnostics.add_range(parts.diagnostics().iter().cloned());
 
         for (ty, part) in parts.value() {
-            if let TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member,
-            } = self.request.semantic_values().type_data(*ty)
+            if let TypeData::TypeValuedMemberProjection { subject, application, member } =
+                self.request.semantic_values().type_data(*ty)
             {
-                let selected = self.request.context().selected_type_valued_member(
-                    *subject,
-                    *application,
-                    *member,
-                )?;
+                let selected = self.request.context().selected_type_valued_member(*subject, *application, *member)?;
 
-                self.diagnostics
-                    .add_range(selected.diagnostics().iter().cloned());
+                self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
                 if let Some(selected) = selected.value() {
                     pending.push((*selected, false));
@@ -175,8 +144,7 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
 
             if let Some(part) = part {
                 for projection in part.projections() {
-                    if let bray_bound_tree::StorageCleanupProjectionKind::OwnedTarget(borrow) =
-                        projection.projection()
+                    if let bray_bound_tree::StorageCleanupProjectionKind::OwnedTarget(borrow) = projection.projection()
                     {
                         self.observe_cleanup_call(borrow.callable(), dependency);
                     }
@@ -198,30 +166,17 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                 continue;
             }
 
-            if let TypeData::Named {
-                definition,
-                substitution,
-            } = self.request.semantic_values().type_data(*ty)
-                && let Some(element) = self
-                    .request
-                    .context()
-                    .raw_buffer_element(*definition, *substitution)?
+            if let TypeData::Named { definition, substitution } = self.request.semantic_values().type_data(*ty)
+                && let Some(element) = self.request.context().raw_buffer_element(*definition, *substitution)?
             {
                 pending.push((element, false));
             }
 
-            if part
-                .as_ref()
-                .is_none_or(|part| part.phases().includes_cancellation())
-                && self.resolve(*ty)?.quiescence
-            {
+            if part.as_ref().is_none_or(|part| part.phases().includes_cancellation()) && self.resolve(*ty)?.quiescence {
                 return Ok(false);
             }
 
-            if part
-                .as_ref()
-                .is_some_and(|part| !part.phases().includes_lifecycle())
-            {
+            if part.as_ref().is_some_and(|part| !part.phases().includes_lifecycle()) {
                 continue;
             }
 
@@ -240,17 +195,14 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
                 .context()
                 .lifecycle_callable(*ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
 
-            self.diagnostics
-                .add_range(selected.diagnostics().iter().cloned());
+            self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
             if let Some((target, _)) = selected.value() {
                 self.observe_cleanup_call(*target, dependency);
 
                 // A nested tail's incidents also need this owner's report collection.
                 pending.extend(
-                    self.receiver_cleanup(*target)?
-                        .into_iter()
-                        .map(|(child, concrete)| (child, resolved && concrete)),
+                    self.receiver_cleanup(*target)?.into_iter().map(|(child, concrete)| (child, resolved && concrete)),
                 );
             }
         }
@@ -264,17 +216,12 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         completed: &mut F,
     ) -> Result<Option<bray_bound_tree::LifecycleCallable>, CheckerQueryError<C::UpstreamError>>
     where
-        F: FnMut(
-            bray_bound_tree::LifecycleCallable,
-        ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+        F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
     {
-        let selected = self
-            .request
-            .context()
-            .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
+        let selected =
+            self.request.context().lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
 
-        self.diagnostics
-            .add_range(selected.diagnostics().iter().cloned());
+        self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
         let Some((target, signature)) = selected.value() else {
             return Ok(None);

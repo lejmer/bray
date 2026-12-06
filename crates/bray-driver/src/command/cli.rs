@@ -5,20 +5,15 @@ use std::process::ExitCode;
 use bray_compilation::{CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
-    SeverityKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_messages::command_help as help;
 use bray_standard_library::StandardLibraryRoot;
-use bray_tooling::{
-    InspectionTarget, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
-};
+use bray_tooling::{InspectionTarget, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::command::{
-    CliBuildCommand, CliCompilationOptions, DriverCommand, DriverInvocation, DriverOptions,
-};
+use crate::command::{CliBuildCommand, CliCompilationOptions, DriverCommand, DriverInvocation, DriverOptions};
 
 /// Error returned when parsing driver command-line arguments.
 #[derive(Debug)]
@@ -45,9 +40,7 @@ impl DriverCliError {
                 | ClapErrorKind::DisplayVersion => ExitCode::SUCCESS,
                 _ => ExitCode::FAILURE,
             },
-            DriverCliErrorKind::Diagnostics { diagnostics, .. } => {
-                exit_code_from_diagnostics(diagnostics)
-            }
+            DriverCliErrorKind::Diagnostics { diagnostics, .. } => exit_code_from_diagnostics(diagnostics),
         }
     }
 
@@ -74,18 +67,14 @@ impl DriverCliError {
 
                 (DiagnosticBag::new(), stdout, stderr)
             }
-            DriverCliErrorKind::Diagnostics { diagnostics, .. } => {
-                (diagnostics, String::new(), String::new())
-            }
+            DriverCliErrorKind::Diagnostics { diagnostics, .. } => (diagnostics, String::new(), String::new()),
         }
     }
 }
 
 impl From<clap::Error> for DriverCliError {
     fn from(error: clap::Error) -> Self {
-        Self {
-            kind: DriverCliErrorKind::Clap(error),
-        }
+        Self { kind: DriverCliErrorKind::Clap(error) }
     }
 }
 
@@ -164,15 +153,9 @@ impl Cli {
     fn into_driver_invocation(self) -> Result<DriverInvocation, DriverCliError> {
         let output_format = self.options.output_format();
 
-        let options = self
-            .options
-            .into_driver_options()
-            .map_err(|diagnostics| DriverCliError {
-                kind: DriverCliErrorKind::Diagnostics {
-                    diagnostics,
-                    output_format,
-                },
-            })?;
+        let options = self.options.into_driver_options().map_err(|diagnostics| DriverCliError {
+            kind: DriverCliErrorKind::Diagnostics { diagnostics, output_format },
+        })?;
 
         let (command, output_file) = self.command.into_driver_parts();
 
@@ -199,12 +182,7 @@ struct CliOptions {
         help = help::TOOLCHAIN_ROOT
     )]
     standard_library_root: Option<PathBuf>,
-    #[arg(
-        long = "native-implementation",
-        global = true,
-        value_name = "FILE",
-        hide = true
-    )]
+    #[arg(long = "native-implementation", global = true, value_name = "FILE", hide = true)]
     native_implementations: Vec<PathBuf>,
     #[arg(long = "standard-library-source", global = true, hide = true)]
     standard_library_source: bool,
@@ -246,10 +224,7 @@ impl CliOptions {
 
         let compilation = self.compilation.into_configuration()?;
 
-        let standard_library_root = self
-            .standard_library_root
-            .map(parse_standard_library_root)
-            .transpose()?;
+        let standard_library_root = self.standard_library_root.map(parse_standard_library_root).transpose()?;
 
         let options = DriverOptions::new(
             worker_budget,
@@ -265,10 +240,7 @@ impl CliOptions {
         );
 
         let options = match self.profile {
-            Some(mode) => options.with_profile(
-                CompilationProfileConfiguration::new(mode.into()),
-                self.profile_output,
-            ),
+            Some(mode) => options.with_profile(CompilationProfileConfiguration::new(mode.into()), self.profile_output),
             None => options,
         };
 
@@ -314,14 +286,10 @@ fn parse_standard_library_root(root: PathBuf) -> Result<StandardLibraryRoot, Dia
 
 fn invalid_standard_library_root(path: PathBuf) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
-        )),
+        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_selection_problem(
+                DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
+            )),
     )
 }
 
@@ -343,10 +311,7 @@ impl CliCommand {
     fn into_driver_parts(self) -> (DriverCommand, Option<PathBuf>) {
         match self {
             Self::Build(command) => (command.into_driver_command(), None),
-            Self::Check(check) => (
-                DriverCommand::check(check.files, check.emit_interface),
-                None,
-            ),
+            Self::Check(check) => (DriverCommand::check(check.files, check.emit_interface), None),
             Self::Inspect(command) => command.into_driver_parts(),
         }
     }
@@ -366,9 +331,7 @@ impl CliInspectCommand {
             CliInspectSubcommand::Source(files) => DriverCommand::inspect_source(files.files),
             CliInspectSubcommand::Tokens(files) => DriverCommand::inspect_tokens(files.files),
             CliInspectSubcommand::Syntax(files) => DriverCommand::inspect_syntax(files.files),
-            CliInspectSubcommand::Declarations(files) => {
-                DriverCommand::inspect_declarations(files.files)
-            }
+            CliInspectSubcommand::Declarations(files) => DriverCommand::inspect_declarations(files.files),
             CliInspectSubcommand::Symbols(files) => DriverCommand::inspect_symbols(files.files),
             CliInspectSubcommand::Bound(request) => {
                 let target = request.target();
@@ -467,8 +430,7 @@ mod tests {
 
     use super::Cli;
     use crate::command::{
-        DriverBackend, DriverCommandKind, DriverInspectionArtifact, DriverInvocation,
-        DriverRuntimeSelection,
+        DriverBackend, DriverCommandKind, DriverInspectionArtifact, DriverInvocation, DriverRuntimeSelection,
     };
 
     #[test]
@@ -501,10 +463,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("standard-library root should parse: {error:?}"));
 
         assert_eq!(
-            invocation
-                .options()
-                .standard_library_root()
-                .map(bray_standard_library::StandardLibraryRoot::path),
+            invocation.options().standard_library_root().map(bray_standard_library::StandardLibraryRoot::path),
             Some(root.as_path())
         );
     }
@@ -553,22 +512,13 @@ mod tests {
             .product_configuration()
             .unwrap_or_else(|| panic!("build command must retain product configuration"));
 
-        assert_eq!(
-            invocation.options().compilation().product_kind(),
-            ProductKind::Executable
-        );
+        assert_eq!(invocation.options().compilation().product_kind(), ProductKind::Executable);
 
-        assert_eq!(
-            invocation.options().compilation().target(),
-            NativeTarget::X86_64LinuxGnu
-        );
+        assert_eq!(invocation.options().compilation().target(), NativeTarget::X86_64LinuxGnu);
 
         assert_eq!(configuration.backend(), DriverBackend::Llvm);
 
-        assert_eq!(
-            configuration.build(),
-            bray_compilation::BuildConfiguration::Release
-        );
+        assert_eq!(configuration.build(), bray_compilation::BuildConfiguration::Release);
 
         assert_eq!(configuration.artifacts(), &[TargetOutputKind::Executable]);
 
@@ -591,25 +541,18 @@ mod tests {
 
         assert_eq!(
             configuration.inspections(),
-            &[
-                DriverInspectionArtifact::BackendIr,
-                DriverInspectionArtifact::UnoptimizedBackendIr,
-            ]
+            &[DriverInspectionArtifact::BackendIr, DriverInspectionArtifact::UnoptimizedBackendIr,]
         );
 
         assert_eq!(configuration.output_root(), std::path::Path::new("out"));
 
         assert_eq!(
-            configuration
-                .linker_map_output()
-                .map(bray_linker::SystemLinkerMapOutput::path),
+            configuration.linker_map_output().map(bray_linker::SystemLinkerMapOutput::path),
             Some(std::path::Path::new("out/example.map"))
         );
 
         assert_eq!(
-            configuration
-                .managed_output_directory()
-                .map(bray_emitter::ManagedOutputDirectory::as_str),
+            configuration.managed_output_directory().map(bray_emitter::ManagedOutputDirectory::as_str),
             Some("native/release/example.application")
         );
     }
@@ -626,9 +569,7 @@ mod tests {
                 "out",
                 "main.bray",
             ])
-            .unwrap_or_else(|error| {
-                panic!("native target invocation should parse for {target:?}: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("native target invocation should parse for {target:?}: {error:?}"));
 
             assert_eq!(invocation.options().compilation().target(), target);
         }
@@ -656,10 +597,7 @@ mod tests {
         assert_eq!(dependency.package().as_str(), "example.math");
         assert_eq!(dependency.product().as_str(), "math");
 
-        assert_eq!(
-            dependency.path(),
-            std::path::Path::new("interfaces/math.brayi")
-        );
+        assert_eq!(dependency.path(), std::path::Path::new("interfaces/math.brayi"));
     }
 
     #[test]
@@ -750,14 +688,7 @@ mod tests {
         ])
         .unwrap_or_else(|error| panic!("package version should parse: {error:?}"));
 
-        assert_eq!(
-            invocation
-                .options()
-                .compilation()
-                .package_version()
-                .to_string(),
-            "2.3.4-beta.1+build.5"
-        );
+        assert_eq!(invocation.options().compilation().package_version().to_string(), "2.3.4-beta.1+build.5");
     }
 
     #[test]
@@ -852,10 +783,7 @@ mod tests {
         assert_eq!(invocation.options().worker_budget(), WorkerBudget::serial());
         assert_eq!(invocation.options().output_format(), OutputFormat::Text);
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectSource
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectSource);
 
         let files = [PathBuf::from("main.bray"), PathBuf::from("lib.bray")];
 
@@ -883,10 +811,7 @@ mod tests {
 
         assert_eq!(invocation.options().output_format(), OutputFormat::Json);
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectTokens
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectTokens);
 
         let files = [PathBuf::from("main.bray"), PathBuf::from("lib.bray")];
 
@@ -913,10 +838,7 @@ mod tests {
         assert_eq!(invocation.options().worker_budget(), WorkerBudget::serial());
         assert_eq!(invocation.options().output_format(), OutputFormat::Json);
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectSyntax
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectSyntax);
 
         let files = [PathBuf::from("main.bray"), PathBuf::from("lib.bray")];
 
@@ -943,10 +865,7 @@ mod tests {
         assert_eq!(invocation.options().worker_budget(), WorkerBudget::serial());
         assert_eq!(invocation.options().output_format(), OutputFormat::Json);
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectDeclarations
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectDeclarations);
 
         let files = [PathBuf::from("main.bray"), PathBuf::from("lib.bray")];
 
@@ -973,10 +892,7 @@ mod tests {
         assert_eq!(invocation.options().worker_budget(), WorkerBudget::serial());
         assert_eq!(invocation.options().output_format(), OutputFormat::Json);
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectSymbols
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectSymbols);
 
         let files = [PathBuf::from("main.bray"), PathBuf::from("lib.bray")];
 
@@ -1015,12 +931,7 @@ mod tests {
 
     #[test]
     fn parses_inspect_bound_command_without_a_position_filter() {
-        let invocation = match DriverInvocation::try_from_arguments([
-            "brayc",
-            "inspect",
-            "bound",
-            "main.bray",
-        ]) {
+        let invocation = match DriverInvocation::try_from_arguments(["brayc", "inspect", "bound", "main.bray"]) {
             Ok(invocation) => invocation,
             Err(error) => panic!("inspect bound invocation should parse: {error:?}"),
         };
@@ -1037,10 +948,7 @@ mod tests {
 
     #[test]
     fn parses_lowered_and_mir_inspection_commands() {
-        let cases = [
-            ("lowered", DriverCommandKind::InspectLowered),
-            ("mir", DriverCommandKind::InspectMir),
-        ];
+        let cases = [("lowered", DriverCommandKind::InspectLowered), ("mir", DriverCommandKind::InspectMir)];
 
         for (command, expected_kind) in cases {
             let invocation = DriverInvocation::try_from_arguments([
@@ -1069,30 +977,15 @@ mod tests {
 
     #[test]
     fn parses_opt_in_mir_source_annotations() {
-        let invocation = DriverInvocation::try_from_arguments([
-            "brayc",
-            "inspect",
-            "mir",
-            "--source",
-            "main.bray",
-        ])
-        .unwrap_or_else(|error| panic!("MIR source annotations should parse: {error:?}"));
+        let invocation = DriverInvocation::try_from_arguments(["brayc", "inspect", "mir", "--source", "main.bray"])
+            .unwrap_or_else(|error| panic!("MIR source annotations should parse: {error:?}"));
 
         assert!(invocation.command().mir_source_annotations());
     }
 
     #[test]
     fn parses_report_file_for_every_inspection_command() {
-        let commands = [
-            "source",
-            "tokens",
-            "syntax",
-            "declarations",
-            "symbols",
-            "bound",
-            "lowered",
-            "mir",
-        ];
+        let commands = ["source", "tokens", "syntax", "declarations", "symbols", "bound", "lowered", "mir"];
 
         for command in commands {
             let invocation = DriverInvocation::try_from_arguments([
@@ -1103,52 +996,32 @@ mod tests {
                 "report.txt",
                 "main.bray",
             ])
-            .unwrap_or_else(|error| {
-                panic!("inspect {command} should accept a report file: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("inspect {command} should accept a report file: {error:?}"));
 
-            assert_eq!(
-                invocation.output_file(),
-                Some(std::path::Path::new("report.txt"))
-            );
+            assert_eq!(invocation.output_file(), Some(std::path::Path::new("report.txt")));
         }
     }
 
     #[test]
     fn rejects_zero_cpu_count() {
-        let error = match DriverInvocation::try_from_arguments([
-            "brayc",
-            "--cpu-count",
-            "0",
-            "check",
-            "main.bray",
-        ]) {
+        let error = match DriverInvocation::try_from_arguments(["brayc", "--cpu-count", "0", "check", "main.bray"]) {
             Ok(invocation) => panic!("zero worker budget should fail: {invocation:?}"),
             Err(error) => error,
         };
 
         let diagnostics = error.into_diagnostics();
 
-        assert_eq!(
-            diagnostics
-                .by_kind(DiagnosticKind::RequestInvalidWorkerBudget)
-                .count(),
-            1
-        );
+        assert_eq!(diagnostics.by_kind(DiagnosticKind::RequestInvalidWorkerBudget).count(), 1);
     }
 
     #[test]
     fn parses_empty_source_file_lists_for_structured_request_diagnostics() {
-        let invocation = match DriverInvocation::try_from_arguments(["brayc", "inspect", "source"])
-        {
+        let invocation = match DriverInvocation::try_from_arguments(["brayc", "inspect", "source"]) {
             Ok(invocation) => invocation,
             Err(error) => panic!("empty source list should parse for diagnostics: {error:?}"),
         };
 
-        assert_eq!(
-            invocation.command().kind(),
-            DriverCommandKind::InspectSource
-        );
+        assert_eq!(invocation.command().kind(), DriverCommandKind::InspectSource);
 
         assert!(invocation.command().files().is_empty());
     }

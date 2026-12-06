@@ -9,9 +9,7 @@ use super::reference::GenerationReference;
 use super::retention::{read_manifest, remove_public_file};
 use super::transaction::PUBLISHED_REFERENCE;
 use super::validation::{artifact_path, validate_artifact_file};
-use crate::storage::{
-    check_cancelled, create_managed_path, read_owned_file, stage_owned_copy, write_owned_json,
-};
+use crate::storage::{check_cancelled, create_managed_path, read_owned_file, stage_owned_copy, write_owned_json};
 use crate::{StorageError, StorageErrorKind, StorageOperation};
 
 const JOURNAL: &str = "pending-publication.json";
@@ -27,19 +25,12 @@ struct PendingPublication {
 /// The journal is written before any public path changes, so an interrupted publication leaves a
 /// record of the paths to recover. It is not forced to durable storage, because every published
 /// path can be rebuilt. The reference remains the commit point.
-pub(super) fn record_publication(
-    store: &Path,
-    manifest: &GenerationManifest,
-) -> Result<(), StorageError> {
+pub(super) fn record_publication(store: &Path, manifest: &GenerationManifest) -> Result<(), StorageError> {
     write_owned_json(
         &store.join(JOURNAL),
         &PendingPublication {
             revision: REVISION,
-            paths: manifest
-                .artifacts
-                .iter()
-                .map(|artifact| artifact.published_path.to_owned())
-                .collect(),
+            paths: manifest.artifacts.iter().map(|artifact| artifact.published_path.to_owned()).collect(),
         },
     )
 }
@@ -70,14 +61,11 @@ pub(super) fn recover_publication(
 
     let reference_path = store.join(PUBLISHED_REFERENCE);
 
-    let reference = GenerationReference::read(&reference_path)
-        .map_err(|error| error.into_storage_error(&reference_path))?;
+    let reference =
+        GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
-    let mut uncommitted: BTreeSet<PathBuf> = journal
-        .paths
-        .iter()
-        .map(|path| artifact_path(root, path))
-        .collect::<Result<_, _>>()?;
+    let mut uncommitted: BTreeSet<PathBuf> =
+        journal.paths.iter().map(|path| artifact_path(root, path)).collect::<Result<_, _>>()?;
 
     if let Some(reference) = reference {
         let manifest = read_manifest(store, &reference.current)?;
@@ -92,19 +80,12 @@ pub(super) fn recover_publication(
 
             validate_artifact_file(&source, &artifact, cancellation)?;
 
-            let relative = Path::new(&artifact.published_path)
-                .parent()
-                .unwrap_or_else(|| Path::new(""));
+            let relative = Path::new(&artifact.published_path).parent().unwrap_or_else(|| Path::new(""));
 
             create_managed_path(root, relative)?;
 
-            let copy = stage_owned_copy(
-                &source,
-                &staging,
-                &destination,
-                FileReplacementMode::ReplaceExisting,
-                cancellation,
-            )?;
+            let copy =
+                stage_owned_copy(&source, &staging, &destination, FileReplacementMode::ReplaceExisting, cancellation)?;
 
             copy.promote(&destination)
                 .map_err(|error| StorageError::io(&destination, StorageOperation::Rename, error))?;
@@ -116,9 +97,7 @@ pub(super) fn recover_publication(
     for path in uncommitted {
         check_cancelled(store, cancellation)?;
 
-        let relative = path
-            .strip_prefix(root)
-            .map_err(|_| StorageError::new(&path, StorageErrorKind::UnsafePath))?;
+        let relative = path.strip_prefix(root).map_err(|_| StorageError::new(&path, StorageErrorKind::UnsafePath))?;
 
         remove_public_file(root, relative)?;
     }
@@ -131,15 +110,7 @@ fn read_journal(store: &Path) -> Result<Option<PendingPublication>, StorageError
 
     let bytes = match read_owned_file(&path) {
         Ok(bytes) => bytes,
-        Err(error)
-            if matches!(
-                error.kind(),
-                StorageErrorKind::Io {
-                    cause: std::io::ErrorKind::NotFound,
-                    ..
-                }
-            ) =>
-        {
+        Err(error) if matches!(error.kind(), StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }) => {
             return Ok(None);
         }
         Err(error) => return Err(error),
@@ -151,10 +122,7 @@ fn read_journal(store: &Path) -> Result<Option<PendingPublication>, StorageError
     if journal.revision != REVISION {
         return Err(StorageError::new(
             &path,
-            StorageErrorKind::Revision {
-                expected: REVISION,
-                actual: journal.revision,
-            },
+            StorageErrorKind::Revision { expected: REVISION, actual: journal.revision },
         ));
     }
 

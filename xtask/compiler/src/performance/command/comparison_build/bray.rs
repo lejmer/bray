@@ -25,8 +25,7 @@ pub(super) fn build(
 ) -> Result<CompilationBuildReport, String> {
     let output = output.join("bray");
 
-    std::fs::create_dir_all(&output)
-        .map_err(|error| format!("could not create {}: {error}", output.display()))?;
+    std::fs::create_dir_all(&output).map_err(|error| format!("could not create {}: {error}", output.display()))?;
 
     let (source_contents, source_name, package, product_name, packages, modules) = match kind {
         CompilationKind::Application => (
@@ -60,18 +59,8 @@ pub(super) fn build(
     std::fs::write(&source, source_contents)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let timed_arguments = arguments(
-        kind,
-        package,
-        product_name,
-        &source,
-        &timed_output,
-        target,
-        standard_library,
-        runtime,
-        None,
-        None,
-    );
+    let timed_arguments =
+        arguments(kind, package, product_name, &source, &timed_output, target, standard_library, runtime, None, None);
 
     let description = match kind {
         CompilationKind::Application => "building matched Bray application",
@@ -98,12 +87,8 @@ pub(super) fn build(
         CompilationKind::Library => "collecting matched Bray library evidence",
     };
 
-    let profile = super::super::compiler::run_profiled(
-        compiler,
-        &evidence_arguments,
-        &profile_path,
-        evidence_description,
-    )?;
+    let profile =
+        super::super::compiler::run_profiled(compiler, &evidence_arguments, &profile_path, evidence_description)?;
 
     let (reuse, linker_map) = match kind {
         CompilationKind::Application => {
@@ -123,8 +108,7 @@ pub(super) fn build(
                 &linker_map_path,
             )?;
 
-            let reuse =
-                super::evidence::bray_reuse_evidence(&artifact, target, standard_library, runtime)?;
+            let reuse = super::evidence::bray_reuse_evidence(&artifact, target, standard_library, runtime)?;
 
             (reuse, artifact.linker_map)
         }
@@ -147,10 +131,7 @@ pub(super) fn build(
     };
 
     Ok(CompilationBuildReport {
-        toolchain: crate::performance::peer::command_identity(
-            Command::new(compiler).arg("--version"),
-            "brayc",
-        )?,
+        toolchain: crate::performance::peer::command_identity(Command::new(compiler).arg("--version"), "brayc")?,
         source_sha256: source_digest(source_contents),
         elapsed_nanoseconds: run.elapsed_nanoseconds,
         authority: authority(
@@ -202,9 +183,9 @@ fn arguments(
             profile,
             linker_map,
         ),
-        CompilationKind::Library => super::super::compiler::library_arguments(
-            package, product, source, output, target, profile,
-        ),
+        CompilationKind::Library => {
+            super::super::compiler::library_arguments(package, product, source, output, target, profile)
+        }
     }
 }
 

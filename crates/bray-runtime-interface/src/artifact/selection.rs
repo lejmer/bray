@@ -4,16 +4,13 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeUnitInclusion, NativeUnitSelection,
-    ValidatedNativeArtifact,
+    NativeArtifactIndex, NativeContentDigest, NativeUnitInclusion, NativeUnitSelection, ValidatedNativeArtifact,
 };
 use bray_symbols::NativeLinkRequirement;
 use bray_symbols::NativeSymbolContract;
 use bray_target::NativeTarget;
 
-use super::catalog::{
-    RuntimeArtifactComponentMetadata, RuntimeArtifactMetadata, RuntimeArtifactPurpose,
-};
+use super::catalog::{RuntimeArtifactComponentMetadata, RuntimeArtifactMetadata, RuntimeArtifactPurpose};
 use crate::{RuntimeAbiRole, RuntimeCapability, RuntimeContract};
 
 /// Resolved runtime catalog available to one compiler invocation.
@@ -34,18 +31,11 @@ impl RuntimeArtifact {
         let target = NativeTarget::for_identity(metadata.contract().target())
             .ok_or(RuntimeArtifactBuildError::InvalidNativeTarget)?;
 
-        if native_indexes
-            .iter()
-            .any(|artifact| artifact.index().target() != target)
-        {
+        if native_indexes.iter().any(|artifact| artifact.index().target() != target) {
             return Err(RuntimeArtifactBuildError::IncompatibleIndexTarget);
         }
 
-        Ok(Self {
-            metadata,
-            directory,
-            native_indexes,
-        })
+        Ok(Self { metadata, directory, native_indexes })
     }
 
     /// Returns the immutable artifact metadata.
@@ -74,17 +64,13 @@ impl RuntimeArtifact {
         purpose: RuntimeArtifactPurpose,
         requirements: &crate::RuntimeRequirements,
     ) -> Result<RuntimeArtifactPlan, RuntimeArtifactSelectionError> {
-        self.contract()
-            .validate(requirements)
-            .map_err(RuntimeArtifactSelectionError::IncompatibleRuntime)?;
+        self.contract().validate(requirements).map_err(RuntimeArtifactSelectionError::IncompatibleRuntime)?;
 
-        let required_capabilities = requirements.capabilities().iter().copied().chain(
-            requirements
-                .lanes()
-                .iter()
-                .copied()
-                .map(crate::runtime::lane_capability),
-        );
+        let required_capabilities = requirements
+            .capabilities()
+            .iter()
+            .copied()
+            .chain(requirements.lanes().iter().copied().map(crate::runtime::lane_capability));
 
         let mut selected = BTreeSet::new();
 
@@ -102,18 +88,12 @@ impl RuntimeArtifact {
         }];
 
         let demands = requirements.roles().iter().map(|role| {
-            let binding = self
-                .contract()
-                .role_binding(*role)
-                .expect("validated runtime requirements must name a published role");
+            let binding =
+                self.contract().role_binding(*role).expect("validated runtime requirements must name a published role");
 
             NativeSymbolContract::required_name(
                 NonEmptySharedStr::try_new(
-                    artifact
-                        .index()
-                        .target()
-                        .object_symbol_name(binding.symbol_name().as_str())
-                        .as_ref(),
+                    artifact.index().target().object_symbol_name(binding.symbol_name().as_str()).as_ref(),
                 )
                 .expect("validated runtime symbol must be nonempty"),
             )
@@ -121,11 +101,8 @@ impl RuntimeArtifact {
 
         let demands = demands.collect::<Vec<_>>().into();
 
-        let components = selected
-            .into_iter()
-            .map(|index| self.metadata.components()[index].clone())
-            .collect::<Vec<_>>()
-            .into();
+        let components =
+            selected.into_iter().map(|index| self.metadata.components()[index].clone()).collect::<Vec<_>>().into();
 
         Ok(RuntimeArtifactPlan {
             contract: self.contract().clone(),
@@ -144,9 +121,7 @@ impl RuntimeArtifact {
         self.metadata
             .components()
             .iter()
-            .position(|component| {
-                component.purpose() == purpose && component.roles().binary_search(&role).is_ok()
-            })
+            .position(|component| component.purpose() == purpose && component.roles().binary_search(&role).is_ok())
             .ok_or(RuntimeArtifactSelectionError::MissingRoleOwner(role))
     }
 
@@ -159,12 +134,9 @@ impl RuntimeArtifact {
             .components()
             .iter()
             .position(|component| {
-                component.purpose() == purpose
-                    && component.capabilities().binary_search(&capability).is_ok()
+                component.purpose() == purpose && component.capabilities().binary_search(&capability).is_ok()
             })
-            .ok_or(RuntimeArtifactSelectionError::MissingCapabilityOwner(
-                capability,
-            ))
+            .ok_or(RuntimeArtifactSelectionError::MissingCapabilityOwner(capability))
     }
 }
 

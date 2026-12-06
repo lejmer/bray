@@ -13,14 +13,8 @@ pub struct DeclarationPreconditions {
 
 impl DeclarationPreconditions {
     /// Retains checked ordinary clauses in declaration order.
-    pub fn new(
-        clauses: impl IntoIterator<Item = ClauseCheck>,
-        receiver: Option<ReceiverMode>,
-    ) -> Self {
-        Self {
-            clauses: shared_slice(clauses),
-            receiver,
-        }
+    pub fn new(clauses: impl IntoIterator<Item = ClauseCheck>, receiver: Option<ReceiverMode>) -> Self {
+        Self { clauses: shared_slice(clauses), receiver }
     }
 
     /// Returns the runtime clauses in declaration order.
@@ -39,8 +33,7 @@ impl DeclarationPreconditions {
 pub type ErasedRequirementReports =
     std::collections::BTreeMap<(bray_symbols::TypeId, bray_symbols::ConstantTermId), ConstantValueId>;
 
-pub(crate) static NO_ERASED_REQUIREMENT_REPORTS: ErasedRequirementReports =
-    std::collections::BTreeMap::new();
+pub(crate) static NO_ERASED_REQUIREMENT_REPORTS: ErasedRequirementReports = std::collections::BTreeMap::new();
 
 /// A contract entry that a call checks through the clause helper of its callable instance.
 /// The helper depends on the instance that the call selects, so the entry names it by ordinal.
@@ -92,10 +85,7 @@ pub struct AssertedPostcondition {
 
 impl AssertedPostconditions {
     /// Retains each unproven entry in declaration order.
-    pub fn new(
-        entries: impl IntoIterator<Item = AssertedPostcondition>,
-        receiver: Option<ReceiverMode>,
-    ) -> Self {
+    pub fn new(entries: impl IntoIterator<Item = AssertedPostcondition>, receiver: Option<ReceiverMode>) -> Self {
         let entries = shared_slice(entries);
 
         assert!(!entries.is_empty(), "asserted postcondition checks retain an unproven entry");

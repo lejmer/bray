@@ -1,7 +1,5 @@
 use super::WorkspaceError;
-use super::sources::{
-    WorkspaceSource, append_open_source, apply_changes, source_index_for_uri, source_version,
-};
+use super::sources::{WorkspaceSource, append_open_source, apply_changes, source_index_for_uri, source_version};
 use crate::model::ContentChange;
 use bray_compilation::{Compilation, WorkerBudget};
 use bray_project::ProjectGraph;
@@ -85,20 +83,14 @@ impl Workspace {
 
         self.ensure_product_loaded(&identity)?;
 
-        let state = self
-            .products
-            .get_mut(&identity)
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let state = self.products.get_mut(&identity).ok_or(WorkspaceError::ProductNotFound)?;
 
         let source_index = match source_index_for_uri(&state.sources, &uri) {
             Some(index) => index,
             None => append_open_source(&mut state.sources, &uri)?,
         };
 
-        let source = state
-            .sources
-            .get_mut(source_index)
-            .ok_or(WorkspaceError::DocumentNotFound)?;
+        let source = state.sources.get_mut(source_index).ok_or(WorkspaceError::DocumentNotFound)?;
 
         source.uri.clone_from(&uri);
 
@@ -118,9 +110,7 @@ impl Workspace {
 
         let affected = self.rebuild_products_from(&identity)?;
 
-        let current = self
-            .document(&uri)
-            .ok_or(WorkspaceError::DocumentNotFound)?;
+        let current = self.document(&uri).ok_or(WorkspaceError::DocumentNotFound)?;
 
         Ok(WorkspaceUpdate {
             current,
@@ -136,16 +126,9 @@ impl Workspace {
     ) -> Result<WorkspaceUpdate, WorkspaceError> {
         let version = source_version(version)?;
 
-        let owner = self
-            .documents
-            .get(uri)
-            .cloned()
-            .ok_or(WorkspaceError::DocumentNotFound)?;
+        let owner = self.documents.get(uri).cloned().ok_or(WorkspaceError::DocumentNotFound)?;
 
-        let state = self
-            .products
-            .get_mut(&owner.product)
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let state = self.products.get_mut(&owner.product).ok_or(WorkspaceError::ProductNotFound)?;
 
         let source = state
             .sources
@@ -171,19 +154,10 @@ impl Workspace {
         })
     }
 
-    pub(crate) fn close_document(
-        &mut self,
-        uri: &str,
-    ) -> Result<Vec<DocumentSnapshot>, WorkspaceError> {
-        let owner = self
-            .documents
-            .remove(uri)
-            .ok_or(WorkspaceError::DocumentNotFound)?;
+    pub(crate) fn close_document(&mut self, uri: &str) -> Result<Vec<DocumentSnapshot>, WorkspaceError> {
+        let owner = self.documents.remove(uri).ok_or(WorkspaceError::DocumentNotFound)?;
 
-        let state = self
-            .products
-            .get_mut(&owner.product)
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let state = self.products.get_mut(&owner.product).ok_or(WorkspaceError::ProductNotFound)?;
 
         let source = state
             .sources
@@ -199,17 +173,11 @@ impl Workspace {
             return Ok(self.documents_for_products(&affected));
         };
 
-        let text = std::fs::read_to_string(path).map_err(|cause| WorkspaceError::SourceRead {
-            path: path.clone(),
-            cause,
-        })?;
+        let text =
+            std::fs::read_to_string(path).map_err(|cause| WorkspaceError::SourceRead { path: path.clone(), cause })?;
 
-        let version = source
-            .version
-            .checked_next()
-            .ok_or(WorkspaceError::VersionExhausted {
-                current: source.version.raw(),
-            })?;
+        let version =
+            source.version.checked_next().ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
 
         source.text = text;
         source.version = version;
@@ -224,10 +192,7 @@ impl Workspace {
         let owner = self.documents.get(uri)?;
         let state = self.products.get(&owner.product)?;
 
-        let source = state
-            .sources
-            .iter()
-            .find(|source| source.identity == owner.identity)?;
+        let source = state.sources.iter().find(|source| source.identity == owner.identity)?;
 
         document_snapshot(
             state,
@@ -245,15 +210,9 @@ impl Workspace {
 
     pub(crate) fn is_current(&self, revision: &CompilationRevision) -> bool {
         self.target == revision.target
-            && self
-                .products
-                .get(&revision.product)
-                .is_some_and(|state| state.generation == revision.generation)
+            && self.products.get(&revision.product).is_some_and(|state| state.generation == revision.generation)
     }
-    fn documents_for_products(
-        &self,
-        products: &BTreeSet<ProductIdentity>,
-    ) -> Vec<DocumentSnapshot> {
+    fn documents_for_products(&self, products: &BTreeSet<ProductIdentity>) -> Vec<DocumentSnapshot> {
         self.documents
             .iter()
             .filter(|(_, owner)| products.contains(&owner.product))
@@ -262,12 +221,10 @@ impl Workspace {
     }
 
     pub(super) fn next_generation(&mut self) -> Result<u64, WorkspaceError> {
-        self.next_generation =
-            self.next_generation
-                .checked_add(1)
-                .ok_or(WorkspaceError::GenerationExhausted {
-                    current: self.next_generation,
-                })?;
+        self.next_generation = self
+            .next_generation
+            .checked_add(1)
+            .ok_or(WorkspaceError::GenerationExhausted { current: self.next_generation })?;
 
         Ok(self.next_generation)
     }
@@ -311,15 +268,10 @@ mod tests {
     fn document_edits_create_revisioned_immutable_compilation_snapshots() {
         let fixture = ProjectFixture::new();
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
@@ -328,8 +280,7 @@ mod tests {
             fixture.path(),
             Arc::new(graph),
             target,
-            WorkerBudget::new(2)
-                .unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
         );
 
         let opened = workspace
@@ -343,14 +294,8 @@ mod tests {
                 2,
                 &[ContentChange {
                     range: Some(Range {
-                        start: Position {
-                            line: 0,
-                            character: 7,
-                        },
-                        end: Position {
-                            line: 0,
-                            character: 10,
-                        },
+                        start: Position { line: 0, character: 7 },
+                        end: Position { line: 0, character: 10 },
                     }),
                     text: String::from("new"),
                 }],
@@ -364,10 +309,7 @@ mod tests {
         assert!(!Arc::ptr_eq(&opened.compilation, &changed.compilation));
 
         assert_eq!(
-            opened
-                .compilation
-                .source(opened.source_id)
-                .map(bray_source::SourceSnapshot::text),
+            opened.compilation.source(opened.source_id).map(bray_source::SourceSnapshot::text),
             Some(fixture.source_text)
         );
 
@@ -390,15 +332,10 @@ mod tests {
         std::fs::write(&other, "module app;\n")
             .unwrap_or_else(|error| panic!("second test source should write: {error}"));
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let main_uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("main source URI should form: {error:?}"));
@@ -406,12 +343,7 @@ mod tests {
         let other_uri = bray_source::SourceOrigin::file_uri_from_path(&other)
             .unwrap_or_else(|error| panic!("second source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(
-            fixture.path(),
-            Arc::new(graph),
-            target,
-            WorkerBudget::serial(),
-        );
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
 
         workspace
             .open_document(main_uri.clone(), 1, fixture.source_text.to_owned())
@@ -428,9 +360,7 @@ mod tests {
                 2,
                 &[ContentChange {
                     range: None,
-                    text: fixture
-                        .source_text
-                        .replace("module app;", "module changed;"),
+                    text: fixture.source_text.replace("module app;", "module changed;"),
                 }],
             )
             .unwrap_or_else(|error| panic!("main document should change: {error:?}"));
@@ -545,25 +475,15 @@ mod tests {
         std::fs::write(vendor.join("src").join("math.bray"), "module math;\n")
             .unwrap_or_else(|error| panic!("dependency source should write: {error}"));
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(
-            fixture.path(),
-            Arc::new(graph),
-            target,
-            WorkerBudget::serial(),
-        );
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
 
         let opened = workspace
             .open_document(uri.clone(), 1, fixture.source_text.to_owned())

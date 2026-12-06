@@ -5,10 +5,7 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn normal_reports_follow_calls_and_consumed_futures() {
-    for (execution, invocation) in [
-        ("", "collect"),
-        ("async ", "await collect"),
-    ] {
+    for (execution, invocation) in [("", "collect"), ("async ", "await collect")] {
         let source = r#"
         module app;
         struct Value
@@ -70,63 +67,38 @@ fn normal_reports_follow_calls_and_consumed_futures() {
 
         assert!(!diagnostics.has_errors(), "{execution}: {diagnostics:#?}");
 
-        let quiet = crate::compilation::result_dependencies::source_function_dependencies(
-            &compilation,
-            "quiet",
-        );
+        let quiet = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "quiet");
 
         assert!(quiet.completion_reports().is_none(), "{execution}: {quiet:#?}");
 
         for name in ["collect", "caller"] {
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(
-                &compilation,
-                name,
-            );
+            let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
 
             assert!(
-                summary
-                    .completion_reports()
-                    .is_some_and(|requirements| !requirements.is_empty()),
+                summary.completion_reports().is_some_and(|requirements| !requirements.is_empty()),
                 "{execution}{name}: {summary:#?}"
             );
 
             let key = crate::test_support::source_function_body_key(&compilation, name);
 
-            let lowered = compilation
-                .lowered_unit(key)
-                .expect("report-producing body lowers");
+            let lowered = compilation.lowered_unit(key).expect("report-producing body lowers");
 
-            assert!(
-                !lowered.diagnostics().has_errors(),
-                "{:#?}",
-                lowered.diagnostics()
-            );
+            assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 
             let unit = crate::test_support::lowered_mir(&lowered);
 
-            assert!(
-                unit.is_valid(),
-                "{execution}{name} preserves MIR ownership and edge contracts"
-            );
+            assert!(unit.is_valid(), "{execution}{name} preserves MIR ownership and edge contracts");
 
             assert!(
                 unit.blocks().iter().any(|block| matches!(
                     block.terminator().kind(),
-                    bray_ir::MirTerminatorKind::Return {
-                        report: Some(_),
-                        ..
-                    }
+                    bray_ir::MirTerminatorKind::Return { report: Some(_), .. }
                 )) || unit.operations().iter().any(|operation| matches!(
                     operation.kind(),
-                    bray_ir::MirOperationKind::Async(
-                        bray_ir::MirAsyncOperation::PublishTerminalState {
-                            state: bray_ir::MirTaskTerminalState::Completed {
-                                report: Some(_),
-                                ..
-                            },
-                            ..
-                        }
-                    )
+                    bray_ir::MirOperationKind::Async(bray_ir::MirAsyncOperation::PublishTerminalState {
+                        state: bray_ir::MirTaskTerminalState::Completed { report: Some(_), .. },
+                        ..
+                    })
                 )),
                 "{execution}{name} publishes its retained reports"
             );
@@ -153,14 +125,8 @@ fn inactive_generic_cleanup_discharges_trivial_capture_report_dependencies() {
     assert!(
         !diagnostics.has_errors(),
         "{diagnostics:#?}; discard={:#?}; caller={:#?}",
-        crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            "discard"
-        ),
-        crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            "caller"
-        )
+        crate::compilation::result_dependencies::source_function_dependencies(&application, "discard"),
+        crate::compilation::result_dependencies::source_function_dependencies(&application, "caller")
     );
 }
 
@@ -201,9 +167,13 @@ fn recursive_inactive_cleanup_report_dependencies_remain_finite() {
 
     let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, "collect");
 
-    assert!(summary.captured_values().iter().any(|row| {
-        row.report_payloads.iter().any(|payload| !payload.requirements.is_empty())
-    }), "{summary:#?}");
+    assert!(
+        summary
+            .captured_values()
+            .iter()
+            .any(|row| { row.report_payloads.iter().any(|payload| !payload.requirements.is_empty()) }),
+        "{summary:#?}"
+    );
 }
 
 #[test]
@@ -243,37 +213,52 @@ fn inactive_generic_cleanup_reports_retain_capture_dependencies() {
                 discard<Resource>(Resource { value = Argument });
             }
         "#
-        .replace("FutureType", if wrapped { "Future<unit>?" } else { "Future<unit>" })
+        .replace(
+            "FutureType",
+            if wrapped {
+                "Future<unit>?"
+            } else {
+                "Future<unit>"
+            },
+        )
         .replace(
             "Prologue",
-            if local { "let local: bool = true;" } else { "" },
+            if local {
+                "let local: bool = true;"
+            } else {
+                ""
+            },
         )
-        .replace("Argument", if local { "&local" } else { "input" });
+        .replace(
+            "Argument",
+            if local {
+                "&local"
+            } else {
+                "input"
+            },
+        );
 
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
         if local {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingEscapingStorageDependency,
-            );
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
         } else {
             assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
-            let summary = crate::compilation::result_dependencies::source_function_dependencies(
-                &application,
-                "caller",
-            );
+            let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
             assert!(!summary.normal_completion(), "{summary:?}");
 
-            assert!(summary.failure_outcomes().is_some_and(|outcomes| {
-                outcomes.iter().any(|row| {
-                    row.kind == Some(bray_symbols::DependencyFailureKind::Panic)
-                        && row.report.as_ref().is_some_and(|requirements| !requirements.is_empty())
-                })
-            }), "{summary:?}");
+            assert!(
+                summary.failure_outcomes().is_some_and(|outcomes| {
+                    outcomes.iter().any(|row| {
+                        row.kind == Some(bray_symbols::DependencyFailureKind::Panic)
+                            && row.report.as_ref().is_some_and(|requirements| !requirements.is_empty())
+                    })
+                }),
+                "{summary:?}"
+            );
         }
     }
 }
@@ -322,37 +307,44 @@ fn callable_reports_preserve_borrows_absent_from_the_explicit_result_type() {
             "#
             .replace(
                 "Prologue",
-                if local { "let local: bool = true;" } else { "" },
+                if local {
+                    "let local: bool = true;"
+                } else {
+                    ""
+                },
             )
-            .replace("Callee", if known { "operation" } else { "produce" })
-            .replace("Argument", if local { "&local" } else { "input" });
+            .replace(
+                "Callee",
+                if known {
+                    "operation"
+                } else {
+                    "produce"
+                },
+            )
+            .replace(
+                "Argument",
+                if local {
+                    "&local"
+                } else {
+                    "input"
+                },
+            );
 
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
 
-            let producer = crate::compilation::result_dependencies::source_function_dependencies(
-                &application,
-                "retain",
-            );
+            let producer =
+                crate::compilation::result_dependencies::source_function_dependencies(&application, "retain");
 
             assert!(
-                producer
-                    .completion_reports()
-                    .is_some_and(|requirements| !requirements.is_empty()),
+                producer.completion_reports().is_some_and(|requirements| !requirements.is_empty()),
                 "a callback can retain a borrowed Incident despite its explicit Failure type: {producer:#?}, {diagnostics:#?}"
             );
 
-            assert_eq!(
-                diagnostics.has_errors(),
-                local,
-                "known={known}, local={local}: {diagnostics:#?}"
-            );
+            assert_eq!(diagnostics.has_errors(), local, "known={known}, local={local}: {diagnostics:#?}");
 
             if local {
-                assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingEscapingStorageDependency,
-                );
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
             }
         }
     }
@@ -373,7 +365,11 @@ fn conversion_reports_retain_borrows_across_composite_inputs() {
                 ""
             };
 
-            let parameter = if local { "" } else { "pos input: &bool" };
+            let parameter = if local {
+                ""
+            } else {
+                "pos input: &bool"
+            };
 
             let source = r#"
             module app;
@@ -430,35 +426,21 @@ fn conversion_reports_retain_borrows_across_composite_inputs() {
             let diagnostics = application.check_diagnostics();
 
             if diagnostics.has_errors() != local {
-                let summary = crate::compilation::result_dependencies::source_function_dependencies(
-                    &application,
-                    "caller",
-                );
+                let summary =
+                    crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
                 let contracts = application
-                    .dependency_contracts(crate::test_support::source_function_body_key(
-                        &application,
-                        "caller",
-                    ))
+                    .dependency_contracts(crate::test_support::source_function_body_key(&application, "caller"))
                     .expect("checked caller publishes dependency contracts");
 
-                let reports = contracts
-                    .value()
-                    .calls()
-                    .iter()
-                    .map(|(site, call)| (site, call.reports()))
-                    .collect::<Vec<_>>();
+                let reports =
+                    contracts.value().calls().iter().map(|(site, call)| (site, call.reports())).collect::<Vec<_>>();
 
-                panic!(
-                    "{invocation}, local={local}: {diagnostics:#?}, summary={summary:#?}, reports={reports:#?}"
-                );
+                panic!("{invocation}, local={local}: {diagnostics:#?}, summary={summary:#?}, reports={reports:#?}");
             }
 
             if local {
-                assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingEscapingStorageDependency,
-                );
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
             }
         }
     }
@@ -512,34 +494,18 @@ fn custom_index_reports_retain_the_selector_borrow() {
     let diagnostics = application.check_diagnostics();
 
     if !diagnostics.has_errors() {
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            "caller",
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
         let contracts = application
-            .dependency_contracts(crate::test_support::source_function_body_key(
-                &application,
-                "caller",
-            ))
+            .dependency_contracts(crate::test_support::source_function_body_key(&application, "caller"))
             .expect("checked caller publishes dependency contracts");
 
-        let reports = contracts
-            .value()
-            .calls()
-            .iter()
-            .map(|(site, call)| (site, call.reports()))
-            .collect::<Vec<_>>();
+        let reports = contracts.value().calls().iter().map(|(site, call)| (site, call.reports())).collect::<Vec<_>>();
 
-        panic!(
-            "selector report must retain its caller-owned storage, summary={summary:#?}, reports={reports:#?}"
-        );
+        panic!("selector report must retain its caller-owned storage, summary={summary:#?}, reports={reports:#?}");
     }
 
-    assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::CheckingEscapingStorageDependency,
-    );
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
 }
 
 #[test]
@@ -561,10 +527,7 @@ fn refinements_are_lazy_cached_and_retain_branch_conditions() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.body_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
     let first = match compilation.refinements(key.clone()) {
         Ok(analysis) => analysis,
@@ -573,12 +536,10 @@ fn refinements_are_lazy_cached_and_retain_branch_conditions() {
 
     assert!(
         first.value().occurrences().iter().any(|occurrence| {
-            occurrence.refinements().iter().any(|refinement| {
-                matches!(
-                    refinement.kind(),
-                    RefinementKind::Condition { value: true, .. }
-                )
-            })
+            occurrence
+                .refinements()
+                .iter()
+                .any(|refinement| matches!(refinement.kind(), RefinementKind::Condition { value: true, .. }))
         }),
         "{first:?}"
     );
@@ -590,38 +551,26 @@ fn refinements_are_lazy_cached_and_retain_branch_conditions() {
 
     assert_eq!(first.snapshot_address(), second.snapshot_address());
 
-    let dependencies = match compilation
-        .state
-        .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
-    {
-        Ok(Some(dependencies)) => dependencies,
-        Ok(None) => panic!("published refinements must retain dependencies"),
-        Err(error) => panic!("refinement dependencies must be readable: {error:?}"),
-    };
+    let dependencies =
+        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
+        {
+            Ok(Some(dependencies)) => dependencies,
+            Ok(None) => panic!("published refinements must retain dependencies"),
+            Err(error) => panic!("refinement dependencies must be readable: {error:?}"),
+        };
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
     let dependencies = compilation
         .state
         .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(
-            key.clone(),
-        ))
+        .dependencies(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone()))
         .expect("fixture `dependencies` call must succeed")
         .expect("the shared component owns refinement prerequisites");
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::BoundUnit(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(key.clone())));
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::StoragePlan(key)));
 }
@@ -658,15 +607,8 @@ fn optional_conversion_children_preserve_possible_normal_completion() {
 
         assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
 
-        let summary = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            "caller",
-        );
+        let summary = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
-        assert_eq!(
-            summary.normal_completion(),
-            expected,
-            "{source}: {summary:#?}"
-        );
+        assert_eq!(summary.normal_completion(), expected, "{source}: {summary:#?}");
     }
 }

@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    SemanticReference, SemanticValue, CallableExecutionObligation, CallableExecutionOrigin,
-    CallableExecutionTarget, ExecutionProperty, SymbolOrdinal, check_execution_proof_dependencies,
+    CallableExecutionObligation, CallableExecutionOrigin, CallableExecutionTarget, ExecutionProperty,
+    SemanticReference, SemanticValue, SymbolOrdinal, check_execution_proof_dependencies,
 };
 
 use super::reference::{local_symbol, reference_owner, validate_symbol_kind};
 use crate::{
-    InterfaceCallableContract, InterfaceCallableSignature, InterfaceConstantTerm,
-    InterfaceConstantTermId, InterfaceSemantics, InterfaceSymbolReference, InterfaceType,
-    InterfaceValidationError, InterfaceValidationField, PackageInterfaceSurface,
+    InterfaceCallableContract, InterfaceCallableSignature, InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceValidationError, InterfaceValidationField,
+    PackageInterfaceSurface,
 };
 
 type Obligation = CallableExecutionObligation<SymbolOrdinal>;
@@ -22,20 +22,16 @@ impl InterfaceSemantics {
         let mut graph = BTreeMap::new();
 
         for (index, contract) in self.callable_contracts.iter().enumerate() {
-            self.validate_execution_contract(contract, surface, &mut graph)
-                .map_err(|error| {
-                    super::context::semantic_record_error(
-                        error,
-                        crate::InterfaceSemanticRecordKind::CallableContracts,
-                        index,
-                    )
-                })?;
+            self.validate_execution_contract(contract, surface, &mut graph).map_err(|error| {
+                super::context::semantic_record_error(
+                    error,
+                    crate::InterfaceSemanticRecordKind::CallableContracts,
+                    index,
+                )
+            })?;
         }
 
-        if let Some(((owner, _), failure)) = check_execution_proof_dependencies(&graph)
-            .into_iter()
-            .next()
-        {
+        if let Some(((owner, _), failure)) = check_execution_proof_dependencies(&graph).into_iter().next() {
             let cause = match failure {
                 bray_symbols::ExecutionProofFailure::CircularCompletion(target) => {
                     crate::InterfaceMalformedCause::Cycle {
@@ -44,9 +40,7 @@ impl InterfaceSemantics {
                     }
                 }
                 bray_symbols::ExecutionProofFailure::MissingCandidate(_) => {
-                    crate::InterfaceMalformedCause::Missing {
-                        field: InterfaceValidationField::Dependency,
-                    }
+                    crate::InterfaceMalformedCause::Missing { field: InterfaceValidationField::Dependency }
                 }
             };
 
@@ -57,8 +51,14 @@ impl InterfaceSemantics {
                 cause,
             };
 
-            let error = match self.callable_contracts.iter().position(|contract| matches!(&contract.owner, InterfaceSymbolReference::Local(symbol) if symbol.raw() == owner)) {
-                Some(index) => super::context::semantic_record_error(error, crate::InterfaceSemanticRecordKind::CallableContracts, index),
+            let error = match self.callable_contracts.iter().position(
+                |contract| matches!(&contract.owner, InterfaceSymbolReference::Local(symbol) if symbol.raw() == owner),
+            ) {
+                Some(index) => super::context::semantic_record_error(
+                    error,
+                    crate::InterfaceSemanticRecordKind::CallableContracts,
+                    index,
+                ),
                 None => error,
             };
 
@@ -110,9 +110,7 @@ impl InterfaceSemantics {
             }
 
             for (ordinal, term) in &*domain.postconditions {
-                if usize::try_from(ordinal.raw()).ok() != Some(posts.len())
-                    || !posts.insert(*ordinal)
-                {
+                if usize::try_from(ordinal.raw()).ok() != Some(posts.len()) || !posts.insert(*ordinal) {
                     return Err(invalid());
                 }
 
@@ -121,11 +119,7 @@ impl InterfaceSemantics {
             }
         }
 
-        if !execution
-            .evidence
-            .windows(2)
-            .all(|pair| pair[0].obligation < pair[1].obligation)
-        {
+        if !execution.evidence.windows(2).all(|pair| pair[0].obligation < pair[1].obligation) {
             return Err(invalid());
         }
 
@@ -135,13 +129,10 @@ impl InterfaceSemantics {
             let internal = proof.obligation.is_internal()
                 && matches!(
                     proof.origin,
-                    CallableExecutionOrigin::CheckedBody
-                        | CallableExecutionOrigin::CompilerIntrinsic
+                    CallableExecutionOrigin::CheckedBody | CallableExecutionOrigin::CompilerIntrinsic
                 );
 
-            if (!internal && !declared.contains(&proof.obligation))
-                || !supplied.insert(proof.obligation)
-            {
+            if (!internal && !declared.contains(&proof.obligation)) || !supplied.insert(proof.obligation) {
                 return Err(invalid());
             }
 
@@ -179,16 +170,11 @@ impl InterfaceSemantics {
                             }
                         }
                     }
-                    CallableExecutionTarget::Requirement {
-                        callable,
-                        requirement: (subject, application),
-                    } => {
+                    CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
                         if proof.origin != CallableExecutionOrigin::CheckedBody
                             || !(internal && required.is_internal()
                                 || matches!(required, Obligation::Property(_, None)))
-                            || subject
-                                .to_index()
-                                .is_none_or(|index| index >= self.types.len())
+                            || subject.to_index().is_none_or(|index| index >= self.types.len())
                         {
                             return Err(invalid());
                         }
@@ -237,9 +223,10 @@ impl InterfaceSemantics {
 
                         if *required != Obligation::Property(ExecutionProperty::Pure, None)
                             || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
-                                || invocation.execution_promises().iter().any(|promise| {
-                                    promise.properties().contains(&ExecutionProperty::Pure)
-                                }))
+                                || invocation
+                                    .execution_promises()
+                                    .iter()
+                                    .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
                         {
                             return Err(invalid());
                         }
@@ -256,10 +243,7 @@ impl InterfaceSemantics {
                             Obligation::Observation
                                 | Obligation::Termination
                                 | Obligation::FiniteIteration
-                                | Obligation::Property(
-                                    ExecutionProperty::Pure | ExecutionProperty::Total,
-                                    _
-                                )
+                                | Obligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, _)
                         )
                     {
                         return Err(invalid());
@@ -283,11 +267,8 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
 
-                    let Some(InterfaceType::Callable(callable)) = signature
-            .signature()
-            .callable_type()
-                        .to_index()
-                        .and_then(|index| self.types.get(index))
+                    let Some(InterfaceType::Callable(callable)) =
+                        signature.signature().callable_type().to_index().and_then(|index| self.types.get(index))
                     else {
                         return Err(invalid());
                     };
@@ -332,10 +313,7 @@ impl InterfaceSemantics {
             }
         }
 
-        let public = supplied
-            .into_iter()
-            .filter(|obligation| !obligation.is_internal())
-            .collect();
+        let public = supplied.into_iter().filter(|obligation| !obligation.is_internal()).collect();
 
         if declared != public {
             return Err(invalid());
@@ -348,11 +326,8 @@ impl InterfaceSemantics {
         &self,
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
-        let Some(InterfaceType::Callable(callable)) = signature
-            .signature()
-            .callable_type()
-            .to_index()
-            .and_then(|index| self.types.get(index))
+        let Some(InterfaceType::Callable(callable)) =
+            signature.signature().callable_type().to_index().and_then(|index| self.types.get(index))
         else {
             return Err(invalid());
         };
@@ -365,7 +340,11 @@ impl InterfaceSemantics {
             .ok()
             .map(|index| &self.callable_contracts[index])
         else {
-            return if phase_behaviors.promises_execution() { Err(invalid()) } else { Ok(()) };
+            return if phase_behaviors.promises_execution() {
+                Err(invalid())
+            } else {
+                Ok(())
+            };
         };
 
         let declared = contract.contract.phase_behaviors();
@@ -392,9 +371,13 @@ impl InterfaceSemantics {
         let requirements = precondition_terms(contract);
 
         for property in behavior.execution_properties() {
-            if !contract.contract.execution_contract().domains.iter().any(|domain| {
-                domain.properties.contains(property) && domain.requires_only(&requirements)
-            }) {
+            if !contract
+                .contract
+                .execution_contract()
+                .domains
+                .iter()
+                .any(|domain| domain.properties.contains(property) && domain.requires_only(&requirements))
+            {
                 return Err(invalid());
             }
         }
@@ -404,10 +387,7 @@ impl InterfaceSemantics {
 
     pub(in crate::semantic::validation) fn validate_owned_transfer(
         &self,
-        transfer: &bray_symbols::DependencyOwnedTransfer<
-            crate::InterfaceConstantProjection,
-            InterfaceConstantTermId,
-        >,
+        transfer: &bray_symbols::DependencyOwnedTransfer<crate::InterfaceConstantProjection, InterfaceConstantTermId>,
         inputs: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
@@ -431,11 +411,7 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match term
-                .to_index()
-                .and_then(|index| self.constant_terms.get(index))
-                .ok_or_else(invalid)?
-            {
+            match term.to_index().and_then(|index| self.constant_terms.get(index)).ok_or_else(invalid)? {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
                     return if usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs) {
                         Ok(())
@@ -471,9 +447,7 @@ impl InterfaceSemantics {
                 | InterfaceConstantTerm::DefinitionApplication { .. }
                 | InterfaceConstantTerm::TraitConstant { .. } => {}
                 InterfaceConstantTerm::Parameter(parameter) => {
-                    if validate_symbol_kind(parameter, surface)?
-                        != bray_symbols::SymbolKind::GenericConstParameter
-                    {
+                    if validate_symbol_kind(parameter, surface)? != bray_symbols::SymbolKind::GenericConstParameter {
                         return Err(invalid());
                     }
                 }
@@ -485,19 +459,13 @@ impl InterfaceSemantics {
                     }
                 }
                 InterfaceConstantTerm::VariantTest { variant, .. } => {
-                    if validate_symbol_kind(variant, surface)?
-                        != bray_symbols::SymbolKind::UnionVariant
-                    {
+                    if validate_symbol_kind(variant, surface)? != bray_symbols::SymbolKind::UnionVariant {
                         return Err(invalid());
                     }
                 }
-                InterfaceConstantTerm::Call {
-                    callable, ..
-                } => {
-                    let instance = callable
-                        .to_index()
-                        .and_then(|index| self.callable_instances.get(index))
-                        .ok_or_else(invalid)?;
+                InterfaceConstantTerm::Call { callable, .. } => {
+                    let instance =
+                        callable.to_index().and_then(|index| self.callable_instances.get(index)).ok_or_else(invalid)?;
 
                     let substitution = instance
                         .substitution()
@@ -511,9 +479,7 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
                 }
-                InterfaceConstantTerm::PredicateCall {
-                    predicate, ..
-                } => {
+                InterfaceConstantTerm::PredicateCall { predicate, .. } => {
                     let definition = predicate.definition();
 
                     if !matches!(
@@ -546,7 +512,10 @@ impl InterfaceSemantics {
     pub(super) fn visit_constant_term_graph(
         &self,
         roots: impl IntoIterator<Item = InterfaceConstantTermId>,
-        mut visit: impl FnMut(&InterfaceConstantTerm, &mut dyn FnMut(InterfaceConstantTermId)) -> Result<(), InterfaceValidationError>,
+        mut visit: impl FnMut(
+            &InterfaceConstantTerm,
+            &mut dyn FnMut(InterfaceConstantTermId),
+        ) -> Result<(), InterfaceValidationError>,
     ) -> Result<(), InterfaceValidationError> {
         let mut pending = roots.into_iter().map(|term| (term, false)).collect::<Vec<_>>();
         let mut active = BTreeSet::new();
@@ -561,8 +530,13 @@ impl InterfaceSemantics {
                 continue;
             }
 
-            if complete.contains(&id) { continue; }
-            if !active.insert(id) { return Err(invalid()); }
+            if complete.contains(&id) {
+                continue;
+            }
+
+            if !active.insert(id) {
+                return Err(invalid());
+            }
 
             let term = id.to_index().and_then(|index| self.constant_terms.get(index)).ok_or_else(invalid)?;
 
@@ -582,12 +556,7 @@ impl InterfaceSemantics {
 
 /// Returns the terms a caller establishes before every invocation.
 fn precondition_terms(contract: &InterfaceCallableContract) -> BTreeSet<InterfaceConstantTermId> {
-    contract
-        .contract
-        .invocation_preconditions()
-        .iter()
-        .filter_map(|clause| clause.predicate()?.condition())
-        .collect()
+    contract.contract.invocation_preconditions().iter().filter_map(|clause| clause.predicate()?.condition()).collect()
 }
 
 fn invalid() -> InterfaceValidationError {
@@ -662,10 +631,7 @@ mod tests {
 
         for (term, valid) in [
             (input.clone(), true),
-            (
-                InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(1)),
-                false,
-            ),
+            (InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(1)), false),
             (
                 InterfaceConstantTerm::Projection(ConstantProjection::new(
                     first,
@@ -689,15 +655,9 @@ mod tests {
                 false,
             ),
         ] {
-            let semantics =
-                InterfaceSemantics::new().with_values([], [], [], [input.clone(), term]);
+            let semantics = InterfaceSemantics::new().with_values([], [], [], [input.clone(), term]);
 
-            assert_eq!(
-                semantics
-                    .validate_returned_input(second, 1, bundle.surface())
-                    .is_ok(),
-                valid
-            );
+            assert_eq!(semantics.validate_returned_input(second, 1, bundle.surface()).is_ok(), valid);
         }
     }
     #[test]
@@ -712,8 +672,10 @@ mod tests {
         let body = crate::test_support::named_key(text.clone(), SymbolKind::UnionPayloadField, "body");
 
         let surface = crate::test_support::identity_surface(
-            package, crate::InterfaceProductIdentity::try_new("library").unwrap(),
-            [union, text.clone(), empty.clone(), body.clone()], [],
+            package,
+            crate::InterfaceProductIdentity::try_new("library").unwrap(),
+            [union, text.clone(), empty.clone(), body.clone()],
+            [],
         );
 
         let symbol = |key| crate::InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).unwrap());

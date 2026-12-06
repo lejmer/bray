@@ -11,9 +11,7 @@ use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceLimit, InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
     PackageInterfaceSurface,
-    semantic::validation::surface::{
-        reference_key, validate_index, validate_symbol, validate_symbol_kind,
-    },
+    semantic::validation::surface::{reference_key, validate_index, validate_symbol, validate_symbol_kind},
 };
 
 use super::checked_index;
@@ -42,9 +40,7 @@ impl InterfaceSemantics {
             validate_symbol(symbol, surface.symbols().symbols().len(), surface.dependencies().len())?;
 
             if !declaration.kind().accepts_owner(validate_symbol_kind(symbol, surface)?) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             }
 
             self.validate_checked_template(surface, declaration.template(), limits)?;
@@ -61,30 +57,16 @@ impl InterfaceSemantics {
         template: &InterfaceCheckedTemplate,
         limits: InterfaceValidationLimits,
     ) -> Result<(), InterfaceValidationError> {
-        let graph_size = template
-            .inputs()
-            .len()
-            .saturating_add(template.nodes().len())
-            .saturating_add(template.temporaries().len());
+        let graph_size =
+            template.inputs().len().saturating_add(template.nodes().len()).saturating_add(template.temporaries().len());
 
-        limits.check(
-            InterfaceLimit::TemplateGraphSize,
-            u64::try_from(graph_size).unwrap_or(u64::MAX),
-        )?;
+        limits.check(InterfaceLimit::TemplateGraphSize, u64::try_from(graph_size).unwrap_or(u64::MAX))?;
 
-        validate_template(
-            self,
-            template,
-            surface,
-            surface.symbols().symbols().len(),
-            surface.dependencies().len(),
-        )
+        validate_template(self, template, surface, surface.symbols().symbols().len(), surface.dependencies().len())
     }
 }
 
-pub(crate) fn validate_constraint_templates(
-    semantics: &InterfaceSemantics,
-) -> Result<(), InterfaceValidationError> {
+pub(crate) fn validate_constraint_templates(semantics: &InterfaceSemantics) -> Result<(), InterfaceValidationError> {
     let constraints = semantics.constraints.iter().filter_map(|constraint| {
         let ordinal = constraint.constraint.ordinal();
 
@@ -94,30 +76,21 @@ pub(crate) fn validate_constraint_templates(
     let templates = semantics
         .declaration_templates
         .iter()
-        .filter(|template| {
-            template.kind() == bray_bound_tree::CheckedTemplateKind::GenericConstraint
-        })
+        .filter(|template| template.kind() == bray_bound_tree::CheckedTemplateKind::GenericConstraint)
         .map(|template| (template.owner(), template.ordinal()));
 
     if !constraints.eq(templates) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
 }
 
-fn validate_declaration_order(
-    semantics: &InterfaceSemantics,
-) -> Result<(), InterfaceValidationError> {
+fn validate_declaration_order(semantics: &InterfaceSemantics) -> Result<(), InterfaceValidationError> {
     if !semantics.declaration_templates.windows(2).all(|pair| {
-        (pair[0].owner(), pair[0].kind(), pair[0].ordinal())
-            < (pair[1].owner(), pair[1].kind(), pair[1].ordinal())
+        (pair[0].owner(), pair[0].kind(), pair[0].ordinal()) < (pair[1].owner(), pair[1].kind(), pair[1].ordinal())
     }) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
@@ -132,15 +105,9 @@ fn validate_template(
     dependency_count: usize,
 ) -> Result<(), InterfaceValidationError> {
     if template.behavior().execution().may_unwind()
-        && template
-            .behavior()
-            .execution()
-            .properties()
-            .contains(&bray_symbols::ExecutionProperty::Total)
+        && template.behavior().execution().properties().contains(&bray_symbols::ExecutionProperty::Total)
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     if template.behavior().execution().constant_eligible()
@@ -148,17 +115,11 @@ fn validate_template(
             || !template.behavior().capabilities().is_empty()
             || !template.behavior().trusted_obligations().is_empty()
             || !template.behavior().execution_requirements().is_empty()
-            || template.behavior().current_run_cancellation()
-                != bray_symbols::CurrentRunCancellation::NotEntered
+            || template.behavior().current_run_cancellation() != bray_symbols::CurrentRunCancellation::NotEntered
             || template.behavior().execution().properties()
-                != [
-                    bray_symbols::ExecutionProperty::Pure,
-                    bray_symbols::ExecutionProperty::Total,
-                ])
+                != [bray_symbols::ExecutionProperty::Pure, bray_symbols::ExecutionProperty::Total])
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     if template.nodes().is_empty()
@@ -170,18 +131,14 @@ fn validate_template(
         || !is_strictly_sorted(template.behavior().lifecycle_obligations())
         || !is_strictly_sorted(template.behavior().witnesses())
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     let mut input_kinds = BTreeSet::new();
 
     for input in template.inputs() {
         if !input_kinds.insert(input.kind()) {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Template,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
         }
 
         validate_index(input.ty().to_index(), semantics.types.len())?;
@@ -190,14 +147,11 @@ fn validate_template(
             && (template.kind() != bray_bound_tree::CheckedTemplateKind::ConstantCallableBody
                 || !matches!(
                     input.kind(),
-                    InterfaceCheckedTemplateInputKind::Receiver
-                        | InterfaceCheckedTemplateInputKind::Parameter(_)
+                    InterfaceCheckedTemplateInputKind::Receiver | InterfaceCheckedTemplateInputKind::Parameter(_)
                 )
                 || node_type(template, output) != Some(input.ty()))
         {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Template,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
         }
 
         match input.kind() {
@@ -205,18 +159,14 @@ fn validate_template(
                 validate_symbol(parameter, symbol_count, dependency_count)?;
 
                 if validate_symbol_kind(parameter, surface)? != SymbolKind::GenericTypeParameter {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
                 }
             }
             InterfaceCheckedTemplateInputKind::GenericConstant(parameter) => {
                 validate_symbol(parameter, symbol_count, dependency_count)?;
 
                 if validate_symbol_kind(parameter, surface)? != SymbolKind::GenericConstParameter {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
                 }
             }
             InterfaceCheckedTemplateInputKind::Receiver
@@ -254,14 +204,13 @@ fn validate_template(
 
         let mut elements = BTreeSet::new();
 
-        node.operation()
-            .try_for_each_node_reference::<InterfaceValidationError>(|reference| {
-                let index = checked_index(compact_index(reference.raw()), unbound.len())?;
+        node.operation().try_for_each_node_reference::<InterfaceValidationError>(|reference| {
+            let index = checked_index(compact_index(reference.raw()), unbound.len())?;
 
-                elements.extend(unbound[index].iter().copied());
+            elements.extend(unbound[index].iter().copied());
 
-                Ok(())
-            })?;
+            Ok(())
+        })?;
 
         match node.operation() {
             InterfaceCheckedTemplateOperation::ArrayElement { .. }
@@ -284,10 +233,9 @@ fn validate_template(
                 .initializer();
 
                 elements.extend(
-                    unbound[usize::try_from(initializer.raw())
-                        .expect("validated initializer ID fits host")]
-                    .iter()
-                    .copied(),
+                    unbound[usize::try_from(initializer.raw()).expect("validated initializer ID fits host")]
+                        .iter()
+                        .copied(),
                 );
             }
             _ => {}
@@ -297,57 +245,32 @@ fn validate_template(
     }
 
     for temporary in template.temporaries() {
-        let initializer = checked_index(
-            compact_index(temporary.initializer().raw()),
-            template.nodes().len(),
-        )?;
+        let initializer = checked_index(compact_index(temporary.initializer().raw()), template.nodes().len())?;
 
         validate_index(temporary.ty().to_index(), semantics.types.len())?;
 
         if template.nodes()[initializer].ty() != temporary.ty() {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Template,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
         }
     }
 
-    let result = checked_index(
-        compact_index(template.result().raw()),
-        template.nodes().len(),
-    )?;
+    let result = checked_index(compact_index(template.result().raw()), template.nodes().len())?;
 
     if unbound.is_some_and(|unbound| {
         !unbound[result].is_empty()
-            || template
-                .inputs()
-                .iter()
-                .filter_map(|input| input.state_output())
-                .any(|output| {
-                    !unbound
-                        [usize::try_from(output.raw()).expect("validated state output fits host")]
-                    .is_empty()
-                })
+            || template.inputs().iter().filter_map(|input| input.state_output()).any(|output| {
+                !unbound[usize::try_from(output.raw()).expect("validated state output fits host")].is_empty()
+            })
     }) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
-    validate_index(
-        template.behavior().dependency_contract().to_index(),
-        semantics.dependency_contracts.len(),
-    )?;
+    validate_index(template.behavior().dependency_contract().to_index(), semantics.dependency_contracts.len())?;
 
-    validate_index(
-        template.behavior().result_dependencies().to_index(),
-        semantics.dependency_contracts.len(),
-    )?;
+    validate_index(template.behavior().result_dependencies().to_index(), semantics.dependency_contracts.len())?;
 
-    let result_dependencies = &semantics.dependency_contracts[template
-        .behavior()
-        .result_dependencies()
-        .to_index()
-        .expect("validated template result dependency index")];
+    let result_dependencies = &semantics.dependency_contracts
+        [template.behavior().result_dependencies().to_index().expect("validated template result dependency index")];
 
     semantics.validate_captured_execution(result_dependencies, template.inputs().len(), surface)?;
 
@@ -366,12 +289,7 @@ fn validate_template(
     }
 
     for carrier in result_dependencies.captured_values().iter().flat_map(|row| row.carriers.iter()) {
-        semantics.validate_execution_term(
-            carrier.guarantee(),
-            template.inputs().len(),
-            true,
-            surface,
-        )?;
+        semantics.validate_execution_term(carrier.guarantee(), template.inputs().len(), true, surface)?;
     }
 
     let behavior = template.behavior();
@@ -406,9 +324,7 @@ fn validate_node_type(
             .and_then(bray_compiler_known::RepresentationRole::integer_representation)
             .is_none()
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
@@ -439,17 +355,11 @@ fn validate_operation_references(
         InterfaceCheckedTemplateOperation::Constant { term, .. } => {
             validate_index(term.to_index(), context.semantics.constant_terms.len())?;
         }
-        InterfaceCheckedTemplateOperation::Declaration {
-            declaration,
-            substitution,
-        } => {
+        InterfaceCheckedTemplateOperation::Declaration { declaration, substitution } => {
             validate_reference(context, declaration)?;
 
             if let Some(substitution) = substitution {
-                validate_index(
-                    substitution.to_index(),
-                    context.semantics.substitutions.len(),
-                )?;
+                validate_index(substitution.to_index(), context.semantics.substitutions.len())?;
             }
         }
         InterfaceCheckedTemplateOperation::Call {
@@ -466,25 +376,15 @@ fn validate_operation_references(
             ordered.sort_unstable();
 
             if ordered.len() != arguments.len()
-                || ordered
-                    .iter()
-                    .enumerate()
-                    .any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
+                || ordered.iter().enumerate().any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
             {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             }
 
             if state_inputs.as_ref().is_some_and(|inputs| {
-                !is_strictly_sorted(inputs)
-                    || inputs
-                        .iter()
-                        .any(|ordinal| operation.state_argument(*ordinal).is_none())
+                !is_strictly_sorted(inputs) || inputs.iter().any(|ordinal| operation.state_argument(*ordinal).is_none())
             }) {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             }
 
             validate_call_references(context, callable, *substitution, dispatch.as_ref())?;
@@ -492,10 +392,7 @@ fn validate_operation_references(
             for (implementation, substitution) in implementation_witnesses.iter() {
                 validate_implementation_reference(context, implementation)?;
 
-                validate_index(
-                    substitution.to_index(),
-                    context.semantics.substitutions.len(),
-                )?;
+                validate_index(substitution.to_index(), context.semantics.substitutions.len())?;
             }
         }
         InterfaceCheckedTemplateOperation::Index { call, .. }
@@ -513,8 +410,7 @@ fn validate_operation_references(
             validate_variant_owner(
                 context,
                 variant,
-                node_type(context.template, *subject)
-                    .expect("prior checked subject retains its type"),
+                node_type(context.template, *subject).expect("prior checked subject retains its type"),
             )?;
         }
         InterfaceCheckedTemplateOperation::Project { member, .. } => {
@@ -526,28 +422,17 @@ fn validate_operation_references(
             let (owner, kind) = if let Some(variant) = variant {
                 validate_variant_owner(context, variant, ty)?;
 
-                (
-                    reference_key(variant, context.surface)?,
-                    SymbolKind::UnionPayloadField,
-                )
+                (reference_key(variant, context.surface)?, SymbolKind::UnionPayloadField)
             } else {
-                let Some(InterfaceType::Named { definition, .. }) = type_at(context.semantics, ty)
-                else {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
+                let Some(InterfaceType::Named { definition, .. }) = type_at(context.semantics, ty) else {
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
                 };
 
                 if validate_symbol_kind(definition, context.surface)? != SymbolKind::Struct {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
                 }
 
-                (
-                    reference_key(definition, context.surface)?,
-                    SymbolKind::StructField,
-                )
+                (reference_key(definition, context.surface)?, SymbolKind::StructField)
             };
 
             let mut seen = std::collections::BTreeSet::new();
@@ -557,9 +442,7 @@ fn validate_operation_references(
                     || reference_key(&field.0, context.surface)?.owner() != Some(owner)
                     || !seen.insert(&field.0)
                 {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Template,
-                    ));
+                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
                 }
             }
         }
@@ -585,10 +468,7 @@ fn validate_operation_references(
         | InterfaceCheckedTemplateOperation::ShortCircuit { .. }
         | InterfaceCheckedTemplateOperation::PostconditionCheck { .. } => {}
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
-            let temporary_index = checked_index(
-                compact_index(temporary.raw()),
-                context.template.temporaries().len(),
-            )?;
+            let temporary_index = checked_index(compact_index(temporary.raw()), context.template.temporaries().len())?;
 
             let temporary = context.template.temporaries()[temporary_index];
 
@@ -605,9 +485,7 @@ fn validate_variant_owner(
     subject_type: crate::InterfaceTypeId,
 ) -> Result<(), InterfaceValidationError> {
     if validate_reference(context, variant)? != SymbolKind::UnionVariant {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     let owner = match unborrowed_type(context.semantics, subject_type) {
@@ -621,9 +499,7 @@ fn validate_variant_owner(
     };
 
     if !owned {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
@@ -638,9 +514,7 @@ fn validate_operation_type(
 ) -> Result<(), InterfaceValidationError> {
     let valid = match node.operation() {
         InterfaceCheckedTemplateOperation::Unreachable => true,
-        InterfaceCheckedTemplateOperation::LoopValue { initial } => {
-            node_type(template, *initial) == Some(node.ty())
-        }
+        InterfaceCheckedTemplateOperation::LoopValue { initial } => node_type(template, *initial) == Some(node.ty()),
         InterfaceCheckedTemplateOperation::Loop {
             start,
             bindings,
@@ -662,23 +536,17 @@ fn validate_operation_type(
                 )
                 && (!matches!(body, bray_bound_tree::CheckedTemplateLoopBody::Return(_))
                     || (node_type(template, body.node()) == Some(node.ty())
+                        && matches!(type_at(semantics, node.ty()), Some(InterfaceType::Nullable(_)))))
+                && bindings.iter().zip(next.iter()).zip(outputs.iter()).all(|((binding, next), output)| {
+                    binding.raw() >= start.raw()
                         && matches!(
-                            type_at(semantics, node.ty()),
-                            Some(InterfaceType::Nullable(_))
-                        )))
-                && bindings.iter().zip(next.iter()).zip(outputs.iter()).all(
-                    |((binding, next), output)| {
-                        binding.raw() >= start.raw()
-                            && matches!(
-                                template.nodes()[usize::try_from(binding.raw())
-                                    .expect("validated binder fits host")]
+                            template.nodes()[usize::try_from(binding.raw()).expect("validated binder fits host")]
                                 .operation(),
-                                InterfaceCheckedTemplateOperation::LoopValue { .. }
-                            )
-                            && node_type(template, *binding) == node_type(template, *next)
-                            && node_type(template, *binding) == node_type(template, *output)
-                    },
-                )
+                            InterfaceCheckedTemplateOperation::LoopValue { .. }
+                        )
+                        && node_type(template, *binding) == node_type(template, *next)
+                        && node_type(template, *binding) == node_type(template, *output)
+                })
         }
         InterfaceCheckedTemplateOperation::StateAfter { operation, ordinal } => {
             template
@@ -689,12 +557,7 @@ fn validate_operation_type(
                 .and_then(|value| node_type(template, value))
                 == Some(node.ty())
         }
-        InterfaceCheckedTemplateOperation::Update {
-            subject,
-            base,
-            component,
-            value,
-        } => {
+        InterfaceCheckedTemplateOperation::Update { subject, base, component, value } => {
             node_type(template, *subject) == Some(node.ty())
                 && node_type(template, *base) == Some(node.ty())
                 && node_type(template, *component) == node_type(template, *value)
@@ -714,9 +577,7 @@ fn validate_operation_type(
                 })
         }
         InterfaceCheckedTemplateOperation::Snapshot { value }
-        | InterfaceCheckedTemplateOperation::Sequence { value, .. } => {
-            node_type(template, *value) == Some(node.ty())
-        }
+        | InterfaceCheckedTemplateOperation::Sequence { value, .. } => node_type(template, *value) == Some(node.ty()),
         InterfaceCheckedTemplateOperation::Input(input) => {
             let input_index = checked_index(compact_index(input.raw()), template.inputs().len())?;
 
@@ -730,14 +591,8 @@ fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::MachineBinary { .. }
         | InterfaceCheckedTemplateOperation::VariantTest { .. } => true,
         InterfaceCheckedTemplateOperation::Borrow { kind, operand } => {
-            let Some(InterfaceType::Borrow {
-                kind: ty_kind,
-                target,
-            }) = type_at(semantics, node.ty())
-            else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+            let Some(InterfaceType::Borrow { kind: ty_kind, target }) = type_at(semantics, node.ty()) else {
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             };
 
             let mut operand_type = node_type(template, *operand);
@@ -750,11 +605,9 @@ fn validate_operation_type(
                 }
 
                 match operand_type.and_then(|ty| type_at(semantics, ty)) {
-                    Some(InterfaceType::Borrow {
-                        kind: source_kind,
-                        target: source_target,
-                    }) if *kind == bray_symbols::BorrowKind::Shared
-                        || *source_kind == bray_symbols::BorrowKind::Mutable =>
+                    Some(InterfaceType::Borrow { kind: source_kind, target: source_target })
+                        if *kind == bray_symbols::BorrowKind::Shared
+                            || *source_kind == bray_symbols::BorrowKind::Mutable =>
                     {
                         operand_type = Some(*source_target);
                     }
@@ -770,28 +623,20 @@ fn validate_operation_type(
 
             types.is_some_and(|types| {
                 elements.len() == types.len()
-                    && elements
-                        .iter()
-                        .zip(types.iter())
-                        .all(|(element, ty)| node_type(template, *element) == Some(*ty))
+                    && elements.iter().zip(types.iter()).all(|(element, ty)| node_type(template, *element) == Some(*ty))
             })
         }
         InterfaceCheckedTemplateOperation::ArrayElement { subject } => {
             matches!(node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty)),
                 Some(InterfaceType::Array { element, .. }) if *element == node.ty())
         }
-        InterfaceCheckedTemplateOperation::ArrayTransform {
-            subject,
-            element,
-            value,
-        } => {
-            let source =
-                node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty));
+        InterfaceCheckedTemplateOperation::ArrayTransform { subject, element, value } => {
+            let source = node_type(template, *subject).and_then(|ty| unborrowed_type(semantics, ty));
 
             let target = type_at(semantics, node.ty());
 
-            let binding = &template.nodes()
-                [usize::try_from(element.raw()).expect("validated transform element fits host")];
+            let binding =
+                &template.nodes()[usize::try_from(element.raw()).expect("validated transform element fits host")];
 
             matches!((source, target),
                 (Some(InterfaceType::Array { length: source, .. }),
@@ -808,40 +653,22 @@ fn validate_operation_type(
         }
         InterfaceCheckedTemplateOperation::Array(elements) => {
             let Some(InterfaceType::Array { element, .. }) = type_at(semantics, node.ty()) else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             };
 
-            elements
-                .iter()
-                .all(|node| node_type(template, *node) == Some(*element))
+            elements.iter().all(|node| node_type(template, *node) == Some(*element))
         }
         InterfaceCheckedTemplateOperation::Construct { .. } => {
-            matches!(
-                type_at(semantics, node.ty()),
-                Some(InterfaceType::Named { .. })
-            )
+            matches!(type_at(semantics, node.ty()), Some(InterfaceType::Named { .. }))
         }
-        InterfaceCheckedTemplateOperation::Index {
-            subject,
-            call: None,
-            ..
-        } => indexed_element_type(semantics, template, *subject) == Some(node.ty()),
-        InterfaceCheckedTemplateOperation::Slice {
-            subject,
-            call: None,
-            ..
-        } => {
+        InterfaceCheckedTemplateOperation::Index { subject, call: None, .. } => {
+            indexed_element_type(semantics, template, *subject) == Some(node.ty())
+        }
+        InterfaceCheckedTemplateOperation::Slice { subject, call: None, .. } => {
             matches!(type_at(semantics, node.ty()), Some(InterfaceType::Slice(element))
                 if indexed_element_type(semantics, template, *subject) == Some(*element))
         }
-        InterfaceCheckedTemplateOperation::Conditional {
-            condition,
-            when_true,
-            when_false,
-            state_outputs,
-        } => {
+        InterfaceCheckedTemplateOperation::Conditional { condition, when_true, when_false, state_outputs } => {
             representation_type(
                 semantics,
                 node_type(template, *condition),
@@ -856,15 +683,10 @@ fn validate_operation_type(
                     let expected = node_type(template, source);
 
                     expected.is_some()
-                        && [*left, *right]
-                            .into_iter()
-                            .flatten()
-                            .all(|source| node_type(template, source) == expected)
+                        && [*left, *right].into_iter().flatten().all(|source| node_type(template, source) == expected)
                 })
         }
-        InterfaceCheckedTemplateOperation::PostconditionCheck {
-            value, condition, ..
-        } => {
+        InterfaceCheckedTemplateOperation::PostconditionCheck { value, condition, .. } => {
             representation_type(
                 semantics,
                 node_type(template, *condition),
@@ -872,11 +694,8 @@ fn validate_operation_type(
             ) && node_type(template, *value) == Some(node.ty())
         }
         InterfaceCheckedTemplateOperation::ShortCircuit { left, right, .. } => {
-            representation_type(
-                semantics,
-                Some(node.ty()),
-                bray_compiler_known::RepresentationRole::ScalarBool,
-            ) && node_type(template, *left) == Some(node.ty())
+            representation_type(semantics, Some(node.ty()), bray_compiler_known::RepresentationRole::ScalarBool)
+                && node_type(template, *left) == Some(node.ty())
                 && node_type(template, *right) == Some(node.ty())
         }
         InterfaceCheckedTemplateOperation::NullableValue { subject } => {
@@ -894,11 +713,9 @@ fn validate_operation_type(
                         subject_type = Some(*target);
                     }
                     _ => {
-                        matches_element = subject_type
-                            .and_then(|ty| tuple_elements(semantics, ty))
-                            .is_some_and(|elements| {
-                                index.to_index().and_then(|index| elements.get(index))
-                                    == Some(&node.ty())
+                        matches_element =
+                            subject_type.and_then(|ty| tuple_elements(semantics, ty)).is_some_and(|elements| {
+                                index.to_index().and_then(|index| elements.get(index)) == Some(&node.ty())
                             });
 
                         break;
@@ -909,8 +726,7 @@ fn validate_operation_type(
             matches_element
         }
         InterfaceCheckedTemplateOperation::Temporary(temporary) => {
-            let temporary_index =
-                checked_index(compact_index(temporary.raw()), template.temporaries().len())?;
+            let temporary_index = checked_index(compact_index(temporary.raw()), template.temporaries().len())?;
 
             template.temporaries()[temporary_index].ty() == node.ty()
         }
@@ -923,9 +739,7 @@ fn validate_operation_type(
     };
 
     if !valid {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
@@ -939,37 +753,22 @@ fn validate_template_dispatch(
         bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution) => {
             validate_implementation_reference(context, implementation)?;
 
-            validate_index(
-                substitution.to_index(),
-                context.semantics.substitutions.len(),
-            )?;
+            validate_index(substitution.to_index(), context.semantics.substitutions.len())?;
         }
         bray_bound_tree::CheckedTemplateDispatch::Constraint { owner, .. } => {
             if !validate_reference(context, owner)?.supports_generic_substitutions() {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             }
         }
-        bray_bound_tree::CheckedTemplateDispatch::TraitDefault {
-            subject,
-            substitution,
-        } => {
+        bray_bound_tree::CheckedTemplateDispatch::TraitDefault { subject, substitution } => {
             validate_index(subject.to_index(), context.semantics.types.len())?;
 
-            let index = checked_index(
-                compact_index(substitution.raw()),
-                context.semantics.substitutions.len(),
-            )?;
+            let index = checked_index(compact_index(substitution.raw()), context.semantics.substitutions.len())?;
 
-            if validate_symbol_kind(
-                &context.semantics.substitutions[index].owner(),
-                context.surface,
-            )? != SymbolKind::Trait
+            if validate_symbol_kind(&context.semantics.substitutions[index].owner(), context.surface)?
+                != SymbolKind::Trait
             {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Template,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
             }
         }
     }
@@ -994,15 +793,10 @@ fn validate_call_references(
                 | SymbolKind::CallableParameterDefaultProvider
         )
     {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
-    validate_index(
-        substitution.to_index(),
-        context.semantics.substitutions.len(),
-    )?;
+    validate_index(substitution.to_index(), context.semantics.substitutions.len())?;
 
     if let Some(dispatch) = dispatch {
         validate_template_dispatch(context, dispatch)?;
@@ -1043,41 +837,25 @@ fn validate_implementation_reference(
     reference: &InterfaceSymbolReference,
 ) -> Result<(), InterfaceValidationError> {
     if !validate_reference(context, reference)?.is_implementation() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
 }
 
-fn validate_prior_node(
-    node: CheckedTemplateNodeId,
-    current: usize,
-) -> Result<(), InterfaceValidationError> {
+fn validate_prior_node(node: CheckedTemplateNodeId, current: usize) -> Result<(), InterfaceValidationError> {
     if compact_index(node.raw()).is_none_or(|index| index >= current) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Template,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Template));
     }
 
     Ok(())
 }
 
-fn node_type(
-    template: &InterfaceCheckedTemplate,
-    node: CheckedTemplateNodeId,
-) -> Option<crate::InterfaceTypeId> {
-    template
-        .nodes()
-        .get(compact_index(node.raw())?)
-        .map(|node| node.ty())
+fn node_type(template: &InterfaceCheckedTemplate, node: CheckedTemplateNodeId) -> Option<crate::InterfaceTypeId> {
+    template.nodes().get(compact_index(node.raw())?).map(|node| node.ty())
 }
 
-fn unborrowed_type(
-    semantics: &InterfaceSemantics,
-    mut ty: crate::InterfaceTypeId,
-) -> Option<&InterfaceType> {
+fn unborrowed_type(semantics: &InterfaceSemantics, mut ty: crate::InterfaceTypeId) -> Option<&InterfaceType> {
     for _ in 0..=semantics.types.len() {
         match type_at(semantics, ty)? {
             InterfaceType::Borrow { target, .. } => ty = *target,
@@ -1093,9 +871,7 @@ pub(super) fn representation_type(
     ty: Option<crate::InterfaceTypeId>,
     expected: bray_compiler_known::RepresentationRole,
 ) -> bool {
-    ty.and_then(|ty| type_at(semantics, ty))
-        .and_then(type_representation)
-        == Some(expected)
+    ty.and_then(|ty| type_at(semantics, ty)).and_then(type_representation) == Some(expected)
 }
 
 fn type_representation(ty: &InterfaceType) -> Option<bray_compiler_known::RepresentationRole> {
@@ -1131,11 +907,7 @@ fn tuple_elements(
     match unborrowed_type(semantics, ty)? {
         InterfaceType::Tuple(elements) => Some(std::borrow::Cow::Borrowed(elements)),
         InterfaceType::Named { substitution, .. }
-            if representation_type(
-                semantics,
-                Some(ty),
-                bray_compiler_known::RepresentationRole::Range,
-            ) =>
+            if representation_type(semantics, Some(ty), bray_compiler_known::RepresentationRole::Range) =>
         {
             let substitution = semantics.substitutions.get(substitution.to_index()?)?;
 

@@ -29,11 +29,15 @@ pub(super) fn cleanup_path<'a>(
     path: &'a bray_bound_tree::StoragePath,
     replacement: Option<ReplacementPath<'_>>,
 ) -> Option<Cow<'a, bray_bound_tree::StoragePath>> {
-    let Some((source, reached)) = replacement else { return Some(Cow::Borrowed(path)); };
+    let Some((source, reached)) = replacement else {
+        return Some(Cow::Borrowed(path));
+    };
 
     let reached = reached?;
 
-    if source == reached { return Some(Cow::Borrowed(path)); }
+    if source == reached {
+        return Some(Cow::Borrowed(path));
+    }
 
     path.rebase(source, reached).map(Cow::Owned)
 }
@@ -59,29 +63,31 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         // Backing has no logical value slot of its own. An absent enclosing
         // owner still proves that the backing cannot require cleanup.
-        if place.is_none() && owner.as_deref().is_some_and(|path| {
-            (0..path.projections.len()).rev().any(|length| {
-                let parent = bray_bound_tree::StoragePath {
-                    root: path.root,
-                    projections: path.projections[..length].into(),
-                };
+        if place.is_none()
+            && owner.as_deref().is_some_and(|path| {
+                (0..path.projections.len()).rev().any(|length| {
+                    let parent = bray_bound_tree::StoragePath {
+                        root: path.root,
+                        projections: path.projections[..length].into(),
+                    };
 
-                self.storage_place(&parent).is_some_and(|parent| {
-                    match state.current.availability(&parent) {
+                    self.storage_place(&parent).is_some_and(|parent| match state.current.availability(&parent) {
                         ValueAvailability::Absent => true,
-                        ValueAvailability::Guarded(guard) =>
-                            guard.prove_ordinary(&state.assumptions, Some(&state.proofs)) == Some(false),
+                        ValueAvailability::Guarded(guard) => {
+                            guard.prove_ordinary(&state.assumptions, Some(&state.proofs)) == Some(false)
+                        }
                         ValueAvailability::Present | ValueAvailability::Unknown => false,
-                    }
+                    })
                 })
             })
-        }) {
+        {
             return ExecutionCondition::boolean(false).into();
         }
 
         let initialized = match available {
-            Some(ValueAvailability::Absent) if selection.route.is_some()
-                || place.is_some_and(|place| state.current.is_subtree_absent(&place)) => {
+            Some(ValueAvailability::Absent)
+                if selection.route.is_some() || place.is_some_and(|place| state.current.is_subtree_absent(&place)) =>
+            {
                 return ExecutionCondition::boolean(false).into();
             }
             Some(ValueAvailability::Guarded(guard)) => guard,
@@ -102,7 +108,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let subject = cleanup_path(&selection.subject, replacement);
 
             let guard = subject.as_deref().map_or_else(ExecutionCondition::unknown, |path| {
-                ExecutionCondition::pattern(self.storage_path_value(state, path), selection.operator, selection.expected.clone())
+                ExecutionCondition::pattern(
+                    self.storage_path_value(state, path),
+                    selection.operator,
+                    selection.expected.clone(),
+                )
             });
 
             present = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![present, guard]);
@@ -125,7 +135,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         CleanupCondition { active, payloads }
     }
-
 }
 
 /// Effects, completion facts and retirement belong to the same selected part.
@@ -175,7 +184,6 @@ pub(super) fn select_cleanup(
 
                 merge_execution(&mut joined, &Some(skipped), ExecutionJoin::Selection(&active));
                 *state = joined.expect("conditional cleanup retains its normal continuation");
-
             } else {
                 *state = skipped;
             }
@@ -189,8 +197,11 @@ pub(super) fn select_cleanup(
 mod tests {
     use std::sync::Arc;
 
+    use super::{
+        CleanupCondition, CleanupTransition, ExecutionCondition, ExecutionPlace, ExecutionState, GuardedPayload,
+        ValueAvailability, select_cleanup,
+    };
     use crate::ValueName;
-    use super::{CleanupCondition, CleanupTransition, ExecutionCondition, ExecutionPlace, ExecutionState, GuardedPayload, ValueAvailability, select_cleanup};
 
     #[test]
     fn unknown_cleanup_cannot_publish_unconditional_completion_or_retirement() {
@@ -198,7 +209,9 @@ mod tests {
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let fact = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
-        for condition in [ExecutionCondition::boolean(false), ExecutionCondition::boolean(true), ExecutionCondition::unknown()] {
+        for condition in
+            [ExecutionCondition::boolean(false), ExecutionCondition::boolean(true), ExecutionCondition::unknown()]
+        {
             let mut state = ExecutionState::default();
 
             state.assign(place.clone(), value.clone());
@@ -253,7 +266,11 @@ mod tests {
             let mut state = ExecutionState::default();
             let mut calls = 0;
 
-            state.assign(place.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))));
+            state.assign(
+                place.clone(),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
+            );
+
             prior.clone().assume(active, &mut state.assumptions);
             ExecutionCondition::value_alias(prior.clone(), current.clone()).assume(true, &mut state.assumptions);
 
@@ -275,8 +292,12 @@ mod tests {
 
     #[test]
     fn skipping_cleanup_only_marks_a_proven_inactive_payload() {
-        use bray_bound_tree::{BoundErrorExpression, BoundExpression, BoundOperator, BoundUnitId, StorageIdentity, StoragePath, StoragePlanBuilder, StorageProjection};
         use crate::test_support::{error_type, expression_unit, push_expression};
+
+        use bray_bound_tree::{
+            BoundErrorExpression, BoundExpression, BoundOperator, BoundUnitId, StorageIdentity, StoragePath,
+            StoragePlanBuilder, StorageProjection,
+        };
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(88), |tree, origin| {
             vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
@@ -284,13 +305,21 @@ mod tests {
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
         let root = storage.push_identity(StorageIdentity::Temporary(expressions[0])).expect("stored nullable value");
-        let payload = StoragePath { root, projections: [StorageProjection::NullableValue].into() };
 
-        let nested = StoragePath { root, projections: [
-            StorageProjection::NullableValue,
-            StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)),
-            StorageProjection::NullableValue,
-        ].into() };
+        let payload = StoragePath {
+            root,
+            projections: [StorageProjection::NullableValue].into(),
+        };
+
+        let nested = StoragePath {
+            root,
+            projections: [
+                StorageProjection::NullableValue,
+                StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0)),
+                StorageProjection::NullableValue,
+            ]
+            .into(),
+        };
 
         let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(index)));
         let tag = input(0);
@@ -311,10 +340,21 @@ mod tests {
                 true
             };
 
-            let condition = CleanupCondition { active, payloads: vec![
-                GuardedPayload { path: payload.clone(), observation: None, present: tag.clone() },
-                GuardedPayload { path: nested.clone(), observation: None, present: both.clone() },
-            ] };
+            let condition = CleanupCondition {
+                active,
+                payloads: vec![
+                    GuardedPayload {
+                        path: payload.clone(),
+                        observation: None,
+                        present: tag.clone(),
+                    },
+                    GuardedPayload {
+                        path: nested.clone(),
+                        observation: None,
+                        present: both.clone(),
+                    },
+                ],
+            };
 
             assert!(select_cleanup(&mut ExecutionState::default(), condition, &mut Some(&mut mutate), |_, _| true));
 
@@ -348,8 +388,10 @@ mod tests {
             true
         });
 
-        assert!(state.witnesses[&owner].conditions.len() <= 4,
-            "derived copies of one selector must not multiply carrier clauses");
+        assert!(
+            state.witnesses[&owner].conditions.len() <= 4,
+            "derived copies of one selector must not multiply carrier clauses"
+        );
 
         assert_ne!(claim.prove_trusted(&state.trusted_assumptions, &state.assumptions), Some(true));
 

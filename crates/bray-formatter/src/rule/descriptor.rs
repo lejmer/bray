@@ -178,10 +178,9 @@ pub struct FormatterRuleDescriptor {
 impl FormatterRuleDescriptor {
     /// Returns the stages in which this rule owns decisions, in precedence order.
     pub fn stages(&self) -> impl Iterator<Item = FormatterStage> + '_ {
-        FormatterStage::ALL.iter().copied().filter(|stage| {
-            self.decisions
-                .iter()
-                .any(|decision| decision.stage() == *stage)
-        })
+        FormatterStage::ALL
+            .iter()
+            .copied()
+            .filter(|stage| self.decisions.iter().any(|decision| decision.stage() == *stage))
     }
 }

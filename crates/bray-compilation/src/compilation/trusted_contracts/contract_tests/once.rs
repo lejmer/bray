@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
 use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -8,17 +8,9 @@ fn production_once_declarations_check_their_own_bodies() {
     let mut failures = Vec::new();
     let mut missing = ["Once", "Lazy"].into_iter().collect::<std::collections::BTreeSet<_>>();
 
-    for key in application
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-    {
+    for key in application.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || !body_belongs_to(
-                &application,
-                &key,
-                &[&["std", "sync", "once"]],
-                &["Once", "Lazy"],
-            )
+            || !body_belongs_to(&application, &key, &[&["std", "sync", "once"]], &["Once", "Lazy"])
         {
             continue;
         }
@@ -37,9 +29,7 @@ fn production_once_declarations_check_their_own_bodies() {
             ));
         }
 
-        let checked = application
-            .lowered_unit(key.clone())
-            .expect("fixture callable must lower successfully");
+        let checked = application.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
 
         if checked.diagnostics().has_errors() {
             failures.push((
@@ -78,11 +68,7 @@ fn production_once_and_lazy_owners_keep_cleanup_authority() {
 
         let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{body}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{body}: {:?}", checked.diagnostics());
     }
 }
 
@@ -142,21 +128,10 @@ fn static_once_keeps_initializer_authority() {
 #[ignore = "tier:proof"]
 fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication() {
     for (owner, preparation, state, use_owner) in [
-        (
-            "SpinLock",
-            "std.sync.SpinLock<u32>.prepare(7)",
-            "spin_lock",
-            "_ = moved.lock();",
-        ),
-        (
-            "Once",
-            "std.sync.Once<u32>.prepare()",
-            "once",
-            "_ = moved.get_or_init(callback);",
-        ),
+        ("SpinLock", "std.sync.SpinLock<u32>.prepare(7)", "spin_lock", "_ = moved.lock();"),
+        ("Once", "std.sync.Once<u32>.prepare()", "once", "_ = moved.get_or_init(callback);"),
     ] {
-        let replacement =
-            format!("owner.prepared.storage = std.memory.uninit<std.sync.{state}.State<u32>>();");
+        let replacement = format!("owner.prepared.storage = std.memory.uninit<std.sync.{state}.State<u32>>();");
 
         let fabricated = format!(
             "let owner: std.sync.{owner}<u32> = {{ prepared = {{ instance = std.sync.{state}.Marker {{}}, storage = std.memory.uninit<std.sync.{state}.State<u32>>() }} }};"
@@ -168,18 +143,9 @@ fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication()
 
         for (change, expected) in [
             (String::new(), None),
-            (
-                replacement,
-                Some(DiagnosticKind::CheckingMissingMutationAuthority),
-            ),
-            (
-                fabricated,
-                Some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            ),
-            (
-                reconstructed,
-                Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            ),
+            (replacement, Some(DiagnosticKind::CheckingMissingMutationAuthority)),
+            (fabricated, Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+            (reconstructed, Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
         ] {
             let source = format!(
                 r#"
@@ -206,14 +172,8 @@ fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication()
             let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
             match expected {
-                Some(kind) => {
-                    bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), kind)
-                }
-                None => assert!(
-                    !checked.diagnostics().has_errors(),
-                    "{source}: {:?}",
-                    checked.diagnostics()
-                ),
+                Some(kind) => bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), kind),
+                None => assert!(!checked.diagnostics().has_errors(), "{source}: {:?}", checked.diagnostics()),
             }
         }
     }

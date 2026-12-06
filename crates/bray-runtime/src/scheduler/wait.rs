@@ -19,9 +19,7 @@ impl Scheduler {
     ) -> Result<Option<ReadyTask>, SchedulerError> {
         let thread = thread.id();
 
-        let lanes = lanes
-            .into_iter()
-            .fold(0, |mask, lane| mask | native::lane_bit(lane, thread));
+        let lanes = lanes.into_iter().fold(0, |mask, lane| mask | native::lane_bit(lane, thread));
 
         self.wait_ready_matching(thread, lanes, deadline)
     }
@@ -47,10 +45,7 @@ impl Scheduler {
 
             let timer_remaining = self.timer_remaining()?;
 
-            let wait_deadline = match (
-                deadline.map(|deadline| deadline.remaining()),
-                timer_remaining,
-            ) {
+            let wait_deadline = match (deadline.map(|deadline| deadline.remaining()), timer_remaining) {
                 (Some(first), Some(second)) => Some(first.min(second)),
                 (deadline, None) | (None, deadline) => deadline,
             };
@@ -69,8 +64,7 @@ pub(super) struct Parking<'a> {
 
 impl<'a> Parking<'a> {
     pub(super) fn register(scheduler: &'a SchedulerData) -> Self {
-        let group =
-            native::bray_runtime_scheduler_parking_registration(&scheduler.source.reference);
+        let group = native::bray_runtime_scheduler_parking_registration(&scheduler.source.reference);
 
         Self { scheduler, group }
     }
@@ -79,24 +73,15 @@ impl<'a> Parking<'a> {
         let milliseconds = remaining.map_or(u32::MAX - 1, |remaining| {
             let remaining = remaining.as_nanos().div_ceil(1_000_000);
 
-            u32::try_from(remaining)
-                .unwrap_or(u32::MAX - 1)
-                .min(u32::MAX - 1)
+            u32::try_from(remaining).unwrap_or(u32::MAX - 1).min(u32::MAX - 1)
         });
 
-        native::bray_runtime_scheduler_parking(
-            &self.scheduler.source.reference,
-            self.group,
-            milliseconds,
-        );
+        native::bray_runtime_scheduler_parking(&self.scheduler.source.reference, self.group, milliseconds);
     }
 }
 
 impl Drop for Parking<'_> {
     fn drop(&mut self) {
-        native::bray_runtime_scheduler_parking_withdrawal(
-            &self.scheduler.source.reference,
-            self.group,
-        );
+        native::bray_runtime_scheduler_parking_withdrawal(&self.scheduler.source.reference, self.group);
     }
 }

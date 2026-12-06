@@ -13,20 +13,15 @@ impl State {
         roots: impl IntoIterator<Item = (Target, DependencyReferenceKind)>,
         occurrence: Option<BoundExecutionSite>,
     ) -> BTreeSet<Target> {
-        let (reached, published, roots, _, _) = self.walk_escape_regions(
-            roots,
-            occurrence.and_then(|site| self.pending.get(&site)),
-            true,
-        );
+        let (reached, published, roots, _, _) =
+            self.walk_escape_regions(roots, occurrence.and_then(|site| self.pending.get(&site)), true);
 
         published
             .into_iter()
             .filter(|target| {
                 !matches!(target.origin, Origin::Returned { staged: true, .. })
                     && (roots.contains(target)
-                        || !reached
-                            .iter()
-                            .any(|region| self.entry_field_is_reachable(region, target)))
+                        || !reached.iter().any(|region| self.entry_field_is_reachable(region, target)))
             })
             .collect()
     }
@@ -42,10 +37,7 @@ impl State {
             return false;
         };
 
-        let Origin::Entry {
-            reference: field, ..
-        } = &target.origin
-        else {
+        let Origin::Entry { reference: field, .. } = &target.origin else {
             return false;
         };
 
@@ -61,12 +53,7 @@ impl State {
         if region.previous != target.previous
             || parent.root != field.root
             || field.projections.len() < prefix_len
-            || !field
-                .projections
-                .iter()
-                .copied()
-                .zip(prefix)
-                .all(|(field, parent)| field == parent)
+            || !field.projections.iter().copied().zip(prefix).all(|(field, parent)| field == parent)
         {
             return false;
         }
@@ -76,9 +63,7 @@ impl State {
         self.values
             .get(&region.project(&field.projections[prefix_len..]))
             .and_then(|value| value.address.as_ref())
-            .is_some_and(|references| {
-                references.is_exact() && references.targets.contains(target)
-            })
+            .is_some_and(|references| references.is_exact() && references.targets.contains(target))
     }
 
     /// Resolves call-time reachability separately from addresses published after the call.
@@ -89,8 +74,7 @@ impl State {
     ) -> (BTreeSet<Target>, BTreeSet<Target>, BTreeSet<Target>) {
         let staged = occurrence.and_then(|site| self.pending.get(&site));
 
-        let (mut reached, mut published, _, borrowed, unknown) =
-            self.walk_escape_regions(roots, staged, false);
+        let (mut reached, mut published, _, borrowed, unknown) = self.walk_escape_regions(roots, staged, false);
 
         let mut implicit = BTreeSet::new();
 
@@ -154,20 +138,16 @@ impl State {
             let private = target.is_staged();
 
             let (values, contents) = if private {
-                let Some(staged) = staged else { continue; };
+                let Some(staged) = staged else {
+                    continue;
+                };
 
                 if let Origin::Returned { reference, .. } = &target.origin {
                     let bounds = &staged.returned_inputs[reference];
 
-                    let (origins, unbounded) =
-                        Self::effect_origins_from(&target, Some(bounds));
+                    let (origins, unbounded) = Self::effect_origins_from(&target, Some(bounds));
 
-                    pending.extend(
-                        origins
-                            .filter(|origin| *origin != &target)
-                            .cloned()
-                            .map(|origin| (origin, kind)),
-                    );
+                    pending.extend(origins.filter(|origin| *origin != &target).cloned().map(|origin| (origin, kind)));
 
                     unknown |= unbounded || bounds.is_displaced();
                 }
@@ -177,12 +157,7 @@ impl State {
                 if matches!(target.origin, Origin::Returned { .. }) {
                     let (origins, unbounded) = self.effect_origins(&target);
 
-                    pending.extend(
-                        origins
-                            .filter(|origin| *origin != &target)
-                            .cloned()
-                            .map(|origin| (origin, kind)),
-                    );
+                    pending.extend(origins.filter(|origin| *origin != &target).cloned().map(|origin| (origin, kind)));
 
                     unknown |= unbounded;
                 }
@@ -192,9 +167,7 @@ impl State {
 
             let reference_free = contents.get(&target).is_some_and(|contents| {
                 !contents.exposed
-                    && contents
-                        .storage_type
-                        .is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
+                    && contents.storage_type.is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
             });
 
             let ranged = reference_free
@@ -208,18 +181,11 @@ impl State {
             let all = (!ranged).then_some(values);
             let producer = private.then(|| target.prefix(0));
 
-            for (slot, value) in contained
-                .into_iter()
-                .flatten()
-                .chain(all.into_iter().flatten())
-            {
-                if producer
-                    .as_ref()
-                    .is_some_and(|producer| !producer.contains(slot))
+            for (slot, value) in contained.into_iter().flatten().chain(all.into_iter().flatten()) {
+                if producer.as_ref().is_some_and(|producer| !producer.contains(slot))
                     || contained_only && !target.contains_storage(slot)
                     || reference_free && !target.contains_storage(slot)
-                    || self.target_relationship(&target, slot)
-                        == bray_bound_tree::StorageRelationship::Disjoint
+                    || self.target_relationship(&target, slot) == bray_bound_tree::StorageRelationship::Disjoint
                 {
                     continue;
                 }
@@ -229,49 +195,28 @@ impl State {
                 let reference_kind = value.reference_kind();
 
                 for references in value.possible_references() {
-                    pending.extend(
-                        references
-                            .targets
-                            .iter()
-                            .cloned()
-                            .map(|target| (target, reference_kind)),
-                    );
+                    pending.extend(references.targets.iter().cloned().map(|target| (target, reference_kind)));
 
                     unknown |= references.is_unknown() || references.is_displaced();
                 }
 
                 if let Some(backing) = value.owned_backing() {
-                    pending.extend(
-                        backing
-                            .targets
-                            .iter()
-                            .cloned()
-                            .map(|target| (target, Address)),
-                    );
+                    pending.extend(backing.targets.iter().cloned().map(|target| (target, Address)));
 
                     unknown |= backing.is_unknown() || backing.is_displaced();
                 }
             }
         }
 
-        let borrowed = modes.into_iter().filter_map(|(target, kind)| {
-            (kind == Borrow).then_some(target)
-        }).collect();
+        let borrowed = modes.into_iter().filter_map(|(target, kind)| (kind == Borrow).then_some(target)).collect();
 
         (reached, published, input_addresses, borrowed, unknown)
     }
 
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow) fn escape_targets(
-        &mut self,
-        roots: impl IntoIterator<Item = Target>,
-    ) {
-        let (_, published, borrowed) = self.escaped_regions(
-            roots
-                .into_iter()
-                .map(|target| (target, DependencyReferenceKind::Address)),
-            None,
-        );
+    pub(in crate::analysis::storage_flow) fn escape_targets(&mut self, roots: impl IntoIterator<Item = Target>) {
+        let (_, published, borrowed) =
+            self.escaped_regions(roots.into_iter().map(|target| (target, DependencyReferenceKind::Address)), None);
 
         self.escape_regions(published, None);
         self.escape_borrowed_regions(borrowed, None);
@@ -283,10 +228,7 @@ impl State {
         occurrence: Option<BoundExecutionSite>,
     ) {
         for target in regions {
-            self.effect_payloads(&target, occurrence)
-                .entry(target)
-                .or_default()
-                .escaped = true;
+            self.effect_payloads(&target, occurrence).entry(target).or_default().escaped = true;
         }
     }
 
@@ -296,10 +238,7 @@ impl State {
         occurrence: Option<BoundExecutionSite>,
     ) {
         for target in regions {
-            self.effect_payloads(&target, occurrence)
-                .entry(target)
-                .or_default()
-                .borrowed = true;
+            self.effect_payloads(&target, occurrence).entry(target).or_default().borrowed = true;
         }
     }
 
@@ -309,14 +248,9 @@ impl State {
         occurrence: Option<BoundExecutionSite>,
     ) -> &mut BTreeMap<Target, Contents> {
         if target.is_staged() {
-            let occurrence =
-                occurrence.expect("a private effect retains its producing operation");
+            let occurrence = occurrence.expect("a private effect retains its producing operation");
 
-            &mut self
-                .pending
-                .get_mut(&occurrence)
-                .expect("a private effect reaches the staged output")
-                .payloads
+            &mut self.pending.get_mut(&occurrence).expect("a private effect reaches the staged output").payloads
         } else {
             &mut self.contents
         }

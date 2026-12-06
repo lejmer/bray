@@ -17,11 +17,7 @@ impl Lowerer<'_> {
                 return source_type;
             };
 
-            projections.push(MirProjection::new(
-                MirProjectionKind::Dereference,
-                source_type,
-                *target,
-            ));
+            projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, *target));
 
             source_type = *target;
         }
@@ -44,18 +40,10 @@ pub(super) fn projected_pattern_place(
 
 pub(super) fn static_projection_kind(projection: StorageProjection) -> Option<MirProjectionKind> {
     match projection {
-        StorageProjection::ProductField(field) => {
-            Some(MirProjectionKind::Field(MirFieldReference::Struct(field)))
-        }
-        StorageProjection::TupleElement(ordinal) => {
-            Some(MirProjectionKind::TupleField(ordinal.raw()))
-        }
-        StorageProjection::ElementFromStart(ordinal) => {
-            Some(MirProjectionKind::ElementFromStart(ordinal.raw()))
-        }
-        StorageProjection::ElementFromEnd(ordinal) => {
-            Some(MirProjectionKind::ElementFromEnd(ordinal.raw()))
-        }
+        StorageProjection::ProductField(field) => Some(MirProjectionKind::Field(MirFieldReference::Struct(field))),
+        StorageProjection::TupleElement(ordinal) => Some(MirProjectionKind::TupleField(ordinal.raw())),
+        StorageProjection::ElementFromStart(ordinal) => Some(MirProjectionKind::ElementFromStart(ordinal.raw())),
+        StorageProjection::ElementFromEnd(ordinal) => Some(MirProjectionKind::ElementFromEnd(ordinal.raw())),
         StorageProjection::ActiveUnionPayloadField { variant, field } => {
             Some(MirProjectionKind::ActiveUnionPayloadField { variant, field })
         }
@@ -80,8 +68,7 @@ pub(super) fn static_cleanup_projection_kind(
         StorageCleanupProjectionKind::UnionPayloadElement { variant, ordinal } => {
             Some(MirProjectionKind::ActiveUnionPayloadElement { variant, ordinal })
         }
-        StorageCleanupProjectionKind::OwnedTarget(_)
-        | StorageCleanupProjectionKind::ArrayElements(_) => None,
+        StorageCleanupProjectionKind::OwnedTarget(_) | StorageCleanupProjectionKind::ArrayElements(_) => None,
     }
 }
 
@@ -89,34 +76,26 @@ pub(super) fn static_cleanup_projection_kind(
 mod tests {
     use super::{projected_pattern_place, static_projection_kind};
     use bray_bound_tree::{PatternProjection, StorageProjection};
-    use bray_ir::{
-        MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirUnitId,
-    };
+    use bray_ir::{MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorageId, MirUnitId};
     use bray_symbols::SymbolOrdinal;
 
     #[test]
     fn hidden_union_cleanup_members_preserve_variant_and_ordinal_without_source_access() {
-        let variant =
-            bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7));
+        let variant = bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7));
 
         let ordinal = SymbolOrdinal::new(3);
 
-        let projection =
-            bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { variant, ordinal };
+        let projection = bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { variant, ordinal };
 
         assert_eq!(
             super::static_cleanup_projection_kind(projection),
             Some(MirProjectionKind::ActiveUnionPayloadElement { variant, ordinal })
         );
 
-        assert!(
-            !projection.contains(StorageProjection::ActiveUnionPayloadField {
-                variant,
-                field: bray_symbols::UnionPayloadFieldSymbolId::from_symbol_id(
-                    bray_symbols::SymbolId::new(8)
-                ),
-            })
-        );
+        assert!(!projection.contains(StorageProjection::ActiveUnionPayloadField {
+            variant,
+            field: bray_symbols::UnionPayloadFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(8)),
+        }));
     }
 
     #[test]
@@ -129,54 +108,30 @@ mod tests {
 
     #[test]
     fn owned_targets_require_a_policy_call_instead_of_a_static_projection() {
-        let values = bray_symbols::SemanticValueStore::try_new()
-            .expect("fixture semantic value store must be valid");
+        let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(bray_symbols::TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(bray_symbols::TypeData::tuple([])).expect("fixture type must be interned");
 
-        let subject = MirOperand::Move(MirPlace::new(
-            MirStorageId::from_slot(MirUnitId::new(7), 0),
-            [],
-            ty,
-        ));
+        let subject = MirOperand::Move(MirPlace::new(MirStorageId::from_slot(MirUnitId::new(7), 0), [], ty));
 
         assert_eq!(static_projection_kind(StorageProjection::OwnedTarget), None);
 
-        assert_eq!(
-            projected_pattern_place(&subject, PatternProjection::OwnedTarget, ty),
-            None
-        );
+        assert_eq!(projected_pattern_place(&subject, PatternProjection::OwnedTarget, ty), None);
     }
 
     #[test]
     fn pattern_field_moves_retain_the_exact_nested_place() {
-        let values = bray_symbols::SemanticValueStore::try_new()
-            .expect("fixture semantic value store must be valid");
+        let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(bray_symbols::TypeData::Tuple([].into()))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(bray_symbols::TypeData::Tuple([].into())).expect("fixture type must be interned");
 
         let storage = MirStorageId::from_slot(MirUnitId::new(7), 0);
         let nullable = MirProjection::new(MirProjectionKind::NullableValue, ty, ty);
         let subject = MirOperand::Move(MirPlace::new(storage, [nullable.clone()], ty));
 
         assert_eq!(
-            projected_pattern_place(
-                &subject,
-                PatternProjection::TupleElement(SymbolOrdinal::new(1)),
-                ty
-            ),
-            Some(MirPlace::new(
-                storage,
-                [
-                    nullable,
-                    MirProjection::new(MirProjectionKind::TupleField(1), ty, ty)
-                ],
-                ty
-            ))
+            projected_pattern_place(&subject, PatternProjection::TupleElement(SymbolOrdinal::new(1)), ty),
+            Some(MirPlace::new(storage, [nullable, MirProjection::new(MirProjectionKind::TupleField(1), ty, ty)], ty))
         );
     }
 }

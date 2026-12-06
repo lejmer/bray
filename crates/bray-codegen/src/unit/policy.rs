@@ -240,22 +240,14 @@ pub struct CodegenOversizedUnit {
 }
 
 impl CodegenOversizedUnit {
-    pub(super) const fn indivisible(
-        definitions: usize,
-        work: CodegenWork,
-        upper_bound: CodegenWork,
-    ) -> Self {
+    pub(super) const fn indivisible(definitions: usize, work: CodegenWork, upper_bound: CodegenWork) -> Self {
         let reason = if definitions == 1 {
             CodegenOversizedUnitReason::IndivisibleDefinition
         } else {
             CodegenOversizedUnitReason::IndivisibleDependencyGroup
         };
 
-        Self {
-            reason,
-            work,
-            upper_bound,
-        }
+        Self { reason, work, upper_bound }
     }
 
     /// Returns why the generated unit could not be split at the upper bound.
@@ -288,10 +280,7 @@ fn estimate_mir_work(mir: &MirUnit) -> CodegenWork {
     for block in mir.blocks() {
         let mut successors = 0_u64;
 
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|_| successors = successors.saturating_add(1));
+        block.terminator().kind().for_each_successor(|_| successors = successors.saturating_add(1));
 
         work = work.saturating_add(CodegenWork::new(2_u64.saturating_add(successors)));
     }
@@ -348,38 +337,17 @@ mod tests {
     #[test]
     fn policies_require_ordered_nonzero_identities_and_bounds() {
         assert_eq!(
-            CodegenPartitionPolicy::try_new(
-                1,
-                1,
-                2,
-                CodegenWork::new(1),
-                CodegenWork::new(2),
-                CodegenWork::new(3),
-            ),
+            CodegenPartitionPolicy::try_new(1, 1, 2, CodegenWork::new(1), CodegenWork::new(2), CodegenWork::new(3),),
             Err(CodegenPartitionPolicyBuildError::UnsupportedCostModelRevision)
         );
 
         assert_eq!(
-            CodegenPartitionPolicy::try_new(
-                0,
-                1,
-                1,
-                CodegenWork::new(1),
-                CodegenWork::new(2),
-                CodegenWork::new(3),
-            ),
+            CodegenPartitionPolicy::try_new(0, 1, 1, CodegenWork::new(1), CodegenWork::new(2), CodegenWork::new(3),),
             Err(CodegenPartitionPolicyBuildError::ZeroIdentity)
         );
 
         assert_eq!(
-            CodegenPartitionPolicy::try_new(
-                1,
-                1,
-                1,
-                CodegenWork::new(3),
-                CodegenWork::new(2),
-                CodegenWork::new(4),
-            ),
+            CodegenPartitionPolicy::try_new(1, 1, 1, CodegenWork::new(3), CodegenWork::new(2), CodegenWork::new(4),),
             Err(CodegenPartitionPolicyBuildError::InvalidWorkBounds)
         );
     }

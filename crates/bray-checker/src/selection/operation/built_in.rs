@@ -1,10 +1,6 @@
 use bray_bound_tree::BoundOperator;
-use bray_compiler_known::{
-    CompilerKnownOperationRole, NumericRepresentationKind, RepresentationRole,
-};
-use bray_symbols::{
-    GenericArgument, TraitApplicationId, TraitTypeMemberSymbolId, TypeId,
-};
+use bray_compiler_known::{CompilerKnownOperationRole, NumericRepresentationKind, RepresentationRole};
+use bray_symbols::{GenericArgument, TraitApplicationId, TraitTypeMemberSymbolId, TypeId};
 
 use crate::CheckerRequestContext;
 use crate::representation::type_representation_for_context;
@@ -22,22 +18,14 @@ pub fn built_in_trait_operation<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let application = request
-        .semantic_values()
-        .trait_application_data(application);
+    let application = request.semantic_values().trait_application_data(application);
 
     let contract = CompilerKnownOperationRole::ALL
         .iter()
-        .filter_map(|role| {
-            request
-                .available_compiler_known_symbols()
-                .operation_contract(*role)
-        })
+        .filter_map(|role| request.available_compiler_known_symbols().operation_contract(*role))
         .find(|contract| contract.trait_definition() == application.definition())?;
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(application.substitution());
+    let substitution = request.semantic_values().generic_substitution_data(application.substitution());
 
     if contract.role() == CompilerKnownOperationRole::PlainConversion {
         let [binding] = substitution.bindings() else {
@@ -67,9 +55,8 @@ where
         _ => false,
     };
 
-    (operands_match
-        && role.is_some_and(|role| representation_supports_operation(role, contract.role())))
-    .then_some(contract.role())
+    (operands_match && role.is_some_and(|role| representation_supports_operation(role, contract.role())))
+        .then_some(contract.role())
 }
 
 /// Returns whether the target representation supplies one source operator directly.
@@ -91,17 +78,11 @@ pub fn built_in_operation_result_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let application_data = request
-        .semantic_values()
-        .trait_application_data(application);
+    let application_data = request.semantic_values().trait_application_data(application);
 
     let contract = CompilerKnownOperationRole::ALL
         .iter()
-        .filter_map(|role| {
-            request
-                .available_compiler_known_symbols()
-                .operation_contract(*role)
-        })
+        .filter_map(|role| request.available_compiler_known_symbols().operation_contract(*role))
         .find(|contract| contract.trait_definition() == application_data.definition())?;
 
     if contract.result_type_member() != Some(member)
@@ -113,12 +94,8 @@ where
     Some(subject)
 }
 
-pub(crate) const fn representation_supports_operator(
-    role: RepresentationRole,
-    operator: BoundOperator,
-) -> bool {
-    if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
-        && matches!(role, RepresentationRole::String)
+pub(crate) const fn representation_supports_operator(role: RepresentationRole, operator: BoundOperator) -> bool {
+    if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual) && matches!(role, RepresentationRole::String)
     {
         return true;
     }
@@ -128,36 +105,20 @@ pub(crate) const fn representation_supports_operator(
             matches!(role, RepresentationRole::ScalarBool)
         }
         BoundOperator::MatrixMultiply => false,
-        BoundOperator::Add => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryAdd)
-        }
-        BoundOperator::Subtract => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinarySubtract)
-        }
-        BoundOperator::Multiply => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryMultiply)
-        }
-        BoundOperator::Divide => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryDivide)
-        }
+        BoundOperator::Add => representation_supports_operation(role, CompilerKnownOperationRole::BinaryAdd),
+        BoundOperator::Subtract => representation_supports_operation(role, CompilerKnownOperationRole::BinarySubtract),
+        BoundOperator::Multiply => representation_supports_operation(role, CompilerKnownOperationRole::BinaryMultiply),
+        BoundOperator::Divide => representation_supports_operation(role, CompilerKnownOperationRole::BinaryDivide),
         BoundOperator::Remainder => {
             representation_supports_operation(role, CompilerKnownOperationRole::BinaryRemainder)
         }
         BoundOperator::Exponentiate => {
             representation_supports_operation(role, CompilerKnownOperationRole::BinaryExponentiate)
         }
-        BoundOperator::BitwiseNot => {
-            representation_supports_operation(role, CompilerKnownOperationRole::UnaryBitNot)
-        }
-        BoundOperator::BitwiseAnd => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitAnd)
-        }
-        BoundOperator::BitwiseOr => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitOr)
-        }
-        BoundOperator::BitwiseXor => {
-            representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitXor)
-        }
+        BoundOperator::BitwiseNot => representation_supports_operation(role, CompilerKnownOperationRole::UnaryBitNot),
+        BoundOperator::BitwiseAnd => representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitAnd),
+        BoundOperator::BitwiseOr => representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitOr),
+        BoundOperator::BitwiseXor => representation_supports_operation(role, CompilerKnownOperationRole::BinaryBitXor),
         BoundOperator::ShiftLeft => {
             representation_supports_operation(role, CompilerKnownOperationRole::BinaryShiftLeft)
         }
@@ -167,19 +128,13 @@ pub(crate) const fn representation_supports_operator(
         BoundOperator::Equal | BoundOperator::NotEqual => {
             representation_supports_operation(role, CompilerKnownOperationRole::Equality)
         }
-        BoundOperator::Less
-        | BoundOperator::LessEqual
-        | BoundOperator::Greater
-        | BoundOperator::GreaterEqual => {
+        BoundOperator::Less | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual => {
             representation_supports_operation(role, CompilerKnownOperationRole::Comparison)
         }
     }
 }
 
-const fn representation_supports_operation(
-    role: RepresentationRole,
-    operation: CompilerKnownOperationRole,
-) -> bool {
+const fn representation_supports_operation(role: RepresentationRole, operation: CompilerKnownOperationRole) -> bool {
     match operation {
         CompilerKnownOperationRole::UnaryNegate
         | CompilerKnownOperationRole::BinaryAdd
@@ -187,33 +142,24 @@ const fn representation_supports_operation(
         | CompilerKnownOperationRole::BinaryMultiply
         | CompilerKnownOperationRole::BinaryDivide
         | CompilerKnownOperationRole::BinaryExponentiate => role.numeric_kind().is_some(),
-        CompilerKnownOperationRole::BinaryRemainder => matches!(
-            role.numeric_kind(),
-            Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real)
-        ),
+        CompilerKnownOperationRole::BinaryRemainder => {
+            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real))
+        }
         CompilerKnownOperationRole::UnaryBitNot
         | CompilerKnownOperationRole::BinaryBitAnd
         | CompilerKnownOperationRole::BinaryBitOr
         | CompilerKnownOperationRole::BinaryBitXor
         | CompilerKnownOperationRole::BinaryShiftLeft
         | CompilerKnownOperationRole::BinaryShiftRight => {
-            matches!(
-                role.numeric_kind(),
-                Some(NumericRepresentationKind::Integer)
-            )
+            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer))
         }
         CompilerKnownOperationRole::Equality => {
             role.numeric_kind().is_some()
-                || matches!(
-                    role,
-                    RepresentationRole::ScalarBool | RepresentationRole::ScalarChar
-                )
+                || matches!(role, RepresentationRole::ScalarBool | RepresentationRole::ScalarChar)
         }
         CompilerKnownOperationRole::Comparison => {
-            matches!(
-                role.numeric_kind(),
-                Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real)
-            ) || matches!(role, RepresentationRole::ScalarChar)
+            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real))
+                || matches!(role, RepresentationRole::ScalarChar)
         }
         CompilerKnownOperationRole::BinaryMatrixMultiply
         | CompilerKnownOperationRole::PlainConversion
@@ -233,15 +179,11 @@ mod tests {
 
     #[test]
     fn string_trait_satisfaction_requires_standard_library_implementations() {
-        assert!(!representation_supports_operation(
-            RepresentationRole::String,
-            CompilerKnownOperationRole::Equality,
-        ));
+        assert!(!representation_supports_operation(RepresentationRole::String, CompilerKnownOperationRole::Equality,));
 
-        assert!(!representation_supports_operation(
-            RepresentationRole::String,
-            CompilerKnownOperationRole::Comparison,
-        ));
+        assert!(
+            !representation_supports_operation(RepresentationRole::String, CompilerKnownOperationRole::Comparison,)
+        );
 
         assert!(representation_supports_operation(
             RepresentationRole::ScalarChar,

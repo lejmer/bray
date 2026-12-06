@@ -1,8 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, BoundOperator, SelectedArgument};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirSourceAnchor, MirTextOperation,
-    MirTextOperationKind, MirUnaryOperator,
+    MirBlockId, MirOperand, MirOperationKind, MirSourceAnchor, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
 };
 
 use super::super::LoweringError;
@@ -18,21 +17,13 @@ pub(crate) const fn text_operation_kind(hook: ImplementationHook) -> Option<MirT
         ImplementationHook::StringScalarSlice => Some(MirTextOperationKind::ScalarSlice),
         ImplementationHook::StringUtf8 => Some(MirTextOperationKind::Utf8),
         ImplementationHook::StringFromUtf8 => Some(MirTextOperationKind::FromUtf8),
-        ImplementationHook::CharacterScalarValue => {
-            Some(MirTextOperationKind::CharacterScalarValue)
-        }
-        ImplementationHook::CharacterFromScalarValue => {
-            Some(MirTextOperationKind::CharacterFromScalarValue)
-        }
+        ImplementationHook::CharacterScalarValue => Some(MirTextOperationKind::CharacterScalarValue),
+        ImplementationHook::CharacterFromScalarValue => Some(MirTextOperationKind::CharacterFromScalarValue),
         ImplementationHook::CharacterUtf8Length => Some(MirTextOperationKind::CharacterUtf8Length),
         ImplementationHook::CharacterUtf8Byte => Some(MirTextOperationKind::CharacterUtf8Byte),
-        ImplementationHook::CharacterIsAlphabetic => {
-            Some(MirTextOperationKind::CharacterIsAlphabetic)
-        }
+        ImplementationHook::CharacterIsAlphabetic => Some(MirTextOperationKind::CharacterIsAlphabetic),
         ImplementationHook::CharacterIsNumeric => Some(MirTextOperationKind::CharacterIsNumeric),
-        ImplementationHook::CharacterIsWhitespace => {
-            Some(MirTextOperationKind::CharacterIsWhitespace)
-        }
+        ImplementationHook::CharacterIsWhitespace => Some(MirTextOperationKind::CharacterIsWhitespace),
         _ => None,
     }
 }
@@ -77,10 +68,7 @@ impl Lowerer<'_> {
             id,
             current,
             Self::retained_source(&source),
-            MirOperationKind::Unary {
-                operator: MirUnaryOperator::Not,
-                operand: equal,
-            },
+            MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: equal },
             result_type,
         )?;
 
@@ -109,10 +97,7 @@ impl Lowerer<'_> {
             current = continuation;
 
             let Some(operand) = lowered.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = receiver.expression()
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = receiver.expression());
             };
 
             operands.push(operand);
@@ -133,43 +118,31 @@ impl Lowerer<'_> {
             current = continuation;
 
             let Some(operand) = lowered.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = id);
             };
 
             operands.push(operand);
             operand_types.push(conversion.target_type());
         }
 
-        current =
-            self.lower_primitive_requirements(id, current, &source, selection, &operands)?;
+        current = self.lower_primitive_requirements(id, current, &source, selection, &operands)?;
 
         let result_type = self.expression_type(id);
 
         let commit = self.push_operation(
             current,
             Self::retained_source(&source),
-            MirOperationKind::Text(MirTextOperation::new(
-                kind,
-                operands,
-                operand_types,
-                Some(result_type),
-            )),
+            MirOperationKind::Text(MirTextOperation::new(kind, operands, operand_types, Some(result_type))),
             Some(result_type),
         )?;
 
-        let result = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = id
-            )
-        });
+        let result = commit
+            .result()
+            .map(MirOperand::Value)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingOperationResult {value:?}", value = id));
 
         Ok(LoweredExpression::continuing(current, Some(result), source))
     }
-
 }
 
 #[cfg(test)]
@@ -182,59 +155,20 @@ mod tests {
     #[test]
     fn recognized_text_hooks_map_to_text_operations() {
         let cases = [
-            (
-                ImplementationHook::StringScalarCount,
-                MirTextOperationKind::ScalarCount,
-            ),
-            (
-                ImplementationHook::StringIsEmpty,
-                MirTextOperationKind::IsEmpty,
-            ),
-            (
-                ImplementationHook::StringEquals,
-                MirTextOperationKind::Equals,
-            ),
-            (
-                ImplementationHook::StringScalarAt,
-                MirTextOperationKind::ScalarAt,
-            ),
-            (
-                ImplementationHook::StringScalarSlice,
-                MirTextOperationKind::ScalarSlice,
-            ),
+            (ImplementationHook::StringScalarCount, MirTextOperationKind::ScalarCount),
+            (ImplementationHook::StringIsEmpty, MirTextOperationKind::IsEmpty),
+            (ImplementationHook::StringEquals, MirTextOperationKind::Equals),
+            (ImplementationHook::StringScalarAt, MirTextOperationKind::ScalarAt),
+            (ImplementationHook::StringScalarSlice, MirTextOperationKind::ScalarSlice),
             (ImplementationHook::StringUtf8, MirTextOperationKind::Utf8),
-            (
-                ImplementationHook::StringFromUtf8,
-                MirTextOperationKind::FromUtf8,
-            ),
-            (
-                ImplementationHook::CharacterScalarValue,
-                MirTextOperationKind::CharacterScalarValue,
-            ),
-            (
-                ImplementationHook::CharacterFromScalarValue,
-                MirTextOperationKind::CharacterFromScalarValue,
-            ),
-            (
-                ImplementationHook::CharacterUtf8Length,
-                MirTextOperationKind::CharacterUtf8Length,
-            ),
-            (
-                ImplementationHook::CharacterUtf8Byte,
-                MirTextOperationKind::CharacterUtf8Byte,
-            ),
-            (
-                ImplementationHook::CharacterIsAlphabetic,
-                MirTextOperationKind::CharacterIsAlphabetic,
-            ),
-            (
-                ImplementationHook::CharacterIsNumeric,
-                MirTextOperationKind::CharacterIsNumeric,
-            ),
-            (
-                ImplementationHook::CharacterIsWhitespace,
-                MirTextOperationKind::CharacterIsWhitespace,
-            ),
+            (ImplementationHook::StringFromUtf8, MirTextOperationKind::FromUtf8),
+            (ImplementationHook::CharacterScalarValue, MirTextOperationKind::CharacterScalarValue),
+            (ImplementationHook::CharacterFromScalarValue, MirTextOperationKind::CharacterFromScalarValue),
+            (ImplementationHook::CharacterUtf8Length, MirTextOperationKind::CharacterUtf8Length),
+            (ImplementationHook::CharacterUtf8Byte, MirTextOperationKind::CharacterUtf8Byte),
+            (ImplementationHook::CharacterIsAlphabetic, MirTextOperationKind::CharacterIsAlphabetic),
+            (ImplementationHook::CharacterIsNumeric, MirTextOperationKind::CharacterIsNumeric),
+            (ImplementationHook::CharacterIsWhitespace, MirTextOperationKind::CharacterIsWhitespace),
         ];
 
         for (hook, expected) in cases {

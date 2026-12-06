@@ -7,10 +7,7 @@ impl Parser {
         self.parse_path_until(&mut |_| false)
     }
 
-    pub(super) fn parse_path_until(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> PathSyntax {
+    pub(super) fn parse_path_until(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> PathSyntax {
         let mut builder = PathSyntax::builder(self.syntax_source());
 
         builder.push_identifier_token(self.parse_identifier());

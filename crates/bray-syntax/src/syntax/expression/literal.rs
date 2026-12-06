@@ -28,10 +28,7 @@ impl LiteralExpressionSyntax {
 impl LiteralExpressionSyntaxBuilder {
     /// Appends a literal token.
     pub fn push_literal_token(&mut self, token: SyntaxToken) {
-        assert!(
-            is_literal_expression_token(token.kind()),
-            "literal_expression.literal_token expected a literal token"
-        );
+        assert!(is_literal_expression_token(token.kind()), "literal_expression.literal_token expected a literal token");
 
         self.node.push_token(token);
     }

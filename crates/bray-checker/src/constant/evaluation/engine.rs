@@ -3,14 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundBlockId, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
-    SelectedOperation, SemanticSelection,
+    BoundBlockId, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, SelectedOperation,
+    SemanticSelection,
 };
 use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind};
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId};
 use bray_symbols::{
-    AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    RealConstantBits, TargetSizedIntegerType, TypeId,
+    AnyLocalSymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, RealConstantBits,
+    TargetSizedIntegerType, TypeId,
 };
 
 use crate::constant::diagnostic::ConstantDiagnostic;
@@ -65,10 +65,7 @@ where
         }
     };
 
-    let value = match evaluated
-        .evaluator
-        .finalize_closed_value(evaluated.term, evaluated.diagnostic_anchor)
-    {
+    let value = match evaluated.evaluator.finalize_closed_value(evaluated.term, evaluated.diagnostic_anchor) {
         Ok(value) => value,
         Err(EvaluationFailure::Upstream) => {
             return CheckerOutcome::UpstreamFailure(evaluated.evaluator.take_upstream_failure());
@@ -80,10 +77,7 @@ where
                 term
             );
         }
-        Err(EvaluationFailure::Source {
-            expression,
-            diagnostic,
-        }) => {
+        Err(EvaluationFailure::Source { expression, diagnostic }) => {
             let value = evaluated.evaluator.recovery_value(evaluated.result_type);
 
             let evaluated_references = evaluated.evaluator.evaluated_references;
@@ -107,10 +101,7 @@ where
 
             let usage = evaluated.evaluator.budget.usage(input.limits());
 
-            return CheckerOutcome::complete(
-                EvaluatedConstant::new(value, evaluated_references, usage),
-                diagnostics,
-            );
+            return CheckerOutcome::complete(EvaluatedConstant::new(value, evaluated_references, usage), diagnostics);
         }
     };
 
@@ -149,9 +140,7 @@ where
     }
 
     let root = match (input.root(), request.root()) {
-        (Some(ConstantEvaluationRoot::Expression(root)), _)
-            if request.view().expression(root).is_some() =>
-        {
+        (Some(ConstantEvaluationRoot::Expression(root)), _) if request.view().expression(root).is_some() => {
             ConstantEvaluationRoot::Expression(root)
         }
         (Some(ConstantEvaluationRoot::Expression(expression)), _) => {
@@ -164,10 +153,7 @@ where
             ConstantEvaluationRoot::Block(root)
         }
         (Some(ConstantEvaluationRoot::Block(block)), _) => {
-            panic!(
-                "The requested block root is absent from the unit. in evaluate_checked, block: {:?}",
-                block
-            );
+            panic!("The requested block root is absent from the unit. in evaluate_checked, block: {:?}", block);
         }
         (None, CheckerUnitRoot::Expression(root)) => ConstantEvaluationRoot::Expression(root),
         _ => {
@@ -178,20 +164,8 @@ where
     assert_unit_inputs(
         request,
         [
-            (
-                "expression types",
-                (
-                    input.expression_types().unit(),
-                    input.expression_types().kind(),
-                ),
-            ),
-            (
-                "semantic selections",
-                (
-                    input.semantic_selections().unit(),
-                    input.semantic_selections().kind(),
-                ),
-            ),
+            ("expression types", (input.expression_types().unit(), input.expression_types().kind())),
+            ("semantic selections", (input.semantic_selections().unit(), input.semantic_selections().kind())),
         ],
     );
 
@@ -202,22 +176,23 @@ where
     let mut evaluator = Evaluator::new(request, input, retain_target_literals);
 
     let result_type = match root {
-        ConstantEvaluationRoot::Expression(expression) => input
-            .expression_types()
-            .expression(expression)
-            .map(|result| result.ty()).unwrap_or_else(|| panic!("evaluate_checked requires checked expression type or node, expression: {expression:?}")),
-        ConstantEvaluationRoot::Block(_) => {
-            input.result_type().unwrap_or_else(|| panic!("evaluate_checked requires constant block result type, root: {root:?}"))
+        ConstantEvaluationRoot::Expression(expression) => {
+            input.expression_types().expression(expression).map(|result| result.ty()).unwrap_or_else(|| {
+                panic!("evaluate_checked requires checked expression type or node, expression: {expression:?}")
+            })
         }
+        ConstantEvaluationRoot::Block(_) => input
+            .result_type()
+            .unwrap_or_else(|| panic!("evaluate_checked requires constant block result type, root: {root:?}")),
     };
 
     let evaluated = match root {
-        ConstantEvaluationRoot::Expression(expression) => evaluator
-            .evaluate_flow(expression)
-            .map(|flow| (flow, Some(expression))),
-        ConstantEvaluationRoot::Block(block) => evaluator
-            .evaluate_block(block, result_type)
-            .map(|flow| (flow, block_diagnostic_anchor(request, block))),
+        ConstantEvaluationRoot::Expression(expression) => {
+            evaluator.evaluate_flow(expression).map(|flow| (flow, Some(expression)))
+        }
+        ConstantEvaluationRoot::Block(block) => {
+            evaluator.evaluate_block(block, result_type).map(|flow| (flow, block_diagnostic_anchor(request, block)))
+        }
     };
 
     let evaluated = match evaluated {
@@ -226,9 +201,7 @@ where
         {
             Err(EvaluationFailure::invalid_expression(expression))
         }
-        Ok((EvaluationFlow::Yield { .. }, Some(expression))) => {
-            Err(EvaluationFailure::invalid_expression(expression))
-        }
+        Ok((EvaluationFlow::Yield { .. }, Some(expression))) => Err(EvaluationFailure::invalid_expression(expression)),
         Ok((EvaluationFlow::Yield { .. }, None)) => {
             panic!("constant yield from {root:?} must retain its source expression");
         }
@@ -237,27 +210,16 @@ where
 
     match evaluated {
         Ok((
-            EvaluationFlow::Value(term)
-            | EvaluationFlow::Return(term)
-            | EvaluationFlow::Propagate(term),
+            EvaluationFlow::Value(term) | EvaluationFlow::Return(term) | EvaluationFlow::Propagate(term),
             diagnostic_anchor,
-        )) => Ok(EvaluationState {
-            evaluator,
-            diagnostic_anchor,
-            result_type,
-            term,
-        }),
+        )) => Ok(EvaluationState { evaluator, diagnostic_anchor, result_type, term }),
         Ok((EvaluationFlow::Yield { .. }, _)) => {
             panic!("constant yield from {root:?} must be handled before result publication")
         }
         Err(EvaluationFailure::Cancelled) => Err(EvaluationAbort::Cancelled),
-        Err(EvaluationFailure::Upstream) => {
-            Err(EvaluationAbort::Upstream(evaluator.take_upstream_failure()))
-        }
+        Err(EvaluationFailure::Upstream) => Err(EvaluationAbort::Upstream(evaluator.take_upstream_failure())),
         Err(EvaluationFailure::Propagate(term)) => {
-            let term = evaluator
-                .materialize_propagation(term, result_type)
-                .unwrap_or(term);
+            let term = evaluator.materialize_propagation(term, result_type).unwrap_or(term);
 
             Ok(EvaluationState {
                 evaluator,
@@ -266,10 +228,7 @@ where
                 term,
             })
         }
-        Err(EvaluationFailure::Source {
-            expression,
-            diagnostic,
-        }) => {
+        Err(EvaluationFailure::Source { expression, diagnostic }) => {
             let diagnostic = source_failure_diagnostic(
                 request,
                 input,
@@ -309,9 +268,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(bound) = request.view().expression(expression) else {
-        panic!(
-            "Constant-evaluation inputs do not describe the requested bound unit. in source_failure_diagnostic"
-        );
+        panic!("Constant-evaluation inputs do not describe the requested bound unit. in source_failure_diagnostic");
     };
 
     let span = expression_span(request, expression);
@@ -329,16 +286,11 @@ where
             .expression_types()
             .expression(expression)
             .map(|result| result.ty())
-            .unwrap_or_else(|| {
-                panic!("constant diagnostic expression {expression:?} must retain its checked type")
-            }))
+            .unwrap_or_else(|| panic!("constant diagnostic expression {expression:?} must retain its checked type")))
     })
 }
 
-fn block_diagnostic_anchor<C>(
-    request: CheckerUnitView<'_, C>,
-    block: BoundBlockId,
-) -> Option<BoundExpressionId>
+fn block_diagnostic_anchor<C>(request: CheckerUnitView<'_, C>, block: BoundBlockId) -> Option<BoundExpressionId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -409,10 +361,7 @@ where
         error
     }
 
-    pub(super) fn evaluate(
-        &mut self,
-        expression: BoundExpressionId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    pub(super) fn evaluate(&mut self, expression: BoundExpressionId) -> Result<ConstantTermId, EvaluationFailure> {
         match self.evaluate_flow(expression)? {
             EvaluationFlow::Value(value) => Ok(value),
             EvaluationFlow::Propagate(value) => Err(EvaluationFailure::Propagate(value)),
@@ -422,10 +371,7 @@ where
         }
     }
 
-    pub(super) fn record_query_failure(
-        &mut self,
-        error: CheckerQueryError<C::UpstreamError>,
-    ) -> EvaluationFailure {
+    pub(super) fn record_query_failure(&mut self, error: CheckerQueryError<C::UpstreamError>) -> EvaluationFailure {
         match error {
             CheckerQueryError::Cancelled => EvaluationFailure::Cancelled,
             CheckerQueryError::Upstream(error) => {
@@ -444,17 +390,13 @@ where
         self.budget.charge_step(expression)?;
 
         let Some(bound) = self.request.view().expression(expression) else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         let ty = self.expression_type(expression);
 
-        if let Some(bray_bound_tree::SemanticSelection::Operation(
-            bray_bound_tree::SelectedOperation::Member(target),
-        )) = self.input.semantic_selections().expression(expression)
+        if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(target))) =
+            self.input.semantic_selections().expression(expression)
             && target.constant_reference().is_some()
         {
             return self.evaluate_reference(expression, None, ty?);
@@ -462,46 +404,28 @@ where
 
         match bound {
             BoundExpression::Literal(literal) => self.evaluate_literal(expression, *literal, ty?),
-            BoundExpression::Name(name) => {
-                self.evaluate_reference(expression, Some(name.target()), ty?)
-            }
+            BoundExpression::Name(name) => self.evaluate_reference(expression, Some(name.target()), ty?),
             BoundExpression::PatternReference(reference) => self.evaluate_reference(
                 expression,
-                Some(bray_bound_tree::BoundReferenceTarget::Local(
-                    reference.binding().into(),
-                )),
+                Some(bray_bound_tree::BoundReferenceTarget::Local(reference.binding().into())),
                 ty?,
             ),
             BoundExpression::Unary(unary) => {
                 self.evaluate_operator(expression, unary.operator(), unary.operands(), ty?)
             }
-            BoundExpression::Binary(binary)
-                if self
-                    .request
-                    .view()
-                    .complex_literal_components(expression)
-                    .is_some() =>
-            {
+            BoundExpression::Binary(binary) if self.request.view().complex_literal_components(expression).is_some() => {
                 self.evaluate_complex_literal(expression, binary, ty?)
             }
             BoundExpression::Binary(binary) => {
                 self.evaluate_operator(expression, binary.operator(), binary.operands(), ty?)
             }
-            BoundExpression::Conversion(conversion) => {
-                self.evaluate_conversion(expression, *conversion, ty?)
-            }
-            BoundExpression::Structured(structured) => {
-                self.evaluate_structured(expression, structured, ty?)
-            }
-            BoundExpression::MemberAccess(member) => {
-                self.evaluate_member_projection(expression, member, ty?)
-            }
+            BoundExpression::Conversion(conversion) => self.evaluate_conversion(expression, *conversion, ty?),
+            BoundExpression::Structured(structured) => self.evaluate_structured(expression, structured, ty?),
+            BoundExpression::MemberAccess(member) => self.evaluate_member_projection(expression, member, ty?),
             BoundExpression::Call(_)
                 if matches!(
                     self.input.semantic_selections().expression(expression),
-                    Some(SemanticSelection::Operation(
-                        SelectedOperation::Construction(_)
-                    ))
+                    Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
                 ) =>
             {
                 self.evaluate_construction(expression, ty?)
@@ -551,21 +475,17 @@ where
         if literal.kind() == bray_bound_tree::BoundLiteralKind::ByteString {
             let kind = check_byte_string_literal(self.request.semantic_values(), ty, spelling)
                 .unwrap_or_else(|error| {
-                    panic!(
-                        "evaluate_literal must satisfy its checked construction contract: {error:?}"
-                    )
+                    panic!("evaluate_literal must satisfy its checked construction contract: {error:?}")
                 })
                 .map_err(|error| EvaluationFailure::literal(expression, error))?;
 
             return Ok(self.intern_value_term(ty, kind));
         }
 
-        let representation = type_representation(self.request, ty)
-            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
+        let representation =
+            type_representation(self.request, ty).ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
 
-        if self.retain_target_literals
-            && literal.kind() == bray_bound_tree::BoundLiteralKind::Integer
-        {
+        if self.retain_target_literals && literal.kind() == bray_bound_tree::BoundLiteralKind::Integer {
             let target_type = match representation.integer_representation() {
                 Some(IntegerRepresentation::TargetSigned) => Some(TargetSizedIntegerType::Isize),
                 Some(IntegerRepresentation::TargetUnsigned) => Some(TargetSizedIntegerType::Usize),
@@ -576,17 +496,12 @@ where
                 let value = normalize_integer_literal(spelling)
                     .map_err(|error| EvaluationFailure::literal(expression, error))?;
 
-                return Ok(self.intern_term(ConstantTermData::IntegerLiteral {
-                    ty: target_type,
-                    value,
-                }));
+                return Ok(self.intern_term(ConstantTermData::IntegerLiteral { ty: target_type, value }));
             }
         }
 
-        let kind = parse_literal(literal.kind(), spelling, representation, || {
-            self.pointer_width_bits()
-        })
-        .map_err(|error| EvaluationFailure::literal(expression, error))?;
+        let kind = parse_literal(literal.kind(), spelling, representation, || self.pointer_width_bits())
+            .map_err(|error| EvaluationFailure::literal(expression, error))?;
 
         Ok(self.intern_value_term(ty, kind))
     }
@@ -616,12 +531,10 @@ where
                 self.reference_value(result.value(), ty)
             }
             Some(ConstantReferenceResolution::Term(term)) => self.type_term(term, ty),
-            Some(ConstantReferenceResolution::Cycle { definition }) => {
-                Err(EvaluationFailure::Source {
-                    expression,
-                    diagnostic: ConstantDiagnostic::Cycle { definition },
-                })
-            }
+            Some(ConstantReferenceResolution::Cycle { definition }) => Err(EvaluationFailure::Source {
+                expression,
+                diagnostic: ConstantDiagnostic::Cycle { definition },
+            }),
             Some(ConstantReferenceResolution::Invalid) => Err(EvaluationFailure::Source {
                 expression,
                 diagnostic: ConstantDiagnostic::InvalidExpression(None),
@@ -630,11 +543,7 @@ where
         }
     }
 
-    fn reference_value(
-        &self,
-        value: ConstantValueId,
-        ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    fn reference_value(&self, value: ConstantValueId, ty: TypeId) -> Result<ConstantTermId, EvaluationFailure> {
         let data = self.request.semantic_values().constant_value_data(value);
         let term = self.intern_term(ConstantTermData::Value(value));
 
@@ -657,23 +566,16 @@ where
 
                 self.evaluate(*operand)
             }
-            BoundStructuredExpressionKind::PatternTest
-            | BoundStructuredExpressionKind::PatternBinding => {
+            BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding => {
                 self.evaluate_pattern_test(expression, structured, ty)
             }
-            BoundStructuredExpressionKind::Unit => {
-                Ok(self.intern_value_term(ty, ConstantValueKind::Unit))
-            }
-            BoundStructuredExpressionKind::Absence => {
-                Ok(self.intern_value_term(ty, ConstantValueKind::NullableAbsent))
-            }
+            BoundStructuredExpressionKind::Unit => Ok(self.intern_value_term(ty, ConstantValueKind::Unit)),
+            BoundStructuredExpressionKind::Absence => Ok(self.intern_value_term(ty, ConstantValueKind::NullableAbsent)),
             BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
                 let terms = self.evaluate_elements(expression, operands)?;
 
                 match self.closed_elements(&terms)? {
-                    Some(values) => {
-                        Ok(self.intern_value_term(ty, ConstantValueKind::tuple(values)))
-                    }
+                    Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::tuple(values))),
                     None => self.intern_typed_term(ty, ConstantTermData::tuple(terms)),
                 }
             }
@@ -681,24 +583,14 @@ where
                 let terms = self.evaluate_elements(expression, operands)?;
 
                 match self.closed_elements(&terms)? {
-                    Some(values) => {
-                        Ok(self.intern_value_term(ty, ConstantValueKind::array(values)))
-                    }
+                    Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::array(values))),
                     None => self.intern_typed_term(ty, ConstantTermData::array(terms)),
                 }
             }
-            BoundStructuredExpressionKind::RepeatedArray => {
-                self.evaluate_repeated_array(expression, operands, ty)
-            }
-            BoundStructuredExpressionKind::ElementIndex => {
-                self.evaluate_index(expression, structured, ty)
-            }
-            BoundStructuredExpressionKind::SliceIndex => {
-                self.evaluate_index(expression, structured, ty)
-            }
-            BoundStructuredExpressionKind::ResultPropagation => {
-                Err(EvaluationFailure::invalid_expression(expression))
-            }
+            BoundStructuredExpressionKind::RepeatedArray => self.evaluate_repeated_array(expression, operands, ty),
+            BoundStructuredExpressionKind::ElementIndex => self.evaluate_index(expression, structured, ty),
+            BoundStructuredExpressionKind::SliceIndex => self.evaluate_index(expression, structured, ty),
+            BoundStructuredExpressionKind::ResultPropagation => Err(EvaluationFailure::invalid_expression(expression)),
             BoundStructuredExpressionKind::Borrow
                 if self.input.destination() == ConstantDestination::StaticInitializer
                     && structured.borrow_kind() == Some(bray_symbols::BorrowKind::Shared)
@@ -706,28 +598,22 @@ where
             {
                 let operand = operands[0];
 
-                let is_static_name =
-                    self.request
-                        .view()
-                        .expression(operand)
-                        .is_some_and(|operand| {
-                            matches!(
-                                operand,
-                                BoundExpression::Name(name)
-                                    if matches!(
-                                        name.target(),
-                                        bray_bound_tree::BoundReferenceTarget::Surface(
-                                            bray_symbols::AnySymbolId::Static(_)
-                                        )
-                                    )
+                let is_static_name = self.request.view().expression(operand).is_some_and(|operand| {
+                    matches!(
+                        operand,
+                        BoundExpression::Name(name)
+                            if matches!(
+                                name.target(),
+                                bray_bound_tree::BoundReferenceTarget::Surface(
+                                    bray_symbols::AnySymbolId::Static(_)
+                                )
                             )
-                        });
+                    )
+                });
 
                 let selection = self.input.semantic_selections().expression(operand);
 
-                let Some(bray_bound_tree::SemanticSelection::StaticReference(selection)) =
-                    selection
-                else {
+                let Some(bray_bound_tree::SemanticSelection::StaticReference(selection)) = selection else {
                     return Err(EvaluationFailure::invalid_expression(expression));
                 };
 
@@ -747,9 +633,7 @@ where
                 let operand = self.evaluate(*operand)?;
 
                 match self.term_value(operand) {
-                    Some(value) => {
-                        Ok(self.intern_value_term(ty, ConstantValueKind::Borrowed(value)))
-                    }
+                    Some(value) => Ok(self.intern_value_term(ty, ConstantValueKind::Borrowed(value))),
                     None => self.intern_typed_term(ty, ConstantTermData::typed(operand, ty)),
                 }
             }
@@ -766,9 +650,7 @@ where
             | BoundStructuredExpressionKind::Catch
             | BoundStructuredExpressionKind::BooleanAllFold
             | BoundStructuredExpressionKind::BooleanAnyFold
-            | BoundStructuredExpressionKind::Panic => {
-                Err(EvaluationFailure::invalid_expression(expression))
-            }
+            | BoundStructuredExpressionKind::Panic => Err(EvaluationFailure::invalid_expression(expression)),
         }
     }
 
@@ -779,17 +661,10 @@ where
     ) -> Result<Vec<ConstantTermId>, EvaluationFailure> {
         self.budget.charge_elements(owner, operands.len())?;
 
-        operands
-            .iter()
-            .copied()
-            .map(|operand| self.evaluate(operand))
-            .collect()
+        operands.iter().copied().map(|operand| self.evaluate(operand)).collect()
     }
 
-    fn closed_elements(
-        &self,
-        terms: &[ConstantTermId],
-    ) -> Result<Option<Vec<ConstantValueId>>, EvaluationFailure> {
+    fn closed_elements(&self, terms: &[ConstantTermId]) -> Result<Option<Vec<ConstantValueId>>, EvaluationFailure> {
         let mut values = Vec::with_capacity(terms.len());
 
         for term in terms {
@@ -816,9 +691,7 @@ where
         let value = self.evaluate(*value)?;
         let count = self.evaluate(*count)?;
 
-        let (Some(closed_value), Some(closed_count)) =
-            (self.term_value(value), self.term_value(count))
-        else {
+        let (Some(closed_value), Some(closed_count)) = (self.term_value(value), self.term_value(count)) else {
             return self.intern_typed_term(ty, ConstantTermData::RepeatedArray { value, count });
         };
 
@@ -827,10 +700,7 @@ where
         self.budget.charge_elements(expression, count)?;
         self.budget.charge_expansion(expression, count)?;
 
-        Ok(self.intern_value_term(
-            ty,
-            ConstantValueKind::array(std::iter::repeat_n(closed_value, count)),
-        ))
+        Ok(self.intern_value_term(ty, ConstantValueKind::array(std::iter::repeat_n(closed_value, count))))
     }
 
     pub(super) fn array_count(
@@ -853,10 +723,7 @@ where
         binary: &bray_bound_tree::BoundBinaryExpression,
         ty: TypeId,
     ) -> Result<ConstantTermId, EvaluationFailure> {
-        if !matches!(
-            binary.operator(),
-            BoundOperator::Add | BoundOperator::Subtract
-        ) {
+        if !matches!(binary.operator(), BoundOperator::Add | BoundOperator::Subtract) {
             return Err(EvaluationFailure::invalid_expression(expression));
         }
 
@@ -906,14 +773,12 @@ mod tests {
     use std::sync::Mutex;
 
     use bray_bound_tree::{
-        BoundBinaryExpression, BoundConversionExpression, BoundExpression, BoundExpressionId,
-        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundOperator,
-        BoundReferenceTarget, BoundStructConstructionExpression, BoundStructFieldInitializer,
-        BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder,
-        BoundUnaryExpression, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot, ConstructionInputId,
-        ConstructionTarget, ConversionTarget, OperatorTarget, SelectedConstruction,
-        SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
-        SemanticSelectionEntry,
+        BoundBinaryExpression, BoundConversionExpression, BoundExpression, BoundExpressionId, BoundLiteralExpression,
+        BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundOperator, BoundReferenceTarget,
+        BoundStructConstructionExpression, BoundStructFieldInitializer, BoundStructuredExpression,
+        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnaryExpression, BoundUnit, BoundUnitId, BoundUnitKey,
+        BoundUnitRoot, ConstructionInputId, ConstructionTarget, ConversionTarget, OperatorTarget, SelectedConstruction,
+        SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
@@ -923,15 +788,13 @@ mod tests {
     use bray_symbols::{
         AnySymbolId, ConstantSymbolId, ConstantTermData, ConstantValueData, ConstantValueKind,
         GenericConstParameterSymbolId, LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey,
-        LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity,
-        RealConstantBits, StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKey, SymbolKind,
-        SymbolQueryKind, SymbolRootKey, TargetSizedIntegerType, TraitCallableFulfillmentSymbolId,
-        TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
+        LocalSymbolRegionRole, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, RealConstantBits,
+        StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKey, SymbolKind, SymbolQueryKind, SymbolRootKey,
+        TargetSizedIntegerType, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TypeId,
     };
     use bray_syntax::LiteralExpressionSyntax;
     use bray_target::{
-        Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties,
-        TargetProfile,
+        Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetProfile,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -941,11 +804,10 @@ mod tests {
         trait_callable_instance, tuple_type,
     };
     use crate::{
-        CheckerOutcome, CheckerQueryResult, CheckerUnitView, ConstantCallRequest,
-        ConstantCallResolution, ConstantCallResolver, ConstantChecker, ConstantEvaluationInput,
-        ConstantEvaluationLimits, ConstantEvaluationUsage, ConstantEvaluator,
-        ConstantReferenceResolution, DeclaredUnitContext, DefaultConstantChecker,
-        DefaultConstantEvaluator, DefaultExpressionTypeChecker, EvaluatedConstantCall,
+        CheckerOutcome, CheckerQueryResult, CheckerUnitView, ConstantCallRequest, ConstantCallResolution,
+        ConstantCallResolver, ConstantChecker, ConstantEvaluationInput, ConstantEvaluationLimits,
+        ConstantEvaluationUsage, ConstantEvaluator, ConstantReferenceResolution, DeclaredUnitContext,
+        DefaultConstantChecker, DefaultConstantEvaluator, DefaultExpressionTypeChecker, EvaluatedConstantCall,
         ExpressionTypeChecker, ExpressionTypeExpectation, ExpressionTypeInput, SemanticUnitContext,
     };
 
@@ -965,11 +827,7 @@ mod tests {
 
         assert!(!types.is_recovered());
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         let ConstantValueKind::Integer(integer) = value.kind() else {
             panic!("integer literal must publish an integer constant");
@@ -998,13 +856,7 @@ mod tests {
             DiagnosticKind::CheckingConstantLiteralNotRepresentable,
         );
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantLiteralNotRepresentable)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::CheckingConstantLiteralNotRepresentable).count(), 1);
 
         assert_eq!(context.target_observations(), 1);
     }
@@ -1023,24 +875,15 @@ mod tests {
 
         assert!(term.diagnostics().is_empty());
 
-        assert!(matches!(
-            data,
-            ConstantTermData::IntegerLiteral {
-                ty: TargetSizedIntegerType::Usize,
-                ..
-            }
-        ));
+        assert!(matches!(data, ConstantTermData::IntegerLiteral { ty: TargetSizedIntegerType::Usize, .. }));
 
         assert_eq!(context.target_observations(), 0);
     }
 
     #[test]
     fn exact_integer_intermediates_can_return_to_the_selected_range() {
-        let (seed, _, seed_context) = literal_unit(
-            BoundUnitId::new(105),
-            "module example;\nconst value: u8 = 0;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, _, seed_context) =
+            literal_unit(BoundUnitId::new(105), "module example;\nconst value: u8 = 0;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&seed, &seed_context, RepresentationRole::ScalarU8);
         let mut addition = None;
@@ -1131,18 +974,11 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let Some(result) = DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
-            .into_result()
-        else {
+        let Some(result) = DefaultConstantEvaluator.evaluate_constant(request, &input).into_result() else {
             panic!("regression evaluation must complete");
         };
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         let value = constant_value(*result.value());
 
@@ -1164,10 +1000,7 @@ mod tests {
             ConstantEvaluationLimits::default(),
         );
 
-        assert_goal_state_diagnostic_kind(
-            division.diagnostics(),
-            DiagnosticKind::CheckingConstantDivisionByZero,
-        );
+        assert_goal_state_diagnostic_kind(division.diagnostics(), DiagnosticKind::CheckingConstantDivisionByZero);
 
         let oversized = evaluate_binary_failure(
             BoundUnitId::new(115),
@@ -1188,19 +1021,13 @@ mod tests {
             ConstantEvaluationLimits::default(),
         );
 
-        assert_goal_state_diagnostic_kind(
-            invalid.diagnostics(),
-            DiagnosticKind::CheckingInvalidConstantOperation,
-        );
+        assert_goal_state_diagnostic_kind(invalid.diagnostics(), DiagnosticKind::CheckingInvalidConstantOperation);
     }
 
     #[test]
     fn scalar_conversion_failure_publishes_the_exact_target_type() {
-        let (seed, _, seed_context) = literal_unit(
-            BoundUnitId::new(117),
-            "module example;\nconst value: u16 = 0;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, _, seed_context) =
+            literal_unit(BoundUnitId::new(117), "module example;\nconst value: u16 = 0;\n", BoundLiteralKind::Integer);
 
         let source_type = representation(&seed, &seed_context, RepresentationRole::ScalarU16);
         let target_type = representation(&seed, &seed_context, RepresentationRole::ScalarU8);
@@ -1248,13 +1075,11 @@ mod tests {
             &types,
             [SemanticSelectionEntry::new(
                 root,
-                SemanticSelection::Operation(SelectedOperation::Conversion(
-                    SelectedConversion::new(
-                        source_type,
-                        target_type,
-                        ConversionTarget::BuiltInScalar,
-                    ),
-                )),
+                SemanticSelection::Operation(SelectedOperation::Conversion(SelectedConversion::new(
+                    source_type,
+                    target_type,
+                    ConversionTarget::BuiltInScalar,
+                ))),
             )],
         )
         .unwrap_or_else(|error| panic!("conversion selection must be valid: {error:?}"));
@@ -1269,19 +1094,13 @@ mod tests {
             .into_result()
             .unwrap_or_else(|| panic!("conversion evaluation must complete"));
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingConstantValueNotRepresentable,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingConstantValueNotRepresentable);
     }
 
     #[test]
     fn selected_trait_operations_preserve_and_evaluate_the_exact_fulfillment() {
-        let (seed, _, seed_context) = literal_unit(
-            BoundUnitId::new(109),
-            "module example;\nconst value: i32 = 0;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, _, seed_context) =
+            literal_unit(BoundUnitId::new(109), "module example;\nconst value: i32 = 0;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&seed, &seed_context, RepresentationRole::ScalarI32);
 
@@ -1318,13 +1137,9 @@ mod tests {
             },
         );
 
-        let member = trait_callable_instance(compiler_known_symbol::<TraitCallableMemberSymbolId>(
-            "AddCall",
-        ));
+        let member = trait_callable_instance(compiler_known_symbol::<TraitCallableMemberSymbolId>("AddCall"));
 
-        let fulfillment = callable_instance(
-            TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(75)).into(),
-        );
+        let fulfillment = callable_instance(TraitCallableFulfillmentSymbolId::from_symbol_id(SymbolId::new(75)).into());
 
         let requirement = bray_symbols::testing::implementation_requirement(
             semantic_values(),
@@ -1409,8 +1224,7 @@ mod tests {
 
         let cycle_resolver = CycleCallResolver;
 
-        let cycle_input =
-            ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&cycle_resolver);
+        let cycle_input = ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&cycle_resolver);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
@@ -1419,13 +1233,7 @@ mod tests {
             .into_result()
             .unwrap_or_else(|| panic!("recursive selected call must recover"));
 
-        assert_eq!(
-            cycle
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingCyclicConstantDefinition)
-                .count(),
-            1
-        );
+        assert_eq!(cycle.diagnostics().by_kind(DiagnosticKind::CheckingCyclicConstantDefinition).count(), 1);
 
         let limited_input = ConstantEvaluationInput::new(&types, &selections)
             .with_call_resolver(&resolver)
@@ -1439,17 +1247,14 @@ mod tests {
             .unwrap_or_else(|| panic!("exhausted selected call must recover"));
 
         assert_eq!(
-            limited
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
+            limited.diagnostics().by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded).count(),
             1
         );
 
         assert_eq!(resolver.requests().len(), 1);
 
-        let transitive_resolver = CapturingCallResolver::new(result_value)
-            .with_usage(ConstantEvaluationUsage::new(100, 0, 0));
+        let transitive_resolver =
+            CapturingCallResolver::new(result_value).with_usage(ConstantEvaluationUsage::new(100, 0, 0));
 
         let transitive_input = ConstantEvaluationInput::new(&types, &selections)
             .with_call_resolver(&transitive_resolver)
@@ -1463,17 +1268,14 @@ mod tests {
             .unwrap_or_else(|| panic!("transitive limit exhaustion must recover"));
 
         assert_eq!(
-            transitive
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
+            transitive.diagnostics().by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded).count(),
             1
         );
 
         let ineligible_resolver = IneligibleCallResolver;
 
-        let ineligible_input = ConstantEvaluationInput::new(&types, &selections)
-            .with_call_resolver(&ineligible_resolver);
+        let ineligible_input =
+            ConstantEvaluationInput::new(&types, &selections).with_call_resolver(&ineligible_resolver);
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
@@ -1482,13 +1284,7 @@ mod tests {
             .into_result()
             .unwrap_or_else(|| panic!("ineligible selected call must recover"));
 
-        assert_eq!(
-            ineligible
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingInvalidConstantExpression)
-                .count(),
-            1
-        );
+        assert_eq!(ineligible.diagnostics().by_kind(DiagnosticKind::CheckingInvalidConstantExpression).count(), 1);
     }
 
     struct CapturingCallResolver {
@@ -1513,10 +1309,7 @@ mod tests {
         }
 
         fn requests(&self) -> Vec<ConstantCallRequest> {
-            self.requests
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .clone()
+            self.requests.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
         }
     }
 
@@ -1528,33 +1321,21 @@ mod tests {
             _target: &crate::ConstantCallTarget,
             _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
             _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> crate::CheckerQueryResult<
-            bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
-        > {
+        ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
+        {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
         }
 
-        fn is_constant_callable(
-            &self,
-            _callable: bray_symbols::CallableInstanceData,
-        ) -> CheckerQueryResult<bool> {
+        fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
             Ok(true)
         }
 
-        fn resolve(
-            &self,
-            request: &ConstantCallRequest,
-        ) -> CheckerQueryResult<ConstantCallResolution> {
-            self.requests
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push(request.clone());
+        fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
+            self.requests.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(request.clone());
 
-            Ok(ConstantCallResolution::Evaluated(
-                bray_diagnostics::DiagnosticResult::without_diagnostics(
-                    EvaluatedConstantCall::new(self.result, self.usage.clone()),
-                ),
-            ))
+            Ok(ConstantCallResolution::Evaluated(bray_diagnostics::DiagnosticResult::without_diagnostics(
+                EvaluatedConstantCall::new(self.result, self.usage.clone()),
+            )))
         }
     }
 
@@ -1568,23 +1349,16 @@ mod tests {
             _target: &crate::ConstantCallTarget,
             _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
             _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> crate::CheckerQueryResult<
-            bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
-        > {
+        ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
+        {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
         }
 
-        fn is_constant_callable(
-            &self,
-            _callable: bray_symbols::CallableInstanceData,
-        ) -> CheckerQueryResult<bool> {
+        fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
             Ok(true)
         }
 
-        fn resolve(
-            &self,
-            _request: &ConstantCallRequest,
-        ) -> CheckerQueryResult<ConstantCallResolution> {
+        fn resolve(&self, _request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
             Ok(ConstantCallResolution::Cycle)
         }
     }
@@ -1599,23 +1373,16 @@ mod tests {
             _target: &crate::ConstantCallTarget,
             _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
             _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
-        ) -> crate::CheckerQueryResult<
-            bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
-        > {
+        ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>>
+        {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
         }
 
-        fn is_constant_callable(
-            &self,
-            _callable: bray_symbols::CallableInstanceData,
-        ) -> CheckerQueryResult<bool> {
+        fn is_constant_callable(&self, _callable: bray_symbols::CallableInstanceData) -> CheckerQueryResult<bool> {
             Ok(false)
         }
 
-        fn resolve(
-            &self,
-            _request: &ConstantCallRequest,
-        ) -> CheckerQueryResult<ConstantCallResolution> {
+        fn resolve(&self, _request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
             panic!("ineligible calls must not be evaluated")
         }
     }
@@ -1624,45 +1391,44 @@ mod tests {
     fn complex_literals_publish_selected_component_bits() {
         let source = "module example;\nconst value: c64 = 1.5 + 2.0i;\n";
 
-        let (unit, root, context) =
-            expression_unit(BoundUnitId::new(91), source, |tree, origins, _| {
-                let [real, imaginary] = origins else {
-                    panic!("complex source must contain two literals");
-                };
+        let (unit, root, context) = expression_unit(BoundUnitId::new(91), source, |tree, origins, _| {
+            let [real, imaginary] = origins else {
+                panic!("complex source must contain two literals");
+            };
 
-                let real = push_expression(
-                    tree,
-                    BoundExpression::Literal(BoundLiteralExpression::new(
-                        real.origin,
-                        real.spelling_range,
-                        BoundLiteralKind::Real,
-                        None,
-                        false,
-                    )),
-                );
+            let real = push_expression(
+                tree,
+                BoundExpression::Literal(BoundLiteralExpression::new(
+                    real.origin,
+                    real.spelling_range,
+                    BoundLiteralKind::Real,
+                    None,
+                    false,
+                )),
+            );
 
-                let imaginary = push_expression(
-                    tree,
-                    BoundExpression::Literal(BoundLiteralExpression::new(
-                        imaginary.origin,
-                        imaginary.spelling_range,
-                        BoundLiteralKind::Imaginary,
-                        None,
-                        false,
-                    )),
-                );
+            let imaginary = push_expression(
+                tree,
+                BoundExpression::Literal(BoundLiteralExpression::new(
+                    imaginary.origin,
+                    imaginary.spelling_range,
+                    BoundLiteralKind::Imaginary,
+                    None,
+                    false,
+                )),
+            );
 
-                push_expression(
-                    tree,
-                    BoundExpression::Binary(BoundBinaryExpression::new(
-                        first_origin(origins),
-                        BoundOperator::Add,
-                        [real, imaginary],
-                        None,
-                        false,
-                    )),
-                )
-            });
+            push_expression(
+                tree,
+                BoundExpression::Binary(BoundBinaryExpression::new(
+                    first_origin(origins),
+                    BoundOperator::Add,
+                    [real, imaginary],
+                    None,
+                    false,
+                )),
+            )
+        });
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarC64);
 
@@ -1670,11 +1436,7 @@ mod tests {
 
         let value = constant_value(*result.value());
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         assert_eq!(
             value.kind(),
@@ -1689,37 +1451,36 @@ mod tests {
     fn aggregate_evaluation_is_bounded_and_recovers_with_a_typed_error_value() {
         let source = "module example;\nconst value: (u16, u16) = (1, 2);\n";
 
-        let (unit, root, context) =
-            expression_unit(BoundUnitId::new(92), source, |tree, origins, _| {
-                let elements = origins
-                    .iter()
-                    .map(|origin| {
-                        push_expression(
-                            tree,
-                            BoundExpression::Literal(BoundLiteralExpression::new(
-                                origin.origin,
-                                origin.spelling_range,
-                                BoundLiteralKind::Integer,
-                                None,
-                                false,
-                            )),
-                        )
-                    })
-                    .collect::<Vec<_>>();
+        let (unit, root, context) = expression_unit(BoundUnitId::new(92), source, |tree, origins, _| {
+            let elements = origins
+                .iter()
+                .map(|origin| {
+                    push_expression(
+                        tree,
+                        BoundExpression::Literal(BoundLiteralExpression::new(
+                            origin.origin,
+                            origin.spelling_range,
+                            BoundLiteralKind::Integer,
+                            None,
+                            false,
+                        )),
+                    )
+                })
+                .collect::<Vec<_>>();
 
-                push_expression(
-                    tree,
-                    BoundExpression::Structured(BoundStructuredExpression::new(
-                        first_origin(origins),
-                        BoundStructuredExpressionKind::Tuple,
-                        elements,
-                        [],
-                        [],
-                        None,
-                        false,
-                    )),
-                )
-            });
+            push_expression(
+                tree,
+                BoundExpression::Structured(BoundStructuredExpression::new(
+                    first_origin(origins),
+                    BoundStructuredExpressionKind::Tuple,
+                    elements,
+                    [],
+                    [],
+                    None,
+                    false,
+                )),
+            )
+        });
 
         let element = representation(&unit, &context, RepresentationRole::ScalarU16);
         let expected = tuple_type([element, element]);
@@ -1728,20 +1489,11 @@ mod tests {
 
         let (_, result) = evaluate(&unit, root, &context, expected, Some(limits));
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingConstantAggregateLimitExceeded,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingConstantAggregateLimitExceeded);
 
         let value = constant_value(*result.value());
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantAggregateLimitExceeded)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::CheckingConstantAggregateLimitExceeded).count(), 1);
 
         assert_eq!(value.ty(), expected);
         assert_eq!(value.kind(), &ConstantValueKind::Error);
@@ -1749,23 +1501,14 @@ mod tests {
 
     #[test]
     fn operation_and_literal_budgets_produce_distinct_diagnostics() {
-        let (unit, root, context) = literal_unit(
-            BoundUnitId::new(93),
-            "module example;\nconst value: u16 = 255;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (unit, root, context) =
+            literal_unit(BoundUnitId::new(93), "module example;\nconst value: u16 = 255;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
 
         let cases = [
-            (
-                ConstantEvaluationLimits::new(0, 16, 16),
-                DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded,
-            ),
-            (
-                ConstantEvaluationLimits::new(16, 16, 2),
-                DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded,
-            ),
+            (ConstantEvaluationLimits::new(0, 16, 16), DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded),
+            (ConstantEvaluationLimits::new(16, 16, 2), DiagnosticKind::CheckingConstantLiteralSizeLimitExceeded),
         ];
 
         for (limits, diagnostic_kind) in cases {
@@ -1796,11 +1539,8 @@ mod tests {
 
     #[test]
     fn cancellation_publishes_neither_a_value_nor_diagnostics() {
-        let (unit, root, context) = literal_unit(
-            BoundUnitId::new(94),
-            "module example;\nconst value: u16 = 1;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (unit, root, context) =
+            literal_unit(BoundUnitId::new(94), "module example;\nconst value: u16 = 1;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
         let types = checked_types(&unit, root, &context, expected);
@@ -1820,11 +1560,8 @@ mod tests {
 
     #[test]
     fn constant_references_reuse_values_and_recover_dependency_cycles() {
-        let (seed, seed_root, seed_context) = literal_unit(
-            BoundUnitId::new(95),
-            "module example;\nconst value: u16 = 1;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, seed_root, seed_context) =
+            literal_unit(BoundUnitId::new(95), "module example;\nconst value: u16 = 1;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&seed, &seed_context, RepresentationRole::ScalarU16);
 
@@ -1844,49 +1581,29 @@ mod tests {
 
         let value = constant_value(*result.value());
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingCyclicConstantDefinition,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingCyclicConstantDefinition);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingCyclicConstantDefinition)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::CheckingCyclicConstantDefinition).count(), 1);
 
         assert_eq!(value.kind(), &ConstantValueKind::Error);
 
         let (unit, root, context) = reference_unit(BoundUnitId::new(97), expected);
 
-        let result = evaluate_reference(
-            &unit,
-            root,
-            &context,
-            expected,
-            ConstantReferenceResolution::Value(referenced_value),
-        );
+        let result =
+            evaluate_reference(&unit, root, &context, expected, ConstantReferenceResolution::Value(referenced_value));
 
         assert!(result.diagnostics().is_empty());
         assert_eq!(*result.value(), referenced_value);
 
-        let recovery_type = semantic_values()
-            .intern_type(bray_symbols::TypeData::Error)
-            .expect("fixture type must be interned");
+        let recovery_type =
+            semantic_values().intern_type(bray_symbols::TypeData::Error).expect("fixture type must be interned");
 
         let recovery = semantic_values()
             .intern_error_constant_value(recovery_type)
             .expect("fixture error constant value must be interned");
 
-        let recovered = evaluate_reference(
-            &unit,
-            root,
-            &context,
-            expected,
-            ConstantReferenceResolution::Value(recovery),
-        );
+        let recovered =
+            evaluate_reference(&unit, root, &context, expected, ConstantReferenceResolution::Value(recovery));
 
         assert_eq!(
             constant_value(*recovered.value()).as_ref(),
@@ -1908,10 +1625,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded)
-                .count(),
+            result.diagnostics().by_kind(DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded).count(),
             1
         );
 
@@ -1920,14 +1634,10 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                ConstantEvaluationInput::<std::convert::Infallible>::new(&types, &selections)
-                    .with_references([
-                        (
-                            root,
-                            ConstantReferenceResolution::Cycle { definition: None },
-                        ),
-                        (root, ConstantReferenceResolution::Value(referenced_value)),
-                    ])
+                ConstantEvaluationInput::<std::convert::Infallible>::new(&types, &selections).with_references([
+                    (root, ConstantReferenceResolution::Cycle { definition: None }),
+                    (root, ConstantReferenceResolution::Value(referenced_value)),
+                ])
             }))
             .is_err()
         );
@@ -1935,19 +1645,16 @@ mod tests {
 
     #[test]
     fn open_target_properties_are_valid_terms_but_not_closed_values() {
-        let (seed, _, seed_context) = literal_unit(
-            BoundUnitId::new(102),
-            "module example;\nconst value: u16 = 1;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, _, seed_context) =
+            literal_unit(BoundUnitId::new(102), "module example;\nconst value: u16 = 1;\n", BoundLiteralKind::Integer);
 
         let expected = representation(&seed, &seed_context, RepresentationRole::ScalarU16);
 
         let (unit, root, context) = reference_unit(BoundUnitId::new(103), expected);
 
-        let target_property = match semantic_values().intern_constant_term(
-            ConstantTermData::TargetProperty(ConstantSymbolId::from_symbol_id(SymbolId::new(2))),
-        ) {
+        let target_property = match semantic_values()
+            .intern_constant_term(ConstantTermData::TargetProperty(ConstantSymbolId::from_symbol_id(SymbolId::new(2))))
+        {
             Ok(term) => term,
             Err(error) => panic!("target-property term must intern: {error:?}"),
         };
@@ -1962,10 +1669,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let Some(checked) = DefaultConstantChecker
-            .check_constant_term(request, &input)
-            .into_result()
-        else {
+        let Some(checked) = DefaultConstantChecker.check_constant_term(request, &input).into_result() else {
             panic!("open constant checking must complete");
         };
 
@@ -1974,30 +1678,15 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let Some(closed) = DefaultConstantEvaluator
-            .evaluate_constant(request, &input)
-            .into_result()
-        else {
+        let Some(closed) = DefaultConstantEvaluator.evaluate_constant(request, &input).into_result() else {
             panic!("closed constant evaluation must complete with recovery");
         };
 
-        assert_goal_state_diagnostic_kind(
-            closed.diagnostics(),
-            DiagnosticKind::CheckingInvalidConstantExpression,
-        );
+        assert_goal_state_diagnostic_kind(closed.diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression);
 
-        assert_eq!(
-            closed
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingInvalidConstantExpression)
-                .count(),
-            1
-        );
+        assert_eq!(closed.diagnostics().by_kind(DiagnosticKind::CheckingInvalidConstantExpression).count(), 1);
 
-        assert_eq!(
-            constant_value(*closed.value()).kind(),
-            &ConstantValueKind::Error
-        );
+        assert_eq!(constant_value(*closed.value()).kind(), &ConstantValueKind::Error);
     }
 
     #[test]
@@ -2006,59 +1695,56 @@ mod tests {
         let mut reference = None;
         let mut literal_expression = None;
 
-        let (unit, root, context) =
-            expression_unit(BoundUnitId::new(111), source, |tree, origins, origin| {
-                let target = BoundReferenceTarget::Surface(AnySymbolId::from(
-                    ConstantSymbolId::from_symbol_id(SymbolId::new(1)),
-                ));
+        let (unit, root, context) = expression_unit(BoundUnitId::new(111), source, |tree, origins, origin| {
+            let target =
+                BoundReferenceTarget::Surface(AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(1))));
 
-                let name = push_expression(
-                    tree,
-                    BoundExpression::Name(BoundNameExpression::new(
-                        origin,
-                        target,
-                        None,
-                        false,
-                        bray_symbols::NameAccess::Local,
-                    )),
-                );
+            let name = push_expression(
+                tree,
+                BoundExpression::Name(BoundNameExpression::new(
+                    origin,
+                    target,
+                    None,
+                    false,
+                    bray_symbols::NameAccess::Local,
+                )),
+            );
 
-                reference = Some(name);
+            reference = Some(name);
 
-                let literal = first_literal(origins);
+            let literal = first_literal(origins);
 
-                let literal = push_expression(
-                    tree,
-                    BoundExpression::Literal(BoundLiteralExpression::new(
-                        literal.origin,
-                        literal.spelling_range,
-                        BoundLiteralKind::Integer,
-                        None,
-                        false,
-                    )),
-                );
+            let literal = push_expression(
+                tree,
+                BoundExpression::Literal(BoundLiteralExpression::new(
+                    literal.origin,
+                    literal.spelling_range,
+                    BoundLiteralKind::Integer,
+                    None,
+                    false,
+                )),
+            );
 
-                literal_expression = Some(literal);
+            literal_expression = Some(literal);
 
-                push_expression(
-                    tree,
-                    BoundExpression::Structured(BoundStructuredExpression::new(
-                        origin,
-                        BoundStructuredExpressionKind::Tuple,
-                        [name, literal],
-                        [],
-                        [],
-                        None,
-                        false,
-                    )),
-                )
-            });
+            push_expression(
+                tree,
+                BoundExpression::Structured(BoundStructuredExpression::new(
+                    origin,
+                    BoundStructuredExpressionKind::Tuple,
+                    [name, literal],
+                    [],
+                    [],
+                    None,
+                    false,
+                )),
+            )
+        });
 
         let element = representation(&unit, &context, RepresentationRole::ScalarU16);
         let expected = tuple_type([element, element]);
 
-        let reference =
-            reference.unwrap_or_else(|| panic!("test expression must retain its reference"));
+        let reference = reference.unwrap_or_else(|| panic!("test expression must retain its reference"));
 
         let literal_expression =
             literal_expression.unwrap_or_else(|| panic!("test expression must retain its literal"));
@@ -2079,10 +1765,7 @@ mod tests {
                 })
                 .chain([bray_bound_tree::ExpressionTypeEntry::new(
                     root,
-                    bray_bound_tree::ExpressionTypeResult::new(
-                        expected,
-                        bray_bound_tree::ExpressionTypeStatus::Valid,
-                    ),
+                    bray_bound_tree::ExpressionTypeResult::new(expected, bray_bound_tree::ExpressionTypeStatus::Valid),
                 )]),
         );
 
@@ -2141,32 +1824,31 @@ mod tests {
     fn product_construction_preserves_selected_field_identity() {
         let source = "module example;\nconst value: Item = Item { value = 1 };\n";
 
-        let (unit, root, context) =
-            expression_unit(BoundUnitId::new(112), source, |tree, origins, origin| {
-                let literal = first_literal(origins);
+        let (unit, root, context) = expression_unit(BoundUnitId::new(112), source, |tree, origins, origin| {
+            let literal = first_literal(origins);
 
-                let value = push_expression(
-                    tree,
-                    BoundExpression::Literal(BoundLiteralExpression::new(
-                        literal.origin,
-                        literal.spelling_range,
-                        BoundLiteralKind::Integer,
-                        None,
-                        false,
-                    )),
-                );
+            let value = push_expression(
+                tree,
+                BoundExpression::Literal(BoundLiteralExpression::new(
+                    literal.origin,
+                    literal.spelling_range,
+                    BoundLiteralKind::Integer,
+                    None,
+                    false,
+                )),
+            );
 
-                push_expression(
-                    tree,
-                    BoundExpression::StructConstruction(BoundStructConstructionExpression::new(
-                        origin,
-                        None,
-                        [BoundStructFieldInitializer::new(None, value, false)],
-                        None,
-                        false,
-                    )),
-                )
-            });
+            push_expression(
+                tree,
+                BoundExpression::StructConstruction(BoundStructConstructionExpression::new(
+                    origin,
+                    None,
+                    [BoundStructFieldInitializer::new(None, value, false)],
+                    None,
+                    false,
+                )),
+            )
+        });
 
         let field_type = representation(&unit, &context, RepresentationRole::ScalarU16);
         let expected = tuple_type([]);
@@ -2177,10 +1859,9 @@ mod tests {
             .view()
             .expression(root)
             .and_then(|expression| match expression {
-                BoundExpression::StructConstruction(construction) => construction
-                    .fields()
-                    .first()
-                    .map(|field| field.expression()),
+                BoundExpression::StructConstruction(construction) => {
+                    construction.fields().first().map(|field| field.expression())
+                }
                 _ => None,
             })
             .unwrap_or_else(|| panic!("test construction must retain its field expression"));
@@ -2198,10 +1879,7 @@ mod tests {
                 ),
                 bray_bound_tree::ExpressionTypeEntry::new(
                     root,
-                    bray_bound_tree::ExpressionTypeResult::new(
-                        expected,
-                        bray_bound_tree::ExpressionTypeStatus::Valid,
-                    ),
+                    bray_bound_tree::ExpressionTypeResult::new(expected, bray_bound_tree::ExpressionTypeStatus::Valid),
                 ),
             ],
         );
@@ -2252,28 +1930,23 @@ mod tests {
 
     #[test]
     fn open_scalar_conversions_publish_selected_conversion_terms() {
-        let (seed, _, seed_context) = literal_unit(
-            BoundUnitId::new(107),
-            "module example;\nconst value: u32 = 1;\n",
-            BoundLiteralKind::Integer,
-        );
+        let (seed, _, seed_context) =
+            literal_unit(BoundUnitId::new(107), "module example;\nconst value: u32 = 1;\n", BoundLiteralKind::Integer);
 
         let source_type = representation(&seed, &seed_context, RepresentationRole::ScalarU32);
         let target_type = representation(&seed, &seed_context, RepresentationRole::ScalarU64);
 
         let mut operand = None;
 
-        let (unit, root, context) = expression_unit(
-            BoundUnitId::new(108),
-            "module example;\nconst value: u64 = 1;\n",
-            |tree, _, origin| {
+        let (unit, root, context) =
+            expression_unit(BoundUnitId::new(108), "module example;\nconst value: u64 = 1;\n", |tree, _, origin| {
                 let reference = push_expression(
                     tree,
                     BoundExpression::Name(BoundNameExpression::new(
                         origin,
-                        BoundReferenceTarget::Surface(AnySymbolId::from(
-                            ConstantSymbolId::from_symbol_id(SymbolId::new(1)),
-                        )),
+                        BoundReferenceTarget::Surface(AnySymbolId::from(ConstantSymbolId::from_symbol_id(
+                            SymbolId::new(1),
+                        ))),
                         Some(source_type),
                         false,
                         bray_symbols::NameAccess::Local,
@@ -2293,8 +1966,7 @@ mod tests {
                         false,
                     )),
                 )
-            },
-        );
+            });
 
         let Some(operand) = operand else {
             panic!("conversion unit must contain its operand");
@@ -2307,13 +1979,11 @@ mod tests {
             &types,
             [SemanticSelectionEntry::new(
                 root,
-                SemanticSelection::Operation(SelectedOperation::Conversion(
-                    SelectedConversion::new(
-                        source_type,
-                        target_type,
-                        ConversionTarget::BuiltInScalar,
-                    ),
-                )),
+                SemanticSelection::Operation(SelectedOperation::Conversion(SelectedConversion::new(
+                    source_type,
+                    target_type,
+                    ConversionTarget::BuiltInScalar,
+                ))),
             )],
         )
         .unwrap_or_else(|error| panic!("conversion selection must be valid: {error:?}"));
@@ -2340,25 +2010,15 @@ mod tests {
 
         assert!(result.diagnostics().is_empty());
 
-        assert_eq!(
-            data,
-            &ConstantTermData::Conversion {
-                operand: parameter,
-                target: target_type,
-            }
-        );
+        assert_eq!(data, &ConstantTermData::Conversion { operand: parameter, target: target_type });
     }
 
-    fn reference_unit(
-        unit: BoundUnitId,
-        expected: TypeId,
-    ) -> (BoundUnit, BoundExpressionId, TestCheckerContext) {
+    fn reference_unit(unit: BoundUnitId, expected: TypeId) -> (BoundUnit, BoundExpressionId, TestCheckerContext) {
         let source = "module example;\nconst value: u16 = other;\n";
 
         expression_unit(unit, source, |tree, _, origin| {
-            let target = BoundReferenceTarget::Surface(AnySymbolId::from(
-                ConstantSymbolId::from_symbol_id(SymbolId::new(1)),
-            ));
+            let target =
+                BoundReferenceTarget::Surface(AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(1))));
 
             push_expression(
                 tree,
@@ -2380,14 +2040,7 @@ mod tests {
         expected: TypeId,
         resolution: ConstantReferenceResolution,
     ) -> bray_diagnostics::DiagnosticResult<bray_symbols::ConstantValueId> {
-        evaluate_reference_with_limits(
-            unit,
-            root,
-            context,
-            expected,
-            resolution,
-            ConstantEvaluationLimits::default(),
-        )
+        evaluate_reference_with_limits(unit, root, context, expected, resolution, ConstantEvaluationLimits::default())
     }
 
     fn evaluate_reference_with_limits(
@@ -2401,9 +2054,8 @@ mod tests {
         let types = checked_types(unit, root, context, expected);
         let selections = empty_selections(unit, &types);
 
-        let input = ConstantEvaluationInput::new(&types, &selections)
-            .with_references([(root, resolution)])
-            .with_limits(limits);
+        let input =
+            ConstantEvaluationInput::new(&types, &selections).with_references([(root, resolution)]).with_limits(limits);
 
         let entry = checker_entry(unit);
 
@@ -2442,19 +2094,14 @@ mod tests {
     fn expression_unit(
         unit: BoundUnitId,
         source_text: &str,
-        build: impl FnOnce(
-            &mut BoundTreeBuilder,
-            &[LiteralSource],
-            BoundNodeOrigin,
-        ) -> BoundExpressionId,
+        build: impl FnOnce(&mut BoundTreeBuilder, &[LiteralSource], BoundNodeOrigin) -> BoundExpressionId,
     ) -> (BoundUnit, BoundExpressionId, TestCheckerContext) {
         let source = snapshot(source_text);
         let parsed = parse_source_unit(&source);
 
         assert!(parsed.diagnostics().is_empty());
 
-        let literals =
-            bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
+        let literals = bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
 
         let origins = literals
             .iter()
@@ -2468,10 +2115,7 @@ mod tests {
                     panic!("parsed literal expression must contain its token");
                 };
 
-                LiteralSource {
-                    origin,
-                    spelling_range: token.range(),
-                }
+                LiteralSource { origin, spelling_range: token.range() }
             })
             .collect::<Vec<_>>();
 
@@ -2482,13 +2126,7 @@ mod tests {
         let root = build(&mut tree, &origins, BoundNodeOrigin::source(key.source()));
         let local_symbols = local_symbols(unit, &key);
 
-        let unit = BoundUnit::new(
-            key,
-            tree.finish(),
-            local_symbols,
-            [],
-            BoundUnitRoot::Expression(root),
-        );
+        let unit = BoundUnit::new(key, tree.finish(), local_symbols, [], BoundUnitRoot::Expression(root));
 
         (unit, root, TestCheckerContext::with_source(source))
     }
@@ -2508,10 +2146,7 @@ mod tests {
         }
     }
 
-    fn constant_key(
-        source: &SourceSnapshot,
-        source_unit: &bray_syntax::SourceUnitSyntax,
-    ) -> BoundUnitKey {
+    fn constant_key(source: &SourceSnapshot, source_unit: &bray_syntax::SourceUnitSyntax) -> BoundUnitKey {
         let declarations = discover_source_unit_declarations(source_unit);
 
         assert!(declarations.diagnostics().is_empty());
@@ -2520,8 +2155,7 @@ mod tests {
             panic!("test source must contain one module part");
         };
 
-        let source_anchor =
-            bray_bound_tree::BoundSourceAnchor::new(part.syntax_anchor(), source.version());
+        let source_anchor = bray_bound_tree::BoundSourceAnchor::new(part.syntax_anchor(), source.version());
 
         let Some(package) = PackageIdentity::try_new("example.package") else {
             panic!("test package identity must be non-empty");
@@ -2533,9 +2167,7 @@ mod tests {
 
         let module = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-        let Some(owner) =
-            SymbolKey::source_declaration(module, SymbolKind::Constant, DeclarationId::new(0))
-        else {
+        let Some(owner) = SymbolKey::source_declaration(module, SymbolKind::Constant, DeclarationId::new(0)) else {
             panic!("constant symbols must be source-declared");
         };
 
@@ -2580,10 +2212,8 @@ mod tests {
         context: &TestCheckerContext,
         expected: TypeId,
         limits: Option<ConstantEvaluationLimits>,
-    ) -> (
-        bray_bound_tree::CheckedExpressionTypes,
-        bray_diagnostics::DiagnosticResult<bray_symbols::ConstantValueId>,
-    ) {
+    ) -> (bray_bound_tree::CheckedExpressionTypes, bray_diagnostics::DiagnosticResult<bray_symbols::ConstantValueId>)
+    {
         let types = checked_types(unit, root, context, expected);
         let selections = empty_selections(unit, &types);
 
@@ -2631,28 +2261,20 @@ mod tests {
 
             push_expression(
                 tree,
-                BoundExpression::Binary(BoundBinaryExpression::new(
-                    origin, operator, operands, None, false,
-                )),
+                BoundExpression::Binary(BoundBinaryExpression::new(origin, operator, operands, None, false)),
             )
         });
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
 
-        let BoundExpression::Binary(binary) = unit
-            .view()
-            .expression(root)
-            .unwrap_or_else(|| panic!("binary root must exist"))
+        let BoundExpression::Binary(binary) =
+            unit.view().expression(root).unwrap_or_else(|| panic!("binary root must exist"))
         else {
             panic!("test root must be binary");
         };
 
-        let mut entries = binary
-            .operands()
-            .iter()
-            .copied()
-            .map(|expression| (expression, expected))
-            .collect::<Vec<_>>();
+        let mut entries =
+            binary.operands().iter().copied().map(|expression| (expression, expected)).collect::<Vec<_>>();
 
         entries.push((root, expected));
 
@@ -2704,31 +2326,19 @@ mod tests {
 
             push_expression(
                 tree,
-                BoundExpression::Unary(BoundUnaryExpression::new(
-                    origin,
-                    operator,
-                    [operand],
-                    None,
-                    false,
-                )),
+                BoundExpression::Unary(BoundUnaryExpression::new(origin, operator, [operand], None, false)),
             )
         });
 
         let expected = representation(&unit, &context, RepresentationRole::ScalarU16);
 
-        let BoundExpression::Unary(unary) = unit
-            .view()
-            .expression(root)
-            .unwrap_or_else(|| panic!("unary root must exist"))
+        let BoundExpression::Unary(unary) =
+            unit.view().expression(root).unwrap_or_else(|| panic!("unary root must exist"))
         else {
             panic!("test root must be unary");
         };
 
-        let operand = unary
-            .operands()
-            .first()
-            .copied()
-            .unwrap_or_else(|| panic!("unary test must contain an operand"));
+        let operand = unary.operands().first().copied().unwrap_or_else(|| panic!("unary test must contain an operand"));
 
         let types = checked_expression_types(&unit, [(operand, expected), (root, expected)]);
 
@@ -2766,10 +2376,7 @@ mod tests {
             entries.into_iter().map(|(expression, ty)| {
                 bray_bound_tree::ExpressionTypeEntry::new(
                     expression,
-                    bray_bound_tree::ExpressionTypeResult::new(
-                        ty,
-                        bray_bound_tree::ExpressionTypeStatus::Valid,
-                    ),
+                    bray_bound_tree::ExpressionTypeResult::new(ty, bray_bound_tree::ExpressionTypeStatus::Valid),
                 )
             }),
         )
@@ -2813,8 +2420,7 @@ mod tests {
         context: &TestCheckerContext,
         expected: TypeId,
     ) -> bray_bound_tree::CheckedExpressionTypes {
-        let input = ExpressionTypeInput::new()
-            .with_expectations([ExpressionTypeExpectation::new(root, expected)]);
+        let input = ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(root, expected)]);
 
         let entry = checker_entry(unit);
 
@@ -2834,18 +2440,10 @@ mod tests {
     fn checker_entry(unit: &BoundUnit) -> SemanticUnitContext {
         let owner = AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(0)));
 
-        SemanticUnitContext::ConstantTemplate(DeclaredUnitContext::new(
-            unit.key().clone(),
-            owner,
-            owner,
-        ))
+        SemanticUnitContext::ConstantTemplate(DeclaredUnitContext::new(unit.key().clone(), owner, owner))
     }
 
-    fn representation(
-        unit: &BoundUnit,
-        context: &TestCheckerContext,
-        role: RepresentationRole,
-    ) -> TypeId {
+    fn representation(unit: &BoundUnit, context: &TestCheckerContext, role: RepresentationRole) -> TypeId {
         let entry = checker_entry(unit);
 
         let request = CheckerUnitView::new(unit, &entry, context);

@@ -25,11 +25,7 @@ fn in_place_write_returns_initialized_borrowed_storage() {
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
     assert!(lowered.value().is_some());
 }
@@ -82,12 +78,16 @@ trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     let compilation = assert_standard_memory_body_has_no_diagnostic(source, DiagnosticKind::CheckingConflictingBorrow);
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
-        diagnostic.primary_span().is_some_and(|span| {
-            ["Missing = {}", "Missing>(std.memory"].into_iter().any(|site|
-                crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, site))
-        })
-    }), "{diagnostics:?}");
+    assert!(
+        diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
+            diagnostic.primary_span().is_some_and(|span| {
+                ["Missing = {}", "Missing>(std.memory"]
+                    .into_iter()
+                    .any(|site| crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, site))
+            })
+        }),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
@@ -128,10 +128,7 @@ func main(pos bytes: & mut [u8]) -> DataPointer<u8>
 }
 
 fn assert_standard_memory_body_has_no_conflicting_borrow(source: &str) {
-    assert_standard_memory_body_has_no_diagnostic(
-        source,
-        DiagnosticKind::CheckingConflictingBorrow,
-    );
+    assert_standard_memory_body_has_no_diagnostic(source, DiagnosticKind::CheckingConflictingBorrow);
 }
 
 fn assert_standard_memory_body_has_no_diagnostic(source: &str, diagnostic: DiagnosticKind) -> Compilation {
@@ -139,21 +136,16 @@ fn assert_standard_memory_body_has_no_diagnostic(source: &str, diagnostic: Diagn
 
     let key = source_function_body_key(&compilation, "main");
 
-    let analysis = compilation
-        .storage_flow(key)
-        .unwrap_or_else(|error| panic!("storage-flow checking must publish: {error:?}"));
+    let analysis =
+        compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage-flow checking must publish: {error:?}"));
 
-    assert!(
-        analysis.diagnostics().by_kind(diagnostic).next().is_none(),
-        "{analysis:#?}"
-    );
+    assert!(analysis.diagnostics().by_kind(diagnostic).next().is_none(), "{analysis:#?}");
 
     compilation
 }
 
 fn standard_memory_compilation(source: &str) -> Compilation {
-    let package = PackageIdentity::try_new("std")
-        .unwrap_or_else(|| panic!("standard library identity must be valid"));
+    let package = PackageIdentity::try_new("std").unwrap_or_else(|| panic!("standard library identity must be valid"));
 
     let request = CompilationRequest::with_options(
         package,
@@ -180,21 +172,14 @@ fn standard_memory_compilation(source: &str) -> Compilation {
     )
     .with_standard_library_source_authority();
 
-    Compilation::load(request)
-        .unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"))
+    Compilation::load(request).unwrap_or_else(|error| panic!("standard library compilation must load: {error:?}"))
 }
 
 #[test]
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
-    let compilation = standard_memory_compilation(repository_text!(
-        "standard-library/std/src/sync/spin_lock.bray"
-    ));
+    let compilation = standard_memory_compilation(repository_text!("standard-library/std/src/sync/spin_lock.bray"));
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -272,11 +257,9 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
 
 #[test]
 fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
-    for (operation, accepted) in [
-        ("opaque();", true),
-        ("increment(&mut self.value); opaque();", true),
-        ("publish(pointer); opaque();", false),
-    ] {
+    for (operation, accepted) in
+        [("opaque();", true), ("increment(&mut self.value); opaque();", true), ("publish(pointer); opaque();", false)]
+    {
         let compilation = standard_memory_compilation(&format!(
             r#"
             trusted module std.test;

@@ -1,11 +1,11 @@
-use bray_symbols::DependencyMutationKind;
-use bray_bound_tree::StorageProjection;
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::guarantee::ExecutionState;
 use crate::analysis::storage_flow::memory::{Effect, Place, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
+use bray_bound_tree::StorageProjection;
 use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOperationStatus};
+use bray_symbols::DependencyMutationKind;
 
 type BufferValue = bray_symbols::CapturedValueTemplate<bray_bound_tree::StorageValueInput, StorageProjection>;
 
@@ -16,16 +16,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         result: &Place,
         allocation: Target,
     ) {
-        let ty = self
-            .storage
-            .storage_type(result.root)
-            .expect("checked buffer allocation retains its result type");
+        let ty = self.storage.storage_type(result.root).expect("checked buffer allocation retains its result type");
 
-        let fields = self
-            .input
-            .raw_buffers
-            .get(&ty)
-            .expect("checked buffer allocation prepares its field identities");
+        let fields = self.input.raw_buffers.get(&ty).expect("checked buffer allocation prepares its field identities");
 
         let pointer = Place {
             root: result.root,
@@ -33,9 +26,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .projections
                 .iter()
                 .copied()
-                .chain([bray_bound_tree::StorageProjection::ProductField(
-                    fields.pointer,
-                )])
+                .chain([bray_bound_tree::StorageProjection::ProductField(fields.pointer)])
                 .collect(),
         };
 
@@ -45,12 +36,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             state.memory.seed_empty_whole(allocation.project(&[bray_bound_tree::StorageProjection::AnyElement]));
         }
 
-        state.memory.point_at(
-            allocation,
-            pointer,
-            fields.element,
-            bray_symbols::DependencyReferenceKind::Address,
-        );
+        state.memory.point_at(allocation, pointer, fields.element, bray_symbols::DependencyReferenceKind::Address);
     }
 
     pub(super) fn apply_buffer_view(
@@ -68,12 +54,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if let Some(result) = destination {
             let Some(owners) = source.address_regions() else {
                 let kind = match operation.kind() {
-                    CheckedMemoryOperationKind::RawBufferInitializedSlice | CheckedMemoryOperationKind::RawBufferInitializedSliceMut =>
-                        bray_symbols::DependencyReferenceKind::Borrow,
+                    CheckedMemoryOperationKind::RawBufferInitializedSlice
+                    | CheckedMemoryOperationKind::RawBufferInitializedSliceMut => {
+                        bray_symbols::DependencyReferenceKind::Borrow
+                    }
                     _ => bray_symbols::DependencyReferenceKind::Address,
                 };
 
-                state.memory.point_at_addresses(bray_bound_tree::StorageAddressValue::unknown(), result, fields.element, kind);
+                state.memory.point_at_addresses(
+                    bray_bound_tree::StorageAddressValue::unknown(),
+                    result,
+                    fields.element,
+                    kind,
+                );
 
                 return MemoryOperationStatus::Valid;
             };
@@ -88,14 +81,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 source.known_address().is_none(),
             );
 
-            if matches!(
-                operation.kind(),
-                CheckedMemoryOperationKind::RawBufferSparePointer { .. }
-            ) {
+            if matches!(operation.kind(), CheckedMemoryOperationKind::RawBufferSparePointer { .. }) {
                 // Its initialized prefix has an unknown offset into this allocation.
-                state
-                    .memory
-                    .offset(&Target::storage(result.clone()), result);
+                state.memory.offset(&Target::storage(result.clone()), result);
             }
         }
 
@@ -109,7 +97,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         operation: &bray_bound_tree::CheckedMemoryOperation,
         transition: Option<bray_symbols::DependencyMutationKind>,
     ) -> Option<Vec<Effect>> {
-
         let (_, fields, source) = self.buffer_argument(execution, operation, 0)?;
 
         let owners = source.mutation_targets()?;
@@ -118,18 +105,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         // Prefix metadata and backing effects retain the same evaluated descriptor.
         for owner in owners {
-            effects.push(Effect::through(owner.clone().project(&[bray_bound_tree::StorageProjection::ProductField(
-                    fields.initialized,
-                )]), DependencyMutationKind::Write, None));
+            effects.push(Effect::through(
+                owner.clone().project(&[bray_bound_tree::StorageProjection::ProductField(fields.initialized)]),
+                DependencyMutationKind::Write,
+                None,
+            ));
 
             if let Some(kind) = transition {
-                let backing = state.memory.owned_mutation_targets(
-                    &owner, StorageProjection::ProductField(fields.pointer),
-                );
+                let backing =
+                    state.memory.owned_mutation_targets(&owner, StorageProjection::ProductField(fields.pointer));
 
                 if let Some(backing) = backing {
-                    effects.extend(backing.into_iter()
-                        .map(|target| Effect::through(target.project(&[StorageProjection::AnyElement]), kind, None)));
+                    effects.extend(
+                        backing.into_iter().map(|target| {
+                            Effect::through(target.project(&[StorageProjection::AnyElement]), kind, None)
+                        }),
+                    );
                 } else {
                     effects.push(Effect::unbounded(kind, None, false));
                 }
@@ -140,67 +131,132 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     pub(super) fn resolve_buffer_values(
-        &self, execution: &crate::analysis::guarantee::ExecutionState,
-        operation: &bray_bound_tree::CheckedMemoryOperation, effects: &[Effect],
+        &self,
+        execution: &crate::analysis::guarantee::ExecutionState,
+        operation: &bray_bound_tree::CheckedMemoryOperation,
+        effects: &[Effect],
     ) -> std::sync::Arc<[bray_bound_tree::StorageValueTransition]> {
-        use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value, SymbolOrdinal};
         use bray_bound_tree::{StorageValueDestination, StorageValueInput, StorageValueTransition};
+        use bray_symbols::{CapturedValueOperation as Op, CapturedValueTemplate as Value, SymbolOrdinal};
 
         if matches!(operation.kind(), CheckedMemoryOperationKind::RawBufferAllocate) {
-            let result = self.expression_result_storage(operation.expression()).expect("buffer allocation has a result slot");
-            let ty = self.storage.identity_type(result.root).expect("buffer allocation result retains its checked type");
-            let fields = self.input.raw_buffers.get(&ty).expect("checked buffer allocation prepares its descriptor fields");
+            let result =
+                self.expression_result_storage(operation.expression()).expect("buffer allocation has a result slot");
+
+            let ty =
+                self.storage.identity_type(result.root).expect("buffer allocation result retains its checked type");
+
+            let fields =
+                self.input.raw_buffers.get(&ty).expect("checked buffer allocation prepares its descriptor fields");
+
             let initialized = self.buffer_count(0);
 
-            return [StorageValueTransition::new(None, [(StorageValueDestination::Result,
-                Value::Aggregate { base: std::sync::Arc::new(Value::Unknown),
-                    fields: [
-                        (StorageProjection::ProductField(fields.capacity), Value::Data(StorageValueInput::Argument(SymbolOrdinal::new(0)))),
-                        (StorageProjection::ProductField(fields.initialized), Value::Data(StorageValueInput::Term(initialized))),
-                        (StorageProjection::OwnedTarget, Value::Operation(Op::OwningStorage(StorageProjection::ProductField(fields.pointer)),
-                            [Value::Operation(Op::EmptyPrefix, [].into())].into())),
-                    ].into() })])].into();
+            return [StorageValueTransition::new(
+                None,
+                [(
+                    StorageValueDestination::Result,
+                    Value::Aggregate {
+                        base: std::sync::Arc::new(Value::Unknown),
+                        fields: [
+                            (
+                                StorageProjection::ProductField(fields.capacity),
+                                Value::Data(StorageValueInput::Argument(SymbolOrdinal::new(0))),
+                            ),
+                            (
+                                StorageProjection::ProductField(fields.initialized),
+                                Value::Data(StorageValueInput::Term(initialized)),
+                            ),
+                            (
+                                StorageProjection::OwnedTarget,
+                                Value::Operation(
+                                    Op::OwningStorage(StorageProjection::ProductField(fields.pointer)),
+                                    [Value::Operation(Op::EmptyPrefix, [].into())].into(),
+                                ),
+                            ),
+                        ]
+                        .into(),
+                    },
+                )],
+            )]
+            .into();
         }
 
-        if !matches!(operation.kind(), CheckedMemoryOperationKind::RawBufferPush { .. } | CheckedMemoryOperationKind::RawBufferPop { .. }) {
+        if !matches!(
+            operation.kind(),
+            CheckedMemoryOperationKind::RawBufferPush { .. } | CheckedMemoryOperationKind::RawBufferPop { .. }
+        ) {
             return self.buffer_bookkeeping_values(execution, operation, effects).into_iter().collect();
         }
 
-        let base = Value::Operation(Op::Read, [Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(0)))].into());
+        let base =
+            Value::Operation(Op::Read, [Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(0)))].into());
+
         let prefix = Value::Operation(Op::Select(StorageProjection::OwnedTarget), [base.clone()].into());
         let pop = matches!(operation.kind(), CheckedMemoryOperationKind::RawBufferPop { .. });
         let mut writes = Vec::new();
 
-        let ty = self.request.semantic_values().unborrowed_type(self.execution.semantics.types()
-            .expression(operation.arguments()[0]).expect("checked buffer receiver has a type").ty());
+        let ty = self.request.semantic_values().unborrowed_type(
+            self.execution
+                .semantics
+                .types()
+                .expression(operation.arguments()[0])
+                .expect("checked buffer receiver has a type")
+                .ty(),
+        );
 
         let fields = &self.input.raw_buffers[&ty];
 
         if let Some((_, _, receiver)) = self.buffer_argument(execution, operation, 0)
-            && let Some(target) = receiver.known_address() {
-            let value = if pop { Value::Operation(Op::Remainder, [prefix.clone()].into()) }
-                else { Value::Operation(Op::Append, [prefix.clone(), Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(1)))].into()) };
+            && let Some(target) = receiver.known_address()
+        {
+            let value = if pop {
+                Value::Operation(Op::Remainder, [prefix.clone()].into())
+            } else {
+                Value::Operation(
+                    Op::Append,
+                    [prefix.clone(), Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(1)))].into(),
+                )
+            };
 
             let initialized = StorageProjection::ProductField(fields.initialized);
 
-            let count = Value::Operation(if pop { Op::Subtract } else { Op::Add }, [
-                Value::Operation(Op::Select(initialized), [base.clone()].into()),
-                Value::Data(StorageValueInput::Term(self.buffer_count(1))),
-            ].into());
+            let count = Value::Operation(
+                if pop {
+                    Op::Subtract
+                } else {
+                    Op::Add
+                },
+                [
+                    Value::Operation(Op::Select(initialized), [base.clone()].into()),
+                    Value::Data(StorageValueInput::Term(self.buffer_count(1))),
+                ]
+                .into(),
+            );
 
-            writes.push((StorageValueDestination::Current { target: target.clone(), ty, installed: false },
-                Value::Aggregate { base: std::sync::Arc::new(base), fields: [
-                    (initialized, count), (StorageProjection::OwnedTarget, value),
-                ].into() }));
+            writes.push((
+                StorageValueDestination::Current { target: target.clone(), ty, installed: false },
+                Value::Aggregate {
+                    base: std::sync::Arc::new(base),
+                    fields: [(initialized, count), (StorageProjection::OwnedTarget, value)].into(),
+                },
+            ));
         }
 
         if !pop {
             for effect in effects {
-                if let Effect::Mutation { kind: DependencyMutationKind::Replace(_), footprint, .. } = effect {
-                    writes.push((StorageValueDestination::Region {
-                        target: footprint.clone(),
-                        via: bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Receiver),
-                    }, Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(1)))));
+                if let Effect::Mutation {
+                    kind: DependencyMutationKind::Replace(_),
+                    footprint,
+                    ..
+                } = effect
+                {
+                    writes.push((
+                        StorageValueDestination::Region {
+                            target: footprint.clone(),
+                            via: bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Receiver),
+                        },
+                        Value::Input(StorageValueInput::Argument(SymbolOrdinal::new(1))),
+                    ));
                 }
             }
         }
@@ -218,12 +274,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         operation: &bray_bound_tree::CheckedMemoryOperation,
         effects: &[Effect],
     ) -> Option<bray_bound_tree::StorageValueTransition> {
+        use CheckedMemoryOperationKind::{
+            RawBufferRelease, RawBufferRelocate, RawBufferReplace, RawBufferSetInitializedCount,
+        };
+
         use bray_bound_tree::{StorageValueDestination, StorageValueInput, StorageValueTransition};
         use bray_symbols::{CapturedValueOperation as Op, SymbolOrdinal};
-        use CheckedMemoryOperationKind::{RawBufferRelease, RawBufferRelocate, RawBufferReplace, RawBufferSetInitializedCount};
 
-        if effects.is_empty() || !matches!(operation.kind(),
-            RawBufferRelocate { .. } | RawBufferReplace { .. } | RawBufferRelease { .. } | RawBufferSetInitializedCount)
+        if effects.is_empty()
+            || !matches!(
+                operation.kind(),
+                RawBufferRelocate { .. }
+                    | RawBufferReplace { .. }
+                    | RawBufferRelease { .. }
+                    | RawBufferSetInitializedCount
+            )
         {
             return None;
         }
@@ -233,9 +298,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let target = captured.known_address()?.clone();
 
-            let value = BufferValue::Operation(Op::Read, [BufferValue::Input(StorageValueInput::Argument(
-                SymbolOrdinal::new(u32::try_from(index).expect("checked buffer operand position fits an ordinal")),
-            ))].into());
+            let value = BufferValue::Operation(
+                Op::Read,
+                [BufferValue::Input(StorageValueInput::Argument(SymbolOrdinal::new(
+                    u32::try_from(index).expect("checked buffer operand position fits an ordinal"),
+                )))]
+                .into(),
+            );
 
             Some((StorageValueDestination::Current { target, ty, installed: true }, fields, value))
         };
@@ -245,16 +314,29 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let initialized = StorageProjection::ProductField(fields.initialized);
         let backing = StorageProjection::OwnedTarget;
         let zero = BufferValue::Data(StorageValueInput::Term(self.buffer_count(0)));
-        let prefix = |contents| BufferValue::Operation(Op::OwningStorage(StorageProjection::ProductField(fields.pointer)), [contents].into());
+
+        let prefix = |contents| {
+            BufferValue::Operation(
+                Op::OwningStorage(StorageProjection::ProductField(fields.pointer)),
+                [contents].into(),
+            )
+        };
+
         let empty = prefix(BufferValue::Operation(Op::EmptyPrefix, [].into()));
 
         let overlay = |base, count, prefix| BufferValue::Aggregate {
-            base: std::sync::Arc::new(base), fields: [(initialized, count), (backing, prefix)].into(),
+            base: std::sync::Arc::new(base),
+            fields: [(initialized, count), (backing, prefix)].into(),
         };
 
         let empty_buffer = || BufferValue::Aggregate {
             base: std::sync::Arc::new(BufferValue::Unknown),
-            fields: [(StorageProjection::ProductField(fields.capacity), zero.clone()), (initialized, zero.clone()), (backing, empty.clone())].into(),
+            fields: [
+                (StorageProjection::ProductField(fields.capacity), zero.clone()),
+                (initialized, zero.clone()),
+                (backing, empty.clone()),
+            ]
+            .into(),
         };
 
         let writes = match operation.kind() {
@@ -267,7 +349,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             RawBufferRelocate { .. } => {
                 let (second, _, second_value) = operand(1)?;
 
-                if first == second { return None; }
+                if first == second {
+                    return None;
+                }
 
                 let count = BufferValue::Operation(Op::Select(initialized), [first_value.clone()].into());
                 let moved = BufferValue::Operation(Op::Select(backing), [first_value.clone()].into());
@@ -277,7 +361,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             RawBufferReplace { .. } => {
                 let (second, _, second_value) = operand(1)?;
 
-                if first == second { return None; }
+                if first == second {
+                    return None;
+                }
 
                 vec![(first, second_value), (second, empty_buffer())]
             }
@@ -290,12 +376,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn buffer_count(&self, count: u64) -> bray_symbols::ConstantTermId {
         let values = self.request.semantic_values();
 
-        let value = values.intern_constant_value(bray_symbols::ConstantValueData::new(
-            crate::representation::representation_type(self.request, bray_compiler_known::RepresentationRole::ScalarUsize),
-            bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(count)),
-        )).expect("checked buffer count belongs to its semantic store");
+        let value = values
+            .intern_constant_value(bray_symbols::ConstantValueData::new(
+                crate::representation::representation_type(
+                    self.request,
+                    bray_compiler_known::RepresentationRole::ScalarUsize,
+                ),
+                bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(count)),
+            ))
+            .expect("checked buffer count belongs to its semantic store");
 
-        values.intern_constant_term(bray_symbols::ConstantTermData::Value(value))
+        values
+            .intern_constant_term(bray_symbols::ConstantTermData::Value(value))
             .expect("checked buffer count term belongs to its semantic store")
     }
 
@@ -320,11 +412,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .ty(),
         );
 
-        let fields = self
-            .input
-            .raw_buffers
-            .get(&ty)
-            .expect("checked buffer operation prepares its field identities");
+        let fields = self.input.raw_buffers.get(&ty).expect("checked buffer operation prepares its field identities");
 
         let capture = self.captured_memory_operand(execution, operation, argument)?;
 
@@ -337,19 +425,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         execution: &ExecutionState,
         operation: &bray_bound_tree::CheckedMemoryOperation,
     ) -> Option<Vec<Effect>> {
-
-        let relocate = matches!(
-            operation.kind(),
-            CheckedMemoryOperationKind::RawBufferRelocate { .. }
-        );
+        let relocate = matches!(operation.kind(), CheckedMemoryOperationKind::RawBufferRelocate { .. });
 
         let source_index = usize::from(!relocate);
         let destination_index = usize::from(relocate);
 
         let (_, fields, source) = self.buffer_argument(execution, operation, source_index)?;
 
-        let (buffer_type, _, destination) =
-            self.buffer_argument(execution, operation, destination_index)?;
+        let (buffer_type, _, destination) = self.buffer_argument(execution, operation, destination_index)?;
 
         let sources = source.mutation_targets()?;
         let destinations = destination.mutation_targets()?;
@@ -370,14 +453,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if relocate {
             for (owners, regions, kind) in [
                 (&sources, &source_regions, DependencyMutationKind::Consume),
-                (
-                    &destinations,
-                    &destination_regions,
-                    DependencyMutationKind::Replace(fields.element),
-                ),
+                (&destinations, &destination_regions, DependencyMutationKind::Replace(fields.element)),
             ] {
                 for (owner, backing) in owners.iter().zip(regions) {
-                    effects.push(Effect::through(owner.clone().project(&[StorageProjection::ProductField(fields.initialized)]), DependencyMutationKind::Write, None));
+                    effects.push(Effect::through(
+                        owner.clone().project(&[StorageProjection::ProductField(fields.initialized)]),
+                        DependencyMutationKind::Write,
+                        None,
+                    ));
 
                     effects.extend(buffer_backing_effects(backing.as_deref(), kind));
                 }
@@ -389,9 +472,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             effects.extend(
-                sources
-                    .iter()
-                    .map(|target| Effect::through(target.clone(), DependencyMutationKind::Clear, None)),
+                sources.iter().map(|target| Effect::through(target.clone(), DependencyMutationKind::Clear, None)),
             );
         }
 
@@ -405,20 +486,28 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        if exact && let ([source], [destination]) = (sources.as_slice(), destinations.as_slice())
+        if exact
+            && let ([source], [destination]) = (sources.as_slice(), destinations.as_slice())
             && source.footprint() != destination.footprint()
         {
             let call = operation.expression().into();
 
             if relocate {
                 let address = |targets: &[Option<Vec<bray_bound_tree::StorageMutationTarget>>]| {
-                    let [target] = targets[0].as_deref()? else { return None; };
+                    let [target] = targets[0].as_deref()? else {
+                        return None;
+                    };
 
                     target.address.clone()
                 };
 
                 if let (Some(source), Some(destination)) = (address(&source_regions), address(&destination_regions))
-                    && crate::storage::buffer_backings_disjoint(self.request.semantic_values(), self.storage, &source, &destination)
+                    && crate::storage::buffer_backings_disjoint(
+                        self.request.semantic_values(),
+                        self.storage,
+                        &source,
+                        &destination,
+                    )
                 {
                     state.memory.stage_value(call, &source, destination);
                     state.memory.stage_null(call, source);
@@ -427,10 +516,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 state.memory.stage_value(call, source.footprint(), destination.footprint().clone());
                 state.memory.stage_whole_sources(call, source.footprint().clone(), [], true, false);
 
-                state.memory.stage_null(
-                    call,
-                    source.footprint().project(&[pointer]),
-                );
+                state.memory.stage_null(call, source.footprint().project(&[pointer]));
             }
         }
 
@@ -443,7 +529,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         execution: &ExecutionState,
         operation: &bray_bound_tree::CheckedMemoryOperation,
     ) -> Option<Vec<Effect>> {
-
         let (ty, fields, source) = self.buffer_argument(execution, operation, 0)?;
 
         let owners = source.mutation_targets()?;
@@ -468,9 +553,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             state.memory.stage_null(
                 call,
-                owner.footprint().project(&[bray_bound_tree::StorageProjection::ProductField(
-                    fields.pointer,
-                )]),
+                owner.footprint().project(&[bray_bound_tree::StorageProjection::ProductField(fields.pointer)]),
             );
         }
 
@@ -485,7 +568,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         regions: Option<&[bray_bound_tree::StorageMutationTarget]>,
         effects: &mut Vec<Effect>,
     ) {
-        let cleanup = owner.address.as_ref().and_then(|receiver| self.buffer_cleanup_effects(memory, receiver, ty))
+        let cleanup = owner
+            .address
+            .as_ref()
+            .and_then(|receiver| self.buffer_cleanup_effects(memory, receiver, ty))
             .unwrap_or_else(|| memory.cleanup_effects(self.request.semantic_values(), owner.address.as_ref(), ty));
 
         effects.extend(cleanup);
@@ -497,6 +583,10 @@ fn buffer_backing_effects(
     backing: Option<&[bray_bound_tree::StorageMutationTarget]>,
     kind: DependencyMutationKind,
 ) -> impl Iterator<Item = Effect> + '_ {
-    backing.into_iter().flatten().cloned().map(move |target| Effect::through(target, kind, None))
+    backing
+        .into_iter()
+        .flatten()
+        .cloned()
+        .map(move |target| Effect::through(target, kind, None))
         .chain(backing.is_none().then(|| Effect::unbounded(kind, None, false)))
 }

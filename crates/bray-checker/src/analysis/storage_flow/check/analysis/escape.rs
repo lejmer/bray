@@ -30,8 +30,7 @@ where
 
         let survives = |owner| match block {
             bray_bound_tree::StorageScope::AbandonedTransfer { .. } => !expires(owner),
-            _ => !expires(owner)
-                || bray_bound_tree::storage_identity_transfers_at_unit_exit(self.storage, owner),
+            _ => !expires(owner) || bray_bound_tree::storage_identity_transfers_at_unit_exit(self.storage, owner),
         };
 
         // Storage that outlives the evaluation's outermost scope can only escape through its result.
@@ -42,7 +41,9 @@ where
 
         for report in state.reachable_reports(survives) {
             carried_borrows.extend(report.subjects.iter().filter_map(|subject| {
-                let BoundDependencySubject::BorrowCapability(borrow) = subject else { return None; };
+                let BoundDependencySubject::BorrowCapability(borrow) = subject else {
+                    return None;
+                };
 
                 Some(*borrow)
             }));
@@ -97,11 +98,15 @@ where
             self.liveness.is_live_across_scope(block, exit, BoundDependencySubject::StorageAccess(*access))
         });
 
-        let expired = report_storage.into_iter().chain(live).filter(|access| {
-            self.storage.root_identity(*access).is_some_and(expires)
-                && !self.storage.borrow_reaches_external_storage(*access)
-                && !self.has_permanent_literal_storage(*access)
-        }).collect::<std::collections::BTreeSet<_>>();
+        let expired = report_storage
+            .into_iter()
+            .chain(live)
+            .filter(|access| {
+                self.storage.root_identity(*access).is_some_and(expires)
+                    && !self.storage.borrow_reaches_external_storage(*access)
+                    && !self.has_permanent_literal_storage(*access)
+            })
+            .collect::<std::collections::BTreeSet<_>>();
 
         for access in expired {
             self.rejected_result_escape |= leaves_evaluation;
@@ -113,11 +118,7 @@ where
     fn evaluation_scope(&self) -> Option<bray_bound_tree::StorageScope> {
         let block = match self.request.root() {
             crate::CheckerUnitRoot::CallableBody(id) => {
-                let body = self
-                    .request
-                    .view()
-                    .callable_body(id)
-                    .expect("the unit root callable body is bound");
+                let body = self.request.view().callable_body(id).expect("the unit root callable body is bound");
 
                 match body.kind() {
                     bray_bound_tree::BoundCallableBodyKind::Block(block) => Some(block),
@@ -131,8 +132,13 @@ where
         block.map(bray_bound_tree::StorageScope::Block)
     }
 
-    fn returned_loans(&self, state: &StorageFlowState) -> std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId> {
-        let Some(bray_bound_tree::StorageBinding::Identity(result)) = self.storage.binding(bray_bound_tree::StorageBindingTarget::Result) else {
+    fn returned_loans(
+        &self,
+        state: &StorageFlowState,
+    ) -> std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId> {
+        let Some(bray_bound_tree::StorageBinding::Identity(result)) =
+            self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
+        else {
             return Default::default();
         };
 
@@ -147,9 +153,8 @@ where
         block: Option<bray_bound_tree::StorageScope>,
         exit: AnyBoundNodeId,
     ) {
-        let Some(bray_bound_tree::StorageBinding::Identity(result)) = self
-            .storage
-            .binding(bray_bound_tree::StorageBindingTarget::Result)
+        let Some(bray_bound_tree::StorageBinding::Identity(result)) =
+            self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
         else {
             return;
         };
@@ -173,14 +178,11 @@ where
             };
 
             for target in origins {
-                let crate::analysis::storage_flow::memory::Origin::Storage(path) = &target.origin
-                else {
+                let crate::analysis::storage_flow::memory::Origin::Storage(path) = &target.origin else {
                     continue;
                 };
 
-                if block.is_some_and(|block| {
-                    self.execution.disposal.storage_scope(path.root) != Some(block)
-                }) {
+                if block.is_some_and(|block| self.execution.disposal.storage_scope(path.root) != Some(block)) {
                     continue;
                 }
 
@@ -220,7 +222,8 @@ where
             return Ok(None);
         }
 
-        let access = path.access_id(self.storage)
+        let access = path
+            .access_id(self.storage)
             .or_else(|| self.storage.root_access(path.root))
             .expect("retained reference has an evaluated source storage access");
 
@@ -238,16 +241,14 @@ where
         exit: AnyBoundNodeId,
         dependency: bray_bound_tree::BoundSourceAnchor,
     ) -> bray_diagnostics::Diagnostic {
-        let exit_origin = bound_node_origin(self.request, exit)
-            .expect("a control-flow exit retains its source origin");
+        let exit_origin = bound_node_origin(self.request, exit).expect("a control-flow exit retains its source origin");
 
         let exit_span = self.request.source(exit_origin.source_anchor()).span();
         let mut dependency = self.request.source(dependency).span();
 
         if dependency == exit_span
             && let AnyBoundNodeId::Expression(expression) = exit
-            && let Some(bray_bound_tree::BoundExpression::Call(call)) =
-                self.request.view().expression(expression)
+            && let Some(bray_bound_tree::BoundExpression::Call(call)) = self.request.view().expression(expression)
         {
             dependency = crate::diagnostic::expression_span(self.request, call.callee());
         }
@@ -255,11 +256,7 @@ where
         escaping_storage_dependency_diagnostic(DiagnosticId::new(0), exit_span, dependency)
     }
 
-    fn report_escaping_access(
-        &mut self,
-        exit: AnyBoundNodeId,
-        access: bray_bound_tree::StorageAccessId,
-    ) {
+    fn report_escaping_access(&mut self, exit: AnyBoundNodeId, access: bray_bound_tree::StorageAccessId) {
         let source = self
             .storage
             .root_identity(access)
@@ -268,10 +265,7 @@ where
             .and_then(|node| bound_node_origin(self.request, node))
             .map(|origin| origin.source_anchor())
             .unwrap_or_else(|| {
-                self.storage
-                    .access(access)
-                    .expect("retained dependency has its planned access")
-                    .source()
+                self.storage.access(access).expect("retained dependency has its planned access").source()
             });
 
         self.diagnostics.record(
@@ -294,9 +288,8 @@ where
         let carried_borrows = self.returned_loans(state);
 
         for borrow in state.active_borrows.union(&carried_borrows).copied() {
-            if !carried_borrows.contains(&borrow) && !self
-                .liveness
-                .is_owner_retained_by(expression, BoundDependencySubject::BorrowCapability(borrow))
+            if !carried_borrows.contains(&borrow)
+                && !self.liveness.is_owner_retained_by(expression, BoundDependencySubject::BorrowCapability(borrow))
             {
                 continue;
             }
@@ -308,16 +301,12 @@ where
                 );
             };
 
-            if capability.entry_binding().is_some()
-                || self.borrow_has_permanent_literal_storage(capability)
-            {
+            if capability.entry_binding().is_some() || self.borrow_has_permanent_literal_storage(capability) {
                 continue;
             }
 
-            let Some(identity) = self
-                .storage
-                .root_identity(capability.access())
-                .and_then(|root| self.storage.identity(root))
+            let Some(identity) =
+                self.storage.root_identity(capability.access()).and_then(|root| self.storage.identity(root))
             else {
                 continue;
             };
@@ -343,7 +332,8 @@ where
             self.rejected_result_escape = true;
 
             self.diagnostics.record(
-                DiagnosticSubject::Storage(DiagnosticKind::CheckingEscapingStorageDependency, capability.access()), diagnostic,
+                DiagnosticSubject::Storage(DiagnosticKind::CheckingEscapingStorageDependency, capability.access()),
+                diagnostic,
             );
         }
 
@@ -372,12 +362,8 @@ where
         }
     }
 
-    fn borrow_has_permanent_literal_storage(
-        &self,
-        capability: bray_bound_tree::PlannedBorrowCapability,
-    ) -> bool {
-        capability.kind() == bray_symbols::BorrowKind::Shared
-            && self.has_permanent_literal_storage(capability.access())
+    fn borrow_has_permanent_literal_storage(&self, capability: bray_bound_tree::PlannedBorrowCapability) -> bool {
+        capability.kind() == bray_symbols::BorrowKind::Shared && self.has_permanent_literal_storage(capability.access())
     }
 
     fn has_permanent_literal_storage(&self, access: bray_bound_tree::StorageAccessId) -> bool {
@@ -386,7 +372,6 @@ where
             .and_then(|root| self.storage.identity(root))
             .is_some_and(|identity| identity.has_permanent_literal_storage(self.request.view()))
     }
-
 }
 
 #[cfg(test)]
@@ -402,18 +387,11 @@ mod tests {
         let source = SourceId::new(0);
         let primary = SourceSpan::new(source, TextRange::new(TextSize::new(8), TextSize::new(16)));
 
-        let dependency =
-            SourceSpan::new(source, TextRange::new(TextSize::new(2), TextSize::new(7)));
+        let dependency = SourceSpan::new(source, TextRange::new(TextSize::new(2), TextSize::new(7)));
 
-        let diagnostics = DiagnosticBag::single(escaping_storage_dependency_diagnostic(
-            DiagnosticId::new(0),
-            primary,
-            dependency,
-        ));
+        let diagnostics =
+            DiagnosticBag::single(escaping_storage_dependency_diagnostic(DiagnosticId::new(0), primary, dependency));
 
-        assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::CheckingEscapingStorageDependency,
-        );
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
     }
 }

@@ -13,7 +13,10 @@ pub(crate) enum ConstantOperationError {
     Invalid,
     DivisionByZero,
     NotRepresentable,
-    ResourceLimitExceeded { actual: u64, maximum: u64 },
+    ResourceLimitExceeded {
+        actual: u64,
+        maximum: u64,
+    },
 }
 
 pub(super) fn fold_unary(
@@ -27,12 +30,9 @@ pub(super) fn fold_unary(
     }
 
     let result = match (operator, operand) {
-        (BoundOperator::LogicalNot, ConstantValueKind::Boolean(value)) => {
-            ConstantValueKind::Boolean(!value)
-        }
+        (BoundOperator::LogicalNot, ConstantValueKind::Boolean(value)) => ConstantValueKind::Boolean(!value),
         (BoundOperator::BitwiseNot, ConstantValueKind::Integer(value)) => {
-            let Some(integer_representation) =
-                representation.and_then(RepresentationRole::integer_representation)
+            let Some(integer_representation) = representation.and_then(RepresentationRole::integer_representation)
             else {
                 return Err(ConstantOperationError::Invalid);
             };
@@ -45,33 +45,21 @@ pub(super) fn fold_unary(
     Ok(result)
 }
 
-pub(crate) fn fold_numeric_sign(
-    operator: BoundOperator,
-    operand: &ConstantValueKind,
-) -> Option<ConstantValueKind> {
+pub(crate) fn fold_numeric_sign(operator: BoundOperator, operand: &ConstantValueKind) -> Option<ConstantValueKind> {
     Some(match (operator, operand) {
         (BoundOperator::Add, ConstantValueKind::Integer(value)) => {
             // Integer constants are immutable, Arc-backed canonical payloads.
             ConstantValueKind::Integer(value.clone())
         }
-        (BoundOperator::Subtract, ConstantValueKind::Integer(value)) => {
-            ConstantValueKind::Integer(value.negated())
-        }
-        (BoundOperator::Subtract, ConstantValueKind::Real(value)) => {
-            ConstantValueKind::Real(negate_real(*value))
-        }
+        (BoundOperator::Subtract, ConstantValueKind::Integer(value)) => ConstantValueKind::Integer(value.negated()),
+        (BoundOperator::Subtract, ConstantValueKind::Real(value)) => ConstantValueKind::Real(negate_real(*value)),
         (BoundOperator::Add, ConstantValueKind::Real(value)) => ConstantValueKind::Real(*value),
-        (BoundOperator::Subtract, ConstantValueKind::Complex { real, imaginary }) => {
-            ConstantValueKind::Complex {
-                real: negate_real(*real),
-                imaginary: negate_real(*imaginary),
-            }
-        }
+        (BoundOperator::Subtract, ConstantValueKind::Complex { real, imaginary }) => ConstantValueKind::Complex {
+            real: negate_real(*real),
+            imaginary: negate_real(*imaginary),
+        },
         (BoundOperator::Add, ConstantValueKind::Complex { real, imaginary }) => {
-            ConstantValueKind::Complex {
-                real: *real,
-                imaginary: *imaginary,
-            }
+            ConstantValueKind::Complex { real: *real, imaginary: *imaginary }
         }
         _ => return None,
     })
@@ -93,28 +81,12 @@ pub(crate) fn fold_binary(
         (ConstantValueKind::Character(left), ConstantValueKind::Character(right)) => {
             fold_ordered(operator, left, right)?
         }
-        (ConstantValueKind::String(left), ConstantValueKind::String(right)) => {
-            fold_ordered(operator, left, right)?
-        }
-        (ConstantValueKind::Real(left), ConstantValueKind::Real(right)) => {
-            fold_real_binary(operator, *left, *right)?
-        }
+        (ConstantValueKind::String(left), ConstantValueKind::String(right)) => fold_ordered(operator, left, right)?,
+        (ConstantValueKind::Real(left), ConstantValueKind::Real(right)) => fold_real_binary(operator, *left, *right)?,
         (
-            ConstantValueKind::Complex {
-                real: left_real,
-                imaginary: left_imaginary,
-            },
-            ConstantValueKind::Complex {
-                real: right_real,
-                imaginary: right_imaginary,
-            },
-        ) => fold_complex_binary(
-            operator,
-            *left_real,
-            *left_imaginary,
-            *right_real,
-            *right_imaginary,
-        )?,
+            ConstantValueKind::Complex { real: left_real, imaginary: left_imaginary },
+            ConstantValueKind::Complex { real: right_real, imaginary: right_imaginary },
+        ) => fold_complex_binary(operator, *left_real, *left_imaginary, *right_real, *right_imaginary)?,
         _ if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual) => {
             let equal = left == right;
 
@@ -193,11 +165,7 @@ fn fold_boolean_binary(
     Ok(ConstantValueKind::Boolean(value))
 }
 
-fn fold_ordered<T>(
-    operator: BoundOperator,
-    left: &T,
-    right: &T,
-) -> Result<ConstantValueKind, ConstantOperationError>
+fn fold_ordered<T>(operator: BoundOperator, left: &T, right: &T) -> Result<ConstantValueKind, ConstantOperationError>
 where
     T: Ord,
 {
@@ -284,13 +252,11 @@ fn exponentiate(
     }
 
     if value == BigInt::from(-1_i8) {
-        return Ok(integer(
-            if exponent % BigInt::from(2_u8) == BigInt::from(0_u8) {
-                BigInt::from(1_u8)
-            } else {
-                value
-            },
-        ));
+        return Ok(integer(if exponent % BigInt::from(2_u8) == BigInt::from(0_u8) {
+            BigInt::from(1_u8)
+        } else {
+            value
+        }));
     }
 
     let minimum_result_bits = BigInt::from(value.bits() - 1) * exponent + BigInt::from(1_u8);
@@ -302,22 +268,17 @@ fn exponentiate(
         });
     }
 
-    let exponent =
-        u32::try_from(exponent).map_err(|_| ConstantOperationError::ResourceLimitExceeded {
-            actual: u64::MAX,
-            maximum: u64::from(maximum_integer_bits),
-        })?;
+    let exponent = u32::try_from(exponent).map_err(|_| ConstantOperationError::ResourceLimitExceeded {
+        actual: u64::MAX,
+        maximum: u64::from(maximum_integer_bits),
+    })?;
 
     let result = value.pow(exponent);
 
     Ok(integer(result))
 }
 
-fn bitwise_not(
-    value: &IntegerConstant,
-    representation: IntegerRepresentation,
-    target_width: NonZeroU16,
-) -> BigInt {
+fn bitwise_not(value: &IntegerConstant, representation: IntegerRepresentation, target_width: NonZeroU16) -> BigInt {
     let value = to_big_integer(value);
 
     match representation {
@@ -387,12 +348,7 @@ mod tests {
     fn unsigned_bitwise_complement_uses_the_selected_width() {
         let zero = integer([]);
 
-        let result = fold_unary(
-            BoundOperator::BitwiseNot,
-            &zero,
-            Some(RepresentationRole::ScalarU8),
-            NonZeroU16::MIN,
-        );
+        let result = fold_unary(BoundOperator::BitwiseNot, &zero, Some(RepresentationRole::ScalarU8), NonZeroU16::MIN);
 
         assert_eq!(result, Ok(integer([0xff])));
     }
@@ -443,10 +399,7 @@ mod tests {
         let shift = fold_binary(BoundOperator::ShiftLeft, &one, &eight, 8);
         let exponentiation = fold_binary(BoundOperator::Exponentiate, &two, &eight, 8);
 
-        let exceeded = ConstantOperationError::ResourceLimitExceeded {
-            actual: 9,
-            maximum: 8,
-        };
+        let exceeded = ConstantOperationError::ResourceLimitExceeded { actual: 9, maximum: 8 };
 
         assert_eq!(addition, Err(exceeded));
 

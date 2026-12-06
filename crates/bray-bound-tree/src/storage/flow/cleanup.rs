@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use crate::{
     AnalysisOperationId, AsyncCleanupPhases, BoundExecutionSite, StorageAccessId, StorageCleanupAction,
-    StorageCleanupActionKind, StorageExitPoint, StorageFlow, StorageInvalidation, StorageMutation,
-    StorageTarget,
+    StorageCleanupActionKind, StorageExitPoint, StorageFlow, StorageInvalidation, StorageMutation, StorageTarget,
 };
 
 /// Storage admitted to a cleanup phase or a resumed suffix.
@@ -55,7 +54,9 @@ pub struct StorageCleanupRemainder {
 impl StorageCleanupRemainder {
     /// Retains the current owner and the part of the reached order still to run.
     pub fn at(point: Option<StorageExitPoint>, order: &[StorageAccessId], after: StorageCleanupAction) -> Self {
-        let current = order.iter().position(|access| *access == after.access)
+        let current = order
+            .iter()
+            .position(|access| *access == after.access)
             .expect("cleanup continuation retains a reached owner");
 
         Self { point, accesses: order[current..].into(), after }
@@ -88,7 +89,10 @@ impl StorageCleanupSchedule {
 
 impl StorageFlow {
     /// Reached guarded normal outcomes for one lifecycle action.
-    pub fn cleanup_outcomes(&self, action: StorageCleanupAction) -> impl Iterator<Item = (StorageMutation, usize)> + '_ {
+    pub fn cleanup_outcomes(
+        &self,
+        action: StorageCleanupAction,
+    ) -> impl Iterator<Item = (StorageMutation, usize)> + '_ {
         let first = StorageMutation::CleanupOutcome { action, row: 0 };
         let last = StorageMutation::CleanupOutcome { action, row: usize::MAX };
 
@@ -106,15 +110,18 @@ impl StorageFlow {
         mut self,
         entries: BTreeMap<(AnalysisOperationId, Option<StorageCleanupAction>), StorageCleanupEntry>,
     ) -> Self {
-        assert!(entries.iter().all(|((operation, after), entry)| {
-            operation.unit() == self.unit()
-                && after.is_none_or(|action| action.operation.unit() == self.unit())
-                && entry.orders().iter().flat_map(|order| order.iter()).all(|access| access.unit() == self.unit())
-                && entry.absent_parts.iter().all(|(access, _, phase)| {
-                    access.unit() == self.unit() && *phase != AsyncCleanupPhases::CancellationThenLifecycle
-                })
-                && entry.replacement().is_none_or(|target| target.is_valid_for(self.unit()))
-        }), "cleanup entries belong to their checked unit");
+        assert!(
+            entries.iter().all(|((operation, after), entry)| {
+                operation.unit() == self.unit()
+                    && after.is_none_or(|action| action.operation.unit() == self.unit())
+                    && entry.orders().iter().flat_map(|order| order.iter()).all(|access| access.unit() == self.unit())
+                    && entry.absent_parts.iter().all(|(access, _, phase)| {
+                        access.unit() == self.unit() && *phase != AsyncCleanupPhases::CancellationThenLifecycle
+                    })
+                    && entry.replacement().is_none_or(|target| target.is_valid_for(self.unit()))
+            }),
+            "cleanup entries belong to their checked unit"
+        );
 
         self.cleanup_entries = entries;
 
@@ -122,7 +129,11 @@ impl StorageFlow {
     }
 
     /// Reads the reached inputs of this phase or of the suffix after the given action.
-    pub fn cleanup_entry(&self, operation: AnalysisOperationId, after: Option<StorageCleanupAction>) -> Option<&StorageCleanupEntry> {
+    pub fn cleanup_entry(
+        &self,
+        operation: AnalysisOperationId,
+        after: Option<StorageCleanupAction>,
+    ) -> Option<&StorageCleanupEntry> {
         self.cleanup_entries.get(&(operation, after))
     }
 
@@ -131,11 +142,14 @@ impl StorageFlow {
         mut self,
         remainders: BTreeMap<StorageMutation, BTreeSet<StorageCleanupRemainder>>,
     ) -> Self {
-        assert!(remainders.iter().all(|(failure, rows)| {
-            matches!(failure, StorageMutation::CleanupFailure { action, .. }
+        assert!(
+            remainders.iter().all(|(failure, rows)| {
+                matches!(failure, StorageMutation::CleanupFailure { action, .. }
                 if action.operation.unit() == self.unit()
                     && rows.iter().all(|row| row.after == *action && row.accesses.first() == Some(&action.access)))
-        }), "cleanup remainders start at their owning action");
+            }),
+            "cleanup remainders start at their owning action"
+        );
 
         self.cleanup_remainders = remainders;
 
@@ -183,7 +197,8 @@ impl StorageFlow {
             row: None,
         };
 
-        self.cleanup_remainders.range(first..)
+        self.cleanup_remainders
+            .range(first..)
             .take_while(|(failure, _)| {
                 matches!(failure, StorageMutation::CleanupFailure { action, .. }
                     if action.occurrence == occurrence && action.access == access)
@@ -214,12 +229,14 @@ impl StorageFlow {
             ..first
         };
 
-        self.outcome_mutations.range(StorageMutation::Cleanup(first)..=StorageMutation::Cleanup(last)).map(|(mutation, invalidation)| {
-            let StorageMutation::Cleanup(action) = mutation else {
-                unreachable!("opaque cleanup range retains only those actions");
-            };
+        self.outcome_mutations.range(StorageMutation::Cleanup(first)..=StorageMutation::Cleanup(last)).map(
+            |(mutation, invalidation)| {
+                let StorageMutation::Cleanup(action) = mutation else {
+                    unreachable!("opaque cleanup range retains only those actions");
+                };
 
-            (action.operation, action.part, invalidation)
-        })
+                (action.operation, action.part, invalidation)
+            },
+        )
     }
 }

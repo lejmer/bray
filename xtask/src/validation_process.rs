@@ -117,11 +117,7 @@ fn execute(
 
     let deadline = Instant::now() + timeout;
 
-    let child = command
-        .stdin(Redirection::Null)
-        .stdout(Redirection::Pipe)
-        .stderr(Redirection::Pipe)
-        .start();
+    let child = command.stdin(Redirection::Null).stdout(Redirection::Pipe).stderr(Redirection::Pipe).start();
 
     let mut child = match child {
         Ok(child) => child,
@@ -149,9 +145,7 @@ fn execute(
         return Err(failure);
     }
 
-    let status = failure
-        .status
-        .expect("completed capture has reaped its child");
+    let status = failure.status.expect("completed capture has reaped its child");
 
     if require_success && !status.success() {
         failure.cause = Cause::NonzeroExit;
@@ -237,9 +231,7 @@ fn contain(child: &Job, failure: &mut Failure) {
         result => {
             let error = match result {
                 Err(error) => error,
-                Ok(None) => {
-                    io::Error::new(io::ErrorKind::TimedOut, "child was not reaped after kill")
-                }
+                Ok(None) => io::Error::new(io::ErrorKind::TimedOut, "child was not reaped after kill"),
                 Ok(Some(_)) => unreachable!("reaped status handled above"),
             };
 
@@ -265,9 +257,10 @@ fn exit_status(status: subprocess::ExitStatus) -> io::Result<ExitStatus> {
     #[cfg(windows)]
     use subprocess::windows::ExitStatusExt as _;
 
-    status.into_raw().map(ExitStatus::from_raw).ok_or_else(|| {
-        io::Error::other("validation child exit status was consumed by another waiter")
-    })
+    status
+        .into_raw()
+        .map(ExitStatus::from_raw)
+        .ok_or_else(|| io::Error::other("validation child exit status was consumed by another waiter"))
 }
 
 impl fmt::Display for Failure {
@@ -292,18 +285,10 @@ impl fmt::Display for Failure {
         }
 
         for (name, capture) in [("stdout", &self.stdout), ("stderr", &self.stderr)] {
-            write!(
-                formatter,
-                "\n{name}:\n{}",
-                String::from_utf8_lossy(&capture.bytes)
-            )?;
+            write!(formatter, "\n{name}:\n{}", String::from_utf8_lossy(&capture.bytes))?;
 
             if capture.discarded != 0 {
-                write!(
-                    formatter,
-                    "\n[{name} truncated: {} bytes discarded]",
-                    capture.discarded
-                )?;
+                write!(formatter, "\n[{name} truncated: {} bytes discarded]", capture.discarded)?;
             }
         }
 
@@ -331,12 +316,7 @@ mod tests {
 
     fn fixture(mode: &str) -> Exec {
         Exec::cmd(std::env::current_exe().expect("test executable must be available"))
-            .args([
-                "--exact",
-                "validation_process::tests::child_fixture",
-                "--ignored",
-                "--nocapture",
-            ])
+            .args(["--exact", "validation_process::tests::child_fixture", "--ignored", "--nocapture"])
             .env("BRAY_VALIDATION_PROCESS_FIXTURE", mode)
     }
 
@@ -345,15 +325,9 @@ mod tests {
         let output = success(fixture("noisy"), Duration::from_secs(5))
             .expect("noisy child must finish while both pipes are drained");
 
-        assert_eq!(
-            output.stdout.iter().filter(|byte| **byte == 0xa5).count(),
-            256 * 1024
-        );
+        assert_eq!(output.stdout.iter().filter(|byte| **byte == 0xa5).count(), 256 * 1024);
 
-        assert_eq!(
-            output.stderr.iter().filter(|byte| **byte == 0x5a).count(),
-            256 * 1024
-        );
+        assert_eq!(output.stderr.iter().filter(|byte| **byte == 0x5a).count(), 256 * 1024);
 
         assert!(!output.stdout.contains(&0x5a));
         assert!(!output.stderr.contains(&0xa5));
@@ -363,17 +337,12 @@ mod tests {
     fn timeout_preserves_partial_output_and_reaps_without_claiming_cleanup() {
         let start = Instant::now();
 
-        let failure = output(fixture("hang"), Duration::from_millis(500))
-            .expect_err("hanging child must time out");
+        let failure = output(fixture("hang"), Duration::from_millis(500)).expect_err("hanging child must time out");
 
         assert!(matches!(failure.cause, Cause::Timeout(_)));
         assert!(start.elapsed() < Duration::from_secs(5));
 
-        assert!(
-            failure
-                .command
-                .contains("validation_process::tests::child_fixture")
-        );
+        assert!(failure.command.contains("validation_process::tests::child_fixture"));
 
         assert!(String::from_utf8_lossy(&failure.stderr.bytes).contains("started"));
         assert!(!String::from_utf8_lossy(&failure.stderr.bytes).contains("fixture cleanup"));
@@ -411,43 +380,31 @@ mod tests {
     }
 
     fn assert_reaped(failure: &Failure) {
-        assert!(
-            failure.status.is_some(),
-            "child must have been reaped: {failure}"
-        );
+        assert!(failure.status.is_some(), "child must have been reaped: {failure}");
 
-        assert!(
-            failure.containment_errors.is_empty(),
-            "containment failed: {failure}"
-        );
+        assert!(failure.containment_errors.is_empty(), "containment failed: {failure}");
 
         #[cfg(target_os = "linux")]
         {
             let stdout = String::from_utf8_lossy(&failure.stdout.bytes);
 
-            let pid = stdout
-                .split("pid=")
-                .nth(1)
-                .and_then(|tail| tail.lines().next())
-                .expect("fixture must report its PID");
+            let pid =
+                stdout.split("pid=").nth(1).and_then(|tail| tail.lines().next()).expect("fixture must report its PID");
 
-            assert!(
-                !std::path::Path::new("/proc").join(pid).exists(),
-                "child remains alive or a zombie"
-            );
+            assert!(!std::path::Path::new("/proc").join(pid).exists(), "child remains alive or a zombie");
         }
     }
 
     #[test]
     fn nonzero_exit_remains_available_to_scenario_oracles_or_reports_full_failure() {
-        let result = output(fixture("nonzero"), Duration::from_secs(5))
-            .expect("expected nonzero status is a scenario outcome");
+        let result =
+            output(fixture("nonzero"), Duration::from_secs(5)).expect("expected nonzero status is a scenario outcome");
 
         assert_eq!(result.status.code(), Some(17));
         assert!(String::from_utf8_lossy(&result.stderr).contains("original failure"));
 
-        let failure = success(fixture("nonzero"), Duration::from_secs(5))
-            .expect_err("success policy must reject nonzero exit");
+        let failure =
+            success(fixture("nonzero"), Duration::from_secs(5)).expect_err("success policy must reject nonzero exit");
 
         assert!(matches!(failure.cause, Cause::NonzeroExit));
         assert_eq!(failure.status.and_then(|status| status.code()), Some(17));
@@ -476,12 +433,10 @@ mod tests {
         let directory = crate::workspace::temporary_directory();
         let executable = directory.path().join("missing-validation-executable");
 
-        let failure = output(Exec::cmd(&executable), Duration::from_secs(1))
-            .expect_err("missing child must fail to spawn");
+        let failure =
+            output(Exec::cmd(&executable), Duration::from_secs(1)).expect_err("missing child must fail to spawn");
 
-        assert!(
-            matches!(&failure.cause, Cause::Spawn(error) if error.kind() == std::io::ErrorKind::NotFound)
-        );
+        assert!(matches!(&failure.cause, Cause::Spawn(error) if error.kind() == std::io::ErrorKind::NotFound));
 
         assert!(failure.command.contains("missing-validation-executable"));
         assert!(std::error::Error::source(&*failure).is_some());
@@ -493,11 +448,8 @@ mod tests {
     fn deadline_also_bounds_a_child_that_closes_its_streams_before_hanging() {
         let start = Instant::now();
 
-        let failure = output(
-            Exec::cmd("sh").args(["-c", "exec 1>&- 2>&-; exec sleep 30"]),
-            Duration::from_millis(100),
-        )
-        .expect_err("EOF must not turn the exit wait into an unbounded wait");
+        let failure = output(Exec::cmd("sh").args(["-c", "exec 1>&- 2>&-; exec sleep 30"]), Duration::from_millis(100))
+            .expect_err("EOF must not turn the exit wait into an unbounded wait");
 
         assert!(matches!(failure.cause, Cause::Timeout(_)));
         assert!(failure.status.is_some());
@@ -518,20 +470,13 @@ mod tests {
 
         let _cleanup = Cleanup;
 
-        match std::env::var("BRAY_VALIDATION_PROCESS_FIXTURE")
-            .expect("parent sets fixture mode")
-            .as_str()
-        {
+        match std::env::var("BRAY_VALIDATION_PROCESS_FIXTURE").expect("parent sets fixture mode").as_str() {
             "noisy" => {
                 let stderr = std::thread::spawn(|| {
-                    std::io::stderr()
-                        .write_all(&vec![0x5a; 256 * 1024])
-                        .expect("fixture stderr must write");
+                    std::io::stderr().write_all(&vec![0x5a; 256 * 1024]).expect("fixture stderr must write");
                 });
 
-                std::io::stdout()
-                    .write_all(&vec![0xa5; 256 * 1024])
-                    .expect("fixture stdout must write");
+                std::io::stdout().write_all(&vec![0xa5; 256 * 1024]).expect("fixture stdout must write");
 
                 stderr.join().expect("fixture writer must finish");
             }
@@ -546,13 +491,9 @@ mod tests {
                 std::io::stdout().flush().expect("PID must reach parent");
 
                 loop {
-                    std::io::stdout()
-                        .write_all(&[0xa5; 4096])
-                        .expect("fixture stdout must drain");
+                    std::io::stdout().write_all(&[0xa5; 4096]).expect("fixture stdout must drain");
 
-                    std::io::stderr()
-                        .write_all(&[0x5a; 4096])
-                        .expect("fixture stderr must drain");
+                    std::io::stderr().write_all(&[0x5a; 4096]).expect("fixture stderr must drain");
                 }
             }
             "nonzero" => {
@@ -560,9 +501,7 @@ mod tests {
                 std::process::exit(17);
             }
             "excessive" => {
-                std::io::stdout()
-                    .write_all(&vec![0xa5; 2 * CAPTURE_LIMIT])
-                    .expect("fixture stdout must drain");
+                std::io::stdout().write_all(&vec![0xa5; 2 * CAPTURE_LIMIT]).expect("fixture stdout must drain");
             }
             mode => panic!("unexpected child fixture mode {mode}"),
         }

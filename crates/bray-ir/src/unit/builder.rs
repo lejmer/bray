@@ -4,10 +4,10 @@ use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
 
 use crate::{
-    MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation,
-    MirOperationCommit, MirOperationId, MirOperationKind, MirSourceAnchor, MirSourceOrigin,
-    MirStorage, MirStorageId, MirStorageKind, MirTargetContract, MirTerminator, MirTerminatorKind,
-    MirUnit, MirUnitId, MirUnitKey, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
+    MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationCommit,
+    MirOperationId, MirOperationKind, MirSourceAnchor, MirSourceOrigin, MirStorage, MirStorageId, MirStorageKind,
+    MirTargetContract, MirTerminator, MirTerminatorKind, MirUnit, MirUnitId, MirUnitKey, MirUnitKind, MirValue,
+    MirValueId, MirValueOrigin,
 };
 
 use super::MirCapacityError;
@@ -102,24 +102,16 @@ impl MirUnitBuilder {
 
     /// Returns the established type of storage in this builder.
     pub fn storage_type(&self, storage: MirStorageId) -> TypeId {
-        assert_eq!(
-            storage.unit(),
-            self.unit,
-            "storage belongs to this MIR builder"
-        );
+        assert_eq!(storage.unit(), self.unit, "storage belongs to this MIR builder");
 
-        self.storages[storage
-            .to_index()
-            .expect("allocated storage has a local slot")]
-        .ty()
+        self.storages[storage.to_index().expect("allocated storage has a local slot")].ty()
     }
 
     /// Returns the last operation of a block, when present.
     pub fn last_operation(&self, block: MirBlockId) -> Option<&MirOperation> {
         let operation = self.blocks[self.block_index(block)].operations.last()?;
 
-        self.operations
-            .get(operation.to_index().expect("operation has a local slot"))
+        self.operations.get(operation.to_index().expect("operation has a local slot"))
     }
 
     /// Opens a closed block by removing its last effect and its continuation.
@@ -128,22 +120,13 @@ impl MirUnitBuilder {
         let index = self.block_index(block);
         let block = &mut self.blocks[index];
 
-        let operation = block
-            .operations
-            .pop()
-            .expect("expanded block has an effect");
+        let operation = block.operations.pop().expect("expanded block has an effect");
 
-        let terminal = block
-            .terminator
-            .take()
-            .expect("expanded effect has a continuation");
+        let terminal = block.terminator.take().expect("expanded effect has a continuation");
 
         let effect = &self.operations[operation.to_index().expect("effect has a local slot")];
 
-        assert!(
-            effect.result().is_none(),
-            "effect expansion cannot remove an SSA definition"
-        );
+        assert!(effect.result().is_none(), "effect expansion cannot remove an SSA definition");
 
         self.removed_operations.push(operation);
 
@@ -289,10 +272,7 @@ impl MirUnitBuilder {
 
     /// Attaches the hidden descriptor for this unit's protected async frame.
     pub fn set_frame_descriptor(&mut self, descriptor: MirFrameDescriptor) {
-        assert!(
-            self.frame_descriptor.is_none(),
-            "MIR unit already has a frame descriptor"
-        );
+        assert!(self.frame_descriptor.is_none(), "MIR unit already has a frame descriptor");
 
         match &self.kind {
             MirUnitKind::ProtectedAsyncFrame(frame) if *frame == descriptor.frame() => {}
@@ -308,11 +288,7 @@ impl MirUnitBuilder {
     }
 
     /// Adds one block in deterministic construction order.
-    pub fn push_block(
-        &mut self,
-        source: MirSourceAnchor,
-        kind: MirBlockKind,
-    ) -> Result<MirBlockId, MirCapacityError> {
+    pub fn push_block(&mut self, source: MirSourceAnchor, kind: MirBlockKind) -> Result<MirBlockId, MirCapacityError> {
         self.assert_source(&source);
 
         let id = MirBlockId::from_slot(self.unit, compact_slot(self.blocks.len())?);
@@ -351,11 +327,7 @@ impl MirUnitBuilder {
         let block_index = self.block_index(block);
         let value = MirValueId::from_slot(self.unit, compact_slot(self.values.len())?);
 
-        self.values.push(MirValue::new(
-            source,
-            ty,
-            MirValueOrigin::BlockParameter(block),
-        ));
+        self.values.push(MirValue::new(source, ty, MirValueOrigin::BlockParameter(block)));
 
         self.blocks[block_index].parameters.push(value);
 
@@ -396,19 +368,14 @@ impl MirUnitBuilder {
                 let value = MirValueId::from_slot(self.unit, compact_slot(self.values.len())?);
 
                 // The result and operation independently retain the same source provenance.
-                self.values.push(MirValue::new(
-                    source.clone(),
-                    ty,
-                    MirValueOrigin::Operation(operation),
-                ));
+                self.values.push(MirValue::new(source.clone(), ty, MirValueOrigin::Operation(operation)));
 
                 Some(value)
             }
             None => None,
         };
 
-        self.operations
-            .push(MirOperation::new(source, kind, result));
+        self.operations.push(MirOperation::new(source, kind, result));
 
         self.blocks[block_index].operations.push(operation);
 
@@ -417,11 +384,7 @@ impl MirUnitBuilder {
 
     /// Makes the block's last structural operation borrow the enclosing collection.
     /// Source invocations retain their separate failure channel and return false.
-    pub fn borrow_cleanup_collection(
-        &mut self,
-        block: MirBlockId,
-        collection: &crate::MirCleanupCollection,
-    ) -> bool {
+    pub fn borrow_cleanup_collection(&mut self, block: MirBlockId, collection: &crate::MirCleanupCollection) -> bool {
         let Some(id) = self.blocks[self.block_index(block)].operations.last() else {
             return false;
         };
@@ -432,20 +395,12 @@ impl MirUnitBuilder {
     }
 
     /// Sets the single terminator for one block.
-    pub fn set_terminator(
-        &mut self,
-        block: MirBlockId,
-        source: MirSourceAnchor,
-        kind: MirTerminatorKind,
-    ) {
+    pub fn set_terminator(&mut self, block: MirBlockId, source: MirSourceAnchor, kind: MirTerminatorKind) {
         self.assert_source(&source);
 
         let block_index = self.block_index(block);
 
-        assert!(
-            self.blocks[block_index].terminator.is_none(),
-            "MIR block already has a terminator"
-        );
+        assert!(self.blocks[block_index].terminator.is_none(), "MIR block already has a terminator");
 
         self.blocks[block_index].terminator = Some(MirTerminator::new(source, kind));
     }
@@ -456,8 +411,7 @@ impl MirUnitBuilder {
             let terminal = block.terminator.as_ref()?;
 
             // push_block already checked that every retained block index fits its ID.
-            let slot =
-                u32::try_from(index).unwrap_or_else(|_| unreachable!("validated block index"));
+            let slot = u32::try_from(index).unwrap_or_else(|_| unreachable!("validated block index"));
 
             Some((MirBlockId::from_slot(self.unit, slot), terminal))
         })
@@ -474,9 +428,7 @@ impl MirUnitBuilder {
             let owner = MirBlockId::from_slot(self.unit, slot);
 
             if let Some(terminator) = &mut block.terminator {
-                terminator
-                    .kind
-                    .try_for_each_edge_mut(|edge| visit(owner, edge))?;
+                terminator.kind.try_for_each_edge_mut(|edge| visit(owner, edge))?;
             }
         }
 
@@ -526,32 +478,20 @@ impl MirUnitBuilder {
 
             visited[index] = true;
 
-            let block = MirBlockId::from_slot(
-                self.unit,
-                u32::try_from(index).expect("validated block index"),
-            );
+            let block = MirBlockId::from_slot(self.unit, u32::try_from(index).expect("validated block index"));
 
             if let Some(terminator) = self.blocks[index].terminator.as_ref() {
-                terminator
-                    .kind()
-                    .for_each_successor(|successor| pending.push(self.block_index(successor)));
+                terminator.kind().for_each_successor(|successor| pending.push(self.block_index(successor)));
             }
 
-            pending.extend(
-                additional_successors(block)
-                    .into_iter()
-                    .map(|successor| self.block_index(successor)),
-            );
+            pending.extend(additional_successors(block).into_iter().map(|successor| self.block_index(successor)));
         }
 
         false
     }
 
     /// Redirects established storage roots into caller-owned places without changing operations.
-    pub fn substitute_places(
-        &mut self,
-        replacements: &std::collections::BTreeMap<MirStorageId, crate::MirPlace>,
-    ) {
+    pub fn substitute_places(&mut self, replacements: &std::collections::BTreeMap<MirStorageId, crate::MirPlace>) {
         for operation in &mut self.operations {
             let mut kind = operation.kind().clone();
 
@@ -578,8 +518,7 @@ impl MirUnitBuilder {
         let index = self.block_index(block);
 
         for id in &self.blocks[index].operations {
-            let operation =
-                &mut self.operations[id.to_index().expect("allocated operation has its slot")];
+            let operation = &mut self.operations[id.to_index().expect("allocated operation has its slot")];
 
             let mut kind = operation.kind().clone();
 
@@ -597,10 +536,7 @@ impl MirUnitBuilder {
 
     /// Installs the selected receiver cleanup entries produced with this body.
     pub fn set_cleanup_continuation(&mut self, continuation: crate::MirCleanupContinuation) {
-        assert!(
-            self.cleanup_continuation.is_none(),
-            "cleanup continuation is installed once"
-        );
+        assert!(self.cleanup_continuation.is_none(), "cleanup continuation is installed once");
 
         self.cleanup_continuation = Some(continuation);
     }
@@ -609,17 +545,9 @@ impl MirUnitBuilder {
     pub fn finish(mut self, entry: MirBlockId) -> MirUnit {
         self.compact_removed_effects();
 
-        assert_eq!(
-            entry.unit(),
-            self.unit,
-            "MIR entry block belongs to another unit"
-        );
+        assert_eq!(entry.unit(), self.unit, "MIR entry block belongs to another unit");
 
-        assert_eq!(
-            self.block_kind(entry),
-            MirBlockKind::Ordinary,
-            "MIR entry block must be ordinary"
-        );
+        assert_eq!(self.block_kind(entry), MirBlockKind::Ordinary, "MIR entry block must be ordinary");
 
         let blocks = self
             .blocks
@@ -628,17 +556,9 @@ impl MirUnitBuilder {
             .map(|(index, block)| {
                 compact_slot(index).expect("MIR block identity capacity was checked at insertion");
 
-                let terminator = block
-                    .terminator
-                    .expect("MIR blocks must be terminated before finishing");
+                let terminator = block.terminator.expect("MIR blocks must be terminated before finishing");
 
-                MirBlock::new(
-                    block.source,
-                    block.kind,
-                    block.parameters,
-                    block.operations,
-                    terminator,
-                )
+                MirBlock::new(block.source, block.kind, block.parameters, block.operations, terminator)
             })
             .collect::<Vec<_>>();
 
@@ -666,9 +586,7 @@ impl MirUnitBuilder {
         let mut removed = vec![false; self.operations.len()];
 
         for operation in &self.removed_operations {
-            removed[operation
-                .to_index()
-                .expect("removed effect has a local slot")] = true;
+            removed[operation.to_index().expect("removed effect has a local slot")] = true;
         }
 
         let mut next = 0_u32;
@@ -681,9 +599,7 @@ impl MirUnitBuilder {
                 } else {
                     let id = MirOperationId::from_slot(self.unit, next);
 
-                    next = next
-                        .checked_add(1)
-                        .expect("existing operation table fits compact identities");
+                    next = next.checked_add(1).expect("existing operation table fits compact identities");
 
                     Some(id)
                 }
@@ -709,17 +625,11 @@ impl MirUnitBuilder {
 
         for value in &mut self.values {
             if let MirValueOrigin::Operation(operation) = value.origin() {
-                let mapped = mappings[operation
-                    .to_index()
-                    .expect("value producer has a local slot")]
-                .expect("effect removal preserves all value producers");
+                let mapped = mappings[operation.to_index().expect("value producer has a local slot")]
+                    .expect("effect removal preserves all value producers");
 
                 // Compaction preserves the value's independently owned immutable provenance.
-                *value = MirValue::new(
-                    value.source().clone(),
-                    value.ty(),
-                    MirValueOrigin::Operation(mapped),
-                );
+                *value = MirValue::new(value.source().clone(), value.ty(), MirValueOrigin::Operation(mapped));
             }
         }
     }
@@ -749,30 +659,24 @@ fn compact_slot(index: usize) -> Result<u32, MirCapacityError> {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor, CheckedMemoryOperationKind};
-    use bray_runtime_interface::{
-        ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion,
-    };
+    use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
     use bray_source::SourceVersion;
     use bray_symbols::BorrowKind;
     use bray_testing::test_bound_unit;
 
     use super::MirUnitBuilder;
     use crate::{
-        MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCleanupEdge,
-        MirCleanupPhase, MirEdge, MirFrameDescriptor, MirFrameState, MirFrameStateId,
-        MirImmediateValue, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
-        MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
-        MirTerminatorKind, MirUnitKind,
+        MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
+        MirFrameDescriptor, MirFrameState, MirFrameStateId, MirImmediateValue, MirMemoryOperation, MirOperand,
+        MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
+        MirStorageKind, MirTerminatorKind, MirUnitKind,
     };
 
     #[test]
     fn compiler_provided_bodies_reject_other_declarations_and_source_anchors() {
         let definition = |ordinal| {
             bray_symbols::CallableDefinitionId::try_new(
-                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(
-                    ordinal,
-                ))
-                .into(),
+                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(ordinal)).into(),
             )
             .expect("fixture callable definition id must be valid")
         };
@@ -789,10 +693,9 @@ mod tests {
 
         let bound = test_bound_unit(4);
 
-        for foreign in [
-            MirSourceAnchor::CompilerProvidedCallable(definition(4)),
-            MirSourceAnchor::from(bound.key().source()),
-        ] {
+        for foreign in
+            [MirSourceAnchor::CompilerProvidedCallable(definition(4)), MirSourceAnchor::from(bound.key().source())]
+        {
             assert!(
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     builder.push_block(foreign, MirBlockKind::Ordinary)
@@ -805,26 +708,13 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         let unit = builder.finish(entry);
 
-        assert_eq!(
-            unit.key(),
-            &crate::MirUnitKey::CompilerProvidedCallable(owner)
-        );
+        assert_eq!(unit.key(), &crate::MirUnitKey::CompilerProvidedCallable(owner));
 
-        assert_eq!(
-            unit.source(),
-            &crate::MirSourceOrigin::CompilerProvidedCallable(owner)
-        );
+        assert_eq!(unit.source(), &crate::MirSourceOrigin::CompilerProvidedCallable(owner));
     }
 
     #[test]
@@ -844,10 +734,7 @@ mod tests {
         let operation = match builder.push_operation(
             entry,
             source.clone(),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place,
-            },
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
             Some(ty),
         ) {
             Ok(operation) => operation,
@@ -882,11 +769,7 @@ mod tests {
         assert_eq!(unit.storages().len(), 1);
         assert_eq!(unit.values().len(), 2);
 
-        assert_eq!(
-            unit.operation(operation.operation())
-                .and_then(|item| item.result()),
-            Some(result)
-        );
+        assert_eq!(unit.operation(operation.operation()).and_then(|item| item.result()), Some(result));
     }
 
     #[test]
@@ -925,15 +808,8 @@ mod tests {
         );
 
         for operand in [
-            MirOperand::Immediate {
-                value: MirImmediateValue::Unit,
-                ty,
-            },
-            MirOperand::Copy(MirPlace::new(
-                crate::MirStorageId::from_slot(entry.unit(), 0),
-                [],
-                ty,
-            )),
+            MirOperand::Immediate { value: MirImmediateValue::Unit, ty },
+            MirOperand::Copy(MirPlace::new(crate::MirStorageId::from_slot(entry.unit(), 0), [], ty)),
         ] {
             assert_eq!(builder.operand_type(&operand), ty);
         }
@@ -951,12 +827,7 @@ mod tests {
 
         assert!(!builder.has_incoming_edge(join));
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Goto(MirEdge::new(join, [])),
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Goto(MirEdge::new(join, [])));
 
         assert!(builder.has_incoming_edge(join));
     }
@@ -972,22 +843,9 @@ mod tests {
         let disconnected = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let join = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
 
-        set_terminator(
-            &mut builder,
-            disconnected,
-            source,
-            MirTerminatorKind::Goto(MirEdge::new(join, [])),
-        );
+        set_terminator(&mut builder, disconnected, source, MirTerminatorKind::Goto(MirEdge::new(join, [])));
 
         assert!(builder.has_incoming_edge(join));
         assert!(!builder.is_reachable(entry, join, |_| std::iter::empty()));
@@ -1004,18 +862,11 @@ mod tests {
         let dispatcher = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let join = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Goto(MirEdge::new(dispatcher, [])),
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Goto(MirEdge::new(dispatcher, [])));
 
         assert!(!builder.is_reachable(entry, join, |_| std::iter::empty()));
 
-        assert!(builder.is_reachable(entry, join, |block| {
-            (block == dispatcher).then_some(join)
-        }));
+        assert!(builder.is_reachable(entry, join, |block| { (block == dispatcher).then_some(join) }));
     }
 
     #[test]
@@ -1028,11 +879,7 @@ mod tests {
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let cancellation = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        let lifecycle = push_block(
-            &mut builder,
-            source.clone(),
-            MirBlockKind::LifecycleResolution,
-        );
+        let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
         set_terminator(
             &mut builder,
@@ -1054,27 +901,13 @@ mod tests {
             )),
         );
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
 
         let unit = finish(builder, entry);
 
-        assert_eq!(
-            unit.block(cancellation).map(|block| block.kind()),
-            Some(MirBlockKind::CleanupBroadcast)
-        );
+        assert_eq!(unit.block(cancellation).map(|block| block.kind()), Some(MirBlockKind::CleanupBroadcast));
 
-        assert_eq!(
-            unit.block(lifecycle).map(|block| block.kind()),
-            Some(MirBlockKind::LifecycleResolution)
-        );
+        assert_eq!(unit.block(lifecycle).map(|block| block.kind()), Some(MirBlockKind::LifecycleResolution));
     }
 
     #[test]
@@ -1086,11 +919,7 @@ mod tests {
 
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        let lifecycle = push_block(
-            &mut builder,
-            source.clone(),
-            MirBlockKind::LifecycleResolution,
-        );
+        let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
         set_terminator(
             &mut builder,
@@ -1102,15 +931,7 @@ mod tests {
             )),
         );
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1124,28 +945,11 @@ mod tests {
 
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        let lifecycle = push_block(
-            &mut builder,
-            source.clone(),
-            MirBlockKind::LifecycleResolution,
-        );
+        let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(lifecycle, [])),
-        );
+        set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Goto(MirEdge::new(lifecycle, [])));
 
-        set_terminator(
-            &mut builder,
-            lifecycle,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1172,15 +976,7 @@ mod tests {
             },
         );
 
-        set_terminator(
-            &mut builder,
-            other,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, other, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1200,25 +996,14 @@ mod tests {
         let _operation = match builder.push_operation(
             entry,
             source.clone(),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place,
-            },
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
             None,
         ) {
             Ok(operation) => operation.operation(),
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1229,10 +1014,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
         let ty = crate::test_support::test_type();
 
-        let operand = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let operand = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         for count in 0..=2 {
             let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
@@ -1255,10 +1037,7 @@ mod tests {
                 &mut builder,
                 entry,
                 source.clone(),
-                MirTerminatorKind::Return {
-                    value: None,
-                    report: None,
-                },
+                MirTerminatorKind::Return { value: None, report: None },
             );
 
             if count == 1 {
@@ -1275,10 +1054,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
         let ty = crate::test_support::test_type();
 
-        let operand = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let operand = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
@@ -1298,15 +1074,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1318,10 +1086,7 @@ mod tests {
         let ty = crate::test_support::test_type();
         let other = crate::test_support::test_other_type();
 
-        let operand = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let operand = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
@@ -1341,15 +1106,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1360,10 +1117,7 @@ mod tests {
         let source = MirSourceAnchor::from(bound.key().source());
         let ty = crate::test_support::test_type();
 
-        let operand = MirOperand::Immediate {
-            value: MirImmediateValue::Unit,
-            ty,
-        };
+        let operand = MirOperand::Immediate { value: MirImmediateValue::Unit, ty };
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
@@ -1386,15 +1140,7 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1410,47 +1156,30 @@ mod tests {
         let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let storage = push_storage(&mut builder, source.clone(), storage_type);
 
-        let projection = MirProjection::new(
-            MirProjectionKind::TupleField(0),
-            storage_type,
-            projected_type,
-        );
+        let projection = MirProjection::new(MirProjectionKind::TupleField(0), storage_type, projected_type);
 
         let place = MirPlace::new(storage, [projection], storage_type);
 
         match builder.push_operation(
             entry,
             source.clone(),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place,
-            },
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
             Some(storage_type),
         ) {
             Ok(_) => {}
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         assert!(!builder.finish(entry).is_valid());
     }
 
     #[test]
     fn checked_cleanup_outcomes_require_a_local_cancellation_edge_and_fallible_operation() {
-        for (fallible, cancellation_kind) in [
-            (true, MirBlockKind::Ordinary),
-            (false, MirBlockKind::Ordinary),
-            (true, MirBlockKind::LifecycleResolution),
-        ] {
+        for (fallible, cancellation_kind) in
+            [(true, MirBlockKind::Ordinary), (false, MirBlockKind::Ordinary), (true, MirBlockKind::LifecycleResolution)]
+        {
             let bound = test_bound_unit(6);
             let source = MirSourceAnchor::from(bound.key().source());
             let ty = crate::test_support::test_type();
@@ -1465,19 +1194,12 @@ mod tests {
             let report = MirPlace::new(report_storage, [], ty);
 
             let operation = if fallible {
-                MirOperationKind::Destroy {
-                    collection: None,
-                    place,
-                    abandoned: None,
-                }
+                MirOperationKind::Destroy { collection: None, place, abandoned: None }
             } else {
                 MirOperationKind::Store {
                     kind: crate::MirStoreKind::Initialize,
                     destination: place,
-                    value: MirOperand::Immediate {
-                        value: MirImmediateValue::Unit,
-                        ty,
-                    },
+                    value: MirOperand::Immediate { value: MirImmediateValue::Unit, ty },
                 }
             };
 
@@ -1502,10 +1224,7 @@ mod tests {
                     &mut builder,
                     block,
                     source.clone(),
-                    MirTerminatorKind::Return {
-                        value: None,
-                        report: None,
-                    },
+                    MirTerminatorKind::Return { value: None, report: None },
                 );
             }
 
@@ -1534,30 +1253,17 @@ mod tests {
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
 
-        let entry = push_block(
-            &mut builder,
-            MirSourceAnchor::from(source),
-            MirBlockKind::Ordinary,
-        );
+        let entry = push_block(&mut builder, MirSourceAnchor::from(source), MirBlockKind::Ordinary);
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { builder.finish(entry) }))
-                .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { builder.finish(entry) })).is_err());
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
 
-        let foreign = BoundSourceAnchor::new(
-            source.syntax(),
-            SourceVersion::new(source.source_version().raw() + 1),
-        );
+        let foreign = BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                builder.push_block(
-                    MirSourceAnchor::source(BoundNodeOrigin::source(foreign)),
-                    MirBlockKind::Ordinary,
-                )
+                builder.push_block(MirSourceAnchor::source(BoundNodeOrigin::source(foreign)), MirBlockKind::Ordinary)
             }))
             .is_err()
         );
@@ -1581,30 +1287,16 @@ mod tests {
 
         let task = MirPlace::new(storage, [], ty);
 
-        let runtime =
-            MirRuntimeReference::new(RuntimeAbiRole::TaskStart, RuntimeAbiVersion::new(1, 0));
+        let runtime = MirRuntimeReference::new(RuntimeAbiRole::TaskStart, RuntimeAbiVersion::new(1, 0));
 
         let operation = MirAsyncOperation::RequestTaskCancellation { task, runtime };
 
-        match builder.push_operation(
-            entry,
-            source.clone(),
-            MirOperationKind::Async(operation),
-            None,
-        ) {
+        match builder.push_operation(entry, source.clone(), MirOperationKind::Async(operation), None) {
             Ok(_) => {}
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(
-            &mut builder,
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         let descriptor = frame_descriptor(frame, entry, ty);
 
@@ -1633,11 +1325,7 @@ mod tests {
         )
     }
 
-    fn push_block(
-        builder: &mut MirUnitBuilder,
-        source: MirSourceAnchor,
-        kind: MirBlockKind,
-    ) -> crate::MirBlockId {
+    fn push_block(builder: &mut MirUnitBuilder, source: MirSourceAnchor, kind: MirBlockKind) -> crate::MirBlockId {
         match builder.push_block(source, kind) {
             Ok(block) => block,
             Err(error) => panic!("test MIR block must be valid: {error:?}"),
@@ -1685,22 +1373,11 @@ mod tests {
         entry: crate::MirBlockId,
         result_type: bray_symbols::TypeId,
     ) -> MirFrameDescriptor {
-        let state = MirFrameState::new(
-            MirFrameStateId::new(0),
-            entry,
-            crate::MirFrameRetention::new(entry, [], []),
-        );
+        let state = MirFrameState::new(MirFrameStateId::new(0), entry, crate::MirFrameRetention::new(entry, [], []));
 
         let abi = RuntimeAbiVersion::new(1, 0);
 
-        match MirFrameDescriptor::new(
-            frame,
-            abi,
-            ProtectedFrameAbiVersions::uniform(abi),
-            result_type,
-            None,
-            [state],
-        ) {
+        match MirFrameDescriptor::new(frame, abi, ProtectedFrameAbiVersions::uniform(abi), result_type, None, [state]) {
             Ok(descriptor) => descriptor,
             Err(error) => panic!("test frame descriptor must be valid: {error:?}"),
         }

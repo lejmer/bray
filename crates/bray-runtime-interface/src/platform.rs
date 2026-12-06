@@ -103,20 +103,11 @@ mod tests {
 
     #[test]
     fn complete_platform_role_catalog_has_unique_identities() {
-        let ids = PlatformServiceRole::ALL
-            .iter()
-            .map(|role| role.id())
-            .collect::<BTreeSet<_>>();
+        let ids = PlatformServiceRole::ALL.iter().map(|role| role.id()).collect::<BTreeSet<_>>();
 
-        let names = PlatformServiceRole::ALL
-            .iter()
-            .map(|role| role.as_str())
-            .collect::<BTreeSet<_>>();
+        let names = PlatformServiceRole::ALL.iter().map(|role| role.as_str()).collect::<BTreeSet<_>>();
 
-        let symbols = PlatformServiceRole::ALL
-            .iter()
-            .map(|role| role.native_symbol())
-            .collect::<BTreeSet<_>>();
+        let symbols = PlatformServiceRole::ALL.iter().map(|role| role.native_symbol()).collect::<BTreeSet<_>>();
 
         assert_eq!(ids.len(), PlatformServiceRole::ALL.len());
         assert_eq!(names.len(), PlatformServiceRole::ALL.len());
@@ -140,11 +131,7 @@ mod tests {
 
         assert_eq!(
             role.signature().parameters(),
-            [
-                PlatformAbiType::PointerU8,
-                PlatformAbiType::U64,
-                PlatformAbiType::PointerU64,
-            ]
+            [PlatformAbiType::PointerU8, PlatformAbiType::U64, PlatformAbiType::PointerU64,]
         );
 
         assert_eq!(role.signature().result(), PlatformAbiType::Status);
@@ -152,15 +139,9 @@ mod tests {
         assert_eq!(input_lock.id(), 0x0102);
         assert_eq!(input_lock.as_str(), "platform.standard_input.lock");
 
-        assert_eq!(
-            PlatformServiceRole::from_id(input_lock.id()),
-            Some(input_lock)
-        );
+        assert_eq!(PlatformServiceRole::from_id(input_lock.id()), Some(input_lock));
 
-        assert_eq!(
-            PlatformServiceRole::from_name(input_lock.as_str()),
-            Some(input_lock)
-        );
+        assert_eq!(PlatformServiceRole::from_name(input_lock.as_str()), Some(input_lock));
 
         assert!(input_lock.signature().parameters().is_empty());
         assert_eq!(input_lock.signature().result(), PlatformAbiType::Status);
@@ -214,29 +195,17 @@ mod tests {
         assert_eq!(create.id(), 0x0331);
         assert_eq!(create.as_str(), "platform.thread_storage.create");
 
-        assert_eq!(
-            create.signature().parameters(),
-            [
-                PlatformAbiType::FunctionPointer,
-                PlatformAbiType::PointerU64
-            ]
-        );
+        assert_eq!(create.signature().parameters(), [PlatformAbiType::FunctionPointer, PlatformAbiType::PointerU64]);
 
         assert_eq!(load.id(), 0x0332);
         assert_eq!(load.as_str(), "platform.thread_storage.load");
 
-        assert_eq!(
-            load.signature().parameters(),
-            [PlatformAbiType::U64, PlatformAbiType::RawAddressPointer]
-        );
+        assert_eq!(load.signature().parameters(), [PlatformAbiType::U64, PlatformAbiType::RawAddressPointer]);
 
         assert_eq!(store.id(), 0x0333);
         assert_eq!(store.as_str(), "platform.thread_storage.store");
 
-        assert_eq!(
-            store.signature().parameters(),
-            [PlatformAbiType::U64, PlatformAbiType::PointerU8]
-        );
+        assert_eq!(store.signature().parameters(), [PlatformAbiType::U64, PlatformAbiType::PointerU8]);
 
         assert_eq!(destroy.id(), 0x0334);
         assert_eq!(destroy.as_str(), "platform.thread_storage.destroy");
@@ -254,29 +223,19 @@ mod tests {
     fn filesystem_close_roles_report_release_with_expected_symbols() {
         for (role, symbol) in [
             (PlatformServiceRole::FileClose, "bray_platform_file_close"),
-            (
-                PlatformServiceRole::DirectoryClose,
-                "bray_platform_directory_close",
-            ),
+            (PlatformServiceRole::DirectoryClose, "bray_platform_directory_close"),
         ] {
             assert_eq!(role.native_symbol(), symbol);
 
             assert_eq!(
                 role.signature().parameters(),
-                [
-                    PlatformAbiType::U64,
-                    PlatformAbiType::U32,
-                    PlatformAbiType::PointerU32
-                ]
+                [PlatformAbiType::U64, PlatformAbiType::U32, PlatformAbiType::PointerU32]
             );
 
             assert_eq!(role.signature().result(), PlatformAbiType::Status);
         }
 
-        assert_eq!(
-            PlatformServiceRole::DirectoryNext.native_symbol(),
-            "bray_platform_directory_next"
-        );
+        assert_eq!(PlatformServiceRole::DirectoryNext.native_symbol(), "bray_platform_directory_next");
     }
 
     #[test]
@@ -312,14 +271,8 @@ mod tests {
         assert_eq!(binding.module().collect::<Vec<_>>(), ["std", "io"]);
         assert_eq!(binding.declaration(), "platform_standard_output_flush");
 
-        assert_eq!(
-            binding.dotted_path(),
-            "std.io.platform_standard_output_flush"
-        );
+        assert_eq!(binding.dotted_path(), "std.io.platform_standard_output_flush");
 
-        assert_eq!(
-            PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "flush"),
-            None
-        );
+        assert_eq!(PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "flush"), None);
     }
 }

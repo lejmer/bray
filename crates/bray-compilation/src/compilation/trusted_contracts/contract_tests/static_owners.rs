@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
+use super::fixtures::production_host_compilation;
 use crate::test_support::{compilation, source_function_body_key};
-use super::fixtures::{production_host_compilation};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn borrowed_completion_keeps_the_selected_static_instance() {
@@ -40,7 +40,8 @@ fn borrowed_completion_keeps_the_selected_static_instance() {
 #[test]
 fn equal_const_results_retain_independent_owner_authority() {
     for (observed, valid) in [("first", true), ("second", false)] {
-        let application = compilation(&format!(r#"
+        let application = compilation(&format!(
+            r#"
             trusted module app;
 
             struct Marker
@@ -78,7 +79,8 @@ fn equal_const_results_retain_independent_owner_authority() {
                 activate(&first);
                 observe(&{observed});
             }}
-        "#));
+        "#
+        ));
 
         let body = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -97,16 +99,8 @@ fn static_initializers_preserve_only_established_owner_authority() {
         ("{ let prepared = create(); yield prepared; }", "", true),
         ("Owner { marker = Marker {} }", "", false),
         ("create()", "change();", true),
-        (
-            "create()",
-            "let address = core.memory.address_of<Owner>(&OWNER); change();",
-            true,
-        ),
-        (
-            "create()",
-            "let address = core.memory.address_of<Owner>(&OWNER); publish(address); change();",
-            false,
-        ),
+        ("create()", "let address = core.memory.address_of<Owner>(&OWNER); change();", true),
+        ("create()", "let address = core.memory.address_of<Owner>(&OWNER); publish(address); change();", false),
     ] {
         let source = format!(
             r#"
@@ -196,11 +190,7 @@ fn static_marker_preservation_keeps_selected_instances_distinct() {
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
         if valid {
-            assert!(
-                !checked.diagnostics().has_errors(),
-                "{:?}",
-                checked.diagnostics()
-            );
+            assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 checked.diagnostics(),
@@ -212,8 +202,8 @@ fn static_marker_preservation_keeps_selected_instances_distinct() {
 
 #[test]
 fn production_process_context_preserves_static_once_authority() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let mut failures = Vec::new();
 
@@ -257,17 +247,11 @@ fn production_host_statics_require_mutation_authority() {
 
         let diagnostics = checked
             .iter()
-            .filter(|diagnostic| {
-                diagnostic
-                    .primary_span()
-                    .is_some_and(|span| span.source_id() == source_id)
-            })
+            .filter(|diagnostic| diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id))
             .collect::<Vec<_>>();
 
         assert!(
-            diagnostics.iter().all(|diagnostic| {
-                diagnostic.kind() != DiagnosticKind::BindingUndeclaredDependency
-            }),
+            diagnostics.iter().all(|diagnostic| { diagnostic.kind() != DiagnosticKind::BindingUndeclaredDependency }),
             "{diagnostics:?}"
         );
 

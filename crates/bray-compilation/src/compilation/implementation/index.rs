@@ -5,8 +5,8 @@ use bray_base::shared_slice;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     BorrowKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericParameterSymbolId,
-    ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolKey,
-    TargetDependency, TraitApplicationId, TraitSymbolId, TypeData, TypeId,
+    ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolKey, TargetDependency, TraitApplicationId,
+    TraitSymbolId, TypeData, TypeId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -33,14 +33,8 @@ pub(super) struct ImplementationFamilyKey {
 }
 
 impl ImplementationFamilyKey {
-    pub(super) const fn new(
-        subject: ImplementationFamilySubject,
-        trait_definition: TraitSymbolId,
-    ) -> Self {
-        Self {
-            subject,
-            trait_definition,
-        }
+    pub(super) const fn new(subject: ImplementationFamilySubject, trait_definition: TraitSymbolId) -> Self {
+        Self { subject, trait_definition }
     }
 
     pub(super) const fn subject(self) -> ImplementationFamilySubject {
@@ -126,10 +120,7 @@ impl ImplementationHeader {
         &self.diagnostics
     }
 
-    pub(super) fn family_key(
-        &self,
-        values: &SemanticValueStore,
-    ) -> Option<ImplementationFamilyKey> {
+    pub(super) fn family_key(&self, values: &SemanticValueStore) -> Option<ImplementationFamilyKey> {
         let application = values.trait_application_data(self.trait_application);
 
         family_subject(self.subject, values)
@@ -144,10 +135,7 @@ pub(in crate::compilation) struct ImplementationHeaderIndex {
 }
 
 impl ImplementationHeaderIndex {
-    pub(super) fn new(
-        headers: impl IntoIterator<Item = ImplementationHeader>,
-        values: &SemanticValueStore,
-    ) -> Self {
+    pub(super) fn new(headers: impl IntoIterator<Item = ImplementationHeader>, values: &SemanticValueStore) -> Self {
         let mut buckets: BTreeMap<HeaderBucket, Vec<ImplementationHeader>> = BTreeMap::new();
 
         for header in headers {
@@ -174,10 +162,7 @@ impl ImplementationHeaderIndex {
         let positions = buckets
             .iter()
             .flat_map(|(bucket, headers)| {
-                headers
-                    .iter()
-                    .enumerate()
-                    .map(|(index, header)| (header.implementation(), (*bucket, index)))
+                headers.iter().enumerate().map(|(index, header)| (header.implementation(), (*bucket, index)))
             })
             .collect();
 
@@ -192,11 +177,7 @@ impl ImplementationHeaderIndex {
     ) -> Vec<&ImplementationHeader> {
         let buckets = query_buckets(subject, values);
 
-        merge_headers(
-            buckets
-                .into_iter()
-                .map(|subject| self.bucket(trait_definition, subject)),
-        )
+        merge_headers(buckets.into_iter().map(|subject| self.bucket(trait_definition, subject)))
     }
 
     pub(in crate::compilation) fn headers(&self) -> Vec<&ImplementationHeader> {
@@ -212,25 +193,12 @@ impl ImplementationHeaderIndex {
         self.buckets.get(bucket)?.get(*index)
     }
 
-    fn bucket(
-        &self,
-        trait_definition: TraitSymbolId,
-        subject: SubjectBucket,
-    ) -> &[ImplementationHeader] {
-        self.buckets
-            .get(&HeaderBucket {
-                trait_definition,
-                subject,
-            })
-            .map(Arc::as_ref)
-            .unwrap_or(&[])
+    fn bucket(&self, trait_definition: TraitSymbolId, subject: SubjectBucket) -> &[ImplementationHeader] {
+        self.buckets.get(&HeaderBucket { trait_definition, subject }).map(Arc::as_ref).unwrap_or(&[])
     }
 }
 
-fn family_subject(
-    subject: TypeId,
-    values: &SemanticValueStore,
-) -> Option<ImplementationFamilySubject> {
+fn family_subject(subject: TypeId, values: &SemanticValueStore) -> Option<ImplementationFamilySubject> {
     let subject = values.type_data(subject);
 
     match subject {
@@ -239,9 +207,7 @@ fn family_subject(
             let target = values.type_data(*target);
 
             match target {
-                TypeData::Named { definition, .. } => {
-                    Some(ImplementationFamilySubject::Borrowed(*kind, *definition))
-                }
+                TypeData::Named { definition, .. } => Some(ImplementationFamilySubject::Borrowed(*kind, *definition)),
                 _ => None,
             }
         }
@@ -252,10 +218,7 @@ fn family_subject(
 fn merge_headers<'index>(
     buckets: impl IntoIterator<Item = &'index [ImplementationHeader]>,
 ) -> Vec<&'index ImplementationHeader> {
-    let mut merged = buckets
-        .into_iter()
-        .flat_map(<[ImplementationHeader]>::iter)
-        .collect::<Vec<_>>();
+    let mut merged = buckets.into_iter().flat_map(<[ImplementationHeader]>::iter).collect::<Vec<_>>();
 
     merged.sort_by(|left, right| left.key.cmp(&right.key));
 
@@ -276,9 +239,7 @@ fn classify_subject(
     let data = values.type_data(subject);
 
     match data {
-        TypeData::TypeParameter(parameter)
-            if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) =>
-        {
+        TypeData::TypeParameter(parameter) if parameters.contains(&GenericParameterSymbolId::Type(*parameter)) => {
             SubjectBucket::Generic
         }
         TypeData::Named { definition, .. } => SubjectBucket::Named(*definition),
@@ -292,9 +253,7 @@ fn classify_subject(
                 {
                     SubjectBucket::BorrowGeneric(*kind)
                 }
-                TypeData::Named { definition, .. } => {
-                    SubjectBucket::BorrowNamed(*kind, *definition)
-                }
+                TypeData::Named { definition, .. } => SubjectBucket::BorrowNamed(*kind, *definition),
                 TypeData::Generator(_) => SubjectBucket::BorrowGenerator(*kind),
                 _ => SubjectBucket::Exact(subject),
             }
@@ -313,9 +272,7 @@ fn query_buckets(subject: TypeId, values: &SemanticValueStore) -> Vec<SubjectBuc
             let target = values.type_data(*target);
 
             match target {
-                TypeData::Named { definition, .. } => {
-                    SubjectBucket::BorrowNamed(*kind, *definition)
-                }
+                TypeData::Named { definition, .. } => SubjectBucket::BorrowNamed(*kind, *definition),
                 TypeData::Generator(_) => SubjectBucket::BorrowGenerator(*kind),
                 _ => SubjectBucket::Exact(subject),
             }
@@ -337,8 +294,8 @@ mod tests {
     use std::sync::Arc;
 
     use bray_symbols::{
-        BorrowKind, GenericOwnerId, GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore,
-        StructSymbolId, SymbolId, TypeData,
+        BorrowKind, GenericOwnerId, GenericSubstitutionData, NamedTypeSymbolId, SemanticValueStore, StructSymbolId,
+        SymbolId, TypeData,
     };
 
     use super::{SubjectBucket, query_buckets};
@@ -359,19 +316,13 @@ mod tests {
             .unwrap_or_else(|error| panic!("named type must be valid: {error:?}"));
 
         let named_borrow = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Shared,
-                target: named,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: named })
             .unwrap_or_else(|error| panic!("named borrow must be valid: {error:?}"));
 
         assert_eq!(
             query_buckets(named_borrow, &values),
             vec![
-                SubjectBucket::BorrowNamed(
-                    BorrowKind::Shared,
-                    NamedTypeSymbolId::Struct(structure),
-                ),
+                SubjectBucket::BorrowNamed(BorrowKind::Shared, NamedTypeSymbolId::Struct(structure),),
                 SubjectBucket::Generic,
                 SubjectBucket::BorrowGeneric(BorrowKind::Shared),
             ]
@@ -382,10 +333,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("tuple type must be valid: {error:?}"));
 
         let tuple_borrow = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: tuple,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: tuple })
             .unwrap_or_else(|error| panic!("tuple borrow must be valid: {error:?}"));
 
         assert_eq!(
@@ -399,14 +347,10 @@ mod tests {
     }
 
     fn semantic_values() -> SemanticValueStore {
-        SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"))
+        SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"))
     }
 
-    fn empty_substitution(
-        values: &SemanticValueStore,
-        owner: StructSymbolId,
-    ) -> bray_symbols::GenericSubstitutionId {
+    fn empty_substitution(values: &SemanticValueStore, owner: StructSymbolId) -> bray_symbols::GenericSubstitutionId {
         let owner = GenericOwnerId::try_new(owner.into())
             .unwrap_or_else(|| panic!("structure must support generic substitution"));
 

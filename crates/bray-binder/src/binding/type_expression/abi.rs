@@ -12,9 +12,7 @@ use super::diagnostic::callable_abi_diagnostic;
 /// Binds the callable ABI selected by an ordered directive surface.
 ///
 /// Invalid or repeated directives retain diagnostics and recover to a stable ABI value.
-pub fn bind_callable_abi(
-    directives: impl IntoIterator<Item = AbiDirectiveSyntax>,
-) -> DiagnosticResult<CallableAbi> {
+pub fn bind_callable_abi(directives: impl IntoIterator<Item = AbiDirectiveSyntax>) -> DiagnosticResult<CallableAbi> {
     let mut directives = directives.into_iter();
     let mut diagnostics = DiagnosticBag::new();
 
@@ -27,9 +25,7 @@ pub fn bind_callable_abi(
     let abi = parse_abi(&directive).unwrap_or_else(|| {
         diagnostics.add(
             callable_abi_diagnostic(&directive, DiagnosticKind::BindingInvalidCallableAbi)
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi,
-                )),
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi)),
         );
 
         CallableAbi::Bray
@@ -37,11 +33,9 @@ pub fn bind_callable_abi(
 
     for duplicate in directives {
         diagnostics.add(
-            callable_abi_diagnostic(&duplicate, DiagnosticKind::BindingDuplicateCallableAbi)
-                .with_related_location(DiagnosticRelatedLocation::new(
-                    DiagnosticRelatedLocationKind::FirstDirective,
-                    first_span,
-                )),
+            callable_abi_diagnostic(&duplicate, DiagnosticKind::BindingDuplicateCallableAbi).with_related_location(
+                DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::FirstDirective, first_span),
+            ),
         );
     }
 
@@ -75,10 +69,7 @@ fn parse_abi(directive: &AbiDirectiveSyntax) -> Option<CallableAbi> {
 }
 
 impl<Upstream> TypeExpressionBinder<'_, Upstream> {
-    pub(super) fn bind_optional_callable_abi(
-        &mut self,
-        directives: Option<&CallableDirectivesSyntax>,
-    ) -> CallableAbi {
+    pub(super) fn bind_optional_callable_abi(&mut self, directives: Option<&CallableDirectivesSyntax>) -> CallableAbi {
         let result = match directives {
             Some(directives) => bind_callable_abi(directives.abi_directives()),
             None => DiagnosticResult::without_diagnostics(CallableAbi::Bray),
@@ -101,21 +92,14 @@ mod tests {
 
     #[test]
     fn repeated_callable_abi_directives_publish_exact_structured_diagnostics() {
-        let sources = test_source_store([concat!(
-            "module app;\n",
-            "@abi(c)\n",
-            "@abi(system)\n",
-            "func main()\n",
-            "{\n",
-            "}\n",
-        )]);
+        let sources =
+            test_source_store([
+                concat!("module app;\n", "@abi(c)\n", "@abi(system)\n", "func main()\n", "{\n", "}\n",),
+            ]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
 
-        let declarations = parsed
-            .source_unit()
-            .function_declarations()
-            .collect::<Vec<_>>();
+        let declarations = parsed.source_unit().function_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("test source must contain one function declaration");
@@ -129,11 +113,7 @@ mod tests {
         );
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::BindingDuplicateCallableAbi]
         );
     }

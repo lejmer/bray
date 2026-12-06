@@ -7,13 +7,8 @@ use bray_standard_library::{PackageSourceAuthority, is_public_standard_library_p
 use bray_symbols::{PackageIdentity, PackageVersion, ProductKind};
 use bray_target::{NativeTarget, TargetIdentity};
 
-use crate::manifest::{
-    ProjectDocumentText, TargetManifest, WorkspacePackageManifest, decode_workspace_manifest,
-};
-use crate::{
-    ProjectGraph, ProjectLoadError, ProjectPackage, ProjectPath, ProjectTarget,
-    WORKSPACE_MANIFEST_FILE_NAME,
-};
+use crate::manifest::{ProjectDocumentText, TargetManifest, WorkspacePackageManifest, decode_workspace_manifest};
+use crate::{ProjectGraph, ProjectLoadError, ProjectPackage, ProjectPath, ProjectTarget, WORKSPACE_MANIFEST_FILE_NAME};
 
 use super::package::{PendingPackage, load_package};
 use super::validation::{local_name, paths_overlap, project_path, read_manifest_source};
@@ -31,14 +26,8 @@ pub fn load_project_graph(workspace_root: &Path) -> Result<ProjectGraph, Project
 ///
 /// Every package in the workspace must use the reserved `std` namespace. This
 /// authority does not change source-language trust or semantic checking rules.
-pub fn load_standard_library_project_graph(
-    workspace_root: &Path,
-) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(
-        workspace_root,
-        PackageSourceAuthority::StandardLibrary,
-        None,
-    )
+pub fn load_standard_library_project_graph(workspace_root: &Path) -> Result<ProjectGraph, ProjectLoadError> {
+    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::StandardLibrary, None)
 }
 
 /// Loads an ordinary workspace and executes selected generators through the supplied sandbox host.
@@ -57,11 +46,7 @@ pub fn load_standard_library_project_graph_with_generators(
     workspace_root: &Path,
     host: &mut crate::GeneratorHost<'_>,
 ) -> Result<ProjectGraph, ProjectLoadError> {
-    load_project_graph_with_authority(
-        workspace_root,
-        PackageSourceAuthority::StandardLibrary,
-        Some(host),
-    )
+    load_project_graph_with_authority(workspace_root, PackageSourceAuthority::StandardLibrary, Some(host))
 }
 
 fn load_project_graph_with_authority(
@@ -75,22 +60,10 @@ fn load_project_graph_with_authority(
 
     let formatter_configuration = manifest
         .formatter_configuration
-        .map(|path| {
-            project_path(
-                &path,
-                false,
-                &workspace_manifest_path,
-                Field::WorkspaceOutputRoot,
-            )
-        })
+        .map(|path| project_path(&path, false, &workspace_manifest_path, Field::WorkspaceOutputRoot))
         .transpose()?;
 
-    let output_root = project_path(
-        &manifest.output_root,
-        false,
-        &workspace_manifest_path,
-        Field::WorkspaceOutputRoot,
-    )?;
+    let output_root = project_path(&manifest.output_root, false, &workspace_manifest_path, Field::WorkspaceOutputRoot)?;
 
     let workspace_package_version = manifest
         .package
@@ -109,13 +82,7 @@ fn load_project_graph_with_authority(
         source_authority,
     )?;
 
-    let mut graph = ProjectGraph::new(
-        source_authority,
-        formatter_configuration,
-        output_root,
-        targets,
-        packages,
-    );
+    let mut graph = ProjectGraph::new(source_authority, formatter_configuration, output_root, targets, packages);
 
     let rooted_failure = |mut error: ProjectLoadError| {
         let path = match &mut error {
@@ -130,11 +97,10 @@ fn load_project_graph_with_authority(
         error
     };
 
-    (graph.build_order, graph.build_plans) =
-        super::generation::plan_project(&graph).map_err(&rooted_failure)?;
+    (graph.build_order, graph.build_plans) = super::generation::plan_project(&graph).map_err(&rooted_failure)?;
 
-    graph.generated_sources = super::generation::generate_sources(workspace_root, &graph, host)
-        .map_err(rooted_failure)?;
+    graph.generated_sources =
+        super::generation::generate_sources(workspace_root, &graph, host).map_err(rooted_failure)?;
 
     Ok(graph)
 }
@@ -155,9 +121,7 @@ fn load_targets(
         .map(|target| {
             let name = local_name(&target.name, workspace_manifest_path, Field::TargetName)?;
 
-            let Some(identity) =
-                TargetIdentity::try_new(Arc::<str>::from(target.identity.as_str()))
-            else {
+            let Some(identity) = TargetIdentity::try_new(Arc::<str>::from(target.identity.as_str())) else {
                 return Err(ProjectLoadError::invalid_name(
                     workspace_manifest_path.to_path_buf(),
                     Field::TargetIdentity,
@@ -179,10 +143,7 @@ fn load_targets(
 
     targets.sort_unstable_by(|left, right| left.name().cmp(right.name()));
 
-    if let Some(pair) = targets
-        .windows(2)
-        .find(|pair| pair[0].name() == pair[1].name())
-    {
+    if let Some(pair) = targets.windows(2).find(|pair| pair[0].name() == pair[1].name()) {
         return Err(ProjectLoadError::duplicate_selection(
             workspace_manifest_path.to_path_buf(),
             Field::TargetName,
@@ -191,10 +152,7 @@ fn load_targets(
     }
 
     for (index, target) in targets.iter().enumerate() {
-        if targets[index + 1..]
-            .iter()
-            .any(|candidate| candidate.identity() == target.identity())
-        {
+        if targets[index + 1..].iter().any(|candidate| candidate.identity() == target.identity()) {
             return Err(ProjectLoadError::duplicate_selection(
                 workspace_manifest_path.to_path_buf(),
                 Field::TargetIdentity,
@@ -222,10 +180,7 @@ fn load_packages(
         ));
     }
 
-    if !selections
-        .iter()
-        .any(|selection| matches!(selection.role, crate::manifest::PackageRoleManifest::Root))
-    {
+    if !selections.iter().any(|selection| matches!(selection.role, crate::manifest::PackageRoleManifest::Root)) {
         return Err(ProjectLoadError::missing_root_package(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspaceRootPackage,
@@ -234,10 +189,7 @@ fn load_packages(
 
     selections.sort_unstable_by(|left, right| left.path.cmp(&right.path));
 
-    if let Some(pair) = selections
-        .windows(2)
-        .find(|pair| pair[0].path == pair[1].path)
-    {
+    if let Some(pair) = selections.windows(2).find(|pair| pair[0].path == pair[1].path) {
         return Err(ProjectLoadError::duplicate_selection(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspacePackagePath,
@@ -262,10 +214,7 @@ fn load_packages(
 
     packages.sort_unstable_by(|left, right| left.identity.cmp(&right.identity));
 
-    if let Some(pair) = packages
-        .windows(2)
-        .find(|pair| pair[0].identity == pair[1].identity)
-    {
+    if let Some(pair) = packages.windows(2).find(|pair| pair[0].identity == pair[1].identity) {
         return Err(ProjectLoadError::duplicate_selection(
             pair[1].manifest_path.to_path_buf(),
             Field::PackageIdentity,
@@ -275,18 +224,15 @@ fn load_packages(
 
     if source_authority.is_standard_library()
         && !packages.iter().any(|package| {
-            is_public_standard_library_package(&package.identity)
-                && package.role == crate::PackageRole::Root
+            is_public_standard_library_package(&package.identity) && package.role == crate::PackageRole::Root
         })
     {
         return Err(ProjectLoadError::standard_library_root_package_required(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspaceRootPackage,
             DiagnosticSnippet::of(
-                &PackageIdentity::try_new(
-                    bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
-                )
-                .expect("the public standard-library package identity is valid"),
+                &PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+                    .expect("the public standard-library package identity is valid"),
             ),
         ));
     }
@@ -322,9 +268,8 @@ fn validate_source_ownership(packages: &[PendingPackage]) -> Result<(), ProjectL
         .collect::<Vec<_>>();
 
     for (index, (path, _)) in roots.iter().enumerate() {
-        if let Some((_, manifest_path)) = roots[index + 1..]
-            .iter()
-            .find(|(candidate, _)| paths_overlap(path, candidate))
+        if let Some((_, manifest_path)) =
+            roots[index + 1..].iter().find(|(candidate, _)| paths_overlap(path, candidate))
         {
             return Err(ProjectLoadError::invalid_source_root(
                 (*manifest_path).to_path_buf(),
@@ -341,9 +286,8 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
     for package in packages {
         for product in package.products.iter() {
             for dependency in product.dependencies() {
-                let Some(target_package) = packages
-                    .iter()
-                    .find(|candidate| candidate.identity == *dependency.product().package())
+                let Some(target_package) =
+                    packages.iter().find(|candidate| candidate.identity == *dependency.product().package())
                 else {
                     return Err(ProjectLoadError::unknown_dependency_package(
                         package.manifest_path.to_path_buf(),
@@ -352,10 +296,8 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                     ));
                 };
 
-                let Some(target_product) = target_package
-                    .products
-                    .iter()
-                    .find(|candidate| candidate.identity() == dependency.product())
+                let Some(target_product) =
+                    target_package.products.iter().find(|candidate| candidate.identity() == dependency.product())
                 else {
                     return Err(ProjectLoadError::unknown_dependency_product(
                         package.manifest_path.to_path_buf(),
@@ -372,10 +314,8 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                     ));
                 }
 
-                if let Some(target) = dependency
-                    .active_targets()
-                    .iter()
-                    .find(|target| !target_product.targets().contains(target))
+                if let Some(target) =
+                    dependency.active_targets().iter().find(|target| !target_product.targets().contains(target))
                 {
                     return Err(ProjectLoadError::dependency_target_unavailable(
                         package.manifest_path.to_path_buf(),
@@ -387,19 +327,12 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
             }
 
             if let Some(tested_library) = product.tested_library() {
-                let Some(library) = package
-                    .products
-                    .iter()
-                    .find(|candidate| candidate.identity() == tested_library)
+                let Some(library) = package.products.iter().find(|candidate| candidate.identity() == tested_library)
                 else {
                     continue;
                 };
 
-                if let Some(target) = product
-                    .targets()
-                    .iter()
-                    .find(|target| !library.targets().contains(target))
-                {
+                if let Some(target) = product.targets().iter().find(|target| !library.targets().contains(target)) {
                     return Err(ProjectLoadError::dependency_target_unavailable(
                         package.manifest_path.to_path_buf(),
                         Field::ProductTestedLibrary,

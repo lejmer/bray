@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::sorted_unique_shared_slice;
 use bray_package_interface::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceDependencyContractId,
-    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId,
-    InterfaceStaticReference, InterfaceSymbolReference, InterfaceTraitApplicationId,
-    InterfaceTypeId,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId, InterfaceStaticReference,
+    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
@@ -51,10 +50,7 @@ impl<'a> SemanticExporter<'a> {
     fn dependency_order<'item, T>(
         &self,
         items: &'item [T],
-        encode: impl Fn(
-            &mut StructuralValueEncoder<'_, '_>,
-            &T,
-        ) -> Result<(), crate::fact::FactQueryError>,
+        encode: impl Fn(&mut StructuralValueEncoder<'_, '_>, &T) -> Result<(), crate::fact::FactQueryError>,
     ) -> Result<Vec<&'item T>, PackageInterfaceExportError> {
         if items.len() <= 1 {
             return Ok(items.iter().collect());
@@ -65,13 +61,8 @@ impl<'a> SemanticExporter<'a> {
             .binding_context(&self.compilation.state.cancellation)
             .map_err(super::super::fact_query_export_error)?;
 
-        crate::compilation::product::structural_dependency_order(
-            self.values,
-            &context,
-            items,
-            encode,
-        )
-        .map_err(super::super::fact_query_export_error)
+        crate::compilation::product::structural_dependency_order(self.values, &context, items, encode)
+            .map_err(super::super::fact_query_export_error)
     }
 
     pub(in crate::compilation::export) fn substitution_id(
@@ -90,8 +81,7 @@ impl<'a> SemanticExporter<'a> {
             {
                 let substitution = self.value(self.values.generic_substitution_data(id))?;
 
-                let exported =
-                    InterfaceGenericSubstitutionId::new(index(self.substitutions.len())?);
+                let exported = InterfaceGenericSubstitutionId::new(index(self.substitutions.len())?);
 
                 self.substitutions.push(substitution);
                 self.substitution_ids.insert(id, exported);
@@ -145,8 +135,7 @@ impl<'a> SemanticExporter<'a> {
 
         let instance = self.value(self.values.implementation_instance_data(id))?;
 
-        let exported =
-            InterfaceImplementationInstanceId::new(index(self.implementation_instances.len())?);
+        let exported = InterfaceImplementationInstanceId::new(index(self.implementation_instances.len())?);
 
         self.implementation_instances.push(instance);
         self.implementation_instance_ids.insert(id, exported);
@@ -165,7 +154,10 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         self.0.type_id(*id)
     }
 
-    fn constant_value(&mut self, id: &bray_symbols::ConstantValueId) -> Result<bray_package_interface::InterfaceConstantValueId, Self::Error> {
+    fn constant_value(
+        &mut self,
+        id: &bray_symbols::ConstantValueId,
+    ) -> Result<bray_package_interface::InterfaceConstantValueId, Self::Error> {
         self.0.constant_value_id(*id)
     }
 
@@ -177,11 +169,17 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         self.0.substitution_id(*id)
     }
 
-    fn trait_application(&mut self, id: &bray_symbols::TraitApplicationId) -> Result<bray_package_interface::InterfaceTraitApplicationId, Self::Error> {
+    fn trait_application(
+        &mut self,
+        id: &bray_symbols::TraitApplicationId,
+    ) -> Result<bray_package_interface::InterfaceTraitApplicationId, Self::Error> {
         self.0.trait_application_id(*id)
     }
 
-    fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<bray_package_interface::InterfaceDependencyContractId, Self::Error> {
+    fn dependency_contract(
+        &mut self,
+        id: &bray_symbols::DependencyContractTemplateId,
+    ) -> Result<bray_package_interface::InterfaceDependencyContractId, Self::Error> {
         self.0.dependency_contract_id(*id)
     }
 
@@ -221,10 +219,7 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
     }
 
     /// Assigns portable indices in structural order, so they do not depend on source allocation.
-    fn set<T: SemanticValue<SymbolIds>>(
-        &mut self,
-        items: &[T],
-    ) -> Result<Arc<[T::Mapped<InterfaceIds>]>, Self::Error> {
+    fn set<T: SemanticValue<SymbolIds>>(&mut self, items: &[T]) -> Result<Arc<[T::Mapped<InterfaceIds>]>, Self::Error> {
         let mapped = self
             .0
             .dependency_order(items, |encoder, item| encoder.value(item))?
@@ -242,11 +237,10 @@ mod tests {
 
     use bray_package_interface::{InterfaceDependencyContract, InterfaceDependencyContractId};
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust, CallableTypeData,
-        ConstantTermData, DependencyBorrowRelation, DependencyContractTemplateData, DependencyGuard,
-        DependencyProjection, DependencyReferenceKind, DependencyRequirement,
-        DependencyRequirementKind, DependencyStorageEffect, DependencySubject, DependencySubjectRoot,
-        DependencyWitnessCarrier, SymbolOrdinal, TypeData,
+        CallableAbi, CallableConstness, CallableDependencyContracts, CallableTrust, CallableTypeData, ConstantTermData,
+        DependencyBorrowRelation, DependencyContractTemplateData, DependencyGuard, DependencyProjection,
+        DependencyReferenceKind, DependencyRequirement, DependencyRequirementKind, DependencyStorageEffect,
+        DependencySubject, DependencySubjectRoot, DependencyWitnessCarrier, SymbolOrdinal, TypeData,
     };
 
     use super::super::context::SemanticExporter;
@@ -263,21 +257,15 @@ mod tests {
                     .semantic_value_store()
                     .expect("fixture compilation must provide its semantic value store");
 
-                let graph = compilation
-                    .symbol_graph()
-                    .expect("fixture compilation must build its symbol graph");
+                let graph = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
 
-                let bundle =
-                    bray_package_interface::test_support::package_interface_export_bundle();
+                let bundle = bray_package_interface::test_support::package_interface_export_bundle();
 
                 let keys = BTreeMap::new();
 
-                let mut export =
-                    SemanticExporter::new(&compilation, graph, bundle.surface(), &keys, values);
+                let mut export = SemanticExporter::new(&compilation, graph, bundle.surface(), &keys, values);
 
-                let unit = values
-                    .intern_type(TypeData::Tuple([].into()))
-                    .expect("fixture type must be interned");
+                let unit = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
 
                 let mut requirements = Vec::new();
                 let mut borrows = Vec::new();
@@ -286,9 +274,7 @@ mod tests {
 
                 for ordinal in ordinals {
                     let index = values
-                        .intern_constant_term(ConstantTermData::CallableArgument(
-                            SymbolOrdinal::new(ordinal),
-                        ))
+                        .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(ordinal)))
                         .expect("fixture constant term must be interned");
 
                     let subject = DependencySubject::new(
@@ -298,19 +284,13 @@ mod tests {
 
                     let ty = values
                         .intern_type(TypeData::Tuple(
-                            vec![
-                                unit;
-                                usize::try_from(ordinal)
-                                    .expect("fixture dependencies must close successfully")
-                            ]
-                            .into(),
+                            vec![unit; usize::try_from(ordinal).expect("fixture dependencies must close successfully")]
+                                .into(),
                         ))
                         .expect("fixture type must be interned");
 
-                    requirements.push(DependencyRequirement::direct(
-                        subject.clone(),
-                        DependencyRequirementKind::StorageAlive,
-                    ));
+                    requirements
+                        .push(DependencyRequirement::direct(subject.clone(), DependencyRequirementKind::StorageAlive));
 
                     borrows.push(DependencyBorrowRelation::new(
                         Some(subject),
@@ -319,7 +299,12 @@ mod tests {
                     ));
 
                     carriers.push(DependencyWitnessCarrier::new(index, []));
-                    effects.push(DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Dispose(ty), access_type: None, ambient: false });
+
+                    effects.push(DependencyStorageEffect::UnboundedMutation {
+                        kind: bray_symbols::DependencyMutationKind::Dispose(ty),
+                        access_type: None,
+                        ambient: false,
+                    });
                 }
 
                 let data = match category {
@@ -342,9 +327,12 @@ mod tests {
                     }
                     "borrows" => DependencyContractTemplateData::new([]).with_captured_values([
                         bray_symbols::CapturedValueOutcome::new(None, [])
-                            .with_effects(DependencyStorageEffect::opaque_call()).with_storage(borrows, []),
+                            .with_effects(DependencyStorageEffect::opaque_call())
+                            .with_storage(borrows, []),
                     ]),
-                    "carriers" => DependencyContractTemplateData::new([]).with_captured_values([bray_symbols::CapturedValueOutcome::new(None, []).with_carriers(carriers)]),
+                    "carriers" => DependencyContractTemplateData::new([]).with_captured_values([
+                        bray_symbols::CapturedValueOutcome::new(None, []).with_carriers(carriers),
+                    ]),
                     "effects" => DependencyContractTemplateData::new([]).with_possible_effects(effects),
                     _ => unreachable!(),
                 };
@@ -353,15 +341,9 @@ mod tests {
                     .intern_dependency_contract_template(data)
                     .expect("fixture dependency contract must be interned");
 
-                export
-                    .dependency_contract_id(contract)
-                    .expect("fixture `dependency_contract_id` call must succeed");
+                export.dependency_contract_id(contract).expect("fixture `dependency_contract_id` call must succeed");
 
-                exported.push((
-                    export.types,
-                    export.constant_terms,
-                    export.dependency_contracts,
-                ));
+                exported.push((export.types, export.constant_terms, export.dependency_contracts));
             }
 
             assert_eq!(exported[0], exported[1], "{category}");
@@ -372,27 +354,21 @@ mod tests {
     fn nested_callable_contracts_receive_distinct_export_indices() {
         let compilation = crate::test_support::compilation("module app;");
 
-        let values = compilation
-            .semantic_value_store()
-            .expect("fixture compilation must provide its semantic value store");
+        let values =
+            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
 
-        let graph = compilation
-            .symbol_graph()
-            .expect("fixture compilation must build its symbol graph");
+        let graph = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
 
         let bundle = bray_package_interface::test_support::package_interface_export_bundle();
         let keys = BTreeMap::new();
 
-        let mut export =
-            SemanticExporter::new(&compilation, graph, bundle.surface(), &keys, values);
+        let mut export = SemanticExporter::new(&compilation, graph, bundle.surface(), &keys, values);
 
         let nested = values
             .empty_dependency_contract_template()
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
-        let unit = values
-            .intern_type(TypeData::Tuple([].into()))
-            .expect("fixture type must be interned");
+        let unit = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
 
         let callable = values
             .intern_type(TypeData::Callable(CallableTypeData::new(
@@ -408,22 +384,22 @@ mod tests {
         let outer = values
             .intern_dependency_contract_template(
                 DependencyContractTemplateData::new([])
-                    .with_possible_effects([DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Dispose(callable), access_type: None, ambient: false }])
+                    .with_possible_effects([DependencyStorageEffect::UnboundedMutation {
+                        kind: bray_symbols::DependencyMutationKind::Dispose(callable),
+                        access_type: None,
+                        ambient: false,
+                    }])
                     .with_normal_completion(false),
             )
             .expect("fixture dependency contract must be interned");
 
-        let outer_id = export
-            .dependency_contract_id(outer)
-            .expect("fixture `dependency_contract_id` call must succeed");
+        let outer_id =
+            export.dependency_contract_id(outer).expect("fixture `dependency_contract_id` call must succeed");
 
-        let nested_id = export
-            .dependency_contract_id(nested)
-            .expect("fixture `dependency_contract_id` call must succeed");
+        let nested_id =
+            export.dependency_contract_id(nested).expect("fixture `dependency_contract_id` call must succeed");
 
-        let callable_id = export
-            .type_id(callable)
-            .expect("fixture `type_id` call must succeed");
+        let callable_id = export.type_id(callable).expect("fixture `type_id` call must succeed");
 
         assert_eq!(
             (nested_id, outer_id, export.dependency_contracts),
@@ -433,7 +409,11 @@ mod tests {
                 vec![
                     InterfaceDependencyContract::new([]),
                     InterfaceDependencyContract::new([])
-                        .with_possible_effects([DependencyStorageEffect::UnboundedMutation { kind: bray_symbols::DependencyMutationKind::Dispose(callable_id), access_type: None, ambient: false }])
+                        .with_possible_effects([DependencyStorageEffect::UnboundedMutation {
+                            kind: bray_symbols::DependencyMutationKind::Dispose(callable_id),
+                            access_type: None,
+                            ambient: false
+                        }])
                         .with_normal_completion(false),
                 ],
             )

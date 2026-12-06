@@ -4,7 +4,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn fixed_array_generators_report_divergent_yield_cardinality() {
-    assert_generator_problem(r#"
+    assert_generator_problem(
+        r#"
         module app;
 
         func main()
@@ -15,19 +16,24 @@ fn fixed_array_generators_report_divergent_yield_cardinality() {
                 yield item;
             }];
         }
-    "#, |problem| matches!(problem, DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { .. }));
+    "#,
+        |problem| matches!(problem, DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact { .. }),
+    );
 }
 
 #[test]
 fn fixed_array_generators_require_a_statically_known_source_count() {
-    assert_generator_problem(r#"
+    assert_generator_problem(
+        r#"
         module app;
 
         func build(pos count: i32)
         {
             let generated: [i32; 2] = [each item in 0..count { yield item; }];
         }
-    "#, |problem| matches!(problem, DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { .. }));
+    "#,
+        |problem| matches!(problem, DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { .. }),
+    );
 }
 
 #[test]
@@ -43,11 +49,7 @@ fn fixed_array_generators_use_literal_range_cardinality() {
         "}\n",
     ));
 
-    assert!(
-        matching.check_diagnostics().is_empty(),
-        "{:#?}",
-        matching.check_diagnostics()
-    );
+    assert!(matching.check_diagnostics().is_empty(), "{:#?}", matching.check_diagnostics());
 
     let mismatched = compilation(concat!(
         "module app;\n",
@@ -72,12 +74,17 @@ fn assert_generator_problem(source: &str, expected: impl Fn(&DiagnosticArrayGene
     let diagnostics = compilation.check_diagnostics();
     let errors = diagnostics.errors().collect::<Vec<_>>();
 
-    let [error] = errors.as_slice() else { panic!("expected one generator error: {diagnostics:#?}"); };
+    let [error] = errors.as_slice() else {
+        panic!("expected one generator error: {diagnostics:#?}");
+    };
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable);
 
-    assert!(error.args().iter().any(|argument| matches!(argument.value(),
-        DiagnosticArgValue::ArrayGeneratorCardinalityProblem(problem) if expected(problem))), "{error:#?}");
+    assert!(
+        error.args().iter().any(|argument| matches!(argument.value(),
+        DiagnosticArgValue::ArrayGeneratorCardinalityProblem(problem) if expected(problem))),
+        "{error:#?}"
+    );
 
     let range = error.primary_span().expect("generator diagnostic attributes the expression").range();
 

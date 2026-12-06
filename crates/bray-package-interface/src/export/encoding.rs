@@ -11,8 +11,8 @@ pub fn encode_package_interface(
 mod tests {
     use crate::test_support::package_interface_export_bundle;
     use crate::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy, PackageInterfaceExportBundle,
-        ValidatedPackageInterface, encode_package_interface,
+        InterfaceLanguageRevision, InterfaceValidationPolicy, PackageInterfaceExportBundle, ValidatedPackageInterface,
+        encode_package_interface,
     };
 
     #[test]
@@ -51,9 +51,8 @@ mod tests {
             .decode_identity_surface()
             .unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
 
-        let semantics = validated
-            .decode_semantics(&surface)
-            .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
+        let semantics =
+            validated.decode_semantics(&surface).unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
         let decoded = PackageInterfaceExportBundle::try_new(
             surface,
@@ -67,7 +66,6 @@ mod tests {
     }
 
     fn encode(bundle: &PackageInterfaceExportBundle) -> crate::InterfaceArtifact {
-        encode_package_interface(bundle)
-            .unwrap_or_else(|error| panic!("valid export bundle must encode: {error:?}"))
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("valid export bundle must encode: {error:?}"))
     }
 }

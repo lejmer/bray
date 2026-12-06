@@ -16,10 +16,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let left = self.numeric_words(left)?;
         let right = self.numeric_words(right)?;
 
-        let word_array =
-            self.types.context().i64_type().array_type(
-                u32::try_from(COMPONENTS * 2).expect("numeric record word count fits u32"),
-            );
+        let word_array = self
+            .types
+            .context()
+            .i64_type()
+            .array_type(u32::try_from(COMPONENTS * 2).expect("numeric record word count fits u32"));
 
         let output = self.allocate_temporary(word_array, "numeric.output")?;
 
@@ -27,21 +28,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let runtime = bray_ir::MirRuntimeReference::new(role, self.unit.target().runtime_abi());
 
-        let width_value = self
-            .types
-            .context()
-            .i32_type()
-            .const_int(u64::from(width), false);
+        let width_value = self.types.context().i32_type().const_int(u64::from(width), false);
 
-        self.invoke_native_runtime(
-            runtime,
-            &[width_value.into(), left.into(), right.into(), output.into()],
-        )?;
+        self.invoke_native_runtime(runtime, &[width_value.into(), left.into(), right.into(), output.into()])?;
 
-        let words = llvm(
-            self.builder
-                .build_load(word_array, output, "numeric.result.words"),
-        )?;
+        let words = llvm(self.builder.build_load(word_array, output, "numeric.result.words"))?;
 
         let wide = self.types.context().i128_type();
         let mut components = [float.const_zero(); COMPONENTS];
@@ -64,11 +55,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let low = llvm(self.builder.build_int_z_extend(low, wide, "numeric.low"))?;
             let high = llvm(self.builder.build_int_z_extend(high, wide, "numeric.high"))?;
 
-            let high = llvm(self.builder.build_left_shift(
-                high,
-                wide.const_int(64, false),
-                "numeric.high.bits",
-            ))?;
+            let high = llvm(self.builder.build_left_shift(high, wide.const_int(64, false), "numeric.high.bits"))?;
 
             let bits = llvm(self.builder.build_or(low, high, "numeric.bits"))?;
 
@@ -77,19 +64,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     bits,
                     self.types
                         .context()
-                        .custom_width_int_type(
-                            std::num::NonZeroU32::new(width).expect("component width is nonzero"),
-                        )
+                        .custom_width_int_type(std::num::NonZeroU32::new(width).expect("component width is nonzero"))
                         .expect("IEEE bit width is a valid LLVM integer type"),
                     "numeric.component.bits",
                 ),
             )?;
 
-            *component = llvm(
-                self.builder
-                    .build_bit_cast(bits, float, "numeric.component"),
-            )?
-            .into_float_value();
+            *component = llvm(self.builder.build_bit_cast(bits, float, "numeric.component"))?.into_float_value();
         }
 
         Ok(components)
@@ -103,36 +84,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let word = context.i64_type();
         let wide = context.i128_type();
 
-        let word_array = word
-            .array_type(u32::try_from(COMPONENTS * 2).expect("numeric record word count fits u32"));
+        let word_array = word.array_type(u32::try_from(COMPONENTS * 2).expect("numeric record word count fits u32"));
 
         let mut words: BasicValueEnum<'context> = word_array.const_zero().into();
 
         for (index, component) in components.into_iter().enumerate() {
-            let width = std::num::NonZeroU32::new(component.get_type().get_bit_width())
-                .expect("component width is nonzero");
+            let width =
+                std::num::NonZeroU32::new(component.get_type().get_bit_width()).expect("component width is nonzero");
 
-            let bits = llvm(
-                self.builder.build_bit_cast(
-                    component,
-                    context
-                        .custom_width_int_type(width)
-                        .expect("IEEE bit width is a valid LLVM integer type"),
-                    "numeric.input.bits",
-                ),
-            )?
+            let bits = llvm(self.builder.build_bit_cast(
+                component,
+                context.custom_width_int_type(width).expect("IEEE bit width is a valid LLVM integer type"),
+                "numeric.input.bits",
+            ))?
             .into_int_value();
 
-            let bits = llvm(self.builder.build_int_z_extend_or_bit_cast(
-                bits,
-                wide,
-                "numeric.input.wide",
-            ))?;
+            let bits = llvm(self.builder.build_int_z_extend_or_bit_cast(bits, wide, "numeric.input.wide"))?;
 
-            let low = llvm(
-                self.builder
-                    .build_int_truncate(bits, word, "numeric.input.low"),
-            )?;
+            let low = llvm(self.builder.build_int_truncate(bits, word, "numeric.input.low"))?;
 
             let high = llvm(self.builder.build_right_shift(
                 bits,
@@ -141,10 +110,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 "numeric.input.high.bits",
             ))?;
 
-            let high = llvm(
-                self.builder
-                    .build_int_truncate(high, word, "numeric.input.high"),
-            )?;
+            let high = llvm(self.builder.build_int_truncate(high, word, "numeric.input.high"))?;
 
             words = insert_value(&self.builder, words, low.into(), index * 2)?;
             words = insert_value(&self.builder, words, high.into(), index * 2 + 1)?;

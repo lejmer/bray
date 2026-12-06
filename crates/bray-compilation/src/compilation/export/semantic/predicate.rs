@@ -3,8 +3,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind, CheckedTemplateKind};
 use bray_package_interface::InterfacePredicateDefinition;
 use bray_symbols::{
-    AnySymbolId, PredicateDefinitionState, PredicateDefinitionSymbolId,
-    PredicateSignatureTemplateQuery, SymbolOrdinal, SymbolQueryRequest,
+    AnySymbolId, PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolOrdinal,
+    SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -33,23 +33,19 @@ pub(super) fn export_predicate_semantics(
         return Err(incomplete(symbol));
     }
 
-    let owner =
-        PredicateDefinitionSymbolId::try_from_any(symbol).ok_or_else(|| incomplete(symbol))?;
+    let owner = PredicateDefinitionSymbolId::try_from_any(symbol).ok_or_else(|| incomplete(symbol))?;
 
     let signature = binder
-        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-            owner,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(owner))
         .map_err(super::super::binding_query_export_error)?;
 
     if signature.diagnostics().has_errors() {
         return Err(incomplete(symbol));
     }
 
-    semantics.predicate_definitions.push(InterfacePredicateDefinition::new(
-        export.value(signature.value())?,
-        export.value(&definition)?,
-    ));
+    semantics
+        .predicate_definitions
+        .push(InterfacePredicateDefinition::new(export.value(signature.value())?, export.value(&definition)?));
 
     let PredicateDefinitionState::Defined(meaning) = definition else {
         return Ok(());
@@ -64,9 +60,8 @@ pub(super) fn export_predicate_semantics(
     let mut inputs = Vec::new();
 
     for (index, parameter) in signature.value().parameters().iter().enumerate() {
-        let ordinal = u32::try_from(index).map_err(|_| {
-            super::super::capacity_export_error("predicate_parameter_ordinal", index)
-        })?;
+        let ordinal = u32::try_from(index)
+            .map_err(|_| super::super::capacity_export_error("predicate_parameter_ordinal", index))?;
 
         inputs.push(SourceTemplateInput::new(
             CheckedTemplateInputKind::Parameter(SymbolOrdinal::new(ordinal)),

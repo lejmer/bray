@@ -5,32 +5,26 @@ use std::sync::Arc;
 
 use bray_base::Cancellation;
 use bray_codegen::{
-    ArtifactContent, BackendArtifactKind, BackendBitcodeOptimizationOutcome,
-    BackendBitcodeOptimizer, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration,
-    CodegenFailure,
+    ArtifactContent, BackendArtifactKind, BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer, CodeGenerator,
+    CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure,
 };
 use bray_codegen_llvm::LlvmCodeGenerator;
 use bray_compilation::{Compilation, CompilationRequest};
 use bray_linker::{
-    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolProcessBudget,
-    NativeExternalToolHost,
+    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolProcessBudget, NativeExternalToolHost,
 };
 
 use crate::product::LlvmCompilationLoadError;
 use crate::toolchain::llvm_tool_path;
 
 /// Loads a compilation configured with the LLVM code-generation backend.
-pub fn load_llvm_compilation(
-    request: CompilationRequest,
-) -> Result<Compilation, LlvmCompilationLoadError> {
-    let program = llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Optimizer)
-        .map_err(LlvmCompilationLoadError::Tool)?;
+pub fn load_llvm_compilation(request: CompilationRequest) -> Result<Compilation, LlvmCompilationLoadError> {
+    let program =
+        llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Optimizer).map_err(LlvmCompilationLoadError::Tool)?;
 
     let process_budget = request.options().worker_budget().nonzero();
 
-    let host = Arc::new(NativeExternalToolHost::new(ExternalToolProcessBudget::new(
-        process_budget,
-    )));
+    let host = Arc::new(NativeExternalToolHost::new(ExternalToolProcessBudget::new(process_budget)));
 
     let optimizer = Arc::new(NativeBitcodeOptimizer::new(program, host));
 
@@ -69,13 +63,11 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
         }
 
-        let bitcode = bitcode
-            .read_shared()
-            .map_err(|error| CodegenFailure::ArtifactRead {
-                artifact: BackendArtifactKind::BackendBitcode,
-                operation: error.operation(),
-                kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-            })?;
+        let bitcode = bitcode.read_shared().map_err(|error| CodegenFailure::ArtifactRead {
+            artifact: BackendArtifactKind::BackendBitcode,
+            operation: error.operation(),
+            kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
+        })?;
 
         // The bitcode streams through `opt` so no scratch file is written.
         let invocation = ExternalToolInvocation::try_new(
@@ -132,8 +124,8 @@ mod tests {
     use bray_base::Cancellation;
     use bray_codegen::{ArtifactContent, BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer};
     use bray_linker::{
-        ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput,
-        ExternalToolProcessBudget, NativeExternalToolHost,
+        ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, ExternalToolProcessBudget,
+        NativeExternalToolHost,
     };
 
     use super::NativeBitcodeOptimizer;
@@ -151,10 +143,7 @@ mod tests {
             invocation: &ExternalToolInvocation,
             cancellation: &dyn Cancellation,
         ) -> Result<ExternalToolOutput, ExternalToolFailure> {
-            self.invocations
-                .lock()
-                .expect("recorded invocations must be available")
-                .push(invocation.clone());
+            self.invocations.lock().expect("recorded invocations must be available").push(invocation.clone());
 
             self.native.run(invocation, cancellation)
         }
@@ -184,16 +173,12 @@ mod tests {
             panic!("uncancelled ThinLTO summary must complete");
         };
 
-        let bytes = content
-            .read_shared()
-            .unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
+        let bytes =
+            content.read_shared().unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
 
         assert!(bytes.starts_with(b"BC\xC0\xDE"), "the summary output must be bitcode");
 
-        let invocations = host
-            .invocations
-            .lock()
-            .expect("recorded invocations must be available");
+        let invocations = host.invocations.lock().expect("recorded invocations must be available");
 
         let [invocation] = invocations.as_slice() else {
             panic!("one optimizer invocation must run: {invocations:?}");

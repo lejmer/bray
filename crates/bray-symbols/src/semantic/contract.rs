@@ -1,24 +1,21 @@
 use std::marker::PhantomData;
 
 use crate::{
-    AnySymbolId, CallableContractSymbolId, CallableParameterSymbolId, CallableSymbolId,
-    ConstantSymbolId, GenericConstParameterSymbolId, GenericOwnerId, ImplementationSymbolId,
-    InherentTypeMemberSymbolId, ModuleSymbolId, PredicateSymbolId, StaticSymbolId,
-    StructFieldSymbolId, TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId,
-    TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitTypeFulfillmentSymbolId,
-    UnionPayloadFieldSymbolId,
+    AnySymbolId, CallableContractSymbolId, CallableParameterSymbolId, CallableSymbolId, ConstantSymbolId,
+    GenericConstParameterSymbolId, GenericOwnerId, ImplementationSymbolId, InherentTypeMemberSymbolId, ModuleSymbolId,
+    PredicateSymbolId, StaticSymbolId, StructFieldSymbolId, TraitConstantFulfillmentSymbolId,
+    TraitConstantMemberSymbolId, TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
+    TraitTypeFulfillmentSymbolId, UnionPayloadFieldSymbolId,
 };
 
 use super::{
-    CallableContractSet, CallableContractTemplate, CallableSignatureTemplate,
-    CheckedCallableParameterDefault, CheckedStructFieldDefault, CheckedUnionPayloadDefault,
-    ConstantDefinitionState, DirectiveSurface, GenericConstraintSet, GenericDeclarationTemplate,
-    ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationCoherenceKey,
-    ImplementationHeadTemplate, ImplementationParticipationSet, ImplementationRequirementKey,
-    ImplementationSelection, ImplementationSubjectTemplate, ModuleSurface,
-    OverloadSignatureTemplate, PredicateDefinitionState, PredicateSignatureTemplate,
-    StaticInstanceTemplate, SymbolQueryKind, TraitApplicationTemplate, TypeExpressionTemplate,
-    UnevaluatedDefaultTemplate,
+    CallableContractSet, CallableContractTemplate, CallableSignatureTemplate, CheckedCallableParameterDefault,
+    CheckedStructFieldDefault, CheckedUnionPayloadDefault, ConstantDefinitionState, DirectiveSurface,
+    GenericConstraintSet, GenericDeclarationTemplate, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
+    ImplementationCoherenceKey, ImplementationHeadTemplate, ImplementationParticipationSet,
+    ImplementationRequirementKey, ImplementationSelection, ImplementationSubjectTemplate, ModuleSurface,
+    OverloadSignatureTemplate, PredicateDefinitionState, PredicateSignatureTemplate, StaticInstanceTemplate,
+    SymbolQueryKind, TraitApplicationTemplate, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
 };
 
 mod sealed {
@@ -61,10 +58,7 @@ pub struct SymbolQueryRequest<C: SymbolQueryContract> {
 impl<C: SymbolQueryContract> SymbolQueryRequest<C> {
     /// Creates a request for the query owned by the exact symbol.
     pub const fn new(owner: C::Owner) -> Self {
-        Self {
-            owner,
-            marker: PhantomData,
-        }
+        Self { owner, marker: PhantomData }
     }
 
     /// Returns the typed symbol owner.
@@ -456,10 +450,9 @@ define_semantic_query_contract! {
 mod tests {
     use crate::{
         CallableSignatureQuery, ConstantDefinitionQuery, ConstantSymbolId, FunctionSymbolId,
-        ImplementationCandidateSetQuery, ImplementationCoherenceDomainKey,
-        ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelectionQuery,
-        SemanticQueryContract, SymbolId, SymbolQueryKind, SymbolQueryRequest,
-        TraitConstantMemberDefinitionQuery, TraitConstantMemberSymbolId,
+        ImplementationCandidateSetQuery, ImplementationCoherenceDomainKey, ImplementationParticipationQuery,
+        ImplementationRequirementKey, ImplementationSelectionQuery, SemanticQueryContract, SymbolId, SymbolQueryKind,
+        SymbolQueryRequest, TraitConstantMemberDefinitionQuery, TraitConstantMemberSymbolId,
     };
 
     #[test]
@@ -489,8 +482,7 @@ mod tests {
 
         let constant = SymbolQueryRequest::<ConstantDefinitionQuery>::new(constant);
 
-        let trait_member =
-            SymbolQueryRequest::<TraitConstantMemberDefinitionQuery>::new(trait_member);
+        let trait_member = SymbolQueryRequest::<TraitConstantMemberDefinitionQuery>::new(trait_member);
 
         assert_eq!(constant.kind(), SymbolQueryKind::ConstantDefinition);
         assert_eq!(trait_member.kind(), SymbolQueryKind::ConstantDefinition);
@@ -503,19 +495,13 @@ mod tests {
     fn instance_specific_contracts_retain_typed_keys_and_values() {
         fn assert_candidate_contract<C>()
         where
-            C: SemanticQueryContract<
-                    Key = ImplementationRequirementKey,
-                    Value = crate::ImplementationCandidateSet,
-                >,
+            C: SemanticQueryContract<Key = ImplementationRequirementKey, Value = crate::ImplementationCandidateSet>,
         {
         }
 
         fn assert_selection_contract<C>()
         where
-            C: SemanticQueryContract<
-                    Key = ImplementationRequirementKey,
-                    Value = crate::ImplementationSelection,
-                >,
+            C: SemanticQueryContract<Key = ImplementationRequirementKey, Value = crate::ImplementationSelection>,
         {
         }
 

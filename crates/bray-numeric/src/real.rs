@@ -84,17 +84,17 @@ mod tests {
     use super::power;
     use crate::BinaryFormat;
 
-    const FORMATS: [BinaryFormat; 4] = [
-        BinaryFormat::Binary16,
-        BinaryFormat::Binary32,
-        BinaryFormat::Binary64,
-        BinaryFormat::Binary128,
-    ];
+    const FORMATS: [BinaryFormat; 4] =
+        [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128];
 
     fn integer(format: BinaryFormat, value: i128) -> u128 {
         let bits = format.encode(&BigFloat::from_u128(value.unsigned_abs(), 128));
 
-        bits | if value < 0 { format.sign_mask() } else { 0 }
+        bits | if value < 0 {
+            format.sign_mask()
+        } else {
+            0
+        }
     }
 
     #[test]
@@ -136,11 +136,7 @@ mod tests {
                 (two | negative, three, integer(format, -8)),
                 (two | negative, two, integer(format, 4)),
             ] {
-                assert_eq!(
-                    power(format, base, exponent),
-                    expected,
-                    "{format:?}: {base:x}, {exponent:x}"
-                );
+                assert_eq!(power(format, base, exponent), expected, "{format:?}: {base:x}, {exponent:x}");
             }
 
             for exponent in [infinity, infinity | negative] {
@@ -152,22 +148,38 @@ mod tests {
                 for sign in [0, negative] {
                     assert_eq!(
                         power(format, half | sign, exponent),
-                        if grows { 0 } else { infinity }
+                        if grows {
+                            0
+                        } else {
+                            infinity
+                        }
                     );
 
                     assert_eq!(
                         power(format, two | sign, exponent),
-                        if grows { infinity } else { 0 }
+                        if grows {
+                            infinity
+                        } else {
+                            0
+                        }
                     );
 
                     assert_eq!(
                         power(format, sign, exponent),
-                        if grows { 0 } else { infinity }
+                        if grows {
+                            0
+                        } else {
+                            infinity
+                        }
                     );
 
                     assert_eq!(
                         power(format, infinity | sign, exponent),
-                        if grows { infinity } else { 0 }
+                        if grows {
+                            infinity
+                        } else {
+                            0
+                        }
                     );
                 }
             }
@@ -198,29 +210,20 @@ mod tests {
 
             assert_eq!(power(format, one | negative, largest_odd), one | negative);
 
-            assert_eq!(
-                power(format, one | negative, largest_odd | negative),
-                one | negative
-            );
+            assert_eq!(power(format, one | negative, largest_odd | negative), one | negative);
 
             assert_eq!(power(format, one | negative, next_even), one);
             assert_eq!(power(format, one | negative, format.infinity() - 1), one);
             assert_eq!(power(format, one | 1, two), one | 2);
 
-            assert_eq!(
-                crate::complex_power(format, [one | 1, 0], [two, 0]),
-                [one | 2, 0]
-            );
+            assert_eq!(crate::complex_power(format, [one | 1, 0], [two, 0]), [one | 2, 0]);
         }
 
         let format = BinaryFormat::Binary128;
         let one = integer(format, 1);
         let beyond_u64 = integer(format, (1_i128 << 112) + 1);
 
-        assert_eq!(
-            power(format, one | format.sign_mask(), beyond_u64),
-            one | format.sign_mask()
-        );
+        assert_eq!(power(format, one | format.sign_mask(), beyond_u64), one | format.sign_mask());
     }
 
     #[test]
@@ -229,11 +232,7 @@ mod tests {
         for (format, square_root, fractional_power) in [
             (BinaryFormat::Binary16, 0x3da8, 0x408f),
             (BinaryFormat::Binary32, 0x3fb5_04f3, 0x4011_e372),
-            (
-                BinaryFormat::Binary64,
-                0x3ff6_a09e_667f_3bcd,
-                0x4002_3c6e_3224_f9d0,
-            ),
+            (BinaryFormat::Binary64, 0x3ff6_a09e_667f_3bcd, 0x4002_3c6e_3224_f9d0),
             (
                 BinaryFormat::Binary128,
                 0x3fff_6a09_e667_f3bc_c908_b2fb_1366_ea95,
@@ -246,21 +245,11 @@ mod tests {
 
             assert_eq!(power(format, integer(format, 2), half), square_root);
 
-            assert_eq!(
-                power(format, integer(format, 3), three_quarters),
-                fractional_power
-            );
+            assert_eq!(power(format, integer(format, 3), three_quarters), fractional_power);
 
             assert_eq!(power(format, integer(format, 9), half), integer(format, 3));
 
-            assert_eq!(
-                power(
-                    format,
-                    integer(format, 16),
-                    half - (1 << format.fraction_bits())
-                ),
-                integer(format, 2)
-            );
+            assert_eq!(power(format, integer(format, 16), half - (1 << format.fraction_bits())), integer(format, 2));
         }
     }
 
@@ -276,15 +265,9 @@ mod tests {
             let negative = format.sign_mask();
             let highest_power = format.infinity() - (1 << format.fraction_bits());
 
-            assert_eq!(
-                power(format, two, integer(format, largest_power)),
-                highest_power
-            );
+            assert_eq!(power(format, two, integer(format, largest_power)), highest_power);
 
-            assert_eq!(
-                power(format, two, integer(format, largest_power + 1)),
-                format.infinity()
-            );
+            assert_eq!(power(format, two, integer(format, largest_power + 1)), format.infinity());
 
             assert_eq!(power(format, two, integer(format, smallest_power)), 1);
             assert_eq!(power(format, two, integer(format, smallest_power - 1)), 0);

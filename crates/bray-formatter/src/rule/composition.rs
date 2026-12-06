@@ -6,11 +6,7 @@ impl FormatterRule {
         let mut rules = Self::ALL
             .iter()
             .copied()
-            .filter(|rule| {
-                rule.descriptor()
-                    .stages()
-                    .any(|candidate| candidate == stage)
-            })
+            .filter(|rule| rule.descriptor().stages().any(|candidate| candidate == stage))
             .collect::<Vec<_>>();
 
         rules.sort_unstable_by_key(|rule| rule.descriptor().order);
@@ -90,24 +86,14 @@ mod tests {
                 assert_ne!(*conflict, rule);
 
                 assert!(
-                    descriptor
-                        .decisions
-                        .iter()
-                        .any(|decision| { conflict.descriptor().decisions.contains(decision) })
+                    descriptor.decisions.iter().any(|decision| { conflict.descriptor().decisions.contains(decision) })
                 );
             }
 
-            for other in FormatterRule::ALL
-                .iter()
-                .copied()
-                .filter(|other| *other != rule)
-            {
+            for other in FormatterRule::ALL.iter().copied().filter(|other| *other != rule) {
                 for decision in descriptor.decisions {
                     if other.descriptor().decisions.contains(decision) {
-                        assert_eq!(
-                            rule.preferred_for(other, *decision),
-                            other.preferred_for(rule, *decision),
-                        );
+                        assert_eq!(rule.preferred_for(other, *decision), other.preferred_for(rule, *decision),);
                     }
                 }
             }
@@ -119,20 +105,14 @@ mod tests {
         for stage in FormatterStage::ALL {
             let rules = FormatterRule::in_stage(*stage);
 
-            assert!(
-                rules
-                    .windows(2)
-                    .all(|pair| { pair[0].descriptor().order < pair[1].descriptor().order })
-            );
+            assert!(rules.windows(2).all(|pair| { pair[0].descriptor().order < pair[1].descriptor().order }));
         }
 
         assert!(FormatterRule::in_stage(FormatterStage::RecoveryPreservation).is_empty());
 
         assert_eq!(
-            FormatterRule::BlockBraces.preferred_for(
-                FormatterRule::MatchArmBodyLayout,
-                FormatterDecision::BracePlacement,
-            ),
+            FormatterRule::BlockBraces
+                .preferred_for(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement,),
             FormatterRule::MatchArmBodyLayout,
         );
     }
@@ -144,10 +124,6 @@ mod tests {
 
         descriptor.conflicts = &[];
 
-        preferred(
-            &descriptor,
-            FormatterRule::WordSpacing.descriptor(),
-            FormatterDecision::TokenSpacing,
-        );
+        preferred(&descriptor, FormatterRule::WordSpacing.descriptor(), FormatterDecision::TokenSpacing);
     }
 }

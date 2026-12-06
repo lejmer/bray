@@ -1,25 +1,21 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
-use bray_checker::{
-    CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator,
-};
+use bray_checker::semantic_unit_context;
+use bray_checker::{CheckedConstantTerms, ConstantEvaluationInput, ConstantEvaluator, DefaultConstantEvaluator};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
-    ConstantTermId, ConstantValueId, TypeExpressionTemplate,
+    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantTermId,
+    ConstantValueId, TypeExpressionTemplate,
 };
 
 use super::super::Compilation;
 use super::super::checker::checker_result;
 
 use super::CompilationConstantCallResolver;
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError, SynchronizationComponent};
 
 impl Compilation {
@@ -37,9 +33,7 @@ impl Compilation {
             std::collections::btree_map::Entry::Vacant(entry) => {
                 entry.insert(occurrence.expected_type());
             }
-            std::collections::btree_map::Entry::Occupied(entry)
-                if *entry.get() != occurrence.expected_type() =>
-            {
+            std::collections::btree_map::Entry::Occupied(entry) if *entry.get() != occurrence.expected_type() => {
                 let syntax = occurrence.key().syntax();
 
                 return Err(SemanticQueryFailure::located_contract(
@@ -57,15 +51,12 @@ impl Compilation {
 
         drop(expectations);
 
-        let owner = self
-            .symbol_graph()?
-            .symbol_key(occurrence.key().owner())
-            .ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Symbol(occurrence.key().owner()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let owner = self.symbol_graph()?.symbol_key(occurrence.key().owner()).ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Symbol(occurrence.key().owner()),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
 
         let syntax = occurrence.key().syntax();
 
@@ -78,18 +69,16 @@ impl Compilation {
         })?;
 
         // Stable symbol keys are Arc-backed identities retained by the bound unit key.
-        BoundUnitKey::embedded_constant(
-            owner.clone(),
-            BoundSourceAnchor::new(syntax, source.version()),
+        BoundUnitKey::embedded_constant(owner.clone(), BoundSourceAnchor::new(syntax, source.version())).ok_or_else(
+            || {
+                SemanticQueryFailure::located_contract(
+                    SemanticQueryContext::Symbol(occurrence.key().owner()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
+                    SourceSpan::new(syntax.source_id(), syntax.range()),
+                )
+                .into()
+            },
         )
-        .ok_or_else(|| {
-            SemanticQueryFailure::located_contract(
-                SemanticQueryContext::Symbol(occurrence.key().owner()),
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
-                SourceSpan::new(syntax.source_id(), syntax.range()),
-            )
-            .into()
-        })
     }
 
     pub(in crate::compilation) fn embedded_constant_expected_type(
@@ -106,10 +95,7 @@ impl Compilation {
                 SemanticQueryFailure::located_contract(
                     SemanticQueryContext::Symbol(occurrence.owner()),
                     SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    SourceSpan::new(
-                        occurrence.syntax().source_id(),
-                        occurrence.syntax().range(),
-                    ),
+                    SourceSpan::new(occurrence.syntax().source_id(), occurrence.syntax().range()),
                 )
                 .into()
             })
@@ -158,16 +144,13 @@ impl Compilation {
 
         let resolver = CompilationConstantCallResolver::new(self, cancellation);
 
-        let input = ConstantEvaluationInput::new(
-            semantics.result().value().types(),
-            semantics.result().value().selections(),
-        )
-        .with_patterns(patterns.result().value())
-        .with_references(references)
-        .with_call_resolver(&resolver);
+        let input =
+            ConstantEvaluationInput::new(semantics.result().value().types(), semantics.result().value().selections())
+                .with_patterns(patterns.result().value())
+                .with_references(references)
+                .with_call_resolver(&resolver);
 
-        let unit =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
         let evaluated = checker_result(DefaultConstantEvaluator.evaluate_constant(unit, &input))?;
 
@@ -186,23 +169,16 @@ impl Compilation {
         &self,
         template: &TypeExpressionTemplate,
     ) -> Result<DiagnosticResult<CheckedConstantTerms>, FactQueryError> {
-        self.checked_constant_terms_for_templates_with_cancellation(
-            [template],
-            &self.state.cancellation,
-        )
+        self.checked_constant_terms_for_templates_with_cancellation([template], &self.state.cancellation)
     }
 
-    pub(in crate::compilation) fn checked_constant_terms_for_templates_with_cancellation<
-        'template,
-    >(
+    pub(in crate::compilation) fn checked_constant_terms_for_templates_with_cancellation<'template>(
         &self,
         templates: impl IntoIterator<Item = &'template TypeExpressionTemplate>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<CheckedConstantTerms>, FactQueryError> {
         self.checked_constant_terms_for_occurrences(
-            templates
-                .into_iter()
-                .flat_map(TypeExpressionTemplate::constant_expressions),
+            templates.into_iter().flat_map(TypeExpressionTemplate::constant_expressions),
             cancellation,
         )
     }
@@ -222,12 +198,8 @@ impl Compilation {
             terms.insert(occurrence.key(), *result.value());
         }
 
-        let checked = CheckedConstantTerms::try_from_terms(terms).unwrap_or_else(|cause| {
-            panic!(
-                "semantic CheckedConstantTerms construction failed: cause={:?}",
-                cause
-            )
-        });
+        let checked = CheckedConstantTerms::try_from_terms(terms)
+            .unwrap_or_else(|cause| panic!("semantic CheckedConstantTerms construction failed: cause={:?}", cause));
 
         Ok(DiagnosticResult::new(checked, diagnostics))
     }
@@ -248,8 +220,8 @@ mod tests {
     use bray_parser::parse_source_unit;
     use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion};
     use bray_symbols::{
-        AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
-        ConstantExpressionOccurrenceKey, ConstantSymbolId, GenericConstParameterSymbolId, SymbolId,
+        AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
+        ConstantSymbolId, GenericConstParameterSymbolId, SymbolId,
     };
     use bray_syntax::LiteralExpressionSyntax;
 
@@ -265,10 +237,9 @@ mod tests {
 
         poison_embedded_constant_expectations(&compilation);
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.embedded_constant_key(occurrence)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.embedded_constant_key(occurrence)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -304,9 +275,9 @@ mod tests {
 
         let actual = ConstantExpressionOccurrence::new(
             expected.key(),
-            ConstantExpressionExpectedType::GenericParameter(
-                GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(3)),
-            ),
+            ConstantExpressionExpectedType::GenericParameter(GenericConstParameterSymbolId::from_symbol_id(
+                SymbolId::new(3),
+            )),
         );
 
         compilation
@@ -316,10 +287,9 @@ mod tests {
             .expect("fixture mutex must not be poisoned")
             .insert(expected.key(), expected.expected_type());
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.embedded_constant_key(actual)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.embedded_constant_key(actual)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -352,8 +322,7 @@ mod tests {
 
         let parsed = parse_source_unit(&source);
 
-        let literals =
-            bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
+        let literals = bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
 
         let [literal] = literals.as_slice() else {
             panic!("test source must contain one literal");
@@ -364,9 +333,9 @@ mod tests {
                 AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(1))),
                 SyntaxAnchor::from_node(literal),
             ),
-            ConstantExpressionExpectedType::GenericParameter(
-                GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2)),
-            ),
+            ConstantExpressionExpectedType::GenericParameter(GenericConstParameterSymbolId::from_symbol_id(
+                SymbolId::new(2),
+            )),
         )
     }
 

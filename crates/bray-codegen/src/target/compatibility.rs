@@ -23,10 +23,8 @@ impl TargetCompatibility {
     {
         let target_profile_revision = NonEmptySharedStr::try_new(target_profile_revision)?;
 
-        let backend_requirements: Option<Vec<_>> = backend_requirements
-            .into_iter()
-            .map(NonEmptySharedStr::try_new)
-            .collect();
+        let backend_requirements: Option<Vec<_>> =
+            backend_requirements.into_iter().map(NonEmptySharedStr::try_new).collect();
 
         let backend_requirements = backend_requirements?;
 
@@ -49,8 +47,6 @@ impl TargetCompatibility {
 
     /// Returns additional backend requirements in canonical order.
     pub fn backend_requirements(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.backend_requirements
-            .iter()
-            .map(NonEmptySharedStr::as_str)
+        self.backend_requirements.iter().map(NonEmptySharedStr::as_str)
     }
 }

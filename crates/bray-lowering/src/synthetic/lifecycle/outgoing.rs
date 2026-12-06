@@ -1,12 +1,7 @@
-use bray_ir::{
-    MirCapacityError, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnitBuilder,
-};
+use bray_ir::{MirCapacityError, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnitBuilder};
 use bray_symbols::TypeId;
 
-pub(super) fn discharge_owner(
-    builder: &mut MirUnitBuilder,
-    ty: TypeId,
-) -> Result<(), MirCapacityError> {
+pub(super) fn discharge_owner(builder: &mut MirUnitBuilder, ty: TypeId) -> Result<(), MirCapacityError> {
     let runtime = MirRuntimeReference::new(
         bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge,
         builder.target().runtime_abi(),

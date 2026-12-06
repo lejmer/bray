@@ -6,15 +6,13 @@ use bray_symbols::InterfaceSymbolId;
 
 use crate::implementation::{
     CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, InterfaceConstantCallableBody,
-    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
-    InterfaceNativeBoundaryKind, InterfacePreSpecializedMir,
-    PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
+    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
+    InterfacePreSpecializedMir, PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
     PackageImplementationIdentity, invalid_executable_template_family,
 };
 use crate::{
     InterfaceArtifact, InterfaceCheckedTemplate, InterfaceSemantics, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceSurface,
-    ValidatedPackageInterface,
+    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceSurface, ValidatedPackageInterface,
 };
 
 use super::PackageImplementationArtifact;
@@ -27,11 +25,9 @@ impl PackageImplementationArtifact {
         indexes: &[(bray_native_artifact::NativeUnitKind, &[u8])],
         units: &[([u8; 32], std::sync::Arc<[u8]>)],
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let bytes =
-            encode_with_native_variants(self.identity.language_revision(), self, indexes, units)?;
+        let bytes = encode_with_native_variants(self.identity.language_revision(), self, indexes, units)?;
 
-        Self::try_from_bytes(bytes, self.limits)
-            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+        Self::try_from_bytes(bytes, self.limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
 
     /// Encodes another native representation under the same package identity.
@@ -160,9 +156,7 @@ impl PackageImplementationArtifact {
 
         for pair in bodies.windows(2) {
             if pair[0].owner() == pair[1].owner() {
-                return Err(
-                    PackageImplementationArtifactBuildError::DuplicateCallableBody(pair[0].owner()),
-                );
+                return Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(pair[0].owner()));
             }
         }
 
@@ -180,11 +174,7 @@ impl PackageImplementationArtifact {
 
         for pair in templates.windows(2) {
             if (pair[0].owner(), pair[0].identity()) == (pair[1].owner(), pair[1].identity()) {
-                return Err(
-                    PackageImplementationArtifactBuildError::DuplicateExecutableTemplate(
-                        pair[0].owner(),
-                    ),
-                );
+                return Err(PackageImplementationArtifactBuildError::DuplicateExecutableTemplate(pair[0].owner()));
             }
         }
 
@@ -200,11 +190,7 @@ impl PackageImplementationArtifact {
 
         for pair in boundaries.windows(2) {
             if pair[0].owner() == pair[1].owner() {
-                return Err(
-                    PackageImplementationArtifactBuildError::DuplicateNativeBoundary(
-                        pair[0].owner(),
-                    ),
-                );
+                return Err(PackageImplementationArtifactBuildError::DuplicateNativeBoundary(pair[0].owner()));
             }
         }
 
@@ -235,11 +221,7 @@ impl PackageImplementationArtifact {
 
         for binding in native_bindings {
             if !binding_keys.insert((binding.owner(), binding.key().cache_identity())) {
-                return Err(
-                    PackageImplementationArtifactBuildError::DuplicateNativeBinding(
-                        binding.owner(),
-                    ),
-                );
+                return Err(PackageImplementationArtifactBuildError::DuplicateNativeBinding(binding.owner()));
             }
 
             if binding.owner().raw() == 0
@@ -250,13 +232,9 @@ impl PackageImplementationArtifact {
                 || binding.key().configuration() != &configuration
                 || binding.key().template_schema_revision() != CURRENT_TEMPLATE_SCHEMA_REVISION
                 || binding.key().dependencies() != surface.dependencies()
-                || !native_units
-                    .iter()
-                    .any(|(digest, _)| *digest == binding.unit())
+                || !native_units.iter().any(|(digest, _)| *digest == binding.unit())
             {
-                return Err(
-                    PackageImplementationArtifactBuildError::InvalidNativeBinding(binding.owner()),
-                );
+                return Err(PackageImplementationArtifactBuildError::InvalidNativeBinding(binding.owner()));
             }
         }
 
@@ -273,8 +251,7 @@ impl PackageImplementationArtifact {
             native_bindings,
         )?;
 
-        Self::try_from_bytes(bytes, limits)
-            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+        Self::try_from_bytes(bytes, limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
 }
 
@@ -284,11 +261,8 @@ pub(super) fn implementation_identity(
     semantics: &InterfaceSemantics,
     configuration: PackageImplementationConfiguration,
 ) -> PackageImplementationIdentity {
-    let runtime_requirements = semantics
-        .runtime_requirements()
-        .iter()
-        .map(crate::InterfaceRuntimeRequirement::requirements)
-        .cloned();
+    let runtime_requirements =
+        semantics.runtime_requirements().iter().map(crate::InterfaceRuntimeRequirement::requirements).cloned();
 
     PackageImplementationIdentity::new(
         surface.identity().clone(),
@@ -304,9 +278,7 @@ fn validate_executable_template_families(
     templates: &[InterfaceExecutableTemplate],
 ) -> Result<(), PackageImplementationArtifactBuildError> {
     if let Some(owner) = invalid_executable_template_family(templates) {
-        return Err(
-            PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(owner),
-        );
+        return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(owner));
     }
 
     let mut platform_services = BTreeSet::new();
@@ -317,19 +289,11 @@ fn validate_executable_template_families(
         };
 
         if template.identity() != MirExecutableTemplateId::ROOT {
-            return Err(
-                PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(
-                    template.owner(),
-                ),
-            );
+            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(template.owner()));
         }
 
         if !platform_services.insert(role) {
-            return Err(
-                PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(
-                    template.owner(),
-                ),
-            );
+            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(template.owner()));
         }
     }
 
@@ -390,9 +354,7 @@ pub(super) fn validate_body_owner(
         return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(owner));
     };
 
-    if !owner_symbol.kind().is_callable()
-        || template.kind() != CheckedTemplateKind::ConstantCallableBody
-    {
+    if !owner_symbol.kind().is_callable() || template.kind() != CheckedTemplateKind::ConstantCallableBody {
         return Err(PackageImplementationArtifactBuildError::InvalidCallableOwner(owner));
     }
 

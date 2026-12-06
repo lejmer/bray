@@ -4,25 +4,22 @@ use bray_symbols::DefaultValueProvider;
 use std::fmt::Write;
 
 use bray_bound_tree::{
-    BoundCallResult, CheckedMemoryOperationKind, ConstructionInputId, ConstructionTarget,
-    ConversionTarget, MemoryLayoutQueryKind, PatternOperation, PatternProjection,
-    SelectedConversion,
+    BoundCallResult, CheckedMemoryOperationKind, ConstructionInputId, ConstructionTarget, ConversionTarget,
+    MemoryLayoutQueryKind, PatternOperation, PatternProjection, SelectedConversion,
 };
 use bray_ir::{
-    MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirBlockKind, MirCallArgument,
-    MirCallTarget, MirCallableReference, MirCleanupEdge, MirCleanupPhase, MirEdge,
-    MirFieldReference, MirFrameInitializer, MirFrameReference, MirHelperReference,
-    MirHostOperation, MirImmediateValue, MirOperand, MirOperation, MirOperationKind, MirPanicCause,
-    MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
-    MirSourceOrigin, MirStorageKind, MirStoreKind, MirTaskTerminalState, MirTerminatorKind,
+    MirAggregateKind, MirAsyncOperation, MirBinaryOperator, MirBlockKind, MirCallArgument, MirCallTarget,
+    MirCallableReference, MirCleanupEdge, MirCleanupPhase, MirEdge, MirFieldReference, MirFrameInitializer,
+    MirFrameReference, MirHelperReference, MirHostOperation, MirImmediateValue, MirOperand, MirOperation,
+    MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference,
+    MirSourceAnchor, MirSourceOrigin, MirStorageKind, MirStoreKind, MirTaskTerminalState, MirTerminatorKind,
     MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind, MirValueOrigin,
 };
 use bray_symbols::{AnySymbolId, BorrowKind, CallableAbi, SemanticValueStore, SymbolGraph, TypeId};
 use serde::Serialize;
 
 use crate::inspection::{
-    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType,
-    TypeInspectionError,
+    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,14 +80,12 @@ impl InspectionMirUnit {
             .enumerate()
             .map(|(slot, value)| {
                 let origin = match value.origin() {
-                    MirValueOrigin::BlockParameter(block) => InspectionMirValueOrigin {
-                        kind: "block_parameter",
-                        id: block.slot(),
-                    },
-                    MirValueOrigin::Operation(operation) => InspectionMirValueOrigin {
-                        kind: "operation",
-                        id: operation.slot(),
-                    },
+                    MirValueOrigin::BlockParameter(block) => {
+                        InspectionMirValueOrigin { kind: "block_parameter", id: block.slot() }
+                    }
+                    MirValueOrigin::Operation(operation) => {
+                        InspectionMirValueOrigin { kind: "operation", id: operation.slot() }
+                    }
                 };
 
                 Ok(InspectionMirValue {
@@ -115,13 +110,7 @@ impl InspectionMirUnit {
                             .operation(*id)
                             .expect("retained lowered/model/data.rs relationships must provide MissingOperation");
 
-                        inspection_operation(
-                            id.slot(),
-                            operation,
-                            symbols,
-                            semantic_values,
-                            sources,
-                        )
+                        inspection_operation(id.slot(), operation, symbols, semantic_values, sources)
                     })
                     .collect::<Result<_, MirInspectionModelError>>()?;
 
@@ -165,11 +154,7 @@ impl InspectionMirUnit {
                 Ok::<_, MirInspectionModelError>(InspectionMirFrame {
                     id: digest_text(frame.frame().digest()),
                     abi: format_abi(frame.abi_version().major(), frame.abi_version().minor()),
-                    result_type: InspectionType::from_type(
-                        semantic_values,
-                        symbols,
-                        frame.result_type(),
-                    )?,
+                    result_type: InspectionType::from_type(semantic_values, symbols, frame.result_type())?,
                     completion_state: frame.completion_state().map(|state| state.raw()),
                     states,
                 })
@@ -249,24 +234,15 @@ impl InspectionPredicateReference {
     fn from_reference(reference: &bray_ir::MirPredicateReference, symbols: &SymbolGraph) -> Self {
         match reference {
             bray_ir::MirPredicateReference::Clause { callable, ordinal } => Self::Clause {
-                callable: InspectionSymbolIdentity::from_symbol(
-                    symbols,
-                    callable.instance().definition().symbol(),
-                ),
+                callable: InspectionSymbolIdentity::from_symbol(symbols, callable.instance().definition().symbol()),
                 substitution: callable.instance().substitution().slot(),
                 ordinal: ordinal.raw(),
             },
             bray_ir::MirPredicateReference::Predicate(predicate) => Self::Predicate {
-                predicate: InspectionSymbolIdentity::from_symbol(
-                    symbols,
-                    predicate.definition().into_any(),
-                ),
+                predicate: InspectionSymbolIdentity::from_symbol(symbols, predicate.definition().into_any()),
                 substitution: predicate.substitution().slot(),
             },
-            bray_ir::MirPredicateReference::Condition {
-                condition,
-                input_types,
-            } => Self::Condition {
+            bray_ir::MirPredicateReference::Condition { condition, input_types } => Self::Condition {
                 term: condition.slot(),
                 input_types: input_types.iter().map(|ty| ty.slot()).collect(),
             },
@@ -540,15 +516,8 @@ impl OperationParts {
         }
     }
 
-    fn attribute(
-        &mut self,
-        name: impl Into<String>,
-        value: impl Into<InspectionMirAttributeValue>,
-    ) {
-        self.attributes.push(InspectionMirAttribute {
-            name: name.into(),
-            value: value.into(),
-        });
+    fn attribute(&mut self, name: impl Into<String>, value: impl Into<InspectionMirAttributeValue>) {
+        self.attributes.push(InspectionMirAttribute { name: name.into(), value: value.into() });
     }
 
     fn operand(
@@ -613,19 +582,8 @@ impl OperationParts {
         Ok(())
     }
 
-    fn semantic_value(
-        &mut self,
-        role: impl Into<String>,
-        value_kind: &'static str,
-        id: u32,
-        text: Option<String>,
-    ) {
-        self.semantic_values.push(InspectionMirSemanticValue {
-            role: role.into(),
-            value_kind,
-            id,
-            text,
-        });
+    fn semantic_value(&mut self, role: impl Into<String>, value_kind: &'static str, id: u32, text: Option<String>) {
+        self.semantic_values.push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
     }
 }
 
@@ -641,10 +599,7 @@ fn inspection_operation(
     semantic_values: &SemanticValueStore,
     sources: &InspectionSources<'_>,
 ) -> Result<InspectionMirOperation, MirInspectionModelError> {
-    let context = MirInspectionContext {
-        symbols,
-        semantic_values,
-    };
+    let context = MirInspectionContext { symbols, semantic_values };
 
     let mut parts = OperationParts::new();
     let operation_kind = operation_parts(operation.kind(), &mut parts, &context)?;
@@ -713,32 +668,21 @@ fn operation_parts(
 
             "trait_view_method"
         }
-        MirOperationKind::Store {
-            kind,
-            destination,
-            value,
-        } => {
+        MirOperationKind::Store { kind, destination, value } => {
             parts.attribute("mode", store_kind(*kind));
             parts.place("destination", destination, context)?;
             parts.operand("value", value, context)?;
 
             "store"
         }
-        MirOperationKind::TakeIncomingReport {
-            destination,
-            normal_report,
-        } => {
+        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             parts.place("destination", destination, context)?;
 
             parts.optional_operand("normal_report", normal_report.as_ref(), context)?;
 
             "take_incoming_report"
         }
-        MirOperationKind::SuppressReport {
-            report,
-            incident,
-            runtime,
-        } => {
+        MirOperationKind::SuppressReport { report, incident, runtime } => {
             report_suppression_parts(report, incident, *runtime, parts, context)?;
 
             "suppress_report"
@@ -755,11 +699,7 @@ fn operation_parts(
 
             "unary"
         }
-        MirOperationKind::Binary {
-            operator,
-            left,
-            right,
-        } => {
+        MirOperationKind::Binary { operator, left, right } => {
             parts.attribute("operator", binary_operator(*operator));
             parts.operand("left", left, context)?;
             parts.operand("right", right, context)?;
@@ -781,26 +721,16 @@ fn operation_parts(
             for input in construction.inputs() {
                 let ordinal = input.ordinal();
 
-                parts.attribute(
-                    "input",
-                    format!("{}:{ordinal}", construction_input(input.input())),
-                );
+                parts.attribute("input", format!("{}:{ordinal}", construction_input(input.input())));
 
-                parts.symbol(
-                    format!("input[{ordinal}]"),
-                    construction_input_symbol(input.input()),
-                    context.symbols,
-                );
+                parts.symbol(format!("input[{ordinal}]"), construction_input_symbol(input.input()), context.symbols);
 
                 parts.operand(format!("input[{ordinal}]"), input.value(), context)?;
             }
 
             "construct"
         }
-        MirOperationKind::Convert {
-            operand,
-            conversion,
-        } => {
+        MirOperationKind::Convert { operand, conversion } => {
             conversion_parts("conversion", conversion, parts, context)?;
             parts.operand("operand", operand, context)?;
 
@@ -823,11 +753,7 @@ fn operation_parts(
 
             "nullable_query"
         }
-        MirOperationKind::PatternProjection {
-            subject,
-            projection,
-            operation,
-        } => {
+        MirOperationKind::PatternProjection { subject, projection, operation } => {
             pattern_projection_parts(*projection, parts, context.symbols);
             parts.attribute("operation", pattern_operation(*operation));
             parts.operand("subject", subject, context)?;
@@ -871,8 +797,7 @@ fn operation_parts(
 
             "panic_report"
         }
-        MirOperationKind::AdmitOutgoing { owner, runtime }
-        | MirOperationKind::DischargeOutgoing { owner, runtime } => {
+        MirOperationKind::AdmitOutgoing { owner, runtime } | MirOperationKind::DischargeOutgoing { owner, runtime } => {
             outgoing_owner_parts(owner, parts, context)?;
             runtime_reference("runtime", *runtime, parts);
 
@@ -892,9 +817,7 @@ fn operation_parts(
 
             "release_buffer"
         }
-        MirOperationKind::Destroy {
-            place, abandoned, ..
-        } => {
+        MirOperationKind::Destroy { place, abandoned, .. } => {
             parts.place("place", place, context)?;
 
             parts.optional_operand("abandoned", abandoned.as_ref(), context)?;
@@ -934,9 +857,7 @@ fn outgoing_owner_parts(
     context: &MirInspectionContext<'_>,
 ) -> Result<(), MirInspectionModelError> {
     match owner {
-        bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
-            parts.operand("factory", callee, context)
-        }
+        bray_ir::MirOutgoingOwner::FrameFactory(callee) => parts.operand("factory", callee, context),
         bray_ir::MirOutgoingOwner::Value(ty) => parts.r#type("owner", *ty, context),
         bray_ir::MirOutgoingOwner::Invocation { selection, result } => {
             callable_reference("callable", selection.reference(), parts, context);
@@ -965,19 +886,12 @@ fn trait_view_entries(
 
         callable_reference(&role, entry.callable().reference(), parts, context);
 
-        if let Some(bray_symbols::DefaultValueProvider::CallableParameter(provider)) =
-            entry.default_provider()
-        {
+        if let Some(bray_symbols::DefaultValueProvider::CallableParameter(provider)) = entry.default_provider() {
             parts.symbol(format!("{role}_provider"), provider.into(), context.symbols);
         }
 
         for (ordinal, witness) in entry.callable().witnesses().iter().enumerate() {
-            parts.semantic_value(
-                format!("{role}_witness[{ordinal}]"),
-                "implementation_instance",
-                witness.slot(),
-                None,
-            );
+            parts.semantic_value(format!("{role}_witness[{ordinal}]"), "implementation_instance", witness.slot(), None);
         }
     }
 
@@ -1000,9 +914,7 @@ fn text_operation_parts(
             bray_ir::MirTextOperationKind::Utf8 => "utf8",
             bray_ir::MirTextOperationKind::FromUtf8 => "from_utf8",
             bray_ir::MirTextOperationKind::CharacterScalarValue => "character_scalar_value",
-            bray_ir::MirTextOperationKind::CharacterFromScalarValue => {
-                "character_from_scalar_value"
-            }
+            bray_ir::MirTextOperationKind::CharacterFromScalarValue => "character_from_scalar_value",
             bray_ir::MirTextOperationKind::CharacterUtf8Length => "character_utf8_length",
             bray_ir::MirTextOperationKind::CharacterUtf8Byte => "character_utf8_byte",
             bray_ir::MirTextOperationKind::CharacterIsAlphabetic => "character_is_alphabetic",
@@ -1060,9 +972,7 @@ fn memory_operation_parts(
         | CheckedMemoryOperationKind::AtomicWait { order, .. } => {
             parts.attribute("memory_order", order.as_str());
         }
-        CheckedMemoryOperationKind::AtomicCompareExchange {
-            success, failure, ..
-        } => {
+        CheckedMemoryOperationKind::AtomicCompareExchange { success, failure, .. } => {
             parts.attribute("success_order", success.as_str());
             parts.attribute("failure_order", failure.as_str());
         }
@@ -1070,38 +980,20 @@ fn memory_operation_parts(
     }
 
     let (name, types) = match *memory.kind() {
-        CheckedMemoryOperationKind::UninitFrom { element } => {
-            ("uninit_from", vec![("element", element)])
-        }
-        CheckedMemoryOperationKind::UninitNew { element } => {
-            ("uninit_new", vec![("element", element)])
-        }
-        CheckedMemoryOperationKind::UninitPointer { element, .. } => {
-            ("uninit_pointer", vec![("element", element)])
-        }
-        CheckedMemoryOperationKind::UninitWrite { element } => {
-            ("uninit_write", vec![("element", element)])
-        }
+        CheckedMemoryOperationKind::UninitFrom { element } => ("uninit_from", vec![("element", element)]),
+        CheckedMemoryOperationKind::UninitNew { element } => ("uninit_new", vec![("element", element)]),
+        CheckedMemoryOperationKind::UninitPointer { element, .. } => ("uninit_pointer", vec![("element", element)]),
+        CheckedMemoryOperationKind::UninitWrite { element } => ("uninit_write", vec![("element", element)]),
         CheckedMemoryOperationKind::UninitAssumeInitialized { element } => {
             ("uninit_assume_initialized", vec![("element", element)])
         }
-        CheckedMemoryOperationKind::UninitMove { element } => {
-            ("uninit_move", vec![("element", element)])
-        }
-        CheckedMemoryOperationKind::BorrowFrom { pointee, .. } => {
-            ("borrow_from", vec![("pointee", pointee)])
-        }
-        CheckedMemoryOperationKind::Address { pointee, .. } => {
-            ("address", vec![("pointee", pointee)])
-        }
+        CheckedMemoryOperationKind::UninitMove { element } => ("uninit_move", vec![("element", element)]),
+        CheckedMemoryOperationKind::BorrowFrom { pointee, .. } => ("borrow_from", vec![("pointee", pointee)]),
+        CheckedMemoryOperationKind::Address { pointee, .. } => ("address", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Null { pointee } => ("null", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::IsNull { pointee } => ("is_null", vec![("pointee", pointee)]),
-        CheckedMemoryOperationKind::ByteAddress { pointee } => {
-            ("byte_address", vec![("pointee", pointee)])
-        }
-        CheckedMemoryOperationKind::Offset { pointee, .. } => {
-            ("offset", vec![("pointee", pointee)])
-        }
+        CheckedMemoryOperationKind::ByteAddress { pointee } => ("byte_address", vec![("pointee", pointee)]),
+        CheckedMemoryOperationKind::Offset { pointee, .. } => ("offset", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Reinterpret { source, target } => {
             ("reinterpret", vec![("source", source), ("target", target)])
         }
@@ -1126,66 +1018,38 @@ fn memory_operation_parts(
 
             (name, vec![("type", ty)])
         }
-        CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => {
-            ("allocate", Vec::new())
-        }
+        CheckedMemoryOperationKind::RawAllocate | CheckedMemoryOperationKind::Allocate => ("allocate", Vec::new()),
         CheckedMemoryOperationKind::RawDeallocate | CheckedMemoryOperationKind::Deallocate => {
             ("deallocate", Vec::new())
         }
-        CheckedMemoryOperationKind::RawBufferPush { element } => {
-            ("raw_buffer_push", vec![("type", element)])
-        }
-        CheckedMemoryOperationKind::RawBufferPop { element } => {
-            ("raw_buffer_pop", vec![("type", element)])
-        }
+        CheckedMemoryOperationKind::RawBufferPush { element } => ("raw_buffer_push", vec![("type", element)]),
+        CheckedMemoryOperationKind::RawBufferPop { element } => ("raw_buffer_pop", vec![("type", element)]),
         CheckedMemoryOperationKind::RawBufferAllocate => ("raw_buffer_allocate", Vec::new()),
         CheckedMemoryOperationKind::RawBufferCapacity => ("raw_buffer_capacity", Vec::new()),
-        CheckedMemoryOperationKind::RawBufferInitializedCount => {
-            ("raw_buffer_initialized_count", Vec::new())
-        }
+        CheckedMemoryOperationKind::RawBufferInitializedCount => ("raw_buffer_initialized_count", Vec::new()),
         CheckedMemoryOperationKind::RawBufferPointer => ("raw_buffer_pointer", Vec::new()),
-        CheckedMemoryOperationKind::RawBufferInitializedSlice => {
-            ("raw_buffer_initialized_slice", Vec::new())
-        }
-        CheckedMemoryOperationKind::RawBufferInitializedSliceMut => {
-            ("raw_buffer_initialized_slice_mut", Vec::new())
-        }
+        CheckedMemoryOperationKind::RawBufferInitializedSlice => ("raw_buffer_initialized_slice", Vec::new()),
+        CheckedMemoryOperationKind::RawBufferInitializedSliceMut => ("raw_buffer_initialized_slice_mut", Vec::new()),
         CheckedMemoryOperationKind::RawBufferSparePointer { element } => {
             ("raw_buffer_spare_pointer", vec![("element", element)])
         }
-        CheckedMemoryOperationKind::RawBufferSetInitializedCount => {
-            ("raw_buffer_set_initialized_count", Vec::new())
-        }
-        CheckedMemoryOperationKind::RawBufferRelease { element } => {
-            ("raw_buffer_release", vec![("element", element)])
-        }
-        CheckedMemoryOperationKind::RawBufferReplace { element } => {
-            ("raw_buffer_replace", vec![("element", element)])
-        }
+        CheckedMemoryOperationKind::RawBufferSetInitializedCount => ("raw_buffer_set_initialized_count", Vec::new()),
+        CheckedMemoryOperationKind::RawBufferRelease { element } => ("raw_buffer_release", vec![("element", element)]),
+        CheckedMemoryOperationKind::RawBufferReplace { element } => ("raw_buffer_replace", vec![("element", element)]),
         CheckedMemoryOperationKind::RawBufferRelocate { element } => {
             ("raw_buffer_relocate", vec![("element", element)])
         }
         CheckedMemoryOperationKind::ByteBufferFill => ("byte_buffer_fill", Vec::new()),
         CheckedMemoryOperationKind::ByteBufferRead => ("byte_buffer_read", Vec::new()),
         CheckedMemoryOperationKind::SequenceLength => ("sequence_length", Vec::new()),
-        CheckedMemoryOperationKind::CallbackState { state } => {
-            ("callback_state", vec![("state", state)])
-        }
-        CheckedMemoryOperationKind::VolatileRead { pointee, .. } => {
-            ("volatile_read", vec![("pointee", pointee)])
-        }
-        CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => {
-            ("volatile_write", vec![("pointee", pointee)])
-        }
-        CheckedMemoryOperationKind::ExposeAddress { pointee } => {
-            ("expose_address", vec![("pointee", pointee)])
-        }
+        CheckedMemoryOperationKind::CallbackState { state } => ("callback_state", vec![("state", state)]),
+        CheckedMemoryOperationKind::VolatileRead { pointee, .. } => ("volatile_read", vec![("pointee", pointee)]),
+        CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => ("volatile_write", vec![("pointee", pointee)]),
+        CheckedMemoryOperationKind::ExposeAddress { pointee } => ("expose_address", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::FromExposedAddress { pointee } => {
             ("from_exposed_address", vec![("pointee", pointee)])
         }
-        CheckedMemoryOperationKind::CompareAddress { pointee, .. } => {
-            ("compare_address", vec![("pointee", pointee)])
-        }
+        CheckedMemoryOperationKind::CompareAddress { pointee, .. } => ("compare_address", vec![("pointee", pointee)]),
         CheckedMemoryOperationKind::Fence { compiler_only, .. } => (
             if compiler_only {
                 "compiler_fence"
@@ -1196,19 +1060,10 @@ fn memory_operation_parts(
         ),
         CheckedMemoryOperationKind::CatastrophicAbort => ("catastrophic_abort", Vec::new()),
         CheckedMemoryOperationKind::DebuggerTrap => ("debugger_trap", Vec::new()),
-        CheckedMemoryOperationKind::UnreachableTermination => {
-            ("unreachable_termination", Vec::new())
-        }
+        CheckedMemoryOperationKind::UnreachableTermination => ("unreachable_termination", Vec::new()),
         CheckedMemoryOperationKind::SpinLoopHint => ("spin_loop_hint", Vec::new()),
-        CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => {
-            ("target_feature_enabled", Vec::new())
-        }
-        CheckedMemoryOperationKind::InlineAssembly {
-            inputs,
-            output,
-            labels,
-            ..
-        } => {
+        CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => ("target_feature_enabled", Vec::new()),
+        CheckedMemoryOperationKind::InlineAssembly { inputs, output, labels, .. } => {
             let mut types = vec![("inputs", inputs)];
 
             if let Some(output) = output {
@@ -1221,24 +1076,16 @@ fn memory_operation_parts(
 
             ("inline_assembly", types)
         }
-        CheckedMemoryOperationKind::AtomicInitialize { value } => {
-            ("atomic_initialize", vec![("value", value)])
+        CheckedMemoryOperationKind::AtomicInitialize { value } => ("atomic_initialize", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicLoad { value, .. } => ("atomic_load", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicStore { value, .. } => ("atomic_store", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicExchange { value, .. } => ("atomic_exchange", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicCompareExchange { value, weak: false, .. } => {
+            ("atomic_compare_exchange", vec![("value", value)])
         }
-        CheckedMemoryOperationKind::AtomicLoad { value, .. } => {
-            ("atomic_load", vec![("value", value)])
+        CheckedMemoryOperationKind::AtomicCompareExchange { value, weak: true, .. } => {
+            ("atomic_compare_exchange_weak", vec![("value", value)])
         }
-        CheckedMemoryOperationKind::AtomicStore { value, .. } => {
-            ("atomic_store", vec![("value", value)])
-        }
-        CheckedMemoryOperationKind::AtomicExchange { value, .. } => {
-            ("atomic_exchange", vec![("value", value)])
-        }
-        CheckedMemoryOperationKind::AtomicCompareExchange {
-            value, weak: false, ..
-        } => ("atomic_compare_exchange", vec![("value", value)]),
-        CheckedMemoryOperationKind::AtomicCompareExchange {
-            value, weak: true, ..
-        } => ("atomic_compare_exchange_weak", vec![("value", value)]),
         CheckedMemoryOperationKind::AtomicFetch { value, kind, .. } => {
             let name = match kind {
                 bray_bound_tree::AtomicFetchKind::Add => "atomic_fetch_add",
@@ -1250,15 +1097,9 @@ fn memory_operation_parts(
 
             (name, vec![("value", value)])
         }
-        CheckedMemoryOperationKind::AtomicWait { value, .. } => {
-            ("atomic_wait", vec![("value", value)])
-        }
-        CheckedMemoryOperationKind::AtomicNotify { value, all: false } => {
-            ("atomic_notify_one", vec![("value", value)])
-        }
-        CheckedMemoryOperationKind::AtomicNotify { value, all: true } => {
-            ("atomic_notify_all", vec![("value", value)])
-        }
+        CheckedMemoryOperationKind::AtomicWait { value, .. } => ("atomic_wait", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicNotify { value, all: false } => ("atomic_notify_one", vec![("value", value)]),
+        CheckedMemoryOperationKind::AtomicNotify { value, all: true } => ("atomic_notify_all", vec![("value", value)]),
     };
 
     parts.attribute("memory_operation", name);
@@ -1305,11 +1146,7 @@ fn call_parts(
                 bray_ir::MirPredicateReference::Predicate(predicate) => {
                     parts.attribute("predicate_kind", "predicate");
 
-                    parts.symbol(
-                        "predicate",
-                        predicate.definition().into_any(),
-                        context.symbols,
-                    );
+                    parts.symbol("predicate", predicate.definition().into_any(), context.symbols);
 
                     parts.semantic_value(
                         "predicate_substitution",
@@ -1318,10 +1155,7 @@ fn call_parts(
                         None,
                     );
                 }
-                bray_ir::MirPredicateReference::Condition {
-                    condition,
-                    input_types,
-                } => {
+                bray_ir::MirPredicateReference::Condition { condition, input_types } => {
                     parts.attribute("predicate_kind", "condition");
                     parts.semantic_value("condition", "constant_term", condition.slot(), None);
 
@@ -1344,11 +1178,7 @@ fn call_parts(
                 }
             }
 
-            parts.symbol(
-                "default_provider",
-                construction_default_provider_symbol(*provider),
-                context.symbols,
-            );
+            parts.symbol("default_provider", construction_default_provider_symbol(*provider), context.symbols);
         }
         MirCallTarget::Runtime(reference) => {
             parts.attribute("dispatch", "runtime");
@@ -1379,17 +1209,9 @@ fn call_parts(
                 parts.symbol("receiver_parameter", (*parameter).into(), context.symbols);
                 parts.operand("receiver", value, context)?;
             }
-            MirCallArgument::Explicit {
-                parameter,
-                ordinal,
-                value,
-            } => {
+            MirCallArgument::Explicit { parameter, ordinal, value } => {
                 if let Some(parameter) = parameter {
-                    parts.symbol(
-                        format!("parameter[{ordinal}]"),
-                        (*parameter).into(),
-                        context.symbols,
-                    );
+                    parts.symbol(format!("parameter[{ordinal}]"), (*parameter).into(), context.symbols);
                 }
 
                 parts.operand(format!("argument[{ordinal}]"), value, context)?;
@@ -1418,29 +1240,16 @@ fn call_parts(
             bray_symbols::CallableContractTemplate::Source(contract) => {
                 parts.attribute("contract_kind", "source");
 
-                parts.symbol(
-                    "contract_owner",
-                    contract.owner().into_any(),
-                    context.symbols,
-                );
+                parts.symbol("contract_owner", contract.owner().into_any(), context.symbols);
 
-                parts.attribute(
-                    "contract_expression_count",
-                    compact_id(contract.expressions().len()),
-                );
+                parts.attribute("contract_expression_count", compact_id(contract.expressions().len()));
 
-                parts.attribute(
-                    "contract_capability_count",
-                    compact_id(contract.capabilities().len()),
-                );
+                parts.attribute("contract_capability_count", compact_id(contract.capabilities().len()));
             }
             bray_symbols::CallableContractTemplate::Resolved(contract) => {
                 parts.attribute("contract_kind", "resolved");
 
-                parts.attribute(
-                    "contract_precondition_count",
-                    compact_id(contract.invocation_preconditions().len()),
-                );
+                parts.attribute("contract_precondition_count", compact_id(contract.invocation_preconditions().len()));
 
                 parts.attribute(
                     "contract_postcondition_count",
@@ -1467,11 +1276,7 @@ fn call_parts(
             None,
         );
 
-        parts.r#type(
-            format!("implementation_subject[{index}]"),
-            witness.requirement().subject(),
-            context,
-        )?;
+        parts.r#type(format!("implementation_subject[{index}]"), witness.requirement().subject(), context)?;
 
         parts.semantic_value(
             format!("implementation_trait[{index}]"),
@@ -1496,12 +1301,7 @@ fn callable_reference(
 
     parts.attribute(format!("{role}_abi"), callable_abi(reference.abi()));
 
-    parts.semantic_value(
-        format!("{role}_substitution"),
-        "generic_substitution",
-        instance.substitution().slot(),
-        None,
-    );
+    parts.semantic_value(format!("{role}_substitution"), "generic_substitution", instance.substitution().slot(), None);
 }
 
 fn phase_behavior(
@@ -1518,35 +1318,20 @@ fn phase_behavior(
     );
 
     for (index, effect) in behavior.effects().iter().enumerate() {
-        parts.symbol(
-            format!("{role}_effect[{index}]"),
-            effect.declaration(),
-            symbols,
-        );
+        parts.symbol(format!("{role}_effect[{index}]"), effect.declaration(), symbols);
     }
 
     for (index, capability) in behavior.capabilities().iter().enumerate() {
-        parts.symbol(
-            format!("{role}_capability[{index}]"),
-            capability.declaration(),
-            symbols,
-        );
+        parts.symbol(format!("{role}_capability[{index}]"), capability.declaration(), symbols);
     }
 
     for (index, requirement) in behavior.execution_requirements().iter().enumerate() {
-        parts.symbol(
-            format!("{role}_execution_requirement[{index}]"),
-            requirement.declaration(),
-            symbols,
-        );
+        parts.symbol(format!("{role}_execution_requirement[{index}]"), requirement.declaration(), symbols);
     }
 
     parts.attribute(
         format!("{role}_may_cancel"),
-        matches!(
-            behavior.current_run_cancellation(),
-            bray_symbols::CurrentRunCancellation::MayEnter
-        ),
+        matches!(behavior.current_run_cancellation(), bray_symbols::CurrentRunCancellation::MayEnter),
     );
 }
 
@@ -1564,12 +1349,7 @@ fn async_operation(
                     parts.attribute("initializer", "callable");
                     call_parts(call, parts, context)?;
                 }
-                MirFrameInitializer::TaskObservation {
-                    task,
-                    result,
-                    request_cancellation,
-                    ..
-                } => {
+                MirFrameInitializer::TaskObservation { task, result, request_cancellation, .. } => {
                     parts.attribute("initializer", "task_observation");
                     parts.attribute("request_cancellation", *request_cancellation);
                     parts.operand("task", task, context)?;
@@ -1580,23 +1360,14 @@ fn async_operation(
 
             "create_frame"
         }
-        MirAsyncOperation::MoveInactiveFrame {
-            frame,
-            source,
-            destination,
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { frame, source, destination } => {
             frame_reference("frame", *frame, parts);
             parts.place("source", source, context)?;
             parts.place("destination", destination, context)?;
 
             "move_inactive_frame"
         }
-        MirAsyncOperation::ResumeFrame {
-            state,
-            storage,
-            runtime,
-            frame,
-        } => {
+        MirAsyncOperation::ResumeFrame { state, storage, runtime, frame } => {
             parts.attribute("frame", digest_text(frame.digest()));
             parts.attribute("state", state.raw());
             parts.attribute("storage", storage.slot());
@@ -1604,13 +1375,7 @@ fn async_operation(
 
             "resume_frame"
         }
-        MirAsyncOperation::ComposeAwaitedFrame {
-            parent,
-            child,
-            resume_state,
-            frame,
-            composition,
-        } => {
+        MirAsyncOperation::ComposeAwaitedFrame { parent, child, resume_state, frame, composition } => {
             parts.attribute(
                 "composition",
                 match composition {
@@ -1640,12 +1405,7 @@ fn async_operation(
 
             "commit_awaited_completion"
         }
-        MirAsyncOperation::StartTask {
-            frame,
-            value,
-            allocation,
-            start,
-        } => {
+        MirAsyncOperation::StartTask { frame, value, allocation, start } => {
             frame_reference("frame", *frame, parts);
             runtime_reference("allocation_runtime", *allocation, parts);
             runtime_reference("start_runtime", *start, parts);
@@ -1719,13 +1479,7 @@ fn async_operation(
 
             "destroy_inactive_frame"
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident,
-            report,
-            producer,
-            invocation,
-            runtime,
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, producer, invocation, runtime } => {
             callable_reference("producer", *producer, parts, context);
             parts.r#type("invocation_result", invocation.ty(), context)?;
             runtime_reference("runtime", *runtime, parts);
@@ -1759,10 +1513,7 @@ fn runtime_reference(role: &str, runtime: MirRuntimeReference, parts: &mut Opera
 
     let version = runtime.abi_version();
 
-    parts.attribute(
-        format!("{role}_abi"),
-        format_abi(version.major(), version.minor()),
-    );
+    parts.attribute(format!("{role}_abi"), format_abi(version.major(), version.minor()));
 }
 
 fn host_operation(operation: &MirHostOperation, parts: &mut OperationParts) -> &'static str {
@@ -1783,12 +1534,7 @@ fn host_operation(operation: &MirHostOperation, parts: &mut OperationParts) -> &
 
             "select_test_entry"
         }
-        MirHostOperation::ExecuteRoot {
-            entry,
-            root,
-            execution,
-            runtime,
-        } => {
+        MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
             parts.attribute("entry", entry.slot());
             parts.attribute("root_kind", root.kind().as_str());
 
@@ -1812,13 +1558,7 @@ fn host_operation(operation: &MirHostOperation, parts: &mut OperationParts) -> &
 
             "observe_root_terminal"
         }
-        MirHostOperation::ResolveRootTerminal {
-            entry,
-            error: _,
-            completion,
-            panic,
-            entry_failure,
-        } => {
+        MirHostOperation::ResolveRootTerminal { entry, error: _, completion, panic, entry_failure } => {
             parts.attribute("entry", entry.slot());
             runtime_reference("completion", *completion, parts);
             runtime_reference("panic", *panic, parts);
@@ -1852,10 +1592,7 @@ fn inspection_terminator(
     semantic_values: &SemanticValueStore,
     sources: &InspectionSources<'_>,
 ) -> Result<InspectionMirTerminator, MirInspectionModelError> {
-    let context = MirInspectionContext {
-        symbols,
-        semantic_values,
-    };
+    let context = MirInspectionContext { symbols, semantic_values };
 
     let mut parts = TerminatorParts::new();
 
@@ -1865,23 +1602,14 @@ fn inspection_terminator(
 
             "goto"
         }
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             parts.operand("condition", condition, &context)?;
             parts.edge("then", then_edge, None, &context)?;
             parts.edge("else", else_edge, None, &context)?;
 
             "branch"
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            predicate,
-            matched,
-            unmatched,
-        } => {
+        MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
             parts.operand("subject", subject, &context)?;
             pattern_predicate(*predicate, &mut parts, &context)?;
             parts.edge("matched", matched, None, &context)?;
@@ -1889,12 +1617,7 @@ fn inspection_terminator(
 
             "pattern_branch"
         }
-        MirTerminatorKind::RangeIterate {
-            cursor,
-            element_type,
-            item,
-            exhausted,
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
             parts.place("cursor", cursor, &context)?;
             parts.r#type("element", *element_type, &context)?;
 
@@ -1904,11 +1627,7 @@ fn inspection_terminator(
 
             "range_iterate"
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             parts.operand("discriminant", discriminant, &context)?;
 
             for (index, case) in cases.iter().enumerate() {
@@ -1992,12 +1711,7 @@ fn inspection_terminator(
 
             "take_call_report"
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             parts.edge("completed", completed, None, &context)?;
 
             if let Some(report) = completed_report {
@@ -2147,23 +1861,11 @@ impl TerminatorParts {
         edge: &MirCleanupEdge,
         context: &MirInspectionContext<'_>,
     ) -> Result<(), MirInspectionModelError> {
-        self.edge(
-            role,
-            edge.edge(),
-            Some(cleanup_phase(edge.phase())),
-            context,
-        )
+        self.edge(role, edge.edge(), Some(cleanup_phase(edge.phase())), context)
     }
 
-    fn attribute(
-        &mut self,
-        name: impl Into<String>,
-        value: impl Into<InspectionMirAttributeValue>,
-    ) {
-        self.attributes.push(InspectionMirAttribute {
-            name: name.into(),
-            value: value.into(),
-        });
+    fn attribute(&mut self, name: impl Into<String>, value: impl Into<InspectionMirAttributeValue>) {
+        self.attributes.push(InspectionMirAttribute { name: name.into(), value: value.into() });
     }
 
     fn symbol(&mut self, role: impl Into<String>, symbol: AnySymbolId, symbols: &SymbolGraph) {
@@ -2187,19 +1889,8 @@ impl TerminatorParts {
         Ok(())
     }
 
-    fn semantic_value(
-        &mut self,
-        role: impl Into<String>,
-        value_kind: &'static str,
-        id: u32,
-        text: Option<String>,
-    ) {
-        self.semantic_values.push(InspectionMirSemanticValue {
-            role: role.into(),
-            value_kind,
-            id,
-            text,
-        });
+    fn semantic_value(&mut self, role: impl Into<String>, value_kind: &'static str, id: u32, text: Option<String>) {
+        self.semantic_values.push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
     }
 }
 
@@ -2208,9 +1899,7 @@ fn inspection_operand(
     context: &MirInspectionContext<'_>,
 ) -> Result<InspectionMirOperand, MirInspectionModelError> {
     match operand {
-        MirOperand::Value(value) => Ok(InspectionMirOperand::Value {
-            value: value.slot(),
-        }),
+        MirOperand::Value(value) => Ok(InspectionMirOperand::Value { value: value.slot() }),
         MirOperand::Constant { value, ty } => Ok(InspectionMirOperand::Constant {
             value: constant_text(*value, context.semantic_values),
             r#type: InspectionType::from_type(context.semantic_values, context.symbols, *ty)?,
@@ -2223,12 +1912,8 @@ fn inspection_operand(
             value: immediate_text(*value).to_owned(),
             r#type: InspectionType::from_type(context.semantic_values, context.symbols, *ty)?,
         }),
-        MirOperand::Copy(place) => Ok(InspectionMirOperand::Copy {
-            place: inspection_place(place, context)?,
-        }),
-        MirOperand::Move(place) => Ok(InspectionMirOperand::Move {
-            place: inspection_place(place, context)?,
-        }),
+        MirOperand::Copy(place) => Ok(InspectionMirOperand::Copy { place: inspection_place(place, context)? }),
+        MirOperand::Move(place) => Ok(InspectionMirOperand::Move { place: inspection_place(place, context)? }),
     }
 }
 
@@ -2272,11 +1957,9 @@ fn inspection_unit_key(
     sources: &InspectionSources<'_>,
 ) -> InspectionMirUnitKey {
     match key {
-        MirUnitKey::CompilerProvidedCallable(definition) => {
-            InspectionMirUnitKey::CompilerProvidedCallable {
-                callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
-            }
-        }
+        MirUnitKey::CompilerProvidedCallable(definition) => InspectionMirUnitKey::CompilerProvidedCallable {
+            callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
+        },
         MirUnitKey::Bound(key) => {
             let owner = symbols
                 .symbol_for_key(key.declared_owner())
@@ -2310,11 +1993,9 @@ fn inspection_unit_key(
         MirUnitKey::ExternalCallable(definition) => InspectionMirUnitKey::ExternalCallable {
             callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
         },
-        MirUnitKey::ExternalRuntimeDefault(provider) => {
-            InspectionMirUnitKey::ExternalRuntimeDefault {
-                provider: InspectionSymbolIdentity::from_symbol(symbols, *provider),
-            }
-        }
+        MirUnitKey::ExternalRuntimeDefault(provider) => InspectionMirUnitKey::ExternalRuntimeDefault {
+            provider: InspectionSymbolIdentity::from_symbol(symbols, *provider),
+        },
     }
 }
 
@@ -2324,11 +2005,9 @@ fn inspection_source_origin(
     sources: &InspectionSources<'_>,
 ) -> InspectionMirSource {
     match source {
-        MirSourceOrigin::CompilerProvidedCallable(definition) => {
-            InspectionMirSource::CompilerProvidedCallable {
-                callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
-            }
-        }
+        MirSourceOrigin::CompilerProvidedCallable(definition) => InspectionMirSource::CompilerProvidedCallable {
+            callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
+        },
         MirSourceOrigin::Source(source) => InspectionMirSource::Source {
             syntax: InspectionSyntaxAnchor::from_anchor(sources, source.syntax()),
             synthesis: None,
@@ -2337,9 +2016,9 @@ fn inspection_source_origin(
             package: product.package().as_str().to_owned(),
             product: product.name().to_owned(),
         },
-        MirSourceOrigin::GeneratedHelper(reference) => InspectionMirSource::GeneratedLifecycle {
-            role: lifecycle_helper_role(reference),
-        },
+        MirSourceOrigin::GeneratedHelper(reference) => {
+            InspectionMirSource::GeneratedLifecycle { role: lifecycle_helper_role(reference) }
+        }
         MirSourceOrigin::ImportedExecutable(key) => InspectionMirSource::ImportedExecutable {
             owner: InspectionSymbolIdentity::from_symbol(symbols, key.owner()),
             template: key.template().raw(),
@@ -2353,37 +2032,28 @@ fn inspection_source_anchor(
     sources: &InspectionSources<'_>,
 ) -> InspectionMirSource {
     match source {
-        MirSourceAnchor::CompilerProvidedCallable(definition) => {
-            InspectionMirSource::CompilerProvidedCallable {
-                callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
-            }
-        }
+        MirSourceAnchor::CompilerProvidedCallable(definition) => InspectionMirSource::CompilerProvidedCallable {
+            callable: InspectionSymbolIdentity::from_symbol(symbols, definition.symbol()),
+        },
         MirSourceAnchor::Source(origin) => InspectionMirSource::Source {
             syntax: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax()),
-            synthesis: origin
-                .synthesized_origin()
-                .map(|synthesis| InspectionMirSynthesis {
-                    role: synthesis.role().as_str(),
-                    ordinal: synthesis.ordinal().raw(),
-                }),
+            synthesis: origin.synthesized_origin().map(|synthesis| InspectionMirSynthesis {
+                role: synthesis.role().as_str(),
+                ordinal: synthesis.ordinal().raw(),
+            }),
         },
         MirSourceAnchor::ExecutableHost(product) => InspectionMirSource::ExecutableHost {
             package: product.package().as_str().to_owned(),
             product: product.name().to_owned(),
         },
-        MirSourceAnchor::GeneratedHelper(reference) => InspectionMirSource::GeneratedLifecycle {
-            role: lifecycle_helper_role(reference),
-        },
+        MirSourceAnchor::GeneratedHelper(reference) => {
+            InspectionMirSource::GeneratedLifecycle { role: lifecycle_helper_role(reference) }
+        }
         MirSourceAnchor::ImportedExecutable(key) => InspectionMirSource::ImportedExecutable {
             owner: InspectionSymbolIdentity::from_symbol(symbols, key.owner()),
             template: key.template().raw(),
         },
-        MirSourceAnchor::ImportedSource {
-            owner,
-            namespace,
-            span,
-            version,
-        } => InspectionMirSource::ImportedSource {
+        MirSourceAnchor::ImportedSource { owner, namespace, span, version } => InspectionMirSource::ImportedSource {
             owner: InspectionSymbolIdentity::from_symbol(symbols, owner.owner()),
             template: owner.template().raw(),
             namespace: *namespace,
@@ -2395,10 +2065,7 @@ fn inspection_source_anchor(
     }
 }
 
-fn constant_text(
-    value: bray_symbols::ConstantValueId,
-    semantic_values: &SemanticValueStore,
-) -> String {
+fn constant_text(value: bray_symbols::ConstantValueId, semantic_values: &SemanticValueStore) -> String {
     use bray_symbols::ConstantValueKind;
 
     let value = semantic_values.constant_value_data(value);
@@ -2457,10 +2124,7 @@ fn real_bits_text(value: bray_symbols::RealConstantBits) -> String {
     }
 }
 
-fn projection_kind(
-    projection: &MirProjectionKind,
-    symbols: &SymbolGraph,
-) -> (&'static str, Option<String>) {
+fn projection_kind(projection: &MirProjectionKind, symbols: &SymbolGraph) -> (&'static str, Option<String>) {
     match projection {
         MirProjectionKind::Dereference => ("dereference", None),
         MirProjectionKind::Field(field) => {
@@ -2469,44 +2133,24 @@ fn projection_kind(
                 MirFieldReference::UnionPayload(field) => (*field).into(),
             };
 
-            (
-                "field",
-                Some(
-                    InspectionSymbolIdentity::from_symbol(symbols, symbol)
-                        .display_name()
-                        .into_owned(),
-                ),
-            )
+            ("field", Some(InspectionSymbolIdentity::from_symbol(symbols, symbol).display_name().into_owned()))
         }
         MirProjectionKind::TupleField(ordinal) => ("tuple_field", Some(ordinal.to_string())),
-        MirProjectionKind::ElementFromStart(ordinal) => {
-            ("element_from_start", Some(ordinal.to_string()))
-        }
-        MirProjectionKind::ElementFromEnd(ordinal) => {
-            ("element_from_end", Some(ordinal.to_string()))
-        }
+        MirProjectionKind::ElementFromStart(ordinal) => ("element_from_start", Some(ordinal.to_string())),
+        MirProjectionKind::ElementFromEnd(ordinal) => ("element_from_end", Some(ordinal.to_string())),
         MirProjectionKind::Index(_) => ("index", None),
         MirProjectionKind::Slice { .. } => ("slice", None),
         MirProjectionKind::Variant(variant) => (
             "variant",
-            Some(
-                InspectionSymbolIdentity::from_symbol(symbols, (*variant).into())
-                    .display_name()
-                    .into_owned(),
-            ),
+            Some(InspectionSymbolIdentity::from_symbol(symbols, (*variant).into()).display_name().into_owned()),
         ),
         MirProjectionKind::ActiveUnionPayloadField { field, .. } => (
             "active_union_payload_field",
-            Some(
-                InspectionSymbolIdentity::from_symbol(symbols, (*field).into())
-                    .display_name()
-                    .into_owned(),
-            ),
+            Some(InspectionSymbolIdentity::from_symbol(symbols, (*field).into()).display_name().into_owned()),
         ),
-        MirProjectionKind::ActiveUnionPayloadElement { ordinal, .. } => (
-            "active_union_payload_element",
-            Some(ordinal.raw().to_string()),
-        ),
+        MirProjectionKind::ActiveUnionPayloadElement { ordinal, .. } => {
+            ("active_union_payload_element", Some(ordinal.raw().to_string()))
+        }
         MirProjectionKind::NullableValue => ("nullable_value", None),
         MirProjectionKind::OwnedStorage => ("owned_storage", None),
     }
@@ -2564,21 +2208,12 @@ fn construction_target(
             parts.attribute("target_kind", "union_variant");
             parts.symbol("target", symbol.into(), context.symbols);
         }
-        ConstructionTarget::TypeForm {
-            callable,
-            requirement,
-            witness,
-        } => {
+        ConstructionTarget::TypeForm { callable, requirement, witness } => {
             parts.attribute("target_kind", "type_form");
             callable_instance("target", callable, parts, context.symbols);
             implementation_requirement("target", requirement, parts, context)?;
 
-            parts.semantic_value(
-                "target_witness",
-                "implementation_instance",
-                witness.slot(),
-                None,
-            );
+            parts.semantic_value("target_witness", "implementation_instance", witness.slot(), None);
         }
     }
 
@@ -2606,35 +2241,16 @@ fn conversion_parts(
                 conversion_parts(&format!("{role}[{index}]"), element, parts, context)?;
             }
         }
-        ConversionTarget::Trait {
-            member,
-            fulfillment,
-            requirement,
-            witness,
-        } => {
+        ConversionTarget::Trait { member, fulfillment, requirement, witness } => {
             callable_instance(&format!("{role}_member"), *member, parts, context.symbols);
 
-            callable_instance(
-                &format!("{role}_fulfillment"),
-                *fulfillment,
-                parts,
-                context.symbols,
-            );
+            callable_instance(&format!("{role}_fulfillment"), *fulfillment, parts, context.symbols);
 
             implementation_requirement(role, *requirement, parts, context)?;
 
-            parts.semantic_value(
-                format!("{role}_witness"),
-                "implementation_instance",
-                witness.slot(),
-                None,
-            );
+            parts.semantic_value(format!("{role}_witness"), "implementation_instance", witness.slot(), None);
         }
-        ConversionTarget::TraitConstraint {
-            member,
-            requirement,
-            dispatch,
-        } => {
+        ConversionTarget::TraitConstraint { member, requirement, dispatch } => {
             let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
                 panic!("selected trait-constraint conversion requires constraint dispatch: {dispatch:?}")
             });
@@ -2642,15 +2258,9 @@ fn conversion_parts(
             callable_instance(&format!("{role}_member"), *member, parts, context.symbols);
             implementation_requirement(role, *requirement, parts, context)?;
 
-            parts.attribute(
-                format!("{role}_constraint_owner"),
-                owner.symbol().kind().as_str(),
-            );
+            parts.attribute(format!("{role}_constraint_owner"), owner.symbol().kind().as_str());
 
-            parts.attribute(
-                format!("{role}_constraint_ordinal"),
-                ordinal.raw().to_string(),
-            );
+            parts.attribute(format!("{role}_constraint_ordinal"), ordinal.raw().to_string());
         }
     }
 
@@ -2665,12 +2275,7 @@ fn callable_instance(
 ) {
     parts.symbol(role, callable.definition().symbol(), symbols);
 
-    parts.semantic_value(
-        format!("{role}_substitution"),
-        "generic_substitution",
-        callable.substitution().slot(),
-        None,
-    );
+    parts.semantic_value(format!("{role}_substitution"), "generic_substitution", callable.substitution().slot(), None);
 }
 
 fn implementation_requirement(
@@ -2679,11 +2284,7 @@ fn implementation_requirement(
     parts: &mut OperationParts,
     context: &MirInspectionContext<'_>,
 ) -> Result<(), MirInspectionModelError> {
-    parts.r#type(
-        format!("{role}_requirement_subject"),
-        requirement.subject(),
-        context,
-    )?;
+    parts.r#type(format!("{role}_requirement_subject"), requirement.subject(), context)?;
 
     parts.semantic_value(
         format!("{role}_requirement_trait"),
@@ -2699,23 +2300,15 @@ const fn construction_input_symbol(input: ConstructionInputId) -> AnySymbolId {
     match input {
         ConstructionInputId::StructField(field) => AnySymbolId::StructField(field),
         ConstructionInputId::UnionPayloadField(field) => AnySymbolId::UnionPayloadField(field),
-        ConstructionInputId::CallableParameter(parameter) => {
-            AnySymbolId::CallableParameter(parameter)
-        }
+        ConstructionInputId::CallableParameter(parameter) => AnySymbolId::CallableParameter(parameter),
     }
 }
 
 const fn construction_default_provider_symbol(provider: DefaultValueProvider) -> AnySymbolId {
     match provider {
-        DefaultValueProvider::StructField(provider) => {
-            AnySymbolId::StructFieldDefaultProvider(provider)
-        }
-        DefaultValueProvider::UnionPayload(provider) => {
-            AnySymbolId::UnionPayloadDefaultProvider(provider)
-        }
-        DefaultValueProvider::CallableParameter(provider) => {
-            AnySymbolId::CallableParameterDefaultProvider(provider)
-        }
+        DefaultValueProvider::StructField(provider) => AnySymbolId::StructFieldDefaultProvider(provider),
+        DefaultValueProvider::UnionPayload(provider) => AnySymbolId::UnionPayloadDefaultProvider(provider),
+        DefaultValueProvider::CallableParameter(provider) => AnySymbolId::CallableParameterDefaultProvider(provider),
     }
 }
 
@@ -2749,9 +2342,7 @@ fn lifecycle_helper_role(reference: &MirHelperReference) -> &'static str {
     }
 
     let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
-        panic!(
-            "generated helper source must identify a predicate or lifecycle helper: {reference:?}"
-        )
+        panic!("generated helper source must identify a predicate or lifecycle helper: {reference:?}")
     });
 
     generated_lifecycle_role(role)
@@ -2763,9 +2354,7 @@ const fn generated_lifecycle_role(role: bray_ir::MirGeneratedLifecycleRole) -> &
         bray_ir::MirGeneratedLifecycleRole::StaticFinalize => "static_finalize",
         bray_ir::MirGeneratedLifecycleRole::Destroy(_) => "destroy",
         bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => "release_buffer",
-        bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => {
-            "cleanup_task_cancellation"
-        }
+        bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => "cleanup_task_cancellation",
         bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => {
             "cleanup_lifecycle_resolution"
         }
@@ -2887,11 +2476,7 @@ fn pattern_operation(operation: PatternOperation) -> &'static str {
     }
 }
 
-fn pattern_projection_parts(
-    projection: PatternProjection,
-    parts: &mut OperationParts,
-    symbols: &SymbolGraph,
-) {
+fn pattern_projection_parts(projection: PatternProjection, parts: &mut OperationParts, symbols: &SymbolGraph) {
     match projection {
         PatternProjection::ProductField(field) => {
             parts.attribute("projection", "product_field");

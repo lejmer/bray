@@ -1,10 +1,10 @@
-use std::sync::OnceLock;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::OnceLock;
 
-use super::{ExecutionCondition, ExecutionObservationKind as ObservationKind};
-use super::retention::Set;
 use super::memo::{ConditionMemo, cached_condition};
+use super::retention::Set;
 use super::traversal::NodeIdentity;
+use super::{ExecutionCondition, ExecutionObservationKind as ObservationKind};
 
 /// Actual retained roots own their query index. Adding a root invalidates that index.
 #[derive(Default)]
@@ -16,15 +16,21 @@ pub(crate) struct RetainedSnapshots {
 impl std::ops::Deref for RetainedSnapshots {
     type Target = BTreeSet<ExecutionCondition>;
 
-    fn deref(&self) -> &Self::Target { &self.roots }
+    fn deref(&self) -> &Self::Target {
+        &self.roots
+    }
 }
 
 impl From<BTreeSet<ExecutionCondition>> for RetainedSnapshots {
-    fn from(roots: BTreeSet<ExecutionCondition>) -> Self { Self { roots, index: OnceLock::new() } }
+    fn from(roots: BTreeSet<ExecutionCondition>) -> Self {
+        Self { roots, index: OnceLock::new() }
+    }
 }
 
 impl From<&BTreeSet<ExecutionCondition>> for RetainedSnapshots {
-    fn from(roots: &BTreeSet<ExecutionCondition>) -> Self { roots.clone().into() }
+    fn from(roots: &BTreeSet<ExecutionCondition>) -> Self {
+        roots.clone().into()
+    }
 }
 
 impl FromIterator<ExecutionCondition> for RetainedSnapshots {
@@ -35,7 +41,9 @@ impl FromIterator<ExecutionCondition> for RetainedSnapshots {
 
 impl RetainedSnapshots {
     pub(crate) fn insert(&mut self, value: ExecutionCondition) -> bool {
-        if !self.roots.insert(value) { return false; }
+        if !self.roots.insert(value) {
+            return false;
+        }
 
         self.index.take();
 
@@ -43,9 +51,13 @@ impl RetainedSnapshots {
     }
 
     pub(crate) fn retains_owner(&self, value: &ExecutionCondition) -> bool {
-        if self.roots.is_empty() { return false; }
+        if self.roots.is_empty() {
+            return false;
+        }
 
-        let Some(identity) = value.ownership_identity() else { return false; };
+        let Some(identity) = value.ownership_identity() else {
+            return false;
+        };
 
         cached_condition(&self.index().owned, value, || {
             self.matching(value, false, |selected| {
@@ -55,8 +67,14 @@ impl RetainedSnapshots {
     }
 
     /// Actual frames held in the retained owning tree.
-    pub(crate) fn owned_deferred_frames(&self) -> impl Iterator<Item = &std::sync::Arc<super::super::ExecutionDeferredValue>> {
-        self.roots.iter().any(ExecutionCondition::contains_deferred).then(|| self.index()).into_iter()
+    pub(crate) fn owned_deferred_frames(
+        &self,
+    ) -> impl Iterator<Item = &std::sync::Arc<super::super::ExecutionDeferredValue>> {
+        self.roots
+            .iter()
+            .any(ExecutionCondition::contains_deferred)
+            .then(|| self.index())
+            .into_iter()
             .flat_map(|index| index.nodes.iter())
             .filter_map(|(value, reached)| match value.kind() {
                 crate::ExecutionConditionKind::DeferredValue { frame, .. } if !reached => Some(frame),
@@ -65,7 +83,11 @@ impl RetainedSnapshots {
     }
 
     /// A live reference can keep a carrier observable when checked effects preserve its data.
-    pub(crate) fn retains_witness_carrier(&self, carrier: &ExecutionCondition, observes: impl Fn(&ExecutionCondition) -> bool) -> bool {
+    pub(crate) fn retains_witness_carrier(
+        &self,
+        carrier: &ExecutionCondition,
+        observes: impl Fn(&ExecutionCondition) -> bool,
+    ) -> bool {
         self.matching(carrier, true, |selected| {
             !selected.is_unknown() && selected.has_same_owner(carrier) && observes(&selected.clone().into_referent())
         })
@@ -73,7 +95,9 @@ impl RetainedSnapshots {
 
     /// Checks the actual retained tree for an unchanged snapshot without following loans.
     pub(crate) fn retains_owned_snapshot(&self, value: &ExecutionCondition) -> bool {
-        if self.roots.contains(value) { return true; }
+        if self.roots.contains(value) {
+            return true;
+        }
 
         let (borrowed, owner) = value.owner_match_key();
 
@@ -87,7 +111,9 @@ impl RetainedSnapshots {
     }
 
     pub(crate) fn retains_contents(&self, value: &ExecutionCondition) -> bool {
-        if self.roots.is_empty() { return false; }
+        if self.roots.is_empty() {
+            return false;
+        }
 
         if self.roots.contains(value) && !Self::contents(value).without_captured_storage().contains_unknown() {
             return true;
@@ -102,7 +128,8 @@ impl RetainedSnapshots {
                 return true;
             }
 
-            if let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Reference } = value.kind()
+            if let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Reference } =
+                value.kind()
                 && contents.ownership_identity().is_some_and(|(kind, _)| kind == ObservationKind::Owned)
                 && **owner == contents.owner_identity().clone().borrowed()
                 && self.matching(contents, false, |selected| {
@@ -121,7 +148,9 @@ impl RetainedSnapshots {
     }
 
     pub(crate) fn retains_contents_between(&self, after: &Self, observed: &ExecutionCondition) -> bool {
-        if self.roots.is_empty() || after.roots.is_empty() { return false; }
+        if self.roots.is_empty() || after.roots.is_empty() {
+            return false;
+        }
 
         self.matching(observed, true, |previous| {
             after.matching(observed, true, |current| Self::same_contents(previous, current))
@@ -140,7 +169,8 @@ impl RetainedSnapshots {
             let inline = value.inline_contents();
 
             match inline.kind() {
-                crate::ExecutionConditionKind::CapturedValue { value: contents, .. } | crate::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
+                crate::ExecutionConditionKind::CapturedValue { value: contents, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value: contents, .. } => value = contents,
                 _ => return inline,
             }
         }
@@ -150,8 +180,15 @@ impl RetainedSnapshots {
         self.index.get_or_init(|| SnapshotIndex::new(&self.roots))
     }
 
-    fn matching(&self, value: &ExecutionCondition, observe_referents: bool, matches: impl Fn(&ExecutionCondition) -> bool) -> bool {
-        if self.roots.is_empty() { return false; }
+    fn matching(
+        &self,
+        value: &ExecutionCondition,
+        observe_referents: bool,
+        matches: impl Fn(&ExecutionCondition) -> bool,
+    ) -> bool {
+        if self.roots.is_empty() {
+            return false;
+        }
 
         let index = self.index();
 
@@ -165,12 +202,16 @@ impl RetainedSnapshots {
             return true;
         }
 
-        let Some((root, path)) = Set::indexed_path(value) else { return false; };
+        let Some((root, path)) = Set::indexed_path(value) else {
+            return false;
+        };
 
         index.paths.get(&root).into_iter().flatten().any(|(prefix, id)| {
             let (snapshot, reached) = &index.nodes[*id];
 
-            if !observe_referents && *reached || !path.starts_with(prefix) { return false; }
+            if !observe_referents && *reached || !path.starts_with(prefix) {
+                return false;
+            }
 
             let mut selected = snapshot.clone();
 
@@ -178,7 +219,9 @@ impl RetainedSnapshots {
                 selected = selected.project(*projection);
             }
 
-            if matches!((snapshot.owner_identity()).kind(), crate::ExecutionConditionKind::Borrowed(_)) && prefix.len() != path.len() {
+            if matches!((snapshot.owner_identity()).kind(), crate::ExecutionConditionKind::Borrowed(_))
+                && prefix.len() != path.len()
+            {
                 selected = selected.borrowed();
             }
 
@@ -204,7 +247,9 @@ impl SnapshotIndex {
         let mut visited = HashSet::new();
 
         while let Some((snapshot, reached)) = pending.pop() {
-            if !visited.insert((NodeIdentity(snapshot), reached)) { continue; }
+            if !visited.insert((NodeIdentity(snapshot), reached)) {
+                continue;
+            }
 
             let id = index.nodes.len();
 
@@ -222,7 +267,11 @@ impl SnapshotIndex {
             // A loan retains its reached data, but never the referent's ownership.
             match snapshot.kind() {
                 crate::ExecutionConditionKind::Borrowed(referent)
-                | crate::ExecutionConditionKind::Observation { contents: referent, kind: ObservationKind::Reference, .. } => pending.push((referent, true)),
+                | crate::ExecutionConditionKind::Observation {
+                    contents: referent,
+                    kind: ObservationKind::Reference,
+                    ..
+                } => pending.push((referent, true)),
                 _ => {}
             }
         }

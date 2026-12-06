@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use super::{
-    CatalogDeclarationSurface, CatalogKind, CatalogSourceAnchor, CatalogTokenSpelling,
-    CatalogTypeSurface,
-};
+use super::{CatalogDeclarationSurface, CatalogKind, CatalogSourceAnchor, CatalogTokenSpelling, CatalogTypeSurface};
 use crate::CatalogGrammarRevision;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

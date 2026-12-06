@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use bray_codegen::{
-    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenIndirectParameterKind,
-    CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenIndirectParameterKind, CodegenTarget,
+    CodegenTypeKind, CodegenTypeMapping,
 };
 use bray_symbols::{CallableAbi, TypeId};
 use bray_target::TargetValueLayout;
@@ -11,18 +11,10 @@ use bray_target::TargetValueLayout;
 use super::layout::pointer_layout;
 
 pub(in crate::compilation::product::realization) fn is_aggregate(kind: &CodegenTypeKind) -> bool {
-    matches!(
-        kind,
-        CodegenTypeKind::Aggregate(_)
-            | CodegenTypeKind::Array { .. }
-            | CodegenTypeKind::Union { .. }
-    )
+    matches!(kind, CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. })
 }
 
-fn windows_x64_abi(
-    abi: CallableAbi,
-    target: &CodegenTarget,
-) -> bool {
+fn windows_x64_abi(abi: CallableAbi, target: &CodegenTarget) -> bool {
     abi != CallableAbi::Bray
         && matches!(
             bray_target::NativeTarget::for_profile(target.profile()),
@@ -42,10 +34,7 @@ pub(in crate::compilation::product::realization) fn direct_abi_coercion(
         return None;
     }
 
-    assert!(
-        matches!(layout.size(), 1 | 2 | 4 | 8),
-        "direct Win64 aggregate fits one register"
-    );
+    assert!(matches!(layout.size(), 1 | 2 | 4 | 8), "direct Win64 aggregate fits one register");
 
     let bits = u16::try_from(layout.size() * 8).expect("Win64 aggregate width fits u16");
 

@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
-    MirAggregateKind, MirBinaryOperator, MirNullableQueryKind, MirOperationKind, MirStorageId,
-    MirUnaryOperator, MirValueId,
+    MirAggregateKind, MirBinaryOperator, MirNullableQueryKind, MirOperationKind, MirStorageId, MirUnaryOperator,
+    MirValueId,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData, TypeId};
 
@@ -18,15 +18,10 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         local: &BTreeMap<MirStorageId, Scalar>,
     ) -> Result<Scalar, C::Error> {
         match kind {
-            MirOperationKind::Unary {
-                operator: MirUnaryOperator::Not,
-                operand,
-            } => {
+            MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand } => {
                 let state = self.operand(operand, local);
 
-                Ok(self
-                    .boolean(state)
-                    .map_or_else(|| unresolved(state), |value| Scalar::Boolean(!value)))
+                Ok(self.boolean(state).map_or_else(|| unresolved(state), |value| Scalar::Boolean(!value)))
             }
             MirOperationKind::Unary { operator, operand } => {
                 let state = self.operand(operand, local);
@@ -55,22 +50,14 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
 
                 self.intern_folded(result, Some(folded))
             }
-            MirOperationKind::Binary {
-                operator,
-                left,
-                right,
-            } => {
+            MirOperationKind::Binary { operator, left, right } => {
                 let left = self.operand(left, local);
                 let right = self.operand(right, local);
 
-                if matches!(
-                    operator,
-                    MirBinaryOperator::Equal | MirBinaryOperator::NotEqual
-                ) && let (Some(left), Some(right)) = (self.boolean(left), self.boolean(right))
+                if matches!(operator, MirBinaryOperator::Equal | MirBinaryOperator::NotEqual)
+                    && let (Some(left), Some(right)) = (self.boolean(left), self.boolean(right))
                 {
-                    return Ok(Scalar::Boolean(
-                        (left == right) == (*operator == MirBinaryOperator::Equal),
-                    ));
+                    return Ok(Scalar::Boolean((left == right) == (*operator == MirBinaryOperator::Equal)));
                 }
 
                 let (Scalar::Constant(left_id), Scalar::Constant(right_id)) = (left, right) else {
@@ -98,8 +85,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     bound_binary_operator(*operator),
                     left,
                     right,
-                    role.integer_representation()
-                        .expect("integer role has a representation"),
+                    role.integer_representation().expect("integer role has a representation"),
                 );
 
                 self.intern_folded(result, folded)
@@ -119,21 +105,15 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
 
                 let target_type = self.concrete_result_type(result)?;
 
-                let (Some(source), Some(target)) = (
-                    self.integer_role(data.ty()),
-                    self.integer_role(target_type),
-                ) else {
+                let (Some(source), Some(target)) = (self.integer_role(data.ty()), self.integer_role(target_type))
+                else {
                     return Ok(Scalar::Overdefined);
                 };
 
                 let folded = self.context.fold_integer_truncate(
                     integer,
-                    source
-                        .integer_representation()
-                        .expect("integer role has a representation"),
-                    target
-                        .integer_representation()
-                        .expect("integer role has a representation"),
+                    source.integer_representation().expect("integer role has a representation"),
+                    target.integer_representation().expect("integer role has a representation"),
                 );
 
                 self.intern_folded(result, Some(folded))
@@ -142,15 +122,13 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                 let state = self.nullable_operand(query.operand(), local);
 
                 Ok(match self.nullable_present(state) {
-                    Some(present) => Scalar::Boolean(
-                        present == matches!(query.kind(), MirNullableQueryKind::IsPresent),
-                    ),
+                    Some(present) => {
+                        Scalar::Boolean(present == matches!(query.kind(), MirNullableQueryKind::IsPresent))
+                    }
                     None => unresolved(state),
                 })
             }
-            MirOperationKind::Aggregate(aggregate)
-                if aggregate.kind() == MirAggregateKind::NullablePresent =>
-            {
+            MirOperationKind::Aggregate(aggregate) if aggregate.kind() == MirAggregateKind::NullablePresent => {
                 Ok(Scalar::NullablePresent)
             }
             _ => Ok(Scalar::Overdefined),
@@ -164,9 +142,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
             return None;
         };
 
-        self.context
-            .representation_role(*definition)
-            .filter(|role| role.integer_representation().is_some())
+        self.context.representation_role(*definition).filter(|role| role.integer_representation().is_some())
     }
 
     fn concrete_result_type(&self, result: MirValueId) -> Result<TypeId, C::Error> {
@@ -175,11 +151,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
         self.context.substituted_type(self.instance, ty)
     }
 
-    fn intern_folded(
-        &self,
-        result: MirValueId,
-        folded: Option<ConstantValueKind>,
-    ) -> Result<Scalar, C::Error> {
+    fn intern_folded(&self, result: MirValueId, folded: Option<ConstantValueKind>) -> Result<Scalar, C::Error> {
         let Some(folded) = folded else {
             return Ok(Scalar::Overdefined);
         };
@@ -190,9 +162,7 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
 
         let ty = self.concrete_result_type(result)?;
 
-        let value = self
-            .values
-            .intern_constant_value(ConstantValueData::new(ty, folded))?;
+        let value = self.values.intern_constant_value(ConstantValueData::new(ty, folded))?;
 
         Ok(Scalar::Constant(value))
     }

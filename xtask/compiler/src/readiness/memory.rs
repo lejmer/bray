@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_compilation::{
-    Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::DiagnosticKind;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -81,21 +79,13 @@ struct SourceAnchor {
 pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("memory-operations.json")?;
 
-    let expected = ImplementationHook::MEMORY_OPERATIONS
-        .iter()
-        .map(|hook| format!("{hook:?}"))
-        .collect::<BTreeSet<_>>();
+    let expected =
+        ImplementationHook::MEMORY_OPERATIONS.iter().map(|hook| format!("{hook:?}")).collect::<BTreeSet<_>>();
 
-    let actual = fixture
-        .operations
-        .iter()
-        .map(|row| row.name.clone())
-        .collect::<BTreeSet<_>>();
+    let actual = fixture.operations.iter().map(|row| row.name.clone()).collect::<BTreeSet<_>>();
 
     if actual != expected {
-        return Err(format!(
-            "memory operation coverage drifted: expected {expected:?}, found {actual:?}"
-        ));
+        return Err(format!("memory operation coverage drifted: expected {expected:?}, found {actual:?}"));
     }
 
     if fixture.operations.len() != actual.len() {
@@ -106,12 +96,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
         require_source_anchor(&operation.checker, workspace, &operation.name, "checker")?;
         require_source_anchor(&operation.lowering, workspace, &operation.name, "lowering")?;
 
-        require_source_anchor(
-            &operation.codegen,
-            workspace,
-            &operation.name,
-            "code generation",
-        )?;
+        require_source_anchor(&operation.codegen, workspace, &operation.name, "code generation")?;
     }
 
     require_unique_names(
@@ -124,10 +109,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 
     for contract in &fixture.contracts {
         if !is_fixture_anchor(&contract.test) || !tests.contains(contract.test.as_str()) {
-            return Err(format!(
-                "missing executable memory operation test for {}: {}",
-                contract.name, contract.test
-            ));
+            return Err(format!("missing executable memory operation test for {}: {}", contract.name, contract.test));
         }
     }
 
@@ -153,12 +135,8 @@ fn audit_unavailable_target(workspace: &RustWorkspace) -> Result<(), String> {
         TargetOperationSupport::new(false, false, false),
     );
 
-    let profile = TargetProfile::try_new(
-        profile.identity().clone(),
-        profile.machine().clone(),
-        properties,
-    )
-    .map_err(|error| format!("could not build unavailable memory target: {error}"))?;
+    let profile = TargetProfile::try_new(profile.identity().clone(), profile.machine().clone(), properties)
+        .map_err(|error| format!("could not build unavailable memory target: {error}"))?;
 
     if fixture_reports(
         workspace,
@@ -169,10 +147,7 @@ fn audit_unavailable_target(workspace: &RustWorkspace) -> Result<(), String> {
     )? {
         Ok(())
     } else {
-        Err(
-            "unavailable memory operation did not produce the structured rejection diagnostic"
-                .to_owned(),
-        )
+        Err("unavailable memory operation did not produce the structured rejection diagnostic".to_owned())
     }
 }
 
@@ -208,26 +183,18 @@ fn fixture_reports(
     let package = PackageIdentity::try_new("memory.readiness")
         .ok_or_else(|| "memory readiness package identity is invalid".to_owned())?;
 
-    let input = SourceInput::virtual_text(
-        SourceIdentity::new(0),
-        source_path,
-        SourceVersion::new(0),
-        source,
-    );
+    let input = SourceInput::virtual_text(SourceIdentity::new(0), source_path, SourceVersion::new(0), source);
 
     let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target);
 
-    let compilation = Compilation::load(CompilationRequest::with_options(
-        package,
-        vec![input],
-        options,
-    ))
-    .map_err(|error| format!("could not load target-control fixture {source_path}: {error:?}"))?;
+    let compilation = Compilation::load(CompilationRequest::with_options(package, vec![input], options))
+        .map_err(|error| format!("could not load target-control fixture {source_path}: {error:?}"))?;
 
     Ok(compilation.check_diagnostics().by_kind(expected).any(|diagnostic| {
         diagnostic.primary_span().is_some_and(|span| {
             span.source_id() == bray_source::SourceId::new(0)
-                && (span.start().bytes() as usize) < end && (span.end().bytes() as usize) > start
+                && (span.start().bytes() as usize) < end
+                && (span.end().bytes() as usize) > start
         })
     }))
 }
@@ -243,18 +210,12 @@ fn require_source_anchor(
     }
 
     let Some(contents) = workspace.files().get(&anchor.path) else {
-        return Err(format!(
-            "missing {phase} source for {operation}: {}",
-            anchor.path
-        ));
+        return Err(format!("missing {phase} source for {operation}: {}", anchor.path));
     };
 
     if contents.contains(&anchor.symbol) {
         Ok(())
     } else {
-        Err(format!(
-            "missing {phase} implementation for {operation}: {} in {}",
-            anchor.symbol, anchor.path
-        ))
+        Err(format!("missing {phase} implementation for {operation}: {} in {}", anchor.symbol, anchor.path))
     }
 }

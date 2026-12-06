@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use bray_base::NonEmptySharedStr;
 use bray_compilation::{BuildConfiguration, WorkerBudget};
 use bray_driver::{
-    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverInspectionArtifact,
-    DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
+    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverInspectionArtifact, DriverOptions,
+    DriverProductConfiguration, OutputFormat, run_build_request,
 };
 use bray_emitter::ArtifactKind;
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, load_project_graph};
@@ -74,8 +74,8 @@ pub(super) fn cache_identity(
 ) -> Result<Option<String>, String> {
     let workspace = root.join("runtime");
 
-    let graph = load_project_graph(&workspace)
-        .map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
+    let graph =
+        load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
 
     let mut paths = archives.to_vec();
 
@@ -98,28 +98,15 @@ pub(super) fn cache_identity(
 }
 
 pub(crate) fn standard_library_directory(root: &Path, target: NativeTarget) -> PathBuf {
-    xtask::workspace::cargo_target(root)
-        .join("runtime-bootstrap-standard-library")
-        .join(target.as_str())
+    xtask::workspace::cargo_target(root).join("runtime-bootstrap-standard-library").join(target.as_str())
 }
 
 /// Builds the trusted bootstrap and its selected native dependencies for a Rust host.
 /// Returns libraries that the host must supply in addition to the completed archive.
-pub fn build(
-    root: &Path,
-    target: NativeTarget,
-    destination: &Path,
-) -> Result<Vec<NativeLinkRequirement>, String> {
-    build_components(
-        root,
-        target,
-        &[(BrayRuntimeComponent::Bootstrap, destination)],
-        &[],
-    )?;
+pub fn build(root: &Path, target: NativeTarget, destination: &Path) -> Result<Vec<NativeLinkRequirement>, String> {
+    build_components(root, target, &[(BrayRuntimeComponent::Bootstrap, destination)], &[])?;
 
-    let output = destination
-        .parent()
-        .expect("bootstrap archive must have an output directory");
+    let output = destination.parent().expect("bootstrap archive must have an output directory");
 
     complete_rust_host_archive(root, target, output, destination)
 }
@@ -143,11 +130,9 @@ pub(super) fn publish_rust_host(
         Err(error) => return Err(format!("could not clear {}: {error}", directory.display())),
     }
 
-    fs::create_dir_all(directory)
-        .map_err(|error| format!("could not create {}: {error}", directory.display()))?;
+    fs::create_dir_all(directory).map_err(|error| format!("could not create {}: {error}", directory.display()))?;
 
-    let name =
-        super::command::archive_file_name(target, super::command::RuntimeArchiveKind::Bootstrap);
+    let name = super::command::archive_file_name(target, super::command::RuntimeArchiveKind::Bootstrap);
 
     let destination = directory.join(&name);
 
@@ -173,16 +158,10 @@ fn complete_rust_host_archive(
     components: &Path,
     destination: &Path,
 ) -> Result<Vec<NativeLinkRequirement>, String> {
-    let output = destination
-        .parent()
-        .expect("bootstrap archive must have an output directory");
+    let output = destination.parent().expect("bootstrap archive must have an output directory");
 
     let owned = bray_package_interface::PackageArtifactInput::file(
-        BrayRuntimeComponent::Bootstrap.artifact_path(
-            components,
-            target,
-            TargetOutputKind::PackageImplementation,
-        ),
+        BrayRuntimeComponent::Bootstrap.artifact_path(components, target, TargetOutputKind::PackageImplementation),
         None,
     )
     .load_implementation()
@@ -192,47 +171,36 @@ fn complete_rust_host_archive(
 
     // The foreign runtime host observes the selected-target clock directly. Its
     // ABI reference is not an import of the owned Bray bootstrap package.
-    let clock_symbol = target.object_symbol_name(
-        bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
-    );
+    let clock_symbol =
+        target.object_symbol_name(bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol());
 
     let clock = bray_symbols::NativeSymbolContract::new(
         bray_symbols::NativeSymbolIdentity::Name(
-            NonEmptySharedStr::try_new(clock_symbol.as_ref())
-                .expect("the clock ABI symbol is nonempty"),
+            NonEmptySharedStr::try_new(clock_symbol.as_ref()).expect("the clock ABI symbol is nonempty"),
         ),
         None,
         bray_symbols::NativeSymbolBinding::Strong,
         bray_symbols::NativeSymbolPresence::Required,
     );
 
-    let (inputs, mut links) = crate::native_package::standard_library_inputs(
-        &[owned],
-        target,
-        &standard_library,
-        [clock],
-        output,
-    )?;
+    let (inputs, mut links) =
+        crate::native_package::standard_library_inputs(&[owned], target, &standard_library, [clock], output)?;
 
-    let archive = fs::read(destination)
-        .map_err(|error| format!("could not read bootstrap archive: {error}"))?;
+    let archive = fs::read(destination).map_err(|error| format!("could not read bootstrap archive: {error}"))?;
 
     let mut members = crate::native_archive::archive_members(&archive);
 
-    let archive_name =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary);
+    let archive_name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary);
 
     for input in inputs.into_iter().filter(|input| input.owner.is_none()) {
         let (kind, input) = (input.kind, input.path);
 
         match kind {
             bray_native_artifact::NativeUnitKind::Object => {
-                members.push(fs::read(&input).map_err(|error| {
-                    format!(
-                        "could not read bootstrap input {}: {error}",
-                        input.display()
-                    )
-                })?);
+                members.push(
+                    fs::read(&input)
+                        .map_err(|error| format!("could not read bootstrap input {}: {error}", input.display()))?,
+                );
             }
             bray_native_artifact::NativeUnitKind::OpaqueArchive => {
                 // Preserve the foreign archive boundary, including COFF import-library members.
@@ -244,8 +212,7 @@ fn complete_rust_host_archive(
                     .expect("staged native archive must use target naming");
 
                 links.push(NativeLinkRequirement::new(
-                    NonEmptySharedStr::try_new(name)
-                        .expect("native content digest must be non-empty"),
+                    NonEmptySharedStr::try_new(name).expect("native content digest must be non-empty"),
                     NativeLinkKind::Static,
                 ));
             }
@@ -261,8 +228,7 @@ fn complete_rust_host_archive(
     let bytes = crate::native_archive::archive_bytes(&tool, &members, "o")
         .map_err(|error| format!("could not pack bootstrap dependencies: {error}"))?;
 
-    fs::write(destination, bytes)
-        .map_err(|error| format!("could not publish bootstrap archive: {error}"))?;
+    fs::write(destination, bytes).map_err(|error| format!("could not publish bootstrap archive: {error}"))?;
 
     // The Rust runtime supplies these roles itself, rather than linking separate host archives.
     let supplied = bootstrap_runtime_dependencies();
@@ -282,10 +248,7 @@ pub(super) fn build_runtime_components(
     build_components(
         root,
         target,
-        &[
-            (BrayRuntimeComponent::Bootstrap, bootstrap),
-            (BrayRuntimeComponent::Observation, observation),
-        ],
+        &[(BrayRuntimeComponent::Bootstrap, bootstrap), (BrayRuntimeComponent::Observation, observation)],
         inspections,
     )
 }
@@ -305,19 +268,9 @@ fn inspection_directory(
         .iter()
         .find(|candidate| candidate.identity() == &identity)
         .map(|candidate| candidate.name())
-        .ok_or_else(|| {
-            format!(
-                "runtime project does not support target {}",
-                identity.as_str()
-            )
-        })?;
+        .ok_or_else(|| format!("runtime project does not support target {}", identity.as_str()))?;
 
-    Ok(graph
-        .output_root()
-        .beneath(workspace)
-        .join(target_name)
-        .join("release")
-        .join(component.package()))
+    Ok(graph.output_root().beneath(workspace).join(target_name).join("release").join(component.package()))
 }
 
 fn build_components(
@@ -331,17 +284,13 @@ fn build_components(
 
     let standard_library = standard_library_directory(root, target);
 
-    crate::standard_library::build_target_bundle(
-        &root.join("standard-library"),
-        &standard_library,
-        target,
-    )
-    .map_err(|error| format!("could not build bootstrap standard library: {error}"))?;
+    crate::standard_library::build_target_bundle(&root.join("standard-library"), &standard_library, target)
+        .map_err(|error| format!("could not build bootstrap standard library: {error}"))?;
 
     let workspace = root.join("runtime");
 
-    let graph = load_project_graph(&workspace)
-        .map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
+    let graph =
+        load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
 
     for (component, destination) in components {
         // An inspected build emits into a retained directory, so its inspection files outlive
@@ -352,21 +301,18 @@ fn build_components(
             inspection_directory(&workspace, &graph, target, *component)?
         };
 
-        xtask::progress::run(
-            &format!("Building the {} product", component.product()),
-            || {
-                build_component(
-                    &workspace,
-                    &graph,
-                    &standard_library,
-                    target,
-                    *component,
-                    destination,
-                    &output,
-                    inspections,
-                )
-            },
-        )?;
+        xtask::progress::run(&format!("Building the {} product", component.product()), || {
+            build_component(
+                &workspace,
+                &graph,
+                &standard_library,
+                target,
+                *component,
+                destination,
+                &output,
+                inspections,
+            )
+        })?;
 
         if !inspections.is_empty() {
             xtask::progress::message(&format!(
@@ -396,11 +342,7 @@ fn build_component(
 ) -> Result<(), String> {
     let (package, product) = selected_product(graph, target, component)?;
 
-    let sources = product
-        .sources()
-        .iter()
-        .map(|source| source.beneath(workspace))
-        .collect::<Vec<_>>();
+    let sources = product.sources().iter().map(|source| source.beneath(workspace)).collect::<Vec<_>>();
 
     let selected = bray_compilation::SelectedTarget::for_native(target);
 
@@ -460,15 +402,10 @@ fn build_component(
     if result.exit_code() != std::process::ExitCode::SUCCESS {
         let detail = result
             .sources()
-            .and_then(|sources| {
-                crate::diagnostic_output::render_diagnostics(result.diagnostics(), sources)
-            })
+            .and_then(|sources| crate::diagnostic_output::render_diagnostics(result.diagnostics(), sources))
             .unwrap_or_else(|| format!("{:?}", result.diagnostics()));
 
-        return Err(format!(
-            "{} product build failed:\n{detail}",
-            component.product()
-        ));
+        return Err(format!("{} product build failed:\n{detail}", component.product()));
     }
 
     publish_outputs(product, output, destination)
@@ -481,12 +418,9 @@ fn selected_product(
 ) -> Result<(&ProjectPackage, &ProjectProduct), String> {
     let target = target.identity();
 
-    let plan = graph.build_plan(&target).ok_or_else(|| {
-        format!(
-            "runtime project does not support target {}",
-            target.as_str()
-        )
-    })?;
+    let plan = graph
+        .build_plan(&target)
+        .ok_or_else(|| format!("runtime project does not support target {}", target.as_str()))?;
 
     let selected = plan.products().iter().find_map(|identity| {
         let package = graph.package(identity.package())?;
@@ -495,31 +429,17 @@ fn selected_product(
             && package.identity().as_str() == component.package()
             && identity.name() == component.product())
         .then(|| {
-            package
-                .products()
-                .iter()
-                .find(|product| product.identity() == identity)
-                .map(|product| (package, product))
+            package.products().iter().find(|product| product.identity() == identity).map(|product| (package, product))
         })?
     });
 
-    selected.ok_or_else(|| {
-        format!(
-            "runtime project has no {} root product",
-            component.product()
-        )
-    })
+    selected.ok_or_else(|| format!("runtime project has no {} root product", component.product()))
 }
 
 fn bootstrap_runtime_dependencies() -> [NativeLinkRequirement; 2] {
-    [
-        super::command::RuntimeArchiveKind::Host,
-        super::command::RuntimeArchiveKind::Callback,
-    ]
-    .map(|kind| {
+    [super::command::RuntimeArchiveKind::Host, super::command::RuntimeArchiveKind::Callback].map(|kind| {
         NativeLinkRequirement::new(
-            NonEmptySharedStr::try_new(kind.archive_stem())
-                .expect("runtime archive names must be non-empty"),
+            NonEmptySharedStr::try_new(kind.archive_stem()).expect("runtime archive names must be non-empty"),
             NativeLinkKind::System,
         )
     })
@@ -533,19 +453,11 @@ fn runtime_bindings(component: BrayRuntimeComponent) -> Vec<RuntimeRoleSourceBin
         .collect()
 }
 
-fn publish_outputs(
-    product: &ProjectProduct,
-    output: &Path,
-    archive_destination: &Path,
-) -> Result<(), String> {
+fn publish_outputs(product: &ProjectProduct, output: &Path, archive_destination: &Path) -> Result<(), String> {
     for kind in product.outputs() {
-        let artifact = bray_emitter::resolve_published_artifact(
-            output,
-            product.identity(),
-            ArtifactKind::from(*kind),
-            0,
-        )
-        .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
+        let artifact =
+            bray_emitter::resolve_published_artifact(output, product.identity(), ArtifactKind::from(*kind), 0)
+                .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
 
         let destination = match kind {
             TargetOutputKind::StaticLibrary => archive_destination.to_path_buf(),
@@ -554,25 +466,14 @@ fn publish_outputs(
             | TargetOutputKind::PackageNativeImplementation => archive_destination
                 .parent()
                 .unwrap_or_else(|| Path::new(""))
-                .join(
-                    artifact
-                        .path()
-                        .file_name()
-                        .ok_or_else(|| "bootstrap output has no file name".to_owned())?,
-                ),
+                .join(artifact.path().file_name().ok_or_else(|| "bootstrap output has no file name".to_owned())?),
             unsupported => {
-                return Err(format!(
-                    "bootstrap manifest requests unsupported output {unsupported:?}"
-                ));
+                return Err(format!("bootstrap manifest requests unsupported output {unsupported:?}"));
             }
         };
 
-        fs::copy(artifact.path(), &destination).map_err(|error| {
-            format!(
-                "could not publish bootstrap output {}: {error}",
-                destination.display()
-            )
-        })?;
+        fs::copy(artifact.path(), &destination)
+            .map_err(|error| format!("could not publish bootstrap output {}: {error}", destination.display()))?;
     }
 
     Ok(())

@@ -20,17 +20,11 @@ pub(crate) fn reinterpret_value<'context>(
     // The caller supplies storage large and aligned enough for both representations.
     let storage = allocate_temporary(context, builder, storage_type, &format!("{name}.storage"))?;
 
-    builder
-        .build_store(storage, storage_type.const_zero())
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(storage, storage_type.const_zero()).map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_store(storage, value)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(storage, value).map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_load(result, storage, name)
-        .map_err(CodegenFailure::backend_library)
+    builder.build_load(result, storage, name).map_err(CodegenFailure::backend_library)
 }
 
 pub(crate) fn allocate_temporary<'context>(
@@ -44,18 +38,13 @@ pub(crate) fn allocate_temporary<'context>(
         .and_then(BasicBlock::get_parent)
         .expect("LLVM translation requires an established mapping or value");
 
-    let entry = function
-        .get_first_basic_block()
-        .expect("LLVM translation requires an established mapping or value");
+    let entry = function.get_first_basic_block().expect("LLVM translation requires an established mapping or value");
 
     let builder = context.create_builder();
     let mut instruction = entry.get_first_instruction();
 
     while instruction.is_some_and(|instruction| {
-        matches!(
-            instruction.get_opcode(),
-            InstructionOpcode::Alloca | InstructionOpcode::Phi
-        )
+        matches!(instruction.get_opcode(), InstructionOpcode::Alloca | InstructionOpcode::Phi)
     }) {
         instruction = instruction.and_then(|instruction| instruction.get_next_instruction());
     }
@@ -65,9 +54,7 @@ pub(crate) fn allocate_temporary<'context>(
         None => builder.position_at_end(entry),
     }
 
-    builder
-        .build_alloca(ty, name)
-        .map_err(CodegenFailure::backend_library)
+    builder.build_alloca(ty, name).map_err(CodegenFailure::backend_library)
 }
 
 pub(crate) fn allocate_aligned_temporary<'context>(
@@ -116,18 +103,11 @@ mod tests {
         builder.position_at_end(active_body);
         assert!(builder.build_return(None).is_ok());
 
-        let Ok(temporary) =
-            super::allocate_temporary(&context, &builder, context.i32_type(), "result")
-        else {
+        let Ok(temporary) = super::allocate_temporary(&context, &builder, context.i32_type(), "result") else {
             panic!("temporary allocation must succeed");
         };
 
-        assert_eq!(
-            temporary
-                .as_instruction_value()
-                .and_then(|value| value.get_parent()),
-            Some(active_entry)
-        );
+        assert_eq!(temporary.as_instruction_value().and_then(|value| value.get_parent()), Some(active_entry));
 
         assert_eq!(builder.get_insert_block(), Some(active_body));
     }

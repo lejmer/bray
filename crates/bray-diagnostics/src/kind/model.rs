@@ -1097,18 +1097,12 @@ impl DiagnosticKind {
             Self::RequestMissingSourceInput => "request_missing_source_input",
             Self::RequestInvalidSourceInput => "request_invalid_source_input",
             Self::RequestReservedPackageIdentity => "request_reserved_package_identity",
-            Self::RequestStandardLibraryPackageIdentityRequired => {
-                "request_standard_library_package_identity_required"
-            }
+            Self::RequestStandardLibraryPackageIdentityRequired => "request_standard_library_package_identity_required",
             Self::PackageArtifactReadFailed => "package_artifact_read_failed",
             Self::StandardLibraryManifestInvalid => "standard_library_manifest_invalid",
             Self::StandardLibraryInfrastructureFailure => "standard_library_infrastructure_failure",
-            Self::StandardLibraryArtifactLengthMismatch => {
-                "standard_library_artifact_length_mismatch"
-            }
-            Self::StandardLibraryArtifactDigestMismatch => {
-                "standard_library_artifact_digest_mismatch"
-            }
+            Self::StandardLibraryArtifactLengthMismatch => "standard_library_artifact_length_mismatch",
+            Self::StandardLibraryArtifactDigestMismatch => "standard_library_artifact_digest_mismatch",
             Self::StandardLibraryTargetUnavailable => "standard_library_target_unavailable",
             Self::StandardLibraryRuntimeAbiMismatch => "standard_library_runtime_abi_mismatch",
             Self::RequestInvalidWorkerBudget => "request_invalid_worker_budget",
@@ -1131,47 +1125,31 @@ impl DiagnosticKind {
             Self::ProjectManifestUndeclaredFeature => "project_manifest_undeclared_feature",
             Self::ProjectManifestUnknownSourceRoot => "project_manifest_unknown_source_root",
             Self::ProjectManifestUnknownTarget => "project_manifest_unknown_target",
-            Self::ProjectManifestUnknownTargetPredicateProperty => {
-                "project_manifest_unknown_target_predicate_property"
-            }
+            Self::ProjectManifestUnknownTargetPredicateProperty => "project_manifest_unknown_target_predicate_property",
             Self::ProjectManifestTargetPredicateValueKindMismatch => {
                 "project_manifest_target_predicate_value_kind_mismatch"
             }
-            Self::ProjectManifestUnexpectedTestedLibrary => {
-                "project_manifest_unexpected_tested_library"
-            }
+            Self::ProjectManifestUnexpectedTestedLibrary => "project_manifest_unexpected_tested_library",
             Self::ProjectPackageVersionInvalid => "project_package_version_invalid",
-            Self::ProjectPackageVersionMissingWorkspace => {
-                "project_package_version_missing_workspace"
-            }
+            Self::ProjectPackageVersionMissingWorkspace => "project_package_version_missing_workspace",
             Self::ProjectPackageIdentityReserved => "project_package_identity_reserved",
-            Self::ProjectStandardLibraryPackageIdentityRequired => {
-                "project_standard_library_package_identity_required"
-            }
-            Self::ProjectStandardLibraryRootPackageRequired => {
-                "project_standard_library_root_package_required"
-            }
+            Self::ProjectStandardLibraryPackageIdentityRequired => "project_standard_library_package_identity_required",
+            Self::ProjectStandardLibraryRootPackageRequired => "project_standard_library_root_package_required",
             Self::ProjectManifestDuplicateSelection => "project_manifest_duplicate_selection",
             Self::ProjectSourceRootInvalid => "project_source_root_invalid",
             Self::ProjectSourceRootContainsSymlink => "project_source_root_contains_symlink",
-            Self::ProjectSourceRootContainsNonUtf8Path => {
-                "project_source_root_contains_non_utf8_path"
-            }
+            Self::ProjectSourceRootContainsNonUtf8Path => "project_source_root_contains_non_utf8_path",
             Self::ProjectDependencyPackageUnknown => "project_dependency_package_unknown",
             Self::ProjectDependencyProductUnknown => "project_dependency_product_unknown",
             Self::ProjectDependencyProductNotLibrary => "project_dependency_product_not_library",
-            Self::ProjectDependencyProductTargetUnavailable => {
-                "project_dependency_product_target_unavailable"
-            }
+            Self::ProjectDependencyProductTargetUnavailable => "project_dependency_product_target_unavailable",
             Self::ProjectDependencyCycle => "project_dependency_cycle",
             Self::ProjectCommandSelectionInvalid => "project_command_selection_invalid",
             Self::ProjectCommandFailed => "project_command_failed",
             Self::ProjectInitializationIdentityInvalid => "project_initialization_identity_invalid",
             Self::ProjectInitializationPathConflict => "project_initialization_path_conflict",
             Self::ProjectInitializationWriteFailed => "project_initialization_write_failed",
-            Self::ProjectInitializationTargetUnsupported => {
-                "project_initialization_target_unsupported"
-            }
+            Self::ProjectInitializationTargetUnsupported => "project_initialization_target_unsupported",
             Self::FormatterSourceNotFormatted => "formatter_source_not_formatted",
             Self::FormatterSourceInvalidUtf8 => "formatter_source_invalid_utf8",
             Self::FormatterSourceTooLarge => "formatter_source_too_large",
@@ -1180,9 +1158,7 @@ impl DiagnosticKind {
             Self::FormatterConfigurationReadFailed => "formatter_configuration_read_failed",
             Self::FormatterConfigurationMalformed => "formatter_configuration_malformed",
             Self::FormatterConfigurationUnknownRule => "formatter_configuration_unknown_rule",
-            Self::FormatterConfigurationInvalidMaximumWidth => {
-                "formatter_configuration_invalid_maximum_width"
-            }
+            Self::FormatterConfigurationInvalidMaximumWidth => "formatter_configuration_invalid_maximum_width",
             Self::LexicalInvalidCharacter => "lexical_invalid_character",
             Self::LexicalMisplacedBom => "lexical_misplaced_bom",
             Self::LexicalLoneCarriageReturn => "lexical_lone_carriage_return",
@@ -1262,9 +1238,7 @@ impl DiagnosticKind {
             Self::BindingMalformedDirectiveArgument => "binding_malformed_directive_argument",
             Self::BindingGenericArgumentCountMismatch => "binding_generic_argument_count_mismatch",
             Self::BindingGenericArgumentMustBeType => "binding_generic_argument_must_be_type",
-            Self::BindingGenericApplicationRequiresName => {
-                "binding_generic_application_requires_name"
-            }
+            Self::BindingGenericApplicationRequiresName => "binding_generic_application_requires_name",
             Self::BindingInvalidBoxStoragePolicy => "binding_invalid_box_storage_policy",
             Self::BindingPanicArgumentCountMismatch => "binding_panic_argument_count_mismatch",
             Self::BindingNamedPanicArgument => "binding_named_panic_argument",
@@ -1272,94 +1246,46 @@ impl DiagnosticKind {
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
-            Self::CheckingRangeElementTypeMustBeInteger => {
-                "checking_range_element_type_must_be_integer"
-            }
+            Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,
             Self::CheckingInvalidConstantExpression => "checking_invalid_constant_expression",
             Self::CheckingNonMaterializableConstant => "checking_non_materializable_constant",
             Self::CheckingInvalidConstantOperation => "checking_invalid_constant_operation",
-            Self::CheckingConstantLiteralNotRepresentable => {
-                "checking_constant_literal_not_representable"
-            }
-            Self::CheckingConstantEvaluationStepLimitExceeded => {
-                "checking_constant_evaluation_step_limit_exceeded"
-            }
-            Self::CheckingConstantAggregateLimitExceeded => {
-                "checking_constant_aggregate_limit_exceeded"
-            }
-            Self::CheckingConstantExpansionLimitExceeded => {
-                "checking_constant_expansion_limit_exceeded"
-            }
-            Self::CheckingConstantLiteralSizeLimitExceeded => {
-                "checking_constant_literal_size_limit_exceeded"
-            }
-            Self::CheckingConstantIntegerSizeLimitExceeded => {
-                "checking_constant_integer_size_limit_exceeded"
-            }
+            Self::CheckingConstantLiteralNotRepresentable => "checking_constant_literal_not_representable",
+            Self::CheckingConstantEvaluationStepLimitExceeded => "checking_constant_evaluation_step_limit_exceeded",
+            Self::CheckingConstantAggregateLimitExceeded => "checking_constant_aggregate_limit_exceeded",
+            Self::CheckingConstantExpansionLimitExceeded => "checking_constant_expansion_limit_exceeded",
+            Self::CheckingConstantLiteralSizeLimitExceeded => "checking_constant_literal_size_limit_exceeded",
+            Self::CheckingConstantIntegerSizeLimitExceeded => "checking_constant_integer_size_limit_exceeded",
             Self::CheckingCyclicConstantDefinition => "checking_cyclic_constant_definition",
             Self::CheckingConstantDivisionByZero => "checking_constant_division_by_zero",
-            Self::CheckingConstantValueNotRepresentable => {
-                "checking_constant_value_not_representable"
-            }
+            Self::CheckingConstantValueNotRepresentable => "checking_constant_value_not_representable",
             Self::CheckingNoApplicableCandidate => "checking_no_applicable_candidate",
-            Self::CheckingMutableIndexContractRequired => {
-                "checking_mutable_index_contract_required"
-            }
+            Self::CheckingMutableIndexContractRequired => "checking_mutable_index_contract_required",
             Self::CheckingUnknownUnionVariant => "checking_unknown_union_variant",
             Self::CheckingAmbiguousCandidate => "checking_ambiguous_candidate",
             Self::CheckingIncompatibleCandidate => "checking_incompatible_candidate",
-            Self::CheckingTargetRepresentationUnavailable => {
-                "checking_target_representation_unavailable"
-            }
-            Self::CheckingTargetCallableAbiUnavailable => {
-                "checking_target_callable_abi_unavailable"
-            }
+            Self::CheckingTargetRepresentationUnavailable => "checking_target_representation_unavailable",
+            Self::CheckingTargetCallableAbiUnavailable => "checking_target_callable_abi_unavailable",
             Self::CheckingTargetAlignmentUnsupported => "checking_target_alignment_unsupported",
-            Self::CheckingTargetAbiRepresentationUnsupported => {
-                "checking_target_abi_representation_unsupported"
-            }
-            Self::CheckingTargetMemoryOperationUnavailable => {
-                "checking_target_memory_operation_unavailable"
-            }
-            Self::CheckingThreadLocalStaticUnavailable => {
-                "checking_thread_local_static_unavailable"
-            }
-            Self::CheckingStaticDependencyOutlivesOwner => {
-                "checking_static_dependency_outlives_owner"
-            }
+            Self::CheckingTargetAbiRepresentationUnsupported => "checking_target_abi_representation_unsupported",
+            Self::CheckingTargetMemoryOperationUnavailable => "checking_target_memory_operation_unavailable",
+            Self::CheckingThreadLocalStaticUnavailable => "checking_thread_local_static_unavailable",
+            Self::CheckingStaticDependencyOutlivesOwner => "checking_static_dependency_outlives_owner",
             Self::CheckingStaticLifecycleCycle => "checking_static_lifecycle_cycle",
-            Self::CheckingStaticSpecializationDivergence => {
-                "checking_static_specialization_divergence"
-            }
+            Self::CheckingStaticSpecializationDivergence => "checking_static_specialization_divergence",
             Self::CheckingStaticConstraintUnsatisfied => "checking_static_constraint_unsatisfied",
-            Self::CheckingExternStaticSurfaceUnsupported => {
-                "checking_extern_static_surface_unsupported"
-            }
-            Self::CheckingExportedStaticSurfaceUnsupported => {
-                "checking_exported_static_surface_unsupported"
-            }
+            Self::CheckingExternStaticSurfaceUnsupported => "checking_extern_static_surface_unsupported",
+            Self::CheckingExportedStaticSurfaceUnsupported => "checking_exported_static_surface_unsupported",
             Self::CheckingNativeStaticTypeUnsupported => "checking_native_static_type_unsupported",
-            Self::CheckingInvalidTargetControlContract => {
-                "checking_invalid_target_control_contract"
-            }
+            Self::CheckingInvalidTargetControlContract => "checking_invalid_target_control_contract",
             Self::CheckingInvalidAtomicMemoryOrder => "checking_invalid_atomic_memory_order",
-            Self::CheckingMissingTrustedMemoryGuarantees => {
-                "checking_missing_trusted_memory_guarantees"
-            }
+            Self::CheckingMissingTrustedMemoryGuarantees => "checking_missing_trusted_memory_guarantees",
             Self::CheckingTrustedObligationNotProven => "checking_trusted_obligation_not_proven",
-            Self::CheckingExecutionRequirementNotProven => {
-                "checking_execution_requirement_not_proven"
-            }
-            Self::CheckingConstantCallRequirementNotProven => {
-                "checking_constant_call_requirement_not_proven"
-            }
-            Self::CheckingTrustedWitnessTransferNotProven => {
-                "checking_trusted_witness_transfer_not_proven"
-            }
-            Self::CheckingMemoryOperationAfterDeallocation => {
-                "checking_memory_operation_after_deallocation"
-            }
+            Self::CheckingExecutionRequirementNotProven => "checking_execution_requirement_not_proven",
+            Self::CheckingConstantCallRequirementNotProven => "checking_constant_call_requirement_not_proven",
+            Self::CheckingTrustedWitnessTransferNotProven => "checking_trusted_witness_transfer_not_proven",
+            Self::CheckingMemoryOperationAfterDeallocation => "checking_memory_operation_after_deallocation",
             Self::CheckingUninitializedRawStorage => "checking_uninitialized_raw_storage",
             Self::CheckingDeallocationWithOutstandingObligations => {
                 "checking_deallocation_with_outstanding_obligations"
@@ -1370,15 +1296,9 @@ impl DiagnosticKind {
             Self::CheckingBindingInPatternTest => "checking_binding_in_pattern_test",
             Self::CheckingNonExhaustiveMatch => "checking_non_exhaustive_match",
             Self::CheckingUnreachableMatchArm => "checking_unreachable_match_arm",
-            Self::CheckingUnreachablePatternAlternative => {
-                "checking_unreachable_pattern_alternative"
-            }
-            Self::CheckingDuplicateModuleContributionDirective => {
-                "checking_duplicate_module_contribution_directive"
-            }
-            Self::CheckingArrayGeneratorCardinalityNotProvable => {
-                "checking_array_generator_cardinality_not_provable"
-            }
+            Self::CheckingUnreachablePatternAlternative => "checking_unreachable_pattern_alternative",
+            Self::CheckingDuplicateModuleContributionDirective => "checking_duplicate_module_contribution_directive",
+            Self::CheckingArrayGeneratorCardinalityNotProvable => "checking_array_generator_cardinality_not_provable",
             Self::CheckingInvalidStoredType => "checking_invalid_stored_type",
             Self::CheckingRecursiveTypeRepresentation => "checking_recursive_type_representation",
             Self::CheckingTypeRepresentationRecursionLimitExceeded => {
@@ -1386,9 +1306,7 @@ impl DiagnosticKind {
             }
             Self::CheckingRecursiveCondition => "checking_recursive_condition",
             Self::CheckingPredicateNestingLimitExceeded => "checking_predicate_nesting_limit_exceeded",
-            Self::CheckingCleanupRecursionLimitExceeded => {
-                "checking_cleanup_recursion_limit_exceeded"
-            }
+            Self::CheckingCleanupRecursionLimitExceeded => "checking_cleanup_recursion_limit_exceeded",
             Self::CheckingInvalidLayoutDirective => "checking_invalid_layout_directive",
             Self::CheckingInvalidCopyContract => "checking_invalid_copy_contract",
             Self::CheckingRepeatedArrayElementNotCopyable => "checking_repeated_array_element_not_copyable",
@@ -1396,9 +1314,7 @@ impl DiagnosticKind {
             Self::CheckingRefinementCapacityExceeded => "checking_refinement_capacity_exceeded",
             Self::CheckingUseOfMovedStorage => "checking_use_of_moved_storage",
             Self::CheckingIncompleteLifecycleStorage => "checking_incomplete_lifecycle_storage",
-            Self::CheckingDestructorOwnershipIntroduction => {
-                "checking_destructor_ownership_introduction"
-            }
+            Self::CheckingDestructorOwnershipIntroduction => "checking_destructor_ownership_introduction",
             Self::CheckingUnprovedDestructorEffects => "checking_unproved_destructor_effects",
             Self::CheckingConflictingBorrow => "checking_conflicting_borrow",
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",
@@ -1410,49 +1326,21 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleTraitFulfillment => "checking_incompatible_trait_fulfillment",
             Self::CheckingDuplicateTraitFulfillment => "checking_duplicate_trait_fulfillment",
             Self::CheckingOverlappingImplementation => "checking_overlapping_implementation",
-            Self::CheckingUngroupedImplementationOverloads => {
-                "checking_ungrouped_implementation_overloads"
-            }
-            Self::CheckingInvalidImplementationOverloadHeader => {
-                "checking_invalid_implementation_overload_header"
-            }
-            Self::CheckingInvalidImplementationOverloadArm => {
-                "checking_invalid_implementation_overload_arm"
-            }
-            Self::CheckingDuplicateImplementationOverloadArm => {
-                "checking_duplicate_implementation_overload_arm"
-            }
+            Self::CheckingUngroupedImplementationOverloads => "checking_ungrouped_implementation_overloads",
+            Self::CheckingInvalidImplementationOverloadHeader => "checking_invalid_implementation_overload_header",
+            Self::CheckingInvalidImplementationOverloadArm => "checking_invalid_implementation_overload_arm",
+            Self::CheckingDuplicateImplementationOverloadArm => "checking_duplicate_implementation_overload_arm",
             Self::CheckingInvalidCallableOverloadArm => "checking_invalid_callable_overload_arm",
-            Self::CheckingDuplicateCallableOverloadArm => {
-                "checking_duplicate_callable_overload_arm"
-            }
-            Self::CheckingConflictingCallableOverloadFamily => {
-                "checking_conflicting_callable_overload_family"
-            }
-            Self::CheckingConflictingCallableOverloadSignature => {
-                "checking_conflicting_callable_overload_signature"
-            }
-            Self::CheckingImplementationCoherenceLimitExceeded => {
-                "checking_implementation_coherence_limit_exceeded"
-            }
-            Self::CheckingCallableOverloadLimitExceeded => {
-                "checking_callable_overload_limit_exceeded"
-            }
-            Self::CheckingMissingForeignCallableDirective => {
-                "checking_missing_foreign_callable_directive"
-            }
-            Self::CheckingForeignCallableRequiresTrusted => {
-                "checking_foreign_callable_requires_trusted"
-            }
-            Self::CheckingForeignCallableRequiresCapability => {
-                "checking_foreign_callable_requires_capability"
-            }
-            Self::CheckingForeignCallableExecutionUnsupported => {
-                "checking_foreign_callable_execution_unsupported"
-            }
-            Self::CheckingVariadicCallableContractUnsupported => {
-                "checking_variadic_callable_contract_unsupported"
-            }
+            Self::CheckingDuplicateCallableOverloadArm => "checking_duplicate_callable_overload_arm",
+            Self::CheckingConflictingCallableOverloadFamily => "checking_conflicting_callable_overload_family",
+            Self::CheckingConflictingCallableOverloadSignature => "checking_conflicting_callable_overload_signature",
+            Self::CheckingImplementationCoherenceLimitExceeded => "checking_implementation_coherence_limit_exceeded",
+            Self::CheckingCallableOverloadLimitExceeded => "checking_callable_overload_limit_exceeded",
+            Self::CheckingMissingForeignCallableDirective => "checking_missing_foreign_callable_directive",
+            Self::CheckingForeignCallableRequiresTrusted => "checking_foreign_callable_requires_trusted",
+            Self::CheckingForeignCallableRequiresCapability => "checking_foreign_callable_requires_capability",
+            Self::CheckingForeignCallableExecutionUnsupported => "checking_foreign_callable_execution_unsupported",
+            Self::CheckingVariadicCallableContractUnsupported => "checking_variadic_callable_contract_unsupported",
             Self::CheckingUnknownExecutionProperty => "checking_unknown_execution_property",
             Self::CheckingExecutionGuaranteeNotProven => "checking_execution_guarantee_not_proven",
             Self::CheckingPostconditionNotProven => "checking_postcondition_not_proven",
@@ -1461,43 +1349,23 @@ impl DiagnosticKind {
             Self::CheckingContractConditionNotPortable => "checking_contract_condition_not_portable",
             Self::CheckingPredicateBlockNotAllowed => "checking_predicate_block_not_allowed",
             Self::CheckingPostconditionChangedOwnedInput => "checking_postcondition_changed_owned_input",
-            Self::CheckingContractAssertionMessageNotLiteral => {
-                "checking_contract_assertion_message_not_literal"
-            }
+            Self::CheckingContractAssertionMessageNotLiteral => "checking_contract_assertion_message_not_literal",
             Self::CheckingContractAssertionNotCheckable => "checking_contract_assertion_not_checkable",
-            Self::CheckingConstantCallPostconditionFailed => {
-                "checking_constant_call_postcondition_failed"
-            }
+            Self::CheckingConstantCallPostconditionFailed => "checking_constant_call_postcondition_failed",
             Self::CheckingUnresolvedFinalization => "checking_unresolved_finalization",
-            Self::CheckingAsyncFinalizationOutsideAsyncCallable => {
-                "checking_async_finalization_outside_async_callable"
-            }
+            Self::CheckingAsyncFinalizationOutsideAsyncCallable => "checking_async_finalization_outside_async_callable",
             Self::CheckingCircularExecutionGuarantee => "checking_circular_execution_guarantee",
             Self::CheckingCallableResultRequired => "checking_callable_result_required",
-            Self::CheckingCallableAddressTypeUnsupported => {
-                "checking_callable_address_type_unsupported"
-            }
-            Self::CheckingFixedLayoutQueryTypeUnsupported => {
-                "checking_fixed_layout_query_type_unsupported"
-            }
-            Self::CheckingTrailingLayoutQueryTypeUnsupported => {
-                "checking_trailing_layout_query_type_unsupported"
-            }
+            Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
+            Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
+            Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",
             Self::CheckingTypeLayoutOverflow => "checking_type_layout_overflow",
-            Self::CheckingMemoryPointeeTypeUnsupported => {
-                "checking_memory_pointee_type_unsupported"
-            }
-            Self::CheckingTaglessUnionPatternRequiresVariant => {
-                "checking_tagless_union_pattern_requires_variant"
-            }
+            Self::CheckingMemoryPointeeTypeUnsupported => "checking_memory_pointee_type_unsupported",
+            Self::CheckingTaglessUnionPatternRequiresVariant => "checking_tagless_union_pattern_requires_variant",
             Self::CheckingForeignAbiTypeUnsupported => "checking_foreign_abi_type_unsupported",
-            Self::CheckingPlatformServiceSignatureMismatch => {
-                "checking_platform_service_signature_mismatch"
-            }
+            Self::CheckingPlatformServiceSignatureMismatch => "checking_platform_service_signature_mismatch",
             Self::CheckingInvalidNativeLinkDirective => "checking_invalid_native_link_directive",
-            Self::CheckingInvalidNativeSymbolDirective => {
-                "checking_invalid_native_symbol_directive"
-            }
+            Self::CheckingInvalidNativeSymbolDirective => "checking_invalid_native_symbol_directive",
             Self::CheckingDuplicateNativeSymbol => "checking_duplicate_native_symbol",
             Self::CheckingUnavailableNativeLinkInput => "checking_unavailable_native_link_input",
             Self::CheckingUndeclaredTrustedCapability => "checking_undeclared_trusted_capability",
@@ -1506,9 +1374,7 @@ impl DiagnosticKind {
                 "checking_trusted_capability_requires_trusted_callable"
             }
             Self::CheckingAwaitOutsideAsyncCallable => "checking_await_outside_async_callable",
-            Self::CheckingTaskStartOutsideAsyncCallable => {
-                "checking_task_start_outside_async_callable"
-            }
+            Self::CheckingTaskStartOutsideAsyncCallable => "checking_task_start_outside_async_callable",
             Self::CheckingUnavailableAwaitDependency => "checking_unavailable_await_dependency",
             Self::CheckingUnavailableTaskStartDependency => "checking_unavailable_task_start_dependency",
             Self::CheckingEntrypointNotAllowed => "checking_entrypoint_not_allowed",
@@ -1523,9 +1389,7 @@ impl DiagnosticKind {
             Self::CheckingDuplicateTestIdentity => "checking_duplicate_test_identity",
             Self::CheckingEntryCannotBeConstant => "checking_entry_cannot_be_constant",
             Self::CheckingEntryCannotRequireTrust => "checking_entry_cannot_require_trust",
-            Self::CheckingExportDependsOnInternalDeclaration => {
-                "checking_export_depends_on_internal_declaration"
-            }
+            Self::CheckingExportDependsOnInternalDeclaration => "checking_export_depends_on_internal_declaration",
             Self::EmissionMissingContribution => "emission_missing_contribution",
             Self::EmissionInvalidContribution => "emission_invalid_contribution",
             Self::EmissionArtifactReadFailed => "emission_artifact_read_failed",
@@ -1535,9 +1399,7 @@ impl DiagnosticKind {
             Self::EmissionArtifactDigestMismatch => "emission_artifact_digest_mismatch",
             Self::EmissionArtifactLengthMismatch => "emission_artifact_length_mismatch",
             Self::EmissionArtifactCommitFailed => "emission_artifact_commit_failed",
-            Self::EmissionManagedPublicationUnsupported => {
-                "emission_managed_publication_unsupported"
-            }
+            Self::EmissionManagedPublicationUnsupported => "emission_managed_publication_unsupported",
             Self::EmissionGenerationCollision => "emission_generation_collision",
             Self::EmissionGenerationManifestInvalid => "emission_generation_manifest_invalid",
             Self::BuildStorageIoFailed => "build_storage_io_failed",
@@ -1570,9 +1432,7 @@ impl DiagnosticKind {
             Self::LinkerUnsupportedSearchPath => "linker_unsupported_search_path",
             Self::LinkerUnsupportedLinkModel => "linker_unsupported_link_model",
             Self::LinkerUnsupportedDeadStrip => "linker_unsupported_dead_strip",
-            Self::LinkerUnsupportedSectionGarbageCollection => {
-                "linker_unsupported_section_garbage_collection"
-            }
+            Self::LinkerUnsupportedSectionGarbageCollection => "linker_unsupported_section_garbage_collection",
             Self::LinkerUnsupportedDebug => "linker_unsupported_debug",
             Self::LinkerUnsupportedSubsystem => "linker_unsupported_subsystem",
             Self::LinkerUnsupportedSymbol => "linker_unsupported_symbol",
@@ -1589,9 +1449,7 @@ impl DiagnosticKind {
             Self::LinkerResourceExhausted => "linker_resource_exhausted",
             Self::LinkerExternalToolIoFailed => "linker_external_tool_io_failed",
             Self::LinkerExternalToolContractFailed => "linker_external_tool_contract_failed",
-            Self::LinkerExternalToolExitedUnsuccessfully => {
-                "linker_external_tool_exited_unsuccessfully"
-            }
+            Self::LinkerExternalToolExitedUnsuccessfully => "linker_external_tool_exited_unsuccessfully",
             Self::LinkerOptimizationReportInvalid => "linker_optimization_report_invalid",
         }
     }
@@ -1603,15 +1461,9 @@ mod tests {
 
     #[test]
     fn diagnostic_kinds_expose_stable_machine_keys() {
-        assert_eq!(
-            DiagnosticKind::LexicalUnterminatedBlockComment.as_str(),
-            "lexical_unterminated_block_comment"
-        );
+        assert_eq!(DiagnosticKind::LexicalUnterminatedBlockComment.as_str(), "lexical_unterminated_block_comment");
 
-        assert_eq!(
-            DiagnosticKind::SyntaxExpectedToken.as_str(),
-            "syntax_expected_token"
-        );
+        assert_eq!(DiagnosticKind::SyntaxExpectedToken.as_str(), "syntax_expected_token");
 
         assert_eq!(
             DiagnosticKind::DeclarationConflictingModuleVisibility.as_str(),
@@ -1623,15 +1475,9 @@ mod tests {
     fn diagnostic_kinds_expose_stable_numeric_codes() {
         assert_eq!(DiagnosticKind::SourceInvalidUtf8.code().raw(), 1002);
 
-        assert_eq!(
-            DiagnosticKind::FormatterSourceNotFormatted.code().raw(),
-            1301
-        );
+        assert_eq!(DiagnosticKind::FormatterSourceNotFormatted.code().raw(), 1301);
 
-        assert_eq!(
-            DiagnosticKind::LexicalUnterminatedBlockComment.code().raw(),
-            2014
-        );
+        assert_eq!(DiagnosticKind::LexicalUnterminatedBlockComment.code().raw(), 2014);
 
         assert_eq!(DiagnosticKind::SyntaxExpectedExpression.code().raw(), 3005);
         assert_eq!(DiagnosticKind::DeclarationDuplicateName.code().raw(), 4001);
@@ -1643,10 +1489,7 @@ mod tests {
         let mut codes = Vec::new();
 
         for &kind in DiagnosticKind::ALL {
-            assert!(
-                !codes.contains(&kind.code()),
-                "duplicate diagnostic code for {kind:?}"
-            );
+            assert!(!codes.contains(&kind.code()), "duplicate diagnostic code for {kind:?}");
 
             codes.push(kind.code());
         }

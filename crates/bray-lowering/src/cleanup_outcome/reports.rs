@@ -1,8 +1,8 @@
 use super::model::CleanupOutcome;
 use crate::continuation::{forward_cleanup_edge, forward_cleanup_result};
 use bray_ir::{
-    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind,
-    MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirCleanupState, MirEdge, MirOperand, MirOperationKind, MirRuntimeReference,
+    MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -21,21 +21,13 @@ impl CleanupOutcome {
 
         let incoming = MirEdge::new(completed, value.take());
 
-        let (to_transfer, from_transfer) =
-            forward_cleanup_edge(builder, source, transfer, &incoming)?;
+        let (to_transfer, from_transfer) = forward_cleanup_edge(builder, source, transfer, &incoming)?;
 
-        let (to_completed, from_completed) =
-            forward_cleanup_edge(builder, source, completed, &incoming)?;
+        let (to_completed, from_completed) = forward_cleanup_edge(builder, source, completed, &incoming)?;
 
         *value = from_completed.arguments().first().cloned();
 
-        self.switch(
-            builder,
-            block,
-            source,
-            [(MirCleanupState::Incidents, to_transfer)],
-            to_completed,
-        );
+        self.switch(builder, block, source, [(MirCleanupState::Incidents, to_transfer)], to_completed);
 
         match target {
             Some(target) => target.retain_report(
@@ -83,11 +75,7 @@ impl CleanupOutcome {
         let reported = builder.push_block(source.clone(), builder.block_kind(block))?;
         let completed = forward_cleanup_result(builder, source, reported, value)?;
 
-        builder.set_terminator(
-            block,
-            source.clone(),
-            MirTerminatorKind::TakeCallReport { completed, report },
-        );
+        builder.set_terminator(block, source.clone(), MirTerminatorKind::TakeCallReport { completed, report });
 
         self.retain_completed_report(builder, reported, source, value)
     }
@@ -170,38 +158,19 @@ impl CleanupOutcome {
         let suppressed = builder.push_block(source.clone(), kind)?;
         let retained = builder.push_block(source.clone(), kind)?;
 
-        let (to_primary, primary_result) =
-            forward_cleanup_edge(builder, source, primary, &completed)?;
+        let (to_primary, primary_result) = forward_cleanup_edge(builder, source, primary, &completed)?;
 
-        let (to_suppressed, suppressed_result) =
-            forward_cleanup_edge(builder, source, suppressed, &completed)?;
+        let (to_suppressed, suppressed_result) = forward_cleanup_edge(builder, source, suppressed, &completed)?;
 
-        let (to_retained, retained_result) =
-            forward_cleanup_edge(builder, source, retained, &primary_result)?;
+        let (to_retained, retained_result) = forward_cleanup_edge(builder, source, retained, &primary_result)?;
 
         // Normal collections may not have initialized their report yet, so the first
         // failure moves into it instead of reading it.
-        self.switch(
-            builder,
-            block,
-            source,
-            [(MirCleanupState::Normal, to_primary)],
-            to_suppressed,
-        );
+        self.switch(builder, block, source, [(MirCleanupState::Normal, to_primary)], to_suppressed);
 
-        self.store(
-            builder,
-            primary,
-            source,
-            &self.report,
-            MirOperand::Move(incoming_report.clone()),
-        )?;
+        self.store(builder, primary, source, &self.report, MirOperand::Move(incoming_report.clone()))?;
 
-        builder.set_terminator(
-            primary,
-            source.clone(),
-            MirTerminatorKind::Goto(to_retained),
-        );
+        builder.set_terminator(primary, source.clone(), MirTerminatorKind::Goto(to_retained));
 
         builder.push_operation(
             suppressed,
@@ -209,10 +178,7 @@ impl CleanupOutcome {
             MirOperationKind::SuppressReport {
                 report: self.report.clone(),
                 incident: incoming_report,
-                runtime: MirRuntimeReference::new(
-                    RuntimeAbiRole::PanicReportSuppression,
-                    self.runtime_abi,
-                ),
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicReportSuppression, self.runtime_abi),
             },
             None,
         )?;
@@ -220,10 +186,7 @@ impl CleanupOutcome {
         builder.set_terminator(
             suppressed,
             source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(
-                retained,
-                suppressed_result.arguments().iter().cloned(),
-            )),
+            MirTerminatorKind::Goto(MirEdge::new(retained, suppressed_result.arguments().iter().cloned())),
         );
 
         let (commit, completed) = if preserved.is_empty() {
@@ -231,16 +194,13 @@ impl CleanupOutcome {
         } else {
             let commit = builder.push_block(source.clone(), kind)?;
 
-            let (to_commit, commit_result) =
-                forward_cleanup_edge(builder, source, commit, &retained_result)?;
+            let (to_commit, commit_result) = forward_cleanup_edge(builder, source, commit, &retained_result)?;
 
             self.switch(
                 builder,
                 retained,
                 source,
-                preserved
-                    .iter()
-                    .map(|state| (*state, retained_result.clone())),
+                preserved.iter().map(|state| (*state, retained_result.clone())),
                 to_commit,
             );
 

@@ -14,9 +14,8 @@ pub use availability::AvailableCompilerKnownSymbols;
 pub use error::CompilerKnownSymbolBuildError;
 pub use provider::{CompilerKnownScopeSymbolId, CompilerKnownSymbolProvider};
 pub use role::{
-    CompilerKnownIterationProtocol, CompilerKnownOperationContract,
-    CompilerKnownOrderingRepresentation, CompilerKnownResultRepresentation,
-    CompilerKnownRunResultRepresentation, CompilerKnownSymbolRoleRegistry,
+    CompilerKnownIterationProtocol, CompilerKnownOperationContract, CompilerKnownOrderingRepresentation,
+    CompilerKnownResultRepresentation, CompilerKnownRunResultRepresentation, CompilerKnownSymbolRoleRegistry,
 };
 pub use semantic::{CompilerKnownDeclarationSemantics, CompilerKnownSemanticKey};
 

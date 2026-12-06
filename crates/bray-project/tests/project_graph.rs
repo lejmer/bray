@@ -2,23 +2,20 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    DiagnosticNoteKind, DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField,
+    DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNoteKind,
+    DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField,
 };
 use bray_project::{
-    PackageRole, ProjectGraph, ProjectLoadError, ProjectManifestProblemKind, TargetPredicate,
-    TargetPredicateValue, canonicalize_package_manifest, canonicalize_workspace_manifest,
-    load_project_graph, load_standard_library_project_graph,
+    PackageRole, ProjectGraph, ProjectLoadError, ProjectManifestProblemKind, TargetPredicate, TargetPredicateValue,
+    canonicalize_package_manifest, canonicalize_workspace_manifest, load_project_graph,
+    load_standard_library_project_graph,
 };
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::PackageIdentity;
 use bray_target::{TargetOutputKind, TargetPropertyKind};
 use tempfile::TempDir;
 
-fn assert_manifest_problem(
-    result: Result<ProjectGraph, ProjectLoadError>,
-    expected: ProjectManifestProblemKind,
-) {
+fn assert_manifest_problem(result: Result<ProjectGraph, ProjectLoadError>, expected: ProjectManifestProblemKind) {
     let Err(ProjectLoadError::InvalidManifest { problem, .. }) = result else {
         panic!("project graph must fail with a manifest validation problem");
     };
@@ -43,20 +40,14 @@ fn project_graphs_are_safe_to_share_between_workers() {
 
 #[test]
 fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("standard-library");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("standard-library");
 
     let graph = load_standard_library_project_graph(&root)
         .unwrap_or_else(|error| panic!("repository standard library must load: {error:?}"));
 
     assert_eq!(graph.packages().len(), 1);
 
-    assert_eq!(
-        graph.source_authority(),
-        PackageSourceAuthority::StandardLibrary
-    );
+    assert_eq!(graph.source_authority(), PackageSourceAuthority::StandardLibrary);
 
     let package = &graph.packages()[0];
 
@@ -64,11 +55,7 @@ fn repository_standard_library_workspace_uses_the_reserved_source_boundary() {
     assert_eq!(package.version().to_string(), "0.1.0");
 
     assert_eq!(
-        package
-            .products()
-            .iter()
-            .map(|product| product.identity().name())
-            .collect::<Vec<_>>(),
+        package.products().iter().map(|product| product.identity().name()).collect::<Vec<_>>(),
         vec!["api", "library", "outcomes"]
     );
 
@@ -87,30 +74,20 @@ fn tested_libraries_must_name_sibling_library_products() {
 
     let manifest = workspace.path().join("app").join("bray-package.json");
 
-    replace(
-        manifest.clone(),
-        r#""kind": "executable","#,
-        r#""kind": "test", "tested_library": "missing","#,
-    );
+    replace(manifest.clone(), r#""kind": "executable","#, r#""kind": "test", "tested_library": "missing","#);
 
     let Err(error) = load_project_graph(workspace.path()) else {
         panic!("a missing tested library must reject the graph");
     };
 
-    assert_manifest_problem(
-        Err(error),
-        ProjectManifestProblemKind::UnknownDependencyProduct,
-    );
+    assert_manifest_problem(Err(error), ProjectManifestProblemKind::UnknownDependencyProduct);
 
     let non_test_workspace = TestWorkspace::new();
 
     write_valid_workspace(non_test_workspace.path(), false);
 
     replace(
-        non_test_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        non_test_workspace.path().join("app").join("bray-package.json"),
         r#""kind": "executable","#,
         r#""kind": "executable", "tested_library": "application","#,
     );
@@ -129,78 +106,44 @@ fn manifests_load_an_exact_canonical_project_graph() {
 
     write_valid_workspace(workspace.path(), false);
 
-    let graph = load_project_graph(workspace.path())
-        .unwrap_or_else(|error| panic!("valid workspace must load: {error:?}"));
+    let graph =
+        load_project_graph(workspace.path()).unwrap_or_else(|error| panic!("valid workspace must load: {error:?}"));
 
     assert_eq!(graph.output_root().as_str(), "build");
 
     assert_eq!(
-        graph
-            .targets()
-            .iter()
-            .map(|target| (target.name(), target.identity().as_str()))
-            .collect::<Vec<_>>(),
-        vec![
-            ("native", "x86_64-unknown-linux-gnu"),
-            ("portable", "aarch64-pc-windows-msvc")
-        ]
+        graph.targets().iter().map(|target| (target.name(), target.identity().as_str())).collect::<Vec<_>>(),
+        vec![("native", "x86_64-unknown-linux-gnu"), ("portable", "aarch64-pc-windows-msvc")]
     );
 
     assert_eq!(
-        graph
-            .packages()
-            .iter()
-            .map(|package| package.identity().as_str())
-            .collect::<Vec<_>>(),
+        graph.packages().iter().map(|package| package.identity().as_str()).collect::<Vec<_>>(),
         vec!["example.application", "example.math"]
     );
 
-    let application = graph
-        .packages()
-        .first()
-        .unwrap_or_else(|| panic!("application package must be present"));
+    let application = graph.packages().first().unwrap_or_else(|| panic!("application package must be present"));
 
     assert_eq!(application.role(), PackageRole::Root);
     assert_eq!(application.version().to_string(), "1.2.3");
 
     assert_eq!(
-        application
-            .enabled_features()
-            .iter()
-            .map(|feature| feature.as_str())
-            .collect::<Vec<_>>(),
+        application.enabled_features().iter().map(|feature| feature.as_str()).collect::<Vec<_>>(),
         vec!["logging", "tracing"]
     );
 
     assert_eq!(
-        application.products()[0]
-            .sources()
-            .iter()
-            .map(|path| path.as_str())
-            .collect::<Vec<_>>(),
+        application.products()[0].sources().iter().map(|path| path.as_str()).collect::<Vec<_>>(),
         vec!["app/src/main.bray", "app/src/nested/value.bray"]
     );
 
     assert_eq!(
         application.products()[0].outputs(),
-        &[
-            TargetOutputKind::DependencyMetadata,
-            TargetOutputKind::Executable
-        ]
+        &[TargetOutputKind::DependencyMetadata, TargetOutputKind::Executable]
     );
 
-    assert_eq!(
-        application.products()[0].dependencies()[0]
-            .product()
-            .package()
-            .as_str(),
-        "example.math"
-    );
+    assert_eq!(application.products()[0].dependencies()[0].product().package().as_str(), "example.math");
 
-    assert_eq!(
-        application.products()[0].dependencies()[0].product().name(),
-        "math"
-    );
+    assert_eq!(application.products()[0].dependencies()[0].product().name(), "math");
 
     let native_plan = graph
         .build_plans()
@@ -209,26 +152,17 @@ fn manifests_load_an_exact_canonical_project_graph() {
         .unwrap_or_else(|| panic!("native build plan must be present"));
 
     assert_eq!(
-        native_plan
-            .products()
-            .iter()
-            .map(|product| product.package().as_str())
-            .collect::<Vec<_>>(),
+        native_plan.products().iter().map(|product| product.package().as_str()).collect::<Vec<_>>(),
         ["example.math", "example.application"]
     );
 
-    let identity = PackageIdentity::try_new("example.math")
-        .unwrap_or_else(|| panic!("test package identity must be valid"));
+    let identity =
+        PackageIdentity::try_new("example.math").unwrap_or_else(|| panic!("test package identity must be valid"));
+
+    assert_eq!(graph.package(&identity).map(|package| package.role()), Some(PackageRole::Vendored));
 
     assert_eq!(
-        graph.package(&identity).map(|package| package.role()),
-        Some(PackageRole::Vendored)
-    );
-
-    assert_eq!(
-        graph
-            .package(&identity)
-            .map(|package| package.version().to_string()),
+        graph.package(&identity).map(|package| package.version().to_string()),
         Some(String::from("2.0.0-beta.1"))
     );
 }
@@ -251,17 +185,11 @@ fn package_versions_must_be_semantic_versions() {
 
     let diagnostic = error.into_diagnostic(DiagnosticId::new(9));
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::ProjectPackageVersionInvalid
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectPackageVersionInvalid);
 
     assert_eq!(diagnostic.notes().len(), 1);
 
-    assert_eq!(
-        diagnostic.notes()[0].kind(),
-        DiagnosticNoteKind::PackageVersionMustBeValid
-    );
+    assert_eq!(diagnostic.notes()[0].kind(), DiagnosticNoteKind::PackageVersionMustBeValid);
 
     bray_testing::assert_goal_state_diagnostic_kind(
         &DiagnosticBag::single(diagnostic),
@@ -281,10 +209,7 @@ fn workspace_package_versions_must_be_semantic_versions() {
         r#""package": {"version": "1.2"}"#,
     );
 
-    assert_manifest_problem(
-        load_project_graph(workspace.path()),
-        ProjectManifestProblemKind::InvalidPackageVersion,
-    );
+    assert_manifest_problem(load_project_graph(workspace.path()), ProjectManifestProblemKind::InvalidPackageVersion);
 }
 
 #[test]
@@ -299,10 +224,7 @@ fn package_version_inheritance_must_be_enabled() {
         r#""version": {"workspace": false}"#,
     );
 
-    assert_manifest_problem(
-        load_project_graph(workspace.path()),
-        ProjectManifestProblemKind::InvalidPackageVersion,
-    );
+    assert_manifest_problem(load_project_graph(workspace.path()), ProjectManifestProblemKind::InvalidPackageVersion);
 }
 
 #[test]
@@ -311,11 +233,7 @@ fn inherited_package_versions_require_workspace_metadata() {
 
     write_valid_workspace(workspace.path(), false);
 
-    replace(
-        workspace.path().join("bray-workspace.json"),
-        r#""package": {"version": "1.2.3"},"#,
-        "",
-    );
+    replace(workspace.path().join("bray-workspace.json"), r#""package": {"version": "1.2.3"},"#, "");
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
@@ -333,11 +251,10 @@ fn manifest_array_order_does_not_change_the_graph() {
     write_valid_workspace(first.path(), false);
     write_valid_workspace(second.path(), true);
 
-    let first = load_project_graph(first.path())
-        .unwrap_or_else(|error| panic!("first workspace must load: {error:?}"));
+    let first = load_project_graph(first.path()).unwrap_or_else(|error| panic!("first workspace must load: {error:?}"));
 
-    let second = load_project_graph(second.path())
-        .unwrap_or_else(|error| panic!("second workspace must load: {error:?}"));
+    let second =
+        load_project_graph(second.path()).unwrap_or_else(|error| panic!("second workspace must load: {error:?}"));
 
     assert_eq!(first, second);
 }
@@ -360,17 +277,10 @@ fn ordinary_projects_cannot_claim_standard_library_package_identities() {
 
     let diagnostic = error.into_diagnostic(DiagnosticId::new(10));
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::ProjectPackageIdentityReserved
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectPackageIdentityReserved);
 
     assert_eq!(
-        diagnostic
-            .args()
-            .iter()
-            .map(|argument| argument.name())
-            .collect::<Vec<_>>(),
+        diagnostic.args().iter().map(|argument| argument.name()).collect::<Vec<_>>(),
         [
             DiagnosticArgName::FilePath,
             DiagnosticArgName::ProjectManifestField,
@@ -396,10 +306,7 @@ fn ordinary_projects_cannot_claim_private_standard_library_package_identities() 
         r#""identity": "std.application""#,
     );
 
-    assert_manifest_problem(
-        load_project_graph(workspace.path()),
-        ProjectManifestProblemKind::ReservedPackageIdentity,
-    );
+    assert_manifest_problem(load_project_graph(workspace.path()), ProjectManifestProblemKind::ReservedPackageIdentity);
 }
 
 #[test]
@@ -414,17 +321,10 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
 
     let diagnostic = error.into_diagnostic(DiagnosticId::new(11));
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectStandardLibraryPackageIdentityRequired);
 
     assert_eq!(
-        diagnostic
-            .args()
-            .iter()
-            .map(|argument| argument.name())
-            .collect::<Vec<_>>(),
+        diagnostic.args().iter().map(|argument| argument.name()).collect::<Vec<_>>(),
         [
             DiagnosticArgName::FilePath,
             DiagnosticArgName::ProjectManifestField,
@@ -448,11 +348,7 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
     );
 
     replace(
-        workspace
-            .path()
-            .join("vendor")
-            .join("math")
-            .join("bray-package.json"),
+        workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""identity": "example.math""#,
         r#""identity": "std.runtime""#,
     );
@@ -467,11 +363,7 @@ fn standard_library_projects_require_and_accept_reserved_package_identities() {
         .unwrap_or_else(|error| panic!("standard library workspace must load: {error:?}"));
 
     assert_eq!(
-        graph
-            .packages()
-            .iter()
-            .map(|package| package.identity().as_str())
-            .collect::<Vec<_>>(),
+        graph.packages().iter().map(|package| package.identity().as_str()).collect::<Vec<_>>(),
         vec!["std", "std.runtime"]
     );
 }
@@ -482,18 +374,11 @@ fn unsupported_manifest_revisions_are_rejected_before_schema_interpretation() {
 
     write_valid_workspace(workspace.path(), false);
 
-    replace(
-        workspace.path().join("bray-workspace.json"),
-        r#""format": 1"#,
-        r#""format": 7"#,
-    );
+    replace(workspace.path().join("bray-workspace.json"), r#""format": 1"#, r#""format": 7"#);
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectManifestUnsupportedFormat,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectManifestUnsupportedFormat);
 }
 
 #[test]
@@ -510,27 +395,17 @@ fn invalid_project_paths_and_names_preserve_their_manifest_fields() {
 
     let path_diagnostics = manifest_diagnostic(load_project_graph(path_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &path_diagnostics,
-        DiagnosticKind::ProjectManifestInvalidPath,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&path_diagnostics, DiagnosticKind::ProjectManifestInvalidPath);
 
     let name_workspace = TestWorkspace::new();
 
     write_valid_workspace(name_workspace.path(), false);
 
-    replace(
-        name_workspace.path().join("bray-workspace.json"),
-        r#""name": "native""#,
-        r#""name": "Native""#,
-    );
+    replace(name_workspace.path().join("bray-workspace.json"), r#""name": "native""#, r#""name": "Native""#);
 
     let name_diagnostics = manifest_diagnostic(load_project_graph(name_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &name_diagnostics,
-        DiagnosticKind::ProjectManifestInvalidName,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&name_diagnostics, DiagnosticKind::ProjectManifestInvalidName);
 }
 
 #[test]
@@ -547,10 +422,7 @@ fn missing_output_selection_preserves_the_exact_manifest_field() {
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectManifestMissingSelection,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectManifestMissingSelection);
 }
 
 #[test]
@@ -560,11 +432,7 @@ fn unavailable_dependency_target_preserves_product_and_target_identity() {
     write_valid_workspace(workspace.path(), false);
 
     replace(
-        workspace
-            .path()
-            .join("vendor")
-            .join("math")
-            .join("bray-package.json"),
+        workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""targets": ["native", "portable"]"#,
         r#""targets": ["native"]"#,
     );
@@ -620,15 +488,9 @@ fn canonical_manifest_writers_are_idempotent_and_normalize_set_order() {
     assert!(native < portable);
     assert!(logging < tracing);
 
-    assert_eq!(
-        canonicalize_workspace_manifest(&workspace_canonical, &workspace_path),
-        Ok(workspace_canonical)
-    );
+    assert_eq!(canonicalize_workspace_manifest(&workspace_canonical, &workspace_path), Ok(workspace_canonical));
 
-    assert_eq!(
-        canonicalize_package_manifest(&package_canonical, &package_path),
-        Ok(package_canonical)
-    );
+    assert_eq!(canonicalize_package_manifest(&package_canonical, &package_path), Ok(package_canonical));
 }
 
 #[test]
@@ -646,10 +508,7 @@ fn package_wide_dependency_syntax_is_rejected() {
                 "dependencies": [],"#,
     );
 
-    assert!(matches!(
-        load_project_graph(workspace.path()),
-        Err(ProjectLoadError::ParseManifest { .. })
-    ));
+    assert!(matches!(load_project_graph(workspace.path()), Err(ProjectLoadError::ParseManifest { .. })));
 }
 
 #[test]
@@ -690,10 +549,7 @@ fn target_conditioned_dependencies_retain_predicates_and_per_target_orders() {
 
     assert_eq!(
         dependency.property_dependencies(),
-        [
-            TargetPropertyKind::IdentitySystem,
-            TargetPropertyKind::PointerBits
-        ]
+        [TargetPropertyKind::IdentitySystem, TargetPropertyKind::PointerBits]
     );
 
     let Some(TargetPredicate::All(children)) = dependency.predicate() else {
@@ -707,44 +563,20 @@ fn target_conditioned_dependencies_retain_predicates_and_per_target_orders() {
         _ => None,
     });
 
-    assert_eq!(
-        values,
-        Some(
-            [
-                TargetPredicateValue::Usize(32),
-                TargetPredicateValue::Usize(64)
-            ]
-            .as_slice()
-        )
-    );
+    assert_eq!(values, Some([TargetPredicateValue::Usize(32), TargetPredicateValue::Usize(64)].as_slice()));
 
     assert_eq!(
-        dependency
-            .active_targets()
-            .iter()
-            .map(|target| target.as_str())
-            .collect::<Vec<_>>(),
+        dependency.active_targets().iter().map(|target| target.as_str()).collect::<Vec<_>>(),
         ["x86_64-unknown-linux-gnu"]
     );
 
     let orders = graph
         .build_plans()
         .iter()
-        .map(|plan| {
-            plan.products()
-                .iter()
-                .map(|product| product.package().as_str())
-                .collect::<Vec<_>>()
-        })
+        .map(|plan| plan.products().iter().map(|product| product.package().as_str()).collect::<Vec<_>>())
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        orders,
-        [
-            vec!["example.math", "example.application"],
-            vec!["example.application", "example.math"],
-        ]
-    );
+    assert_eq!(orders, [vec!["example.math", "example.application"], vec!["example.application", "example.math"],]);
 }
 
 #[test]
@@ -754,10 +586,7 @@ fn target_predicates_reject_unknown_properties_and_mismatched_values() {
     write_valid_workspace(unknown_workspace.path(), false);
 
     replace(
-        unknown_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        unknown_workspace.path().join("app").join("bray-package.json"),
         r#"{"package": "example.math", "product": "math"}"#,
         r#"{"package": "example.math", "product": "math", "when": {"property": "target.unknown", "equals": true}}"#,
     );
@@ -774,10 +603,7 @@ fn target_predicates_reject_unknown_properties_and_mismatched_values() {
     write_valid_workspace(mismatch_workspace.path(), false);
 
     replace(
-        mismatch_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        mismatch_workspace.path().join("app").join("bray-package.json"),
         r#"{"package": "example.math", "product": "math"}"#,
         r#"{"package": "example.math", "product": "math", "when": {"property": "target.pointer.BITS", "equals": "64"}}"#,
     );
@@ -803,11 +629,7 @@ fn standard_library_projects_require_the_public_std_root() {
     );
 
     replace(
-        workspace
-            .path()
-            .join("vendor")
-            .join("math")
-            .join("bray-package.json"),
+        workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""identity": "example.math""#,
         r#""identity": "std.runtime""#,
     );
@@ -824,17 +646,10 @@ fn standard_library_projects_require_the_public_std_root() {
 
     let diagnostic = error.into_diagnostic(DiagnosticId::new(12));
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::ProjectStandardLibraryRootPackageRequired
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectStandardLibraryRootPackageRequired);
 
     assert_eq!(
-        diagnostic
-            .args()
-            .iter()
-            .map(|argument| argument.name())
-            .collect::<Vec<_>>(),
+        diagnostic.args().iter().map(|argument| argument.name()).collect::<Vec<_>>(),
         [
             DiagnosticArgName::FilePath,
             DiagnosticArgName::ProjectManifestField,
@@ -863,10 +678,7 @@ fn unknown_manifest_fields_are_rejected_by_the_narrow_schema() {
         }"#,
     );
 
-    assert!(matches!(
-        load_project_graph(workspace.path()),
-        Err(ProjectLoadError::ParseManifest { .. })
-    ));
+    assert!(matches!(load_project_graph(workspace.path()), Err(ProjectLoadError::ParseManifest { .. })));
 }
 
 #[test]
@@ -883,10 +695,7 @@ fn workspace_features_must_be_declared_by_the_selected_package() {
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectManifestUndeclaredFeature,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectManifestUndeclaredFeature);
 }
 
 #[test]
@@ -895,11 +704,7 @@ fn dependency_edges_must_select_declared_library_products() {
 
     write_valid_workspace(workspace.path(), false);
 
-    replace(
-        workspace.path().join("app").join("bray-package.json"),
-        r#""product": "math""#,
-        r#""product": "missing""#,
-    );
+    replace(workspace.path().join("app").join("bray-package.json"), r#""product": "math""#, r#""product": "missing""#);
 
     let Err(error) = load_project_graph(workspace.path()) else {
         panic!("unknown dependency product must reject the graph");
@@ -907,10 +712,7 @@ fn dependency_edges_must_select_declared_library_products() {
 
     let diagnostic = error.into_diagnostic(DiagnosticId::new(7));
 
-    assert_eq!(
-        diagnostic.kind(),
-        DiagnosticKind::ProjectDependencyProductUnknown
-    );
+    assert_eq!(diagnostic.kind(), DiagnosticKind::ProjectDependencyProductUnknown);
 
     bray_testing::assert_goal_state_diagnostic_kind(
         &DiagnosticBag::single(diagnostic),
@@ -925,41 +727,28 @@ fn dependency_edges_preserve_unknown_packages_and_non_library_products() {
     write_valid_workspace(package_workspace.path(), false);
 
     replace(
-        package_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        package_workspace.path().join("app").join("bray-package.json"),
         r#""package": "example.math""#,
         r#""package": "example.missing""#,
     );
 
     let package = manifest_diagnostic(load_project_graph(package_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &package,
-        DiagnosticKind::ProjectDependencyPackageUnknown,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&package, DiagnosticKind::ProjectDependencyPackageUnknown);
 
     let product_workspace = TestWorkspace::new();
 
     write_valid_workspace(product_workspace.path(), false);
 
     replace(
-        product_workspace
-            .path()
-            .join("vendor")
-            .join("math")
-            .join("bray-package.json"),
+        product_workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""kind": "library""#,
         r#""kind": "executable""#,
     );
 
     let product = manifest_diagnostic(load_project_graph(product_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &product,
-        DiagnosticKind::ProjectDependencyProductNotLibrary,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&product, DiagnosticKind::ProjectDependencyProductNotLibrary);
 }
 
 #[test]
@@ -1003,27 +792,16 @@ fn product_dependency_cycles_identify_the_affected_product() {
     write_valid_workspace(workspace.path(), false);
 
     replace(
-        workspace
-            .path()
-            .join("vendor")
-            .join("math")
-            .join("bray-package.json"),
+        workspace.path().join("vendor").join("math").join("bray-package.json"),
         r#""dependencies": []"#,
         r#""dependencies": [{"package": "example.application", "product": "application"}]"#,
     );
 
-    replace(
-        workspace.path().join("app").join("bray-package.json"),
-        r#""kind": "executable""#,
-        r#""kind": "library""#,
-    );
+    replace(workspace.path().join("app").join("bray-package.json"), r#""kind": "executable""#, r#""kind": "library""#);
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectDependencyCycle,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectDependencyCycle);
 
     let diagnostic = diagnostics
         .by_kind(DiagnosticKind::ProjectDependencyCycle)
@@ -1057,10 +835,7 @@ fn output_and_source_roots_cannot_overlap() {
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectSourceRootInvalid,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectSourceRootInvalid);
 }
 
 #[test]
@@ -1078,10 +853,7 @@ fn package_source_roots_cannot_overlap_each_other() {
         ]"#,
     );
 
-    assert_manifest_problem(
-        load_project_graph(workspace.path()),
-        ProjectManifestProblemKind::InvalidSourceRoot,
-    );
+    assert_manifest_problem(load_project_graph(workspace.path()), ProjectManifestProblemKind::InvalidSourceRoot);
 }
 
 #[test]
@@ -1098,10 +870,7 @@ fn target_names_cannot_alias_one_target_identity() {
 
     let diagnostics = manifest_diagnostic(load_project_graph(workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &diagnostics,
-        DiagnosticKind::ProjectManifestDuplicateSelection,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectManifestDuplicateSelection);
 }
 
 #[test]
@@ -1110,58 +879,39 @@ fn project_selections_preserve_missing_root_unknown_source_and_unknown_target() 
 
     write_valid_workspace(root_workspace.path(), false);
 
-    replace(
-        root_workspace.path().join("bray-workspace.json"),
-        r#""role": "root""#,
-        r#""role": "vendored""#,
-    );
+    replace(root_workspace.path().join("bray-workspace.json"), r#""role": "root""#, r#""role": "vendored""#);
 
     let root = manifest_diagnostic(load_project_graph(root_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &root,
-        DiagnosticKind::ProjectManifestMissingRootPackage,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&root, DiagnosticKind::ProjectManifestMissingRootPackage);
 
     let source_workspace = TestWorkspace::new();
 
     write_valid_workspace(source_workspace.path(), false);
 
     replace(
-        source_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        source_workspace.path().join("app").join("bray-package.json"),
         r#""source_roots": ["main"]"#,
         r#""source_roots": ["missing"]"#,
     );
 
     let source = manifest_diagnostic(load_project_graph(source_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &source,
-        DiagnosticKind::ProjectManifestUnknownSourceRoot,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&source, DiagnosticKind::ProjectManifestUnknownSourceRoot);
 
     let target_workspace = TestWorkspace::new();
 
     write_valid_workspace(target_workspace.path(), false);
 
     replace(
-        target_workspace
-            .path()
-            .join("app")
-            .join("bray-package.json"),
+        target_workspace.path().join("app").join("bray-package.json"),
         r#""targets": ["portable", "native"]"#,
         r#""targets": ["missing"]"#,
     );
 
     let target = manifest_diagnostic(load_project_graph(target_workspace.path()));
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        &target,
-        DiagnosticKind::ProjectManifestUnknownTarget,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(&target, DiagnosticKind::ProjectManifestUnknownTarget);
 }
 
 fn write_valid_workspace(root: &Path, reversed: bool) {
@@ -1262,47 +1012,27 @@ fn write_valid_workspace(root: &Path, reversed: bool) {
 
     write_file(root.join("app").join("src").join("main.bray"), "module app");
 
-    write_file(
-        root.join("app")
-            .join("src")
-            .join("nested")
-            .join("value.bray"),
-        "module app.value",
-    );
+    write_file(root.join("app").join("src").join("nested").join("value.bray"), "module app.value");
 
-    write_file(
-        root.join("app").join("src").join("ignored.txt"),
-        "not Bray source",
-    );
+    write_file(root.join("app").join("src").join("ignored.txt"), "not Bray source");
 
-    write_file(
-        root.join("vendor")
-            .join("math")
-            .join("source")
-            .join("math.bray"),
-        "module math",
-    );
+    write_file(root.join("vendor").join("math").join("source").join("math.bray"), "module math");
 }
 
 fn write_file(path: PathBuf, contents: &str) {
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .unwrap_or_else(|error| panic!("test directory must be created: {error}"));
+        fs::create_dir_all(parent).unwrap_or_else(|error| panic!("test directory must be created: {error}"));
     }
 
     fs::write(path, contents).unwrap_or_else(|error| panic!("test file must be written: {error}"));
 }
 
 fn replace(path: PathBuf, from: &str, to: &str) {
-    let contents =
-        fs::read_to_string(&path).unwrap_or_else(|error| panic!("test file must be read: {error}"));
+    let contents = fs::read_to_string(&path).unwrap_or_else(|error| panic!("test file must be read: {error}"));
 
     let updated = contents.replace(from, to);
 
-    assert_ne!(
-        contents, updated,
-        "test replacement must change the fixture"
-    );
+    assert_ne!(contents, updated, "test replacement must change the fixture");
 
     fs::write(path, updated).unwrap_or_else(|error| panic!("test file must be replaced: {error}"));
 }
@@ -1313,9 +1043,7 @@ struct TestWorkspace {
 
 impl TestWorkspace {
     fn new() -> Self {
-        Self {
-            directory: bray_testing::temporary_directory(),
-        }
+        Self { directory: bray_testing::temporary_directory() }
     }
 
     fn path(&self) -> &Path {

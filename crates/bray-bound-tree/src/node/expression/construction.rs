@@ -15,16 +15,8 @@ pub struct BoundStructFieldInitializer {
 
 impl BoundStructFieldInitializer {
     /// Creates one source field initializer.
-    pub const fn new(
-        name: Option<SymbolName>,
-        expression: BoundExpressionId,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            name,
-            expression,
-            is_recovered,
-        }
+    pub const fn new(name: Option<SymbolName>, expression: BoundExpressionId, is_recovered: bool) -> Self {
+        Self { name, expression, is_recovered }
     }
 
     /// Returns the canonical field name when present.
@@ -65,19 +57,9 @@ impl BoundStructConstructionExpression {
     ) -> Self {
         let fields = shared_slice(fields);
 
-        let operands = shared_slice(
-            head.into_iter()
-                .chain(fields.iter().map(BoundStructFieldInitializer::expression)),
-        );
+        let operands = shared_slice(head.into_iter().chain(fields.iter().map(BoundStructFieldInitializer::expression)));
 
-        Self {
-            origin,
-            head,
-            fields,
-            operands,
-            ty,
-            is_recovered,
-        }
+        Self { origin, head, fields, operands, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin.

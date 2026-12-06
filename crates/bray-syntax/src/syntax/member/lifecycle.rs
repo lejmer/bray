@@ -4,11 +4,10 @@ mod declaration;
 mod modifiers;
 
 pub use declaration::{
-    DestructorMemberDeclarationSyntax, DestructorMemberDeclarationSyntaxBuilder,
-    FinalizerMemberDeclarationSyntax, FinalizerMemberDeclarationSyntaxBuilder,
-    ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberDeclarationSyntaxBuilder,
-    ScopeExitMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntaxBuilder,
-    TraitDestructorRequirementDeclarationSyntax,
+    DestructorMemberDeclarationSyntax, DestructorMemberDeclarationSyntaxBuilder, FinalizerMemberDeclarationSyntax,
+    FinalizerMemberDeclarationSyntaxBuilder, ScopeEnterMemberDeclarationSyntax,
+    ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntax,
+    ScopeExitMemberDeclarationSyntaxBuilder, TraitDestructorRequirementDeclarationSyntax,
     TraitDestructorRequirementDeclarationSyntaxBuilder, TraitFinalizerRequirementDeclarationSyntax,
     TraitFinalizerRequirementDeclarationSyntaxBuilder, TraitScopeEnterRequirementDeclarationSyntax,
     TraitScopeEnterRequirementDeclarationSyntaxBuilder, TraitScopeExitRequirementDeclarationSyntax,
@@ -16,6 +15,6 @@ pub use declaration::{
 };
 pub use modifiers::{
     AsyncCapableLifecycleMemberModifiersSyntax, AsyncCapableLifecycleMemberModifiersSyntaxBuilder,
-    ScopeEnterMemberModifiersSyntax, ScopeEnterMemberModifiersSyntaxBuilder,
-    SyncLifecycleMemberModifiersSyntax, SyncLifecycleMemberModifiersSyntaxBuilder,
+    ScopeEnterMemberModifiersSyntax, ScopeEnterMemberModifiersSyntaxBuilder, SyncLifecycleMemberModifiersSyntax,
+    SyncLifecycleMemberModifiersSyntaxBuilder,
 };

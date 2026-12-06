@@ -10,36 +10,25 @@ fn readers_recover_a_crashed_public_projection_before_consuming_files() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"committed", None)]);
+    let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"committed", None)]);
 
-    let store = current
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store();
+    let store = current.generation().expect("fixture `generation` call must succeed").store();
 
     let public = output.path().join("application.brayd");
     let extra = output.path().join("unfinished.brayd");
     let unrelated = output.path().join("user.txt");
     let journal = store.join("pending-publication.json");
 
-    std::fs::write(
-        &journal,
-        br#"{"revision":1,"paths":["application.brayd","unfinished.brayd"]}"#,
-    )
-    .expect("fixture contents must be written");
+    std::fs::write(&journal, br#"{"revision":1,"paths":["application.brayd","unfinished.brayd"]}"#)
+        .expect("fixture contents must be written");
 
     std::fs::write(&public, b"uncommitted").expect("fixture contents must be written");
     std::fs::write(&extra, b"uncommitted companion").expect("fixture contents must be written");
     std::fs::write(&unrelated, b"user data").expect("fixture contents must be written");
 
-    let resolved = crate::resolve_published_artifact(
-        output.path(),
-        plan.request().product(),
-        ArtifactKind::DependencyMetadata,
-        0,
-    )
-    .expect("fixture published artifact must resolve");
+    let resolved =
+        crate::resolve_published_artifact(output.path(), plan.request().product(), ArtifactKind::DependencyMetadata, 0)
+            .expect("fixture published artifact must resolve");
 
     assert_eq!(file_bytes(resolved.path()), b"committed");
     assert!(!extra.exists());
@@ -52,29 +41,20 @@ fn a_committed_reference_wins_over_an_unfinished_journal() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"committed", None)]);
+    let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"committed", None)]);
 
-    let store = current
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store();
+    let store = current.generation().expect("fixture `generation` call must succeed").store();
 
     let journal = store.join("pending-publication.json");
 
     std::fs::write(&journal, br#"{"revision":1,"paths":["application.brayd"]}"#)
         .expect("fixture contents must be written");
 
-    std::fs::remove_file(output.path().join("application.brayd"))
-        .expect("fixture file must be removed");
+    std::fs::remove_file(output.path().join("application.brayd")).expect("fixture file must be removed");
 
-    let resolved = crate::resolve_published_artifact(
-        output.path(),
-        plan.request().product(),
-        ArtifactKind::DependencyMetadata,
-        0,
-    )
-    .expect("fixture published artifact must resolve");
+    let resolved =
+        crate::resolve_published_artifact(output.path(), plan.request().product(), ArtifactKind::DependencyMetadata, 0)
+            .expect("fixture published artifact must resolve");
 
     assert_eq!(file_bytes(resolved.path()), b"committed");
     assert!(!journal.exists());
@@ -85,14 +65,9 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let product = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"committed", None)]);
+    let product = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"committed", None)]);
 
-    let store = product
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store()
-        .to_owned();
+    let store = product.generation().expect("fixture `generation` call must succeed").store().to_owned();
 
     let public = output.path().join("application.brayd");
     let extra = output.path().join("unfinished.brayd");
@@ -101,17 +76,13 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
     drop(product);
     crate::test_support::wait_for_lease_release(&store.join("entry.lock"));
 
-    std::fs::write(
-        &journal,
-        br#"{"revision":1,"paths":["application.brayd","unfinished.brayd"]}"#,
-    )
-    .expect("fixture contents must be written");
+    std::fs::write(&journal, br#"{"revision":1,"paths":["application.brayd","unfinished.brayd"]}"#)
+        .expect("fixture contents must be written");
 
     std::fs::write(&public, b"uncommitted").expect("fixture contents must be written");
     std::fs::write(&extra, b"unfinished").expect("fixture contents must be written");
 
-    let mut managed =
-        crate::storage::ManagedStore::open(output.path()).expect("fixture file must open");
+    let mut managed = crate::storage::ManagedStore::open(output.path()).expect("fixture file must open");
 
     let cancelled = || std::fs::read(&public).is_ok_and(|bytes| bytes == b"committed");
 
@@ -123,9 +94,7 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
     assert!(journal.exists());
     assert!(extra.exists());
 
-    managed
-        .maintain(crate::StoragePolicy::default(), &never_cancelled)
-        .expect("fixture `maintain` call must succeed");
+    managed.maintain(crate::StoragePolicy::default(), &never_cancelled).expect("fixture `maintain` call must succeed");
 
     assert!(!journal.exists());
     assert!(!extra.exists());
@@ -136,10 +105,7 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
 fn concurrent_product_publishers_leave_one_complete_visible_generation() {
     let output = bray_testing::temporary_directory();
 
-    let plan = Arc::new(filesystem_plan(
-        output.path(),
-        ReplacementPolicy::ReplaceExisting,
-    ));
+    let plan = Arc::new(filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting));
 
     let barrier = Arc::new(Barrier::new(3));
 
@@ -163,35 +129,20 @@ fn concurrent_product_publishers_leave_one_complete_visible_generation() {
         barrier.wait();
 
         [
-            first
-                .join()
-                .unwrap_or_else(|_| panic!("first publisher must finish")),
-            second
-                .join()
-                .unwrap_or_else(|_| panic!("second publisher must finish")),
+            first.join().unwrap_or_else(|_| panic!("first publisher must finish")),
+            second.join().unwrap_or_else(|_| panic!("second publisher must finish")),
         ]
     });
 
-    assert!(
-        outcomes
-            .iter()
-            .all(|outcome| matches!(outcome.status(), EmissionStatus::Complete))
-    );
+    assert!(outcomes.iter().all(|outcome| matches!(outcome.status(), EmissionStatus::Complete)));
 
     let visible = file_bytes(&output.path().join("application.brayd"));
 
-    assert!(matches!(
-        visible.as_slice(),
-        b"first concurrent product" | b"second concurrent product"
-    ));
+    assert!(matches!(visible.as_slice(), b"first concurrent product" | b"second concurrent product"));
 
-    let resolved = crate::resolve_published_artifact(
-        output.path(),
-        plan.request().product(),
-        ArtifactKind::DependencyMetadata,
-        0,
-    )
-    .unwrap_or_else(|error| panic!("visible generation must resolve: {error:?}"));
+    let resolved =
+        crate::resolve_published_artifact(output.path(), plan.request().product(), ArtifactKind::DependencyMetadata, 0)
+            .unwrap_or_else(|error| panic!("visible generation must resolve: {error:?}"));
 
     assert_eq!(file_bytes(resolved.path()), visible);
 }

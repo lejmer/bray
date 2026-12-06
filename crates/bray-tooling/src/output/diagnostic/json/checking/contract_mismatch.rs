@@ -33,16 +33,9 @@ impl DiagnosticGenericConstraintMismatchJson {
         use bray_diagnostics::DiagnosticGenericConstraintMismatch as Mismatch;
 
         match mismatch {
-            Mismatch::Count { required, provided } => Self::Count {
-                required: *required,
-                provided: *provided,
-            },
+            Mismatch::Count { required, provided } => Self::Count { required: *required, provided: *provided },
             Mismatch::Ordinal(index) => Self::Ordinal { index: *index },
-            Mismatch::Category {
-                index,
-                required,
-                provided,
-            } => Self::Category {
+            Mismatch::Category { index, required, provided } => Self::Category {
                 index: *index,
                 required: constraint_category_key(*required),
                 provided: constraint_category_key(*provided),
@@ -102,11 +95,7 @@ impl DiagnosticCallableContractMismatchJson {
         use bray_diagnostics::DiagnosticCallableContractMismatch as Mismatch;
 
         match mismatch {
-            Mismatch::ClauseCount {
-                surface,
-                required,
-                provided,
-            } => Self::ClauseCount {
+            Mismatch::ClauseCount { surface, required, provided } => Self::ClauseCount {
                 surface: callable_contract_surface_key(*surface),
                 required: *required,
                 provided: *provided,
@@ -119,12 +108,7 @@ impl DiagnosticCallableContractMismatchJson {
                 surface: callable_contract_surface_key(*surface),
                 index: *index,
             },
-            Mismatch::ClauseCategory {
-                surface,
-                index,
-                required,
-                provided,
-            } => Self::ClauseCategory {
+            Mismatch::ClauseCategory { surface, index, required, provided } => Self::ClauseCategory {
                 surface: callable_contract_surface_key(*surface),
                 index: *index,
                 required: callable_clause_category_key(*required),
@@ -160,9 +144,7 @@ pub(in crate::output::diagnostic::json) const fn generic_parameter_category_key(
     }
 }
 
-const fn constraint_category_key(
-    value: bray_diagnostics::DiagnosticConstraintCategory,
-) -> &'static str {
+const fn constraint_category_key(value: bray_diagnostics::DiagnosticConstraintCategory) -> &'static str {
     match value {
         bray_diagnostics::DiagnosticConstraintCategory::Predicate => "predicate",
         bray_diagnostics::DiagnosticConstraintCategory::TraitSatisfaction => "trait_satisfaction",
@@ -175,9 +157,7 @@ const fn callable_clause_category_key(
 ) -> &'static str {
     match value {
         bray_diagnostics::DiagnosticCallableContractClauseCategory::Predicate => "predicate",
-        bray_diagnostics::DiagnosticCallableContractClauseCategory::TraitSatisfaction => {
-            "trait_satisfaction"
-        }
+        bray_diagnostics::DiagnosticCallableContractClauseCategory::TraitSatisfaction => "trait_satisfaction",
     }
 }
 
@@ -186,9 +166,7 @@ pub(in crate::output::diagnostic::json) const fn callable_behavior_phase_key(
 ) -> &'static str {
     match value {
         bray_diagnostics::DiagnosticCallableBehaviorPhase::Invocation => "invocation",
-        bray_diagnostics::DiagnosticCallableBehaviorPhase::DeferredExecution => {
-            "deferred_execution"
-        }
+        bray_diagnostics::DiagnosticCallableBehaviorPhase::DeferredExecution => "deferred_execution",
     }
 }
 
@@ -198,15 +176,9 @@ pub(in crate::output::diagnostic::json) const fn callable_behavior_component_key
     match value {
         bray_diagnostics::DiagnosticCallableBehaviorComponent::Effects => "effects",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::Capabilities => "capabilities",
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::TrustedCapabilities => {
-            "trusted_capabilities"
-        }
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::ExecutionRequirements => {
-            "execution_requirements"
-        }
-        bray_diagnostics::DiagnosticCallableBehaviorComponent::LifecycleObligations => {
-            "lifecycle_obligations"
-        }
+        bray_diagnostics::DiagnosticCallableBehaviorComponent::TrustedCapabilities => "trusted_capabilities",
+        bray_diagnostics::DiagnosticCallableBehaviorComponent::ExecutionRequirements => "execution_requirements",
+        bray_diagnostics::DiagnosticCallableBehaviorComponent::LifecycleObligations => "lifecycle_obligations",
         bray_diagnostics::DiagnosticCallableBehaviorComponent::Dependencies => "dependencies",
     }
 }
@@ -226,14 +198,8 @@ pub(in crate::output::diagnostic::json) const fn callable_contract_surface_key(
     value: bray_diagnostics::DiagnosticCallableContractSurface,
 ) -> &'static str {
     match value {
-        bray_diagnostics::DiagnosticCallableContractSurface::InvocationPreconditions => {
-            "invocation_preconditions"
-        }
-        bray_diagnostics::DiagnosticCallableContractSurface::StaticConstraints => {
-            "static_constraints"
-        }
-        bray_diagnostics::DiagnosticCallableContractSurface::CompletionPostconditions => {
-            "completion_postconditions"
-        }
+        bray_diagnostics::DiagnosticCallableContractSurface::InvocationPreconditions => "invocation_preconditions",
+        bray_diagnostics::DiagnosticCallableContractSurface::StaticConstraints => "static_constraints",
+        bray_diagnostics::DiagnosticCallableContractSurface::CompletionPostconditions => "completion_postconditions",
     }
 }

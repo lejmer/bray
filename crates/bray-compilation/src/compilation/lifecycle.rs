@@ -1,12 +1,7 @@
 use bray_diagnostics::DiagnosticResult;
-use bray_symbols::{
-    CallableInstanceData, CallableSignature, TypeAssociatedLifecycleSlot, TypeData, TypeId,
-};
+use bray_symbols::{CallableInstanceData, CallableSignature, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
-use super::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
-};
+use super::{Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -15,22 +10,16 @@ impl Compilation {
         ty: TypeId,
         slot: TypeAssociatedLifecycleSlot,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<(CallableInstanceData, CallableSignature)>>, FactQueryError>
-    {
+    ) -> Result<DiagnosticResult<Option<(CallableInstanceData, CallableSignature)>>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let data = values.type_data(ty);
 
-        let TypeData::Named {
-            definition,
-            substitution,
-        } = data
-        else {
+        let TypeData::Named { definition, substitution } = data else {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };
 
-        let surface =
-            self.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
+        let surface = self.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
 
         let members = surface
             .value()
@@ -74,8 +63,7 @@ impl Compilation {
 
         let callable = CallableInstanceData::new(callable.definition(), substitution);
 
-        let resolved =
-            self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        let resolved = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
 
         if resolved.is_none() && diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
@@ -88,9 +76,6 @@ impl Compilation {
             )
         })?;
 
-        Ok(DiagnosticResult::new(
-            Some((callable, signature)),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(Some((callable, signature)), diagnostics))
     }
 }

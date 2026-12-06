@@ -5,16 +5,15 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKind;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId,
-    ImplementationSymbolId, ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind,
-    SymbolQueryRequest,
+    CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId, ImplementationSymbolId,
+    ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind, SymbolQueryRequest,
 };
 
 use super::unit::unit_order_key;
 use crate::compilation::Compilation;
 use crate::fact::{
-    BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactCycle,
-    FactQueryError, OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
+    BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactCycle, FactQueryError,
+    OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
 };
 
 #[derive(Hash)]
@@ -62,7 +61,9 @@ impl Compilation {
             }
 
             match self.body_semantics_with_cancellation(key.clone(), cancellation) {
-                Err(FactQueryError::Cycle(cycle)) if cycle.facts().iter().any(|fact| fact.bound_unit_key() == Some(key)) => {
+                Err(FactQueryError::Cycle(cycle))
+                    if cycle.facts().iter().any(|fact| fact.bound_unit_key() == Some(key)) =>
+                {
                     diagnostics.add(self.recursive_condition_diagnostic(key, cancellation)?);
                 }
                 Ok(_) | Err(FactQueryError::Cycle(_)) => {}
@@ -74,10 +75,7 @@ impl Compilation {
             return Err(FactQueryError::Cycle(cycle));
         }
 
-        Ok(SemanticDiagnosticPublication {
-            diagnostics,
-            callable_contracts: BTreeMap::new(),
-        })
+        Ok(SemanticDiagnosticPublication { diagnostics, callable_contracts: BTreeMap::new() })
     }
 
     pub(in crate::compilation) fn published_callable_contract(
@@ -85,10 +83,8 @@ impl Compilation {
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<DiagnosticResult<CallableContractSet>>>, FactQueryError> {
-        let Some(publication) = self
-            .state
-            .semantic_diagnostics
-            .get_if_published(&CompilationFactKey::SemanticDiagnostics)
+        let Some(publication) =
+            self.state.semantic_diagnostics.get_if_published(&CompilationFactKey::SemanticDiagnostics)
         else {
             return Ok(None);
         };
@@ -97,10 +93,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        let key = CompilationFactKey::from(SymbolQueryKey::new(
-            callable.into_any(),
-            SymbolQueryKind::CallableContracts,
-        ));
+        let key =
+            CompilationFactKey::from(SymbolQueryKey::new(callable.into_any(), SymbolQueryKind::CallableContracts));
 
         self.state.fact_runtime.check_request_cycle(&key)?;
         cancellation.check()?;
@@ -129,10 +123,7 @@ impl Compilation {
         )
     }
 
-    fn compute_check_diagnostics(
-        &self,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
+    fn compute_check_diagnostics(&self, cancellation: &CancellationToken) -> Result<DiagnosticBag, FactQueryError> {
         let diagnostics = self.state.fact_runtime.map_indexed(4, |index| {
             cancellation.check()?;
 
@@ -151,10 +142,7 @@ impl Compilation {
 
         let diagnostics = diagnostics.into_iter().collect::<Result<Vec<_>, _>>()?;
 
-        Ok(publish_diagnostics(
-            self.state.fact_runtime.profile(),
-            ordered_diagnostic_collections(diagnostics),
-        ))
+        Ok(publish_diagnostics(self.state.fact_runtime.profile(), ordered_diagnostic_collections(diagnostics)))
     }
 
     /// Reports whether the package sources can be bound and semantically analyzed.
@@ -215,11 +203,7 @@ impl Compilation {
         let mut sources = Vec::new();
         let binder = self.binding_context(cancellation)?;
 
-        for module in symbols
-            .modules()
-            .iter()
-            .filter(|module| module.origin() == SymbolOrigin::Source)
-        {
+        for module in symbols.modules().iter().filter(|module| module.origin() == SymbolOrigin::Source) {
             let surface = binder
                 .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(module.id()))
                 .map_err(crate::compilation::binder::binding_query_error)?;
@@ -253,23 +237,18 @@ impl Compilation {
             }
         }
 
-        let contract_results =
-            self.state
-                .fact_runtime
-                .map_indexed(callables_without_bodies.len(), |index| {
-                    cancellation.check()?;
+        let contract_results = self.state.fact_runtime.map_indexed(callables_without_bodies.len(), |index| {
+            cancellation.check()?;
 
-                    let (ordinal, callable) = callables_without_bodies[index];
+            let (ordinal, callable) = callables_without_bodies[index];
 
-                    let contracts = binder
-                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                            callable,
-                        ))
-                        .map_err(crate::compilation::binder::binding_query_error)?;
+            let contracts = binder
+                .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
+                .map_err(crate::compilation::binder::binding_query_error)?;
 
-                    // Each worker returns its bag without retaining the callable analysis.
-                    Ok::<_, FactQueryError>((ordinal, callable, contracts))
-                })?;
+            // Each worker returns its bag without retaining the callable analysis.
+            Ok::<_, FactQueryError>((ordinal, callable, contracts))
+        })?;
 
         for contracts in contract_results {
             let (ordinal, callable, contracts) = contracts?;
@@ -291,11 +270,7 @@ impl Compilation {
                     .map(|symbol| NamedTypeSymbolId::from(symbol.id())),
             )
         {
-            sources.push(
-                self.declared_type_representation(subject)?
-                    .diagnostics()
-                    .clone(),
-            );
+            sources.push(self.declared_type_representation(subject)?.diagnostics().clone());
         }
 
         for implementation in symbols
@@ -312,9 +287,9 @@ impl Compilation {
             )
         {
             let coherence = binder
-                .resolve_symbol_query(SymbolQueryRequest::<
-                    bray_symbols::ImplementationCoherenceQuery,
-                >::new(implementation))
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::ImplementationCoherenceQuery>::new(
+                    implementation,
+                ))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             if coherence.diagnostics().has_errors() {
@@ -324,20 +299,11 @@ impl Compilation {
                 continue;
             }
 
-            sources.push(
-                self.trait_implementation_conformance(implementation)?
-                    .diagnostics()
-                    .clone(),
-            );
+            sources.push(self.trait_implementation_conformance(implementation)?.diagnostics().clone());
         }
 
         // Scheduled diagnostics retain shared identities independently of the inventory.
-        let mut roots = self
-            .declared_unit_keys()?
-            .iter()
-            .cloned()
-            .map(unit_order_key)
-            .collect::<Vec<_>>();
+        let mut roots = self.declared_unit_keys()?.iter().cloned().map(unit_order_key).collect::<Vec<_>>();
 
         // Larger units usually take longer to check. Starting them first keeps
         // the longest work from trailing the batch. Publication restores
@@ -357,14 +323,10 @@ impl Compilation {
 
                     let output = self.published_source_output(key, cancellation)?;
 
-                    let contracts = match output
-                        .and_then(|output| output.callable_contract.as_ref().map(Arc::clone))
-                    {
+                    let contracts = match output.and_then(|output| output.callable_contract.as_ref().map(Arc::clone)) {
                         Some(contracts) => contracts,
                         None => binder
-                            .resolve_symbol_query(
-                                SymbolQueryRequest::<CallableContractsQuery>::new(callable),
-                            )
+                            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
                             .map_err(crate::compilation::binder::binding_query_error)?,
                     };
 
@@ -402,23 +364,16 @@ impl Compilation {
 
         let mut bags = std::iter::once(source_graph.diagnostics())
             .chain(sources.iter())
-            .chain([
-                coherence,
-                execution_guarantees,
-                callable_overloads,
-                foreign_callables,
-                product.diagnostics(),
-            ])
+            .chain([coherence, execution_guarantees, callable_overloads, foreign_callables, product.diagnostics()])
             .collect::<Vec<_>>();
 
         // Incomplete binding must not turn absent reference data into unused-import warnings.
-        let unused_usings = if !self.syntax_tree_result().diagnostics().has_errors()
-            && bags.iter().all(|bag| !bag.has_errors())
-        {
-            self.unused_using_diagnostics(cancellation)?
-        } else {
-            DiagnosticBag::new()
-        };
+        let unused_usings =
+            if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
+                self.unused_using_diagnostics(cancellation)?
+            } else {
+                DiagnosticBag::new()
+            };
 
         bags.push(&unused_usings);
 

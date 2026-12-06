@@ -2,9 +2,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
 impl DiagnosticArg {
     /// Creates an exact imported symbol-graph construction problem argument.
-    pub fn interface_symbol_graph_problem(
-        problem: crate::DiagnosticInterfaceSymbolGraphProblem,
-    ) -> Self {
+    pub fn interface_symbol_graph_problem(problem: crate::DiagnosticInterfaceSymbolGraphProblem) -> Self {
         Self::new(
             DiagnosticArgName::InterfaceSymbolGraphProblem,
             DiagnosticArgValue::InterfaceSymbolGraphProblem(problem),
@@ -13,16 +11,11 @@ impl DiagnosticArg {
 
     /// Creates an exact imported semantic-content problem argument.
     pub fn interface_semantic_problem(problem: crate::DiagnosticInterfaceSemanticProblem) -> Self {
-        Self::new(
-            DiagnosticArgName::InterfaceSemanticProblem,
-            DiagnosticArgValue::InterfaceSemanticProblem(problem),
-        )
+        Self::new(DiagnosticArgName::InterfaceSemanticProblem, DiagnosticArgValue::InterfaceSemanticProblem(problem))
     }
 
     /// Creates an exact package-interface validation failure argument.
-    pub fn interface_validation_failure(
-        failure: crate::DiagnosticInterfaceValidationFailure,
-    ) -> Self {
+    pub fn interface_validation_failure(failure: crate::DiagnosticInterfaceValidationFailure) -> Self {
         Self::new(
             DiagnosticArgName::InterfaceValidationFailure,
             DiagnosticArgValue::InterfaceValidationFailure(failure),
@@ -31,9 +24,6 @@ impl DiagnosticArg {
 
     /// Creates an exact recursive package-interface symbol identity argument.
     pub fn interface_symbol_identity(identity: crate::DiagnosticInterfaceSymbolIdentity) -> Self {
-        Self::new(
-            DiagnosticArgName::InterfaceSymbolIdentity,
-            DiagnosticArgValue::InterfaceSymbolIdentity(identity),
-        )
+        Self::new(DiagnosticArgName::InterfaceSymbolIdentity, DiagnosticArgValue::InterfaceSymbolIdentity(identity))
     }
 }

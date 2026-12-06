@@ -60,15 +60,11 @@ pub(crate) fn fits_integer_representation(
 ) -> bool {
     let width = match representation {
         IntegerRepresentation::Signed(width) | IntegerRepresentation::Unsigned(width) => width,
-        IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => {
-            target_width().get()
-        }
+        IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => target_width().get(),
     };
 
     match representation {
-        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned => {
-            fits_signed(value, width)
-        }
+        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned => fits_signed(value, width),
         IntegerRepresentation::Unsigned(_) | IntegerRepresentation::TargetUnsigned => {
             value.sign() == IntegerSign::NonNegative && value.magnitude_bits() <= usize::from(width)
         }
@@ -109,28 +105,12 @@ mod tests {
         let maximum = IntegerConstant::new(IntegerSign::NonNegative, [0x7f]);
         let above_maximum = IntegerConstant::new(IntegerSign::NonNegative, [0x80]);
 
-        assert!(fits_integer_representation(
-            &minimum,
-            IntegerRepresentation::Signed(8),
-            || width
-        ));
+        assert!(fits_integer_representation(&minimum, IntegerRepresentation::Signed(8), || width));
 
-        assert!(!fits_integer_representation(
-            &below_minimum,
-            IntegerRepresentation::Signed(8),
-            || width
-        ));
+        assert!(!fits_integer_representation(&below_minimum, IntegerRepresentation::Signed(8), || width));
 
-        assert!(fits_integer_representation(
-            &maximum,
-            IntegerRepresentation::Signed(8),
-            || width
-        ));
+        assert!(fits_integer_representation(&maximum, IntegerRepresentation::Signed(8), || width));
 
-        assert!(!fits_integer_representation(
-            &above_maximum,
-            IntegerRepresentation::Signed(8),
-            || width
-        ));
+        assert!(!fits_integer_representation(&above_maximum, IntegerRepresentation::Signed(8), || width));
     }
 }

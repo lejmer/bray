@@ -25,10 +25,7 @@ pub struct StorageValueCapture {
     /// Current typed referent captured at execution entry, when its address is established.
     pub referent: Option<(TypeId, std::sync::Arc<crate::StorageCapturedValue>)>,
     /// Possible element dependencies behind a buffer descriptor, without identifying a particular element.
-    pub element_bounds: Option<(
-        StorageProjection,
-        std::sync::Arc<crate::StorageCapturedValue>,
-    )>,
+    pub element_bounds: Option<(StorageProjection, std::sync::Arc<crate::StorageCapturedValue>)>,
 }
 
 /// Retains checked input captures common to the reached alternatives.
@@ -58,15 +55,12 @@ pub fn merge_storage_value_captures(
             };
 
             let element_bounds = match (&capture.element_bounds, &other.element_bounds) {
-                (Some((pointer, left)), Some((other_pointer, right)))
-                    if pointer == other_pointer =>
-                {
+                (Some((pointer, left)), Some((other_pointer, right))) if pointer == other_pointer => {
                     Some((*pointer, std::sync::Arc::new(left.merged(right))))
                 }
-                (Some((pointer, bounds)), None) | (None, Some((pointer, bounds))) => Some((
-                    *pointer,
-                    std::sync::Arc::new(bounds.with_unknown_alternative()),
-                )),
+                (Some((pointer, bounds)), None) | (None, Some((pointer, bounds))) => {
+                    Some((*pointer, std::sync::Arc::new(bounds.with_unknown_alternative())))
+                }
                 _ => None,
             };
 
@@ -147,13 +141,7 @@ pub struct StorageValueTransition {
     pub source_row: Option<usize>,
     /// The guarded publications bound to this operation's actual destinations.
     pub outcome: StorageValueOutcome,
-    write_inputs: std::sync::Arc<
-        [(
-            SymbolOrdinal,
-            std::sync::Arc<[StorageProjection]>,
-            StorageTarget,
-        )],
-    >,
+    write_inputs: std::sync::Arc<[(SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)]>,
 }
 
 impl StorageValueTransition {
@@ -161,10 +149,7 @@ impl StorageValueTransition {
     pub fn new(
         guard: Option<bray_symbols::ConstantTermId>,
         bindings: impl IntoIterator<
-            Item = (
-                StorageValueDestination,
-                bray_symbols::CapturedValueTemplate<StorageValueInput, StorageProjection>,
-            ),
+            Item = (StorageValueDestination, bray_symbols::CapturedValueTemplate<StorageValueInput, StorageProjection>),
         >,
     ) -> Self {
         Self {
@@ -177,13 +162,7 @@ impl StorageValueTransition {
     /// Retains the actual admitted descriptors that establish exact writes in this row.
     pub fn with_write_inputs(
         mut self,
-        inputs: impl IntoIterator<
-            Item = (
-                SymbolOrdinal,
-                std::sync::Arc<[StorageProjection]>,
-                StorageTarget,
-            ),
-        >,
+        inputs: impl IntoIterator<Item = (SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)>,
     ) -> Self {
         self.write_inputs = bray_base::sorted_unique_shared_slice(inputs);
 
@@ -191,13 +170,7 @@ impl StorageValueTransition {
     }
 
     /// The input ordinals, stored descriptor selectors, and evaluated addresses behind exact writes.
-    pub fn write_inputs(
-        &self,
-    ) -> &[(
-        SymbolOrdinal,
-        std::sync::Arc<[StorageProjection]>,
-        StorageTarget,
-    )] {
+    pub fn write_inputs(&self) -> &[(SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)] {
         &self.write_inputs
     }
 }
@@ -212,16 +185,9 @@ pub fn merge_storage_value_transitions(
         return;
     }
 
-    let opaque =
-        (observed.is_empty() || incoming.is_empty()).then(|| StorageValueTransition::new(None, []));
+    let opaque = (observed.is_empty() || incoming.is_empty()).then(|| StorageValueTransition::new(None, []));
 
-    *observed = bray_base::sorted_unique_shared_slice(
-        observed
-            .iter()
-            .chain(incoming.iter())
-            .cloned()
-            .chain(opaque),
-    );
+    *observed = bray_base::sorted_unique_shared_slice(observed.iter().chain(incoming.iter()).cloned().chain(opaque));
 }
 
 #[cfg(test)]
@@ -229,21 +195,13 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{BoundUnitId, StorageIdentityId, StoragePath, StorageTarget};
-    use bray_symbols::{
-        CapturedValueTemplate, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
-    };
+    use bray_symbols::{CapturedValueTemplate, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
 
-    use super::{
-        StorageValueDestination, StorageValueInput, StorageValueTransition,
-        merge_storage_value_transitions,
-    };
+    use super::{StorageValueDestination, StorageValueInput, StorageValueTransition, merge_storage_value_transitions};
 
     #[test]
     fn replay_keeps_possible_writes_without_establishing_a_current_write() {
-        let target = StorageTarget::storage(StoragePath::root(StorageIdentityId::from_slot(
-            BoundUnitId::new(1),
-            0,
-        )));
+        let target = StorageTarget::storage(StoragePath::root(StorageIdentityId::from_slot(BoundUnitId::new(1), 0)));
 
         let destination = StorageValueDestination::Region {
             target,
@@ -255,9 +213,7 @@ mod tests {
                 None,
                 [(
                     destination.clone(),
-                    CapturedValueTemplate::Input(StorageValueInput::Argument(SymbolOrdinal::new(
-                        ordinal,
-                    ))),
+                    CapturedValueTemplate::Input(StorageValueInput::Argument(SymbolOrdinal::new(ordinal))),
                 )],
             )
         };
@@ -272,10 +228,7 @@ mod tests {
         merge_storage_value_transitions(&mut observed, &incoming);
         assert!(observed.contains(&row(0)) && observed.contains(&row(1)));
 
-        assert!(
-            observed.contains(&selected),
-            "identical writes can accompany different contract effects"
-        );
+        assert!(observed.contains(&selected), "identical writes can accompany different contract effects");
 
         merge_storage_value_transitions(&mut observed, &Arc::default());
         assert!(observed.contains(&StorageValueTransition::new(None, [])));

@@ -7,18 +7,15 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes,
-    CheckedSemanticSelections, SemanticSelection, SemanticSelectionEntry,
+    BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections,
+    SemanticSelection, SemanticSelectionEntry,
 };
-use bray_compilation::{
-    Compilation, CompilationOptions, CompilationRequest, StorageFlowView, WorkerBudget,
-};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, StorageFlowView, WorkerBudget};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
-    AnySymbolId, FunctionSymbolId, NamedTypeSymbolId, PackageIdentity, SymbolGraph, SymbolOrigin,
-    TypeData,
+    AnySymbolId, FunctionSymbolId, NamedTypeSymbolId, PackageIdentity, SymbolGraph, SymbolOrigin, TypeData,
 };
 
 /// An `await` in a synchronous callable, which is reported as an await outside an async callable.
@@ -65,28 +62,17 @@ pub(crate) fn source_input(text: &str, version: u32) -> SourceInput {
 }
 
 pub(crate) fn diagnostic_kinds(diagnostics: &DiagnosticBag) -> Vec<DiagnosticKind> {
-    diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.kind())
-        .collect()
+    diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect()
 }
 
-pub(crate) fn only_call_selection(
-    selections: &CheckedSemanticSelections,
-) -> &SemanticSelectionEntry {
-    let mut calls = selections
-        .entries()
-        .iter()
-        .filter(|entry| matches!(entry.selection(), SemanticSelection::Call(_)));
+pub(crate) fn only_call_selection(selections: &CheckedSemanticSelections) -> &SemanticSelectionEntry {
+    let mut calls = selections.entries().iter().filter(|entry| matches!(entry.selection(), SemanticSelection::Call(_)));
 
     let Some(call) = calls.next() else {
         panic!("semantic selections must contain one selected call: {selections:?}");
     };
 
-    assert!(
-        calls.next().is_none(),
-        "semantic selections must contain only one selected call"
-    );
+    assert!(calls.next().is_none(), "semantic selections must contain only one selected call");
 
     call
 }
@@ -95,11 +81,7 @@ pub(crate) fn compilation(source: &str) -> Compilation {
     compilation_with_options(source, CompilationOptions::default())
 }
 
-pub(crate) fn compilation_with_target_operations(
-    source: &str,
-    raw_memory: bool,
-    allocation: bool,
-) -> Compilation {
+pub(crate) fn compilation_with_target_operations(source: &str, raw_memory: bool, allocation: bool) -> Compilation {
     let baseline = bray_compilation::SelectedTarget::baseline();
     let profile = baseline.profile();
     let baseline_properties = profile.properties();
@@ -115,12 +97,9 @@ pub(crate) fn compilation_with_target_operations(
         bray_target::TargetOperationSupport::new(raw_memory, allocation, raw_memory),
     );
 
-    let profile = bray_target::TargetProfile::try_new(
-        profile.identity().clone(),
-        profile.machine().clone(),
-        properties,
-    )
-    .unwrap_or_else(|error| panic!("test target profile must be valid: {error:?}"));
+    let profile =
+        bray_target::TargetProfile::try_new(profile.identity().clone(), profile.machine().clone(), properties)
+            .unwrap_or_else(|error| panic!("test target profile must be valid: {error:?}"));
 
     let options = CompilationOptions::new(
         WorkerBudget::serial(),
@@ -135,12 +114,8 @@ pub(crate) fn compilation_with_options(source: &str, options: CompilationOptions
     compilation_with_sources_and_options(&[source], options)
 }
 
-pub(crate) fn compilation_with_sources_and_options(
-    sources: &[&str],
-    options: CompilationOptions,
-) -> Compilation {
-    let request =
-        CompilationRequest::with_options(package_identity(), source_inputs(sources), options);
+pub(crate) fn compilation_with_sources_and_options(sources: &[&str], options: CompilationOptions) -> Compilation {
+    let request = CompilationRequest::with_options(package_identity(), source_inputs(sources), options);
 
     match Compilation::load(request) {
         Ok(compilation) => compilation,
@@ -148,15 +123,8 @@ pub(crate) fn compilation_with_sources_and_options(
     }
 }
 
-pub(crate) fn compilation_with_sources_and_worker_budget(
-    sources: &[&str],
-    worker_budget: WorkerBudget,
-) -> Compilation {
-    compilation_with_sources_product_and_worker_budget(
-        sources,
-        bray_symbols::ProductKind::Library,
-        worker_budget,
-    )
+pub(crate) fn compilation_with_sources_and_worker_budget(sources: &[&str], worker_budget: WorkerBudget) -> Compilation {
+    compilation_with_sources_product_and_worker_budget(sources, bray_symbols::ProductKind::Library, worker_budget)
 }
 
 pub(crate) fn compilation_with_sources_product_and_worker_budget(
@@ -167,11 +135,7 @@ pub(crate) fn compilation_with_sources_product_and_worker_budget(
     let request = CompilationRequest::with_options(
         package_identity(),
         source_inputs(sources),
-        CompilationOptions::new(
-            worker_budget,
-            product_kind,
-            bray_compilation::SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(worker_budget, product_kind, bray_compilation::SelectedTarget::baseline()),
     );
 
     match Compilation::load(request) {
@@ -202,75 +166,56 @@ pub(crate) fn source_callable_body_key(compilation: &Compilation) -> BoundUnitKe
 }
 
 pub(crate) fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let function = source_function(compilation, name);
 
     source_symbol_body_key(compilation, symbols, function.into())
 }
 
-pub(crate) fn source_trait_callable_fulfillment_body_key(
-    compilation: &Compilation,
-    name: &str,
-) -> BoundUnitKey {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+pub(crate) fn source_trait_callable_fulfillment_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let member = symbols
         .trait_callable_fulfillments()
         .iter()
         .find(|member| {
             member.origin() == SymbolOrigin::Source
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|member_name| member_name.as_str() == name)
+                && symbols.member_name(member.id().into()).is_some_and(|member_name| member_name.as_str() == name)
         })
         .unwrap_or_else(|| panic!("source trait callable fulfillment {name} must exist"));
 
     source_symbol_body_key(compilation, symbols, member.id().into())
 }
 
-pub(crate) fn source_trait_callable_member_body_key(
-    compilation: &Compilation,
-    name: &str,
-) -> BoundUnitKey {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+pub(crate) fn source_trait_callable_member_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let member = symbols
         .trait_callable_members()
         .iter()
         .find(|member| {
             member.origin() == SymbolOrigin::Source
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|member_name| member_name.as_str() == name)
+                && symbols.member_name(member.id().into()).is_some_and(|member_name| member_name.as_str() == name)
         })
         .unwrap_or_else(|| panic!("source trait callable member {name} must exist"));
 
     source_symbol_body_key(compilation, symbols, member.id().into())
 }
 
-pub(crate) fn source_type_callable_member_body_key(
-    compilation: &Compilation,
-    name: &str,
-) -> BoundUnitKey {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+pub(crate) fn source_type_callable_member_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let member = symbols
         .type_callable_members()
         .iter()
         .find(|member| {
             member.origin() == SymbolOrigin::Source
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|member_name| member_name.as_str() == name)
+                && symbols.member_name(member.id().into()).is_some_and(|member_name| member_name.as_str() == name)
         })
         .unwrap_or_else(|| panic!("source type callable member {name} must exist"));
 
@@ -294,39 +239,26 @@ pub(crate) fn source_symbol_body_key(
         panic!("callable source must be loaded");
     };
 
-    valid_key(BoundUnitKey::callable_body(
-        key.clone(),
-        BoundSourceAnchor::new(anchor, source.version()),
-    ))
+    valid_key(BoundUnitKey::callable_body(key.clone(), BoundSourceAnchor::new(anchor, source.version())))
 }
 
 pub(crate) fn source_function(compilation: &Compilation, name: &str) -> FunctionSymbolId {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     symbols
         .functions()
         .iter()
         .find(|function| {
             function.origin() == SymbolOrigin::Source
-                && symbols
-                    .member_name(function.id().into())
-                    .is_some_and(|member_name| member_name.as_str() == name)
+                && symbols.member_name(function.id().into()).is_some_and(|member_name| member_name.as_str() == name)
         })
         .map(bray_symbols::FunctionSymbol::id)
         .unwrap_or_else(|| panic!("source function {name} must exist"))
 }
 
-pub(crate) fn source_callable_body_key_from_symbols(
-    compilation: &Compilation,
-    symbols: &SymbolGraph,
-) -> BoundUnitKey {
-    let Some(function) = symbols
-        .functions()
-        .iter()
-        .find(|function| function.origin() == SymbolOrigin::Source)
-    else {
+pub(crate) fn source_callable_body_key_from_symbols(compilation: &Compilation, symbols: &SymbolGraph) -> BoundUnitKey {
+    let Some(function) = symbols.functions().iter().find(|function| function.origin() == SymbolOrigin::Source) else {
         panic!("test compilation must contain a source function");
     };
 
@@ -339,10 +271,7 @@ pub(crate) fn source_callable_body_key_from_symbols(
     };
 
     // Stable symbol keys share their immutable identity storage.
-    valid_key(BoundUnitKey::callable_body(
-        function.key().clone(),
-        BoundSourceAnchor::new(anchor, source.version()),
-    ))
+    valid_key(BoundUnitKey::callable_body(function.key().clone(), BoundSourceAnchor::new(anchor, source.version())))
 }
 
 pub(crate) fn valid_key(key: Option<BoundUnitKey>) -> BoundUnitKey {
@@ -362,35 +291,25 @@ pub(crate) fn diagnostic_at_call(
     let end = start + caller[start..].find(';').expect("checked call ends in a semicolon");
 
     diagnostic.primary_span().is_some_and(|span| {
-        span.source_id() == source && (span.start().bytes() as usize) < end
-            && (span.end().bytes() as usize) > start
+        span.source_id() == source && (span.start().bytes() as usize) < end && (span.end().bytes() as usize) > start
     })
 }
 
-pub(crate) fn source_constant_value(
-    compilation: &Compilation,
-    name: &str,
-) -> Arc<bray_symbols::ConstantValueData> {
-    let graph = compilation
-        .symbol_graph()
-        .expect("test symbol graph must publish");
+pub(crate) fn source_constant_value(compilation: &Compilation, name: &str) -> Arc<bray_symbols::ConstantValueData> {
+    let graph = compilation.symbol_graph().expect("test symbol graph must publish");
 
     let constant = graph
         .constants()
         .iter()
         .find(|constant| {
             constant.origin() == bray_symbols::SymbolOrigin::Source
-                && graph
-                    .member_name(constant.id().into())
-                    .is_some_and(|member| member.as_str() == name)
+                && graph.member_name(constant.id().into()).is_some_and(|member| member.as_str() == name)
         })
         .unwrap_or_else(|| panic!("source constant {name} must exist"));
 
     let definition = bray_symbols::AnyConstantDefinitionId::Constant(constant.id());
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("test semantic values must publish");
+    let values = compilation.semantic_value_store().expect("test semantic values must publish");
 
     let owner = bray_symbols::GenericOwnerId::try_new(definition.into_any())
         .expect("constant definition owns its generic environment");
@@ -398,23 +317,14 @@ pub(crate) fn source_constant_value(
     let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
         .expect("closed source constant has no generic arguments");
 
-    let substitution = values
-        .intern_generic_substitution(substitution)
-        .expect("closed source constant has its empty substitution");
+    let substitution =
+        values.intern_generic_substitution(substitution).expect("closed source constant has its empty substitution");
 
     let result = compilation
-        .constant_instance(bray_symbols::ConstantInstanceKey::new(
-            definition,
-            substitution,
-            None,
-        ))
+        .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
         .expect("closed source constant must evaluate");
 
-    assert!(
-        result.diagnostics().is_empty(),
-        "{:#?}",
-        result.diagnostics()
-    );
+    assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
 
     values.shared_constant_value_data(result.value().value())
 }
@@ -437,9 +347,7 @@ pub(crate) fn source_function_storage_flow(compilation: &Compilation, name: &str
 }
 
 /// Returns the MIR of a lowering result that published its unit.
-pub(crate) fn lowered_mir(
-    lowered: &DiagnosticResult<Option<bray_lowering::LoweredUnit>>,
-) -> &bray_ir::MirUnit {
+pub(crate) fn lowered_mir(lowered: &DiagnosticResult<Option<bray_lowering::LoweredUnit>>) -> &bray_ir::MirUnit {
     lowered
         .value()
         .as_ref()
@@ -473,10 +381,7 @@ pub(crate) fn assert_type_representation(
     assert_eq!(type_representation(compilation, ty), Some(expected));
 }
 
-pub(crate) fn type_representation(
-    compilation: &Compilation,
-    ty: bray_symbols::TypeId,
-) -> Option<RepresentationRole> {
+pub(crate) fn type_representation(compilation: &Compilation, ty: bray_symbols::TypeId) -> Option<RepresentationRole> {
     let values = match compilation.semantic_value_store() {
         Ok(values) => values,
         Err(error) => panic!("semantic values must be available: {error:?}"),
@@ -489,11 +394,11 @@ pub(crate) fn type_representation(
     };
 
     match definition {
-        NamedTypeSymbolId::Struct(definition) => compilation
-            .available_compiler_known_symbols()
-            .symbol_representation(*definition),
-        NamedTypeSymbolId::Union(definition) => compilation
-            .available_compiler_known_symbols()
-            .symbol_representation(*definition),
+        NamedTypeSymbolId::Struct(definition) => {
+            compilation.available_compiler_known_symbols().symbol_representation(*definition)
+        }
+        NamedTypeSymbolId::Union(definition) => {
+            compilation.available_compiler_known_symbols().symbol_representation(*definition)
+        }
     }
 }

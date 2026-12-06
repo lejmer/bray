@@ -2,8 +2,8 @@ use bray_bound_tree::{BoundExpressionId, ExpressionTypeStatus};
 use bray_compiler_known::IntegerRepresentation;
 use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind,
-    GenericArgument, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, TypeData,
+    TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -19,15 +19,9 @@ impl<'view, 'input, 'types, C> Evaluator<'view, 'input, 'types, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    pub(super) fn expression_type(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Result<TypeId, EvaluationFailure> {
+    pub(super) fn expression_type(&self, expression: BoundExpressionId) -> Result<TypeId, EvaluationFailure> {
         let Some(result) = self.input.expression_types().expression(expression) else {
-            panic!(
-                "The selected expression has no checked type. in expression_type, expression: {:?}",
-                expression
-            );
+            panic!("The selected expression has no checked type. in expression_type, expression: {:?}", expression);
         };
 
         if result.status() == ExpressionTypeStatus::Recovered {
@@ -41,9 +35,7 @@ where
         self.request
             .semantic_values()
             .intern_error_constant_value(ty)
-            .unwrap_or_else(|error| {
-                panic!("recovery_value must satisfy its checked construction contract: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("recovery_value must satisfy its checked construction contract: {error:?}"))
     }
 
     pub(super) fn recovery_term(&self, ty: TypeId) -> ConstantTermId {
@@ -52,18 +44,14 @@ where
         self.request
             .semantic_values()
             .intern_constant_term(ConstantTermData::Value(value))
-            .unwrap_or_else(|error| {
-                panic!("recovery_term must satisfy its checked construction contract: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("recovery_term must satisfy its checked construction contract: {error:?}"))
     }
 
     pub(super) fn intern_value(&self, ty: TypeId, kind: ConstantValueKind) -> ConstantValueId {
         self.request
             .semantic_values()
             .intern_constant_value(ConstantValueData::new(ty, kind))
-            .unwrap_or_else(|error| {
-                panic!("intern_value must satisfy its checked construction contract: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("intern_value must satisfy its checked construction contract: {error:?}"))
     }
 
     pub(super) fn intern_value_term(&self, ty: TypeId, kind: ConstantValueKind) -> ConstantTermId {
@@ -76,9 +64,7 @@ where
         self.request
             .semantic_values()
             .intern_constant_term(data)
-            .unwrap_or_else(|error| {
-                panic!("intern_term must satisfy its checked construction contract: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("intern_term must satisfy its checked construction contract: {error:?}"))
     }
 
     pub(super) fn adapt_nullable_present(
@@ -92,13 +78,7 @@ where
         }
 
         if self.term_value(term).is_some_and(|value| {
-            matches!(
-                self.request
-                    .semantic_values()
-                    .constant_value_data(value)
-                    .kind(),
-                ConstantValueKind::Error
-            )
+            matches!(self.request.semantic_values().constant_value_data(value).kind(), ConstantValueKind::Error)
         }) {
             return Ok(self.recovery_term(target_type));
         }
@@ -122,9 +102,7 @@ where
         }
 
         match self.term_value(term) {
-            Some(value) => {
-                Ok(self.intern_value_term(target_type, ConstantValueKind::NullablePresent(value)))
-            }
+            Some(value) => Ok(self.intern_value_term(target_type, ConstantValueKind::NullablePresent(value))),
             None => self.intern_typed_term(target_type, ConstantTermData::NullablePresent(term)),
         }
     }
@@ -139,11 +117,7 @@ where
         self.type_term(term, ty)
     }
 
-    pub(super) fn type_term(
-        &self,
-        term: ConstantTermId,
-        ty: TypeId,
-    ) -> Result<ConstantTermId, EvaluationFailure> {
+    pub(super) fn type_term(&self, term: ConstantTermId, ty: TypeId) -> Result<ConstantTermId, EvaluationFailure> {
         if !self.input.retains_nested_term_types() {
             return Ok(term);
         }
@@ -184,8 +158,7 @@ where
         term: ConstantTermId,
         expression: BoundExpressionId,
     ) -> Result<ConstantValueId, EvaluationFailure> {
-        self.term_value(term)
-            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))
+        self.term_value(term).ok_or_else(|| EvaluationFailure::invalid_expression(expression))
     }
 
     pub(super) fn finalize_closed_value(
@@ -196,9 +169,9 @@ where
         let Some(value) = self.term_value(term) else {
             return match expression {
                 Some(expression) => Err(EvaluationFailure::invalid_expression(expression)),
-                None => panic!(
-                    "constant term {term:?} must be closed before materialization without a source expression"
-                ),
+                None => {
+                    panic!("constant term {term:?} must be closed before materialization without a source expression")
+                }
             };
         };
 
@@ -248,9 +221,7 @@ where
             ConstantValueKind::Integer(integer) => {
                 let representation = self.integer_constant_representation(data.ty(), expression)?;
 
-                if !fits_integer_representation(integer, representation, || {
-                    self.pointer_width_bits()
-                }) {
+                if !fits_integer_representation(integer, representation, || self.pointer_width_bits()) {
                     return Err(EvaluationFailure::operation(
                         expression,
                         DiagnosticConstantOperation::Conversion,
@@ -295,8 +266,8 @@ where
         ty: TypeId,
         expression: BoundExpressionId,
     ) -> Result<IntegerRepresentation, EvaluationFailure> {
-        let role = type_representation(self.request, ty)
-            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
+        let role =
+            type_representation(self.request, ty).ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
 
         if let Some(representation) = role.integer_representation() {
             return Ok(representation);
@@ -304,8 +275,7 @@ where
 
         if !matches!(
             role,
-            bray_compiler_known::RepresentationRole::Atomic
-                | bray_compiler_known::RepresentationRole::Uninit
+            bray_compiler_known::RepresentationRole::Atomic | bray_compiler_known::RepresentationRole::Uninit
         ) {
             return Err(EvaluationFailure::invalid_expression(expression));
         }
@@ -379,10 +349,7 @@ impl EvaluationFailure {
         }
     }
 
-    pub(super) const fn literal(
-        expression: BoundExpressionId,
-        error: ConstantLiteralError,
-    ) -> Self {
+    pub(super) const fn literal(expression: BoundExpressionId, error: ConstantLiteralError) -> Self {
         Self::Source {
             expression,
             diagnostic: ConstantDiagnostic::Literal(error),

@@ -2,10 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::{
-    BorrowCapabilityId, BoundUnitId, BoundUnitKind, PlannedBorrowCapability, StorageAccess,
-    StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAlternative,
-    StorageAlternativeId, StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId,
-    StoragePlan,
+    BorrowCapabilityId, BoundUnitId, BoundUnitKind, PlannedBorrowCapability, StorageAccess, StorageAccessId,
+    StorageAccessPlan, StorageAccessPurpose, StorageAlternative, StorageAlternativeId, StorageBinding,
+    StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan,
 };
 use bray_symbols::{BorrowKind, StaticReferenceSelection, TypeId};
 
@@ -36,7 +35,8 @@ pub struct StoragePlanBuilder {
     pub(super) static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     pub(super) temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
     pub(super) value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    pub(super) value_consumptions: BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<crate::StoragePath>>,
+    pub(super) value_consumptions:
+        BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<crate::StoragePath>>,
     pub(super) identity_types: BTreeMap<StorageIdentityId, TypeId>,
     pub(super) owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
     pub(super) accesses: Vec<StorageAccess>,
@@ -44,12 +44,8 @@ pub struct StoragePlanBuilder {
     pub(super) borrow_capabilities: Vec<PlannedBorrowCapability>,
     pub(super) bindings: BTreeMap<StorageBindingTarget, StorageBinding>,
     pub(super) plans: Vec<StorageAccessPlan>,
-    pub(super) planned_accesses: BTreeSet<(
-        crate::BoundExecutionSite,
-        crate::BoundExpressionId,
-        StorageAccessPurpose,
-        StorageAccessId,
-    )>,
+    pub(super) planned_accesses:
+        BTreeSet<(crate::BoundExecutionSite, crate::BoundExpressionId, StorageAccessPurpose, StorageAccessId)>,
 }
 
 impl StoragePlanBuilder {
@@ -75,16 +71,14 @@ impl StoragePlanBuilder {
     }
 
     /// Adds one persistent storage origin.
-    pub fn push_identity(
-        &mut self,
-        identity: StorageIdentity,
-    ) -> Result<StorageIdentityId, StoragePlanBuildError> {
+    pub fn push_identity(&mut self, identity: StorageIdentity) -> Result<StorageIdentityId, StoragePlanBuildError> {
         if !identity.is_valid_for(self.unit) {
             return Err(StoragePlanBuildError::ForeignUnit);
         }
 
         if let StorageIdentity::Static(selection) = &identity
-            && let Some(id) = self.static_slots.get(selection) {
+            && let Some(id) = self.static_slots.get(selection)
+        {
             return Ok(*id);
         }
 
@@ -126,7 +120,9 @@ impl StoragePlanBuilder {
         }
 
         match self.value_slots.entry(expression) {
-            std::collections::btree_map::Entry::Vacant(slot) => { slot.insert(identity); }
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert(identity);
+            }
             std::collections::btree_map::Entry::Occupied(slot) if *slot.get() == identity => {}
             std::collections::btree_map::Entry::Occupied(_) => return Err(StoragePlanBuildError::DuplicateBinding),
         }
@@ -154,11 +150,13 @@ impl StoragePlanBuilder {
         let identity = self.identity(path.root).ok_or(StoragePlanBuildError::MissingIdentity)?;
 
         let produced = match identity {
-            StorageIdentity::Evaluated(expression) | StorageIdentity::Temporary(expression)
+            StorageIdentity::Evaluated(expression)
+            | StorageIdentity::Temporary(expression)
             | StorageIdentity::Result(crate::AnyBoundNodeId::Expression(expression)) => {
                 self.value_slots.get(expression) == Some(&path.root)
             }
-            StorageIdentity::InvocationInput { .. } | StorageIdentity::InvocationResult(_)
+            StorageIdentity::InvocationInput { .. }
+            | StorageIdentity::InvocationResult(_)
             | StorageIdentity::ScopedCapability { .. } => true,
             _ => false,
         };
@@ -173,11 +171,7 @@ impl StoragePlanBuilder {
     }
 
     /// Records the checked type stored by one persistent storage origin.
-    pub fn set_identity_type(
-        &mut self,
-        identity: StorageIdentityId,
-        ty: TypeId,
-    ) -> Result<(), StoragePlanBuildError> {
+    pub fn set_identity_type(&mut self, identity: StorageIdentityId, ty: TypeId) -> Result<(), StoragePlanBuildError> {
         if self.identity(identity).is_none() {
             return Err(StoragePlanBuildError::MissingIdentity);
         }
@@ -212,13 +206,9 @@ impl StoragePlanBuilder {
         &mut self,
         capability: PlannedBorrowCapability,
     ) -> Result<BorrowCapabilityId, StoragePlanBuildError> {
-        if capability
-            .occurrence()
-            .is_some_and(|occurrence| occurrence.node().unit() != self.unit)
+        if capability.occurrence().is_some_and(|occurrence| occurrence.node().unit() != self.unit)
             || capability.access().unit() != self.unit
-            || capability
-                .parent()
-                .is_some_and(|parent| parent.unit() != self.unit)
+            || capability.parent().is_some_and(|parent| parent.unit() != self.unit)
         {
             return Err(StoragePlanBuildError::ForeignUnit);
         }
@@ -227,10 +217,7 @@ impl StoragePlanBuilder {
             return Err(StoragePlanBuildError::MissingAccess);
         }
 
-        if capability
-            .parent()
-            .is_some_and(|parent| self.borrow_capability(parent).is_none())
-        {
+        if capability.parent().is_some_and(|parent| self.borrow_capability(parent).is_none()) {
             return Err(StoragePlanBuildError::MissingBorrowCapability);
         }
 
@@ -243,10 +230,7 @@ impl StoragePlanBuilder {
     }
 
     /// Adds one evaluated storage-access occurrence.
-    pub fn push_access(
-        &mut self,
-        access: StorageAccess,
-    ) -> Result<StorageAccessId, StoragePlanBuildError> {
+    pub fn push_access(&mut self, access: StorageAccess) -> Result<StorageAccessId, StoragePlanBuildError> {
         if !access.is_valid_for(self.unit) {
             return Err(StoragePlanBuildError::ForeignUnit);
         }
@@ -280,18 +264,13 @@ impl StoragePlanBuilder {
         let slot = next_slot(self.alternatives.len())?;
         let id = StorageAlternativeId::from_storage_slot(self.unit, slot);
 
-        self.alternatives
-            .push(StorageAlternative::new(pattern, accesses));
+        self.alternatives.push(StorageAlternative::new(pattern, accesses));
 
         Ok(id)
     }
 
     /// Associates a semantic identity with persistent storage or a projected access.
-    pub fn bind(
-        &mut self,
-        target: StorageBindingTarget,
-        binding: StorageBinding,
-    ) -> Result<(), StoragePlanBuildError> {
+    pub fn bind(&mut self, target: StorageBindingTarget, binding: StorageBinding) -> Result<(), StoragePlanBuildError> {
         if let StorageBindingTarget::PatternSubject(pattern) = target
             && pattern.unit() != self.unit
         {
@@ -336,10 +315,7 @@ impl StoragePlanBuilder {
         purpose: StorageAccessPurpose,
         access: StorageAccessId,
     ) -> Result<(), StoragePlanBuildError> {
-        if occurrence.node().unit() != self.unit
-            || expression.unit() != self.unit
-            || access.unit() != self.unit
-        {
+        if occurrence.node().unit() != self.unit || expression.unit() != self.unit || access.unit() != self.unit {
             return Err(StoragePlanBuildError::ForeignUnit);
         }
 
@@ -347,16 +323,11 @@ impl StoragePlanBuilder {
             return Err(StoragePlanBuildError::MissingAccess);
         }
 
-        if !self
-            .planned_accesses
-            .insert((occurrence, expression, purpose, access))
-        {
+        if !self.planned_accesses.insert((occurrence, expression, purpose, access)) {
             return Ok(());
         }
 
-        self.plans.push(StorageAccessPlan::new(
-            occurrence, expression, purpose, access,
-        ));
+        self.plans.push(StorageAccessPlan::new(occurrence, expression, purpose, access));
 
         Ok(())
     }
@@ -378,12 +349,7 @@ impl StoragePlanBuilder {
 
     /// Returns a previously established borrow capability.
     pub fn borrow_capability(&self, id: BorrowCapabilityId) -> Option<&PlannedBorrowCapability> {
-        checked_entry(
-            self.unit,
-            id.unit(),
-            id.storage_index(),
-            &self.borrow_capabilities,
-        )
+        checked_entry(self.unit, id.unit(), id.storage_index(), &self.borrow_capabilities)
     }
 
     /// Completes the immutable storage plan.
@@ -391,10 +357,7 @@ impl StoragePlanBuilder {
         StoragePlan::new(self)
     }
 
-    fn validate_access_root(
-        &self,
-        root: crate::StorageAccessRoot,
-    ) -> Result<(), StoragePlanBuildError> {
+    fn validate_access_root(&self, root: crate::StorageAccessRoot) -> Result<(), StoragePlanBuildError> {
         match root {
             crate::StorageAccessRoot::Storage(storage)
             | crate::StorageAccessRoot::Recovery(storage)
@@ -408,10 +371,7 @@ impl StoragePlanBuilder {
                     return Err(StoragePlanBuildError::MissingBorrowCapability);
                 }
             }
-            crate::StorageAccessRoot::BorrowedStorage {
-                capability,
-                storage,
-            } => {
+            crate::StorageAccessRoot::BorrowedStorage { capability, storage } => {
                 if self.borrow_capability(capability).is_none() {
                     return Err(StoragePlanBuildError::MissingBorrowCapability);
                 }
@@ -441,11 +401,7 @@ impl StoragePlanBuilder {
         }
     }
 
-    fn binding_matches_identity(
-        &self,
-        target: StorageBindingTarget,
-        binding: StorageBinding,
-    ) -> bool {
+    fn binding_matches_identity(&self, target: StorageBindingTarget, binding: StorageBinding) -> bool {
         let StorageBinding::Identity(storage) = binding else {
             return matches!(
                 target,
@@ -461,12 +417,13 @@ impl StoragePlanBuilder {
         };
 
         match (target, self.identity(storage).cloned()) {
+            (StorageBindingTarget::InvocationResult(expected), Some(StorageIdentity::InvocationResult(actual))) => {
+                expected == actual
+            }
             (
-                StorageBindingTarget::InvocationResult(expected),
-                Some(StorageIdentity::InvocationResult(actual)),
-            ) => expected == actual,
-            (
-                StorageBindingTarget::InvocationResult(crate::BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expected))),
+                StorageBindingTarget::InvocationResult(crate::BoundExecutionSite::Node(
+                    crate::AnyBoundNodeId::Expression(expected),
+                )),
                 Some(StorageIdentity::CustomIndexBorrow(actual)),
             ) => expected == actual,
             (
@@ -478,45 +435,26 @@ impl StoragePlanBuilder {
                 Some(StorageIdentity::ScopedResultReplacement(actual)),
             ) => expected == actual,
             (
-                StorageBindingTarget::InvocationInput {
-                    expression,
-                    ordinal,
-                },
-                Some(StorageIdentity::InvocationInput {
-                    expression: actual,
-                    ordinal: actual_ordinal,
-                }),
+                StorageBindingTarget::InvocationInput { expression, ordinal },
+                Some(StorageIdentity::InvocationInput { expression: actual, ordinal: actual_ordinal }),
             ) => expression == actual && ordinal == actual_ordinal,
-            (
-                StorageBindingTarget::Parameter(expected),
-                Some(StorageIdentity::Parameter(actual)),
-            ) => expected == actual,
-            (StorageBindingTarget::Receiver(expected), Some(StorageIdentity::Receiver(actual))) => {
+            (StorageBindingTarget::Parameter(expected), Some(StorageIdentity::Parameter(actual))) => expected == actual,
+            (StorageBindingTarget::Receiver(expected), Some(StorageIdentity::Receiver(actual))) => expected == actual,
+            (StorageBindingTarget::AnonymousParameter(expected), Some(StorageIdentity::AnonymousParameter(actual))) => {
+                expected == actual
+            }
+            (StorageBindingTarget::PredicateParameter(expected), Some(StorageIdentity::PredicateParameter(actual))) => {
+                expected == actual
+            }
+            (StorageBindingTarget::PatternDiscard(expected), Some(StorageIdentity::LocalOwned(actual))) => {
+                actual == expected.into()
+            }
+            (StorageBindingTarget::Local(expected), Some(StorageIdentity::ContractParameter(actual))) => {
                 expected == actual
             }
             (
-                StorageBindingTarget::AnonymousParameter(expected),
-                Some(StorageIdentity::AnonymousParameter(actual)),
-            ) => expected == actual,
-            (
-                StorageBindingTarget::PredicateParameter(expected),
-                Some(StorageIdentity::PredicateParameter(actual)),
-            ) => expected == actual,
-            (
-                StorageBindingTarget::PatternDiscard(expected),
-                Some(StorageIdentity::LocalOwned(actual)),
-            ) => actual == expected.into(),
-            (
-                StorageBindingTarget::Local(expected),
-                Some(StorageIdentity::ContractParameter(actual)),
-            ) => expected == actual,
-            (
                 StorageBindingTarget::Local(_),
-                Some(
-                    StorageIdentity::LocalOwned(_)
-                    | StorageIdentity::Alternative { .. }
-                    | StorageIdentity::Error(_),
-                ),
+                Some(StorageIdentity::LocalOwned(_) | StorageIdentity::Alternative { .. } | StorageIdentity::Error(_)),
             )
             | (StorageBindingTarget::Result, Some(StorageIdentity::Result(_))) => true,
             (
@@ -550,37 +488,29 @@ mod tests {
     use bray_symbols::{CallableParameterSymbolId, SymbolId};
 
     use super::{StoragePlanBuildError, StoragePlanBuilder};
-    use crate::{
-        BoundUnitId, BoundUnitKind, StorageBinding, StorageBindingTarget, StorageIdentity,
-    };
+    use crate::{BoundUnitId, BoundUnitKind, StorageBinding, StorageBindingTarget, StorageIdentity};
 
     #[test]
     fn owned_borrow_selections_are_stable_and_distinguish_borrow_kinds() {
         use crate::StorageProtocolCall;
 
         use bray_symbols::{
-            BorrowKind, CallableDefinitionId, CallableInstanceData, FunctionSymbolId,
-            GenericOwnerId, GenericSubstitutionData, SemanticValueStore, TypeData,
+            BorrowKind, CallableDefinitionId, CallableInstanceData, FunctionSymbolId, GenericOwnerId,
+            GenericSubstitutionData, SemanticValueStore, TypeData,
         };
 
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let other = values
-            .intern_type(TypeData::Nullable(ty))
-            .expect("fixture type must be interned");
+        let other = values.intern_type(TypeData::Nullable(ty)).expect("fixture type must be interned");
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(1));
 
         let substitution = values
             .intern_generic_substitution(
                 GenericSubstitutionData::try_new(
-                    GenericOwnerId::try_new(function.into())
-                        .expect("fixture generic owner id must be valid"),
+                    GenericOwnerId::try_new(function.into()).expect("fixture generic owner id must be valid"),
                     [],
                     [],
                 )
@@ -589,8 +519,7 @@ mod tests {
             .expect("fixture generic substitution must be interned");
 
         let callable = CallableInstanceData::new(
-            CallableDefinitionId::try_new(function.into())
-                .expect("fixture callable definition id must be valid"),
+            CallableDefinitionId::try_new(function.into()).expect("fixture callable definition id must be valid"),
             substitution,
         );
 
@@ -598,20 +527,11 @@ mod tests {
         let mutable = StorageProtocolCall::new(callable, ty, ty, other);
         let mut builder = StoragePlanBuilder::new(BoundUnitId::new(4), BoundUnitKind::CallableBody);
 
-        assert_eq!(
-            builder.set_owned_borrow(ty, BorrowKind::Shared, shared),
-            Ok(())
-        );
+        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Shared, shared), Ok(()));
 
-        assert_eq!(
-            builder.set_owned_borrow(ty, BorrowKind::Shared, shared),
-            Ok(())
-        );
+        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Shared, shared), Ok(()));
 
-        assert_eq!(
-            builder.set_owned_borrow(ty, BorrowKind::Mutable, mutable),
-            Ok(())
-        );
+        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Mutable, mutable), Ok(()));
 
         assert_eq!(
             builder.set_owned_borrow(ty, BorrowKind::Shared, mutable),
@@ -638,10 +558,7 @@ mod tests {
         };
 
         assert_eq!(
-            builder.bind(
-                StorageBindingTarget::Result,
-                StorageBinding::Identity(storage),
-            ),
+            builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(storage),),
             Err(StoragePlanBuildError::BindingIdentityMismatch)
         );
     }

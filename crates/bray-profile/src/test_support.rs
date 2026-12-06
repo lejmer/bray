@@ -1,11 +1,10 @@
 use crate::{
     COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileAggregation, CompilationProfileCategory,
-    CompilationProfileContext, CompilationProfileDescriptorCatalog,
-    CompilationProfileDurationDistribution, CompilationProfileMetric,
-    CompilationProfileMetricDescriptor, CompilationProfileMode,
-    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics,
-    CompilationProfileQueryDescriptor, CompilationProfileQueryStatistics, CompilationProfileReport,
-    CompilationProfileSchedulerStatistics, CompilationProfileTimeBreakdown, CompilationProfileUnit,
+    CompilationProfileContext, CompilationProfileDescriptorCatalog, CompilationProfileDurationDistribution,
+    CompilationProfileMetric, CompilationProfileMetricDescriptor, CompilationProfileMode,
+    CompilationProfileOperationDescriptor, CompilationProfileOperationStatistics, CompilationProfileQueryDescriptor,
+    CompilationProfileQueryStatistics, CompilationProfileReport, CompilationProfileSchedulerStatistics,
+    CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
 
 /// Decodes fixture text as recorded report text.
@@ -50,10 +49,7 @@ pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
                 aggregation: CompilationProfileAggregation::SumAndMaximum,
                 allowed_subjects: Vec::new(),
             }],
-            queries: vec![CompilationProfileQueryDescriptor {
-                id: 1_000,
-                name: "syntax_tree".to_owned(),
-            }],
+            queries: vec![CompilationProfileQueryDescriptor { id: 1_000, name: "syntax_tree".to_owned() }],
             metrics: vec![CompilationProfileMetricDescriptor {
                 id: 2_000,
                 name: "compiler.source.units".to_owned(),
@@ -107,10 +103,7 @@ pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             diagnostic_merges: 0,
             merged_diagnostics: 0,
         }],
-        metrics: vec![CompilationProfileMetric {
-            id: 2_000,
-            value: 1,
-        }],
+        metrics: vec![CompilationProfileMetric { id: 2_000, value: 1 }],
         runtime_artifacts: Vec::new(),
         runtime_roles: Vec::new(),
         native_callback_entries: Vec::new(),

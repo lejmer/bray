@@ -27,15 +27,20 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
     );
 
     let ty = |kind| match kind {
-        RuntimeAbiType::Pointer => compilation.codegen_opaque_pointer_type()
-            .expect("task control pointers have their opaque representation"),
-        RuntimeAbiType::U8 => compilation.codegen_representation_type(RepresentationRole::ScalarU8)
+        RuntimeAbiType::Pointer => {
+            compilation.codegen_opaque_pointer_type().expect("task control pointers have their opaque representation")
+        }
+        RuntimeAbiType::U8 => compilation
+            .codegen_representation_type(RepresentationRole::ScalarU8)
             .expect("task control byte representation resolves"),
-        RuntimeAbiType::U32 => compilation.codegen_representation_type(RepresentationRole::ScalarU32)
+        RuntimeAbiType::U32 => compilation
+            .codegen_representation_type(RepresentationRole::ScalarU32)
             .expect("task control status representation resolves"),
-        RuntimeAbiType::U64 => compilation.codegen_representation_type(RepresentationRole::ScalarU64)
+        RuntimeAbiType::U64 => compilation
+            .codegen_representation_type(RepresentationRole::ScalarU64)
             .expect("task control identity representation resolves"),
-        RuntimeAbiType::Usize => compilation.codegen_representation_type(RepresentationRole::ScalarUsize)
+        RuntimeAbiType::Usize => compilation
+            .codegen_representation_type(RepresentationRole::ScalarUsize)
             .expect("task control address representation resolves"),
         kind => panic!("task control uses scalar or pointer ABI values: {kind:?}"),
     };
@@ -59,7 +64,8 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
         RuntimeAbiRole::TaskControlComposition,
     ];
 
-    let catalogued = RuntimeAbiRole::ALL.into_iter()
+    let catalogued = RuntimeAbiRole::ALL
+        .into_iter()
         .filter(|role| role.as_str().starts_with("task_control_"))
         .collect::<std::collections::BTreeSet<_>>();
 
@@ -68,8 +74,7 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
     for role in roles {
         let native = role.native_signature().expect("task control has a native boundary");
 
-        let parameters = native.parameters().iter()
-            .map(|kind| CodegenParameterMapping::direct(ty(*kind), None, []));
+        let parameters = native.parameters().iter().map(|kind| CodegenParameterMapping::direct(ty(*kind), None, []));
 
         let result = match native.result() {
             RuntimeAbiType::Void => CodegenResultMapping::Void,
@@ -78,7 +83,8 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
 
         let expected = CodegenCallableSignature::new(parameters, result, CallableAbi::C, false);
 
-        let actual = compilation.codegen_runtime_signature(role)
+        let actual = compilation
+            .codegen_runtime_signature(role)
             .unwrap_or_else(|error| panic!("{role:?} compiler contract realizes: {error:?}"));
 
         assert_eq!(actual, expected, "{role:?}");
@@ -90,18 +96,10 @@ fn generated_helpers_map_to_exact_runtime_and_frame_roles() {
     let owner = CodegenInstance::non_generic(test_mir_unit(1));
     let frame = ProtectedAsyncFrameId::new([7; 32]);
 
-    let runtime = |role| {
-        CodegenSymbolKey::Runtime(MirRuntimeReference::new(
-            role,
-            owner.key().target().runtime_abi(),
-        ))
-    };
+    let runtime = |role| CodegenSymbolKey::Runtime(MirRuntimeReference::new(role, owner.key().target().runtime_abi()));
 
     let cases = [
-        (
-            MirHelperReference::PanicReport,
-            runtime(RuntimeAbiRole::PanicReportConstruction),
-        ),
+        (MirHelperReference::PanicReport, runtime(RuntimeAbiRole::PanicReportConstruction)),
         (
             MirHelperReference::ComposeAwaitedFrame(MirFrameReference::Erased),
             runtime(RuntimeAbiRole::AwaitedFrameComposition),
@@ -114,10 +112,7 @@ fn generated_helpers_map_to_exact_runtime_and_frame_roles() {
             MirHelperReference::CommitAwaitedCompletion(MirFrameReference::Erased),
             runtime(RuntimeAbiRole::FrameCompletionMove),
         ),
-        (
-            MirHelperReference::DestroyTerminalTask,
-            runtime(RuntimeAbiRole::TaskDestruction),
-        ),
+        (MirHelperReference::DestroyTerminalTask, runtime(RuntimeAbiRole::TaskDestruction)),
     ];
 
     for (reference, expected) in cases {
@@ -139,10 +134,7 @@ fn cancellation_observation_runtime_helper_returns_boolean() {
 
     assert!(signature.parameters().is_empty());
 
-    assert_eq!(
-        signature.result(),
-        &CodegenResultMapping::direct(boolean, None, [])
-    );
+    assert_eq!(signature.result(), &CodegenResultMapping::direct(boolean, None, []));
 }
 
 #[test]
@@ -157,23 +149,14 @@ fn panic_report_transfer_runtime_helpers_use_the_owned_report_and_status_types()
         .codegen_representation_type(RepresentationRole::ScalarU32)
         .expect("status representation must realize");
 
-    for role in [
-        RuntimeAbiRole::PanicReporting,
-        RuntimeAbiRole::PanicReportDestruction,
-    ] {
+    for role in [RuntimeAbiRole::PanicReporting, RuntimeAbiRole::PanicReportDestruction] {
         let signature = compilation
             .codegen_runtime_signature(role)
             .unwrap_or_else(|error| panic!("{role:?} signature must realize: {error:?}"));
 
-        assert_eq!(
-            signature.parameters(),
-            [CodegenParameterMapping::direct(report, None, [])]
-        );
+        assert_eq!(signature.parameters(), [CodegenParameterMapping::direct(report, None, [])]);
 
-        assert_eq!(
-            signature.result(),
-            &CodegenResultMapping::direct(status, None, [])
-        );
+        assert_eq!(signature.result(), &CodegenResultMapping::direct(status, None, []));
     }
 }
 
@@ -203,21 +186,12 @@ fn task_event_runtime_helpers_use_event_and_status_scalars() {
 
     assert!(creation.parameters().is_empty());
 
-    assert_eq!(
-        creation.result(),
-        &CodegenResultMapping::direct(event, None, [])
-    );
+    assert_eq!(creation.result(), &CodegenResultMapping::direct(event, None, []));
 
     for signature in [signal, destruction] {
-        assert_eq!(
-            signature.parameters(),
-            [CodegenParameterMapping::direct(event, None, [])]
-        );
+        assert_eq!(signature.parameters(), [CodegenParameterMapping::direct(event, None, [])]);
 
-        assert_eq!(
-            signature.result(),
-            &CodegenResultMapping::direct(status, None, [])
-        );
+        assert_eq!(signature.result(), &CodegenResultMapping::direct(status, None, []));
     }
 }
 
@@ -230,17 +204,20 @@ fn frame_completion_signatures_demand_concrete_opaque_pointers() {
         .codegen_runtime_signature(RuntimeAbiRole::FrameCompletionMove)
         .expect("frame completion signature must realize");
 
-    let pointer = compilation.codegen_opaque_pointer_type()
-        .expect("frame completion uses concrete opaque pointers");
+    let pointer = compilation.codegen_opaque_pointer_type().expect("frame completion uses concrete opaque pointers");
 
-    assert_eq!(signature, CodegenCallableSignature::new(
-        [CodegenParameterMapping::direct(pointer, None, []), CodegenParameterMapping::direct(pointer, None, [])],
-        CodegenResultMapping::Void, CallableAbi::C, false,
-    ));
+    assert_eq!(
+        signature,
+        CodegenCallableSignature::new(
+            [CodegenParameterMapping::direct(pointer, None, []), CodegenParameterMapping::direct(pointer, None, [])],
+            CodegenResultMapping::Void,
+            CallableAbi::C,
+            false,
+        )
+    );
 
-    let element = compilation
-        .compiler_known_type(RepresentationRole::ScalarU8)
-        .expect("byte representation must resolve");
+    let element =
+        compilation.compiler_known_type(RepresentationRole::ScalarU8).expect("byte representation must resolve");
 
     let mappings = realized_types(&compilation, &target, [pointer]);
 

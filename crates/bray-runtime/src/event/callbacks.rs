@@ -9,8 +9,7 @@ use crate::{CancellationContext, RootCancellationHandle, TaskWakeCause, TaskWake
 // Each native task admits one callback resource before its frame transfers.
 // Source owns membership and descriptor copies. This table owns only native
 // context/provider resources, which cannot be recovered from raw ABI addresses.
-static CALLBACKS: LazyLock<Mutex<HashMap<usize, Binding>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static CALLBACKS: LazyLock<Mutex<HashMap<usize, Binding>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(crate) enum Resources {
     Task {
@@ -30,10 +29,7 @@ pub(crate) enum Resources {
 impl std::fmt::Debug for Resources {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::SourceTask { .. } => formatter
-                .debug_tuple("SourceTask")
-                .field(&self.reference().task())
-                .finish(),
+            Self::SourceTask { .. } => formatter.debug_tuple("SourceTask").field(&self.reference().task()).finish(),
             Self::Task { .. } => formatter.write_str("Task"),
             Self::Timeout { .. } => formatter.write_str("Timeout"),
         }
@@ -89,9 +85,7 @@ impl NativeCallback {
 
     #[cfg(test)]
     pub(crate) fn task_owner(task: bray_runtime_abi::NativeTaskHandle) -> Option<Arc<Resources>> {
-        let callbacks = CALLBACKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         callbacks
             .values()
@@ -112,16 +106,10 @@ impl NativeCallback {
         cancellation: CancellationContext,
         output: crate::context::TaskOutput,
     ) -> Result<Self, NativeRuntimeStatus> {
-        Self::insert(Resources::SourceTask {
-            wake: TaskWakeHandle::native(cancellation),
-            output,
-        })
+        Self::insert(Resources::SourceTask { wake: TaskWakeHandle::native(cancellation), output })
     }
 
-    pub(crate) fn task(
-        cancellation: CancellationContext,
-        wake: TaskWakeHandle,
-    ) -> Result<Self, NativeRuntimeStatus> {
+    pub(crate) fn task(cancellation: CancellationContext, wake: TaskWakeHandle) -> Result<Self, NativeRuntimeStatus> {
         Self::insert(Resources::Task { cancellation, wake })
     }
 
@@ -129,32 +117,19 @@ impl NativeCallback {
         cancellation: RootCancellationHandle,
         runtime: RetainedRuntime,
     ) -> Result<Self, NativeRuntimeStatus> {
-        Self::insert(Resources::Timeout {
-            cancellation,
-            runtime,
-        })
+        Self::insert(Resources::Timeout { cancellation, runtime })
     }
 
     pub(crate) fn resources(identity: usize) -> Arc<Resources> {
-        let callbacks = CALLBACKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        Arc::clone(
-            &callbacks
-                .get(&identity)
-                .expect("Source retains its admitted native context")
-                .resources,
-        )
+        Arc::clone(&callbacks.get(&identity).expect("Source retains its admitted native context").resources)
     }
 
     pub(crate) fn publish(self) {
         let owner = Self::resources(self.identity);
 
-        crate::report_provider::bray_runtime_task_native_context_publication(
-            owner.reference(),
-            self.identity,
-        );
+        crate::report_provider::bray_runtime_task_native_context_publication(owner.reference(), self.identity);
 
         // Source takes the native-owner obligation at publication and returns it
         // to release_owner after withdrawing this task's wait registration.
@@ -172,25 +147,16 @@ impl NativeCallback {
 
         let identity = Arc::as_ptr(&resources) as usize;
 
-        let binding = Binding {
-            resources,
-            native_owner: true,
-            descriptors: 0,
-        };
+        let binding = Binding { resources, native_owner: true, descriptors: 0 };
 
         let mut prepared = HashMap::new();
 
         loop {
             let required = {
-                let mut callbacks = CALLBACKS
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
                 if callbacks.len() < callbacks.capacity() {
-                    assert!(
-                        callbacks.insert(identity, binding).is_none(),
-                        "a live callback allocation is unique"
-                    );
+                    assert!(callbacks.insert(identity, binding).is_none(), "a live callback allocation is unique");
 
                     return Ok(Self { identity });
                 }
@@ -201,51 +167,33 @@ impl NativeCallback {
                     continue;
                 }
 
-                callbacks
-                    .len()
-                    .checked_add(1)
-                    .ok_or(NativeRuntimeStatus::RUNTIME_FAILURE)?
+                callbacks.len().checked_add(1).ok_or(NativeRuntimeStatus::RUNTIME_FAILURE)?
             };
 
-            prepared
-                .try_reserve(required)
-                .map_err(|_| NativeRuntimeStatus::RUNTIME_FAILURE)?;
+            prepared.try_reserve(required).map_err(|_| NativeRuntimeStatus::RUNTIME_FAILURE)?;
         }
     }
 
     // Retain resources for the descriptor transferred into a Source registration.
     // This only clones already admitted owners and never allocates.
     pub(crate) fn retain_timer(&self) -> NativeEventCallback {
-        let mut callbacks = CALLBACKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let binding = callbacks
-            .get_mut(&self.identity)
-            .expect("the native owner retains its event callback");
+        let binding = callbacks.get_mut(&self.identity).expect("the native owner retains its event callback");
 
-        binding.descriptors = binding
-            .descriptors
-            .checked_add(1)
-            .expect("retained event descriptors remain representable");
+        binding.descriptors =
+            binding.descriptors.checked_add(1).expect("retained event descriptors remain representable");
 
-        NativeEventCallback {
-            context: self.identity,
-            call: invoke_timer,
-        }
+        NativeEventCallback { context: self.identity, call: invoke_timer }
     }
 }
 
 impl Drop for NativeCallback {
     fn drop(&mut self) {
         let removed = {
-            let mut callbacks = CALLBACKS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-            let binding = callbacks
-                .get_mut(&self.identity)
-                .expect("the native callback owner releases once");
+            let binding = callbacks.get_mut(&self.identity).expect("the native callback owner releases once");
 
             binding.native_owner = false;
 
@@ -268,22 +216,16 @@ extern "C" fn invoke_timer(context: usize, notify: u32) -> NativeRuntimeStatus {
         }
 
         let resources = {
-            let callbacks = CALLBACKS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-            let binding = callbacks
-                .get(&context)
-                .expect("Source invokes a retained callback descriptor");
+            let binding = callbacks.get(&context).expect("Source invokes a retained callback descriptor");
 
             Arc::clone(&binding.resources)
         };
 
         // No resource-table lock survives callback entry.
         match resources.as_ref() {
-            Resources::Task {
-                cancellation, wake, ..
-            } => {
+            Resources::Task { cancellation, wake, .. } => {
                 let _cancellation = cancellation;
                 let _ = wake.wake_with_cause(TaskWakeCause::Timer);
             }
@@ -305,18 +247,11 @@ extern "C" fn invoke_timer(context: usize, notify: u32) -> NativeRuntimeStatus {
 
 fn release(context: usize) {
     let removed = {
-        let mut callbacks = CALLBACKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let binding = callbacks
-            .get_mut(&context)
-            .expect("Source releases a retained event descriptor");
+        let binding = callbacks.get_mut(&context).expect("Source releases a retained event descriptor");
 
-        binding.descriptors = binding
-            .descriptors
-            .checked_sub(1)
-            .expect("Source releases each descriptor once");
+        binding.descriptors = binding.descriptors.checked_sub(1).expect("Source releases each descriptor once");
 
         if binding.descriptors != 0 {
             return;

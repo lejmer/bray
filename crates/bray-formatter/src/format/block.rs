@@ -24,11 +24,7 @@ enum BlockItemCategory {
 
 impl BlockParagraphs {
     pub(super) const fn new(enabled: bool) -> Self {
-        Self {
-            enabled,
-            paragraphs: Vec::new(),
-            next_item: 0,
-        }
+        Self { enabled, paragraphs: Vec::new(), next_item: 0 }
     }
 
     pub(super) fn preserves_source_separation(
@@ -41,18 +37,14 @@ impl BlockParagraphs {
     ) -> bool {
         self.enabled
             && line_breaks >= 2
-            && !matches!(
-                current,
-                SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken
-            )
+            && !matches!(current, SyntaxKind::OpenBraceToken | SyntaxKind::CloseBraceToken)
             && previous != Some(SyntaxKind::OpenBraceToken)
             && nodes.iter().copied().any(is_block_expression)
             && !(nodes.last() == Some(&SyntaxKind::MatchBody)
                 && configuration.is_enabled(FormatterRule::MatchCaseSpacing)
-                && FormatterRule::MatchCaseSpacing.preferred_for(
-                    FormatterRule::BlockParagraphSpacing,
-                    FormatterDecision::BlockParagraphSeparation,
-                ) == FormatterRule::MatchCaseSpacing)
+                && FormatterRule::MatchCaseSpacing
+                    .preferred_for(FormatterRule::BlockParagraphSpacing, FormatterDecision::BlockParagraphSeparation)
+                    == FormatterRule::MatchCaseSpacing)
     }
 
     pub(super) fn enter_node(
@@ -136,16 +128,12 @@ fn block_item_category(node: SyntaxNodeView<'_>) -> BlockItemCategory {
 
     if item.local_binding_declaration().is_some() || item.constant_declaration().is_some() {
         BlockItemCategory::Declaration
-    } else if item
-        .expression()
-        .and_then(|expression| expression.primary_expression())
-        .is_some_and(|primary| {
-            primary.return_expressions().next().is_some()
-                || primary.break_expressions().next().is_some()
-                || primary.continue_expressions().next().is_some()
-                || primary.yield_expressions().next().is_some()
-        })
-    {
+    } else if item.expression().and_then(|expression| expression.primary_expression()).is_some_and(|primary| {
+        primary.return_expressions().next().is_some()
+            || primary.break_expressions().next().is_some()
+            || primary.continue_expressions().next().is_some()
+            || primary.yield_expressions().next().is_some()
+    }) {
         BlockItemCategory::Jump
     } else {
         BlockItemCategory::Expression
@@ -153,8 +141,5 @@ fn block_item_category(node: SyntaxNodeView<'_>) -> BlockItemCategory {
 }
 
 const fn is_block_expression(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::BlockExpression | SyntaxKind::CallableBodyBlockExpression
-    )
+    matches!(kind, SyntaxKind::BlockExpression | SyntaxKind::CallableBodyBlockExpression)
 }

@@ -1,39 +1,27 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use bray_runtime_abi::{
-    NativeActivationInvocation, NativeFrameProgress, NativeInactiveFrame, NativeProductExecution,
-    NativeRootHandle, NativeRootStart, NativeRunOutcome, NativeRunResultLayout,
-    NativeRuntimeConfiguration, NativeRuntimeEventCallback, NativeRuntimeStatus,
-    NativeTaskAllocation, NativeTaskHandle,
+    NativeActivationInvocation, NativeFrameProgress, NativeInactiveFrame, NativeProductExecution, NativeRootHandle,
+    NativeRootStart, NativeRunOutcome, NativeRunResultLayout, NativeRuntimeConfiguration, NativeRuntimeEventCallback,
+    NativeRuntimeStatus, NativeTaskAllocation, NativeTaskHandle,
 };
 
 // These entries borrow native slots and invoke Source's sole execution engine.
-#[expect(
-    unsafe_code,
-    reason = "native consumers lend initialized ABI storage to the Source execution provider"
-)]
+#[expect(unsafe_code, reason = "native consumers lend initialized ABI storage to the Source execution provider")]
 unsafe extern "C" {
     /// Start an admitted root from its actual inactive frame slot.
-    pub safe fn bray_runtime_root_execution(
-        frame: usize,
-        outcome: &mut NativeRunOutcome,
-    ) -> NativeRootStart;
+    pub safe fn bray_runtime_root_execution(frame: usize, outcome: &mut NativeRunOutcome) -> NativeRootStart;
     /// Request cancellation of the root's source claim.
-    pub safe fn bray_runtime_root_cancellation_request(
-        root: NativeRootHandle,
-    ) -> NativeRuntimeStatus;
+    pub safe fn bray_runtime_root_cancellation_request(root: NativeRootHandle) -> NativeRuntimeStatus;
     /// Move the root's terminal outcome while retaining its completion claim.
     pub safe fn bray_runtime_root_terminal_observation(root: NativeRootHandle) -> NativeRunOutcome;
     /// Retire the observed root after its outcome has been resolved.
-    pub safe fn bray_runtime_root_completion_resolution(
-        root: NativeRootHandle,
-    ) -> NativeRuntimeStatus;
+    pub safe fn bray_runtime_root_completion_resolution(root: NativeRootHandle) -> NativeRuntimeStatus;
     /// Drain execution cleanup incidents before retiring its services.
     pub safe fn bray_runtime_cleanup_incident_reporting() -> NativeRuntimeStatus;
     /// Establish the physical Main driver and its execution services.
-    pub safe fn bray_runtime_main_thread_lane_startup(
-        configuration: NativeRuntimeConfiguration,
-    ) -> NativeRuntimeStatus;
+    pub safe fn bray_runtime_main_thread_lane_startup(configuration: NativeRuntimeConfiguration)
+    -> NativeRuntimeStatus;
     /// Form the worker service before a host publishes migratable tasks.
     pub safe fn bray_runtime_execution_workers_startup() -> NativeRuntimeStatus;
     /// Drive one ready turn on the retained physical Main driver.
@@ -72,26 +60,19 @@ unsafe extern "C" {
     /// Wake an admitted Source task.
     pub safe fn bray_runtime_wake(task: NativeTaskHandle) -> NativeRuntimeStatus;
     /// Request cancellation through the task's actual source claim.
-    pub safe fn bray_runtime_task_cancellation_request(
-        task: NativeTaskHandle,
-    ) -> NativeRuntimeStatus;
+    pub safe fn bray_runtime_task_cancellation_request(task: NativeTaskHandle) -> NativeRuntimeStatus;
     /// Retire the execution driver, then finalize its optional native host.
     pub safe fn bray_runtime_execution_shutdown() -> NativeRuntimeStatus;
     /// Enter a producer callback through its complete Source invocation.
     pub safe fn bray_runtime_activation_callback(invocation: &mut NativeActivationInvocation<'_>);
     /// Check action requirements against the actual retained Source driver.
-    pub safe fn bray_runtime_activation_action_readiness(
-        invocation: &mut NativeActivationInvocation<'_>,
-    );
+    pub safe fn bray_runtime_activation_action_readiness(invocation: &mut NativeActivationInvocation<'_>);
 }
 
 // Bundled Rust hosts and runtime test images own a resident final image. Bray images
 // select unbundled runtime components and publish their own generated descriptor.
 #[cfg(any(feature = "bundled-bootstrap", feature = "prebuilt-bootstrap", test))]
-#[expect(
-    unsafe_code,
-    reason = "the explicitly bundled native host publishes its resident descriptor"
-)]
+#[expect(unsafe_code, reason = "the explicitly bundled native host publishes its resident descriptor")]
 #[unsafe(no_mangle)]
 static bray_linked_product_host: bray_runtime_abi::NativeProductHostDescriptor =
     bray_runtime_abi::NativeProductHostDescriptor::new(
@@ -129,24 +110,21 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use bray_runtime_abi::{
-        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind,
-        NativeFrameState, NativeInactiveFrame, NativeInactiveFrameTransfer, NativeLaneRequirements,
-        NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeConfiguration,
-        NativeRuntimeStatus, NativeTaskHandle,
+        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind, NativeFrameState,
+        NativeInactiveFrame, NativeInactiveFrameTransfer, NativeLaneRequirements, NativePanicCause, NativeRunOutcome,
+        NativeRunState, NativeRuntimeConfiguration, NativeRuntimeStatus, NativeTaskHandle,
     };
 
     use super::super::entry::{
-        foreign as bray_runtime_foreign_callback_execution,
-        root as bray_runtime_synchronous_root_execution,
+        foreign as bray_runtime_foreign_callback_execution, root as bray_runtime_synchronous_root_execution,
     };
 
     use super::{
-        bray_runtime_execution_shutdown, bray_runtime_main_thread_lane_drive,
-        bray_runtime_root_completion_resolution, bray_runtime_root_execution,
-        bray_runtime_root_terminal_observation, bray_runtime_suspension_registration,
-        bray_runtime_task_allocation, bray_runtime_task_destruction,
-        bray_runtime_task_event_creation, bray_runtime_task_event_destruction,
-        bray_runtime_task_event_signal, bray_runtime_task_start, bray_runtime_wake,
+        bray_runtime_execution_shutdown, bray_runtime_main_thread_lane_drive, bray_runtime_root_completion_resolution,
+        bray_runtime_root_execution, bray_runtime_root_terminal_observation, bray_runtime_suspension_registration,
+        bray_runtime_task_allocation, bray_runtime_task_destruction, bray_runtime_task_event_creation,
+        bray_runtime_task_event_destruction, bray_runtime_task_event_signal, bray_runtime_task_start,
+        bray_runtime_wake,
     };
 
     use super::super::fixtures::startup as bray_runtime_main_thread_lane_startup;
@@ -179,8 +157,7 @@ mod tests {
     static ORIGIN_PARENT_RESUMES: AtomicUsize = AtomicUsize::new(0);
     static ORIGIN_CHILD_RESUMES: AtomicUsize = AtomicUsize::new(0);
     const DEEP_AWAIT_DEPTH: usize = 256;
-    static DEEP_AWAIT_STATES: [AtomicUsize; DEEP_AWAIT_DEPTH] =
-        [const { AtomicUsize::new(0) }; DEEP_AWAIT_DEPTH];
+    static DEEP_AWAIT_STATES: [AtomicUsize; DEEP_AWAIT_DEPTH] = [const { AtomicUsize::new(0) }; DEEP_AWAIT_DEPTH];
     static DEEP_AWAIT_CALLBACK_DEPTH: AtomicUsize = AtomicUsize::new(0);
     static DEEP_AWAIT_MAX_CALLBACK_DEPTH: AtomicUsize = AtomicUsize::new(0);
     static DEEP_AWAIT_COMPLETIONS: AtomicUsize = AtomicUsize::new(0);
@@ -218,9 +195,7 @@ mod tests {
 
             let start = execute_test_root(frame, NativeRuntimeConfiguration::new(2, 1));
 
-            let root = start
-                .root()
-                .expect("concrete completion layout must be accepted");
+            let root = start.root().expect("concrete completion layout must be accepted");
 
             let outcome = bray_runtime_root_terminal_observation(root);
 
@@ -228,15 +203,9 @@ mod tests {
             assert_ne!(outcome.payload(), 0);
             assert_eq!(outcome.payload() % alignment, 0);
 
-            assert_eq!(
-                bray_runtime_root_completion_resolution(root),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-            assert_eq!(
-                bray_runtime_execution_shutdown(),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
         }
     }
 
@@ -248,12 +217,7 @@ mod tests {
         ROOT_COMPLETION_DESTINATION.store(0, Ordering::Relaxed);
 
         let start = execute_test_root(
-            protected_frame(
-                8,
-                resume_frame,
-                record_root_completion_destination,
-                root_destroy,
-            ),
+            protected_frame(8, resume_frame, record_root_completion_destination, root_destroy),
             NativeRuntimeConfiguration::new(2, 1),
         );
 
@@ -266,27 +230,15 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
         assert_ne!(outcome.payload(), 0);
 
-        assert_eq!(
-            outcome.payload(),
-            ROOT_COMPLETION_DESTINATION.load(Ordering::Relaxed)
-        );
+        assert_eq!(outcome.payload(), ROOT_COMPLETION_DESTINATION.load(Ordering::Relaxed));
 
         assert_eq!(ROOT_DESTROYED.load(Ordering::Relaxed), 0);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_task_allocation().status(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_allocation().status(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(ROOT_DESTROYED.load(Ordering::Relaxed), 1);
     }
@@ -295,30 +247,17 @@ mod tests {
     fn movable_native_root_runs_on_the_host_cooperative_lane() {
         let _isolation = super::super::state::test_runtime_isolation();
 
-        extern "C-unwind" fn check_admission(
-            destination: &mut NativeFrameProgress,
-            context: usize,
-        ) {
-            let lane = crate::context::current_task_execution_lane()
-                .expect("the root retains its selected lane");
+        extern "C-unwind" fn check_admission(destination: &mut NativeFrameProgress, context: usize) {
+            let lane = crate::context::current_task_execution_lane().expect("the root retains its selected lane");
 
-            assert!(matches!(
-                lane.placement(),
-                crate::ExecutionLanePlacement::MainThread(_)
-            ));
+            assert!(matches!(lane.placement(), crate::ExecutionLanePlacement::MainThread(_)));
 
             assert_eq!(lane.workload(), crate::ExecutionWorkload::Cooperative);
             resume_frame(destination, context);
         }
 
         let start = execute_test_root(
-            protected_frame_with_state(
-                8,
-                movable_frame_state,
-                check_admission,
-                ignore_completion_move,
-                ignore_action,
-            ),
+            protected_frame_with_state(8, movable_frame_state, check_admission, ignore_completion_move, ignore_action),
             NativeRuntimeConfiguration::new(2, 1),
         );
 
@@ -327,25 +266,13 @@ mod tests {
         };
 
         // The root is queued only on the Main lane, so the host's drive runs it.
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_root_terminal_observation(root).state(),
-            NativeRunState::COMPLETED
-        );
+        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -356,14 +283,9 @@ mod tests {
 
         // The async root stays on the cooperative Main lane and cannot directly
         // await blocking work. A started movable parent can combine that workload.
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("the awaiting parent allocates");
+        let task = bray_runtime_task_allocation().task().expect("the awaiting parent allocates");
 
         assert!(
             start_test_task(
@@ -398,19 +320,13 @@ mod tests {
             std::thread::yield_now();
         }
 
-        assert_eq!(
-            AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed),
-            AWAITED_BLOCKING_CHILD_COUNT
-        );
+        assert_eq!(AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed), AWAITED_BLOCKING_CHILD_COUNT);
 
         assert_eq!(crate::event::NativeCallback::task_count(), 1);
 
         assert!(super::super::fixtures::complete(task).is_success());
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -426,19 +342,12 @@ mod tests {
 
         let allocation = bray_runtime_task_allocation();
 
-        let task = allocation
-            .task()
-            .unwrap_or_else(|| panic!("exact-lane parent must allocate"));
+        let task = allocation.task().unwrap_or_else(|| panic!("exact-lane parent must allocate"));
 
         assert_eq!(
             start_test_task(
                 task,
-                protected_frame(
-                    8,
-                    await_exact_blocking_child,
-                    ignore_completion_move,
-                    ignore_action
-                )
+                protected_frame(8, await_exact_blocking_child, ignore_completion_move, ignore_action)
             ),
             NativeRuntimeStatus::SUCCESS
         );
@@ -446,10 +355,7 @@ mod tests {
         let mut outcome = NativeRunOutcome::new(NativeRunState::PENDING, 0);
 
         for _ in 0..8 {
-            assert_ne!(
-                bray_runtime_main_thread_lane_drive(),
-                NativeRuntimeStatus::RUNTIME_FAILURE
-            );
+            assert_ne!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::RUNTIME_FAILURE);
 
             outcome = super::super::fixtures::poll(&super::super::fixtures::task(task));
 
@@ -465,10 +371,7 @@ mod tests {
 
         assert!(super::super::fixtures::complete(task).is_success());
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -505,25 +408,16 @@ mod tests {
             NativeRuntimeStatus::SUCCESS
         );
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::PENDING
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
 
         assert_eq!(EVENT_PARENT_RESUMES.load(Ordering::Relaxed), 1);
         assert_eq!(EVENT_CHILD_RESUMES.load(Ordering::Relaxed), 1);
 
         assert_eq!(bray_runtime_wake(task), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(EVENT_PARENT_RESUMES.load(Ordering::Relaxed), 1);
 
@@ -531,20 +425,11 @@ mod tests {
 
         assert_eq!(pending.state(), NativeRunState::PENDING);
 
-        assert_eq!(
-            bray_runtime_task_event_signal(event),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_event_signal(event), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::PENDING
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
 
         assert_eq!(EVENT_CHILD_RESUMES.load(Ordering::Relaxed), 2);
         assert_eq!(EVENT_PARENT_RESUMES.load(Ordering::Relaxed), 2);
@@ -555,15 +440,9 @@ mod tests {
 
         assert!(super::super::fixtures::complete(task).is_success());
 
-        assert_eq!(
-            bray_runtime_task_event_destruction(event),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_event_destruction(event), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -572,7 +451,11 @@ mod tests {
 
         if std::env::var_os(CHILD).is_none() {
             let output = std::process::Command::new(std::env::current_exe().expect("test executable exists"))
-                .args(["--exact", "native::export::tests::parent_cleanup_incident_uses_the_restored_parent_execution_origin", "--nocapture"])
+                .args([
+                    "--exact",
+                    "native::export::tests::parent_cleanup_incident_uses_the_restored_parent_execution_origin",
+                    "--nocapture",
+                ])
                 .env(CHILD, "1")
                 .output()
                 .expect("incident output fixture starts");
@@ -581,13 +464,7 @@ mod tests {
 
             assert!(output.status.success(), "incident fixture failed: {stderr}");
 
-            assert_eq!(
-                stderr
-                    .matches(&format!(" frame={} state=1", "07".repeat(32)))
-                    .count(),
-                1,
-                "{stderr}"
-            );
+            assert_eq!(stderr.matches(&format!(" frame={} state=1", "07".repeat(32))).count(), 1, "{stderr}");
 
             return;
         }
@@ -605,9 +482,7 @@ mod tests {
         let event = bray_runtime_task_event_creation();
         let allocation = bray_runtime_task_allocation();
 
-        let task = allocation
-            .task()
-            .unwrap_or_else(|| panic!("origin parent must allocate"));
+        let task = allocation.task().unwrap_or_else(|| panic!("origin parent must allocate"));
 
         assert_eq!(
             start_test_task(
@@ -624,20 +499,11 @@ mod tests {
             NativeRuntimeStatus::SUCCESS
         );
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_task_event_signal(event),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_event_signal(event), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
         let completed = super::super::fixtures::poll(&super::super::fixtures::task(task));
 
@@ -647,15 +513,9 @@ mod tests {
 
         assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
 
-        assert_eq!(
-            bray_runtime_task_event_destruction(event),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_event_destruction(event), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -665,12 +525,7 @@ mod tests {
         SUSPENDED_RESUMES.store(0, Ordering::Relaxed);
 
         let start = execute_test_root(
-            protected_frame(
-                8,
-                suspend_and_self_wake,
-                ignore_completion_move,
-                ignore_action,
-            ),
+            protected_frame(8, suspend_and_self_wake, ignore_completion_move, ignore_action),
             NativeRuntimeConfiguration::new(2, 1),
         );
 
@@ -688,15 +543,9 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
         assert_eq!(SUSPENDED_RESUMES.load(Ordering::Relaxed), 2);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -730,30 +579,18 @@ mod tests {
             panic!("cancellable root must transfer");
         };
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            super::bray_runtime_root_cancellation_request(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(super::bray_runtime_root_cancellation_request(root), NativeRuntimeStatus::SUCCESS);
 
         let outcome = bray_runtime_root_terminal_observation(root);
 
         assert_eq!(outcome.state(), NativeRunState::CANCELLED);
         assert_eq!(CANCEL_ENTRIES.load(Ordering::Relaxed), 1);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -848,19 +685,11 @@ mod tests {
         assert_eq!(FRAME_BRIDGE_RELEASES.fetch_add(1, Ordering::Relaxed), 0);
     }
 
-    extern "C-unwind" fn write_frame_report_then_unwind(
-        destination: &mut NativeFrameProgress,
-        _: usize,
-    ) {
+    extern "C-unwind" fn write_frame_report_then_unwind(destination: &mut NativeFrameProgress, _: usize) {
         let report = crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
             bray_runtime_abi::NativePanicCause::ASSERTION,
             bray_runtime_abi::NativeSourceAnchor::unavailable(),
-            bray_runtime_abi::NativePanicMessage::new(
-                0,
-                0,
-                None,
-                Some(release_frame_bridge_primary),
-            ),
+            bray_runtime_abi::NativePanicMessage::new(0, 0, None, Some(release_frame_bridge_primary)),
         ));
 
         *destination = NativeFrameProgress::panicked(report);
@@ -922,10 +751,7 @@ mod tests {
             let root = start.root().expect("frame bridge root must transfer");
 
             if phase == 1 {
-                assert_eq!(
-                    super::bray_runtime_root_cancellation_request(root),
-                    NativeRuntimeStatus::SUCCESS
-                );
+                assert_eq!(super::bray_runtime_root_cancellation_request(root), NativeRuntimeStatus::SUCCESS);
             }
 
             let mut outcome = bray_runtime_root_terminal_observation(root);
@@ -939,18 +765,12 @@ mod tests {
                 }
             );
 
-            assert_eq!(
-                bray_runtime_root_completion_resolution(root),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
             assert_eq!(FRAME_BRIDGE_RELEASES.load(Ordering::Relaxed), 0);
 
             if phase >= 2 {
-                assert_eq!(
-                    super::bray_runtime_cleanup_incident_reporting(),
-                    NativeRuntimeStatus::SUCCESS
-                );
+                assert_eq!(super::bray_runtime_cleanup_incident_reporting(), NativeRuntimeStatus::SUCCESS);
             } else {
                 let mut report = outcome.take_report();
 
@@ -960,10 +780,7 @@ mod tests {
 
             assert_eq!(FRAME_BRIDGE_RELEASES.load(Ordering::Relaxed), 11);
 
-            assert_eq!(
-                bray_runtime_execution_shutdown(),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
         }
     }
 
@@ -1006,27 +823,18 @@ mod tests {
             Ordering::Relaxed,
         );
 
-        assert_eq!(
-            bray_runtime_root_terminal_observation(root).state(),
-            NativeRunState::RUNTIME_FAILURE
-        );
+        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::RUNTIME_FAILURE);
 
         assert_eq!(FAILURE_RESUMES.load(Ordering::Relaxed), 2);
         assert_eq!(FAILURE_BROADCASTS.load(Ordering::Relaxed), 1);
         assert_eq!(FAILURE_RESOLUTIONS.load(Ordering::Relaxed), 1);
         assert_eq!(FAILURE_DESTRUCTIONS.load(Ordering::Relaxed), 0);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(FAILURE_DESTRUCTIONS.load(Ordering::Relaxed), 1);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -1046,27 +854,18 @@ mod tests {
 
         assert_eq!(start_test_task(task, frame()), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
         let outcome = super::super::fixtures::poll(&super::super::fixtures::task(task));
 
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
         assert_ne!(outcome.payload(), 0);
 
-        assert_eq!(
-            bray_runtime_task_destruction(task),
-            NativeRuntimeStatus::PENDING
-        );
+        assert_eq!(bray_runtime_task_destruction(task), NativeRuntimeStatus::PENDING);
 
         assert!(super::super::fixtures::complete(task).is_success());
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(DESTROYED.load(Ordering::Relaxed), 1);
     }
@@ -1075,10 +874,7 @@ mod tests {
     fn native_runtime_boundary_validates_state_and_capacities() {
         let _isolation = super::super::state::test_runtime_isolation();
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::NOT_INITIALIZED
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::NOT_INITIALIZED);
 
         assert_eq!(
             bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(0, 1)),
@@ -1090,20 +886,11 @@ mod tests {
             NativeRuntimeStatus::SUCCESS
         );
 
-        assert_eq!(
-            bray_runtime_task_allocation().status(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_allocation().status(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_task_allocation().status(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_task_allocation().status(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -1119,9 +906,7 @@ mod tests {
         extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
             QUERIES.set(QUERIES.get() + 1);
 
-            let task = bray_runtime_task_allocation()
-                .task()
-                .expect("reentrant Source admission succeeds");
+            let task = bray_runtime_task_allocation().task().expect("reentrant Source admission succeeds");
 
             let locked = !bray_runtime_task_destruction(task).is_success();
 
@@ -1136,25 +921,14 @@ mod tests {
 
         LOCKED.store(0, Ordering::Relaxed);
 
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("task admission succeeds");
+        let task = bray_runtime_task_allocation().task().expect("task admission succeeds");
 
         assert!(
             start_test_task(
                 task,
-                protected_frame_with_state(
-                    8,
-                    state,
-                    resume_frame,
-                    ignore_completion_move,
-                    ignore_action
-                )
+                protected_frame_with_state(8, state, resume_frame, ignore_completion_move, ignore_action)
             )
             .is_success()
         );
@@ -1162,10 +936,7 @@ mod tests {
         assert_eq!(QUERIES.get(), 1);
         assert_eq!(LOCKED.load(Ordering::Relaxed), 0);
 
-        assert_eq!(
-            super::super::fixtures::observe(task).state(),
-            NativeRunState::COMPLETED
-        );
+        assert_eq!(super::super::fixtures::observe(task).state(), NativeRunState::COMPLETED);
 
         assert!(super::super::fixtures::complete(task).is_success());
 
@@ -1178,9 +949,7 @@ mod tests {
         static RELEASED: AtomicUsize = AtomicUsize::new(0);
 
         extern "C" fn release(_: usize, _: usize, outcome: &mut NativeRunOutcome) {
-            let task = bray_runtime_task_allocation()
-                .task()
-                .expect("report release can reenter Source admission");
+            let task = bray_runtime_task_allocation().task().expect("report release can reenter Source admission");
 
             assert!(bray_runtime_task_destruction(task).is_success());
             RELEASED.fetch_add(1, Ordering::Relaxed);
@@ -1191,11 +960,7 @@ mod tests {
             *output = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
         }
 
-        extern "C-unwind" fn incident(
-            output: &mut NativeFrameProgress,
-            _: usize,
-            _: NativeFrameExit,
-        ) {
+        extern "C-unwind" fn incident(output: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {
             let primary = bray_runtime_abi::NativePanicPrimary::new(
                 bray_runtime_abi::NativePanicCause::ASSERTION,
                 bray_runtime_abi::NativeSourceAnchor::unavailable(),
@@ -1209,14 +974,9 @@ mod tests {
 
         RELEASED.store(0, Ordering::Relaxed);
 
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("the Source task is admitted");
+        let task = bray_runtime_task_allocation().task().expect("the Source task is admitted");
 
         let frame = super::super::fixtures::admit(
             0,
@@ -1264,14 +1024,9 @@ mod tests {
 
         STARTED_DESTROYED.store(0, Ordering::Relaxed);
 
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("fixture `task` call must succeed");
+        let task = bray_runtime_task_allocation().task().expect("fixture `task` call must succeed");
 
         let frame = protected_frame(8, resume_frame, ignore_completion_move, started_destroy);
 
@@ -1279,10 +1034,7 @@ mod tests {
             bray_runtime_task_start(
                 task,
                 NativeInactiveFrameTransfer::new(&frame).address(),
-                &mut bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::COMPLETED,
-                    0
-                )
+                &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0)
             )
             .is_success()
         );
@@ -1291,10 +1043,7 @@ mod tests {
             bray_runtime_task_start(
                 task,
                 NativeInactiveFrameTransfer::new(&frame).address(),
-                &mut bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::COMPLETED,
-                    0
-                )
+                &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0)
             ),
             NativeRuntimeStatus::INVALID_ARGUMENT
         );
@@ -1321,9 +1070,7 @@ mod tests {
 
         assert!(bray_runtime_main_thread_lane_startup(configuration).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("task admission succeeds");
+        let task = bray_runtime_task_allocation().task().expect("task admission succeeds");
 
         let frame = protected_frame(8, resume_frame, ignore_completion_move, ignore_action);
 
@@ -1331,10 +1078,7 @@ mod tests {
             bray_runtime_task_start(
                 task,
                 NativeInactiveFrameTransfer::new(&frame).address(),
-                &mut bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::COMPLETED,
-                    0
-                )
+                &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0)
             )
             .is_success()
         );
@@ -1345,10 +1089,7 @@ mod tests {
 
         assert!(bray_runtime_main_thread_lane_drive().is_success());
 
-        assert_eq!(
-            super::super::fixtures::poll(&retained).state(),
-            NativeRunState::COMPLETED
-        );
+        assert_eq!(super::super::fixtures::poll(&retained).state(), NativeRunState::COMPLETED);
 
         let mut repeated = NativeRunOutcome::new(NativeRunState::PENDING, 0);
 
@@ -1364,30 +1105,19 @@ mod tests {
 
         // Returning callbacks retain the actual Source cell after the public
         // owner and scheduler registration have both resolved.
-        assert_eq!(
-            super::super::fixtures::snapshot(&returning_callback).phase,
-            4
-        );
+        assert_eq!(super::super::fixtures::snapshot(&returning_callback).phase, 4);
 
-        assert_eq!(
-            super::super::fixtures::snapshot(&returning_callback).retired,
-            1
-        );
+        assert_eq!(super::super::fixtures::snapshot(&returning_callback).retired, 1);
 
         drop(retained);
 
-        assert_eq!(
-            super::super::fixtures::snapshot(&returning_callback).phase,
-            4
-        );
+        assert_eq!(super::super::fixtures::snapshot(&returning_callback).phase, 4);
 
         drop(returning_callback);
 
         // A handle is the exact Source claim to its task slot, so the released
         // slot is reused under the same claim value.
-        let replacement = bray_runtime_task_allocation()
-            .task()
-            .expect("released storage is reusable");
+        let replacement = bray_runtime_task_allocation().task().expect("released storage is reusable");
 
         assert_eq!(replacement, task);
         assert!(bray_runtime_task_destruction(replacement).is_success());
@@ -1405,12 +1135,7 @@ mod tests {
 
         // The execution limit queues excess ready work, so admission fails only when
         // the root's cooperative Main lane cannot supply the initial requirements.
-        extern "C" fn state(
-            context: usize,
-            state: u32,
-            operation: u32,
-            argument: usize,
-        ) -> NativeFrameState {
+        extern "C" fn state(context: usize, state: u32, operation: u32, argument: usize) -> NativeFrameState {
             if BLOCKING.load(Ordering::Relaxed) {
                 movable_blocking_frame_state(context, state, operation, argument)
             } else {
@@ -1423,20 +1148,13 @@ mod tests {
         DESTROYED.store(0, Ordering::Relaxed);
         BLOCKING.store(true, Ordering::Relaxed);
 
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let frame =
-            protected_frame_with_state(8, state, resume_frame, ignore_completion_move, destroy);
+        let frame = protected_frame_with_state(8, state, resume_frame, ignore_completion_move, destroy);
 
         let mut rejected = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
 
-        let start = bray_runtime_root_execution(
-            NativeInactiveFrameTransfer::new(&frame).address(),
-            &mut rejected,
-        );
+        let start = bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected);
 
         assert_eq!(start.status(), NativeRuntimeStatus::RUNTIME_FAILURE);
         assert!(start.root().is_none());
@@ -1445,17 +1163,11 @@ mod tests {
 
         BLOCKING.store(false, Ordering::Relaxed);
 
-        let root = bray_runtime_root_execution(
-            NativeInactiveFrameTransfer::new(&frame).address(),
-            &mut rejected,
-        )
-        .root()
-        .expect("the same inactive owner transfers once the Main lane can run it");
+        let root = bray_runtime_root_execution(NativeInactiveFrameTransfer::new(&frame).address(), &mut rejected)
+            .root()
+            .expect("the same inactive owner transfers once the Main lane can run it");
 
-        assert_eq!(
-            bray_runtime_root_terminal_observation(root).state(),
-            NativeRunState::COMPLETED
-        );
+        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
 
         assert_eq!(DESTROYED.load(Ordering::Relaxed), 0);
         assert!(bray_runtime_root_completion_resolution(root).is_success());
@@ -1473,10 +1185,7 @@ mod tests {
             DESTROYED.fetch_add(1, Ordering::Relaxed);
         }
 
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
         let frame = protected_frame(8, resume_frame, ignore_completion_move, destroy);
 
@@ -1484,9 +1193,7 @@ mod tests {
 
         let failure = crate::outgoing::tests::reject_admission();
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("task registration has no unused outgoing reservation");
+        let task = bray_runtime_task_allocation().task().expect("task registration has no unused outgoing reservation");
 
         assert_eq!(DESTROYED.load(Ordering::Relaxed), 0);
         drop(failure);
@@ -1495,10 +1202,7 @@ mod tests {
             bray_runtime_task_start(
                 task,
                 std::ptr::from_ref(&inactive).addr(),
-                &mut bray_runtime_abi::NativeRunOutcome::new(
-                    bray_runtime_abi::NativeRunState::COMPLETED,
-                    0
-                )
+                &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0)
             )
             .is_success()
         );
@@ -1521,33 +1225,17 @@ mod tests {
     fn frame_contract_failures_are_not_published_as_panics() {
         let _isolation = super::super::state::test_runtime_isolation();
 
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
+
+        let task = bray_runtime_task_allocation().task().expect("native task storage must allocate");
+
         assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
+            start_test_task(task, protected_frame(8, resume_runtime_failure, ignore_completion_move, ignore_action))
                 .is_success()
         );
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("native task storage must allocate");
-
-        assert!(
-            start_test_task(
-                task,
-                protected_frame(
-                    8,
-                    resume_runtime_failure,
-                    ignore_completion_move,
-                    ignore_action
-                )
-            )
-            .is_success()
-        );
-
         // The drive reports its dispatched turn. The task's terminal record owns the failure.
-        assert_eq!(
-            bray_runtime_main_thread_lane_drive(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
         assert_eq!(
             super::super::fixtures::poll(&super::super::fixtures::task(task)).state(),
@@ -1566,24 +1254,14 @@ mod tests {
         const CHILD: &str = "BRAY_TEST_INVALID_CALLBACK_PROGRESS";
 
         if std::env::var_os(CHILD).is_some() {
-            assert!(
-                bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                    .is_success()
-            );
+            assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-            let task = bray_runtime_task_allocation()
-                .task()
-                .expect("native task storage must allocate");
+            let task = bray_runtime_task_allocation().task().expect("native task storage must allocate");
 
             assert!(
                 start_test_task(
                     task,
-                    protected_frame(
-                        8,
-                        resume_unknown_progress,
-                        ignore_completion_move,
-                        ignore_action
-                    )
+                    protected_frame(8, resume_unknown_progress, ignore_completion_move, ignore_action)
                 )
                 .is_success()
             );
@@ -1593,10 +1271,7 @@ mod tests {
             panic!("invalid internal progress must abort at the native boundary");
         }
 
-        crate::test_support::assert_native_abort(
-            "native::export::tests::invalid_callback_progress_fails_fast",
-            CHILD,
-        );
+        crate::test_support::assert_native_abort("native::export::tests::invalid_callback_progress_fails_fast", CHILD);
     }
 
     fn frame() -> NativeInactiveFrame {
@@ -1622,10 +1297,7 @@ mod tests {
 
         bray_runtime_root_execution(
             NativeInactiveFrameTransfer::new(&frame).address(),
-            &mut bray_runtime_abi::NativeRunOutcome::new(
-                bray_runtime_abi::NativeRunState::COMPLETED,
-                0,
-            ),
+            &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0),
         )
     }
 
@@ -1633,10 +1305,7 @@ mod tests {
         bray_runtime_task_start(
             task,
             NativeInactiveFrameTransfer::new(&frame).address(),
-            &mut bray_runtime_abi::NativeRunOutcome::new(
-                bray_runtime_abi::NativeRunState::COMPLETED,
-                0,
-            ),
+            &mut bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0),
         )
     }
 
@@ -1649,10 +1318,7 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::PANICKED);
         assert_eq!(outcome.payload(), 0);
 
-        assert_eq!(
-            outcome.take_report().consume(true),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(outcome.take_report().consume(true), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -1672,13 +1338,9 @@ mod tests {
         let (outcome, attached_after_return) = std::thread::spawn(|| {
             assert!(crate::bootstrap::current_runtime_thread().is_none());
 
-            let outcome =
-                bray_runtime_foreign_callback_execution(assert_callback_runtime_thread, 41);
+            let outcome = bray_runtime_foreign_callback_execution(assert_callback_runtime_thread, 41);
 
-            (
-                outcome,
-                crate::bootstrap::current_runtime_thread().is_some(),
-            )
+            (outcome, crate::bootstrap::current_runtime_thread().is_some())
         })
         .join()
         .unwrap_or_else(|_| panic!("foreign callback test thread must join"));
@@ -1691,9 +1353,7 @@ mod tests {
     #[test]
     fn foreign_callback_boundary_reuses_an_attached_runtime_thread() {
         extern "C-unwind" fn observe_attachment(expected: usize, outcome: &mut NativeRunOutcome) {
-            let identity = crate::bootstrap::current_runtime_thread()
-                .expect("the callback has an attachment")
-                .id();
+            let identity = crate::bootstrap::current_runtime_thread().expect("the callback has an attachment").id();
 
             assert_eq!(usize::try_from(identity.raw()), Ok(expected));
             *outcome = NativeRunOutcome::new(NativeRunState::COMPLETED, expected);
@@ -1736,9 +1396,7 @@ mod tests {
             NativeRuntimeConfiguration::new(1, 1),
         );
 
-        let root = start
-            .root()
-            .unwrap_or_else(|| panic!("parent frame must transfer"));
+        let root = start.root().unwrap_or_else(|| panic!("parent frame must transfer"));
 
         let mut outcome = bray_runtime_root_terminal_observation(root);
 
@@ -1759,19 +1417,13 @@ mod tests {
         assert!(super::bray_runtime_cleanup_incident_reporting().is_success());
         assert_eq!(PENDING_CHILD_INCIDENT_RELEASES.load(Ordering::Relaxed), 1);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
         let mut report = outcome.take_report();
 
         assert_eq!(report.consume(false), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     #[test]
@@ -1799,11 +1451,7 @@ mod tests {
             panic!("inactive capture cleanup must not enter the source body");
         }
 
-        extern "C-unwind" fn resolve(
-            _: &mut NativeFrameProgress,
-            failing: usize,
-            _: NativeFrameExit,
-        ) {
+        extern "C-unwind" fn resolve(_: &mut NativeFrameProgress, failing: usize, _: NativeFrameExit) {
             RESOLUTIONS.fetch_add(1, Ordering::Relaxed);
 
             if failing != 0 {
@@ -1859,10 +1507,7 @@ mod tests {
             );
 
             if failing != 0 {
-                assert_eq!(
-                    outcome.take_report().consume(false),
-                    NativeRuntimeStatus::SUCCESS
-                );
+                assert_eq!(outcome.take_report().consume(false), NativeRuntimeStatus::SUCCESS);
             }
 
             *progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 1, 0);
@@ -1885,29 +1530,18 @@ mod tests {
                 NativeRuntimeConfiguration::new(2, 1),
             )
             .root()
-            .expect(
-                "parent admits capture cleanup without the child's incompatible body requirements",
-            );
+            .expect("parent admits capture cleanup without the child's incompatible body requirements");
 
-            assert_eq!(
-                bray_runtime_root_terminal_observation(root).state(),
-                NativeRunState::COMPLETED
-            );
+            assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
 
             assert_eq!(BODY_ENTRIES.load(Ordering::Relaxed), 0);
             assert_eq!(RESUMES.load(Ordering::Relaxed), 2);
             assert_eq!(RESOLUTIONS.load(Ordering::Relaxed), 1);
             assert_eq!(DESTRUCTIONS.load(Ordering::Relaxed), 1);
 
-            assert_eq!(
-                bray_runtime_root_completion_resolution(root),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-            assert_eq!(
-                bray_runtime_execution_shutdown(),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
         }
     }
 
@@ -1920,14 +1554,9 @@ mod tests {
 
         // The async root stays on the cooperative Main lane, so a blocking parent
         // is a started task on a compatible worker lane.
-        assert!(
-            bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1))
-                .is_success()
-        );
+        assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation()
-            .task()
-            .expect("the blocking parent allocates");
+        let task = bray_runtime_task_allocation().task().expect("the blocking parent allocates");
 
         assert!(
             start_test_task(
@@ -1944,10 +1573,7 @@ mod tests {
             "one parent slot admits the combined direct await"
         );
 
-        assert_eq!(
-            super::super::fixtures::observe(task).state(),
-            NativeRunState::COMPLETED
-        );
+        assert_eq!(super::super::fixtures::observe(task).state(), NativeRunState::COMPLETED);
 
         assert_eq!(COMBINED_PARENT_RESUMES.load(Ordering::Relaxed), 2);
         assert_eq!(COMBINED_CHILD_DESTRUCTIONS.load(Ordering::Relaxed), 1);
@@ -1966,36 +1592,20 @@ mod tests {
         REJECTED_CHILD_DESTRUCTIONS.store(0, Ordering::Relaxed);
 
         let start = execute_test_root(
-            protected_frame(
-                8,
-                reject_then_compose_child,
-                ignore_completion_move,
-                ignore_action,
-            ),
+            protected_frame(8, reject_then_compose_child, ignore_completion_move, ignore_action),
             NativeRuntimeConfiguration::new(1, 1),
         );
 
-        let root = start
-            .root()
-            .unwrap_or_else(|| panic!("parent frame must transfer"));
+        let root = start.root().unwrap_or_else(|| panic!("parent frame must transfer"));
 
-        assert_eq!(
-            bray_runtime_root_terminal_observation(root).state(),
-            NativeRunState::RUNTIME_FAILURE
-        );
+        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::RUNTIME_FAILURE);
 
         assert_eq!(REJECTED_CHILD_MOVES.load(Ordering::Relaxed), 1);
         assert_eq!(REJECTED_CHILD_DESTRUCTIONS.load(Ordering::Relaxed), 1);
 
-        assert_eq!(
-            bray_runtime_root_completion_resolution(root),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     static AWAITED_FAILURE_PHASE: AtomicUsize = AtomicUsize::new(0);
@@ -2017,20 +1627,11 @@ mod tests {
             .root()
             .expect("failure-catching root must transfer");
 
-            assert_eq!(
-                bray_runtime_root_terminal_observation(root).state(),
-                NativeRunState::COMPLETED
-            );
+            assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
 
-            assert_eq!(
-                bray_runtime_root_completion_resolution(root),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_root_completion_resolution(root), NativeRuntimeStatus::SUCCESS);
 
-            assert_eq!(
-                bray_runtime_execution_shutdown(),
-                NativeRuntimeStatus::SUCCESS
-            );
+            assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
 
             assert_eq!(AWAITED_FAILURE_PHASE.load(Ordering::Relaxed), 2);
             assert_eq!(AWAITED_REPORT_RELEASES.load(Ordering::Relaxed), kind - 1);
@@ -2079,18 +1680,11 @@ mod tests {
         *destination = if kind == 1 {
             NativeFrameProgress::new(NativeFrameProgressKind::CANCELLED, 0, 0)
         } else {
-            NativeFrameProgress::panicked(crate::frame::native_report(
-                bray_runtime_abi::NativePanicPrimary::new(
-                    bray_runtime_abi::NativePanicCause::ASSERTION,
-                    bray_runtime_abi::NativeSourceAnchor::unavailable(),
-                    bray_runtime_abi::NativePanicMessage::new(
-                        0,
-                        0,
-                        None,
-                        Some(release_awaited_primary),
-                    ),
-                ),
-            ))
+            NativeFrameProgress::panicked(crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
+                bray_runtime_abi::NativePanicCause::ASSERTION,
+                bray_runtime_abi::NativeSourceAnchor::unavailable(),
+                bray_runtime_abi::NativePanicMessage::new(0, 0, None, Some(release_awaited_primary)),
+            )))
         };
     }
 
@@ -2119,31 +1713,19 @@ mod tests {
         let root_allocation = bray_runtime_task_allocation();
         let competitor_allocation = bray_runtime_task_allocation();
 
-        let root = root_allocation
-            .task()
-            .unwrap_or_else(|| panic!("deep-await root must allocate"));
+        let root = root_allocation.task().unwrap_or_else(|| panic!("deep-await root must allocate"));
 
-        let competitor = competitor_allocation
-            .task()
-            .unwrap_or_else(|| panic!("competitor must allocate"));
+        let competitor = competitor_allocation.task().unwrap_or_else(|| panic!("competitor must allocate"));
 
         assert_eq!(
-            start_test_task(
-                root,
-                composed_frame(1, resume_deep_await, record_deep_completion)
-            ),
+            start_test_task(root, composed_frame(1, resume_deep_await, record_deep_completion)),
             NativeRuntimeStatus::SUCCESS
         );
 
         assert_eq!(
             start_test_task(
                 competitor,
-                protected_frame(
-                    8,
-                    run_deep_await_competitor,
-                    ignore_completion_move,
-                    ignore_action
-                )
+                protected_frame(8, run_deep_await_competitor, ignore_completion_move, ignore_action)
             ),
             NativeRuntimeStatus::SUCCESS
         );
@@ -2158,16 +1740,10 @@ mod tests {
 
             let status = bray_runtime_main_thread_lane_drive();
 
-            assert!(matches!(
-                status,
-                NativeRuntimeStatus::SUCCESS | NativeRuntimeStatus::PENDING
-            ));
+            assert!(matches!(status, NativeRuntimeStatus::SUCCESS | NativeRuntimeStatus::PENDING));
         }
 
-        assert_eq!(
-            DEEP_AWAIT_COMPLETIONS.load(Ordering::Relaxed),
-            DEEP_AWAIT_DEPTH
-        );
+        assert_eq!(DEEP_AWAIT_COMPLETIONS.load(Ordering::Relaxed), DEEP_AWAIT_DEPTH);
 
         assert_eq!(DEEP_AWAIT_MAX_CALLBACK_DEPTH.load(Ordering::Relaxed), 1);
         assert!(DEEP_AWAIT_COMPETITOR_AT.load(Ordering::Relaxed) < DEEP_AWAIT_DEPTH);
@@ -2183,10 +1759,7 @@ mod tests {
 
         assert!(super::super::fixtures::complete(competitor).is_success());
 
-        assert_eq!(
-            bray_runtime_execution_shutdown(),
-            NativeRuntimeStatus::SUCCESS
-        );
+        assert_eq!(bray_runtime_execution_shutdown(), NativeRuntimeStatus::SUCCESS);
     }
 
     fn protected_frame(
@@ -2237,38 +1810,19 @@ mod tests {
     }
 
     extern "C" fn frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
-        NativeFrameState::new(
-            NativeFrameAffinity::MAIN_THREAD,
-            NativeLaneRequirements::MAIN_THREAD,
-        )
+        NativeFrameState::new(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD)
     }
 
     extern "C" fn movable_frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
         NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE)
     }
 
-    extern "C" fn movable_blocking_frame_state(
-        _: usize,
-        _: u32,
-        _: u32,
-        _: usize,
-    ) -> NativeFrameState {
-        NativeFrameState::new(
-            NativeFrameAffinity::MOVABLE,
-            NativeLaneRequirements::BLOCKING,
-        )
+    extern "C" fn movable_blocking_frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
+        NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING)
     }
 
-    extern "C" fn movable_compute_frame_state(
-        _: usize,
-        _: u32,
-        _: u32,
-        _: usize,
-    ) -> NativeFrameState {
-        NativeFrameState::new(
-            NativeFrameAffinity::MOVABLE,
-            NativeLaneRequirements::COMPUTE,
-        )
+    extern "C" fn movable_compute_frame_state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
+        NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::COMPUTE)
     }
 
     extern "C-unwind" fn compose_child_then_panic(_: &mut NativeFrameProgress, _: usize) {
@@ -2298,10 +1852,7 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
     }
 
-    extern "C-unwind" fn await_exact_blocking_child(
-        destination: &mut NativeFrameProgress,
-        _: usize,
-    ) {
+    extern "C-unwind" fn await_exact_blocking_child(destination: &mut NativeFrameProgress, _: usize) {
         let resumes = EXACT_BLOCKING_PARENT_RESUMES.fetch_add(1, Ordering::Relaxed);
 
         *destination = if resumes == 0 {
@@ -2329,19 +1880,13 @@ mod tests {
         };
     }
 
-    extern "C-unwind" fn reject_then_compose_child(
-        destination: &mut NativeFrameProgress,
-        _: usize,
-    ) {
+    extern "C-unwind" fn reject_then_compose_child(destination: &mut NativeFrameProgress, _: usize) {
         let child = move_rejected_child(0);
         let rejection = crate::outgoing::tests::reject_admission();
 
-        let parent =
-            crate::current_task_execution_context().expect("composition retains its actual task");
+        let parent = crate::current_task_execution_context().expect("composition retains its actual task");
 
-        let owner = parent
-            .native_owner()
-            .expect("native callback retains Source resources");
+        let owner = parent.native_owner().expect("native callback retains Source resources");
 
         let ready: for<'a> extern "C" fn(&mut bray_runtime_abi::NativeActivationInvocation<'a>) =
             super::bray_runtime_activation_action_readiness;
@@ -2445,14 +1990,8 @@ mod tests {
         DEEP_AWAIT_COMPLETIONS.fetch_add(1, Ordering::Relaxed);
     }
 
-    extern "C-unwind" fn run_deep_await_competitor(
-        destination: &mut NativeFrameProgress,
-        _: usize,
-    ) {
-        DEEP_AWAIT_COMPETITOR_AT.store(
-            DEEP_AWAIT_COMPLETIONS.load(Ordering::Relaxed),
-            Ordering::Relaxed,
-        );
+    extern "C-unwind" fn run_deep_await_competitor(destination: &mut NativeFrameProgress, _: usize) {
+        DEEP_AWAIT_COMPETITOR_AT.store(DEEP_AWAIT_COMPLETIONS.load(Ordering::Relaxed), Ordering::Relaxed);
 
         *destination = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
     }
@@ -2553,10 +2092,7 @@ mod tests {
         )
     }
 
-    extern "C-unwind" fn wait_for_origin_event(
-        destination: &mut NativeFrameProgress,
-        event: usize,
-    ) {
+    extern "C-unwind" fn wait_for_origin_event(destination: &mut NativeFrameProgress, event: usize) {
         let resumes = ORIGIN_CHILD_RESUMES.fetch_add(1, Ordering::Relaxed);
 
         *destination = if resumes == 0 {
@@ -2609,14 +2145,7 @@ mod tests {
     }
 
     extern "C" fn move_event_child(event: usize) -> NativeInactiveFrame {
-        protected_frame_with_context(
-            event,
-            8,
-            frame_state,
-            wait_for_event,
-            ignore_completion_move,
-            ignore_action,
-        )
+        protected_frame_with_context(event, 8, frame_state, wait_for_event, ignore_completion_move, ignore_action)
     }
 
     extern "C-unwind" fn wait_for_event(destination: &mut NativeFrameProgress, event: usize) {
@@ -2630,13 +2159,7 @@ mod tests {
     }
 
     extern "C" fn move_blocking_child(_: usize) -> NativeInactiveFrame {
-        protected_frame_with_state(
-            8,
-            movable_blocking_frame_state,
-            resume_frame,
-            ignore_completion_move,
-            ignore_action,
-        )
+        protected_frame_with_state(8, movable_blocking_frame_state, resume_frame, ignore_completion_move, ignore_action)
     }
 
     extern "C" fn move_combined_child(_: usize) -> NativeInactiveFrame {
@@ -2691,10 +2214,7 @@ mod tests {
         *outcome = NativeRunOutcome::new(NativeRunState::CANCELLED, 0);
     }
 
-    extern "C-unwind" fn assert_callback_runtime_thread(
-        destination: usize,
-        outcome: &mut NativeRunOutcome,
-    ) {
+    extern "C-unwind" fn assert_callback_runtime_thread(destination: usize, outcome: &mut NativeRunOutcome) {
         assert_eq!(destination, 41);
         assert!(crate::bootstrap::current_runtime_thread().is_some());
 
@@ -2708,8 +2228,7 @@ mod tests {
             let raw = SUSPENDED_ROOT.load(Ordering::Relaxed);
             let raw = u64::try_from(raw).unwrap_or_else(|_| panic!("test root must fit u64"));
 
-            let task = NativeTaskHandle::new(raw)
-                .unwrap_or_else(|| panic!("test root task must be nonzero"));
+            let task = NativeTaskHandle::new(raw).unwrap_or_else(|| panic!("test root task must be nonzero"));
 
             assert_eq!(super::bray_runtime_wake(task), NativeRuntimeStatus::SUCCESS);
 
@@ -2729,8 +2248,7 @@ mod tests {
             let raw = FAILURE_ROOT.load(Ordering::Relaxed);
             let raw = u64::try_from(raw).unwrap_or_else(|_| panic!("test root must fit u64"));
 
-            let task = NativeTaskHandle::new(raw)
-                .unwrap_or_else(|| panic!("test root task must be nonzero"));
+            let task = NativeTaskHandle::new(raw).unwrap_or_else(|| panic!("test root task must be nonzero"));
 
             assert_eq!(super::bray_runtime_wake(task), NativeRuntimeStatus::SUCCESS);
 
@@ -2759,18 +2277,9 @@ mod tests {
         panic!("cleanup action failed");
     }
 
-    extern "C-unwind" fn ignore_resolution(
-        _: &mut NativeFrameProgress,
-        _: usize,
-        _: NativeFrameExit,
-    ) {
-    }
+    extern "C-unwind" fn ignore_resolution(_: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {}
 
-    extern "C-unwind" fn panic_resolution(
-        _: &mut NativeFrameProgress,
-        _: usize,
-        _: NativeFrameExit,
-    ) {
+    extern "C-unwind" fn panic_resolution(_: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {
         panic!("cleanup resolution failed");
     }
 
@@ -2778,11 +2287,7 @@ mod tests {
         FAILURE_BROADCASTS.fetch_add(1, Ordering::Relaxed);
     }
 
-    extern "C-unwind" fn record_failure_resolution(
-        _: &mut NativeFrameProgress,
-        _: usize,
-        _: NativeFrameExit,
-    ) {
+    extern "C-unwind" fn record_failure_resolution(_: &mut NativeFrameProgress, _: usize, _: NativeFrameExit) {
         FAILURE_RESOLUTIONS.fetch_add(1, Ordering::Relaxed);
     }
 

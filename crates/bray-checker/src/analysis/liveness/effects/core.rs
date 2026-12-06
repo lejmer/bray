@@ -1,14 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundDependencySubject, BoundExpression, BoundExpressionId, BoundUnit,
-    CheckedMemoryOperations, CheckedSemanticSelections, SemanticSelection, StoragePlan,
+    AnyBoundNodeId, BoundDependencySubject, BoundExpression, BoundExpressionId, BoundUnit, CheckedMemoryOperations,
+    CheckedSemanticSelections, SemanticSelection, StoragePlan,
 };
 
 use super::retention::retained_subtree_subjects;
 use super::subjects::{
-    access_root_subjects, borrow_capability_subjects, collect_dependency_subjects,
-    dependency_subjects,
+    access_root_subjects, borrow_capability_subjects, collect_dependency_subjects, dependency_subjects,
 };
 
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisResultPhase};
@@ -23,20 +22,20 @@ pub(in crate::analysis::liveness) struct OperationEffect {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct OperationEffects {
-    pub(super) boundary_uses: BTreeMap<(bray_bound_tree::BoundExecutionSite, bray_bound_tree::StorageValueConsumptionPhase), BTreeSet<BoundDependencySubject>>,
+    pub(super) boundary_uses: BTreeMap<
+        (bray_bound_tree::BoundExecutionSite, bray_bound_tree::StorageValueConsumptionPhase),
+        BTreeSet<BoundDependencySubject>,
+    >,
     pub(super) by_occurrence: BTreeMap<bray_bound_tree::BoundExecutionSite, OperationEffect>,
     transfers: BTreeMap<crate::analysis::id::AnalysisOperationId, OperationEffect>,
-    operation_result_definitions:
-        BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
+    operation_result_definitions: BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
     private_results: BTreeMap<bray_bound_tree::BoundExecutionSite, BoundDependencySubject>,
     pub(in crate::analysis::liveness) universe: BTreeSet<BoundDependencySubject>,
     pub(in crate::analysis::liveness) owner_dependencies:
         BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
     exit_dependencies: BTreeMap<AnyBoundNodeId, BTreeSet<BoundDependencySubject>>,
-    pub(super) value_requirements: BTreeMap<
-        bray_bound_tree::BoundExecutionSite,
-        BTreeSet<bray_bound_tree::BoundDependencyRequirement>,
-    >,
+    pub(super) value_requirements:
+        BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<bray_bound_tree::BoundDependencyRequirement>>,
     pub(super) value_inputs: ValueInputs,
     pub(in crate::analysis::liveness) recovered_nodes: BTreeSet<AnyBoundNodeId>,
 }
@@ -97,14 +96,21 @@ impl OperationEffects {
                     }
                 }
                 AnalysisOperationKind::AssignmentInstall(expression) => {
-                    let slot = storage.invocation_result(expression.into()).and_then(|access| storage.root_identity(access))
+                    let slot = storage
+                        .invocation_result(expression.into())
+                        .and_then(|access| storage.root_identity(access))
                         .expect("installation consumes the selected operator's private result");
 
                     effect.uses.insert(BoundDependencySubject::Storage(slot));
                     effect.definitions.extend(storage.value_slot(expression).map(BoundDependencySubject::Storage));
 
-                    effect.uses.extend(operation.kind().storage_plans(storage).filter_map(|plan| storage.access(plan.access()))
-                        .flat_map(|access| access_root_subjects(storage, access.root())));
+                    effect.uses.extend(
+                        operation
+                            .kind()
+                            .storage_plans(storage)
+                            .filter_map(|plan| storage.access(plan.access()))
+                            .flat_map(|access| access_root_subjects(storage, access.root())),
+                    );
                 }
                 _ => continue,
             }
@@ -125,32 +131,19 @@ impl OperationEffects {
                 .or_default()
                 .extend(completed.requirements().iter().cloned());
 
-            effects
-                .owner_dependencies
-                .entry(expression.into())
-                .or_default()
-                .extend(dependency_subjects(
-                    request,
-                    completed.requirements(),
-                    storage,
-                    &effects.value_inputs,
-                    selections,
-                ));
+            effects.owner_dependencies.entry(expression.into()).or_default().extend(dependency_subjects(
+                request,
+                completed.requirements(),
+                storage,
+                &effects.value_inputs,
+                selections,
+            ));
         }
 
-        effects.retain_report_dependencies(
-            request,
-            graph,
-            selections,
-            storage,
-            dependencies,
-            cleanup,
-        );
+        effects.retain_report_dependencies(request, graph, selections, storage, dependencies, cleanup);
 
         for plan in storage.access_plans() {
-            let access = storage
-                .access(plan.access())
-                .expect("liveness access plan retains its access");
+            let access = storage.access(plan.access()).expect("liveness access plan retains its access");
 
             let Some(capability) = access.root().borrow_capability() else {
                 continue;
@@ -159,13 +152,10 @@ impl OperationEffects {
             let ty = request.semantic_values().type_data(access.reached_type());
 
             if matches!(ty, bray_symbols::TypeData::Borrow { .. }) {
-                let owner = match storage
-                    .root_identity(plan.access())
-                    .and_then(|root| storage.identity(root))
-                {
-                    Some(bray_bound_tree::StorageIdentity::ScopedCapability {
-                        expression, ..
-                    }) if expression == plan.expression() => {
+                let owner = match storage.root_identity(plan.access()).and_then(|root| storage.identity(root)) {
+                    Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. })
+                        if expression == plan.expression() =>
+                    {
                         bray_bound_tree::BoundExecutionSite::ScopedEnter(expression)
                     }
                     _ => plan.occurrence(),
@@ -185,16 +175,10 @@ impl OperationEffects {
             };
 
             let ty = match occurrence {
-                bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(
-                    expression,
-                )) => semantics
-                    .types()
-                    .expression(expression)
-                    .map(|entry| entry.ty()),
-                bray_bound_tree::BoundExecutionSite::CallInput {
-                    expression,
-                    ordinal,
-                } => Some(
+                bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) => {
+                    semantics.types().expression(expression).map(|entry| entry.ty())
+                }
+                bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } => Some(
                     selections
                         .expression(expression)
                         .expect("staged borrow retains its selected invocation")
@@ -206,10 +190,7 @@ impl OperationEffects {
             };
 
             if ty.is_some_and(|ty| {
-                matches!(
-                    request.semantic_values().type_data(ty),
-                    bray_symbols::TypeData::Borrow { .. }
-                )
+                matches!(request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. })
             }) {
                 effects
                     .owner_dependencies
@@ -223,11 +204,17 @@ impl OperationEffects {
         effects.retain_input_dependencies(request.unit(), dependencies);
 
         for (yielded, generator) in graph.generator_yields() {
-            let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(yielded) else { continue; };
+            let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(yielded) else {
+                continue;
+            };
 
-            let Some(element) = transfer.operand() else { continue; };
+            let Some(element) = transfer.operand() else {
+                continue;
+            };
 
-            let Some(owner) = storage.value_slot(generator) else { continue; };
+            let Some(owner) = storage.value_slot(generator) else {
+                continue;
+            };
 
             let retained = retained_subtree_subjects(&effects.value_inputs, element, &effects.owner_dependencies);
 
@@ -236,16 +223,11 @@ impl OperationEffects {
         }
 
         if let bray_bound_tree::BoundUnitRoot::Expression(root) = request.unit().root() {
-            let retained =
-                retained_subtree_subjects(&effects.value_inputs, root, &effects.owner_dependencies);
+            let retained = retained_subtree_subjects(&effects.value_inputs, root, &effects.owner_dependencies);
 
             effects.extend_uses(root, retained.iter().copied());
 
-            effects
-                .owner_dependencies
-                .entry(root.into())
-                .or_default()
-                .extend(retained);
+            effects.owner_dependencies.entry(root.into()).or_default().extend(retained);
         }
 
         effects.retain_exit_dependencies(request.unit());
@@ -268,28 +250,21 @@ impl OperationEffects {
             if let bray_bound_tree::StorageIdentity::InvocationInput { expression, .. } = provenance {
                 // The admitted private value is read by completion, including protected
                 // memory primitives and deferred-input capture after callee effects.
-                effects.boundary_uses.entry((expression.into(),
-                    bray_bound_tree::StorageValueConsumptionPhase::Completion))
-                    .or_default().insert(subject);
+                effects
+                    .boundary_uses
+                    .entry((expression.into(), bray_bound_tree::StorageValueConsumptionPhase::Completion))
+                    .or_default()
+                    .insert(subject);
             }
 
             let Some(occurrence) = provenance.definition_occurrence() else {
                 continue;
             };
 
-            effects
-                .by_occurrence
-                .entry(occurrence)
-                .or_default()
-                .definitions
-                .insert(subject);
+            effects.by_occurrence.entry(occurrence).or_default().definitions.insert(subject);
 
             if occurrence.expression().is_some() {
-                effects
-                    .operation_result_definitions
-                    .entry(occurrence)
-                    .or_default()
-                    .insert(subject);
+                effects.operation_result_definitions.entry(occurrence).or_default().insert(subject);
             }
         }
 
@@ -318,16 +293,10 @@ impl OperationEffects {
             effects.universe.insert(subject);
 
             if storage.access_is_produced_at(plan.access(), plan.occurrence()) {
-                effects
-                    .operation_result_definitions
-                    .entry(plan.occurrence())
-                    .or_default()
-                    .insert(subject);
+                effects.operation_result_definitions.entry(plan.occurrence()).or_default().insert(subject);
             }
 
-            let access = storage
-                .access(plan.access())
-                .expect("liveness access plan retains its access");
+            let access = storage.access(plan.access()).expect("liveness access plan retains its access");
 
             if access.is_recovered() {
                 effects.recovered_nodes.insert(node);
@@ -361,17 +330,11 @@ impl OperationEffects {
 
             effect.definitions.insert(subject);
 
-            effect
-                .uses
-                .insert(BoundDependencySubject::StorageAccess(planned.access()));
+            effect.uses.insert(BoundDependencySubject::StorageAccess(planned.access()));
 
-            let access = storage
-                .access(planned.access())
-                .expect("liveness borrow retains its planned access");
+            let access = storage.access(planned.access()).expect("liveness borrow retains its planned access");
 
-            effect
-                .uses
-                .extend(access_root_subjects(storage, access.root()));
+            effect.uses.extend(access_root_subjects(storage, access.root()));
 
             if let Some(parent) = planned.parent() {
                 let parent = BoundDependencySubject::BorrowCapability(parent);
@@ -383,11 +346,7 @@ impl OperationEffects {
             effect.uses.remove(&subject);
 
             if storage.access_is_produced_at(planned.access(), occurrence) {
-                effects
-                    .operation_result_definitions
-                    .entry(occurrence)
-                    .or_default()
-                    .insert(subject);
+                effects.operation_result_definitions.entry(occurrence).or_default().insert(subject);
             }
         }
 
@@ -452,21 +411,13 @@ impl OperationEffects {
                 dependencies.calls().contains_key(&(*expression).into())
                     || matches!(
                         node,
-                        BoundExpression::Call(_)
-                            | BoundExpression::Await(_)
-                            | BoundExpression::Assignment(_)
+                        BoundExpression::Call(_) | BoundExpression::Await(_) | BoundExpression::Assignment(_)
                     )
             })
             .map(|(expression, node)| {
                 let subjects = node
                     .child_expressions()
-                    .flat_map(|input| {
-                        retained_subtree_subjects(
-                            &self.value_inputs,
-                            input,
-                            &self.owner_dependencies,
-                        )
-                    })
+                    .flat_map(|input| retained_subtree_subjects(&self.value_inputs, input, &self.owner_dependencies))
                     .collect::<BTreeSet<_>>();
 
                 (expression, subjects)
@@ -491,19 +442,28 @@ impl OperationEffects {
                 .or_default()
                 .extend(contracts.result().requirements().iter().cloned());
 
-            let mut invocation =
-                dependency_subjects(request, contracts.invocation().requirements(), storage, &self.value_inputs, selections);
+            let mut invocation = dependency_subjects(
+                request,
+                contracts.invocation().requirements(),
+                storage,
+                &self.value_inputs,
+                selections,
+            );
 
-            let mut returned =
-                dependency_subjects(request, contracts.result().requirements(), storage, &self.value_inputs, selections);
+            let mut returned = dependency_subjects(
+                request,
+                contracts.result().requirements(),
+                storage,
+                &self.value_inputs,
+                selections,
+            );
 
             if let Some(loan) = forwarded_implicit_loan(storage, selections, *occurrence, contracts) {
                 returned.extend(borrow_capability_subjects(storage, loan));
             }
 
-            if let Some(SemanticSelection::Call(call)) = occurrence
-                .expression()
-                .and_then(|expression| selections.expression(expression))
+            if let Some(SemanticSelection::Call(call)) =
+                occurrence.expression().and_then(|expression| selections.expression(expression))
                 && let Some(receiver) = call.receiver()
                 && let Some(effect) = self.by_occurrence.get(&receiver.expression().into())
             {
@@ -513,9 +473,7 @@ impl OperationEffects {
                     effect
                         .definitions
                         .iter()
-                        .filter(|subject| {
-                            matches!(subject, BoundDependencySubject::BorrowCapability(_))
-                        })
+                        .filter(|subject| matches!(subject, BoundDependencySubject::BorrowCapability(_)))
                         .copied(),
                 );
             }
@@ -529,10 +487,7 @@ impl OperationEffects {
                 returned.extend(invocation.iter().copied());
             }
 
-            self.owner_dependencies
-                .entry(*occurrence)
-                .or_default()
-                .extend(returned);
+            self.owner_dependencies.entry(*occurrence).or_default().extend(returned);
 
             if let Some(deferred) = contracts.deferred() {
                 collect_dependency_subjects(
@@ -557,23 +512,12 @@ impl OperationEffects {
             .filter_map(|(expression, node)| {
                 let value = match node {
                     BoundExpression::ControlTransfer(transfer) => transfer.operand(),
-                    _ if bray_bound_tree::StorageScope::for_iteration(expression, node)
-                        .is_some() =>
-                    {
-                        Some(expression)
-                    }
+                    _ if bray_bound_tree::StorageScope::for_iteration(expression, node).is_some() => Some(expression),
                     _ => None,
                 };
 
                 value.map(|operand| {
-                    (
-                        expression,
-                        retained_subtree_subjects(
-                            &self.value_inputs,
-                            operand,
-                            &self.owner_dependencies,
-                        ),
-                    )
+                    (expression, retained_subtree_subjects(&self.value_inputs, operand, &self.owner_dependencies))
                 })
             })
             .collect::<Vec<_>>();
@@ -581,10 +525,7 @@ impl OperationEffects {
         for (exit, value, projection) in self.value_inputs.propagated_errors() {
             let (value, _) = self.value_inputs.project(value, &[projection]);
 
-            transfers.push((
-                exit,
-                retained_subtree_subjects(&self.value_inputs, value, &self.owner_dependencies),
-            ));
+            transfers.push((exit, retained_subtree_subjects(&self.value_inputs, value, &self.owner_dependencies)));
         }
 
         for (expression, subjects) in transfers {
@@ -598,18 +539,10 @@ impl OperationEffects {
         occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
         subjects: impl IntoIterator<Item = BoundDependencySubject>,
     ) {
-        self.by_occurrence
-            .entry(occurrence.into())
-            .or_default()
-            .uses
-            .extend(subjects);
+        self.by_occurrence.entry(occurrence.into()).or_default().uses.extend(subjects);
     }
 
-    fn subtree_subjects(
-        &self,
-        unit: &BoundUnit,
-        root: BoundExpressionId,
-    ) -> BTreeSet<BoundDependencySubject> {
+    fn subtree_subjects(&self, unit: &BoundUnit, root: BoundExpressionId) -> BTreeSet<BoundDependencySubject> {
         let mut subjects = BTreeSet::new();
 
         let walked = bray_bound_tree::walk_bound_tree(unit.tree(), root, |event| {
@@ -623,19 +556,12 @@ impl OperationEffects {
             bray_bound_tree::BoundWalkControl::Continue
         });
 
-        assert_eq!(
-            walked,
-            bray_bound_tree::BoundWalkOutcome::Completed,
-            "liveness retains its complete bound subtree"
-        );
+        assert_eq!(walked, bray_bound_tree::BoundWalkOutcome::Completed, "liveness retains its complete bound subtree");
 
         subjects
     }
 
-    pub(in crate::analysis::liveness) fn effect(
-        &self,
-        node: AnyBoundNodeId,
-    ) -> Option<&OperationEffect> {
+    pub(in crate::analysis::liveness) fn effect(&self, node: AnyBoundNodeId) -> Option<&OperationEffect> {
         self.by_occurrence.get(&node.into())
     }
 
@@ -652,18 +578,20 @@ impl OperationEffects {
         let phase = match kind {
             AnalysisOperationKind::ScopedResult(_) | AnalysisOperationKind::AssignmentInstall(_) => {
                 return self.transfers.get(&operation.id()).map(|effect| OperationEffectView {
-                    effect, boundary_uses: None, phase: None, result_definitions: None,
-                    private_result: None, result_phase: None, recovered: false,
+                    effect,
+                    boundary_uses: None,
+                    phase: None,
+                    result_definitions: None,
+                    private_result: None,
+                    result_phase: None,
+                    recovered: false,
                 });
             }
-            AnalysisOperationKind::Result {
-                phase: AnalysisResultPhase::Begin, ..
-            } if private_result.is_none() => return None,
+            AnalysisOperationKind::Result { phase: AnalysisResultPhase::Begin, .. } if private_result.is_none() => {
+                return None;
+            }
             AnalysisOperationKind::ScopeExit { .. }
-            | AnalysisOperationKind::Suspension {
-                kind: AnalysisSuspensionKind::ScopedCall,
-                ..
-            } => {
+            | AnalysisOperationKind::Suspension { kind: AnalysisSuspensionKind::ScopedCall, .. } => {
                 // Scope cleanup is resolved by storage flow. A scoped suspension sits
                 // between its separate call attempt and completion and has no new transfer.
                 return None;
@@ -673,10 +601,9 @@ impl OperationEffects {
                 ..
             } => Some(AnalysisCallPhase::Attempt),
             AnalysisOperationKind::Call { phase, .. } => Some(phase),
-            AnalysisOperationKind::Result {
-                phase: AnalysisResultPhase::Production,
-                ..
-            } => Some(AnalysisCallPhase::Attempt),
+            AnalysisOperationKind::Result { phase: AnalysisResultPhase::Production, .. } => {
+                Some(AnalysisCallPhase::Attempt)
+            }
             AnalysisOperationKind::Result {
                 phase: AnalysisResultPhase::Begin | AnalysisResultPhase::Completion,
                 ..
@@ -690,8 +617,8 @@ impl OperationEffects {
         let effect = self.by_occurrence.get(&occurrence)?;
         let result_definitions = self.operation_result_definitions.get(&occurrence);
 
-        let boundary_uses = kind.value_consumption_phase()
-            .and_then(|phase| self.boundary_uses.get(&(occurrence, phase)));
+        let boundary_uses =
+            kind.value_consumption_phase().and_then(|phase| self.boundary_uses.get(&(occurrence, phase)));
 
         let result_phase = match kind {
             AnalysisOperationKind::Result { phase, .. } => Some(phase),
@@ -731,8 +658,12 @@ impl OperationEffects {
         // result. Only an enclosing result region abandons its own accumulated value.
         let region = abandoned.map(|(transfer, _)| transfer).filter(|transfer| *transfer != exit);
 
-        (preserves_exit_value || abandoned.is_some()).then(|| self.exit_dependencies.get(&exit)).flatten()
-            .into_iter().flatten().copied()
+        (preserves_exit_value || abandoned.is_some())
+            .then(|| self.exit_dependencies.get(&exit))
+            .flatten()
+            .into_iter()
+            .flatten()
+            .copied()
             .chain(abandoned.map(|(_, value)| BoundDependencySubject::Storage(value)))
             .chain(region.into_iter().flat_map(|transfer| self.retained_by(transfer.into())))
     }
@@ -746,7 +677,9 @@ impl OperationEffects {
         let results = self.operation_result_definitions.get(&invocation);
         let boundary = consumption.and_then(|phase| self.boundary_uses.get(&(invocation, phase)));
 
-        effects.into_iter().flat_map(|effect| effect.uses.iter().chain(&effect.definitions))
+        effects
+            .into_iter()
+            .flat_map(|effect| effect.uses.iter().chain(&effect.definitions))
             .chain(boundary.into_iter().flatten())
             .filter(move |subject| results.is_none_or(|results| !results.contains(subject)))
     }
@@ -767,7 +700,9 @@ fn forwarded_implicit_loan(
 
     // A forwarded descriptor still requires the capability formed at input.
     // An address formation or a reached region carries different support.
-    contracts.captured_values().iter()
+    contracts
+        .captured_values()
+        .iter()
         .flat_map(|row| contracts.storage().reference_outputs([row]))
         .any(|reference| {
             let relation = reference.relation();
@@ -779,7 +714,8 @@ fn forwarded_implicit_loan(
                 && relation.dereferences() == 0
                 && relation.target_projections().is_empty()
                 && reference.addressed_type().is_none()
-        }).then_some(loan)
+        })
+        .then_some(loan)
 }
 
 #[derive(Clone, Copy)]
@@ -794,14 +730,16 @@ pub(in crate::analysis::liveness) struct OperationEffectView<'a> {
 }
 
 impl<'a> OperationEffectView<'a> {
-    pub(in crate::analysis::liveness) fn uses(
-        self,
-    ) -> impl Iterator<Item = &'a BoundDependencySubject> + Clone + 'a {
+    pub(in crate::analysis::liveness) fn uses(self) -> impl Iterator<Item = &'a BoundDependencySubject> + Clone + 'a {
         // Defining an identity establishes its birth, even when the same operation consumes it.
-        self.effect.uses.iter().filter(move |subject| {
-            self.phase != Some(AnalysisCallPhase::Completion)
-                && (self.recovered || !self.effect.definitions.contains(subject))
-        }).chain(self.boundary_uses.into_iter().flatten())
+        self.effect
+            .uses
+            .iter()
+            .filter(move |subject| {
+                self.phase != Some(AnalysisCallPhase::Completion)
+                    && (self.recovered || !self.effect.definitions.contains(subject))
+            })
+            .chain(self.boundary_uses.into_iter().flatten())
             .chain(self.private_result.filter(|_| self.result_phase == Some(AnalysisResultPhase::Completion)))
     }
 
@@ -817,9 +755,7 @@ impl<'a> OperationEffectView<'a> {
                 _ => {}
             }
 
-            let is_result = self
-                .result_definitions
-                .is_some_and(|definitions| definitions.contains(subject));
+            let is_result = self.result_definitions.is_some_and(|definitions| definitions.contains(subject));
 
             match self.phase {
                 Some(AnalysisCallPhase::Input) => !is_result,
@@ -831,28 +767,19 @@ impl<'a> OperationEffectView<'a> {
     }
 
     fn lifetime_subjects(self) -> impl Iterator<Item = &'a BoundDependencySubject> + Clone + 'a {
-        self.effect
-            .uses
-            .iter()
-            .chain(&self.effect.definitions)
-            .chain(self.boundary_uses.into_iter().flatten())
-            .filter(|subject| {
-                matches!(
-                    subject,
-                    BoundDependencySubject::Storage(_)
-                        | BoundDependencySubject::BorrowCapability(_)
-                )
-            })
+        self.effect.uses.iter().chain(&self.effect.definitions).chain(self.boundary_uses.into_iter().flatten()).filter(
+            |subject| {
+                matches!(subject, BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_))
+            },
+        )
     }
 
     pub(in crate::analysis::liveness) fn retirement_subjects(
         self,
     ) -> impl Iterator<Item = &'a BoundDependencySubject> + Clone + 'a {
         self.lifetime_subjects().filter(move |_| {
-            self.result_phase != Some(AnalysisResultPhase::Begin) && !matches!(
-                self.phase,
-                Some(AnalysisCallPhase::Input | AnalysisCallPhase::Attempt)
-            )
+            self.result_phase != Some(AnalysisResultPhase::Begin)
+                && !matches!(self.phase, Some(AnalysisCallPhase::Input | AnalysisCallPhase::Attempt))
         })
     }
 

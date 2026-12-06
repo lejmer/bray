@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use bray_bound_tree::{BoundPattern, BoundPatternId, BoundPatternKind, BoundPatternTarget};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_symbols::{
-    AnySymbolId, ConstantTermData, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery,
-    TypeData, UnionPayloadFieldTypeQuery,
+    AnySymbolId, ConstantTermData, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery, TypeData,
+    UnionPayloadFieldTypeQuery,
 };
 
 use super::check::{PatternChecker, available_dependency};
@@ -35,12 +35,9 @@ where
             | BoundPatternKind::Alternative
             | BoundPatternKind::Remaining
             | BoundPatternKind::Error => true,
-            BoundPatternKind::Path => {
-                self.constant_pattern_type(id, target)
-                    .is_none_or(|constant_type| {
-                        matches!(subject, TypeData::Error) || constant_type == subject_type
-                    })
-            }
+            BoundPatternKind::Path => self
+                .constant_pattern_type(id, target)
+                .is_none_or(|constant_type| matches!(subject, TypeData::Error) || constant_type == subject_type),
             BoundPatternKind::Literal => match pattern.literal() {
                 Some(literal) => self.type_accepts_literal(subject, literal.kind())?,
                 None => false,
@@ -54,9 +51,7 @@ where
                 matches!(subject, TypeData::Tuple(elements) if elements.len() == pattern.children().len())
             }
             BoundPatternKind::Array => self.array_shape_is_compatible(pattern, subject)?,
-            BoundPatternKind::Variant => {
-                self.variant_shape_is_compatible(pattern, target, subject)?
-            }
+            BoundPatternKind::Variant => self.variant_shape_is_compatible(pattern, target, subject)?,
         };
 
         Ok(compatible)
@@ -73,19 +68,12 @@ where
 
         let evidence = self.constant_patterns.get(&pattern)?;
 
-        let term = self
-            .request
-            .semantic_values()
-            .constant_term_data(evidence.term());
+        let term = self.request.semantic_values().constant_term_data(evidence.term());
 
         let is_error = match term {
-            ConstantTermData::Value(value) => matches!(
-                self.request
-                    .semantic_values()
-                    .constant_value_data(*value)
-                    .kind(),
-                ConstantValueKind::Error
-            ),
+            ConstantTermData::Value(value) => {
+                matches!(self.request.semantic_values().constant_value_data(*value).kind(), ConstantValueKind::Error)
+            }
             _ => false,
         };
 
@@ -101,10 +89,7 @@ where
             return target.is_some_and(BoundPatternTarget::is_constant);
         };
 
-        let term = self
-            .request
-            .semantic_values()
-            .constant_term_data(evidence.term());
+        let term = self.request.semantic_values().constant_term_data(evidence.term());
 
         let ConstantTermData::Value(value) = term else {
             return false;
@@ -121,28 +106,21 @@ where
         subject: &TypeData,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let TypeData::Named {
-            definition: NamedTypeSymbolId::Struct(structure),
-            ..
+            definition: NamedTypeSymbolId::Struct(structure), ..
         } = subject
         else {
             return Ok(false);
         };
 
-        let representation = available_dependency(
-            self.request
-                .declared_type_representation((*structure).into()),
-        )?;
+        let representation = available_dependency(self.request.declared_type_representation((*structure).into()))?;
 
         if representation.is_some_and(|representation| {
-            representation
-                .value()
-                .has_flexible_trailing_member(self.request.semantic_values())
+            representation.value().has_flexible_trailing_member(self.request.semantic_values())
         }) {
             return Ok(false);
         }
 
-        let Some(structure) = available_dependency(self.request.structure(*structure))?.flatten()
-        else {
+        let Some(structure) = available_dependency(self.request.structure(*structure))?.flatten() else {
             return Ok(false);
         };
 
@@ -167,8 +145,7 @@ where
             let mut found = false;
 
             for field in structure.fields() {
-                let candidate =
-                    available_dependency(self.request.member_name((*field).into()))?.flatten();
+                let candidate = available_dependency(self.request.member_name((*field).into()))?.flatten();
 
                 if candidate.is_some_and(|candidate| candidate == name) {
                     found = true;
@@ -190,16 +167,9 @@ where
         pattern: &BoundPattern,
         subject: &TypeData,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        let explicit = pattern
-            .entries()
-            .iter()
-            .filter(|entry| !entry.is_remaining())
-            .count();
+        let explicit = pattern.entries().iter().filter(|entry| !entry.is_remaining()).count();
 
-        let has_remaining = pattern
-            .entries()
-            .iter()
-            .any(bray_bound_tree::BoundPatternEntry::is_remaining);
+        let has_remaining = pattern.entries().iter().any(bray_bound_tree::BoundPatternEntry::is_remaining);
 
         match subject {
             TypeData::Array { length, .. } => {
@@ -244,18 +214,13 @@ where
         }
 
         let TypeData::Named {
-            definition: NamedTypeSymbolId::Struct(structure),
-            ..
+            definition: NamedTypeSymbolId::Struct(structure), ..
         } = subject
         else {
             return Ok(false);
         };
 
-        let Some(role) = self
-            .request
-            .available_compiler_known_symbols()
-            .symbol_representation(*structure)
-        else {
+        let Some(role) = self.request.available_compiler_known_symbols().symbol_representation(*structure) else {
             return Ok(false);
         };
 
@@ -267,9 +232,7 @@ where
             bray_bound_tree::BoundLiteralKind::Integer => {
                 role.numeric_kind() == Some(NumericRepresentationKind::Integer)
             }
-            bray_bound_tree::BoundLiteralKind::Real => {
-                role.numeric_kind() == Some(NumericRepresentationKind::Real)
-            }
+            bray_bound_tree::BoundLiteralKind::Real => role.numeric_kind() == Some(NumericRepresentationKind::Real),
             bray_bound_tree::BoundLiteralKind::Imaginary => {
                 role.numeric_kind() == Some(NumericRepresentationKind::Complex)
             }
@@ -286,10 +249,7 @@ where
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let (
             Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))),
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            },
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. },
         ) = (target, subject)
         else {
             return Ok(false);
@@ -313,9 +273,7 @@ where
                 continue;
             }
 
-            let Some((field, consumes_position)) =
-                self.union_payload_field(variant.id(), entry, position)?
-            else {
+            let Some((field, consumes_position)) = self.union_payload_field(variant.id(), entry, position)? else {
                 return Ok(false);
             };
 

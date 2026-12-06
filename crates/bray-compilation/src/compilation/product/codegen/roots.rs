@@ -5,8 +5,8 @@ use bray_checker::CheckerRequestContext;
 use bray_codegen::CodegenTarget;
 use bray_ir::MirUnitKey;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, ExactSymbolId, ImplementationSymbolId,
-    ProductKind, StaticSymbolId, TraitCallableMemberSymbolId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, ExactSymbolId, ImplementationSymbolId, ProductKind,
+    StaticSymbolId, TraitCallableMemberSymbolId,
 };
 
 use super::super::super::Compilation;
@@ -39,10 +39,7 @@ impl Compilation {
                     ProductKind::Library => unreachable!("entry products cannot be libraries"),
                 };
 
-                product_entry_symbols(semantic, test_discovery)?
-                    .into_iter()
-                    .map(|symbol| (symbol, reason))
-                    .collect()
+                product_entry_symbols(semantic, test_discovery)?.into_iter().map(|symbol| (symbol, reason)).collect()
             }
             ProductKind::Library => semantic
                 .public_symbols()
@@ -53,11 +50,8 @@ impl Compilation {
         };
 
         if semantic.kind() == ProductKind::Library {
-            for implementation in semantic
-                .public_symbols()
-                .iter()
-                .copied()
-                .filter_map(ImplementationSymbolId::try_from_any)
+            for implementation in
+                semantic.public_symbols().iter().copied().filter_map(ImplementationSymbolId::try_from_any)
             {
                 symbols.extend(
                     implementation_fulfillments(&binding_context, implementation)?
@@ -81,17 +75,14 @@ impl Compilation {
                 .foreign_callable_contract_with_cancellation(function.id(), cancellation)?
                 .value()
                 .as_ref()
-                .is_some_and(|contract| {
-                    contract.direction() == bray_symbols::ForeignCallableDirection::Export
-                })
+                .is_some_and(|contract| contract.direction() == bray_symbols::ForeignCallableDirection::Export)
             {
                 symbols.push((function.id().into(), NativeDemandReason::NativeExport));
             }
         }
 
         for static_symbol in binding_context.symbols().statics() {
-            if has_visible_generic_parameters(binding_context.symbols(), static_symbol.id().into())
-            {
+            if has_visible_generic_parameters(binding_context.symbols(), static_symbol.id().into()) {
                 continue;
             }
 
@@ -103,15 +94,13 @@ impl Compilation {
                 cancellation,
             )?;
 
-            let native_direction =
-                self.foreign_static_direction(static_symbol.id(), cancellation)?;
+            let native_direction = self.foreign_static_direction(static_symbol.id(), cancellation)?;
 
             if native_direction == Some(bray_symbols::ForeignCallableDirection::Import) {
                 continue;
             }
 
-            let native_export =
-                native_direction == Some(bray_symbols::ForeignCallableDirection::Export);
+            let native_export = native_direction == Some(bray_symbols::ForeignCallableDirection::Export);
 
             // Initializer behavior includes conservative cleanup of aggregate temporaries.
             // The concrete stored type determines whether unused storage has cleanup work.
@@ -147,9 +136,7 @@ impl Compilation {
             }
 
             if let Some(declaration) = StaticSymbolId::try_from_any(symbol) {
-                if let Some(root) =
-                    self.product_root_static(declaration, &binding_context, target, cancellation)?
-                {
+                if let Some(root) = self.product_root_static(declaration, &binding_context, target, cancellation)? {
                     roots.push(ConcreteCodegenRoot::new(root, reason));
                 }
 
@@ -175,16 +162,13 @@ impl Compilation {
             let (callable, witnesses) =
                 self.product_root_callable(symbol, definition, &binding_context, cancellation)?;
 
-            let callable =
-                self.concrete_codegen_callable(callable, witnesses, target, cancellation)?;
+            let callable = self.concrete_codegen_callable(callable, witnesses, target, cancellation)?;
 
             if semantic.kind() == ProductKind::Library {
                 roots.extend(
                     self.concrete_codegen_callable_defaults(definition, &callable)?
                         .into_iter()
-                        .map(|root| {
-                            ConcreteCodegenRoot::new(root, NativeDemandReason::CallableDefault)
-                        }),
+                        .map(|root| ConcreteCodegenRoot::new(root, NativeDemandReason::CallableDefault)),
                 );
             }
 
@@ -223,10 +207,7 @@ impl Compilation {
             ))
         })?;
 
-        let substitution = empty_substitution(
-            binding_context.semantic_values(),
-            AnySymbolId::Static(declaration),
-        )?;
+        let substitution = empty_substitution(binding_context.semantic_values(), AnySymbolId::Static(declaration))?;
 
         let (witnesses, diagnostics) = self.static_instance_witnesses(
             declaration,
@@ -240,9 +221,7 @@ impl Compilation {
         )?;
 
         if diagnostics.has_errors() {
-            return Err(
-                super::super::super::CodegenPreparationError::Diagnostics(diagnostics).into(),
-            );
+            return Err(super::super::super::CodegenPreparationError::Diagnostics(diagnostics).into());
         }
 
         let instance = bray_symbols::StaticInstanceKey::new(
@@ -260,10 +239,7 @@ impl Compilation {
             instance,
             specialization,
             &witnesses,
-            bray_ir::MirTargetContract::new(
-                target.profile().clone(),
-                self.selected_target().target().runtime_abi(),
-            ),
+            bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
         )))
     }
 
@@ -285,37 +261,22 @@ impl Compilation {
         definition: CallableDefinitionId,
         binding_context: &super::super::super::binder::CompilationBindingContext<'_>,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            CallableInstanceData,
-            Vec<bray_symbols::ImplementationInstanceId>,
-        ),
-        NativeProductPlanningError,
-    > {
-        let Some(implementation) = binding_context
-            .symbols()
-            .containing_symbol(symbol)
-            .and_then(ImplementationSymbolId::try_from_any)
+    ) -> Result<(CallableInstanceData, Vec<bray_symbols::ImplementationInstanceId>), NativeProductPlanningError> {
+        let Some(implementation) =
+            binding_context.symbols().containing_symbol(symbol).and_then(ImplementationSymbolId::try_from_any)
         else {
             let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
 
-            return Ok((
-                CallableInstanceData::new(definition, substitution),
-                Vec::new(),
-            ));
+            return Ok((CallableInstanceData::new(definition, substitution), Vec::new()));
         };
 
         if matches!(implementation, ImplementationSymbolId::Inherent(_)) {
             let values = self.semantic_value_store()?;
 
-            let implementation_substitution =
-                empty_substitution(values, implementation.into_any())?;
+            let implementation_substitution = empty_substitution(values, implementation.into_any())?;
 
-            let callable = super::super::super::implementation::callable_instance(
-                values,
-                symbol,
-                [implementation_substitution],
-            )?;
+            let callable =
+                super::super::super::implementation::callable_instance(values, symbol, [implementation_substitution])?;
 
             return Ok((callable, Vec::new()));
         }
@@ -358,11 +319,7 @@ pub(super) fn product_entry_symbols(
     test_discovery: Option<&super::super::super::testing::TestDiscovery>,
 ) -> Result<Vec<AnySymbolId>, NativeProductPlanningError> {
     match semantic.kind() {
-        ProductKind::Executable => Ok(semantic
-            .entrypoint()
-            .map(AnySymbolId::from)
-            .into_iter()
-            .collect()),
+        ProductKind::Executable => Ok(semantic.entrypoint().map(AnySymbolId::from).into_iter().collect()),
         ProductKind::Test => {
             let discovery = test_discovery.ok_or_else(|| {
                 FactQueryError::from(ProductQueryFailure::missing(

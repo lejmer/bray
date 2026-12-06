@@ -6,8 +6,8 @@ use bray_base::shared_slice;
 use bray_symbols::TestExecutionConstraint;
 
 use crate::{
-    TestCapturePolicy, TestEntryMetadata, TestIdentity, TestInfrastructureFailure,
-    TestInvocationPlan, TestInvocationResult, TestSelection,
+    TestCapturePolicy, TestEntryMetadata, TestIdentity, TestInfrastructureFailure, TestInvocationPlan,
+    TestInvocationResult, TestSelection,
 };
 
 /// Command-wide test execution mode.
@@ -27,9 +27,7 @@ impl TestExecutionMode {
     pub const fn maximum_concurrency(self) -> NonZeroUsize {
         match self {
             Self::Sequential => NonZeroUsize::MIN,
-            Self::Parallel {
-                maximum_concurrency,
-            } => maximum_concurrency,
+            Self::Parallel { maximum_concurrency } => maximum_concurrency,
         }
     }
 }
@@ -76,21 +74,12 @@ impl TestExecutionPlan {
         mode: TestExecutionMode,
         capture_byte_budget: u64,
     ) -> Result<Self, TestExecutionPlanBuildError> {
-        let mut entries = selections
-            .into_iter()
-            .flat_map(TestSelection::entries)
-            .cloned()
-            .collect::<Vec<_>>();
+        let mut entries = selections.into_iter().flat_map(TestSelection::entries).cloned().collect::<Vec<_>>();
 
         entries.sort_by(|left, right| left.identity().cmp(right.identity()));
 
-        if let Some(duplicate) = entries
-            .windows(2)
-            .find(|pair| pair[0].identity() == pair[1].identity())
-        {
-            return Err(TestExecutionPlanBuildError::DuplicateIdentity(
-                duplicate[1].identity().clone(),
-            ));
+        if let Some(duplicate) = entries.windows(2).find(|pair| pair[0].identity() == pair[1].identity()) {
+            return Err(TestExecutionPlanBuildError::DuplicateIdentity(duplicate[1].identity().clone()));
         }
 
         let mut invocations = invocations.into_iter().collect::<Vec<_>>();
@@ -106,9 +95,7 @@ impl TestExecutionPlan {
 
         for (entry, invocation) in entries.iter().zip(&invocations) {
             if entry.identity() != invocation.identity() {
-                return Err(TestExecutionPlanBuildError::InvocationIdentityMismatch(
-                    invocation.identity().clone(),
-                ));
+                return Err(TestExecutionPlanBuildError::InvocationIdentityMismatch(invocation.identity().clone()));
             }
 
             let required = capture_reservation(invocation.capture());
@@ -219,9 +206,7 @@ struct ActiveAdmission {
 impl TestAdmissionSchedule {
     /// Creates an empty admission schedule over one validated plan.
     pub fn new(plan: TestExecutionPlan) -> Self {
-        let completed = std::iter::repeat_with(|| None)
-            .take(plan.entries().len())
-            .collect();
+        let completed = std::iter::repeat_with(|| None).take(plan.entries().len()).collect();
 
         Self {
             plan,
@@ -253,10 +238,7 @@ impl TestAdmissionSchedule {
 
         let capture_bytes = capture_reservation(invocation.capture());
 
-        let available_capture = self
-            .plan
-            .capture_byte_budget()
-            .saturating_sub(self.active_capture_bytes);
+        let available_capture = self.plan.capture_byte_budget().saturating_sub(self.active_capture_bytes);
 
         if capture_bytes > available_capture {
             return None;
@@ -268,14 +250,7 @@ impl TestAdmissionSchedule {
         self.active_capture_bytes += capture_bytes;
         self.active_serial = serial;
 
-        self.active.insert(
-            invocation.identity().clone(),
-            ActiveAdmission {
-                catalog_index,
-                capture_bytes,
-                serial,
-            },
-        );
+        self.active.insert(invocation.identity().clone(), ActiveAdmission { catalog_index, capture_bytes, serial });
 
         Some(TestAdmission {
             catalog_index,
@@ -291,28 +266,20 @@ impl TestAdmissionSchedule {
         result: TestInvocationResult,
     ) -> Result<(), TestSchedulingError> {
         if result.identity() != admission.invocation().identity() {
-            return Err(TestSchedulingError::ResultIdentityMismatch(
-                result.identity().clone(),
-            ));
+            return Err(TestSchedulingError::ResultIdentityMismatch(result.identity().clone()));
         }
 
         let Some(active) = self.active.remove(result.identity()) else {
-            return Err(TestSchedulingError::InvocationNotActive(
-                result.identity().clone(),
-            ));
+            return Err(TestSchedulingError::InvocationNotActive(result.identity().clone()));
         };
 
         if active.catalog_index != admission.catalog_index() {
             self.active.insert(result.identity().clone(), active);
 
-            return Err(TestSchedulingError::InvocationNotActive(
-                result.identity().clone(),
-            ));
+            return Err(TestSchedulingError::InvocationNotActive(result.identity().clone()));
         }
 
-        self.active_capture_bytes = self
-            .active_capture_bytes
-            .saturating_sub(active.capture_bytes);
+        self.active_capture_bytes = self.active_capture_bytes.saturating_sub(active.capture_bytes);
 
         if active.serial {
             self.active_serial = false;
@@ -372,18 +339,15 @@ mod tests {
 
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
     use bray_symbols::{
-        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint,
-        TestResultShape,
+        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
 
-    use super::{
-        TestAdmission, TestAdmissionSchedule, TestExecutionMode, TestExecutionPlan, TestStopReason,
-    };
+    use super::{TestAdmission, TestAdmissionSchedule, TestExecutionMode, TestExecutionPlan, TestStopReason};
     use crate::test_support::{product, product_named};
     use crate::{
-        CapturedStream, TestCaptureLimits, TestCapturePolicy, TestCatalog, TestDeclarationPath,
-        TestDuration, TestEntryMetadata, TestIdentity, TestInvocationPlan, TestInvocationResult,
-        TestOutcome, TestSelection, TestSelectionQuery, TestSourceAnchor, TestTimeoutPolicy,
+        CapturedStream, TestCaptureLimits, TestCapturePolicy, TestCatalog, TestDeclarationPath, TestDuration,
+        TestEntryMetadata, TestIdentity, TestInvocationPlan, TestInvocationResult, TestOutcome, TestSelection,
+        TestSelectionQuery, TestSourceAnchor, TestTimeoutPolicy,
     };
 
     #[test]
@@ -401,15 +365,7 @@ mod tests {
 
         complete(&mut schedule, &first);
 
-        assert_eq!(
-            admission(&mut schedule)
-                .entry()
-                .identity()
-                .declaration()
-                .name()
-                .as_str(),
-            "second"
-        );
+        assert_eq!(admission(&mut schedule).entry().identity().declaration().name().as_str(), "second");
     }
 
     #[test]
@@ -420,13 +376,7 @@ mod tests {
             entry("third", TestExecutionConstraint::Parallel),
         ]);
 
-        let plan = plan(
-            &selection,
-            TestExecutionMode::Parallel {
-                maximum_concurrency: nonzero(2),
-            },
-            128,
-        );
+        let plan = plan(&selection, TestExecutionMode::Parallel { maximum_concurrency: nonzero(2) }, 128);
 
         let mut schedule = TestAdmissionSchedule::new(plan);
         let first = admission(&mut schedule);
@@ -457,30 +407,20 @@ mod tests {
 
         let first_selection = selection_for_product(
             first_product.clone(),
-            [entry_for_product(
-                first_product,
-                "first",
-                TestExecutionConstraint::Parallel,
-            )],
+            [entry_for_product(first_product, "first", TestExecutionConstraint::Parallel)],
         );
 
         let second_selection = selection_for_product(
             second_product.clone(),
             [
-                entry_for_product(
-                    second_product.clone(),
-                    "a_serial",
-                    TestExecutionConstraint::Serial,
-                ),
+                entry_for_product(second_product.clone(), "a_serial", TestExecutionConstraint::Serial),
                 entry_for_product(second_product, "z_last", TestExecutionConstraint::Parallel),
             ],
         );
 
         let plan = plan_for_selections(
             [&first_selection, &second_selection],
-            TestExecutionMode::Parallel {
-                maximum_concurrency: nonzero(3),
-            },
+            TestExecutionMode::Parallel { maximum_concurrency: nonzero(3) },
             128,
         );
 
@@ -499,10 +439,7 @@ mod tests {
 
         let last = admission(&mut schedule);
 
-        assert_eq!(
-            last.entry().identity().declaration().name().as_str(),
-            "z_last"
-        );
+        assert_eq!(last.entry().identity().declaration().name().as_str(), "z_last");
     }
 
     #[test]
@@ -512,27 +449,17 @@ mod tests {
 
         let first_selection = selection_for_product(
             first_product.clone(),
-            [entry_for_product(
-                first_product,
-                "first",
-                TestExecutionConstraint::Parallel,
-            )],
+            [entry_for_product(first_product, "first", TestExecutionConstraint::Parallel)],
         );
 
         let second_selection = selection_for_product(
             second_product.clone(),
-            [entry_for_product(
-                second_product,
-                "second",
-                TestExecutionConstraint::Parallel,
-            )],
+            [entry_for_product(second_product, "second", TestExecutionConstraint::Parallel)],
         );
 
         let plan = plan_for_selections(
             [&first_selection, &second_selection],
-            TestExecutionMode::Parallel {
-                maximum_concurrency: nonzero(2),
-            },
+            TestExecutionMode::Parallel { maximum_concurrency: nonzero(2) },
             64,
         );
 
@@ -543,15 +470,7 @@ mod tests {
 
         complete(&mut schedule, &first);
 
-        assert_eq!(
-            admission(&mut schedule)
-                .entry()
-                .identity()
-                .declaration()
-                .name()
-                .as_str(),
-            "second"
-        );
+        assert_eq!(admission(&mut schedule).entry().identity().declaration().name().as_str(), "second");
     }
 
     #[test]
@@ -562,13 +481,7 @@ mod tests {
             entry("third", TestExecutionConstraint::Parallel),
         ]);
 
-        let plan = plan(
-            &selection,
-            TestExecutionMode::Parallel {
-                maximum_concurrency: nonzero(2),
-            },
-            128,
-        );
+        let plan = plan(&selection, TestExecutionMode::Parallel { maximum_concurrency: nonzero(2) }, 128);
 
         let mut schedule = TestAdmissionSchedule::new(plan);
 
@@ -577,21 +490,14 @@ mod tests {
 
         let active = schedule.stop(TestStopReason::Cancelled);
 
-        let names = active
-            .iter()
-            .map(|identity| identity.declaration().name().as_str())
-            .collect::<Vec<_>>();
+        let names = active.iter().map(|identity| identity.declaration().name().as_str()).collect::<Vec<_>>();
 
         assert_eq!(names, ["first", "second"]);
         assert!(schedule.admit_next().is_none());
         assert_eq!(schedule.stop_reason(), Some(TestStopReason::Cancelled));
     }
 
-    fn plan(
-        selection: &TestSelection,
-        mode: TestExecutionMode,
-        capture_byte_budget: u64,
-    ) -> TestExecutionPlan {
+    fn plan(selection: &TestSelection, mode: TestExecutionMode, capture_byte_budget: u64) -> TestExecutionPlan {
         plan_for_selections([selection], mode, capture_byte_budget)
     }
 
@@ -612,19 +518,12 @@ mod tests {
             })
         });
 
-        TestExecutionPlan::try_new(
-            selections.iter().copied(),
-            invocations,
-            mode,
-            capture_byte_budget,
-        )
-        .unwrap_or_else(|error| panic!("test execution plan must be valid: {error:?}"))
+        TestExecutionPlan::try_new(selections.iter().copied(), invocations, mode, capture_byte_budget)
+            .unwrap_or_else(|error| panic!("test execution plan must be valid: {error:?}"))
     }
 
     fn admission(schedule: &mut TestAdmissionSchedule) -> TestAdmission {
-        schedule
-            .admit_next()
-            .unwrap_or_else(|| panic!("next test must be admitted"))
+        schedule.admit_next().unwrap_or_else(|| panic!("next test must be admitted"))
     }
 
     fn complete(schedule: &mut TestAdmissionSchedule, admission: &TestAdmission) {
@@ -635,9 +534,7 @@ mod tests {
             CapturedStream::captured([], 0, None),
         );
 
-        schedule
-            .complete(admission, result)
-            .unwrap_or_else(|error| panic!("test invocation must complete: {error:?}"));
+        schedule.complete(admission, result).unwrap_or_else(|error| panic!("test invocation must complete: {error:?}"));
     }
 
     fn selection(entries: impl IntoIterator<Item = TestEntryMetadata>) -> TestSelection {
@@ -665,20 +562,16 @@ mod tests {
         name: &str,
         constraint: TestExecutionConstraint,
     ) -> TestEntryMetadata {
-        let module = ModulePathKey::try_new(["example", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
-        let name =
-            SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
+        let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(
-                SourceId::new(0),
-                TextRange::new(TextSize::ZERO, TextSize::ZERO),
-            ),
+            SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
             SourceVersion::new(0),
         );
 

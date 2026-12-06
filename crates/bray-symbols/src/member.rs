@@ -45,9 +45,7 @@ impl NameAccess {
     pub const fn allows(self, visibility: MemberVisibility, origin: crate::SymbolOrigin) -> bool {
         match self {
             Self::Public => visibility.is_public(),
-            Self::Local => {
-                !matches!(origin, crate::SymbolOrigin::Imported) || visibility.is_public()
-            }
+            Self::Local => !matches!(origin, crate::SymbolOrigin::Imported) || visibility.is_public(),
             Self::Internal => true,
         }
     }
@@ -80,18 +78,8 @@ pub struct MemberEntry<I> {
 
 impl<I> MemberEntry<I> {
     /// Creates a typed ordinary-name member entry.
-    pub const fn new(
-        id: I,
-        name: SymbolName,
-        visibility: MemberVisibility,
-        validity: MemberValidity,
-    ) -> Self {
-        Self {
-            id,
-            name,
-            visibility,
-            validity,
-        }
+    pub const fn new(id: I, name: SymbolName, visibility: MemberVisibility, validity: MemberValidity) -> Self {
+        Self { id, name, visibility, validity }
     }
 
     /// Returns the exact or closed-family ID stored by this collection.
@@ -158,34 +146,18 @@ impl<T, C> MemberLookupResult<T, C> {
             Self::Found(value) => MemberLookupResult::Found(map_found(value)),
             Self::NotFound => MemberLookupResult::NotFound,
             Self::UndeclaredDependency => MemberLookupResult::UndeclaredDependency,
-            Self::WrongKind(candidates) => MemberLookupResult::WrongKind(
-                candidates
-                    .into_vec()
-                    .into_iter()
-                    .map(map_candidate)
-                    .collect(),
-            ),
-            Self::Ambiguous(candidates) => MemberLookupResult::Ambiguous(
-                candidates
-                    .into_vec()
-                    .into_iter()
-                    .map(map_candidate)
-                    .collect(),
-            ),
-            Self::Inaccessible(candidates) => MemberLookupResult::Inaccessible(
-                candidates
-                    .into_vec()
-                    .into_iter()
-                    .map(map_candidate)
-                    .collect(),
-            ),
-            Self::Malformed(candidates) => MemberLookupResult::Malformed(
-                candidates
-                    .into_vec()
-                    .into_iter()
-                    .map(map_candidate)
-                    .collect(),
-            ),
+            Self::WrongKind(candidates) => {
+                MemberLookupResult::WrongKind(candidates.into_vec().into_iter().map(map_candidate).collect())
+            }
+            Self::Ambiguous(candidates) => {
+                MemberLookupResult::Ambiguous(candidates.into_vec().into_iter().map(map_candidate).collect())
+            }
+            Self::Inaccessible(candidates) => {
+                MemberLookupResult::Inaccessible(candidates.into_vec().into_iter().map(map_candidate).collect())
+            }
+            Self::Malformed(candidates) => {
+                MemberLookupResult::Malformed(candidates.into_vec().into_iter().map(map_candidate).collect())
+            }
         }
     }
 }
@@ -228,9 +200,7 @@ where
     I: Copy + Ord,
 {
     /// Builds a typed collection in canonical enumeration order.
-    pub fn new(
-        members: impl IntoIterator<Item = I>,
-    ) -> Result<Self, MemberCollectionBuildError<I>> {
+    pub fn new(members: impl IntoIterator<Item = I>) -> Result<Self, MemberCollectionBuildError<I>> {
         let members = members.into_iter().collect::<Vec<_>>().into_boxed_slice();
 
         validate_distinct_members(members.iter().copied())?;
@@ -294,9 +264,7 @@ where
     I: Copy + Ord,
 {
     /// Builds an ordinary-name index in canonical candidate order.
-    pub fn new(
-        members: impl IntoIterator<Item = MemberEntry<I>>,
-    ) -> Result<Self, MemberCollectionBuildError<I>> {
+    pub fn new(members: impl IntoIterator<Item = MemberEntry<I>>) -> Result<Self, MemberCollectionBuildError<I>> {
         let members = members.into_iter().collect::<Vec<_>>().into_boxed_slice();
         let mut name_index = BTreeMap::<SymbolName, Vec<usize>>::new();
 
@@ -308,16 +276,10 @@ where
 
         for (index, member) in members.iter().enumerate() {
             // The lookup key and member entry share one immutable allocation.
-            name_index
-                .entry(member.name.clone())
-                .or_default()
-                .push(index);
+            name_index.entry(member.name.clone()).or_default().push(index);
         }
 
-        let name_index = name_index
-            .into_iter()
-            .map(|(name, indexes)| (name, indexes.into_boxed_slice()))
-            .collect();
+        let name_index = name_index.into_iter().map(|(name, indexes)| (name, indexes.into_boxed_slice())).collect();
 
         Ok(Self {
             members,
@@ -406,11 +368,8 @@ where
         }
 
         if accessible.is_empty() {
-            let candidates = indexes
-                .iter()
-                .map(|index| self.members[*index].id())
-                .collect::<Vec<_>>()
-                .into_boxed_slice();
+            let candidates =
+                indexes.iter().map(|index| self.members[*index].id()).collect::<Vec<_>>().into_boxed_slice();
 
             return MemberLookupResult::Inaccessible(candidates);
         }
@@ -432,15 +391,10 @@ where
     C: IntoIterator<Item = M>,
     M: IntoIterator<Item = T>,
 {
-    direct_members
-        .into_iter()
-        .chain(contributions.into_iter().flat_map(IntoIterator::into_iter))
-        .collect()
+    direct_members.into_iter().chain(contributions.into_iter().flat_map(IntoIterator::into_iter)).collect()
 }
 
-fn validate_distinct_members<I>(
-    members: impl IntoIterator<Item = I>,
-) -> Result<(), MemberCollectionBuildError<I>>
+fn validate_distinct_members<I>(members: impl IntoIterator<Item = I>) -> Result<(), MemberCollectionBuildError<I>>
 where
     I: Copy + Ord,
 {
@@ -460,8 +414,8 @@ mod tests {
     use std::hash::{DefaultHasher, Hash, Hasher};
 
     use super::{
-        MemberCollectionBuildError, MemberEntry, MemberLookupIndex, MemberLookupResult,
-        MemberValidity, MemberVisibility, TypedMemberCollection,
+        MemberCollectionBuildError, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity,
+        MemberVisibility, TypedMemberCollection,
     };
     use crate::SymbolName;
 
@@ -488,17 +442,12 @@ mod tests {
             TestMemberId::Function(0),
             TestMemberId::Structure(0),
         ] {
-            assert_eq!(
-                collection.entry(id),
-                collection.members().iter().find(|member| member.id() == id),
-            );
+            assert_eq!(collection.entry(id), collection.members().iter().find(|member| member.id() == id),);
         }
 
         assert_eq!(
             collection.lookup("shared"),
-            MemberLookupResult::Ambiguous(
-                [TestMemberId::Structure(9), TestMemberId::Function(1)].into(),
-            ),
+            MemberLookupResult::Ambiguous([TestMemberId::Structure(9), TestMemberId::Function(1)].into(),),
         );
 
         let mut expected_hash = DefaultHasher::new();
@@ -514,10 +463,8 @@ mod tests {
 
     #[test]
     fn one_ordinary_namespace_preserves_cross_kind_ambiguity_in_source_order() {
-        let collection = lookup_index([
-            member(TestMemberId::Function(1), "item"),
-            member(TestMemberId::Structure(2), "item"),
-        ]);
+        let collection =
+            lookup_index([member(TestMemberId::Function(1), "item"), member(TestMemberId::Structure(2), "item")]);
 
         assert_eq!(
             collection.lookup("item"),
@@ -536,15 +483,9 @@ mod tests {
             TestMemberId::Structure(_) => None,
         });
 
-        assert_eq!(
-            result,
-            MemberLookupResult::WrongKind(vec![TestMemberId::Structure(1)].into_boxed_slice())
-        );
+        assert_eq!(result, MemberLookupResult::WrongKind(vec![TestMemberId::Structure(1)].into_boxed_slice()));
 
-        assert_eq!(
-            collection.lookup("Missing").classify(|_| Some(0)),
-            MemberLookupResult::NotFound
-        );
+        assert_eq!(collection.lookup("Missing").classify(|_| Some(0)), MemberLookupResult::NotFound);
     }
 
     #[test]
@@ -564,19 +505,9 @@ mod tests {
     #[test]
     fn public_lookup_filters_internal_candidates_without_creating_precedence() {
         let collection = MemberLookupIndex::new([
-            member_with(
-                TestMemberId::Function(1),
-                "run",
-                MemberVisibility::Internal,
-                MemberValidity::Valid,
-            ),
+            member_with(TestMemberId::Function(1), "run", MemberVisibility::Internal, MemberValidity::Valid),
             member(TestMemberId::Function(2), "run"),
-            member_with(
-                TestMemberId::Function(3),
-                "hidden",
-                MemberVisibility::Internal,
-                MemberValidity::Valid,
-            ),
+            member_with(TestMemberId::Function(3), "hidden", MemberVisibility::Internal, MemberValidity::Valid),
         ]);
 
         let Ok(collection) = collection else {
@@ -590,10 +521,7 @@ mod tests {
             )
         );
 
-        assert_eq!(
-            collection.lookup_public("run"),
-            MemberLookupResult::Found(TestMemberId::Function(2))
-        );
+        assert_eq!(collection.lookup_public("run"), MemberLookupResult::Found(TestMemberId::Function(2)));
 
         assert_eq!(
             collection.lookup_public("hidden"),
@@ -604,18 +532,8 @@ mod tests {
     #[test]
     fn context_specific_access_can_use_member_identity_and_visibility() {
         let collection = lookup_index([
-            member_with(
-                TestMemberId::Function(1),
-                "run",
-                MemberVisibility::Internal,
-                MemberValidity::Valid,
-            ),
-            member_with(
-                TestMemberId::Function(2),
-                "run",
-                MemberVisibility::Internal,
-                MemberValidity::Valid,
-            ),
+            member_with(TestMemberId::Function(1), "run", MemberVisibility::Internal, MemberValidity::Valid),
+            member_with(TestMemberId::Function(2), "run", MemberVisibility::Internal, MemberValidity::Valid),
         ]);
 
         assert_eq!(
@@ -628,12 +546,7 @@ mod tests {
     fn malformed_candidates_are_never_selected_arbitrarily() {
         let collection = MemberLookupIndex::new([
             member(TestMemberId::Function(1), "run"),
-            member_with(
-                TestMemberId::Function(2),
-                "run",
-                MemberVisibility::Public,
-                MemberValidity::Malformed,
-            ),
+            member_with(TestMemberId::Function(2), "run", MemberVisibility::Public, MemberValidity::Malformed),
         ]);
 
         let Ok(collection) = collection else {
@@ -661,14 +574,8 @@ mod tests {
         let lookup_index = MemberLookupIndex::aggregate_type_associated(
             [member(TestMemberId::Function(1), "shared")],
             [
-                vec![
-                    member(TestMemberId::Function(2), "first"),
-                    member(TestMemberId::Function(3), "shared"),
-                ],
-                vec![
-                    member(TestMemberId::Function(4), "second"),
-                    member(TestMemberId::Function(5), "shared"),
-                ],
+                vec![member(TestMemberId::Function(2), "first"), member(TestMemberId::Function(3), "shared")],
+                vec![member(TestMemberId::Function(4), "second"), member(TestMemberId::Function(5), "shared")],
             ],
         );
 
@@ -694,12 +601,8 @@ mod tests {
         assert_eq!(
             lookup_index.lookup("shared"),
             MemberLookupResult::Ambiguous(
-                vec![
-                    TestMemberId::Function(1),
-                    TestMemberId::Function(3),
-                    TestMemberId::Function(5)
-                ]
-                .into_boxed_slice()
+                vec![TestMemberId::Function(1), TestMemberId::Function(3), TestMemberId::Function(5)]
+                    .into_boxed_slice()
             )
         );
     }
@@ -710,18 +613,11 @@ mod tests {
 
         let collection = TypedMemberCollection::new([duplicate, duplicate]);
 
-        let lookup_index =
-            MemberLookupIndex::new([member(duplicate, "first"), member(duplicate, "second")]);
+        let lookup_index = MemberLookupIndex::new([member(duplicate, "first"), member(duplicate, "second")]);
 
-        assert_eq!(
-            collection,
-            Err(MemberCollectionBuildError::DuplicateMember(duplicate))
-        );
+        assert_eq!(collection, Err(MemberCollectionBuildError::DuplicateMember(duplicate)));
 
-        assert_eq!(
-            lookup_index,
-            Err(MemberCollectionBuildError::DuplicateMember(duplicate))
-        );
+        assert_eq!(lookup_index, Err(MemberCollectionBuildError::DuplicateMember(duplicate)));
     }
 
     #[test]
@@ -733,9 +629,7 @@ mod tests {
         assert_send_sync::<MemberLookupResult<TestMemberId>>();
     }
 
-    fn lookup_index(
-        members: impl IntoIterator<Item = MemberEntry<TestMemberId>>,
-    ) -> MemberLookupIndex<TestMemberId> {
+    fn lookup_index(members: impl IntoIterator<Item = MemberEntry<TestMemberId>>) -> MemberLookupIndex<TestMemberId> {
         match MemberLookupIndex::new(members) {
             Ok(index) => index,
             Err(error) => panic!("test members must have distinct IDs: {error:?}"),

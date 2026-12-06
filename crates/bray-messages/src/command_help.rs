@@ -10,8 +10,7 @@ pub const FORMATTER_ABOUT: &str = "Format Bray source files or standard input";
 /// Describes the project workspace option.
 pub const WORKSPACE: &str = "Use DIRECTORY as the project workspace root";
 /// Describes the toolchain-root option.
-pub const TOOLCHAIN_ROOT: &str =
-    "Load compiler, standard library, and runtime artifacts from DIRECTORY";
+pub const TOOLCHAIN_ROOT: &str = "Load compiler, standard library, and runtime artifacts from DIRECTORY";
 /// Describes the worker-count option.
 pub const CPU_COUNT: &str = "Run compiler work with at most N worker threads. N must be positive";
 /// Describes the output-format option.
@@ -34,8 +33,7 @@ pub const PROFILE_OUTPUT: &str = "Write detailed profile reports under DIRECTORY
 /// Describes project initialization.
 pub const INIT: &str = "Create a Bray project manifest and source layout";
 /// Describes project checking.
-pub const CHECK: &str =
-    "Parse, bind, and type-check the selected product without emitting native artifacts";
+pub const CHECK: &str = "Parse, bind, and type-check the selected product without emitting native artifacts";
 /// Describes project building.
 pub const BUILD: &str = "Compile the selected product and emit its configured artifacts";
 /// Describes project execution.
@@ -88,22 +86,19 @@ pub const TEST_CAPTURE_LIMIT: &str = "Capture at most BYTES from each output str
 /// Describes successful test output display.
 pub const TEST_SHOW_OUTPUT: &str = "Show captured output for successful tests as well as failures";
 /// Describes test filters.
-pub const TEST_FILTER: &str =
-    "Run tests whose function name contains FILTER. Each name must match every filter";
+pub const TEST_FILTER: &str = "Run tests whose function name contains FILTER. Each name must match every filter";
 /// Describes format verification.
 pub const FORMAT_CHECK: &str = "Report files that would change without rewriting them";
 /// Describes formatter configuration.
 pub const FORMAT_CONFIG: &str = "Read formatter configuration from FILE";
 /// Describes source-file inputs.
-pub const SOURCE_FILE: &str =
-    "Read Bray source from FILE. Use - for standard input where supported";
+pub const SOURCE_FILE: &str = "Read Bray source from FILE. Use - for standard input where supported";
 /// Describes inspection representation selection.
 pub const INSPECTION: &str = "Select the representation to render";
 /// Describes a source identity used for inspection.
 pub const SOURCE_ID: &str = "Inspect the loaded source with numeric identity N";
 /// Describes a source byte offset used for inspection.
-pub const SOURCE_OFFSET: &str =
-    "Inspect the innermost program element containing UTF-8 byte OFFSET";
+pub const SOURCE_OFFSET: &str = "Inspect the innermost program element containing UTF-8 byte OFFSET";
 /// Describes source annotations in MIR notation.
 pub const MIR_SOURCE: &str = "Include source-anchored comments in MIR notation";
 /// Describes profile report paths.
@@ -147,14 +142,11 @@ pub const SOURCE_PACKAGE: &str = "Treat source declarations as owned by package 
 /// Describes product kind selection.
 pub const PRODUCT_KIND: &str = "Compile the selected product as this product kind";
 /// Describes dependency product selection.
-pub const DEPENDENCY_PRODUCT: &str =
-    "Import product PACKAGE/PRODUCT. Repeat in the same order as dependency paths";
+pub const DEPENDENCY_PRODUCT: &str = "Import product PACKAGE/PRODUCT. Repeat in the same order as dependency paths";
 /// Describes dependency interface paths.
-pub const DEPENDENCY_INTERFACE: &str =
-    "Load the corresponding dependency package interface from PATH";
+pub const DEPENDENCY_INTERFACE: &str = "Load the corresponding dependency package interface from PATH";
 /// Describes dependency implementation paths.
-pub const DEPENDENCY_IMPLEMENTATION: &str =
-    "Load the corresponding dependency implementation archive from PATH";
+pub const DEPENDENCY_IMPLEMENTATION: &str = "Load the corresponding dependency implementation archive from PATH";
 /// Describes compiler backend selection.
 pub const BACKEND: &str = "Generate native code with the selected native-code generator";
 /// Describes LLVM backend selection.
@@ -170,8 +162,7 @@ pub const BUILD_OUTPUT: &str = "Write build artifacts under DIRECTORY";
 /// Reports an empty compiler-host linker-map destination.
 pub const LINKER_MAP_OUTPUT_INVALID: &str = "linker-map output path must not be empty";
 /// Reports an invalid compiler-host output namespace.
-pub const MANAGED_OUTPUT_DIRECTORY_INVALID: &str =
-    "managed output directory must be a normalized relative path";
+pub const MANAGED_OUTPUT_DIRECTORY_INVALID: &str = "managed output directory must be a normalized relative path";
 /// Describes test catalog output.
 pub const TEST_CATALOG: &str = "Publish the emitted test catalog with the native host";
 /// Describes requested build artifacts.
@@ -204,8 +195,7 @@ pub const TARGET_AARCH64_MACOS: &str = "Apple silicon macOS";
 /// Describes an assembly artifact.
 pub const ARTIFACT_ASSEMBLY: &str = "Backend-generated assembly source";
 /// Describes textual backend IR.
-pub const ARTIFACT_BACKEND_IR: &str =
-    "Backend textual intermediate representation after backend optimization";
+pub const ARTIFACT_BACKEND_IR: &str = "Backend textual intermediate representation after backend optimization";
 /// Describes textual backend IR before backend optimization.
 pub const ARTIFACT_UNOPTIMIZED_BACKEND_IR: &str =
     "Backend textual intermediate representation as translated, before backend optimization";
@@ -214,16 +204,14 @@ pub const ARTIFACT_BACKEND_BITCODE: &str = "Backend binary intermediate represen
 /// Describes a relocatable object.
 pub const ARTIFACT_OBJECT: &str = "Relocatable native object file";
 /// Describes an executable module.
-pub const ARTIFACT_EXECUTABLE_MODULE: &str =
-    "Native executable module before final product linking";
+pub const ARTIFACT_EXECUTABLE_MODULE: &str = "Native executable module before final product linking";
 /// Describes a debug companion.
 pub const ARTIFACT_DEBUG_COMPANION: &str = "Platform debug-information companion artifact";
 /// Describes a package interface.
 pub const ARTIFACT_PACKAGE_INTERFACE: &str = "Portable checked package interface";
 /// Describes a package implementation.
 pub const ARTIFACT_PACKAGE_IMPLEMENTATION: &str = "Native package implementation archive";
-pub const ARTIFACT_PACKAGE_NATIVE_IMPLEMENTATION: &str =
-    "Packed library bitcode for optimized linking";
+pub const ARTIFACT_PACKAGE_NATIVE_IMPLEMENTATION: &str = "Packed library bitcode for optimized linking";
 /// Describes dependency metadata.
 pub const ARTIFACT_DEPENDENCY_METADATA: &str = "Metadata describing emitted dependency artifacts";
 /// Describes an executable.
@@ -236,8 +224,7 @@ pub const ARTIFACT_SHARED_LIBRARY: &str = "Final shared library product";
 pub const ARTIFACT_LINKED_COMPANION: &str = "Platform companion emitted during final linking";
 
 /// Describes performance-observation runtime support.
-pub const CAPABILITY_PERFORMANCE_OBSERVATION: &str =
-    "Compiler-generated performance observation hooks";
+pub const CAPABILITY_PERFORMANCE_OBSERVATION: &str = "Compiler-generated performance observation hooks";
 /// Describes cooperative execution support.
 pub const CAPABILITY_COOPERATIVE: &str = "Cooperative task scheduling";
 /// Describes local execution lanes.
@@ -254,20 +241,17 @@ pub const CAPABILITY_MAIN_THREAD: &str = "Execution constrained to the process m
 pub const CAPABILITY_REACTOR: &str = "Event-reactor integration";
 
 /// Describes managed build-storage inspection.
-pub const STORAGE: &str =
-    "Report managed build storage across all retained products, targets, and profiles";
+pub const STORAGE: &str = "Report managed build storage across all retained products, targets, and profiles";
 /// Describes managed build-storage cleanup.
 pub const CLEAN: &str = "Remove selected build state while preserving active readers and builds";
 /// Describes cleanup preview.
 pub const CLEAN_DRY_RUN: &str = "Report what cleanup would remove without changing artifacts";
 /// Describes a storage product selector.
-pub const STORAGE_PRODUCT: &str =
-    "Select the retained PACKAGE/PRODUCT identity, including inactive products";
+pub const STORAGE_PRODUCT: &str = "Select the retained PACKAGE/PRODUCT identity, including inactive products";
 /// Describes a storage target selector.
 pub const STORAGE_TARGET: &str = "Select a project target name or recorded target identity";
 /// Describes a storage profile selector.
-pub const STORAGE_PROFILE: &str =
-    "Select the recorded build profile, such as development or release";
+pub const STORAGE_PROFILE: &str = "Select the recorded build profile, such as development or release";
 /// Describes a storage toolchain selector.
 pub const STORAGE_TOOLCHAIN: &str = "Select the recorded toolchain revision";
 /// Describes a storage ownership selector.

@@ -1,10 +1,6 @@
 use super::abi::runtime_function_type;
-use bray_codegen::{
-    CodegenFailure, CodegenInstance, CodegenRequest, CodegenSymbolKey, CodegenTarget,
-};
-use bray_runtime_interface::{
-    NATIVE_PANIC_REPORT_FIELDS, ProtectedFrameOperation, RuntimeAbiRole, RuntimeAbiType,
-};
+use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest, CodegenSymbolKey, CodegenTarget};
+use bray_runtime_interface::{NATIVE_PANIC_REPORT_FIELDS, ProtectedFrameOperation, RuntimeAbiRole, RuntimeAbiType};
 use bray_target::{ObjectFormat, TargetArchitecture};
 use inkwell::AddressSpace;
 use inkwell::attributes::Attribute;
@@ -20,15 +16,9 @@ pub(crate) fn symbol_function_type<'context>(
     key: &CodegenSymbolKey,
 ) -> Option<FunctionType<'context>> {
     match key {
-        CodegenSymbolKey::Runtime(reference) => {
-            runtime_function_type(context, target, reference.role())
-        }
-        CodegenSymbolKey::ProtectedFrame { operation, .. } => {
-            Some(frame_operation_type(context, target, *operation))
-        }
-        CodegenSymbolKey::Instance(_)
-        | CodegenSymbolKey::CleanupStorage(_)
-        | CodegenSymbolKey::FrameFactory(_) => None,
+        CodegenSymbolKey::Runtime(reference) => runtime_function_type(context, target, reference.role()),
+        CodegenSymbolKey::ProtectedFrame { operation, .. } => Some(frame_operation_type(context, target, *operation)),
+        CodegenSymbolKey::Instance(_) | CodegenSymbolKey::CleanupStorage(_) | CodegenSymbolKey::FrameFactory(_) => None,
     }
 }
 
@@ -38,9 +28,7 @@ pub(crate) fn indirect_result_type<'context>(
     key: &CodegenSymbolKey,
 ) -> Option<BasicTypeEnum<'context>> {
     match key {
-        CodegenSymbolKey::Runtime(reference) => {
-            runtime_indirect_result_type(context, target, reference.role())
-        }
+        CodegenSymbolKey::Runtime(reference) => runtime_indirect_result_type(context, target, reference.role()),
         CodegenSymbolKey::ProtectedFrame { operation, .. } => {
             frame_result_is_indirect(target, *operation).then(|| match operation {
                 ProtectedFrameOperation::Resume
@@ -49,9 +37,7 @@ pub(crate) fn indirect_result_type<'context>(
                 _ => unreachable!("only aggregate frame results use indirect storage"),
             })
         }
-        CodegenSymbolKey::Instance(_)
-        | CodegenSymbolKey::CleanupStorage(_)
-        | CodegenSymbolKey::FrameFactory(_) => None,
+        CodegenSymbolKey::Instance(_) | CodegenSymbolKey::CleanupStorage(_) | CodegenSymbolKey::FrameFactory(_) => None,
     }
 }
 
@@ -70,15 +56,7 @@ pub(crate) fn invoke_function<'context>(
     name: &str,
 ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
     if let CodegenSymbolKey::Runtime(reference) = key {
-        return super::abi::invoke_runtime(
-            context,
-            builder,
-            target,
-            reference.role(),
-            function,
-            arguments,
-            name,
-        );
+        return super::abi::invoke_runtime(context, builder, target, reference.role(), function, arguments, name);
     }
 
     let Some(result) = indirect_result_type(context, target, key) else {
@@ -97,36 +75,17 @@ pub(crate) fn invoke_function<'context>(
             _ => return Ok(Some(value)),
         };
 
-        return crate::translation::reinterpret_value(
-            context,
-            builder,
-            value,
-            logical,
-            value.get_type(),
-            name,
-        )
-        .map(Some);
+        return crate::translation::reinterpret_value(context, builder, value, logical, value.get_type(), name)
+            .map(Some);
     };
 
-    let storage = crate::translation::allocate_temporary(
-        context,
-        builder,
-        result,
-        &format!("{name}.result"),
-    )?;
+    let storage = crate::translation::allocate_temporary(context, builder, result, &format!("{name}.result"))?;
 
-    let arguments = std::iter::once(storage.into())
-        .chain(arguments.iter().copied())
-        .collect::<Vec<_>>();
+    let arguments = std::iter::once(storage.into()).chain(arguments.iter().copied()).collect::<Vec<_>>();
 
-    builder
-        .build_call(function, &arguments, name)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_call(function, &arguments, name).map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_load(result, storage, name)
-        .map(Some)
-        .map_err(CodegenFailure::backend_library)
+    builder.build_load(result, storage, name).map(Some).map_err(CodegenFailure::backend_library)
 }
 
 pub(crate) fn indirect_result_attribute(
@@ -163,11 +122,7 @@ pub(crate) fn runtime_indirect_result_type<'context>(
     }
 }
 
-pub(crate) fn frame_parameter_index(
-    target: &CodegenTarget,
-    operation: ProtectedFrameOperation,
-    index: u32,
-) -> u32 {
+pub(crate) fn frame_parameter_index(target: &CodegenTarget, operation: ProtectedFrameOperation, index: u32) -> u32 {
     index + u32::from(frame_result_is_indirect(target, operation))
 }
 
@@ -188,31 +143,19 @@ pub(crate) fn return_frame_result<'context>(
             })
             .expect("native ABI lowering requires an established mapping or value");
 
-        builder
-            .build_store(destination, result)
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_store(destination, result).map_err(CodegenFailure::backend_library)?;
 
-        builder
-            .build_return(None)
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_return(None).map_err(CodegenFailure::backend_library)?;
     } else {
         let physical = function
             .get_type()
             .get_return_type()
             .expect("native ABI lowering requires an established mapping or value");
 
-        let result = crate::translation::reinterpret_value(
-            context,
-            builder,
-            result,
-            physical,
-            physical,
-            "frame.result",
-        )?;
+        let result =
+            crate::translation::reinterpret_value(context, builder, result, physical, physical, "frame.result")?;
 
-        builder
-            .build_return(Some(&result))
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_return(Some(&result)).map_err(CodegenFailure::backend_library)?;
     }
 
     Ok(())
@@ -233,13 +176,9 @@ pub(crate) fn return_frame_state(
     affinity: u64,
     lane_requirements: u64,
 ) -> Result<(), CodegenFailure> {
-    let state = context
-        .i64_type()
-        .const_int(affinity | (lane_requirements << 32), false);
+    let state = context.i64_type().const_int(affinity | (lane_requirements << 32), false);
 
-    builder
-        .build_return(Some(&state))
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(Some(&state)).map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -250,9 +189,8 @@ pub(crate) fn frame_operation_function<'context>(
     instance: &CodegenInstance,
     operation: ProtectedFrameOperation,
 ) -> FunctionValue<'context> {
-    let frame = instance
-        .protected_frame_identity()
-        .expect("native ABI lowering requires an established mapping or value");
+    let frame =
+        instance.protected_frame_identity().expect("native ABI lowering requires an established mapping or value");
 
     let symbol = request
         .mappings()
@@ -270,13 +208,7 @@ pub(crate) fn inactive_frame_type<'context>(
 ) -> StructType<'context> {
     let pointer = context.ptr_type(AddressSpace::default());
 
-    context.struct_type(
-        &[
-            crate::mapping::cleanup::lease_type(context, target).into(),
-            pointer.into(),
-        ],
-        false,
-    )
+    context.struct_type(&[crate::mapping::cleanup::lease_type(context, target).into(), pointer.into()], false)
 }
 
 pub(crate) fn frame_progress_type(context: &Context) -> StructType<'_> {
@@ -292,42 +224,27 @@ pub(crate) fn frame_progress_type(context: &Context) -> StructType<'_> {
 }
 
 pub(crate) fn panic_report_type(context: &Context) -> StructType<'_> {
-    context.struct_type(
-        &NATIVE_PANIC_REPORT_FIELDS.map(|field| panic_field_type(context, field)),
-        false,
-    )
+    context.struct_type(&NATIVE_PANIC_REPORT_FIELDS.map(|field| panic_field_type(context, field)), false)
 }
 
 pub(super) fn panic_field_type(context: &Context, field: RuntimeAbiType) -> BasicTypeEnum<'_> {
     match field {
         RuntimeAbiType::U32 => context.i32_type().into(),
-        RuntimeAbiType::U64 | RuntimeAbiType::I64 | RuntimeAbiType::Usize => {
-            context.i64_type().into()
-        }
+        RuntimeAbiType::U64 | RuntimeAbiType::I64 | RuntimeAbiType::Usize => context.i64_type().into(),
         RuntimeAbiType::Pointer => context.ptr_type(AddressSpace::default()).into(),
         _ => panic!("panic report field has an unsupported native ABI type"),
     }
 }
 
-pub(crate) fn run_outcome_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
+pub(crate) fn run_outcome_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     context.struct_type(
-        &[
-            context.i32_type().into(),
-            pointer_integer_type(context, target).into(),
-            panic_report_type(context).into(),
-        ],
+        &[context.i32_type().into(), pointer_integer_type(context, target).into(), panic_report_type(context).into()],
         false,
     )
 }
 
 fn task_allocation_type(context: &Context) -> StructType<'_> {
-    context.struct_type(
-        &[context.i32_type().into(), context.i64_type().into()],
-        false,
-    )
+    context.struct_type(&[context.i32_type().into(), context.i64_type().into()], false)
 }
 
 pub(crate) fn run_result_layout_type<'context>(
@@ -354,10 +271,7 @@ pub(crate) fn run_result_layout_type<'context>(
 }
 
 fn root_start_type(context: &Context) -> StructType<'_> {
-    context.struct_type(
-        &[context.i32_type().into(), context.i64_type().into()],
-        false,
-    )
+    context.struct_type(&[context.i32_type().into(), context.i64_type().into()], false)
 }
 
 pub(crate) fn runtime_configuration_type<'context>(
@@ -384,32 +298,18 @@ pub(crate) fn runtime_configuration_type<'context>(
 }
 
 pub(super) fn frame_state_type(context: &Context) -> StructType<'_> {
+    context.struct_type(&[context.i32_type().into(), context.i32_type().into()], false)
+}
+
+pub(crate) fn string_view_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     context.struct_type(
-        &[context.i32_type().into(), context.i32_type().into()],
+        &[context.ptr_type(AddressSpace::default()).into(), pointer_integer_type(context, target).into()],
         false,
     )
 }
 
-pub(crate) fn string_view_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
-    context.struct_type(
-        &[
-            context.ptr_type(AddressSpace::default()).into(),
-            pointer_integer_type(context, target).into(),
-        ],
-        false,
-    )
-}
-
-pub(crate) fn identity_value(
-    context: &Context,
-    bytes: [u8; 32],
-) -> inkwell::values::ArrayValue<'_> {
-    context
-        .i8_type()
-        .const_array(&bytes.map(|byte| context.i8_type().const_int(u64::from(byte), false)))
+pub(crate) fn identity_value(context: &Context, bytes: [u8; 32]) -> inkwell::values::ArrayValue<'_> {
+    context.i8_type().const_array(&bytes.map(|byte| context.i8_type().const_int(u64::from(byte), false)))
 }
 
 pub(crate) fn pointer_integer_type<'context>(
@@ -429,17 +329,13 @@ pub(crate) fn declare_runtime_function<'context>(
     target: &CodegenTarget,
     role: RuntimeAbiRole,
 ) -> Result<FunctionValue<'context>, CodegenFailure> {
-    let name = role
-        .native_symbol()
-        .unwrap_or_else(|| panic!("runtime declaration requires a native ABI role, got {role:?}"));
+    let name =
+        role.native_symbol().unwrap_or_else(|| panic!("runtime declaration requires a native ABI role, got {role:?}"));
 
-    let signature = runtime_function_type(context, target, role).unwrap_or_else(|| {
-        panic!("runtime declaration requires a realizable native ABI for {role:?}")
-    });
+    let signature = runtime_function_type(context, target, role)
+        .unwrap_or_else(|| panic!("runtime declaration requires a realizable native ABI for {role:?}"));
 
-    let function = module
-        .get_function(name)
-        .unwrap_or_else(|| module.add_function(name, signature, None));
+    let function = module.get_function(name).unwrap_or_else(|| module.add_function(name, signature, None));
 
     for (location, attribute) in super::abi::runtime_attributes(context, target, role)? {
         function.add_attribute(location, attribute);
@@ -483,12 +379,9 @@ pub(super) fn runtime_value_type<'context>(
         RuntimeAbiType::TaskAllocation => task_allocation_type(context).into(),
         RuntimeAbiType::InactiveFrame => inactive_frame_type(context, target).into(),
         RuntimeAbiType::FrameProgress => frame_progress_type(context).into(),
-        RuntimeAbiType::FrameState => context
-            .struct_type(
-                &[context.i32_type().into(), context.i32_type().into()],
-                false,
-            )
-            .into(),
+        RuntimeAbiType::FrameState => {
+            context.struct_type(&[context.i32_type().into(), context.i32_type().into()], false).into()
+        }
     })
 }
 
@@ -503,26 +396,15 @@ pub(crate) fn frame_operation_type<'context>(
     match operation {
         ProtectedFrameOperation::Resume
         | ProtectedFrameOperation::CancellationEntry
-        | ProtectedFrameOperation::TaskBroadcast => context
-            .void_type()
-            .fn_type(&[pointer.into(), usize.into()], false),
-        ProtectedFrameOperation::StateDescription => context.i64_type().fn_type(
-            &[
-                usize.into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                usize.into(),
-            ],
-            false,
-        ),
+        | ProtectedFrameOperation::TaskBroadcast => context.void_type().fn_type(&[pointer.into(), usize.into()], false),
+        ProtectedFrameOperation::StateDescription => context
+            .i64_type()
+            .fn_type(&[usize.into(), context.i32_type().into(), context.i32_type().into(), usize.into()], false),
         ProtectedFrameOperation::Destruction => context.void_type().fn_type(&[usize.into()], false),
-        ProtectedFrameOperation::LifecycleResolution => context.void_type().fn_type(
-            &[pointer.into(), usize.into(), context.i32_type().into()],
-            false,
-        ),
-        ProtectedFrameOperation::CompletionMove => context
-            .void_type()
-            .fn_type(&[usize.into(), usize.into()], false),
+        ProtectedFrameOperation::LifecycleResolution => {
+            context.void_type().fn_type(&[pointer.into(), usize.into(), context.i32_type().into()], false)
+        }
+        ProtectedFrameOperation::CompletionMove => context.void_type().fn_type(&[usize.into(), usize.into()], false),
     }
 }
 
@@ -541,8 +423,8 @@ mod tests {
         for native in NativeTarget::ALL {
             let target = CodegenTarget::for_native(native);
 
-            let machine = crate::machine::LlvmTargetMachine::create(&target)
-                .expect("native target must create an LLVM machine");
+            let machine =
+                crate::machine::LlvmTargetMachine::create(&target).expect("native target must create an LLVM machine");
 
             let data = machine.target_data();
 
@@ -574,8 +456,8 @@ mod tests {
         for native in NativeTarget::ALL {
             let target = CodegenTarget::for_native(native);
 
-            let machine = crate::machine::LlvmTargetMachine::create(&target)
-                .expect("native target must create an LLVM machine");
+            let machine =
+                crate::machine::LlvmTargetMachine::create(&target).expect("native target must create an LLVM machine");
 
             let data = machine.target_data();
             let token = super::inactive_frame_type(&context, &target);
@@ -597,15 +479,10 @@ mod tests {
             for role in RuntimeAbiRole::ALL {
                 let actual = super::runtime_function_type(&context, &target, role);
 
-                assert_eq!(
-                    actual.is_some(),
-                    role.native_signature().is_some(),
-                    "{native:?} {role:?}"
-                );
+                assert_eq!(actual.is_some(), role.native_signature().is_some(), "{native:?} {role:?}");
 
                 if let (Some(actual), Some(expected)) = (actual, role.native_signature()) {
-                    let indirect =
-                        super::runtime_indirect_result_type(&context, &target, role).is_some();
+                    let indirect = super::runtime_indirect_result_type(&context, &target, role).is_some();
 
                     // Aggregate inputs, including the configuration record, pass indirectly.
                     assert_eq!(
@@ -623,29 +500,19 @@ mod tests {
         let context = Context::create();
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        let cancellation = super::runtime_function_type(
-            &context,
-            &target,
-            RuntimeAbiRole::CurrentRunCancellationObservation,
-        )
-        .expect("native cancellation signature exists");
+        let cancellation =
+            super::runtime_function_type(&context, &target, RuntimeAbiRole::CurrentRunCancellationObservation)
+                .expect("native cancellation signature exists");
 
-        let state =
-            super::runtime_function_type(&context, &target, RuntimeAbiRole::TaskObservationQuery)
-                .expect("native state signature exists");
+        let state = super::runtime_function_type(&context, &target, RuntimeAbiRole::TaskObservationQuery)
+            .expect("native state signature exists");
 
-        assert_eq!(
-            cancellation.get_return_type(),
-            Some(context.i8_type().into())
-        );
+        assert_eq!(cancellation.get_return_type(), Some(context.i8_type().into()));
 
         assert_eq!(state.get_return_type(), Some(context.i64_type().into()));
 
         assert_eq!(
-            RuntimeAbiRole::SuspensionRegistration
-                .native_signature()
-                .expect("native signature exists")
-                .result(),
+            RuntimeAbiRole::SuspensionRegistration.native_signature().expect("native signature exists").result(),
             RuntimeAbiType::FrameProgress,
         );
     }
@@ -658,19 +525,11 @@ mod tests {
             let target = CodegenTarget::for_native(native);
             let module = context.create_module("host.contract");
 
-            let function = super::declare_runtime_function(
-                &module,
-                &context,
-                &target,
-                RuntimeAbiRole::ProductHostControl,
-            )
-            .expect("product host role has a native declaration");
+            let function =
+                super::declare_runtime_function(&module, &context, &target, RuntimeAbiRole::ProductHostControl)
+                    .expect("product host role has a native declaration");
 
-            assert_eq!(
-                function.get_type().get_return_type(),
-                Some(context.i32_type().into()),
-                "{native:?}"
-            );
+            assert_eq!(function.get_type().get_return_type(), Some(context.i32_type().into()), "{native:?}");
 
             assert_eq!(
                 function.get_type().get_param_types(),
@@ -698,8 +557,8 @@ mod tests {
                 RuntimeAbiRole::PanicReportDestruction,
                 RuntimeAbiRole::PanicPropagation,
             ] {
-                let function = super::runtime_function_type(&context, &target, role)
-                    .expect("report role has a native ABI");
+                let function =
+                    super::runtime_function_type(&context, &target, role).expect("report role has a native ABI");
 
                 assert_eq!(
                     function.get_param_types(),
@@ -708,34 +567,23 @@ mod tests {
                 );
             }
 
-            let consumer =
-                super::runtime_function_type(&context, &target, RuntimeAbiRole::ReportConsumer)
-                    .expect("the report consumer has a native ABI");
+            let consumer = super::runtime_function_type(&context, &target, RuntimeAbiRole::ReportConsumer)
+                .expect("the report consumer has a native ABI");
 
             assert_eq!(
                 consumer.get_param_types(),
-                [
-                    context.ptr_type(inkwell::AddressSpace::default()).into(),
-                    context.i32_type().into(),
-                ],
+                [context.ptr_type(inkwell::AddressSpace::default()).into(), context.i32_type().into(),],
                 "{native:?}"
             );
 
             assert_eq!(consumer.get_return_type(), Some(context.i32_type().into()));
 
-            let report = super::runtime_function_type(
-                &context,
-                &target,
-                RuntimeAbiRole::RootTerminalObservation,
-            )
-            .expect("terminal observation has a native ABI");
+            let report = super::runtime_function_type(&context, &target, RuntimeAbiRole::RootTerminalObservation)
+                .expect("terminal observation has a native ABI");
 
             assert_eq!(report.get_return_type(), None, "{native:?}");
 
-            assert_eq!(
-                report.get_param_types()[0],
-                context.ptr_type(inkwell::AddressSpace::default()).into()
-            );
+            assert_eq!(report.get_param_types()[0], context.ptr_type(inkwell::AddressSpace::default()).into());
         }
     }
 
@@ -746,12 +594,7 @@ mod tests {
         let module = context.create_module("compiler.role");
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        let _ = super::declare_runtime_function(
-            &module,
-            &context,
-            &target,
-            RuntimeAbiRole::FrameResume,
-        );
+        let _ = super::declare_runtime_function(&module, &context, &target, RuntimeAbiRole::FrameResume);
     }
 
     #[test]
@@ -759,17 +602,9 @@ mod tests {
         let context = Context::create();
         let target = bray_codegen::test_support::codegen_target();
 
-        let cancellation = super::frame_operation_type(
-            &context,
-            &target,
-            ProtectedFrameOperation::CancellationEntry,
-        );
+        let cancellation = super::frame_operation_type(&context, &target, ProtectedFrameOperation::CancellationEntry);
 
-        let state = super::frame_operation_type(
-            &context,
-            &target,
-            ProtectedFrameOperation::StateDescription,
-        );
+        let state = super::frame_operation_type(&context, &target, ProtectedFrameOperation::StateDescription);
 
         assert_eq!(cancellation.count_param_types(), 2);
         assert_eq!(cancellation.get_return_type(), None);
@@ -789,15 +624,9 @@ mod tests {
 
         let parameters = root.get_param_types();
 
-        assert_eq!(
-            parameters.first().copied(),
-            Some(super::pointer_integer_type(&context, &target).into())
-        );
+        assert_eq!(parameters.first().copied(), Some(super::pointer_integer_type(&context, &target).into()));
 
-        assert_ne!(
-            parameters.first().copied(),
-            Some(super::inactive_frame_type(&context, &target).into())
-        );
+        assert_ne!(parameters.first().copied(), Some(super::inactive_frame_type(&context, &target).into()));
     }
 
     #[test]
@@ -811,27 +640,18 @@ mod tests {
         assert_eq!(root.get_return_type(), None);
         assert_eq!(root.count_param_types(), 3);
 
-        let resume =
-            super::frame_operation_type(&context, &target, ProtectedFrameOperation::Resume);
+        let resume = super::frame_operation_type(&context, &target, ProtectedFrameOperation::Resume);
 
         assert_eq!(resume.get_return_type(), None);
         assert_eq!(resume.count_param_types(), 2);
 
-        let state = super::frame_operation_type(
-            &context,
-            &target,
-            ProtectedFrameOperation::StateDescription,
-        );
+        let state = super::frame_operation_type(&context, &target, ProtectedFrameOperation::StateDescription);
 
         assert_eq!(state.get_return_type(), Some(context.i64_type().into()));
         assert_eq!(state.count_param_types(), 4);
 
-        let panic = super::runtime_function_type(
-            &context,
-            &target,
-            RuntimeAbiRole::PanicReportConstruction,
-        )
-        .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
+        let panic = super::runtime_function_type(&context, &target, RuntimeAbiRole::PanicReportConstruction)
+            .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
 
         assert_eq!(panic.count_param_types(), 14);
 
@@ -864,25 +684,17 @@ mod tests {
         let root = super::runtime_function_type(&context, &target, RuntimeAbiRole::RootExecution)
             .unwrap_or_else(|| panic!("root execution must have a native ABI"));
 
-        assert_eq!(
-            root.get_return_type(),
-            Some(super::root_start_type(&context).into())
-        );
+        assert_eq!(root.get_return_type(), Some(super::root_start_type(&context).into()));
 
         assert_eq!(root.count_param_types(), 2);
 
-        let resume =
-            super::frame_operation_type(&context, &target, ProtectedFrameOperation::Resume);
+        let resume = super::frame_operation_type(&context, &target, ProtectedFrameOperation::Resume);
 
         assert_eq!(resume.get_return_type(), None);
         assert_eq!(resume.count_param_types(), 2);
 
-        let panic = super::runtime_function_type(
-            &context,
-            &target,
-            RuntimeAbiRole::PanicReportConstruction,
-        )
-        .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
+        let panic = super::runtime_function_type(&context, &target, RuntimeAbiRole::PanicReportConstruction)
+            .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
 
         assert_eq!(panic.count_param_types(), 14);
 

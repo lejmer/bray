@@ -2,10 +2,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::{
-    ExecutionAssumptions, ExecutionCallEvidence, ExecutionCondition, ValueName,
-    UnprovenExecutionCondition,
-};
+use super::{ExecutionAssumptions, ExecutionCallEvidence, ExecutionCondition, UnprovenExecutionCondition, ValueName};
 
 /// The reached logical inputs used to select an execution obligation.
 #[derive(Default)]
@@ -19,10 +16,7 @@ pub struct ExecutionCallProof<'entry> {
 }
 
 impl<'entry> ExecutionCallProof<'entry> {
-    pub(super) fn new(
-        entry: &'entry ExecutionCallEvidence,
-        cache: Option<&'entry super::ExecutionProofCache>,
-    ) -> Self {
+    pub(super) fn new(entry: &'entry ExecutionCallEvidence, cache: Option<&'entry super::ExecutionProofCache>) -> Self {
         Self {
             arguments: Cow::Borrowed(&entry.arguments),
             assumptions: Cow::Borrowed(&entry.assumptions),
@@ -62,7 +56,10 @@ impl<'entry> ExecutionCallProof<'entry> {
     }
 
     /// Proves every trusted obligation from the captured live evidence.
-    pub fn prove_trusted_requirements(&self, conditions: &[ExecutionCondition]) -> Result<(), UnprovenExecutionCondition> {
+    pub fn prove_trusted_requirements(
+        &self,
+        conditions: &[ExecutionCondition],
+    ) -> Result<(), UnprovenExecutionCondition> {
         self.prove_from(conditions, self.trusted_assumptions.as_ref(), &[])
     }
 
@@ -100,15 +97,12 @@ impl<'entry> ExecutionCallProof<'entry> {
                     input
                         .value_in(self.arguments.as_ref())
                         .or_else(|| {
-                            let ordinal = references
-                                .iter()
-                                .position(|reference| Some(*reference) == input.reference())?;
+                            let ordinal =
+                                references.iter().position(|reference| Some(*reference) == input.reference())?;
 
-                            let mut argument =
-                                ValueName::argument(bray_symbols::SymbolOrdinal::new(
-                                    u32::try_from(ordinal)
-                                        .expect("callable parameter ordinal fits"),
-                                ));
+                            let mut argument = ValueName::argument(bray_symbols::SymbolOrdinal::new(
+                                u32::try_from(ordinal).expect("callable parameter ordinal fits"),
+                            ));
 
                             // The captured argument retains this immutable component path.
                             argument.projections = Arc::clone(&input.projections);
@@ -149,4 +143,3 @@ pub(super) fn map_arguments<E>(
 ) -> Result<BTreeMap<ValueName, ExecutionCondition>, E> {
     arguments.iter().map(|(place, value)| Ok((place.clone(), map(value)?))).collect()
 }
-

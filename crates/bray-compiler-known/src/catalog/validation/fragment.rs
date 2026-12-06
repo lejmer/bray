@@ -1,6 +1,6 @@
 use super::super::{
-    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDiagnostics, CatalogSource,
-    CatalogSurfaceContext, CatalogTypeSurface,
+    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDiagnostics, CatalogSource, CatalogSurfaceContext,
+    CatalogTypeSurface,
 };
 
 /// Validates embedded catalog fragments according to the Bray grammar.

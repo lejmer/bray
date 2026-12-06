@@ -40,7 +40,9 @@ pub(super) fn intern(mut node: ConditionNode) -> Arc<ConditionNode> {
             return false;
         }
 
-        let Some(existing) = entry.upgrade() else { return false; };
+        let Some(existing) = entry.upgrade() else {
+            return false;
+        };
 
         if existing.same_node(&node) {
             found = Some(existing);

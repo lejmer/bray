@@ -1,58 +1,46 @@
 // rust-style: allow(module-too-large, reason = "grammar-neutral recovery dispatch forms one exhaustive mapping over recoverable syntax kinds")
 
 use bray_syntax::{
-    AccessExpressionSyntaxBuilder, ArgumentListSyntaxBuilder, ArgumentSyntaxBuilder,
-    ArrayExpressionSyntaxBuilder, AssertionExpressionSyntaxBuilder, AwaitExpressionSyntaxBuilder,
-    BlockExpressionSyntaxBuilder, BlockItemSyntaxBuilder, BlockModuleDeclarationSyntaxBuilder,
-    BooleanFoldExpressionSyntaxBuilder, BorrowExpressionSyntaxBuilder,
-    BreakExpressionSyntaxBuilder, CallableContractDeclarationSyntaxBuilder,
-    CallableDirectivesSyntaxBuilder, CallableOverloadDeclarationSyntaxBuilder,
-    CallableResultClauseSyntaxBuilder, CatchExpressionSyntaxBuilder, ConditionalElseSyntaxBuilder,
-    ConditionalExpressionSyntaxBuilder, ConstantDeclarationSyntaxBuilder,
-    ContinueExpressionSyntaxBuilder, ConversionOperationSyntaxBuilder,
-    DestructorMemberDeclarationSyntaxBuilder, DirectiveArgumentListSyntaxBuilder,
-    ElementIndexOperationSyntaxBuilder, EnsuresClauseSyntaxBuilder, ExecutesClauseSyntaxBuilder,
-    ExecutionPropertySyntaxBuilder, ExportDeclarationSyntaxBuilder, ExpressionSyntaxBuilder,
-    FinalizerMemberDeclarationSyntaxBuilder, ForExpressionSyntaxBuilder,
-    FunctionDeclarationSyntaxBuilder, FunctionDirectivesSyntaxBuilder,
+    AccessExpressionSyntaxBuilder, ArgumentListSyntaxBuilder, ArgumentSyntaxBuilder, ArrayExpressionSyntaxBuilder,
+    AssertionExpressionSyntaxBuilder, AwaitExpressionSyntaxBuilder, BlockExpressionSyntaxBuilder,
+    BlockItemSyntaxBuilder, BlockModuleDeclarationSyntaxBuilder, BooleanFoldExpressionSyntaxBuilder,
+    BorrowExpressionSyntaxBuilder, BreakExpressionSyntaxBuilder, CallableContractDeclarationSyntaxBuilder,
+    CallableDirectivesSyntaxBuilder, CallableOverloadDeclarationSyntaxBuilder, CallableResultClauseSyntaxBuilder,
+    CatchExpressionSyntaxBuilder, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntaxBuilder,
+    ConstantDeclarationSyntaxBuilder, ContinueExpressionSyntaxBuilder, ConversionOperationSyntaxBuilder,
+    DestructorMemberDeclarationSyntaxBuilder, DirectiveArgumentListSyntaxBuilder, ElementIndexOperationSyntaxBuilder,
+    EnsuresClauseSyntaxBuilder, ExecutesClauseSyntaxBuilder, ExecutionPropertySyntaxBuilder,
+    ExportDeclarationSyntaxBuilder, ExpressionSyntaxBuilder, FinalizerMemberDeclarationSyntaxBuilder,
+    ForExpressionSyntaxBuilder, FunctionDeclarationSyntaxBuilder, FunctionDirectivesSyntaxBuilder,
     GeneralGeneratorExpressionSyntaxBuilder, GeneratorIterationExpressionSyntaxBuilder,
-    GenericArgumentListSyntaxBuilder, GenericParameterListSyntaxBuilder,
-    GroupedExpressionSyntaxBuilder, IdentifierListSyntaxBuilder, ImplementationBodySyntaxBuilder,
-    ImplementationOverloadDeclarationSyntaxBuilder, ImplementationOverloadSubjectSyntaxBuilder,
-    ImplementationSubjectSyntaxBuilder, ImplementationTypeMemberBindingSyntaxBuilder,
-    InherentImplementationDeclarationSyntaxBuilder, IterationSourceSyntaxBuilder,
-    LambdaExpressionSyntaxBuilder, LocalBindingDeclarationSyntaxBuilder,
-    LoopExpressionSyntaxBuilder, MatchArmSyntaxBuilder, MatchBodySyntaxBuilder,
-    MatchExpressionSyntaxBuilder, MatchSubjectSyntaxBuilder, MemberAccessOperationSyntaxBuilder,
-    ModuleBodySyntaxBuilder, ModuleDirectivesSyntaxBuilder,
-    NamedTraitImplementationDeclarationSyntaxBuilder, OverloadArmListSyntaxBuilder,
+    GenericArgumentListSyntaxBuilder, GenericParameterListSyntaxBuilder, GroupedExpressionSyntaxBuilder,
+    IdentifierListSyntaxBuilder, ImplementationBodySyntaxBuilder, ImplementationOverloadDeclarationSyntaxBuilder,
+    ImplementationOverloadSubjectSyntaxBuilder, ImplementationSubjectSyntaxBuilder,
+    ImplementationTypeMemberBindingSyntaxBuilder, InherentImplementationDeclarationSyntaxBuilder,
+    IterationSourceSyntaxBuilder, LambdaExpressionSyntaxBuilder, LocalBindingDeclarationSyntaxBuilder,
+    LoopExpressionSyntaxBuilder, MatchArmSyntaxBuilder, MatchBodySyntaxBuilder, MatchExpressionSyntaxBuilder,
+    MatchSubjectSyntaxBuilder, MemberAccessOperationSyntaxBuilder, ModuleBodySyntaxBuilder,
+    ModuleDirectivesSyntaxBuilder, NamedTraitImplementationDeclarationSyntaxBuilder, OverloadArmListSyntaxBuilder,
     PanicExpressionSyntaxBuilder, ParameterListSyntaxBuilder, ParameterSyntaxBuilder,
-    PredicateDeclarationSyntaxBuilder, PredicateParameterListSyntaxBuilder,
-    PredicateParameterSyntaxBuilder, PrimaryExpressionSyntaxBuilder, RequiresClauseSyntaxBuilder,
-    ResultPropagationExpressionSyntaxBuilder, ReturnExpressionSyntaxBuilder,
-    ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntaxBuilder,
-    SequencedExpressionSyntaxBuilder, SliceIndexOperationSyntaxBuilder,
-    SourceUnitModuleDeclarationSyntaxBuilder, SourceUnitSyntaxBuilder,
-    StaticDeclarationSyntaxBuilder, StaticDirectivesSyntaxBuilder, StructBodySyntaxBuilder,
-    StructConstructionBodySyntaxBuilder, StructDeclarationSyntaxBuilder,
-    StructFieldDeclarationSyntaxBuilder, StructFieldInitializerSyntaxBuilder, SyntaxKind,
-    SyntaxToken, TraitApplicationSyntaxBuilder, TraitBodySyntaxBuilder,
-    TraitCallableMemberDeclarationSyntaxBuilder, TraitConstantMemberDeclarationSyntaxBuilder,
+    PredicateDeclarationSyntaxBuilder, PredicateParameterListSyntaxBuilder, PredicateParameterSyntaxBuilder,
+    PrimaryExpressionSyntaxBuilder, RequiresClauseSyntaxBuilder, ResultPropagationExpressionSyntaxBuilder,
+    ReturnExpressionSyntaxBuilder, ScopeEnterMemberDeclarationSyntaxBuilder, ScopeExitMemberDeclarationSyntaxBuilder,
+    SequencedExpressionSyntaxBuilder, SliceIndexOperationSyntaxBuilder, SourceUnitModuleDeclarationSyntaxBuilder,
+    SourceUnitSyntaxBuilder, StaticDeclarationSyntaxBuilder, StaticDirectivesSyntaxBuilder, StructBodySyntaxBuilder,
+    StructConstructionBodySyntaxBuilder, StructDeclarationSyntaxBuilder, StructFieldDeclarationSyntaxBuilder,
+    StructFieldInitializerSyntaxBuilder, SyntaxKind, SyntaxToken, TraitApplicationSyntaxBuilder,
+    TraitBodySyntaxBuilder, TraitCallableMemberDeclarationSyntaxBuilder, TraitConstantMemberDeclarationSyntaxBuilder,
     TraitDeclarationSyntaxBuilder, TraitDestructorRequirementDeclarationSyntaxBuilder,
-    TraitFinalizerRequirementDeclarationSyntaxBuilder,
-    TraitPredicateMemberDeclarationSyntaxBuilder,
-    TraitScopeEnterRequirementDeclarationSyntaxBuilder,
-    TraitScopeExitRequirementDeclarationSyntaxBuilder, TraitTypeMemberDeclarationSyntaxBuilder,
-    TrustBoundaryExpressionSyntaxBuilder, TupleExpressionSyntaxBuilder,
+    TraitFinalizerRequirementDeclarationSyntaxBuilder, TraitPredicateMemberDeclarationSyntaxBuilder,
+    TraitScopeEnterRequirementDeclarationSyntaxBuilder, TraitScopeExitRequirementDeclarationSyntaxBuilder,
+    TraitTypeMemberDeclarationSyntaxBuilder, TrustBoundaryExpressionSyntaxBuilder, TupleExpressionSyntaxBuilder,
     TypeCallableMemberDeclarationSyntaxBuilder, TypeConstructorMemberDeclarationSyntaxBuilder,
     TypeDirectivesSyntaxBuilder, TypeExpressionSyntaxBuilder, TypeFormArgumentListSyntaxBuilder,
-    TypeFormConstructionExpressionSyntaxBuilder, UnionBodySyntaxBuilder,
-    UnionDeclarationSyntaxBuilder, UnionPayloadFieldSyntaxBuilder,
-    UnionVariantDeclarationSyntaxBuilder, UnionVariantPayloadSyntaxBuilder,
-    UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntaxBuilder,
-    UsingDeclarationSyntaxBuilder, VariantDirectivesSyntaxBuilder, WhenClauseSyntaxBuilder,
-    WhileExpressionSyntaxBuilder, WithClauseSyntaxBuilder, WithExpressionSyntaxBuilder,
-    YieldExpressionSyntaxBuilder,
+    TypeFormConstructionExpressionSyntaxBuilder, UnionBodySyntaxBuilder, UnionDeclarationSyntaxBuilder,
+    UnionPayloadFieldSyntaxBuilder, UnionVariantDeclarationSyntaxBuilder, UnionVariantPayloadSyntaxBuilder,
+    UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntaxBuilder, UsingDeclarationSyntaxBuilder,
+    VariantDirectivesSyntaxBuilder, WhenClauseSyntaxBuilder, WhileExpressionSyntaxBuilder, WithClauseSyntaxBuilder,
+    WithExpressionSyntaxBuilder, YieldExpressionSyntaxBuilder,
 };
 
 use crate::cursor::RecoverySet;
@@ -93,16 +81,10 @@ impl Parser {
 
         let source = self.syntax_source();
 
-        self.record_syntax_diagnostic(crate::diagnostic::expected_token(
-            &source, expected, &actual,
-        ));
+        self.record_syntax_diagnostic(crate::diagnostic::expected_token(&source, expected, &actual));
     }
 
-    pub(super) fn recover_until(
-        &mut self,
-        builder: &mut impl RecoverySyntaxSink,
-        stop_kinds: &[SyntaxKind],
-    ) -> bool {
+    pub(super) fn recover_until(&mut self, builder: &mut impl RecoverySyntaxSink, stop_kinds: &[SyntaxKind]) -> bool {
         self.recover_until_set(builder, RecoverySet::new(stop_kinds))
     }
 
@@ -196,8 +178,7 @@ impl Parser {
         builder: &mut impl RecoverySyntaxSink,
         recovery_set: RecoverySet<'_>,
     ) -> bool {
-        let skipped_tokens =
-            self.skip_current_and_until_balanced_close_brace_or_recovery(recovery_set);
+        let skipped_tokens = self.skip_current_and_until_balanced_close_brace_or_recovery(recovery_set);
 
         let skipped_any = !skipped_tokens.is_empty();
 
@@ -603,11 +584,7 @@ impl RecoverySyntaxSink for EnsuresClauseSyntaxBuilder {
     }
 }
 
-impl_recovery_syntax_sink!(
-    ExecutesClauseSyntaxBuilder,
-    ExecutionPropertySyntaxBuilder,
-    WhenClauseSyntaxBuilder
-);
+impl_recovery_syntax_sink!(ExecutesClauseSyntaxBuilder, ExecutionPropertySyntaxBuilder, WhenClauseSyntaxBuilder);
 
 impl RecoverySyntaxSink for WithClauseSyntaxBuilder {
     fn push_skipped_tokens(&mut self, tokens: Vec<SyntaxToken>) {
@@ -895,9 +872,6 @@ mod tests {
         assert_eq!(skipped.full_text(), "main");
         assert_eq!(source_unit.full_text(), "main;");
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 }

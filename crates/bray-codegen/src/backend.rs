@@ -3,8 +3,7 @@ use std::sync::Arc;
 use bray_base::NonEmptySharedStr;
 
 use crate::{
-    BackendBitcodeTargetContract, BackendCapabilities, CodegenFailure, CodegenOutcome,
-    CodegenRequest, CodegenTarget,
+    BackendBitcodeTargetContract, BackendCapabilities, CodegenFailure, CodegenOutcome, CodegenRequest, CodegenTarget,
 };
 
 /// Stable compiler-facing identity of one backend implementation and compatible toolchain.
@@ -51,7 +50,10 @@ impl BackendIdentity {
         [
             BackendIdentityPart { identity: self, part: IdentityPart::Name },
             BackendIdentityPart { identity: self, part: IdentityPart::Revision },
-            BackendIdentityPart { identity: self, part: IdentityPart::ToolchainRevision },
+            BackendIdentityPart {
+                identity: self,
+                part: IdentityPart::ToolchainRevision,
+            },
         ]
     }
 }
@@ -111,8 +113,8 @@ pub trait CodeGenerator: Send + Sync {
 mod tests {
     use super::{BackendIdentity, CodeGenerator};
     use crate::{
-        ArtifactSpool, BackendArtifactContribution, BackendArtifactRequest, CodegenOutcome,
-        CodegenRequest, CodegenTarget, CodegenUnit,
+        ArtifactSpool, BackendArtifactContribution, BackendArtifactRequest, CodegenOutcome, CodegenRequest,
+        CodegenTarget, CodegenUnit,
     };
 
     #[test]

@@ -9,17 +9,11 @@ fn pattern_conditions_resolve_alternative_names_before_checking_coherence() {
         "let input: Choice = Empty; match input { case Data(_) | Empty {} }",
         "let input: Choice = Empty; if let Data(_) | Empty = input {}",
     ] {
-        let source = format!(
-            "module app; union Choice {{ Data(pos value: i32); Empty; }} func main() {{ {body} }}"
-        );
+        let source = format!("module app; union Choice {{ Data(pos value: i32); Empty; }} func main() {{ {body} }}");
 
         let compilation = compilation(&source);
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
 
         assert!(
             compilation
@@ -35,11 +29,7 @@ fn pattern_conditions_resolve_alternative_names_before_checking_coherence() {
     );
 
     assert!(
-        compilation
-            .check_diagnostics()
-            .by_kind(DiagnosticKind::BindingIncoherentAlternativePattern)
-            .next()
-            .is_some(),
+        compilation.check_diagnostics().by_kind(DiagnosticKind::BindingIncoherentAlternativePattern).next().is_some(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -66,17 +56,11 @@ fn pattern_conditions_check_and_lower_structural_tests_and_bindings() {
     ] {
         let compilation = pattern_compilation(body);
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
 
         let key = source_callable_body_key(&compilation);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         assert!(lowered.value().is_some(), "{body}: {lowered:?}");
     }
@@ -93,11 +77,7 @@ fn pattern_conditions_observe_owned_subjects_and_retain_move_errors() {
 
         let compilation = compilation(&source);
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
 
         assert!(
             compilation
@@ -113,11 +93,7 @@ fn pattern_conditions_observe_owned_subjects_and_retain_move_errors() {
     );
 
     assert!(
-        compilation
-            .check_diagnostics()
-            .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
-            .next()
-            .is_some(),
+        compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingUseOfMovedStorage).next().is_some(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -133,27 +109,18 @@ fn pattern_conditions_reject_bindings_in_matches() {
             _ => "let value: i32 = 1;",
         };
 
-        let compilation =
-            pattern_compilation(&format!("{initializer} assert(value matches {pattern});"));
+        let compilation = pattern_compilation(&format!("{initializer} assert(value matches {pattern});"));
 
-        let analysis = compilation
-            .patterns(source_callable_body_key(&compilation))
-            .expect("fixture `patterns` call must succeed");
+        let analysis =
+            compilation.patterns(source_callable_body_key(&compilation)).expect("fixture `patterns` call must succeed");
 
         assert!(
-            analysis
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingBindingInPatternTest)
-                .next()
-                .is_some(),
+            analysis.diagnostics().by_kind(DiagnosticKind::CheckingBindingInPatternTest).next().is_some(),
             "{pattern}: {:?}",
             analysis.diagnostics()
         );
 
-        assert_goal_state_diagnostic_kind(
-            analysis.diagnostics(),
-            DiagnosticKind::CheckingBindingInPatternTest,
-        );
+        assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingBindingInPatternTest);
     }
 }
 
@@ -180,11 +147,7 @@ func main(pos choice: Choice, pos point: Point, pos optional: i32?, pos pair: (i
 
     let compilation = compilation(source);
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     let lowered = compilation
         .lowered_unit(source_callable_body_key(&compilation))
@@ -207,11 +170,7 @@ fn pattern_conditions_keep_bindings_out_of_failure_and_outer_scopes() {
         let compilation = pattern_compilation(body);
 
         assert!(
-            compilation
-                .check_diagnostics()
-                .by_kind(DiagnosticKind::BindingUnresolvedName)
-                .next()
-                .is_some(),
+            compilation.check_diagnostics().by_kind(DiagnosticKind::BindingUnresolvedName).next().is_some(),
             "{body}: {:?}",
             compilation.check_diagnostics()
         );
@@ -233,27 +192,15 @@ fn pattern_conditions_binding_diagnostics_point_to_the_introduced_name() {
             .next()
             .expect("fixture iterator must provide its expected item");
 
-        let span = diagnostic
-            .primary_span()
-            .expect("fixture `primary_span` call must succeed");
+        let span = diagnostic.primary_span().expect("fixture `primary_span` call must succeed");
 
         assert_eq!(
             span.start().bytes(),
-            u32::try_from(
-                source
-                    .rfind("number")
-                    .expect("fixture `rfind` call must succeed")
-            )
-            .expect("fixture value must fit the requested representation")
+            u32::try_from(source.rfind("number").expect("fixture `rfind` call must succeed"))
+                .expect("fixture value must fit the requested representation")
         );
 
-        assert_eq!(
-            span.range()
-                .slice_str(&source)
-                .expect("fixture `slice_str` call must succeed")
-                .trim(),
-            "number"
-        );
+        assert_eq!(span.range().slice_str(&source).expect("fixture `slice_str` call must succeed").trim(), "number");
     }
 }
 
@@ -277,11 +224,7 @@ fn pattern_conditions_allow_initializers_that_terminate_execution() {
     ] {
         let compilation = pattern_compilation(body);
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
 
         let lowered = compilation
             .lowered_unit(source_callable_body_key(&compilation))

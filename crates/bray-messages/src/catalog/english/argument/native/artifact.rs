@@ -5,22 +5,12 @@ use super::linking::format_english_native_link_input_failure;
 use super::product_query::format_english_product_query_failure;
 use bray_diagnostics::DiagnosticArtifactDigest;
 
-pub(crate) fn format_artifact_failure(
-    message: &str,
-    artifact: bray_diagnostics::DiagnosticEmissionArtifact,
-) -> String {
-    format!(
-        "{message}: {} artifact #{}",
-        format_english_artifact_kind(artifact.kind()),
-        artifact.ordinal(),
-    )
+pub(crate) fn format_artifact_failure(message: &str, artifact: bray_diagnostics::DiagnosticEmissionArtifact) -> String {
+    format!("{message}: {} artifact #{}", format_english_artifact_kind(artifact.kind()), artifact.ordinal(),)
 }
 
 pub(crate) fn format_unit_failure(message: &str, unit: &DiagnosticArtifactDigest) -> String {
-    format!(
-        "native-code work item {} {message}",
-        format_english_artifact_digest(unit),
-    )
+    format!("native-code work item {} {message}", format_english_artifact_digest(unit),)
 }
 
 pub(crate) fn format_english_emission_evaluation_failure(
@@ -50,16 +40,10 @@ pub(crate) fn format_english_emission_evaluation_failure(
     message.to_owned()
 }
 
-fn format_english_semantic_query_failure(
-    failure: &bray_diagnostics::DiagnosticSemanticQueryFailure,
-) -> String {
+fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticSemanticQueryFailure) -> String {
     let message = match failure.reason() {
-        "generic_substitution_ordinal_overflow" => {
-            "the generic parameter count exceeds the compiler's supported limit"
-        }
-        "symbol_capacity_exceeded" => {
-            "the declaration count exceeds the compiler's supported limit"
-        }
+        "generic_substitution_ordinal_overflow" => "the generic parameter count exceeds the compiler's supported limit",
+        "symbol_capacity_exceeded" => "the declaration count exceeds the compiler's supported limit",
         "imported_query_interface_capacity_exceeded" => {
             "the compiled dependency count exceeds the compiler's supported limit"
         }
@@ -100,9 +84,7 @@ pub(crate) fn format_english_native_product_failure(
         }
         Kind::EvaluationProduct(failure) => return format_english_product_query_failure(failure),
         Kind::EvaluationForeign(failure) => return format_english_foreign_query_failure(failure),
-        Kind::CodegenTargetUnsupportedProfile => {
-            "the selected target profile cannot generate native code"
-        }
+        Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
         Kind::NativeResolution(detail) => match detail.reason() {
             "native_variant_conflict" => {
                 "the selected artifacts disagree about the native implementation of the same library"
@@ -113,70 +95,38 @@ pub(crate) fn format_english_native_product_failure(
             "native_static_ambiguous_order" => {
                 "distinct static instances in the selected libraries have the same cleanup ordering key"
             }
-            "native_static_missing" => {
-                "a selected library requires a static instance whose cleanup provider is absent"
-            }
-            "native_static_lifecycle_cycle" => {
-                "static cleanup dependencies in the selected libraries form a cycle"
-            }
-            "native_symbol_unresolved" => {
-                "the selected libraries do not define a required native symbol"
-            }
+            "native_static_missing" => "a selected library requires a static instance whose cleanup provider is absent",
+            "native_static_lifecycle_cycle" => "static cleanup dependencies in the selected libraries form a cycle",
+            "native_symbol_unresolved" => "the selected libraries do not define a required native symbol",
             _ => "the selected libraries define the same required native symbol more than once",
         },
-        Kind::RuntimeSelectionIncompatible(_) => {
-            "the selected runtime is incompatible with the product"
-        }
-        Kind::RuntimeSelectionMissingRoleOwner(_) => {
-            "the selected runtime has no owner for a required ABI role"
-        }
+        Kind::RuntimeSelectionIncompatible(_) => "the selected runtime is incompatible with the product",
+        Kind::RuntimeSelectionMissingRoleOwner(_) => "the selected runtime has no owner for a required ABI role",
         Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
             "the selected runtime has no owner for a required capability"
         }
-        Kind::CodegenBackendUnsupportedTarget => {
-            "native code generation is unavailable for the selected target"
-        }
+        Kind::CodegenBackendUnsupportedTarget => "native code generation is unavailable for the selected target",
         Kind::CodegenBackendUnsupportedTargetDetail(_) => {
             "native code generation is unavailable for the selected target"
         }
-        Kind::CodegenBackendUnsupportedArtifact(_) => {
-            "native code generation cannot produce a requested artifact"
-        }
-        Kind::CodegenBackendInvalidConfiguration
-        | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
+        Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
+        Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
             "native-code configuration is internally inconsistent"
         }
-        Kind::CodegenBackendResourceExhausted => {
-            "native code generation exceeded an available resource budget"
-        }
-        Kind::CodegenBackendResourceLimit(_) => {
-            "native code generation exceeded an available resource budget"
-        }
-        Kind::CodegenBackendLibraryFailure(_) => {
-            "backend-library processing failed for valid native-code input"
-        }
-        Kind::CodegenBackendToolFailure(_) => {
-            "native code generation received an unsuccessful support-program result"
-        }
-        Kind::CodegenBackendArtifactConstruction(_) => {
-            "a requested native artifact could not be constructed"
-        }
+        Kind::CodegenBackendResourceExhausted => "native code generation exceeded an available resource budget",
+        Kind::CodegenBackendResourceLimit(_) => "native code generation exceeded an available resource budget",
+        Kind::CodegenBackendLibraryFailure(_) => "backend-library processing failed for valid native-code input",
+        Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
+        Kind::CodegenBackendArtifactConstruction(_) => "a requested native artifact could not be constructed",
         Kind::CodegenBackendArtifactRead(_) => "native artifact storage could not be read",
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
-        Kind::CodegenMirCapacityExceeded => {
-            "generated executable code exceeded the compiler implementation capacity"
-        }
+        Kind::CodegenMirCapacityExceeded => "generated executable code exceeded the compiler implementation capacity",
         Kind::CodegenInvalidAbiMapping(Some(detail)) => {
             return format_runtime_role_abi_failure(detail);
         }
         Kind::CodegenInvalidAbiMapping(None) => "a callable ABI mapping is invalid",
-        Kind::CodegenUnsupportedType(_) => {
-            "the native-code generator cannot represent a required type"
-        }
-        Kind::CodegenExactIntegerCapacity {
-            minimum_bits,
-            maximum_bits,
-        } => {
+        Kind::CodegenUnsupportedType(_) => "the native-code generator cannot represent a required type",
+        Kind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
             return format!(
                 "contract arithmetic needs at least {minimum_bits} bits, exceeding this compiler's {maximum_bits}-bit limit"
             );
@@ -187,9 +137,7 @@ pub(crate) fn format_english_native_product_failure(
     message.to_owned()
 }
 
-fn format_runtime_role_abi_failure(
-    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail,
-) -> String {
+fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail) -> String {
     use bray_diagnostics::DiagnosticFailureValue as Value;
 
     let message = match detail.reason() {
@@ -234,13 +182,8 @@ fn format_runtime_role_abi_failure(
     output
 }
 
-fn format_english_fact_runtime_failure(
-    failure: &bray_diagnostics::DiagnosticFactRuntimeFailure,
-) -> String {
-    format_failure_detail(
-        "this compilation exceeds a compiler resource limit",
-        failure.context(),
-    )
+fn format_english_fact_runtime_failure(failure: &bray_diagnostics::DiagnosticFactRuntimeFailure) -> String {
+    format_failure_detail("this compilation exceeds a compiler resource limit", failure.context())
 }
 
 pub(crate) fn format_english_runtime_artifact_problem(
@@ -268,13 +211,9 @@ pub(crate) fn format_english_runtime_artifact_problem(
         Problem::CompilerOwnedRole(role) => {
             format!("compiler-owned role `{role}` is published by the runtime")
         }
-        Problem::MissingCooperativeExecution => {
-            "runtime contract omits cooperative execution".to_owned()
-        }
+        Problem::MissingCooperativeExecution => "runtime contract omits cooperative execution".to_owned(),
         Problem::InvalidNativeIndexFileName => "invalid runtime native-index file name".to_owned(),
-        Problem::InvalidNativeIndexes => {
-            "runtime native indexes do not cover each product category once".to_owned()
-        }
+        Problem::InvalidNativeIndexes => "runtime native indexes do not cover each product category once".to_owned(),
         Problem::InvalidNativeArtifact(cause) => {
             super::standard_library::format_english_native_artifact_problem(*cause).to_owned()
         }
@@ -298,17 +237,11 @@ pub(crate) fn format_english_runtime_artifact_problem(
             "{} runtime surface has multiple owners for role `{role}`",
             format_english_runtime_artifact_purpose(*purpose),
         ),
-        Problem::MissingCapabilityOwner {
-            purpose,
-            capability,
-        } => format!(
+        Problem::MissingCapabilityOwner { purpose, capability } => format!(
             "{} runtime surface has no owner for capability `{capability}`",
             format_english_runtime_artifact_purpose(*purpose),
         ),
-        Problem::DuplicateCapabilityOwner {
-            purpose,
-            capability,
-        } => format!(
+        Problem::DuplicateCapabilityOwner { purpose, capability } => format!(
             "{} runtime surface has multiple owners for capability `{capability}`",
             format_english_runtime_artifact_purpose(*purpose),
         ),
@@ -317,9 +250,7 @@ pub(crate) fn format_english_runtime_artifact_problem(
             format_english_runtime_artifact_purpose(*purpose),
         ),
         Problem::InvalidNativeTarget => "runtime target has no native representation".to_owned(),
-        Problem::IncompatibleIndexTarget => {
-            "runtime native index targets another platform".to_owned()
-        }
+        Problem::IncompatibleIndexTarget => "runtime native index targets another platform".to_owned(),
     }
 }
 
@@ -429,22 +360,15 @@ mod tests {
 
     #[test]
     fn capacity_rendering_retains_the_count_without_internal_identities() {
-        let message = super::format_english_semantic_query_failure(
-            &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+        let message =
+            super::format_english_semantic_query_failure(&bray_diagnostics::DiagnosticSemanticQueryFailure::new(
                 "semantic_query_capacity",
                 "symbol_capacity_exceeded",
                 [
-                    DiagnosticFailureField::new(
-                        "value",
-                        DiagnosticFailureValue::Natural(4294967296),
-                    ),
-                    DiagnosticFailureField::new(
-                        "symbol",
-                        DiagnosticFailureValue::Identity([7; 32]),
-                    ),
+                    DiagnosticFailureField::new("value", DiagnosticFailureValue::Natural(4294967296)),
+                    DiagnosticFailureField::new("symbol", DiagnosticFailureValue::Identity([7; 32])),
                 ],
-            ),
-        );
+            ));
 
         assert!(message.contains("declaration count"));
         assert!(message.contains("4294967296"));

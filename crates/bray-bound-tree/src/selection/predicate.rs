@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_symbols::{
-    GenericSubstitutionId, PredicateDefinitionSymbolId, PredicateParameterSymbolId, TypeId,
-};
+use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId, PredicateParameterSymbolId, TypeId};
 
 use crate::BoundExpressionId;
 
@@ -17,16 +15,8 @@ pub struct SelectedPredicateArgument {
 
 impl SelectedPredicateArgument {
     /// Creates one checked predicate argument mapping.
-    pub const fn new(
-        expression: BoundExpressionId,
-        parameter: PredicateParameterSymbolId,
-        ty: TypeId,
-    ) -> Self {
-        Self {
-            expression,
-            parameter,
-            ty,
-        }
+    pub const fn new(expression: BoundExpressionId, parameter: PredicateParameterSymbolId, ty: TypeId) -> Self {
+        Self { expression, parameter, ty }
     }
 
     /// Returns the supplied source expression.

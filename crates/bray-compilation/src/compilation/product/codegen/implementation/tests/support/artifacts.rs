@@ -1,56 +1,35 @@
 use super::compilation::{
-    codegen_compilation, development_native_plan, source_request_with_runtime,
-    test_product_identity,
+    codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity,
 };
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{
     BackendArtifactId, BackendArtifactKind, BackendArtifactRequest, BackendArtifactRequestEntry,
-    BackendArtifactRequirement, BackendSerializationOptions, CodeGenerator, CodegenOptions,
-    CodegenRequest, CodegenStatus, LinkableArtifactKind, LinkableArtifactRequirement,
+    BackendArtifactRequirement, BackendSerializationOptions, CodeGenerator, CodegenOptions, CodegenRequest,
+    CodegenStatus, LinkableArtifactKind, LinkableArtifactRequirement,
 };
 use bray_symbols::ProductKind;
 
-pub(in super::super) fn library_ir(
-    source: &str,
-    optimization: bray_codegen::OptimizationLevel,
-) -> String {
+pub(in super::super) fn library_ir(source: &str, optimization: bray_codegen::OptimizationLevel) -> String {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
-    let plan = development_native_plan(&compilation)
-        .expect("test library must reach native lowering");
+    let plan = development_native_plan(&compilation).expect("test library must reach native lowering");
 
     let options = plan.options().with_optimization(optimization);
 
-    generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        &options,
-    )
-    .into_iter()
-    .map(|bytes| String::from_utf8(bytes).expect("backend IR is UTF-8"))
-    .collect::<Vec<_>>()
-    .join("\n")
+    generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options)
+        .into_iter()
+        .map(|bytes| String::from_utf8(bytes).expect("backend IR is UTF-8"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
-pub(in super::super) fn assert_source_emits_valid_native_units(
-    source: &str,
-    configuration: crate::BuildConfiguration,
-) {
+pub(in super::super) fn assert_source_emits_valid_native_units(source: &str, configuration: crate::BuildConfiguration) {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = compilation
@@ -94,10 +73,7 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
 
             let artifacts = BackendArtifactRequest::new(
                 unit.key().clone(),
-                [BackendArtifactRequestEntry::new(
-                    artifact,
-                    BackendArtifactRequirement::Required,
-                )],
+                [BackendArtifactRequestEntry::new(artifact, BackendArtifactRequirement::Required)],
                 plan.backend().policy().debug_output(),
                 (kind == BackendArtifactKind::RelocatableObject).then(|| {
                     LinkableArtifactRequirement::new(
@@ -124,12 +100,7 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
 
             let outcome = backend.generate(request);
 
-            assert!(
-                matches!(outcome.status(), CodegenStatus::Complete(_)),
-                "{:?}: {:?}",
-                unit.key(),
-                outcome.status()
-            );
+            assert!(matches!(outcome.status(), CodegenStatus::Complete(_)), "{:?}: {:?}", unit.key(), outcome.status());
 
             let contribution = outcome
                 .artifacts()

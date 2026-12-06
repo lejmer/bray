@@ -39,9 +39,8 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
     let parsed = PackageImplementationArtifact::try_from_bytes(original.clone(), limits)
         .expect("fixture from bytes must succeed");
 
-    let replacement_parsed =
-        PackageImplementationArtifact::try_from_bytes(replacement.clone(), limits)
-            .expect("fixture from bytes must succeed");
+    let replacement_parsed = PackageImplementationArtifact::try_from_bytes(replacement.clone(), limits)
+        .expect("fixture from bytes must succeed");
 
     assert_eq!(original.len(), replacement.len());
     assert_ne!(parsed.identity(), replacement_parsed.identity());
@@ -51,8 +50,7 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
 
     std::fs::write(&path, &original).expect("fixture contents must be written");
 
-    let opened =
-        PackageImplementationArtifact::try_open(&path, limits).expect("fixture open must succeed");
+    let opened = PackageImplementationArtifact::try_open(&path, limits).expect("fixture open must succeed");
 
     std::fs::write(&path, &replacement).expect("fixture contents must be written");
 
@@ -61,15 +59,10 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
         Err(InterfaceValidationError::ArtifactHashMismatch { .. })
     ));
 
-    for offset in [
-        super::super::CONTENT_HASH_OFFSET,
-        original.len() - 1,
-        parsed.directory[0].payload.end - 1,
-    ] {
+    for offset in [super::super::CONTENT_HASH_OFFSET, original.len() - 1, parsed.directory[0].payload.end - 1] {
         std::fs::write(&path, &original).expect("fixture contents must be written");
 
-        let opened = PackageImplementationArtifact::try_open(&path, limits)
-            .expect("fixture open must succeed");
+        let opened = PackageImplementationArtifact::try_open(&path, limits).expect("fixture open must succeed");
 
         let mut changed = original.to_vec();
 
@@ -79,15 +72,9 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
         let result = opened.verify_digest(*blake3::hash(&changed).as_bytes());
 
         if offset == parsed.directory[0].payload.end - 1 {
-            assert!(matches!(
-                result,
-                Err(InterfaceValidationError::PayloadChecksumMismatch { .. })
-            ));
+            assert!(matches!(result, Err(InterfaceValidationError::PayloadChecksumMismatch { .. })));
         } else {
-            assert!(matches!(
-                result,
-                Err(InterfaceValidationError::ArtifactHashMismatch { .. })
-            ));
+            assert!(matches!(result, Err(InterfaceValidationError::ArtifactHashMismatch { .. })));
         }
     }
 }
@@ -103,28 +90,14 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let second = InterfaceConstantCallableBody::new(
-        InterfaceSymbolId::new(999),
-        fixture.body.template().clone(),
-    );
+    let second = InterfaceConstantCallableBody::new(InterfaceSymbolId::new(999), fixture.body.template().clone());
 
-    let bytes = encode_artifact(
-        &identity,
-        &[fixture.body.clone(), second],
-        &[],
-        &[],
-        &[],
-        None,
-        &[],
-        &[],
-    )
-    .expect("fixture implementation artifact must encode");
+    let bytes = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], &[], None, &[], &[])
+        .expect("fixture implementation artifact must encode");
 
-    let pristine = PackageImplementationArtifact::try_from_bytes(
-        Arc::clone(&bytes),
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from bytes must succeed");
+    let pristine =
+        PackageImplementationArtifact::try_from_bytes(Arc::clone(&bytes), InterfaceValidationLimits::default())
+            .expect("fixture from bytes must succeed");
 
     let entry = pristine
         .directory
@@ -159,9 +132,7 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
 
     assert!(matches!(
         artifact.verify_all(),
-        Err(crate::PackageNativeArtifactError::Validation(
-            InterfaceValidationError::PayloadChecksumMismatch { .. }
-        ))
+        Err(crate::PackageNativeArtifactError::Validation(InterfaceValidationError::PayloadChecksumMismatch { .. }))
     ));
 
     let mut metadata_corrupt = bytes.to_vec();
@@ -172,9 +143,7 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
 
     assert!(matches!(
         crate::PackageArtifactInput::file(&path, None).load_implementation(),
-        Err(crate::PackageArtifactLoadError::Validation(
-            InterfaceValidationError::ArtifactHashMismatch { .. }
-        ))
+        Err(crate::PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
     ));
 }
 
@@ -195,9 +164,7 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
     )
     .expect("fixture package implementation artifact must be valid");
 
-    let bytes = artifact
-        .shared_bytes()
-        .expect("fixture `shared_bytes` call must succeed");
+    let bytes = artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed");
 
     let directory = bray_testing::temporary_directory();
     let path = directory.path().join("library.brayimpl");
@@ -206,9 +173,7 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
 
     assert!(matches!(
         crate::PackageArtifactInput::packed_file(&path, [0; 32]).load_implementation(),
-        Err(crate::PackageArtifactLoadError::Validation(
-            InterfaceValidationError::ArtifactHashMismatch { .. }
-        ))
+        Err(crate::PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
     ));
 
     let digest = *blake3::hash(&bytes).as_bytes();
@@ -224,17 +189,11 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
     damaged[entry.payload.start] ^= 1;
     std::fs::write(&path, damaged).expect("fixture contents must be written");
 
-    assert!(
-        crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash())
-            .load_implementation()
-            .is_ok()
-    );
+    assert!(crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash()).load_implementation().is_ok());
 
     assert!(matches!(
         crate::PackageArtifactInput::file(&path, Some(digest)).load_implementation(),
-        Err(crate::PackageArtifactLoadError::Validation(
-            InterfaceValidationError::ArtifactHashMismatch { .. }
-        ))
+        Err(crate::PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
     ));
 }
 
@@ -255,32 +214,25 @@ fn complete_verification_rechecks_in_place_metadata_and_file_length() {
     )
     .expect("fixture package implementation artifact must be valid");
 
-    let bytes = artifact
-        .shared_bytes()
-        .expect("fixture `shared_bytes` call must succeed");
+    let bytes = artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed");
 
     let directory = bray_testing::temporary_directory();
     let path = directory.path().join("library.brayimpl");
 
     std::fs::write(&path, &bytes).expect("fixture contents must be written");
 
-    let selected = crate::PackageArtifactInput::file(&path, None)
-        .load_implementation()
-        .expect("fixture implementation must load");
+    let selected =
+        crate::PackageArtifactInput::file(&path, None).load_implementation().expect("fixture implementation must load");
 
     let mut damaged = bytes.to_vec();
 
-    *damaged
-        .last_mut()
-        .expect("fixture `last_mut` call must succeed") ^= 1;
+    *damaged.last_mut().expect("fixture `last_mut` call must succeed") ^= 1;
 
     std::fs::write(&path, damaged).expect("fixture contents must be written");
 
     assert!(matches!(
         selected.verify_all(),
-        Err(crate::PackageNativeArtifactError::Validation(
-            InterfaceValidationError::ArtifactHashMismatch { .. }
-        ))
+        Err(crate::PackageNativeArtifactError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
     ));
 
     std::fs::OpenOptions::new()
@@ -292,11 +244,9 @@ fn complete_verification_rechecks_in_place_metadata_and_file_length() {
 
     assert!(matches!(
         selected.verify_all(),
-        Err(crate::PackageNativeArtifactError::Validation(
-            InterfaceValidationError::Malformed {
-                cause: crate::InterfaceMalformedCause::LengthMismatch { .. },
-                ..
-            }
-        ))
+        Err(crate::PackageNativeArtifactError::Validation(InterfaceValidationError::Malformed {
+            cause: crate::InterfaceMalformedCause::LengthMismatch { .. },
+            ..
+        }))
     ));
 }

@@ -50,16 +50,9 @@ pub(crate) fn archive_members(bytes: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Packs independently generated native members into one deterministic linker archive.
-pub(crate) fn archive_bytes(
-    tool: &Path,
-    members: &[Vec<u8>],
-    extension: &str,
-) -> io::Result<Vec<u8>> {
+pub(crate) fn archive_bytes(tool: &Path, members: &[Vec<u8>], extension: &str) -> io::Result<Vec<u8>> {
     if members.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "archive requires members",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "archive requires members"));
     }
 
     let directory = xtask::workspace::scratch_directory("bray-native-archive-")?;
@@ -74,12 +67,7 @@ pub(crate) fn archive_bytes(
         names.push(name);
     }
 
-    let output = Command::new(tool)
-        .current_dir(directory.path())
-        .arg("crsD")
-        .arg(&archive)
-        .args(&names)
-        .output()?;
+    let output = Command::new(tool).current_dir(directory.path()).arg("crsD").arg(&archive).args(&names).output()?;
 
     if !output.status.success() {
         return Err(io::Error::other(format!(
@@ -122,17 +110,14 @@ pub(crate) fn build_thin_lto_rust_static_library(
 
 /// Locates the LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
 pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, BuildError> {
-    let driver =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(|error| BuildError::CompilerSupport(error.to_string()))?;
+    let driver = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
+        .map_err(|error| BuildError::CompilerSupport(error.to_string()))?;
 
     let output = Command::new(driver)
         .arg(format!("--target={}", target.as_str()))
         .args(["--rtlib=compiler-rt", "-print-libgcc-file-name"])
         .output()
-        .map_err(|error| {
-            BuildError::CompilerSupport(format!("could not query the compiler driver: {error}"))
-        })?;
+        .map_err(|error| BuildError::CompilerSupport(format!("could not query the compiler driver: {error}")))?;
 
     if !output.status.success() {
         return Err(BuildError::CompilerSupport(format!(
@@ -142,17 +127,13 @@ pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, B
         )));
     }
 
-    let archive = String::from_utf8(output.stdout).map_err(|_| {
-        BuildError::CompilerSupport("the compiler driver reported a non-UTF-8 path".to_owned())
-    })?;
+    let archive = String::from_utf8(output.stdout)
+        .map_err(|_| BuildError::CompilerSupport("the compiler driver reported a non-UTF-8 path".to_owned()))?;
 
     let archive = PathBuf::from(archive.trim());
 
     if !archive.is_file() {
-        return Err(BuildError::CompilerSupport(format!(
-            "missing at {}",
-            archive.display()
-        )));
+        return Err(BuildError::CompilerSupport(format!("missing at {}", archive.display())));
     }
 
     Ok(archive)
@@ -199,9 +180,7 @@ fn build_rust_static_library_with_configuration(
     abort_on_panic: bool,
     native_compilation: NativeCompilation,
 ) -> Result<RustStaticLibrary, BuildError> {
-    let target_root = xtask::workspace::cargo_target(root)
-        .join("native")
-        .join(package);
+    let target_root = xtask::workspace::cargo_target(root).join("native").join(package);
 
     let target_directory = match native_compilation {
         NativeCompilation::Object => target_root.join("object"),
@@ -243,10 +222,7 @@ fn build_rust_static_library_with_configuration(
     let identity = crate::preparation_tools::provider_digest(root, target, native_compilation)
         .map_err(BuildError::CompilerSupport)?;
 
-    command.env(
-        crate::preparation_tools::PROVIDER_IDENTITY_ENVIRONMENT,
-        identity,
-    );
+    command.env(crate::preparation_tools::PROVIDER_IDENTITY_ENVIRONMENT, identity);
 
     let output = command.output().map_err(BuildError::Cargo)?;
 
@@ -260,10 +236,7 @@ fn build_rust_static_library_with_configuration(
             .collect::<Vec<_>>()
             .join("\n");
 
-        return Err(BuildError::BuildFailed {
-            package: package.to_owned(),
-            detail,
-        });
+        return Err(BuildError::BuildFailed { package: package.to_owned(), detail });
     }
 
     let native_links = native_link_requirements(&output, target)?;
@@ -277,18 +250,14 @@ fn build_rust_static_library_with_configuration(
         return Err(BuildError::MissingArchive(archive));
     }
 
-    Ok(RustStaticLibrary {
-        archive,
-        native_links,
-    })
+    Ok(RustStaticLibrary { archive, native_links })
 }
 
 fn rust_static_library_file_name(target: NativeTarget, package: &str) -> String {
     let crate_name = package.replace('-', "_");
 
     let name =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-            .file_name(&crate_name);
+        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary).file_name(&crate_name);
 
     let Some(name) = name else {
         panic!("Cargo package identities must form valid native output names")
@@ -307,25 +276,14 @@ pub(crate) fn configure_c_toolchain(
         command.env("CARGO_ENCODED_RUSTFLAGS", flags);
     }
 
-    if matches!(compilation, NativeCompilation::ThinLto)
-        || target.object_format() == bray_target::ObjectFormat::Coff
-    {
+    if matches!(compilation, NativeCompilation::ThinLto) || target.object_format() == bray_target::ObjectFormat::Coff {
         let tools = native_tools(target);
         let flags = c_compiler_flags(root, target, compilation);
 
         command
-            .env(
-                target_environment("CC", target),
-                bray_llvm_toolchain::tool_path(root, tools.compiler),
-            )
-            .env(
-                target_environment("CXX", target),
-                bray_llvm_toolchain::tool_path(root, tools.cpp_compiler),
-            )
-            .env(
-                target_environment("AR", target),
-                bray_llvm_toolchain::tool_path(root, tools.archiver),
-            )
+            .env(target_environment("CC", target), bray_llvm_toolchain::tool_path(root, tools.compiler))
+            .env(target_environment("CXX", target), bray_llvm_toolchain::tool_path(root, tools.cpp_compiler))
+            .env(target_environment("AR", target), bray_llvm_toolchain::tool_path(root, tools.archiver))
             .env(target_environment("CFLAGS", target), &flags)
             .env(target_environment("CXXFLAGS", target), flags);
 
@@ -334,18 +292,9 @@ pub(crate) fn configure_c_toolchain(
 
     if cfg!(windows) && target == NativeTarget::X86_64LinuxGnu {
         command
-            .env(
-                "CC_x86_64_unknown_linux_gnu",
-                bray_llvm_toolchain::tool_path(root, "clang"),
-            )
-            .env(
-                "CXX_x86_64_unknown_linux_gnu",
-                bray_llvm_toolchain::tool_path(root, "clang++"),
-            )
-            .env(
-                "AR_x86_64_unknown_linux_gnu",
-                bray_llvm_toolchain::tool_path(root, "llvm-ar"),
-            );
+            .env("CC_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "clang"))
+            .env("CXX_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "clang++"))
+            .env("AR_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "llvm-ar"));
     }
 }
 
@@ -357,10 +306,7 @@ fn rust_compiler_flags(target: NativeTarget, compilation: NativeCompilation) -> 
     }
 
     if target.object_format() == bray_target::ObjectFormat::Coff {
-        flags.push(format!(
-            "-C{}",
-            crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE
-        ));
+        flags.push(format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE));
     }
 
     (!flags.is_empty()).then(|| flags.join("\u{1f}"))
@@ -404,11 +350,7 @@ fn thin_lto_flags(root: &Path) -> String {
 pub(crate) fn thin_lto_arguments(root: &Path) -> [String; 3] {
     let root = crate::path::slash_separated(root);
 
-    [
-        "-flto=thin".to_owned(),
-        format!("-ffile-prefix-map={root}=."),
-        "-fdebug-compilation-dir=.".to_owned(),
-    ]
+    ["-flto=thin".to_owned(), format!("-ffile-prefix-map={root}=."), "-fdebug-compilation-dir=.".to_owned()]
 }
 
 fn native_tools(target: NativeTarget) -> NativeTools {
@@ -431,10 +373,7 @@ pub(crate) fn target_environment(prefix: &str, target: NativeTarget) -> String {
     format!("{prefix}_{}", target.as_str().replace('-', "_"))
 }
 
-fn native_link_requirements(
-    output: &Output,
-    target: NativeTarget,
-) -> Result<Vec<NativeLinkRequirement>, BuildError> {
+fn native_link_requirements(output: &Output, target: NativeTarget) -> Result<Vec<NativeLinkRequirement>, BuildError> {
     let standard_output = String::from_utf8_lossy(&output.stdout);
     let standard_error = String::from_utf8_lossy(&output.stderr);
 
@@ -455,15 +394,13 @@ fn native_link_requirements(
                 match requirement.name() {
                     "gcc_s" => {
                         return NativeLinkRequirement::new(
-                            NonEmptySharedStr::try_new("gcc_eh")
-                                .expect("unwind archive name is non-empty"),
+                            NonEmptySharedStr::try_new("gcc_eh").expect("unwind archive name is non-empty"),
                             NativeLinkKind::Static,
                         );
                     }
                     "stdc++" => {
                         return NativeLinkRequirement::new(
-                            NonEmptySharedStr::try_new(requirement.name())
-                                .expect("runtime name is non-empty"),
+                            NonEmptySharedStr::try_new(requirement.name()).expect("runtime name is non-empty"),
                             NativeLinkKind::Static,
                         );
                     }
@@ -483,10 +420,7 @@ fn parse_native_link_arguments<'a>(
 
     while let Some(argument) = arguments.next() {
         let (name, kind) = if argument == "-framework" {
-            (
-                arguments.next().ok_or(BuildError::InvalidNativeLink)?,
-                NativeLinkKind::Framework,
-            )
+            (arguments.next().ok_or(BuildError::InvalidNativeLink)?, NativeLinkKind::Framework)
         } else if let Some(name) = argument.strip_prefix("-l") {
             (name, NativeLinkKind::System)
         } else if let Some(name) = argument.strip_prefix("/defaultlib:") {
@@ -506,14 +440,21 @@ fn parse_native_link_arguments<'a>(
 }
 
 fn profile_directory(profile: &str) -> &str {
-    if profile == "dev" { "debug" } else { profile }
+    if profile == "dev" {
+        "debug"
+    } else {
+        profile
+    }
 }
 
 #[derive(Debug)]
 pub(crate) enum BuildError {
     Cargo(std::io::Error),
     CompilerSupport(String),
-    BuildFailed { package: String, detail: String },
+    BuildFailed {
+        package: String,
+        detail: String,
+    },
     MissingArchive(PathBuf),
     MissingNativeLinks,
     InvalidNativeLink,
@@ -534,18 +475,10 @@ impl fmt::Display for BuildError {
                 Ok(())
             }
             Self::MissingArchive(path) => {
-                write!(
-                    formatter,
-                    "native archive was not produced at {}",
-                    path.display()
-                )
+                write!(formatter, "native archive was not produced at {}", path.display())
             }
-            Self::MissingNativeLinks => {
-                formatter.write_str("rustc did not report native link requirements")
-            }
-            Self::InvalidNativeLink => {
-                formatter.write_str("rustc reported an unsupported native link argument")
-            }
+            Self::MissingNativeLinks => formatter.write_str("rustc did not report native link requirements"),
+            Self::InvalidNativeLink => formatter.write_str("rustc reported an unsupported native link argument"),
         }
     }
 }
@@ -555,8 +488,8 @@ mod tests {
     use bray_symbols::NativeLinkKind;
 
     use super::{
-        NativeCompilation, NativeTools, c_compiler_flags, native_tools,
-        parse_native_link_arguments, rust_compiler_flags, thin_lto_flags,
+        NativeCompilation, NativeTools, c_compiler_flags, native_tools, parse_native_link_arguments,
+        rust_compiler_flags, thin_lto_flags,
     };
 
     #[test]
@@ -603,35 +536,21 @@ mod tests {
 
         assert_eq!(
             rust_compiler_flags(target, NativeCompilation::Object),
-            Some(format!(
-                "-C{}",
-                crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE
-            ))
+            Some(format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE))
         );
 
         assert_eq!(
             rust_compiler_flags(target, NativeCompilation::ThinLto),
-            Some(format!(
-                "-Clinker-plugin-lto\u{1f}-C{}",
-                crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE
-            ))
+            Some(format!("-Clinker-plugin-lto\u{1f}-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE))
         );
 
         assert_eq!(
-            c_compiler_flags(
-                std::path::Path::new("C:\\work"),
-                target,
-                NativeCompilation::Object,
-            ),
+            c_compiler_flags(std::path::Path::new("C:\\work"), target, NativeCompilation::Object,),
             crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME
         );
 
         assert_eq!(
-            c_compiler_flags(
-                std::path::Path::new("C:\\work"),
-                target,
-                NativeCompilation::ThinLto,
-            ),
+            c_compiler_flags(std::path::Path::new("C:\\work"), target, NativeCompilation::ThinLto,),
             format!(
                 "-flto=thin -ffile-prefix-map=C:/work=. -fdebug-compilation-dir=. {}",
                 crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME
@@ -647,15 +566,11 @@ mod tests {
             stderr: Vec::new(),
         };
 
-        let linux =
-            super::native_link_requirements(&output, bray_target::NativeTarget::X86_64LinuxGnu)
-                .expect("archive metadata");
+        let linux = super::native_link_requirements(&output, bray_target::NativeTarget::X86_64LinuxGnu)
+            .expect("archive metadata");
 
         assert_eq!(
-            linux
-                .iter()
-                .map(|link| (link.name(), link.kind()))
-                .collect::<Vec<_>>(),
+            linux.iter().map(|link| (link.name(), link.kind())).collect::<Vec<_>>(),
             [
                 ("stdc++", NativeLinkKind::Static),
                 ("gcc_eh", NativeLinkKind::Static),
@@ -664,8 +579,8 @@ mod tests {
             ]
         );
 
-        let mac = super::native_link_requirements(&output, bray_target::NativeTarget::X86_64MacOs)
-            .expect("archive metadata");
+        let mac =
+            super::native_link_requirements(&output, bray_target::NativeTarget::X86_64MacOs).expect("archive metadata");
 
         assert_eq!(mac[0].kind(), NativeLinkKind::System);
         assert_eq!(mac[1].name(), "gcc_s");
@@ -710,10 +625,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("native links must parse: {error}"));
 
             assert_eq!(
-                requirements
-                    .iter()
-                    .map(|requirement| (requirement.name(), requirement.kind()))
-                    .collect::<Vec<_>>(),
+                requirements.iter().map(|requirement| (requirement.name(), requirement.kind())).collect::<Vec<_>>(),
                 expected
             );
         }

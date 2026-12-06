@@ -17,10 +17,7 @@ fn imported_growing_cleanup_shapes_report_the_analysis_limit() {
         "#,
     );
 
-    for consume in [
-        "",
-        "example.package.api.discard<example.package.api.Node<i32>>(node);",
-    ] {
+    for consume in ["", "example.package.api.discard<example.package.api.Node<i32>>(node);"] {
         let consumer = execution_consumer(
             &provider,
             &format!(
@@ -133,9 +130,7 @@ fn growing_raw_buffer_cleanup_shapes_report_the_analysis_limit() {
         }
     "#;
 
-    let application = super::fixtures::memory_library_compilation([
-        source,
-    ]);
+    let application = super::fixtures::memory_library_compilation([source]);
 
     bray_testing::assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),

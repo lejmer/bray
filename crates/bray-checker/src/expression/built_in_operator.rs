@@ -43,10 +43,9 @@ impl PreparedBuiltInOperator {
 
                 (binary.operator(), kind)
             }
-            BoundExpression::Assignment(expression) if expression.operands().len() == 2 => (
-                expression.operator().binary_operator()?,
-                PreparedBuiltInOperatorKind::CompoundAssignment,
-            ),
+            BoundExpression::Assignment(expression) if expression.operands().len() == 2 => {
+                (expression.operator().binary_operator()?, PreparedBuiltInOperatorKind::CompoundAssignment)
+            }
             _ => return None,
         };
 
@@ -74,11 +73,7 @@ impl PreparedBuiltInOperator {
                 | BoundOperator::ShiftRight
                 | BoundOperator::BitwiseNot
         )
-        .then_some(Self {
-            expression,
-            operator,
-            kind,
-        })
+        .then_some(Self { expression, operator, kind })
     }
 
     pub(super) const fn expression(self) -> BoundExpressionId {
@@ -107,13 +102,9 @@ pub(super) fn apply_evidence<C>(
         };
 
         if operation.kind == PreparedBuiltInOperatorKind::CompoundAssignment {
-            if let Some(ty) = numeric_operation_type(
-                request,
-                operation.expression,
-                expression,
-                operation.operator,
-                session,
-            ) {
+            if let Some(ty) =
+                numeric_operation_type(request, operation.expression, expression, operation.operator, session)
+            {
                 for operand in expression.child_expressions() {
                     add_operand_expectation(request, session, operand, ty);
                 }
@@ -124,13 +115,9 @@ pub(super) fn apply_evidence<C>(
 
         if is_boolean_result_operator(operation.operator) {
             session.add_evidence(operation.expression, boolean);
-        } else if let Some(ty) = numeric_operation_type(
-            request,
-            operation.expression,
-            expression,
-            operation.operator,
-            session,
-        ) {
+        } else if let Some(ty) =
+            numeric_operation_type(request, operation.expression, expression, operation.operator, session)
+        {
             session.add_evidence(operation.expression, ty);
 
             for operand in expression.child_expressions() {
@@ -185,19 +172,13 @@ pub(super) fn apply_operand_expectations<C>(
             add_operand_expectation(request, session, *right, ty);
 
             if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
-                session.add_evidence(
-                    operation.expression,
-                    result_type(request, operation.operator, ty),
-                );
+                session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         } else if let Some(ty) = built_in_operand_type(request, types, *right, operation.operator) {
             add_operand_expectation(request, session, *left, ty);
 
             if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
-                session.add_evidence(
-                    operation.expression,
-                    result_type(request, operation.operator, ty),
-                );
+                session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         }
     }
@@ -229,22 +210,12 @@ where
                 continue;
             };
 
-            SelectedOperation::CompoundAssignment(SelectedCompoundAssignment::new(
-                target,
-                result_type,
-                assignment_type,
-            ))
+            SelectedOperation::CompoundAssignment(SelectedCompoundAssignment::new(target, result_type, assignment_type))
         } else {
-            SelectedOperation::Operator {
-                target,
-                result_type,
-            }
+            SelectedOperation::Operator { target, result_type }
         };
 
-        entries.push(SemanticSelectionEntry::new(
-            operation.expression,
-            SemanticSelection::Operation(selection),
-        ));
+        entries.push(SemanticSelectionEntry::new(operation.expression, SemanticSelection::Operation(selection)));
     }
 
     entries
@@ -259,15 +230,11 @@ fn built_in_operand_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let result = types
-        .expression(expression)
-        .filter(|result| !result.is_recovered())?;
+    let result = types.expression(expression).filter(|result| !result.is_recovered())?;
 
     let ty = observed_type(request, result.ty());
 
-    type_representation(request, ty)
-        .filter(|role| representation_supports_operator(*role, operator))
-        .map(|_| ty)
+    type_representation(request, ty).filter(|role| representation_supports_operator(*role, operator)).map(|_| ty)
 }
 
 fn selected_result_type<C>(
@@ -279,9 +246,7 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral {
-        let result = types
-            .expression(operation.expression)
-            .filter(|result| !result.is_recovered())?;
+        let result = types.expression(operation.expression).filter(|result| !result.is_recovered())?;
 
         let component = type_representation(request, result.ty())?.complex_component()?;
         let component = representation_type(request, component);
@@ -293,11 +258,7 @@ where
 
         return operands
             .iter()
-            .all(|operand| {
-                types
-                    .expression(*operand)
-                    .is_some_and(|ty| !ty.is_recovered() && ty.ty() == component)
-            })
+            .all(|operand| types.expression(*operand).is_some_and(|ty| !ty.is_recovered() && ty.ty() == component))
             .then_some(result.ty());
     }
 
@@ -317,16 +278,11 @@ where
 
     if is_logical_operator(operation.operator) {
         for operand in &operands {
-            let result = types
-                .expression(*operand)
-                .filter(|result| !result.is_recovered())?;
+            let result = types.expression(*operand).filter(|result| !result.is_recovered())?;
 
             let role = type_representation(request, observed_type(request, result.ty()));
 
-            if !matches!(
-                role,
-                Some(RepresentationRole::ScalarBool | RepresentationRole::Never)
-            ) {
+            if !matches!(role, Some(RepresentationRole::ScalarBool | RepresentationRole::Never)) {
                 return None;
             }
         }
@@ -337,9 +293,7 @@ where
     let mut operand_type = None;
 
     for operand in &operands {
-        let result = types
-            .expression(*operand)
-            .filter(|result| !result.is_recovered())?;
+        let result = types.expression(*operand).filter(|result| !result.is_recovered())?;
 
         let ty = observed_type(request, result.ty());
 
@@ -377,10 +331,7 @@ where
     let mut operand_type = None;
 
     for operand in expression.child_expressions() {
-        let Some(result) = session
-            .expression_type(operand)
-            .filter(|result| !result.is_recovered())
-        else {
+        let Some(result) = session.expression_type(operand).filter(|result| !result.is_recovered()) else {
             continue;
         };
 
@@ -395,9 +346,7 @@ where
         }
     }
 
-    if let Some(result) = session
-        .expression_type(expression_id)
-        .filter(|result| !result.is_recovered())
+    if let Some(result) = session.expression_type(expression_id).filter(|result| !result.is_recovered())
         && type_representation(request, observed_type(request, result.ty()))
             .is_some_and(|role| representation_supports_operator(role, operator))
     {
@@ -405,8 +354,7 @@ where
     }
 
     if let Some(expected) = session.unique_matching_expectation(expression_id, |ty| {
-        type_representation(request, ty)
-            .is_some_and(|role| representation_supports_operator(role, operator))
+        type_representation(request, ty).is_some_and(|role| representation_supports_operator(role, operator))
     }) {
         return Some(expected);
     }
@@ -422,9 +370,7 @@ fn add_operand_expectation<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if let Some(actual) = session
-        .expression_type(expression)
-        .filter(|result| !result.is_recovered())
+    if let Some(actual) = session.expression_type(expression).filter(|result| !result.is_recovered())
         && observed_type(request, actual.ty()) == expected
     {
         return;
@@ -445,11 +391,7 @@ where
     }
 }
 
-fn result_type<C>(
-    request: CheckerUnitView<'_, C>,
-    operator: BoundOperator,
-    operand: TypeId,
-) -> TypeId
+fn result_type<C>(request: CheckerUnitView<'_, C>, operator: BoundOperator, operand: TypeId) -> TypeId
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -465,10 +407,7 @@ const fn is_boolean_result_operator(operator: BoundOperator) -> bool {
 }
 
 const fn is_logical_operator(operator: BoundOperator) -> bool {
-    matches!(
-        operator,
-        BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-    )
+    matches!(operator, BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
 }
 
 const fn is_comparison_operator(operator: BoundOperator) -> bool {

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    CallableParameterSignature, CallableSignature, CallableSignatureTemplate,
-    ConstantExpressionOccurrenceKey, ConstantTermId, GenericArgument, GenericArgumentTemplate,
-    GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore,
-    TraitApplicationData, TraitApplicationTemplate, TypeData, TypeExpressionTemplate, TypeId,
+    CallableParameterSignature, CallableSignature, CallableSignatureTemplate, ConstantExpressionOccurrenceKey,
+    ConstantTermId, GenericArgument, GenericArgumentTemplate, GenericOwnerId, GenericSubstitutionData,
+    GenericSubstitutionId, SemanticValueStore, TraitApplicationData, TraitApplicationTemplate, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 
 /// Checked constant terms keyed by their stable source occurrence.
@@ -16,9 +16,7 @@ pub struct CheckedConstantTerms {
 impl CheckedConstantTerms {
     /// Creates an empty checked-term set.
     pub const fn new() -> Self {
-        Self {
-            terms: BTreeMap::new(),
-        }
+        Self { terms: BTreeMap::new() }
     }
 
     /// Creates a checked-term set with one term per source occurrence.
@@ -29,9 +27,7 @@ impl CheckedConstantTerms {
 
         for (occurrence, term) in terms {
             if checked.terms.insert(occurrence, term).is_some() {
-                return Err(CheckedConstantTermsBuildError::DuplicateOccurrence(
-                    occurrence,
-                ));
+                return Err(CheckedConstantTermsBuildError::DuplicateOccurrence(occurrence));
             }
         }
 
@@ -55,14 +51,10 @@ pub(crate) fn checked_substituted_type<C: crate::CheckerRequestContext + ?Sized>
     request: crate::CheckerUnitView<'_, C>,
     template: &TypeExpressionTemplate,
     substitution: GenericSubstitutionId,
-) -> Result<
-    bray_diagnostics::DiagnosticResult<Option<TypeId>>,
-    crate::CheckerQueryError<C::UpstreamError>,
-> {
+) -> Result<bray_diagnostics::DiagnosticResult<Option<TypeId>>, crate::CheckerQueryError<C::UpstreamError>> {
     let constants = request.checked_constant_terms(template)?;
 
-    let ty =
-        resolve_type_expression_template(request.semantic_values(), template, constants.value());
+    let ty = resolve_type_expression_template(request.semantic_values(), template, constants.value());
 
     let ty = ty
         .map(|ty| request.semantic_values().substitute_type(ty, substitution))
@@ -70,9 +62,7 @@ pub(crate) fn checked_substituted_type<C: crate::CheckerRequestContext + ?Sized>
 
     let mut diagnostics = constants.into_parts().1;
 
-    let ty = ty
-        .map(|ty| crate::normalize_type_valued_members(request.context(), ty, &mut diagnostics))
-        .transpose()?;
+    let ty = ty.map(|ty| crate::normalize_type_valued_members(request.context(), ty, &mut diagnostics)).transpose()?;
 
     Ok(bray_diagnostics::DiagnosticResult::new(ty, diagnostics))
 }
@@ -87,11 +77,7 @@ pub fn resolve_type_expression_template(
 ) -> Option<TypeId> {
     let data = match template {
         TypeExpressionTemplate::Resolved(ty) => return Some(*ty),
-        TypeExpressionTemplate::Named {
-            definition,
-            parameters,
-            arguments,
-        } => {
+        TypeExpressionTemplate::Named { definition, parameters, arguments } => {
             let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
                 panic!(
                     "Canonical semantic value construction or lookup failed without an available store cause. in resolve_type_expression_template"
@@ -106,17 +92,9 @@ pub fn resolve_type_expression_template(
             let substitution = values
                 .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_type_expression_template: {error:?}"));
 
-            TypeData::Named {
-                definition: *definition,
-                substitution,
-            }
+            TypeData::Named { definition: *definition, substitution }
         }
-        TypeExpressionTemplate::CallableContract {
-            definition,
-            target,
-            parameters,
-            arguments,
-        } => {
+        TypeExpressionTemplate::CallableContract { definition, target, parameters, arguments } => {
             let target = resolve_type_expression_template(values, target, constants)?;
 
             let arguments = resolve_arguments(values, arguments, constants)?;
@@ -133,24 +111,16 @@ pub fn resolve_type_expression_template(
             let substitution = values
                 .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_type_expression_template: {error:?}"));
 
-            return values
-                .substitute_type(target, substitution)
-                .map(Some).unwrap_or_else(|error| panic!("resolve_type_expression_template must satisfy its checked construction contract: {error:?}"));
+            return values.substitute_type(target, substitution).map(Some).unwrap_or_else(|error| {
+                panic!("resolve_type_expression_template must satisfy its checked construction contract: {error:?}")
+            });
         }
-        TypeExpressionTemplate::TypeValuedMemberProjection {
-            subject,
-            application,
-            member,
-        } => {
+        TypeExpressionTemplate::TypeValuedMemberProjection { subject, application, member } => {
             let subject = resolve_type_expression_template(values, subject, constants)?;
 
             let application = resolve_trait_application_template(values, application, constants)?;
 
-            TypeData::TypeValuedMemberProjection {
-                subject,
-                application,
-                member: *member,
-            }
+            TypeData::TypeValuedMemberProjection { subject, application, member: *member }
         }
         TypeExpressionTemplate::Tuple(elements) => {
             let elements = resolve_types(values, elements, constants)?;
@@ -182,10 +152,7 @@ pub fn resolve_type_expression_template(
         TypeExpressionTemplate::Borrow { kind, target } => {
             let target = resolve_type_expression_template(values, target, constants)?;
 
-            TypeData::Borrow {
-                kind: *kind,
-                target,
-            }
+            TypeData::Borrow { kind: *kind, target }
         }
         TypeExpressionTemplate::TraitView(application) => {
             let application = resolve_trait_application_template(values, application, constants)?;
@@ -233,9 +200,9 @@ pub fn resolve_type_expression_template(
         }
     };
 
-    values
-        .intern_type(data)
-        .map(Some).unwrap_or_else(|error| panic!("resolve_type_expression_template must satisfy its checked construction contract: {error:?}"))
+    values.intern_type(data).map(Some).unwrap_or_else(|error| {
+        panic!("resolve_type_expression_template must satisfy its checked construction contract: {error:?}")
+    })
 }
 
 /// Resolves and substitutes one callable signature template.
@@ -247,23 +214,17 @@ pub fn resolve_callable_signature_template(
     substitution: GenericSubstitutionId,
     constants: &CheckedConstantTerms,
 ) -> Option<CallableSignature> {
-    let callable_type =
-        resolve_type_expression_template(values, template.callable_type(), constants)?;
+    let callable_type = resolve_type_expression_template(values, template.callable_type(), constants)?;
 
     let result = resolve_type_expression_template(values, template.result(), constants)?;
 
-    let parameter_templates =
-        template
-            .parameter_type_templates(values).unwrap_or_else(|error| panic!("resolve_callable_signature_template must satisfy its checked construction contract: {error:?}"));
+    let parameter_templates = template.parameter_type_templates(values).unwrap_or_else(|error| {
+        panic!("resolve_callable_signature_template must satisfy its checked construction contract: {error:?}")
+    });
 
     let mut parameters = Vec::with_capacity(parameter_templates.len());
 
-    for (parameter, parameter_template) in template
-        .parameters()
-        .iter()
-        .copied()
-        .zip(parameter_templates)
-    {
+    for (parameter, parameter_template) in template.parameters().iter().copied().zip(parameter_templates) {
         let ty = resolve_type_expression_template(values, &parameter_template, constants)?;
 
         parameters.push(CallableParameterSignature::new(parameter, ty));
@@ -273,23 +234,15 @@ pub fn resolve_callable_signature_template(
         .with_invocation(template.invocation());
 
     signature
-        .try_map_types(|ty| {
-            Ok::<_, std::convert::Infallible>(substitute_type(values, ty, substitution))
-        })
+        .try_map_types(|ty| Ok::<_, std::convert::Infallible>(substitute_type(values, ty, substitution)))
         .unwrap_or_else(|error| match error {})
         .into()
 }
 
-fn substitute_type(
-    values: &SemanticValueStore,
-    ty: TypeId,
-    substitution: GenericSubstitutionId,
-) -> TypeId {
+fn substitute_type(values: &SemanticValueStore, ty: TypeId, substitution: GenericSubstitutionId) -> TypeId {
     values
         .substitute_type(ty, substitution)
-        .unwrap_or_else(|error| {
-            panic!("substitute_type must satisfy its checked construction contract: {error:?}")
-        })
+        .unwrap_or_else(|error| panic!("substitute_type must satisfy its checked construction contract: {error:?}"))
 }
 
 /// Resolves one trait-application template after checking its constant arguments.
@@ -313,11 +266,11 @@ pub fn resolve_trait_application_template(
         .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_trait_application_template: {error:?}"));
 
     values
-        .intern_trait_application(TraitApplicationData::new(
-            template.definition(),
-            substitution,
-        ))
-        .map(Some).unwrap_or_else(|error| panic!("resolve_trait_application_template must satisfy its checked construction contract: {error:?}"))
+        .intern_trait_application(TraitApplicationData::new(template.definition(), substitution))
+        .map(Some)
+        .unwrap_or_else(|error| {
+            panic!("resolve_trait_application_template must satisfy its checked construction contract: {error:?}")
+        })
 }
 
 fn resolve_arguments(
@@ -372,15 +325,12 @@ mod tests {
     use bray_parser::parse_source_unit;
     use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion};
     use bray_symbols::{
-        AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
-        ConstantExpressionOccurrenceKey, ConstantSymbolId, ConstantTermData,
-        GenericConstParameterSymbolId, SymbolId, TypeData, TypeExpressionTemplate,
+        AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
+        ConstantSymbolId, ConstantTermData, GenericConstParameterSymbolId, SymbolId, TypeData, TypeExpressionTemplate,
     };
     use bray_syntax::LiteralExpressionSyntax;
 
-    use super::{
-        CheckedConstantTerms, CheckedConstantTermsBuildError, resolve_type_expression_template,
-    };
+    use super::{CheckedConstantTerms, CheckedConstantTermsBuildError, resolve_type_expression_template};
 
     use crate::test_support::semantic_values;
 
@@ -400,8 +350,7 @@ mod tests {
 
         let parsed = parse_source_unit(&source);
 
-        let literals =
-            bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
+        let literals = bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
 
         let [literal] = literals.as_slice() else {
             panic!("test source must contain one literal");
@@ -429,27 +378,16 @@ mod tests {
             ConstantExpressionExpectedType::Resolved(element),
         );
 
-        let duplicate = CheckedConstantTerms::try_from_terms([
-            (occurrence.key(), length),
-            (occurrence.key(), length),
-        ]);
+        let duplicate = CheckedConstantTerms::try_from_terms([(occurrence.key(), length), (occurrence.key(), length)]);
 
-        assert_eq!(
-            duplicate,
-            Err(CheckedConstantTermsBuildError::DuplicateOccurrence(
-                occurrence.key()
-            ))
-        );
+        assert_eq!(duplicate, Err(CheckedConstantTermsBuildError::DuplicateOccurrence(occurrence.key())));
 
         let template = TypeExpressionTemplate::Array {
             element: Arc::new(TypeExpressionTemplate::Resolved(element)),
             length: occurrence,
         };
 
-        assert_eq!(
-            resolve_type_expression_template(values, &template, &CheckedConstantTerms::new()),
-            None
-        );
+        assert_eq!(resolve_type_expression_template(values, &template, &CheckedConstantTerms::new()), None);
 
         let checked = CheckedConstantTerms::try_from_terms([(occurrence.key(), length)]);
 

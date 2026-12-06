@@ -1,14 +1,19 @@
-use bray_diagnostics::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticName, DiagnosticTypeArgument, bounded_snippet};
+use bray_diagnostics::{
+    DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation, DiagnosticContractObligation,
+    DiagnosticContractObligationKind, DiagnosticName, DiagnosticTypeArgument, bounded_snippet,
+};
 
 pub(super) fn format_witness_transfer(failure: &bray_diagnostics::DiagnosticWitnessTransfer) -> String {
     let carrier = format_condition(&failure.carrier);
     let guarantee = format_condition(&failure.guarantee);
 
     match failure.kind {
-        bray_diagnostics::DiagnosticWitnessTransferKind::Copy =>
-            format!("cannot copy `{carrier}`: it carries trusted guarantee `{guarantee}`"),
-        bray_diagnostics::DiagnosticWitnessTransferKind::Separation =>
-            format!("cannot separate this value from `{carrier}`: the complete owner carries trusted guarantee `{guarantee}`"),
+        bray_diagnostics::DiagnosticWitnessTransferKind::Copy => {
+            format!("cannot copy `{carrier}`: it carries trusted guarantee `{guarantee}`")
+        }
+        bray_diagnostics::DiagnosticWitnessTransferKind::Separation => format!(
+            "cannot separate this value from `{carrier}`: the complete owner carries trusted guarantee `{guarantee}`"
+        ),
     }
 }
 
@@ -50,10 +55,14 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             let mut name = format_path(path);
 
             if !types.is_empty() {
-                let types = types.iter().map(|argument| match argument {
-                    DiagnosticTypeArgument::Type(ty) => super::source::format_english_type(ty),
-                    DiagnosticTypeArgument::Constant => "…".to_owned(),
-                }).collect::<Vec<_>>().join(", ");
+                let types = types
+                    .iter()
+                    .map(|argument| match argument {
+                        DiagnosticTypeArgument::Type(ty) => super::source::format_english_type(ty),
+                        DiagnosticTypeArgument::Constant => "…".to_owned(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
 
                 name.push_str(&format!("<{types}>"));
             }
@@ -81,7 +90,9 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             }
         }
         DiagnosticCondition::Present(value) => format!("?{}", format_condition(value)),
-        DiagnosticCondition::VariantTest { value, variant } => format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str())),
+        DiagnosticCondition::VariantTest { value, variant } => {
+            format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str()))
+        }
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "…".to_owned(),
@@ -142,7 +153,9 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
     use bray_diagnostics::DiagnosticExecutionProofFailure;
 
     match cause {
-        DiagnosticExecutionProofFailure::Unproven => "this operation or its cleanup does not establish the required contract".to_owned(),
+        DiagnosticExecutionProofFailure::Unproven => {
+            "this operation or its cleanup does not establish the required contract".to_owned()
+        }
         DiagnosticExecutionProofFailure::UnboundedLoop => "cannot prove this loop terminates".to_owned(),
         DiagnosticExecutionProofFailure::Panic => "this operation can panic".to_owned(),
         DiagnosticExecutionProofFailure::Cancellation => "this operation can cancel the current run".to_owned(),
@@ -150,10 +163,16 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
         DiagnosticExecutionProofFailure::Recovery => "this source contains errors".to_owned(),
         DiagnosticExecutionProofFailure::InputMutation => "this operation changes pre-existing state".to_owned(),
         DiagnosticExecutionProofFailure::DependencyErrors => "this called function has a source error".to_owned(),
-        DiagnosticExecutionProofFailure::MissingEvidence => "this function does not provide the required guarantee".to_owned(),
-        DiagnosticExecutionProofFailure::ContractMismatch => "this callable's declared contract does not provide the required guarantee".to_owned(),
+        DiagnosticExecutionProofFailure::MissingEvidence => {
+            "this function does not provide the required guarantee".to_owned()
+        }
+        DiagnosticExecutionProofFailure::ContractMismatch => {
+            "this callable's declared contract does not provide the required guarantee".to_owned()
+        }
         DiagnosticExecutionProofFailure::Circular => "this dependency assumes its own unverified completion".to_owned(),
-        DiagnosticExecutionProofFailure::DepthLimit { depth, limit } => format!("proof depth {depth} exceeds the configured limit of {limit}"),
+        DiagnosticExecutionProofFailure::DepthLimit { depth, limit } => {
+            format!("proof depth {depth} exceeds the configured limit of {limit}")
+        }
     }
 }
 
@@ -165,7 +184,8 @@ mod tests {
     #[test]
     fn tuple_and_array_components_keep_their_source_access_forms() {
         let component = |projection| DiagnosticCondition::Projection {
-            value: Box::new(DiagnosticCondition::Source(crate::test_support::snippet("packet"))), projection,
+            value: Box::new(DiagnosticCondition::Source(crate::test_support::snippet("packet"))),
+            projection,
         };
 
         assert_eq!(format_condition(&component(DiagnosticConditionProjection::TupleElement(0))), "packet.0");
@@ -178,7 +198,8 @@ mod tests {
         let long = "λ".repeat(100);
 
         let condition = DiagnosticCondition::Application {
-            path: vec![crate::test_support::name("requires_each_operand")], types: Vec::new(),
+            path: vec![crate::test_support::name("requires_each_operand")],
+            types: Vec::new(),
             arguments: vec![
                 DiagnosticCondition::Source(crate::test_support::snippet(&inline)),
                 DiagnosticCondition::Source(crate::test_support::snippet(&long)),
@@ -190,7 +211,16 @@ mod tests {
 
         let rendered = format_condition(&condition);
 
-        assert_eq!(rendered, format!("requires_each_operand(lambda(pos value: u32) -> u32…, {}…, {}…, \"{}…\", true)", "λ".repeat(79), "1".repeat(79), "s".repeat(79)));
+        assert_eq!(
+            rendered,
+            format!(
+                "requires_each_operand(lambda(pos value: u32) -> u32…, {}…, {}…, \"{}…\", true)",
+                "λ".repeat(79),
+                "1".repeat(79),
+                "s".repeat(79)
+            )
+        );
+
         assert!(rendered.chars().count() > 160, "only code operands have a length limit");
     }
 }

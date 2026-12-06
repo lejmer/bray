@@ -5,9 +5,7 @@ use std::sync::Arc;
 use bray_base::{Cancellation, StableDigestHasher};
 use bray_diagnostics::DiagnosticProjectGeneratorFailure as Failure;
 
-use super::model::{
-    GeneratedSource, GeneratorCacheKey, GeneratorExecutable, GeneratorRequest, GeneratorTool,
-};
+use super::model::{GeneratedSource, GeneratorCacheKey, GeneratorExecutable, GeneratorRequest, GeneratorTool};
 use bray_diagnostics::DiagnosticSnippet;
 
 use crate::ProjectPath;
@@ -103,9 +101,7 @@ pub(crate) fn validate_outputs(
             return Err(Failure::UndeclaredOutput { path: spelling() });
         }
 
-        let text = String::from_utf8(output.bytes).map_err(|_| Failure::NonUtf8Output {
-            path: spelling(),
-        })?;
+        let text = String::from_utf8(output.bytes).map_err(|_| Failure::NonUtf8Output { path: spelling() })?;
 
         let source = GeneratedSource {
             // Snapshots share the declaration's small Arc-backed identity and target values.
@@ -117,17 +113,13 @@ pub(crate) fn validate_outputs(
         };
 
         if sources.insert(path, source).is_some() {
-            return Err(Failure::OutputCollision {
-                path: DiagnosticSnippet::of(output.path.as_path()),
-            });
+            return Err(Failure::OutputCollision { path: DiagnosticSnippet::of(output.path.as_path()) });
         }
     }
 
     for path in request.generator.outputs.iter() {
         if !sources.contains_key(path) {
-            return Err(Failure::MissingOutput {
-                path: DiagnosticSnippet::of(path),
-            });
+            return Err(Failure::MissingOutput { path: DiagnosticSnippet::of(path) });
         }
     }
 

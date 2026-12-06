@@ -29,10 +29,9 @@ pub(super) fn bounded_loop_ranks<C: CheckerRequestContext + ?Sized>(
             initial.current.keys().find_map(|place| {
                 let start = place.value_in(&initial.current)?;
 
-                if !flow
-                    .domain
-                    .unsigned_value(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(place))))
-                {
+                if !flow.domain.unsigned_value(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(
+                    ValueName::initial(place),
+                ))) {
                     return None;
                 }
 
@@ -63,9 +62,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         value: &ExecutionCondition,
         base: &ExecutionCondition,
     ) -> Option<Ordering> {
-        [(Ordering::Greater, BoundOperator::Greater), (Ordering::Less, BoundOperator::Less)].into_iter()
+        [(Ordering::Greater, BoundOperator::Greater), (Ordering::Less, BoundOperator::Less)]
+            .into_iter()
             .find(|(_, operator)| {
-                state.ordinary_proof().proves(&ExecutionCondition::operation(*operator, vec![value.clone(), base.clone()]))
+                state
+                    .ordinary_proof()
+                    .proves(&ExecutionCondition::operation(*operator, vec![value.clone(), base.clone()]))
             })
             .map(|(direction, _)| direction)
     }
@@ -94,9 +96,7 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
     let direct = exits[0]
         .current
         .keys()
-        .filter(|place| {
-            place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input))
-        })
+        .filter(|place| place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input)))
         .any(|place| {
             let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(place)));
 
@@ -145,20 +145,11 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
             continue;
         };
 
-        let Some(ty) = flow
-            .domain
-            .semantics
-            .types()
-            .expression(expression)
-            .map(|entry| entry.ty())
-        else {
+        let Some(ty) = flow.domain.semantics.types().expression(expression).map(|entry| entry.ty()) else {
             continue;
         };
 
-        if !matches!(
-            flow.domain.request.semantic_values().type_data(ty),
-            bray_symbols::TypeData::Nullable(_)
-        ) {
+        if !matches!(flow.domain.request.semantic_values().type_data(ty), bray_symbols::TypeData::Nullable(_)) {
             continue;
         }
 
@@ -173,14 +164,8 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
             .inputs()
             .filter(|input| {
                 matches!(
-                    flow.domain
-                        .request
-                        .semantic_values()
-                        .type_data(input.ty(flow.domain.request.semantic_values())),
-                    bray_symbols::TypeData::Borrow {
-                        kind: bray_symbols::BorrowKind::Mutable,
-                        ..
-                    }
+                    flow.domain.request.semantic_values().type_data(input.ty(flow.domain.request.semantic_values())),
+                    bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
                 )
             })
             .collect::<Vec<_>>();
@@ -189,15 +174,10 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
             continue;
         };
 
-        let input = selection
-            .input_ordinal(input.root())
-            .expect("mutable formal retains its ordinal");
+        let input = selection.input_ordinal(input.root()).expect("mutable formal retains its ordinal");
 
         {
-            let Some(target) = body
-                .storage_flow()
-                .invocation_input_target(*occurrence, input)
-            else {
+            let Some(target) = body.storage_flow().invocation_input_target(*occurrence, input) else {
                 continue;
             };
 
@@ -209,17 +189,16 @@ pub(super) fn finite_step<C: CheckerRequestContext + ?Sized>(
                 continue;
             };
 
-            if !place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input))
-            {
+            if !place.reference().is_some_and(|input| flow.domain.borrowed_inputs.contains(&input)) {
                 continue;
             }
 
             // The next receiver must still be the original input, not a replacement cursor.
             let base = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
 
-            if !admissions.iter().all(|evidence| {
-                ValueName::argument(input).value_in(&evidence.arguments).as_ref() == Some(&base)
-            })
+            if !admissions
+                .iter()
+                .all(|evidence| ValueName::argument(input).value_in(&evidence.arguments).as_ref() == Some(&base))
                 && !finite_prefix(flow, ranks, &exits, &path, *occurrence)
             {
                 continue;
@@ -282,12 +261,8 @@ fn absent(value: &ExecutionCondition, state: &ExecutionState) -> bool {
         };
 
         left == value
-            && matches!(
-                missing.kind(),
-                bray_symbols::ConstantValueKind::NullableAbsent
-            )
-            && ((*operator == BoundOperator::Equal && *holds)
-                || (*operator == BoundOperator::NotEqual && !holds))
+            && matches!(missing.kind(), bray_symbols::ConstantValueKind::NullableAbsent)
+            && ((*operator == BoundOperator::Equal && *holds) || (*operator == BoundOperator::NotEqual && !holds))
     })
 }
 
@@ -302,10 +277,7 @@ pub(super) fn finite_protocol_loops<C: CheckerRequestContext + ?Sized>(
 
     let mut proved = std::collections::BTreeSet::new();
 
-    let headers = cycles
-        .iter()
-        .map(|(edge, _)| edge.target())
-        .collect::<std::collections::BTreeSet<_>>();
+    let headers = cycles.iter().map(|(edge, _)| edge.target()).collect::<std::collections::BTreeSet<_>>();
 
     for header in headers {
         let members = loop_members(flow, header);
@@ -346,30 +318,26 @@ pub(super) fn finite_protocol_loops<C: CheckerRequestContext + ?Sized>(
 
             // The receiver is the resident cursor, and no other operation may reset it.
             // Next's finite-step certificate owns its precise field-level transition.
-            let reset =
-                members
-                    .iter()
-                    .flat_map(|block| {
-                        flow.domain
-                            .graph
-                            .block(*block)
-                            .expect("loop member retains its block")
-                            .operations()
-                    })
-                    .filter_map(|id| flow.domain.graph.operation(*id))
-                    .any(|operation| {
-                        operation.kind().occurrence() != occurrence
-                            && body.storage_flow().operation_invalidation(operation.id()).is_some_and(|effect| {
-                                effect.invalidates(access, flow.domain.storage)
-                            })
-                    });
+            let reset = members
+                .iter()
+                .flat_map(|block| flow.domain.graph.block(*block).expect("loop member retains its block").operations())
+                .filter_map(|id| flow.domain.graph.operation(*id))
+                .any(|operation| {
+                    operation.kind().occurrence() != occurrence
+                        && body
+                            .storage_flow()
+                            .operation_invalidation(operation.id())
+                            .is_some_and(|effect| effect.invalidates(access, flow.domain.storage))
+                });
 
             if reset {
                 continue;
             }
 
-            let selects_item = |edge: &AnalysisEdge| matches!(edge.refinement(),
-                Some(AnalysisRefinement::InvocationPresence(invocation, true)) if invocation == occurrence);
+            let selects_item = |edge: &AnalysisEdge| {
+                matches!(edge.refinement(),
+                Some(AnalysisRefinement::InvocationPresence(invocation, true)) if invocation == occurrence)
+            };
 
             // The selected item can move or retire before the loop returns.
             // Its reached presence edge is the progress evidence.
@@ -411,23 +379,13 @@ fn path_exists<C: CheckerRequestContext + ?Sized>(
             return true;
         }
 
-        let block = flow
-            .domain
-            .graph
-            .block(block)
-            .expect("checked path retains its block");
+        let block = flow.domain.graph.block(block).expect("checked path retains its block");
 
         pending.extend(block.successors().iter().filter_map(|edge| {
-            let edge = flow
-                .domain
-                .graph
-                .edge(*edge)
-                .expect("checked path retains its edge");
+            let edge = flow.domain.graph.edge(*edge).expect("checked path retains its edge");
 
-            (permits(edge)
-                && flow.is_block_reachable(edge.source())
-                && flow.is_block_reachable(edge.target()))
-            .then_some(edge.target())
+            (permits(edge) && flow.is_block_reachable(edge.source()) && flow.is_block_reachable(edge.target()))
+                .then_some(edge.target())
         }));
     }
 
@@ -445,8 +403,7 @@ fn loop_members<C: CheckerRequestContext + ?Sized>(
         .blocks()
         .iter()
         .filter(|block| {
-            flow.is_block_reachable(block.id())
-                && flow.domain.graph.component_order(block.id()) == component
+            flow.is_block_reachable(block.id()) && flow.domain.graph.component_order(block.id()) == component
         })
         .map(|block| block.id())
         .collect()
@@ -464,11 +421,7 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
 ) -> bool {
     use super::super::model::{AnalysisOperationKind, AnalysisRefinement};
 
-    let Some(access) = flow
-        .domain
-        .storage
-        .access_at(cursor.root, &cursor.projections)
-    else {
+    let Some(access) = flow.domain.storage.access_at(cursor.root, &cursor.projections) else {
         return false;
     };
 
@@ -490,13 +443,13 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
             let zero = values
                 .intern_constant_value(bray_symbols::ConstantValueData::new(
                     ty,
-                    bray_symbols::ConstantValueKind::Integer(
-                        bray_symbols::IntegerConstant::from_u64(0),
-                    ),
+                    bray_symbols::ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(0)),
                 ))
                 .expect("zero belongs to the bounded unsigned rank");
 
-            let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(values.shared_constant_value_data(zero)));
+            let zero = ExecutionCondition::new(crate::ExecutionConditionKind::Literal(
+                values.shared_constant_value_data(zero),
+            ));
 
             if exits.iter().any(|state| {
                 phase.value_in(&state.current).is_none_or(|current| {
@@ -508,14 +461,9 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
                 return false;
             }
 
-            let phase_access = flow
-                .domain
-                .storage
-                .access_entries()
-                .find_map(|(access, _)| {
-                    (ExecutionPlace::storage(flow.domain.storage, access).as_ref() == Some(phase))
-                        .then_some(access)
-                });
+            let phase_access = flow.domain.storage.access_entries().find_map(|(access, _)| {
+                (ExecutionPlace::storage(flow.domain.storage, access).as_ref() == Some(phase)).then_some(access)
+            });
 
             let Some(phase_access) = phase_access else {
                 return false;
@@ -523,96 +471,68 @@ fn finite_prefix<C: CheckerRequestContext + ?Sized>(
 
             let members = loop_members(flow, *header);
 
-            flow.domain
-                .graph
-                .edges()
-                .iter()
-                .filter(|edge| members.contains(&edge.source()))
-                .any(|guard| {
-                    let Some(AnalysisRefinement::Condition { expression, value }) =
-                        guard.refinement()
-                    else {
-                        return false;
-                    };
+            flow.domain.graph.edges().iter().filter(|edge| members.contains(&edge.source())).any(|guard| {
+                let Some(AnalysisRefinement::Condition { expression, value }) = guard.refinement() else {
+                    return false;
+                };
 
-                    let Some(entry) = flow.entry(guard.source()) else {
-                        return false;
-                    };
+                let Some(entry) = flow.entry(guard.source()) else {
+                    return false;
+                };
 
-                    let Some(current) = phase.value_in(&entry.current) else {
-                        return false;
-                    };
+                let Some(current) = phase.value_in(&entry.current) else {
+                    return false;
+                };
 
-                    let (_, condition, _) = flow.domain.condition_evidence(&entry, expression);
+                let (_, condition, _) = flow.domain.condition_evidence(&entry, expression);
 
-                    let condition = condition.with_equalities(&BTreeMap::from([(current, zero.clone())]));
+                let condition = condition.with_equalities(&BTreeMap::from([(current, zero.clone())]));
 
-                    if flow.domain.proofs.ordinary_proof(&Default::default()).decide(&condition) != Some(!value)
-                    {
-                        return false;
-                    }
+                if flow.domain.proofs.ordinary_proof(&Default::default()).decide(&condition) != Some(!value) {
+                    return false;
+                }
 
-                    flow.domain
-                        .graph
-                        .blocks()
-                        .iter()
-                        .filter(|block| flow.is_block_reachable(block.id()))
-                        .all(|block| {
-                            let changes = block
-                                .operations()
-                                .iter()
-                                .filter_map(|id| flow.domain.graph.operation(*id))
-                                .any(|operation| {
-                                    let site = operation.kind().occurrence();
+                flow.domain.graph.blocks().iter().filter(|block| flow.is_block_reachable(block.id())).all(|block| {
+                    let changes =
+                        block.operations().iter().filter_map(|id| flow.domain.graph.operation(*id)).any(|operation| {
+                            let site = operation.kind().occurrence();
 
-                                    if site == suffix {
-                                        return false;
-                                    }
+                            if site == suffix {
+                                return false;
+                            }
 
-                                    let effect = flow.domain.checked_body.and_then(|body| {
-                                        body.storage_flow().operation_invalidation(operation.id())
-                                    });
+                            let effect = flow
+                                .domain
+                                .checked_body
+                                .and_then(|body| body.storage_flow().operation_invalidation(operation.id()));
 
-                                    let cursor_write = effect.is_some_and(|effect| {
-                                        effect.invalidates(access, flow.domain.storage)
-                                    });
+                            let cursor_write =
+                                effect.is_some_and(|effect| effect.invalidates(access, flow.domain.storage));
 
-                                    let phase_effect = effect.is_some_and(|effect| {
-                                        effect.invalidates(phase_access, flow.domain.storage)
-                                    });
+                            let phase_effect =
+                                effect.is_some_and(|effect| effect.invalidates(phase_access, flow.domain.storage));
 
-                                    let phase_write = if let AnalysisOperationKind::Bound(
-                                        bray_bound_tree::AnyBoundNodeId::Expression(expression),
-                                    ) = operation.kind()
-                                    {
-                                        flow.domain
-                                            .checked_body
-                                            .and_then(|body| {
-                                                body.storage_flow().assignment_target(expression)
-                                            })
-                                            .and_then(|target| target.inline_state_path())
-                                            .and_then(|path| {
-                                                ExecutionPlace::storage_path(
-                                                    flow.domain.storage,
-                                                    &path,
-                                                )
-                                            })
-                                            .is_some_and(|target| {
-                                                target.contains(phase) || phase.contains(&target)
-                                            })
-                                    } else {
-                                        false
-                                    };
+                            let phase_write = if let AnalysisOperationKind::Bound(
+                                bray_bound_tree::AnyBoundNodeId::Expression(expression),
+                            ) = operation.kind()
+                            {
+                                flow.domain
+                                    .checked_body
+                                    .and_then(|body| body.storage_flow().assignment_target(expression))
+                                    .and_then(|target| target.inline_state_path())
+                                    .and_then(|path| ExecutionPlace::storage_path(flow.domain.storage, &path))
+                                    .is_some_and(|target| target.contains(phase) || phase.contains(&target))
+                            } else {
+                                false
+                            };
 
-                                    cursor_write || phase_write || phase_effect
-                                });
+                            cursor_write || phase_write || phase_effect
+                        });
 
-                            !changes
-                                || members.contains(&block.id())
-                                    && !path_exists(flow, *header, block.id(), |edge| {
-                                        edge.id() != guard.id()
-                                    })
-                        })
+                    !changes
+                        || members.contains(&block.id())
+                            && !path_exists(flow, *header, block.id(), |edge| edge.id() != guard.id())
                 })
+            })
         })
 }

@@ -11,16 +11,15 @@ use crate::bundle::{
     DirectoryPublication, DirectoryPublicationError, NativeBuildOptions, NativeBuildOptionsBuilder,
     NativeBuildOptionsError,
 };
-use xtask::workspace;
 use bray_driver::DriverInspectionArtifact;
 use bray_runtime_interface::{
-    BinarySymbolName, PanicAbiIdentity, PlatformServiceRole, ProtectedFrameAbiVersions,
-    RuntimeAbiRole, RuntimeArtifactComponentMetadata, RuntimeArtifactId, RuntimeArtifactMetadata,
-    RuntimeArtifactPurpose, RuntimeCapability, RuntimeContract, RuntimeIdentity,
-    RuntimeNativeIndexMetadata, RuntimeRoleBinding,
+    BinarySymbolName, PanicAbiIdentity, PlatformServiceRole, ProtectedFrameAbiVersions, RuntimeAbiRole,
+    RuntimeArtifactComponentMetadata, RuntimeArtifactId, RuntimeArtifactMetadata, RuntimeArtifactPurpose,
+    RuntimeCapability, RuntimeContract, RuntimeIdentity, RuntimeNativeIndexMetadata, RuntimeRoleBinding,
 };
 use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
+use xtask::workspace;
 
 const USAGE: &str = "usage: cargo xtask runtime-artifact \
     <build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]...     [--rust-host <directory>] | \
@@ -76,11 +75,7 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 fn build_command(arguments: impl Iterator<Item = String>) -> Result<Package, CommandError> {
     let options = BuildOptions::parse(arguments)?;
 
-    let target = options
-        .native
-        .target()
-        .or_else(NativeTarget::current)
-        .ok_or(CommandError::HostTarget)?;
+    let target = options.native.target().or_else(NativeTarget::current).ok_or(CommandError::HostTarget)?;
 
     let output = options.native.target_output(target);
     let package = build(target, &output, &options.profile, &options.inspections)?;
@@ -89,8 +84,7 @@ fn build_command(arguments: impl Iterator<Item = String>) -> Result<Package, Com
         let root = workspace::root().map_err(CommandError::Workspace)?;
 
         xtask::progress::run("Publishing the Rust host bootstrap", || {
-            super::bootstrap::publish_rust_host(&root, target, &output, directory)
-                .map_err(CommandError::Bootstrap)
+            super::bootstrap::publish_rust_host(&root, target, &output, directory).map_err(CommandError::Bootstrap)
         })?;
     }
 
@@ -112,28 +106,19 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
 
     let target = NativeTarget::current().ok_or(CommandError::HostTarget)?;
 
-    if options
-        .as_ref()
-        .and_then(|options| options.native.target())
-        .is_some_and(|requested| requested != target)
-    {
+    if options.as_ref().and_then(|options| options.native.target()).is_some_and(|requested| requested != target) {
         return Err(CommandError::HostTarget);
     }
 
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
-    let output = options.as_ref().map_or_else(
-        || readiness_directory(&root, target),
-        |options| options.native.target_output(target),
-    );
-
-    let profile = options
+    let output = options
         .as_ref()
-        .map_or("release", |options| options.profile.as_str());
+        .map_or_else(|| readiness_directory(&root, target), |options| options.native.target_output(target));
 
-    let inspections = options
-        .as_ref()
-        .map_or(&[][..], |options| options.inspections.as_slice());
+    let profile = options.as_ref().map_or("release", |options| options.profile.as_str());
+
+    let inspections = options.as_ref().map_or(&[][..], |options| options.inspections.as_slice());
 
     // Persistent smoke inputs use the same freshness checks and rebuild path as
     // ordinary artifact construction. Executables remain isolated per smoke run.
@@ -143,16 +128,15 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
 }
 
 fn run_smoke(mut package: Package, target: NativeTarget) -> Result<(), CommandError> {
-    let directory = xtask::workspace::test_directory("bray-runtime-artifact-smoke-")
-        .map_err(CommandError::TemporaryDirectory)?;
+    let directory =
+        xtask::workspace::test_directory("bray-runtime-artifact-smoke-").map_err(CommandError::TemporaryDirectory)?;
 
     xtask::progress::run("Preparing runtime smoke dependencies", || {
         super::smoke::add_package_dependencies(&mut package, target, directory.path())
     })?;
 
-    let result = xtask::progress::run("Running runtime artifact smoke tests", || {
-        smoke_test(&package, target, directory.path())
-    });
+    let result =
+        xtask::progress::run("Running runtime artifact smoke tests", || smoke_test(&package, target, directory.path()));
 
     crate::native_toolchain::retain_failed_artifacts(directory, result)
 }
@@ -162,8 +146,7 @@ pub(crate) fn readiness_directory(root: &Path, target: NativeTarget) -> PathBuf 
 }
 
 pub(crate) fn build_for_readiness(target: NativeTarget, output: &Path) -> Result<Package, String> {
-    build(target, output, "release", &[])
-        .map_err(|error| error.to_string())
+    build(target, output, "release", &[]).map_err(|error| error.to_string())
 }
 
 fn build(
@@ -176,8 +159,7 @@ fn build(
 
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
-    let sources = crate::input_identity::WorkspaceSources::load(&root)
-        .map_err(CommandError::InputIdentity)?;
+    let sources = crate::input_identity::WorkspaceSources::load(&root).map_err(CommandError::InputIdentity)?;
 
     let standard_library_source = root.join("standard-library");
 
@@ -203,29 +185,24 @@ fn build(
 
     let existing_package = package(output, target);
 
-    let expected_archives = existing_package
-        .components
-        .iter()
-        .map(|component| component.archive.clone())
-        .collect::<Vec<_>>();
+    let expected_archives =
+        existing_package.components.iter().map(|component| component.archive.clone()).collect::<Vec<_>>();
 
-    let existing_identity =
-        super::bootstrap::cache_identity(&root, target, output, &input, &expected_archives)
-            .map_err(CommandError::Bootstrap)?;
+    let existing_identity = super::bootstrap::cache_identity(&root, target, output, &input, &expected_archives)
+        .map_err(CommandError::Bootstrap)?;
 
     // Inspection files come from code generation, so an inspected build never reuses archives.
     if inspections.is_empty()
         && let Some(identity) = existing_identity
-        && super::reuse::current(output, &existing_package.metadata, &identity)
-            .map_err(CommandError::InputIdentity)?
+        && super::reuse::current(output, &existing_package.metadata, &identity).map_err(CommandError::InputIdentity)?
     {
         xtask::progress::message("Reusing native runtime artifacts");
 
         return Ok(existing_package);
     }
 
-    let publication = DirectoryPublication::begin(output, "bray-runtime-artifact-")
-        .map_err(CommandError::Publication)?;
+    let publication =
+        DirectoryPublication::begin(output, "bray-runtime-artifact-").map_err(CommandError::Publication)?;
 
     let producer = bray_native_artifact::NativeContentDigest::from_hex(&input)
         .expect("computed runtime input identity must be a SHA-256 digest");
@@ -238,13 +215,11 @@ fn build(
         .map(|component| component.archive)
         .collect::<Vec<_>>();
 
-    let identity =
-        super::bootstrap::cache_identity(&root, target, publication.contents(), &input, &archives)
-            .map_err(CommandError::Bootstrap)?
-            .ok_or_else(|| CommandError::Bootstrap("bootstrap artifacts are missing".to_owned()))?;
+    let identity = super::bootstrap::cache_identity(&root, target, publication.contents(), &input, &archives)
+        .map_err(CommandError::Bootstrap)?
+        .ok_or_else(|| CommandError::Bootstrap("bootstrap artifacts are missing".to_owned()))?;
 
-    crate::input_identity::write_digest(publication.contents(), &identity)
-        .map_err(CommandError::InputIdentity)?;
+    crate::input_identity::write_digest(publication.contents(), &identity).map_err(CommandError::InputIdentity)?;
 
     let output = publication.publish().map_err(CommandError::Publication)?;
 
@@ -264,18 +239,10 @@ fn package(output: &Path, target: NativeTarget) -> Package {
         for entry in entries.flatten() {
             let path = entry.path();
 
-            if path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| {
-                    name.starts_with("bray_runtime_support_")
-                        || name.starts_with("libbray_runtime_support_")
-                })
-            {
-                components.push(PackageComponent {
-                    kind: None,
-                    archive: path,
-                });
+            if path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                name.starts_with("bray_runtime_support_") || name.starts_with("libbray_runtime_support_")
+            }) {
+                components.push(PackageComponent { kind: None, archive: path });
             }
         }
     }
@@ -318,59 +285,28 @@ fn build_contents(
         );
 
         let (crate_name, features, member_prefix) = match kind {
-            RuntimeArchiveKind::Host => (
-                "bray-runtime-adapter",
-                &["host"][..],
-                "bray_runtime_adapter-",
-            ),
-            RuntimeArchiveKind::Callback => (
-                "bray-runtime-adapter",
-                &["callback"][..],
-                "bray_runtime_adapter-",
-            ),
-            RuntimeArchiveKind::Scheduler => (
-                "bray-runtime-adapter",
-                &["scheduler"][..],
-                "bray_runtime_adapter-",
-            ),
-            RuntimeArchiveKind::Cancellation => (
-                "bray-runtime-adapter",
-                &["cancellation"][..],
-                "bray_runtime_adapter-",
-            ),
-            RuntimeArchiveKind::Event => (
-                "bray-runtime-adapter",
-                &["event"][..],
-                "bray_runtime_adapter-",
-            ),
-            RuntimeArchiveKind::TestHost => (
-                "bray-runtime-adapter",
-                &["test-host"][..],
-                "bray_runtime_adapter-",
-            ),
+            RuntimeArchiveKind::Host => ("bray-runtime-adapter", &["host"][..], "bray_runtime_adapter-"),
+            RuntimeArchiveKind::Callback => ("bray-runtime-adapter", &["callback"][..], "bray_runtime_adapter-"),
+            RuntimeArchiveKind::Scheduler => ("bray-runtime-adapter", &["scheduler"][..], "bray_runtime_adapter-"),
+            RuntimeArchiveKind::Cancellation => {
+                ("bray-runtime-adapter", &["cancellation"][..], "bray_runtime_adapter-")
+            }
+            RuntimeArchiveKind::Event => ("bray-runtime-adapter", &["event"][..], "bray_runtime_adapter-"),
+            RuntimeArchiveKind::TestHost => ("bray-runtime-adapter", &["test-host"][..], "bray_runtime_adapter-"),
             RuntimeArchiveKind::Observation | RuntimeArchiveKind::Bootstrap => {
                 unreachable!("support archives are derived from component owners")
             }
         };
 
-        let built = crate::native_archive::build_rust_static_library(
-            &root, target, crate_name, profile, features,
-        )
-        .map_err(CommandError::NativeArchive)?;
+        let built = crate::native_archive::build_rust_static_library(&root, target, crate_name, profile, features)
+            .map_err(CommandError::NativeArchive)?;
 
-        partitioner.add(
-            kind,
-            built.archive(),
-            member_prefix,
-            kind == RuntimeArchiveKind::TestHost,
-        )?;
+        partitioner.add(kind, built.archive(), member_prefix, kind == RuntimeArchiveKind::TestHost)?;
 
         native_links.insert(kind, built.native_links().to_vec());
     }
 
-    let support = xtask::progress::run("Partitioning runtime archives", || {
-        partitioner.write(target, output)
-    })?;
+    let support = xtask::progress::run("Partitioning runtime archives", || partitioner.write(target, output))?;
 
     xtask::progress::run("Building the trusted Bray runtime archives", || {
         super::bootstrap::build_runtime_components(
@@ -385,8 +321,7 @@ fn build_contents(
 
     native_links.insert(
         RuntimeArchiveKind::Bootstrap,
-        crate::standard_library::native_links(&target.identity())
-            .map_err(CommandError::Bootstrap)?,
+        crate::standard_library::native_links(&target.identity()).map_err(CommandError::Bootstrap)?,
     );
 
     let components = RuntimeArchiveKind::ALL
@@ -404,10 +339,7 @@ fn build_contents(
 
     let support = support
         .into_iter()
-        .map(|support| BuiltSupportComponent {
-            owners: support.owners,
-            archive: support.archive,
-        })
+        .map(|support| BuiltSupportComponent { owners: support.owners, archive: support.archive })
         .collect::<Vec<_>>();
 
     xtask::progress::run("Validating runtime archive exports", || {
@@ -427,9 +359,7 @@ fn build_contents(
     )
     .map_err(|_| CommandError::MetadataContract)?;
 
-    let bytes = metadata_value
-        .encode_json()
-        .map_err(|_| CommandError::MetadataEncoding)?;
+    let bytes = metadata_value.encode_json().map_err(|_| CommandError::MetadataEncoding)?;
 
     fs::write(&metadata_path, bytes).map_err(|error| CommandError::write(&metadata_path, error))?;
 
@@ -468,8 +398,7 @@ fn metadata(
     target: NativeTarget,
     indexes: impl IntoIterator<Item = RuntimeNativeIndexMetadata>,
 ) -> Result<RuntimeArtifactMetadata, CommandError> {
-    let identity =
-        RuntimeIdentity::try_new(RUNTIME_IDENTITY).ok_or(CommandError::MetadataContract)?;
+    let identity = RuntimeIdentity::try_new(RUNTIME_IDENTITY).ok_or(CommandError::MetadataContract)?;
 
     let artifact = RuntimeArtifactId::try_new(format!("{RUNTIME_IDENTITY}.{}", target.as_str()))
         .ok_or(CommandError::MetadataContract)?;
@@ -494,14 +423,8 @@ fn metadata(
 
     for purpose in RuntimeArtifactPurpose::ALL {
         metadata_components.push(
-            component_metadata(
-                target,
-                purpose,
-                "bootstrap",
-                RuntimeArchiveKind::Bootstrap.runtime_roles(),
-                [],
-            )?
-            .with_platform_services(RuntimeArchiveKind::Bootstrap.platform_services()),
+            component_metadata(target, purpose, "bootstrap", RuntimeArchiveKind::Bootstrap.runtime_roles(), [])?
+                .with_platform_services(RuntimeArchiveKind::Bootstrap.platform_services()),
         );
 
         metadata_components.push(component_metadata(
@@ -516,17 +439,9 @@ fn metadata(
             for (kind, name, capabilities) in [
                 (RuntimeArchiveKind::Host, "host", &[][..]),
                 (RuntimeArchiveKind::Callback, "callback", &[][..]),
-                (
-                    RuntimeArchiveKind::Scheduler,
-                    "scheduler",
-                    &SCHEDULER_CAPABILITIES[..],
-                ),
+                (RuntimeArchiveKind::Scheduler, "scheduler", &SCHEDULER_CAPABILITIES[..]),
                 (RuntimeArchiveKind::Cancellation, "cancellation", &[][..]),
-                (
-                    RuntimeArchiveKind::Event,
-                    "event",
-                    &[RuntimeCapability::Reactor][..],
-                ),
+                (RuntimeArchiveKind::Event, "event", &[RuntimeCapability::Reactor][..]),
             ] {
                 metadata_components.push(component_metadata(
                     target,
@@ -545,17 +460,14 @@ fn metadata(
                     purpose,
                     "test_host",
                     RuntimeArchiveKind::TestHost.runtime_roles(),
-                    SCHEDULER_CAPABILITIES
-                        .into_iter()
-                        .chain([RuntimeCapability::Reactor]),
+                    SCHEDULER_CAPABILITIES.into_iter().chain([RuntimeCapability::Reactor]),
                 )?
                 .with_platform_services(RuntimeArchiveKind::TestHost.platform_services()),
             );
         }
     }
 
-    RuntimeArtifactMetadata::try_new(contract, metadata_components, indexes)
-        .map_err(|_| CommandError::MetadataContract)
+    RuntimeArtifactMetadata::try_new(contract, metadata_components, indexes).map_err(|_| CommandError::MetadataContract)
 }
 
 fn component_metadata(
@@ -576,13 +488,8 @@ fn component_identity(
     purpose: RuntimeArtifactPurpose,
     name: &str,
 ) -> Result<RuntimeArtifactId, CommandError> {
-    RuntimeArtifactId::try_new(format!(
-        "{RUNTIME_IDENTITY}.{}.{}.{}",
-        target.as_str(),
-        purpose.as_str(),
-        name,
-    ))
-    .ok_or(CommandError::MetadataContract)
+    RuntimeArtifactId::try_new(format!("{RUNTIME_IDENTITY}.{}.{}.{}", target.as_str(), purpose.as_str(), name,))
+        .ok_or(CommandError::MetadataContract)
 }
 
 pub(super) fn runtime_role_archive(role: RuntimeAbiRole) -> Option<RuntimeArchiveKind> {
@@ -616,9 +523,8 @@ fn runtime_role_bindings() -> Result<Vec<RuntimeRoleBinding>, CommandError> {
 }
 
 pub(super) fn archive_file_name(target: NativeTarget, kind: RuntimeArchiveKind) -> String {
-    let name =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-            .file_name(kind.archive_stem());
+    let name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+        .file_name(kind.archive_stem());
 
     let Some(name) = name else {
         panic!("fixed runtime archive stems must form valid native output names")
@@ -643,10 +549,7 @@ impl BuildOptions {
         let mut rust_host = None;
 
         while let Some(argument) = arguments.next() {
-            if native
-                .parse_option(&argument, &mut arguments)
-                .map_err(CommandError::BuildOptions)?
-            {
+            if native.parse_option(&argument, &mut arguments).map_err(CommandError::BuildOptions)? {
                 continue;
             }
 
@@ -672,12 +575,7 @@ impl BuildOptions {
             return Err(CommandError::Usage);
         }
 
-        Ok(Self {
-            native,
-            profile,
-            inspections,
-            rust_host,
-        })
+        Ok(Self { native, profile, inspections, rust_host })
     }
 }
 
@@ -739,14 +637,8 @@ impl RuntimeArchiveKind {
         Self::TestHost,
     ];
 
-    const OWNING: [Self; 6] = [
-        Self::Host,
-        Self::Callback,
-        Self::Scheduler,
-        Self::Cancellation,
-        Self::Event,
-        Self::TestHost,
-    ];
+    const OWNING: [Self; 6] =
+        [Self::Host, Self::Callback, Self::Scheduler, Self::Cancellation, Self::Event, Self::TestHost];
 
     pub(super) const fn archive_stem(self) -> &'static str {
         match self {
@@ -782,12 +674,8 @@ impl RuntimeArchiveKind {
 
             if let Some(source) = role.source_artifact() {
                 return match source {
-                    bray_runtime_interface::RuntimeRoleArtifact::Bootstrap => {
-                        self == Self::Bootstrap
-                    }
-                    bray_runtime_interface::RuntimeRoleArtifact::Observation => {
-                        self == Self::Observation
-                    }
+                    bray_runtime_interface::RuntimeRoleArtifact::Bootstrap => self == Self::Bootstrap,
+                    bray_runtime_interface::RuntimeRoleArtifact::Observation => self == Self::Observation,
                     _ => unreachable!("runtime source role has a non-source artifact"),
                 };
             }
@@ -797,21 +685,13 @@ impl RuntimeArchiveKind {
     }
 
     pub(super) fn platform_services(self) -> impl Iterator<Item = PlatformServiceRole> {
-        PlatformServiceRole::ALL
-            .iter()
-            .copied()
-            .filter(move |role| match self {
-                Self::TestHost => {
-                    role.family() == bray_runtime_interface::PlatformServiceFamily::StandardStreams
-                }
-                Self::Bootstrap => role.bootstrap_declaration().is_some(),
-                Self::Observation
-                | Self::Host
-                | Self::Callback
-                | Self::Scheduler
-                | Self::Cancellation
-                | Self::Event => false,
-            })
+        PlatformServiceRole::ALL.iter().copied().filter(move |role| match self {
+            Self::TestHost => role.family() == bray_runtime_interface::PlatformServiceFamily::StandardStreams,
+            Self::Bootstrap => role.bootstrap_declaration().is_some(),
+            Self::Observation | Self::Host | Self::Callback | Self::Scheduler | Self::Cancellation | Self::Event => {
+                false
+            }
+        })
     }
 }
 
@@ -876,17 +756,11 @@ pub(super) enum CommandError {
 
 impl CommandError {
     pub(super) fn read(path: &Path, error: std::io::Error) -> Self {
-        Self::Read {
-            path: path.to_path_buf(),
-            error,
-        }
+        Self::Read { path: path.to_path_buf(), error }
     }
 
     pub(super) fn write(path: &Path, error: std::io::Error) -> Self {
-        Self::Write {
-            path: path.to_path_buf(),
-            error,
-        }
+        Self::Write { path: path.to_path_buf(), error }
     }
 }
 
@@ -895,10 +769,7 @@ impl fmt::Display for CommandError {
         match self {
             Self::Usage => formatter.write_str(USAGE),
             Self::UnexpectedArgument(argument) => {
-                write!(
-                    formatter,
-                    "unexpected runtime-artifact argument: {argument}"
-                )
+                write!(formatter, "unexpected runtime-artifact argument: {argument}")
             }
             Self::UnknownInspection(artifact) => write!(
                 formatter,
@@ -922,60 +793,35 @@ impl fmt::Display for CommandError {
                 write!(formatter, "could not write {}: {error}", path.display())
             }
             Self::RoleContract(error) => formatter.write_str(error),
-            Self::MetadataContract => {
-                formatter.write_str("runtime artifact metadata contract is invalid")
-            }
-            Self::MetadataEncoding => {
-                formatter.write_str("runtime artifact metadata could not be encoded")
-            }
+            Self::MetadataContract => formatter.write_str("runtime artifact metadata contract is invalid"),
+            Self::MetadataEncoding => formatter.write_str("runtime artifact metadata could not be encoded"),
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create smoke-test directory: {error}")
             }
             Self::NonUtf8Path => formatter.write_str("runtime archive path is not valid UTF-8"),
             Self::Rustc(error) => write!(formatter, "could not run rustc: {error}"),
             Self::NativeSymbolInspection(error) => {
-                write!(
-                    formatter,
-                    "could not inspect runtime archive symbols: {error}"
-                )
+                write!(formatter, "could not inspect runtime archive symbols: {error}")
             }
             Self::NativeCompilerToolUnavailable(error) => {
-                write!(
-                    formatter,
-                    "clang is unavailable for runtime artifact inspection: {error}"
-                )
+                write!(formatter, "clang is unavailable for runtime artifact inspection: {error}")
             }
             Self::NativeCompiler(error) => {
                 write!(formatter, "could not run native compiler: {error}")
             }
             Self::RuntimeRoleExports { kind, error } => {
-                write!(
-                    formatter,
-                    "runtime {kind:?} archive role exports do not match the catalog: {error}"
-                )
+                write!(formatter, "runtime {kind:?} archive role exports do not match the catalog: {error}")
             }
             Self::RuntimeComponentBoundary { kind, forbidden } => {
-                write!(
-                    formatter,
-                    "runtime {kind:?} archive has forbidden exports [{}]",
-                    forbidden.join(", ")
-                )
+                write!(formatter, "runtime {kind:?} archive has forbidden exports [{}]", forbidden.join(", "))
             }
             Self::RuntimePartitionTool(error) => {
-                write!(
-                    formatter,
-                    "could not run runtime archive partition tool: {error}"
-                )
+                write!(formatter, "could not run runtime archive partition tool: {error}")
             }
             Self::RuntimePartitionToolUnavailable(error) => {
-                write!(
-                    formatter,
-                    "llvm-ar is unavailable for runtime archive partitioning: {error}"
-                )
+                write!(formatter, "llvm-ar is unavailable for runtime archive partitioning: {error}")
             }
-            Self::RuntimePartitionFailed => {
-                formatter.write_str("runtime archive partitioning failed")
-            }
+            Self::RuntimePartitionFailed => formatter.write_str("runtime archive partitioning failed"),
             Self::RuntimePartitionIndex(error) => {
                 write!(formatter, "runtime member index is invalid: {error:?}")
             }
@@ -983,16 +829,10 @@ impl fmt::Display for CommandError {
                 write!(formatter, "runtime member selection failed: {error:?}")
             }
             Self::RuntimePartitionMissingOwner(kind) => {
-                write!(
-                    formatter,
-                    "runtime {kind:?} partition owns no archive members"
-                )
+                write!(formatter, "runtime {kind:?} partition owns no archive members")
             }
             Self::SynchronousLinkMapBoundary(detail) => {
-                write!(
-                    formatter,
-                    "synchronous runtime link map is invalid: {detail}"
-                )
+                write!(formatter, "synchronous runtime link map is invalid: {detail}")
             }
             Self::BootstrapLinkMapBoundary(detail) => {
                 write!(formatter, "bootstrap runtime link map is invalid: {detail}")
@@ -1000,47 +840,40 @@ impl fmt::Display for CommandError {
             Self::HostTarget => formatter.write_str("could not determine rustc host target"),
             Self::SmokeLinkFailed => formatter.write_str("runtime artifact smoke link failed"),
             Self::SmokeExecution { name, error } => {
-                write!(
-                    formatter,
-                    "could not run {name} runtime smoke executable: {error}"
-                )
+                write!(formatter, "could not run {name} runtime smoke executable: {error}")
             }
             Self::NativeSmokeLinkFailed(name) => {
                 write!(formatter, "{name} runtime smoke link failed")
             }
-            Self::BootstrapSmokeOutput => formatter.write_str("bootstrap report output did not preserve the complete streamed message and opaque entry failure"),
+            Self::BootstrapSmokeOutput => formatter.write_str(
+                "bootstrap report output did not preserve the complete streamed message and opaque entry failure",
+            ),
             Self::ObservationSmoke(detail) => {
                 write!(formatter, "observation runtime smoke failed: {detail}")
             }
             Self::EntrySmoke(detail) => {
                 write!(formatter, "entry runtime smoke failed: {detail}")
             }
-            Self::CleanupReportMissing => {
-                formatter.write_str("runtime smoke did not report its cleanup incident")
-            }
+            Self::CleanupReportMissing => formatter.write_str("runtime smoke did not report its cleanup incident"),
         }
     }
 }
 
-fn required_value(
-    arguments: &mut impl Iterator<Item = String>,
-    option: &'static str,
-) -> Result<String, CommandError> {
+fn required_value(arguments: &mut impl Iterator<Item = String>, option: &'static str) -> Result<String, CommandError> {
     arguments.next().ok_or(CommandError::MissingValue(option))
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_runtime_interface::{
-        PlatformServiceRole, RuntimeAbiRole, RuntimeArtifactDigest, RuntimeArtifactPurpose,
-        RuntimeNativeIndexMetadata,
-    };
     use bray_driver::DriverInspectionArtifact;
+    use bray_runtime_interface::{
+        PlatformServiceRole, RuntimeAbiRole, RuntimeArtifactDigest, RuntimeArtifactPurpose, RuntimeNativeIndexMetadata,
+    };
     use bray_target::NativeTarget;
 
     use super::{
-        BuildOptions, CommandError, RuntimeArchiveKind, archive_file_name, metadata,
-        runtime_role_archive, runtime_role_bindings,
+        BuildOptions, CommandError, RuntimeArchiveKind, archive_file_name, metadata, runtime_role_archive,
+        runtime_role_bindings,
     };
 
     #[test]
@@ -1049,19 +882,11 @@ mod tests {
 
         assert!(matches!(
             missing,
-            Err(CommandError::BuildOptions(
-                crate::bundle::NativeBuildOptionsError::MissingOutput
-            ))
+            Err(CommandError::BuildOptions(crate::bundle::NativeBuildOptionsError::MissingOutput))
         ));
 
         let options = BuildOptions::parse(
-            [
-                "--output".to_owned(),
-                "runtime".to_owned(),
-                "--profile".to_owned(),
-                "ci".to_owned(),
-            ]
-            .into_iter(),
+            ["--output".to_owned(), "runtime".to_owned(), "--profile".to_owned(), "ci".to_owned()].into_iter(),
         )
         .unwrap_or_else(|error| panic!("host runtime build options must parse: {error}"));
 
@@ -1074,16 +899,9 @@ mod tests {
     #[test]
     fn build_options_accept_repeated_inspections_and_reject_unknown_artifacts() {
         let arguments = |inspection: &str| {
-            [
-                "--output",
-                "runtime",
-                "--inspect",
-                "unoptimized-backend-ir",
-                "--inspect",
-                inspection,
-            ]
-            .map(str::to_owned)
-            .into_iter()
+            ["--output", "runtime", "--inspect", "unoptimized-backend-ir", "--inspect", inspection]
+                .map(str::to_owned)
+                .into_iter()
         };
 
         let options = BuildOptions::parse(arguments("backend-ir"))
@@ -1091,10 +909,7 @@ mod tests {
 
         assert_eq!(
             options.inspections,
-            [
-                DriverInspectionArtifact::UnoptimizedBackendIr,
-                DriverInspectionArtifact::BackendIr,
-            ]
+            [DriverInspectionArtifact::UnoptimizedBackendIr, DriverInspectionArtifact::BackendIr,]
         );
 
         assert!(matches!(
@@ -1106,25 +921,16 @@ mod tests {
     #[test]
     fn archive_names_follow_native_target_conventions() {
         assert_eq!(
-            archive_file_name(
-                NativeTarget::X86_64WindowsMsvc,
-                RuntimeArchiveKind::Observation
-            ),
+            archive_file_name(NativeTarget::X86_64WindowsMsvc, RuntimeArchiveKind::Observation),
             "bray_runtime_observation.lib"
         );
 
         assert_eq!(
-            archive_file_name(
-                NativeTarget::Aarch64WindowsMsvc,
-                RuntimeArchiveKind::TestHost
-            ),
+            archive_file_name(NativeTarget::Aarch64WindowsMsvc, RuntimeArchiveKind::TestHost),
             "bray_runtime_test_host.lib"
         );
 
-        assert_eq!(
-            archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Host),
-            "libbray_runtime_host.a"
-        );
+        assert_eq!(archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Host), "libbray_runtime_host.a");
 
         assert_eq!(
             archive_file_name(NativeTarget::Aarch64LinuxGnu, RuntimeArchiveKind::Callback),
@@ -1132,10 +938,7 @@ mod tests {
         );
 
         assert_eq!(
-            archive_file_name(
-                NativeTarget::Aarch64LinuxGnu,
-                RuntimeArchiveKind::Observation
-            ),
+            archive_file_name(NativeTarget::Aarch64LinuxGnu, RuntimeArchiveKind::Observation),
             "libbray_runtime_observation.a"
         );
 
@@ -1165,8 +968,8 @@ mod tests {
             let first = metadata(target, indexes.clone())
                 .unwrap_or_else(|error| panic!("runtime metadata must be valid: {error}"));
 
-            let second = metadata(target, indexes)
-                .unwrap_or_else(|error| panic!("runtime metadata must be valid: {error}"));
+            let second =
+                metadata(target, indexes).unwrap_or_else(|error| panic!("runtime metadata must be valid: {error}"));
 
             assert_eq!(first, second);
             assert_eq!(first.contract().target().as_str(), target.as_str());
@@ -1175,12 +978,7 @@ mod tests {
             let observation = first
                 .components()
                 .iter()
-                .find(|component| {
-                    component
-                        .identity()
-                        .as_str()
-                        .ends_with("product.observation")
-                })
+                .find(|component| component.identity().as_str().ends_with("product.observation"))
                 .unwrap_or_else(|| panic!("runtime metadata must contain observation support"));
 
             assert_eq!(
@@ -1221,28 +1019,20 @@ mod tests {
                 RuntimeAbiRole::ALL
                     .into_iter()
                     .filter(|role| {
-                        role.source_artifact()
-                            == Some(bray_runtime_interface::RuntimeRoleArtifact::Bootstrap)
+                        role.source_artifact() == Some(bray_runtime_interface::RuntimeRoleArtifact::Bootstrap)
                     })
                     .collect::<Vec<_>>()
             );
 
             assert_eq!(
                 bootstrap.platform_services(),
-                RuntimeArchiveKind::Bootstrap
-                    .platform_services()
-                    .collect::<Vec<_>>()
+                RuntimeArchiveKind::Bootstrap.platform_services().collect::<Vec<_>>()
             );
 
             let test_host = first
                 .components()
                 .iter()
-                .find(|component| {
-                    component
-                        .identity()
-                        .as_str()
-                        .ends_with("test_runner.test_host")
-                })
+                .find(|component| component.identity().as_str().ends_with("test_runner.test_host"))
                 .unwrap_or_else(|| panic!("runtime metadata must contain test output support"));
 
             assert_eq!(
@@ -1263,34 +1053,24 @@ mod tests {
             );
 
             assert_eq!(
-                first
-                    .encode_json()
-                    .unwrap_or_else(|_| panic!("runtime metadata must encode")),
-                second
-                    .encode_json()
-                    .unwrap_or_else(|_| panic!("runtime metadata must encode"))
+                first.encode_json().unwrap_or_else(|_| panic!("runtime metadata must encode")),
+                second.encode_json().unwrap_or_else(|_| panic!("runtime metadata must encode"))
             );
         }
     }
 
     #[test]
     fn packaged_contract_names_every_exported_runtime_role() {
-        let bindings = runtime_role_bindings()
-            .unwrap_or_else(|error| panic!("runtime role bindings must be valid: {error}"));
+        let bindings =
+            runtime_role_bindings().unwrap_or_else(|error| panic!("runtime role bindings must be valid: {error}"));
 
         let roles: Vec<_> = bindings.iter().map(|binding| binding.role()).collect();
 
-        let exported = RuntimeAbiRole::ALL
-            .into_iter()
-            .filter(|role| role.native_symbol().is_some())
-            .collect::<Vec<_>>();
+        let exported =
+            RuntimeAbiRole::ALL.into_iter().filter(|role| role.native_symbol().is_some()).collect::<Vec<_>>();
 
         assert_eq!(roles, exported);
 
-        assert!(
-            bindings
-                .iter()
-                .any(|binding| binding.role() == RuntimeAbiRole::TestEntrySelection)
-        );
+        assert!(bindings.iter().any(|binding| binding.role() == RuntimeAbiRole::TestEntrySelection));
     }
 }

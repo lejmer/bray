@@ -4,22 +4,11 @@ use std::rc::Rc;
 
 use bray_runtime_abi::NativeRuntimeStatus;
 
-#[expect(
-    unsafe_code,
-    reason = "Source initializes and consumes its complete entry scope in native-owned storage"
-)]
+#[expect(unsafe_code, reason = "Source initializes and consumes its complete entry scope in native-owned storage")]
 unsafe extern "C" {
-    safe fn bray_runtime_execution_scope_enter(
-        storage: *mut u8,
-        bytes: usize,
-        align: usize,
-        isolate: u32,
-    ) -> u64;
+    safe fn bray_runtime_execution_scope_enter(storage: *mut u8, bytes: usize, align: usize, isolate: u32) -> u64;
     safe fn bray_runtime_execution_scope_finish(storage: *mut u8) -> NativeRuntimeStatus;
-    safe fn bray_runtime_execution_owner_release(
-        owner: &mut super::state::RetainedRuntime,
-        scope: *const u8,
-    ) -> u32;
+    safe fn bray_runtime_execution_owner_release(owner: &mut super::state::RetainedRuntime, scope: *const u8) -> u32;
     safe fn bray_runtime_execution_owner_scope_enter(
         storage: *mut u8,
         bytes: usize,
@@ -45,25 +34,13 @@ pub(super) struct Scope {
 impl Scope {
     pub(super) fn enter(isolate: bool) -> Result<Self, NativeRuntimeStatus> {
         Self::acquire(|storage| {
-            bray_runtime_execution_scope_enter(
-                storage,
-                size_of::<Storage>(),
-                align_of::<Storage>(),
-                u32::from(isolate),
-            )
+            bray_runtime_execution_scope_enter(storage, size_of::<Storage>(), align_of::<Storage>(), u32::from(isolate))
         })
     }
 
-    pub(super) fn borrow_owner(
-        owner: &super::state::RetainedRuntime,
-    ) -> Result<Self, NativeRuntimeStatus> {
+    pub(super) fn borrow_owner(owner: &super::state::RetainedRuntime) -> Result<Self, NativeRuntimeStatus> {
         Self::acquire(|storage| {
-            bray_runtime_execution_owner_scope_enter(
-                storage,
-                size_of::<Storage>(),
-                align_of::<Storage>(),
-                owner,
-            )
+            bray_runtime_execution_owner_scope_enter(storage, size_of::<Storage>(), align_of::<Storage>(), owner)
         })
     }
 
@@ -83,8 +60,7 @@ impl Scope {
         }
 
         let status = NativeRuntimeStatus::from_code(
-            u32::try_from(entered & u64::from(u32::MAX))
-                .expect("the entry status occupies its ABI low word"),
+            u32::try_from(entered & u64::from(u32::MAX)).expect("the entry status occupies its ABI low word"),
         );
 
         scope.active = true;
@@ -107,10 +83,7 @@ impl Scope {
     }
 
     pub(super) fn release_owner(&self, owner: &mut super::state::RetainedRuntime) -> u32 {
-        assert!(
-            self.active,
-            "execution release borrows its complete live entry scope"
-        );
+        assert!(self.active, "execution release borrows its complete live entry scope");
 
         bray_runtime_execution_owner_release(owner, self.storage.0.as_ptr().cast())
     }

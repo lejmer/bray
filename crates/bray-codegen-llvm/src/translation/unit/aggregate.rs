@@ -54,13 +54,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         if self.types.is_address_value(ty)? {
-            let pointer = super::support::pointer_value(value)
-                .expect("address-valued ABI input retains its storage");
+            let pointer = super::support::pointer_value(value).expect("address-valued ABI input retains its storage");
 
-            llvm(
-                self.builder
-                    .build_load(self.types.map(ty)?, pointer, "abi.register.value"),
-            )
+            llvm(self.builder.build_load(self.types.map(ty)?, pointer, "abi.register.value"))
         } else {
             Ok(value)
         }
@@ -91,8 +87,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
     ) -> Result<(), CodegenFailure> {
         if self.types.is_address_value(ty)? {
-            let source = super::support::pointer_value(value)
-                .expect("address-valued aggregate has its storage carrier");
+            let source =
+                super::support::pointer_value(value).expect("address-valued aggregate has its storage carrier");
 
             if source == destination {
                 return Ok(());
@@ -143,9 +139,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         index: usize,
         child: BasicValueEnum<'context>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let field = fields
-            .get(index)
-            .expect("aggregate field ordinal is checked");
+        let field = fields.get(index).expect("aggregate field ordinal is checked");
 
         if let BasicValueEnum::PointerValue(storage) = value {
             let destination = self.representation_offset_pointer(storage, field.offset_bytes())?;
@@ -156,12 +150,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         } else {
             let child = self.abi_register_value(child, field.ty())?;
 
-            insert_value(
-                &self.builder,
-                value,
-                child,
-                self.aggregate_value_element(fields, index)?,
-            )
+            insert_value(&self.builder, value, child, self.aggregate_value_element(fields, index)?)
         }
     }
 
@@ -212,11 +201,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         // Recursive comparison emits child operations after releasing the immutable mapping.
-        let kind = self
-            .type_mapping(ty)
-            .expect("pattern value has its mapping")
-            .kind()
-            .clone();
+        let kind = self.type_mapping(ty).expect("pattern value has its mapping").kind().clone();
 
         match kind {
             CodegenTypeKind::Aggregate(fields) => self.equal_layout_fields(left, right, &fields),
@@ -233,20 +218,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(equal)
             }
-            CodegenTypeKind::Union {
-                tag: None,
-                variants,
-            } => {
+            CodegenTypeKind::Union { tag: None, variants } => {
                 let [variant] = variants.as_ref() else {
                     panic!("untagged union has exactly one represented variant");
                 };
 
                 self.equal_layout_fields(left, right, variant.fields())
             }
-            CodegenTypeKind::Union {
-                tag: Some(_),
-                variants,
-            } => self.equal_union_values(left, right, ty, &variants),
+            CodegenTypeKind::Union { tag: Some(_), variants } => self.equal_union_values(left, right, ty, &variants),
             unexpected => {
                 panic!("address-valued pattern has an aggregate representation: {unexpected:?}")
             }
@@ -282,17 +261,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let left_tag = self.union_tag(left, ty)?;
         let right_tag = self.union_tag(right, ty)?;
 
-        let same = llvm(self.builder.build_int_compare(
-            inkwell::IntPredicate::EQ,
-            left_tag,
-            right_tag,
-            "pattern.equal.tag",
-        ))?;
+        let same =
+            llvm(self.builder.build_int_compare(inkwell::IntPredicate::EQ, left_tag, right_tag, "pattern.equal.tag"))?;
 
-        let source = self
-            .builder
-            .get_insert_block()
-            .expect("comparison has its source block");
+        let source = self.builder.get_insert_block().expect("comparison has its source block");
 
         let context = self.types.context();
         let inspect = context.append_basic_block(self.function, "pattern.equal.payload");
@@ -305,9 +277,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let cases = variants
             .iter()
             .map(|variant| {
-                let tag = variant
-                    .tag()
-                    .expect("tagged union variant has its discriminant");
+                let tag = variant.tag().expect("tagged union variant has its discriminant");
 
                 let block = context.append_basic_block(self.function, "pattern.equal.variant");
 
@@ -325,10 +295,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             // Only the common active variant may read its initialized payload.
             let equal = self.equal_layout_fields(left, right, variant.fields())?;
 
-            let end = self
-                .builder
-                .get_insert_block()
-                .expect("payload comparison has its continuation");
+            let end = self.builder.get_insert_block().expect("payload comparison has its continuation");
 
             llvm(self.builder.build_unconditional_branch(done))?;
             incoming.push((equal, end));
@@ -336,10 +303,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(done);
 
-        let result = llvm(
-            self.builder
-                .build_phi(context.bool_type(), "pattern.equal.union"),
-        )?;
+        let result = llvm(self.builder.build_phi(context.bool_type(), "pattern.equal.union"))?;
 
         for (value, block) in incoming {
             result.add_incoming(&[(&value, block)]);
@@ -362,10 +326,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR translation violated an established compiler contract");
         };
 
-        llvm(
-            self.builder
-                .build_store(storage, integer_constant(tag_type, value)),
-        )?;
+        llvm(self.builder.build_store(storage, integer_constant(tag_type, value)))?;
 
         Ok(())
     }
@@ -378,13 +339,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         projection: PatternProjection,
         operation: PatternOperation,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let projected_type = if matches!(
-            operation,
-            PatternOperation::SharedBorrow | PatternOperation::MutableBorrow
-        ) {
-            let mapping = self
-                .type_mapping(result_type)
-                .expect("borrowed pattern result has its mapping");
+        let projected_type = if matches!(operation, PatternOperation::SharedBorrow | PatternOperation::MutableBorrow) {
+            let mapping = self.type_mapping(result_type).expect("borrowed pattern result has its mapping");
 
             let CodegenTypeKind::Pointer { target, .. } = mapping.kind() else {
                 panic!("borrowed pattern result has a pointer representation");
@@ -396,11 +352,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let projected = match projection {
-            PatternProjection::ProductField(field) => self.project_declared_field(
-                subject,
-                subject_type,
-                bray_ir::MirFieldReference::Struct(field),
-            )?,
+            PatternProjection::ProductField(field) => {
+                self.project_declared_field(subject, subject_type, bray_ir::MirFieldReference::Struct(field))?
+            }
             PatternProjection::TupleElement(index) => self.aggregate_field_value(
                 subject,
                 subject_type,
@@ -410,9 +364,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.array_element_value(subject, subject_type, u64::from(index.raw()))?
             }
             PatternProjection::ElementFromEnd(index) => {
-                let mapping = self
-                    .type_mapping(subject_type)
-                    .expect("array projection has its type mapping");
+                let mapping = self.type_mapping(subject_type).expect("array projection has its type mapping");
 
                 let CodegenTypeKind::Array { length, .. } = mapping.kind() else {
                     panic!("array projection has its array mapping");
@@ -430,13 +382,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             PatternProjection::ActiveUnionPayloadField { variant, field } => {
                 self.project_union_payload(subject, subject_type, variant, field, projected_type)?
             }
-            PatternProjection::NullableValue => {
-                self.project_value(subject, subject_type, projected_type)?
-            }
+            PatternProjection::NullableValue => self.project_value(subject, subject_type, projected_type)?,
             PatternProjection::OwnedTarget => {
-                let pointer = pointer_value(subject).expect(
-                    "checked MIR construction translation requires an established mapping or value",
-                );
+                let pointer = pointer_value(subject)
+                    .expect("checked MIR construction translation requires an established mapping or value");
 
                 self.place_value(pointer, projected_type, "pattern.owned")?
             }
@@ -454,9 +403,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(storage.into())
             }
-            PatternOperation::Recovered => panic!(
-                "checked MIR construction translation violated an established compiler contract"
-            ),
+            PatternOperation::Recovered => {
+                panic!("checked MIR construction translation violated an established compiler contract")
+            }
         }
     }
 
@@ -493,20 +442,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         fields: &[CodegenFieldLayout],
         index: usize,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let field = fields
-            .get(index)
-            .expect("aggregate field ordinal is checked");
+        let field = fields.get(index).expect("aggregate field ordinal is checked");
 
         if let BasicValueEnum::PointerValue(storage) = subject {
             let pointer = self.representation_offset_pointer(storage, field.offset_bytes())?;
 
             self.place_value(pointer, field.ty(), "aggregate.field")
         } else {
-            let value = extract_value(
-                &self.builder,
-                subject,
-                self.aggregate_element(fields, index)?,
-            )?;
+            let value = extract_value(&self.builder, subject, self.aggregate_element(fields, index)?)?;
 
             self.initialize_value(value, field.ty(), "aggregate.field")
         }
@@ -518,9 +461,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         subject_type: bray_symbols::TypeId,
         index: u64,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self
-            .type_mapping(subject_type)
-            .expect("array value has its mapping");
+        let mapping = self.type_mapping(subject_type).expect("array value has its mapping");
 
         let CodegenTypeKind::Array { element, length } = mapping.kind() else {
             panic!("array value has its array representation");
@@ -542,11 +483,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.place_value(pointer, element, "array.element")
         } else {
-            extract_value(
-                &self.builder,
-                subject,
-                crate::conversion::resource_limit(index, "array element index")?,
-            )
+            extract_value(&self.builder, subject, crate::conversion::resource_limit(index, "array element index")?)
         }
     }
 
@@ -555,17 +492,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
     ) -> std::sync::Arc<[bray_codegen::CodegenFieldLayout]> {
         let mapping = self.type_mapping(ty).unwrap_or_else(|| {
-            panic!(
-                "codegen instance {:?} has no aggregate mapping for type {ty:?}",
-                self.instance.key()
-            )
+            panic!("codegen instance {:?} has no aggregate mapping for type {ty:?}", self.instance.key())
         });
 
         let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
-            panic!(
-                "type {ty:?} must map to an aggregate, got {:?}",
-                mapping.kind()
-            );
+            panic!("type {ty:?} must map to an aggregate, got {:?}", mapping.kind());
         };
 
         // Composite conversion releases the mapping borrow while translating child values.
@@ -580,17 +511,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         field: bray_symbols::UnionPayloadFieldSymbolId,
         result_type: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self.type_mapping(subject_type).expect(
-            "checked MIR construction translation requires an established mapping or value",
-        );
+        let mapping = self
+            .type_mapping(subject_type)
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let layout = mapping
             .kind()
             .union_variant(variant)
             .and_then(|layout| layout.payload_field(field))
-            .expect(
-                "checked MIR construction translation requires an established mapping or value",
-            );
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let offset = layout.offset_bytes();
 

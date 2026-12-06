@@ -43,10 +43,7 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ImplementationSelection(key),
             cancellation,
-            || {
-                self.compute_implementation_selection(key, &[], cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_implementation_selection(key, &[], cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -72,8 +69,7 @@ impl Compilation {
         >,
         FactQueryError,
     > {
-        let candidates =
-            self.implementation_candidate_set_result_with_cancellation(key, cancellation)?;
+        let candidates = self.implementation_candidate_set_result_with_cancellation(key, cancellation)?;
 
         let values = self.semantic_value_store()?;
 
@@ -108,10 +104,7 @@ impl Compilation {
                 ))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            applicable.push(ImplementationSelectionCandidate::new(
-                candidate.key().clone(),
-                instance,
-            ));
+            applicable.push(ImplementationSelectionCandidate::new(candidate.key().clone(), instance));
         }
 
         let selection = match (has_unknown, applicable.as_slice()) {

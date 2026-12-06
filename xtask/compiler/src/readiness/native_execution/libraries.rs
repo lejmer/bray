@@ -7,11 +7,7 @@ use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::core::{native_output, product_output};
 
-pub(super) fn audit_native_libraries(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
-) -> Result<(), String> {
+pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
     let directory = native_output("bray-native-libraries-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
@@ -23,17 +19,13 @@ pub(super) fn audit_native_libraries(
         &toolchain,
     )?;
 
-    crate::native_toolchain::copy_directory(
-        &root.join("xtask/fixtures/native-libraries"),
-        &workspace,
-    )?;
+    crate::native_toolchain::copy_directory(&root.join("xtask/fixtures/native-libraries"), &workspace)?;
 
     for (configuration, release) in [("debug", false), ("release", true)] {
         for (case, expected) in [("cross", b"MF".as_slice()), ("generic", b"AB".as_slice())] {
             let profiles = workspace.join(format!("profiles-{configuration}-{case}"));
 
-            let mut build =
-                Command::new(crate::native_toolchain::compiler_executable("bray"));
+            let mut build = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
             build
                 .current_dir(root)
@@ -58,20 +50,13 @@ pub(super) fn audit_native_libraries(
                 build.arg("--release");
             }
 
-            xtask::command::require_success(
-                build,
-                "building transitive native library fixtures through Tack",
-            )?;
+            xtask::command::require_success(build, "building transitive native library fixtures through Tack")?;
 
-            let output = workspace
-                .join("build")
-                .join(target.as_str())
-                .join(configuration);
+            let output = workspace.join("build").join(target.as_str()).join(configuration);
 
-            let executable_name =
-                TargetOutputName::for_native(target.object_format(), TargetOutputKind::Executable)
-                    .file_name(case)
-                    .expect("fixture product must form an executable name");
+            let executable_name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::Executable)
+                .file_name(case)
+                .expect("fixture product must form an executable name");
 
             let executable = output.join("fixture.application").join(executable_name);
             let result = product_output(&executable, "running native library lifecycle fixture")?;
@@ -98,57 +83,40 @@ pub(super) fn audit_native_libraries(
 }
 
 fn require_selected_archive_static(output: &Path, executable: &Path) -> Result<(), String> {
-    let artifact = bray_package_interface::PackageArtifactInput::file(
-        output.join("fixture.base").join("cross.brayimpl"),
-        None,
-    )
-    .load_implementation()
-    .map_err(|error| format!("could not read static selection fixture: {error:?}"))?;
+    let artifact =
+        bray_package_interface::PackageArtifactInput::file(output.join("fixture.base").join("cross.brayimpl"), None)
+            .load_implementation()
+            .map_err(|error| format!("could not read static selection fixture: {error:?}"))?;
 
     let index = artifact
         .native_artifact()
         .map_err(|error| format!("could not read static selection native index: {error:?}"))?
         .expect("archive fixture must publish native units");
 
-    let statics = index
-        .units()
-        .iter()
-        .flat_map(|unit| unit.statics())
-        .collect::<BTreeSet<_>>();
+    let statics = index.units().iter().flat_map(|unit| unit.statics()).collect::<BTreeSet<_>>();
 
     let map = output.join("fixture.application/cross.map");
 
-    let report = fs::read_to_string(&map)
-        .map_err(|error| xtask::workspace::io_error("read", &map, error))?;
+    let report = fs::read_to_string(&map).map_err(|error| xtask::workspace::io_error("read", &map, error))?;
 
     for (name, expected) in [("STORED", true), ("HIDDEN_RESOURCE", false)] {
         let symbols = statics
             .iter()
-            .filter(|entry| {
-                entry
-                    .order_key()
-                    .windows(name.len())
-                    .any(|part| part == name.as_bytes())
-            })
+            .filter(|entry| entry.order_key().windows(name.len()).any(|part| part == name.as_bytes()))
             .map(|entry| entry.symbol())
             .collect::<BTreeSet<_>>();
 
         assert_eq!(symbols.len(), 1, "fixture must publish one {name} static");
 
-        let symbol = symbols
-            .first()
-            .expect("fixture static must have its symbol");
+        let symbol = symbols.first().expect("fixture static must have its symbol");
 
         if crate::link_map::contains_symbol(&report, symbol) != expected {
-            return Err(format!(
-                "native executable expected {name} retention to be {expected}"
-            ));
+            return Err(format!("native executable expected {name} retention to be {expected}"));
         }
     }
 
-    let bytes = fs::metadata(executable)
-        .map_err(|error| xtask::workspace::io_error("inspect", executable, error))?
-        .len();
+    let bytes =
+        fs::metadata(executable).map_err(|error| xtask::workspace::io_error("inspect", executable, error))?.len();
 
     eprintln!(
         "native archive selection: used static retained and finalized, unused static omitted, {bytes} executable bytes"
@@ -166,9 +134,7 @@ fn require_native_reuse(
     consumer: &str,
 ) -> Result<(), String> {
     let artifact = bray_package_interface::PackageArtifactInput::file(
-        output
-            .join(format!("fixture.{provider}"))
-            .join(format!("{product}.brayimpl")),
+        output.join(format!("fixture.{provider}")).join(format!("{product}.brayimpl")),
         None,
     )
     .load_implementation()
@@ -186,31 +152,21 @@ fn require_native_reuse(
         })
         .collect::<BTreeSet<_>>();
 
-    let profile_path = profiles.join(format!(
-        "fixture.{consumer}-{product}-{}-build.json",
-        target.as_str()
-    ));
+    let profile_path = profiles.join(format!("fixture.{consumer}-{product}-{}-build.json", target.as_str()));
 
-    let bytes = fs::read(&profile_path)
-        .map_err(|error| xtask::workspace::io_error("read", &profile_path, error))?;
+    let bytes = fs::read(&profile_path).map_err(|error| xtask::workspace::io_error("read", &profile_path, error))?;
 
-    let profile: bray_profile::CompilationProfileReport = serde_json::from_slice(&bytes)
-        .map_err(|error| format!("{}: {error}", profile_path.display()))?;
+    let profile: bray_profile::CompilationProfileReport =
+        serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", profile_path.display()))?;
 
-    let plan = profile
-        .native_codegen
-        .ok_or_else(|| format!("{} has no native plan", profile_path.display()))?;
+    let plan = profile.native_codegen.ok_or_else(|| format!("{} has no native plan", profile_path.display()))?;
 
-    if !plan.instances.iter().any(|instance| {
-        instance.external
-            && instance
-                .symbol
-                .as_ref()
-                .is_some_and(|symbol| symbols.contains(symbol))
-    }) {
-        return Err(format!(
-            "fixture.{consumer}/{product} did not reuse a native binding from fixture.{provider}"
-        ));
+    if !plan
+        .instances
+        .iter()
+        .any(|instance| instance.external && instance.symbol.as_ref().is_some_and(|symbol| symbols.contains(symbol)))
+    {
+        return Err(format!("fixture.{consumer}/{product} did not reuse a native binding from fixture.{provider}"));
     }
 
     Ok(())

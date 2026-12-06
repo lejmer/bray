@@ -8,16 +8,13 @@ use crate::{CheckerQueryError, CheckerRequestContext};
 use super::core::Transfer;
 
 impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
-    pub(crate) fn propagate_failure(
-        &mut self,
-        expression: BoundExpressionId,
-        region: Option<BoundExpressionId>,
-    ) {
-        let requirements = self.inputs.error_exits.get(&expression).map_or_else(BTreeSet::new, |(value, projection, ty)| {
-            let requirements = self.projected_values(*value, std::slice::from_ref(projection));
+    pub(crate) fn propagate_failure(&mut self, expression: BoundExpressionId, region: Option<BoundExpressionId>) {
+        let requirements =
+            self.inputs.error_exits.get(&expression).map_or_else(BTreeSet::new, |(value, projection, ty)| {
+                let requirements = self.projected_values(*value, std::slice::from_ref(projection));
 
-            self.retain_copied_values(requirements, *ty)
-        });
+                self.retain_copied_values(requirements, *ty)
+            });
 
         if let Some(region) = region {
             super::state::assign(&mut self.state.values, region.into(), requirements);
@@ -37,8 +34,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             return Ok(requirements);
         }
 
-        let mut ty = self.types.expression(value)
-            .expect("checked contents projection retains its source type").ty();
+        let mut ty = self.types.expression(value).expect("checked contents projection retains its source type").ty();
 
         for projection in path {
             let projected = crate::storage::projected_value_type(self.request, ty, *projection)?;
@@ -66,10 +62,15 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         crate::dependency::witness::map_requirements(
             &requirements.into_iter().collect::<Vec<_>>(),
             &mut |subject, kind, _| {
-                let reading_lifetime = matches!(kind, DependencyRequirementKind::StorageAlive
-                    | DependencyRequirementKind::BorrowCapabilityActive(_))
-                    && matches!(subject.subject_root(), DependencySubjectRoot::Receiver
-                        | DependencySubjectRoot::Parameter(_) | DependencySubjectRoot::EvaluationStorage);
+                let reading_lifetime = matches!(
+                    kind,
+                    DependencyRequirementKind::StorageAlive | DependencyRequirementKind::BorrowCapabilityActive(_)
+                ) && matches!(
+                    subject.subject_root(),
+                    DependencySubjectRoot::Receiver
+                        | DependencySubjectRoot::Parameter(_)
+                        | DependencySubjectRoot::EvaluationStorage
+                );
 
                 Ok::<_, std::convert::Infallible>(if reading_lifetime {
                     Vec::new()
@@ -77,6 +78,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     vec![DependencyRequirement::direct(subject.clone(), kind)]
                 })
             },
-        ).expect("copy dependency mapping is infallible").into_iter().collect()
+        )
+        .expect("copy dependency mapping is infallible")
+        .into_iter()
+        .collect()
     }
 }

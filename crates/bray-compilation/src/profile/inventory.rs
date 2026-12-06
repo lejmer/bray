@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_profile::{
-    CompilationProfileCodegenDependency, CompilationProfileCodegenInstance,
-    CompilationProfileCodegenUnit, CompilationProfileNativeCodegen, CompilationProfileNativeDemand,
-    CompilationProfileNativeDemandKind, CompilationProfileNativeRuntimeDemand,
+    CompilationProfileCodegenDependency, CompilationProfileCodegenInstance, CompilationProfileCodegenUnit,
+    CompilationProfileNativeCodegen, CompilationProfileNativeDemand, CompilationProfileNativeDemandKind,
+    CompilationProfileNativeRuntimeDemand,
 };
 
 pub(super) fn set_native_codegen_plan(
@@ -29,8 +29,7 @@ pub(super) fn set_native_codegen_plan(
         .iter()
         .enumerate()
         .map(|(index, key)| {
-            let id = u32::try_from(index)
-                .unwrap_or_else(|_| panic!("codegen inventory identity must fit u32"));
+            let id = u32::try_from(index).unwrap_or_else(|_| panic!("codegen inventory identity must fit u32"));
 
             (key.clone(), id)
         })
@@ -53,40 +52,30 @@ pub(super) fn set_native_codegen_plan(
     inventory.demands = demands
         .iter()
         .filter_map(|demand| {
-            demand
-                .instance_target()
-                .map(|target| CompilationProfileNativeDemand {
-                    predecessor: demand.predecessor().map(|key| identities[key]),
-                    target: identities[target],
-                    kind: demand_kind(demand.reason()),
-                })
+            demand.instance_target().map(|target| CompilationProfileNativeDemand {
+                predecessor: demand.predecessor().map(|key| identities[key]),
+                target: identities[target],
+                kind: demand_kind(demand.reason()),
+            })
         })
         .collect();
 
     inventory.runtime_demands = demands
         .iter()
         .filter_map(|demand| {
-            demand
-                .role()
-                .map(|role| CompilationProfileNativeRuntimeDemand {
-                    predecessor: demand.predecessor().map(|key| identities[key]),
-                    role: role.as_str().to_owned(),
-                    provider: bray_runtime_interface::selected_runtime_role_symbol(host, role)
-                        .unwrap_or_else(|| {
-                            panic!("selected runtime role {role:?} must have a provider")
-                        })
-                        .as_str()
-                        .to_owned(),
-                })
+            demand.role().map(|role| CompilationProfileNativeRuntimeDemand {
+                predecessor: demand.predecessor().map(|key| identities[key]),
+                role: role.as_str().to_owned(),
+                provider: bray_runtime_interface::selected_runtime_role_symbol(host, role)
+                    .unwrap_or_else(|| panic!("selected runtime role {role:?} must have a provider"))
+                    .as_str()
+                    .to_owned(),
+            })
         })
         .collect();
 
     inventory.runtime_demands.sort_unstable_by(|left, right| {
-        (&left.predecessor, &left.role, &left.provider).cmp(&(
-            &right.predecessor,
-            &right.role,
-            &right.provider,
-        ))
+        (&left.predecessor, &left.role, &left.provider).cmp(&(&right.predecessor, &right.role, &right.provider))
     });
 
     inventory.runtime_demands.dedup();
@@ -113,14 +102,11 @@ pub(super) fn set_native_codegen_plan(
         .instances()
         .iter()
         .flat_map(|instance| {
-            instance
-                .dependencies()
-                .iter()
-                .map(|dependency| CompilationProfileCodegenDependency {
-                    source: identities[instance.key()],
-                    target: identities[dependency.instance()],
-                    kind: dependency_kind(dependency.kind()).to_owned(),
-                })
+            instance.dependencies().iter().map(|dependency| CompilationProfileCodegenDependency {
+                source: identities[instance.key()],
+                target: identities[dependency.instance()],
+                kind: dependency_kind(dependency.kind()).to_owned(),
+            })
         })
         .collect::<Vec<_>>();
 
@@ -135,34 +121,29 @@ pub(super) fn set_native_codegen_plan(
             let mut visibilities = BTreeSet::new();
 
             for instance in unit.instances() {
-                let compatibility = unit.compatibility(instance.key()).unwrap_or_else(|| {
-                    panic!("validated codegen unit must retain every compatibility class")
-                });
+                let compatibility = unit
+                    .compatibility(instance.key())
+                    .unwrap_or_else(|| panic!("validated codegen unit must retain every compatibility class"));
 
                 packages.insert(compatibility.package().as_str().to_owned());
                 linkages.insert(linkage_name(compatibility.linkage()).to_owned());
                 visibilities.insert(visibility_name(compatibility.visibility()).to_owned());
             }
 
-            let instances = unit
-                .instances()
-                .iter()
-                .map(|instance| identities[instance.key()])
-                .collect::<Vec<_>>();
+            let instances = unit.instances().iter().map(|instance| identities[instance.key()]).collect::<Vec<_>>();
 
             let inclusion_path = instances
                 .iter()
                 .map(|id| {
-                    &inclusion_paths[usize::try_from(*id)
-                        .unwrap_or_else(|_| panic!("profile instance identity must fit usize"))]
+                    &inclusion_paths
+                        [usize::try_from(*id).unwrap_or_else(|_| panic!("profile instance identity must fit usize"))]
                 })
                 .min_by(|left, right| (left.len(), left).cmp(&(right.len(), right)))
                 .cloned()
                 .unwrap_or_else(|| panic!("codegen unit must contain an instance"));
 
             CompilationProfileCodegenUnit {
-                id: u32::try_from(index)
-                    .unwrap_or_else(|_| panic!("codegen unit identity must fit u32")),
+                id: u32::try_from(index).unwrap_or_else(|_| panic!("codegen unit identity must fit u32")),
                 work: unit.estimated_work().units(),
                 instances,
                 inclusion_path,
@@ -174,37 +155,25 @@ pub(super) fn set_native_codegen_plan(
         .collect();
 }
 
-fn mir_blocks(
-    reachability: &bray_codegen::CodegenReachability,
-    key: &bray_codegen::CodegenInstanceKey,
-) -> u64 {
-    reachability.instance(key).map_or(0, |instance| {
-        u64::try_from(instance.mir().blocks().len()).unwrap_or(u64::MAX)
-    })
+fn mir_blocks(reachability: &bray_codegen::CodegenReachability, key: &bray_codegen::CodegenInstanceKey) -> u64 {
+    reachability.instance(key).map_or(0, |instance| u64::try_from(instance.mir().blocks().len()).unwrap_or(u64::MAX))
 }
 
-fn mir_operations(
-    reachability: &bray_codegen::CodegenReachability,
-    key: &bray_codegen::CodegenInstanceKey,
-) -> u64 {
-    reachability.instance(key).map_or(0, |instance| {
-        u64::try_from(instance.mir().operations().len()).unwrap_or(u64::MAX)
-    })
+fn mir_operations(reachability: &bray_codegen::CodegenReachability, key: &bray_codegen::CodegenInstanceKey) -> u64 {
+    reachability
+        .instance(key)
+        .map_or(0, |instance| u64::try_from(instance.mir().operations().len()).unwrap_or(u64::MAX))
 }
 
-fn canonical_inclusion_paths(
-    instance_count: usize,
-    demands: &[CompilationProfileNativeDemand],
-) -> Vec<Vec<u32>> {
+fn canonical_inclusion_paths(instance_count: usize, demands: &[CompilationProfileNativeDemand]) -> Vec<Vec<u32>> {
     let mut paths = vec![None; instance_count];
 
     for (index, demand) in demands.iter().enumerate() {
         if demand.predecessor.is_none() {
-            let index = u32::try_from(index)
-                .unwrap_or_else(|_| panic!("native demand identity must fit u32"));
+            let index = u32::try_from(index).unwrap_or_else(|_| panic!("native demand identity must fit u32"));
 
-            let target = usize::try_from(demand.target)
-                .unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
+            let target =
+                usize::try_from(demand.target).unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
 
             retain_shorter_path(&mut paths[target], vec![index]);
         }
@@ -218,20 +187,17 @@ fn canonical_inclusion_paths(
                 continue;
             };
 
-            let predecessor = usize::try_from(predecessor)
-                .unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
+            let predecessor =
+                usize::try_from(predecessor).unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
 
             let Some(mut path) = paths[predecessor].clone() else {
                 continue;
             };
 
-            path.push(
-                u32::try_from(index)
-                    .unwrap_or_else(|_| panic!("native demand identity must fit u32")),
-            );
+            path.push(u32::try_from(index).unwrap_or_else(|_| panic!("native demand identity must fit u32")));
 
-            let target = usize::try_from(demand.target)
-                .unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
+            let target =
+                usize::try_from(demand.target).unwrap_or_else(|_| panic!("profile instance identity must fit usize"));
 
             changed |= retain_shorter_path(&mut paths[target], path);
         }
@@ -243,17 +209,12 @@ fn canonical_inclusion_paths(
 
     paths
         .into_iter()
-        .map(|path| {
-            path.unwrap_or_else(|| panic!("reachable native instance must have a demand path"))
-        })
+        .map(|path| path.unwrap_or_else(|| panic!("reachable native instance must have a demand path")))
         .collect()
 }
 
 fn retain_shorter_path(current: &mut Option<Vec<u32>>, candidate: Vec<u32>) -> bool {
-    if current
-        .as_ref()
-        .is_some_and(|path| (path.len(), path) <= (candidate.len(), &candidate))
-    {
+    if current.as_ref().is_some_and(|path| (path.len(), path) <= (candidate.len(), &candidate)) {
         return false;
     }
 
@@ -262,18 +223,14 @@ fn retain_shorter_path(current: &mut Option<Vec<u32>>, candidate: Vec<u32>) -> b
     true
 }
 
-const fn demand_kind(
-    reason: crate::compilation::NativeDemandReason,
-) -> CompilationProfileNativeDemandKind {
+const fn demand_kind(reason: crate::compilation::NativeDemandReason) -> CompilationProfileNativeDemandKind {
     use crate::compilation::NativeDemandReason as Reason;
 
     match reason {
         Reason::ExecutableEntry => CompilationProfileNativeDemandKind::ExecutableEntry,
         Reason::TestEntry => CompilationProfileNativeDemandKind::TestEntry,
         Reason::LibraryExport => CompilationProfileNativeDemandKind::LibraryExport,
-        Reason::ImplementationFulfillment => {
-            CompilationProfileNativeDemandKind::ImplementationFulfillment
-        }
+        Reason::ImplementationFulfillment => CompilationProfileNativeDemandKind::ImplementationFulfillment,
         Reason::RuntimeRole => CompilationProfileNativeDemandKind::RuntimeRole,
         Reason::NativeExport => CompilationProfileNativeDemandKind::NativeExport,
         Reason::StaticLifecycle => CompilationProfileNativeDemandKind::StaticLifecycle,
@@ -329,19 +286,15 @@ fn canonical_dependencies(
 #[cfg(test)]
 mod tests {
     use bray_profile::{
-        CompilationProfileCodegenDependency, CompilationProfileNativeDemand,
-        CompilationProfileNativeDemandKind,
+        CompilationProfileCodegenDependency, CompilationProfileNativeDemand, CompilationProfileNativeDemandKind,
     };
 
     use super::{canonical_dependencies, canonical_inclusion_paths};
 
     #[test]
     fn mixed_dependency_kinds_are_ordered_by_source_target_then_kind() {
-        let dependency = |source, target, kind: &str| CompilationProfileCodegenDependency {
-            source,
-            target,
-            kind: kind.to_owned(),
-        };
+        let dependency =
+            |source, target, kind: &str| CompilationProfileCodegenDependency { source, target, kind: kind.to_owned() };
 
         let dependencies = canonical_dependencies(vec![
             dependency(0, 2, "direct_awaited_frame"),
@@ -361,27 +314,16 @@ mod tests {
 
     #[test]
     fn inclusion_paths_choose_the_shortest_canonical_explanation() {
-        let demand = |predecessor, target, kind| CompilationProfileNativeDemand {
-            predecessor,
-            target,
-            kind,
-        };
+        let demand = |predecessor, target, kind| CompilationProfileNativeDemand { predecessor, target, kind };
 
         let demands = [
             demand(None, 0, CompilationProfileNativeDemandKind::ExecutableEntry),
             demand(None, 1, CompilationProfileNativeDemandKind::RuntimeRole),
             demand(Some(0), 2, CompilationProfileNativeDemandKind::DirectCall),
             demand(Some(1), 2, CompilationProfileNativeDemandKind::DirectCall),
-            demand(
-                Some(2),
-                3,
-                CompilationProfileNativeDemandKind::GeneratedHelper,
-            ),
+            demand(Some(2), 3, CompilationProfileNativeDemandKind::GeneratedHelper),
         ];
 
-        assert_eq!(
-            canonical_inclusion_paths(4, &demands),
-            [vec![0], vec![1], vec![0, 2], vec![0, 2, 4]]
-        );
+        assert_eq!(canonical_inclusion_paths(4, &demands), [vec![0], vec![1], vec![0, 2], vec![0, 2, 4]]);
     }
 }

@@ -52,10 +52,7 @@ fn abstract_trait_results_reject_local_storage_escape() {
 
 #[test]
 fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
-    for (result, implementation, valid) in [
-        ("bool", "return self.value;", true),
-        ("&bool", "return input;", false),
-    ] {
+    for (result, implementation, valid) in [("bool", "return self.value;", true), ("&bool", "return input;", false)] {
         for call in ["value.project(&local)", "value.via_default()"] {
             let source = format!(
                 r#"
@@ -110,21 +107,14 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
 
             let generic = source_function_storage_flow(&compilation, "forward");
 
-            assert!(
-                !generic.diagnostics().has_errors(),
-                "{source}: {:?}",
-                generic.diagnostics()
-            );
+            assert!(!generic.diagnostics().has_errors(), "{source}: {:?}", generic.diagnostics());
 
             let diagnostics = compilation.check_diagnostics();
 
             if valid {
                 assert!(!diagnostics.has_errors(), "{source}: {:?}", diagnostics);
             } else {
-                assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::CheckingEscapingStorageDependency,
-                );
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
             }
         }
     }
@@ -133,13 +123,7 @@ fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
 #[test]
 fn abstract_trait_results_preserve_mutable_and_aggregate_dependencies() {
     for (result, receiver, field, body, borrow) in [
-        (
-            "&mut bool",
-            "mut ",
-            "mut ",
-            "return &mut self.value;",
-            "&mut ",
-        ),
+        ("&mut bool", "mut ", "mut ", "return &mut self.value;", "&mut "),
         ("&view Marker", "", "", "return &self;", "&"),
         (
             "HolderRef",
@@ -218,11 +202,7 @@ fn abstract_trait_results_preserve_mutable_and_aggregate_dependencies() {
 
         let flow = source_function_storage_flow(&compilation, "good");
 
-        assert!(
-            !flow.diagnostics().has_errors(),
-            "{source}: {:?}",
-            flow.diagnostics()
-        );
+        assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
     }
 }
 

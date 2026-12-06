@@ -7,8 +7,7 @@ use std::time::Duration;
 
 use bray_base::Cancellation;
 use bray_platform::{
-    NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand,
-    NativeStdio,
+    NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand, NativeStdio,
 };
 
 use super::{
@@ -49,8 +48,7 @@ impl NativeExternalToolHost {
         invocation: &ExternalToolInvocation,
         cancellation: &dyn Cancellation,
     ) -> Result<ExternalToolOutput, ExternalToolFailure> {
-        let mut command = NativeProcessCommand::new(invocation.program())
-            .map_err(ExternalToolFailure::Process)?;
+        let mut command = NativeProcessCommand::new(invocation.program()).map_err(ExternalToolFailure::Process)?;
 
         command.env_clear();
 
@@ -68,10 +66,7 @@ impl NativeExternalToolHost {
             NativeStdio::Null
         };
 
-        command
-            .stdin(stdin)
-            .stdout(NativeStdio::Piped)
-            .stderr(NativeStdio::Piped);
+        command.stdin(stdin).stdout(NativeStdio::Piped).stderr(NativeStdio::Piped);
 
         for argument in invocation.arguments() {
             command.arg(argument);
@@ -102,8 +97,7 @@ impl ExternalToolHost for NativeExternalToolHost {
 
         let _permit = self.budget.acquire(cancellation)?;
 
-        let mut response_files =
-            MaterializedResponseFiles::create(invocation.response_files(), cancellation)?;
+        let mut response_files = MaterializedResponseFiles::create(invocation.response_files(), cancellation)?;
 
         let process_result = if cancellation.is_cancelled() {
             Err(ExternalToolFailure::Cancelled)
@@ -134,9 +128,7 @@ fn capture_output(
         let Some(stdin) = child.take_stdin() else {
             let cleanup = terminate_and_reap(child);
 
-            panic!(
-                "spawned native tool must retain its configured StandardInput pipe: cleanup={cleanup:?}"
-            );
+            panic!("spawned native tool must retain its configured StandardInput pipe: cleanup={cleanup:?}");
         };
 
         (stdin, input)
@@ -145,27 +137,21 @@ fn capture_output(
     let Some(stdout) = child.take_stdout() else {
         let cleanup = terminate_and_reap(child);
 
-        panic!(
-            "spawned native tool must retain its configured StandardOutput pipe: cleanup={cleanup:?}"
-        );
+        panic!("spawned native tool must retain its configured StandardOutput pipe: cleanup={cleanup:?}");
     };
 
     let Some(stderr) = child.take_stderr() else {
         let cleanup = terminate_and_reap(child);
 
-        panic!(
-            "spawned native tool must retain its configured StandardError pipe: cleanup={cleanup:?}"
-        );
+        panic!("spawned native tool must retain its configured StandardError pipe: cleanup={cleanup:?}");
     };
 
     thread::scope(|scope| {
         let stdin_writer = stdin.map(|(stdin, input)| scope.spawn(move || write_input(stdin, input)));
 
-        let stdout_reader =
-            scope.spawn(move || read_output(stdout, ExternalToolStream::StandardOutput));
+        let stdout_reader = scope.spawn(move || read_output(stdout, ExternalToolStream::StandardOutput));
 
-        let stderr_reader =
-            scope.spawn(move || read_output(stderr, ExternalToolStream::StandardError));
+        let stderr_reader = scope.spawn(move || read_output(stderr, ExternalToolStream::StandardError));
 
         let status = wait_for_process(child, cancellation);
         let delivery = stdin_writer.map_or(Ok(()), join_thread);
@@ -183,12 +169,7 @@ fn capture_output(
             return Err(ExternalToolFailure::Cancelled);
         }
 
-        Ok(ExternalToolOutput::new(
-            status.success(),
-            status.code(),
-            stdout,
-            stderr,
-        ))
+        Ok(ExternalToolOutput::new(status.success(), status.code(), stdout, stderr))
     })
 }
 
@@ -202,18 +183,12 @@ fn write_input(mut writer: NativePipeWriter, input: &[u8]) -> Result<(), Externa
     }
 }
 
-fn read_output(
-    mut reader: NativePipeReader,
-    stream: ExternalToolStream,
-) -> Result<Vec<u8>, ExternalToolFailure> {
+fn read_output(mut reader: NativePipeReader, stream: ExternalToolStream) -> Result<Vec<u8>, ExternalToolFailure> {
     let mut output = Vec::new();
 
     reader
         .read_to_end(&mut output)
-        .map_err(|error| ExternalToolFailure::OutputCapture {
-            stream,
-            kind: error.kind(),
-        })?;
+        .map_err(|error| ExternalToolFailure::OutputCapture { stream, kind: error.kind() })?;
 
     Ok(output)
 }
@@ -221,9 +196,7 @@ fn read_output(
 fn join_thread<Value>(
     thread: thread::ScopedJoinHandle<'_, Result<Value, ExternalToolFailure>>,
 ) -> Result<Value, ExternalToolFailure> {
-    thread
-        .join()
-        .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
+    thread.join().unwrap_or_else(|payload| std::panic::resume_unwind(payload))
 }
 
 fn wait_for_process(
@@ -281,24 +254,15 @@ impl MaterializedResponseFiles {
         Ok(materialized)
     }
 
-    fn write(
-        &mut self,
-        response_file: &ExternalToolResponseFile,
-    ) -> Result<(), ExternalToolFailure> {
+    fn write(&mut self, response_file: &ExternalToolResponseFile) -> Result<(), ExternalToolFailure> {
         let mut file = create_response_file(response_file.path())?;
 
         // Cleanup must own the path independently of the immutable invocation.
         self.paths.push(response_file.path().to_path_buf());
 
-        file.write_all(response_file.contents())
-            .and_then(|_| file.flush())
-            .map_err(|error| {
-                response_file_error(
-                    response_file.path().to_path_buf(),
-                    ExternalToolResponseFileOperation::Write,
-                    error,
-                )
-            })
+        file.write_all(response_file.contents()).and_then(|_| file.flush()).map_err(|error| {
+            response_file_error(response_file.path().to_path_buf(), ExternalToolResponseFileOperation::Write, error)
+        })
     }
 
     fn remove_all(&mut self) -> Result<(), ExternalToolFailure> {
@@ -308,11 +272,7 @@ impl MaterializedResponseFiles {
             if let Err(error) = std::fs::remove_file(&path)
                 && first_failure.is_none()
             {
-                first_failure = Some(response_file_error(
-                    path,
-                    ExternalToolResponseFileOperation::Remove,
-                    error,
-                ));
+                first_failure = Some(response_file_error(path, ExternalToolResponseFileOperation::Remove, error));
             }
         }
 
@@ -336,13 +296,7 @@ fn create_response_file(path: &Path) -> Result<File, ExternalToolFailure> {
         .write(true)
         .create_new(true)
         .open(path)
-        .map_err(|error| {
-            response_file_error(
-                path.to_path_buf(),
-                ExternalToolResponseFileOperation::Write,
-                error,
-            )
-        })
+        .map_err(|error| response_file_error(path.to_path_buf(), ExternalToolResponseFileOperation::Write, error))
 }
 
 fn response_file_error(
@@ -350,11 +304,7 @@ fn response_file_error(
     operation: ExternalToolResponseFileOperation,
     error: std::io::Error,
 ) -> ExternalToolFailure {
-    ExternalToolFailure::ResponseFile {
-        path,
-        operation,
-        kind: error.kind(),
-    }
+    ExternalToolFailure::ResponseFile { path, operation, kind: error.kind() }
 }
 
 #[cfg(test)]
@@ -365,10 +315,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{ExternalToolHost, NativeExternalToolHost};
-    use crate::{
-        ExternalToolFailure, ExternalToolInvocation, ExternalToolProcessBudget,
-        ExternalToolResponseFile,
-    };
+    use crate::{ExternalToolFailure, ExternalToolInvocation, ExternalToolProcessBudget, ExternalToolResponseFile};
 
     const CHILD_MARKER_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_MARKER";
     const CHILD_RESPONSE_FILE_VARIABLE: &str = "BRAY_EXTERNAL_TOOL_CHILD_RESPONSE_FILE";
@@ -393,9 +340,8 @@ mod tests {
         let invocation = child_invocation("captured", None);
         let host = native_host();
 
-        let output = host
-            .run(&invocation, &|| false)
-            .unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
+        let output =
+            host.run(&invocation, &|| false).unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
 
         let stdout = String::from_utf8_lossy(output.standard_output());
         let stderr = String::from_utf8_lossy(output.standard_error());
@@ -419,18 +365,15 @@ mod tests {
 
         let response_path = directory.path().join("arguments.rsp");
 
-        let response_file = ExternalToolResponseFile::try_new(
-            response_path.clone(),
-            Arc::<[u8]>::from(&b"first\nsecond\n"[..]),
-        )
-        .unwrap_or_else(|error| panic!("test response file should be valid: {error:?}"));
+        let response_file =
+            ExternalToolResponseFile::try_new(response_path.clone(), Arc::<[u8]>::from(&b"first\nsecond\n"[..]))
+                .unwrap_or_else(|error| panic!("test response file should be valid: {error:?}"));
 
         let invocation = child_invocation("response", Some(response_file));
         let host = native_host();
 
-        let output = host
-            .run(&invocation, &|| false)
-            .unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
+        let output =
+            host.run(&invocation, &|| false).unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
 
         assert!(
             output.success(),
@@ -440,23 +383,17 @@ mod tests {
             String::from_utf8_lossy(output.standard_error())
         );
 
-        assert!(
-            String::from_utf8_lossy(output.standard_output()).contains("response=first\nsecond\n")
-        );
+        assert!(String::from_utf8_lossy(output.standard_output()).contains("response=first\nsecond\n"));
 
         assert!(!response_path.exists());
     }
 
     #[test]
     fn native_host_does_not_spawn_after_prior_cancellation() {
-        let invocation =
-            ExternalToolInvocation::try_new("bray-test-tool-that-does-not-exist", [], [], None, [])
-                .unwrap_or_else(|error| panic!("test invocation should be valid: {error:?}"));
+        let invocation = ExternalToolInvocation::try_new("bray-test-tool-that-does-not-exist", [], [], None, [])
+            .unwrap_or_else(|error| panic!("test invocation should be valid: {error:?}"));
 
-        assert_eq!(
-            native_host().run(&invocation, &|| true),
-            Err(ExternalToolFailure::Cancelled)
-        );
+        assert_eq!(native_host().run(&invocation, &|| true), Err(ExternalToolFailure::Cancelled));
     }
 
     #[test]
@@ -479,19 +416,14 @@ mod tests {
             });
 
             while !marker.exists() {
-                assert!(
-                    started_at.elapsed() < Duration::from_secs(5),
-                    "test child should report startup"
-                );
+                assert!(started_at.elapsed() < Duration::from_secs(5), "test child should report startup");
 
                 std::thread::sleep(Duration::from_millis(10));
             }
 
             cancelled.store(true, Ordering::Release);
 
-            running
-                .join()
-                .unwrap_or_else(|_| panic!("native host worker should finish"))
+            running.join().unwrap_or_else(|_| panic!("native host worker should finish"))
         });
 
         assert_eq!(result, Err(ExternalToolFailure::Cancelled));
@@ -504,17 +436,15 @@ mod tests {
             return;
         };
 
-        let value =
-            std::env::var_os(CHILD_VALUE_VARIABLE).unwrap_or_else(|| OsString::from("missing"));
+        let value = std::env::var_os(CHILD_VALUE_VARIABLE).unwrap_or_else(|| OsString::from("missing"));
 
         println!("value={}", value.to_string_lossy());
         println!("path={}", std::env::var_os("PATH").is_some());
         eprintln!("external-tool-stderr");
 
         if let Some(response_file) = std::env::var_os(CHILD_RESPONSE_FILE_VARIABLE) {
-            let contents = std::fs::read_to_string(response_file).unwrap_or_else(|error| {
-                panic!("child response file should be readable: {error:?}")
-            });
+            let contents = std::fs::read_to_string(response_file)
+                .unwrap_or_else(|error| panic!("child response file should be readable: {error:?}"));
 
             println!("response={contents}");
         }
@@ -531,29 +461,20 @@ mod tests {
         NativeExternalToolHost::default()
     }
 
-    fn child_invocation(
-        value: &str,
-        response_file: Option<ExternalToolResponseFile>,
-    ) -> ExternalToolInvocation {
+    fn child_invocation(value: &str, response_file: Option<ExternalToolResponseFile>) -> ExternalToolInvocation {
         let mut environment = vec![
             (OsString::from(CHILD_MARKER_VARIABLE), OsString::new()),
             (OsString::from(CHILD_VALUE_VARIABLE), OsString::from(value)),
         ];
 
         if let Some(response_file) = &response_file {
-            environment.push((
-                OsString::from(CHILD_RESPONSE_FILE_VARIABLE),
-                response_file.path().as_os_str().to_os_string(),
-            ));
+            environment
+                .push((OsString::from(CHILD_RESPONSE_FILE_VARIABLE), response_file.path().as_os_str().to_os_string()));
         }
 
         ExternalToolInvocation::try_new(
-            std::env::current_exe()
-                .unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
-            [
-                OsString::from("external_tool_subprocess_fixture"),
-                OsString::from("--nocapture"),
-            ],
+            std::env::current_exe().unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
+            [OsString::from("external_tool_subprocess_fixture"), OsString::from("--nocapture")],
             environment,
             None,
             response_file,
@@ -563,21 +484,11 @@ mod tests {
 
     fn waiting_child_invocation(marker: &std::path::Path) -> ExternalToolInvocation {
         ExternalToolInvocation::try_new(
-            std::env::current_exe()
-                .unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
+            std::env::current_exe().unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
+            [OsString::from("external_tool_subprocess_fixture"), OsString::from("--nocapture")],
             [
-                OsString::from("external_tool_subprocess_fixture"),
-                OsString::from("--nocapture"),
-            ],
-            [
-                (
-                    OsString::from(CHILD_MARKER_VARIABLE),
-                    marker.as_os_str().to_os_string(),
-                ),
-                (
-                    OsString::from(CHILD_VALUE_VARIABLE),
-                    OsString::from("waiting"),
-                ),
+                (OsString::from(CHILD_MARKER_VARIABLE), marker.as_os_str().to_os_string()),
+                (OsString::from(CHILD_VALUE_VARIABLE), OsString::from("waiting")),
             ],
             None,
             [],

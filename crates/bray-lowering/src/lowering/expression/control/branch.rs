@@ -1,9 +1,5 @@
-use bray_bound_tree::{
-    BoundExpressionId, BoundOperator, BoundStructuredExpression, BoundStructuredExpressionKind,
-};
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind,
-};
+use bray_bound_tree::{BoundExpressionId, BoundOperator, BoundStructuredExpression, BoundStructuredExpressionKind};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind};
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -21,59 +17,37 @@ impl Lowerer<'_> {
                 let ty = self.expression_type(id);
                 let value = self.unit_operand(ty);
 
-                Ok(LoweredExpression::continuing(
-                    current,
-                    Some(value),
-                    self.source(expression.origin()),
-                ))
+                Ok(LoweredExpression::continuing(current, Some(value), self.source(expression.origin())))
             }
             BoundStructuredExpressionKind::Absence => {
                 let ty = self.expression_type(id);
                 let value = Self::immediate_operand(ty, MirImmediateValue::NullableAbsent);
 
-                Ok(LoweredExpression::continuing(
-                    current,
-                    Some(value),
-                    self.source(expression.origin()),
-                ))
+                Ok(LoweredExpression::continuing(current, Some(value), self.source(expression.origin())))
             }
-            BoundStructuredExpressionKind::Conditional => {
-                self.lower_conditional(id, expression, current)
-            }
-            BoundStructuredExpressionKind::PatternTest => {
-                self.lower_pattern_test(id, expression, current)
-            }
-            BoundStructuredExpressionKind::Condition
-            | BoundStructuredExpressionKind::PatternBinding => {
-                panic!(
-                    "lowering contract violation: UnsupportedExpression {value:?}",
-                    value = id
-                )
+            BoundStructuredExpressionKind::Conditional => self.lower_conditional(id, expression, current),
+            BoundStructuredExpressionKind::PatternTest => self.lower_pattern_test(id, expression, current),
+            BoundStructuredExpressionKind::Condition | BoundStructuredExpressionKind::PatternBinding => {
+                panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id)
             }
             BoundStructuredExpressionKind::While => self.lower_while(id, expression, current),
             BoundStructuredExpressionKind::Loop => self.lower_loop(id, expression, current),
-            BoundStructuredExpressionKind::BooleanAllFold
-            | BoundStructuredExpressionKind::BooleanAnyFold => {
+            BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold => {
                 self.lower_boolean_fold(id, expression, current)
             }
             BoundStructuredExpressionKind::Tuple
             | BoundStructuredExpressionKind::Array
             | BoundStructuredExpressionKind::RepeatedArray
             | BoundStructuredExpressionKind::Range => self.lower_aggregate(id, expression, current),
-            BoundStructuredExpressionKind::ArrayGenerator => self.lower_generator_region(
-                id,
-                expression,
-                current,
-                super::iteration::GeneratorKind::Array,
-            ),
-            BoundStructuredExpressionKind::GeneralGenerator => self.lower_generator_region(
-                id,
-                expression,
-                current,
-                super::iteration::GeneratorKind::General,
-            ),
-            BoundStructuredExpressionKind::ElementIndex
-            | BoundStructuredExpressionKind::SliceIndex => self.lower_index(id, current),
+            BoundStructuredExpressionKind::ArrayGenerator => {
+                self.lower_generator_region(id, expression, current, super::iteration::GeneratorKind::Array)
+            }
+            BoundStructuredExpressionKind::GeneralGenerator => {
+                self.lower_generator_region(id, expression, current, super::iteration::GeneratorKind::General)
+            }
+            BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
+                self.lower_index(id, current)
+            }
             BoundStructuredExpressionKind::Borrow => self.lower_borrow(id, expression, current),
             BoundStructuredExpressionKind::NullablePropagation => {
                 self.lower_nullable_propagation(id, expression, current)
@@ -81,12 +55,8 @@ impl Lowerer<'_> {
             BoundStructuredExpressionKind::ResultPropagation => {
                 self.lower_result_or_run_result_propagation(id, expression, current)
             }
-            BoundStructuredExpressionKind::TrustBoundary => {
-                self.lower_trust_boundary(id, expression, current)
-            }
-            BoundStructuredExpressionKind::Assertion => {
-                self.lower_assertion(id, expression, current)
-            }
+            BoundStructuredExpressionKind::TrustBoundary => self.lower_trust_boundary(id, expression, current),
+            BoundStructuredExpressionKind::Assertion => self.lower_assertion(id, expression, current),
             BoundStructuredExpressionKind::Catch => self.lower_catch(id, expression, current),
             BoundStructuredExpressionKind::Panic => self.lower_panic(id, expression, current),
             BoundStructuredExpressionKind::With => self.lower_with(id, expression, current),
@@ -102,13 +72,8 @@ impl Lowerer<'_> {
         let conditions = expression.operands();
         let blocks = expression.blocks();
 
-        if conditions.is_empty()
-            || (blocks.len() != conditions.len() && blocks.len() != conditions.len() + 1)
-        {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+        if conditions.is_empty() || (blocks.len() != conditions.len() && blocks.len() != conditions.len() + 1) {
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         }
 
         let entry = current;
@@ -126,13 +91,9 @@ impl Lowerer<'_> {
             let depth = self.active_scopes.len();
             let scope = self.begin_condition_scope(conditions[index]);
 
-            let then_entry = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let then_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let else_entry = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let else_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             if !self.lower_condition(conditions[index], current, then_entry, else_entry)? {
                 self.finish_unreachable_blocks(&[then_entry, else_entry], &source)?;
@@ -146,27 +107,20 @@ impl Lowerer<'_> {
 
                     Ok(LoweredExpression::terminated(source))
                 } else {
-                    Ok(LoweredExpression::continuing(
-                        join,
-                        Some(MirOperand::Value(result)),
-                        source,
-                    ))
+                    Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
                 };
             }
 
-            let mut then_completion =
-                self.lower_yielding_block(*then_block, then_entry, join, ty, depth, None)?;
+            let mut then_completion = self.lower_yielding_block(*then_block, then_entry, join, ty, depth, None)?;
 
             if let (Some(scope), Some(block)) = (scope, then_completion.block) {
-                then_completion.block =
-                    Some(self.finish_scope(scope.into(), block, &source, (*then_block).into())?);
+                then_completion.block = Some(self.finish_scope(scope.into(), block, &source, (*then_block).into())?);
             }
 
             self.finish_result_edge(then_completion, join, ty)?;
 
             current = if let Some(scope) = scope {
-                let completion =
-                    self.finish_scope(scope.into(), else_entry, &source, conditions[index].into())?;
+                let completion = self.finish_scope(scope.into(), else_entry, &source, conditions[index].into())?;
 
                 self.active_scopes.pop();
 
@@ -182,14 +136,8 @@ impl Lowerer<'_> {
 
                 LoweredExpression::terminated(Self::retained_source(&source))
             }
-            Some(block) => {
-                self.lower_yielding_block(block, current, join, ty, self.active_scopes.len(), None)?
-            }
-            None => LoweredExpression::continuing(
-                current,
-                Some(self.unit_operand(ty)),
-                Self::retained_source(&source),
-            ),
+            Some(block) => self.lower_yielding_block(block, current, join, ty, self.active_scopes.len(), None)?,
+            None => LoweredExpression::continuing(current, Some(self.unit_operand(ty)), Self::retained_source(&source)),
         };
 
         self.finish_result_edge(else_completion, join, ty)?;
@@ -205,10 +153,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [left_id, right_id] = operands else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let left = self.lower_expression(*left_id, current)?;
@@ -218,10 +163,7 @@ impl Lowerer<'_> {
         };
 
         let Some(left) = left.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = *left_id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *left_id);
         };
 
         let source = self.expression_source(id);
@@ -240,19 +182,13 @@ impl Lowerer<'_> {
             };
         }
 
-        let right_entry = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let right_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let ty = self.expression_type(id);
 
-        let result = self
-            .builder
-            .push_block_parameter(join, Self::retained_source(&source), ty)?;
+        let result = self.builder.push_block_parameter(join, Self::retained_source(&source), ty)?;
 
         let short_edge = MirEdge::new(join, [Self::retained_operand(&left)]);
         let right_edge = MirEdge::new(right_entry, []);
@@ -266,21 +202,14 @@ impl Lowerer<'_> {
         self.set_terminator(
             current,
             Self::retained_source(&source),
-            MirTerminatorKind::Branch {
-                condition: left,
-                then_edge,
-                else_edge,
-            },
+            MirTerminatorKind::Branch { condition: left, then_edge, else_edge },
         )?;
 
         let right = self.lower_expression(*right_id, right_entry)?;
 
         if let Some(right_block) = right.block {
             let Some(right) = right.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = *right_id
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = *right_id);
             };
 
             self.set_terminator(
@@ -290,10 +219,6 @@ impl Lowerer<'_> {
             )?;
         }
 
-        Ok(LoweredExpression::continuing(
-            join,
-            Some(MirOperand::Value(result)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
     }
 }

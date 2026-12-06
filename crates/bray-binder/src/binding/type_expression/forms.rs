@@ -43,24 +43,15 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return self.error_type_template();
         };
 
-        if let (Some(subject), Some(application)) = (
-            subject.resolved_type(),
-            self.resolve_trait_application_template(&application)?,
-        ) {
+        if let (Some(subject), Some(application)) =
+            (subject.resolved_type(), self.resolve_trait_application_template(&application)?)
+        {
             return self
-                .intern_type(TypeData::TypeValuedMemberProjection {
-                    subject,
-                    application,
-                    member,
-                })
+                .intern_type(TypeData::TypeValuedMemberProjection { subject, application, member })
                 .map(TypeExpressionTemplate::Resolved);
         }
 
-        Ok(TypeExpressionTemplate::TypeValuedMemberProjection {
-            subject: Arc::new(subject),
-            application,
-            member,
-        })
+        Ok(TypeExpressionTemplate::TypeValuedMemberProjection { subject: Arc::new(subject), application, member })
     }
 
     pub(super) fn bind_box_type(
@@ -110,9 +101,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         match self.resolve_trait_application_template(&application)? {
-            Some(application) => self
-                .intern_type(TypeData::TraitView(application))
-                .map(TypeExpressionTemplate::Resolved),
+            Some(application) => {
+                self.intern_type(TypeData::TraitView(application)).map(TypeExpressionTemplate::Resolved)
+            }
             None => Ok(TypeExpressionTemplate::TraitView(application)),
         }
     }
@@ -121,10 +112,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         syntax: &TypeExpressionSyntax,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let mut elements = syntax
-            .type_expressions()
-            .map(|element| self.bind_type(&element))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut elements =
+            syntax.type_expressions().map(|element| self.bind_type(&element)).collect::<Result<Vec<_>, _>>()?;
 
         if elements.len() == 1 && syntax.comma_token().is_none() {
             let Some(element) = elements.pop() else {
@@ -134,15 +123,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return Ok(element);
         }
 
-        let resolved = elements
-            .iter()
-            .map(TypeExpressionTemplate::resolved_type)
-            .collect::<Option<Vec<_>>>();
+        let resolved = elements.iter().map(TypeExpressionTemplate::resolved_type).collect::<Option<Vec<_>>>();
 
         match resolved {
-            Some(elements) => self
-                .intern_type(TypeData::tuple(elements))
-                .map(TypeExpressionTemplate::Resolved),
+            Some(elements) => self.intern_type(TypeData::tuple(elements)).map(TypeExpressionTemplate::Resolved),
             None => Ok(TypeExpressionTemplate::Tuple(Arc::from(elements))),
         }
     }
@@ -179,10 +163,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let length = self.bind_array_length(&length)?;
 
-        Ok(TypeExpressionTemplate::Array {
-            element: Arc::new(element),
-            length,
-        })
+        Ok(TypeExpressionTemplate::Array { element: Arc::new(element), length })
     }
 
     fn bind_heap_storage_type(&mut self) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
@@ -190,9 +171,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             .symbols
             .compiler_known_provider()
             .heap_storage_policy()
-            .ok_or(BindingQueryError::Binding(
-                BindingError::CompilerKnownHeapStoragePolicyUnavailable,
-            ))?;
+            .ok_or(BindingQueryError::Binding(BindingError::CompilerKnownHeapStoragePolicyUnavailable))?;
 
         self.bind_named_type(definition.into(), None)
     }

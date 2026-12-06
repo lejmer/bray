@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 
 use crate::semantic::model::{
     InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
-    InterfaceConstantValue, InterfaceConstraint, InterfaceDeclaredType,
-    InterfaceDependencyContract, InterfaceGenericDeclaration, InterfaceGenericSubstitution,
-    InterfaceImplementationInstance, InterfaceImplementationRecord, InterfaceRuntimeRequirement,
-    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType,
-    InterfaceTypeRepresentation, InterfaceDeclarationTemplate,
+    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceDependencyContract,
+    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency,
+    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation,
 };
 
 pub(super) struct RecordSet<T> {
@@ -16,9 +15,7 @@ pub(super) struct RecordSet<T> {
 
 impl<T> RecordSet<T> {
     pub(super) const fn new() -> Self {
-        Self {
-            values: BTreeMap::new(),
-        }
+        Self { values: BTreeMap::new() }
     }
 
     pub(super) fn insert(&mut self, index: u32, value: T) {

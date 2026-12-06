@@ -5,16 +5,14 @@
 mod fixtures;
 
 pub(crate) use fixtures::{
-    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, NULL_POINTER_SOURCE, assert_expression_representation,
-    compilation, compilation_with_options,
-    compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
-    compilation_with_sources_product_and_worker_budget, compilation_with_target_operations,
-    diagnostic_at_call, diagnostic_kinds, lowered_mir, only_call_selection, package_identity,
-    pattern_compilation, source_callable_body_key, source_callable_body_key_from_symbols,
-    source_constant_value, source_function, source_function_body_key,
-    source_function_lowering, source_function_storage_flow, source_input,
-    source_inputs, source_symbol_body_key, source_trait_callable_fulfillment_body_key,
-    source_trait_callable_member_body_key, source_type_callable_member_body_key, valid_key,
+    AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, NULL_POINTER_SOURCE, assert_expression_representation, compilation,
+    compilation_with_options, compilation_with_sources_and_options, compilation_with_sources_and_worker_budget,
+    compilation_with_sources_product_and_worker_budget, compilation_with_target_operations, diagnostic_at_call,
+    diagnostic_kinds, lowered_mir, only_call_selection, package_identity, pattern_compilation,
+    source_callable_body_key, source_callable_body_key_from_symbols, source_constant_value, source_function,
+    source_function_body_key, source_function_lowering, source_function_storage_flow, source_input, source_inputs,
+    source_symbol_body_key, source_trait_callable_fulfillment_body_key, source_trait_callable_member_body_key,
+    source_type_callable_member_body_key, valid_key,
 };
 
 use std::collections::{BTreeSet, HashMap};
@@ -24,24 +22,18 @@ use std::time::Duration;
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_declarations::{DeclarationId, discover_source_unit_declarations};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceValidationPolicy,
-    test_support::EncodedSemanticTestInterface,
+    InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::EncodedSemanticTestInterface,
 };
 use bray_parser::parse_source_unit;
-use bray_source::{
-    SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot, SourceVersion,
-};
+use bray_source::{SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot, SourceVersion};
 use bray_symbols::{
-    ModulePathKey, PackageIdentity, PackageVersion, SymbolKey, SymbolKind, SymbolOrigin,
-    SymbolRootKey,
+    ModulePathKey, PackageIdentity, PackageVersion, SymbolKey, SymbolKind, SymbolOrigin, SymbolRootKey,
 };
 
-use crate::fact::{
-    CompilationFactKey, FactCellTestEvent, FactCellTestObserver, FactEvaluationTestObserver,
-};
+use crate::fact::{CompilationFactKey, FactCellTestEvent, FactCellTestObserver, FactEvaluationTestObserver};
 use crate::{
-    Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-    PackageInterfaceExportRequest, WorkerBudget,
+    Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest,
+    WorkerBudget,
 };
 
 const FACT_OBSERVATION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -241,8 +233,7 @@ static RUNTIME_STANDARD_LIBRARY_DEPENDENCIES: OnceLock<
 > = OnceLock::new();
 
 // The cache owns immutable snapshots. Each revised probe uses normal dependency invalidation.
-pub(crate) type ProductionFixtureCache =
-    OnceLock<Mutex<HashMap<crate::SelectedTarget, Arc<OnceLock<Compilation>>>>>;
+pub(crate) type ProductionFixtureCache = OnceLock<Mutex<HashMap<crate::SelectedTarget, Arc<OnceLock<Compilation>>>>>;
 
 pub(crate) fn production_fixture(
     fixtures: &ProductionFixtureCache,
@@ -251,10 +242,8 @@ pub(crate) fn production_fixture(
     build: impl FnOnce(&str, crate::SelectedTarget) -> Compilation,
 ) -> Compilation {
     let fixture = {
-        let mut fixtures = fixtures
-            .get_or_init(Mutex::default)
-            .lock()
-            .expect("production fixture cache must remain available");
+        let mut fixtures =
+            fixtures.get_or_init(Mutex::default).lock().expect("production fixture cache must remain available");
 
         Arc::clone(fixtures.entry(target.clone()).or_default())
     };
@@ -306,9 +295,7 @@ pub(crate) fn with_fixture_callers(baseline: &Compilation, callers: &[&str]) -> 
         }))
         .collect();
 
-    baseline
-        .updated_sources(sources)
-        .expect("production probe snapshot must load")
+    baseline.updated_sources(sources).expect("production probe snapshot must load")
 }
 
 pub(crate) struct FactTestGate {
@@ -326,9 +313,7 @@ impl FactEvaluationLog {
         let keys = Arc::clone(&self.keys);
 
         FactEvaluationTestObserver::new(move |key| {
-            keys.lock()
-                .unwrap_or_else(|_| panic!("fact evaluation log must remain available"))
-                .push(key.clone());
+            keys.lock().unwrap_or_else(|_| panic!("fact evaluation log must remain available")).push(key.clone());
         })
     }
 
@@ -366,17 +351,13 @@ impl FactTestGate {
         FactCellTestObserver::new(move |event| {
             let (state, changed) = &*shared;
 
-            let mut state = state
-                .lock()
-                .unwrap_or_else(|_| panic!("fact test gate must remain available"));
+            let mut state = state.lock().unwrap_or_else(|_| panic!("fact test gate must remain available"));
 
             state.record(event);
             changed.notify_all();
 
             while event == held_event && !state.released {
-                state = changed
-                    .wait(state)
-                    .unwrap_or_else(|_| panic!("fact test gate must remain available"));
+                state = changed.wait(state).unwrap_or_else(|_| panic!("fact test gate must remain available"));
             }
         })
     }
@@ -384,14 +365,10 @@ impl FactTestGate {
     pub(crate) fn wait_until_observed(&self, event: FactCellTestEvent, count: usize) {
         let (state, changed) = &*self.shared;
 
-        let state = state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact test gate must remain available"));
+        let state = state.lock().unwrap_or_else(|_| panic!("fact test gate must remain available"));
 
         let waited = changed
-            .wait_timeout_while(state, FACT_OBSERVATION_TIMEOUT, |state| {
-                state.count(event) < count
-            })
+            .wait_timeout_while(state, FACT_OBSERVATION_TIMEOUT, |state| state.count(event) < count)
             .unwrap_or_else(|_| panic!("fact test gate must remain available"));
 
         if waited.0.count(event) < count {
@@ -405,9 +382,7 @@ impl FactTestGate {
     pub(crate) fn release(&self) {
         let (state, changed) = &*self.shared;
 
-        let mut state = state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact test gate must remain available"));
+        let mut state = state.lock().unwrap_or_else(|_| panic!("fact test gate must remain available"));
 
         state.released = true;
         changed.notify_all();
@@ -441,8 +416,7 @@ pub(crate) fn profile_context() -> crate::CompilationProfileContext {
         ),
         product: bray_profile::ProfileText::key("test"),
         target: bray_profile::ProfileText::of(
-            &bray_target::TargetIdentity::try_new("test-target")
-                .expect("fixture target identity is valid"),
+            &bray_target::TargetIdentity::try_new("test-target").expect("fixture target identity is valid"),
         ),
     }
 }
@@ -451,14 +425,11 @@ pub(crate) fn package_version() -> PackageVersion {
     PackageVersion::try_new("1.0.0").unwrap_or_else(|| panic!("test package version must be valid"))
 }
 
-pub(crate) fn runtime_standard_library_dependency(
-    target: &crate::SelectedTarget,
-) -> DependencyInterfaceInput {
+pub(crate) fn runtime_standard_library_dependency(target: &crate::SelectedTarget) -> DependencyInterfaceInput {
     let dependencies = RUNTIME_STANDARD_LIBRARY_DEPENDENCIES.get_or_init(Mutex::default);
 
-    let mut dependencies = dependencies
-        .lock()
-        .unwrap_or_else(|_| panic!("runtime standard-library fixture cache must remain available"));
+    let mut dependencies =
+        dependencies.lock().unwrap_or_else(|_| panic!("runtime standard-library fixture cache must remain available"));
 
     if let Some(dependency) = dependencies.get(target) {
         return dependency.clone();
@@ -471,12 +442,9 @@ pub(crate) fn runtime_standard_library_dependency(
     dependency
 }
 
-fn build_runtime_standard_library_dependency(
-    target: crate::SelectedTarget,
-) -> DependencyInterfaceInput {
-    let package =
-        PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
-            .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
+fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> DependencyInterfaceInput {
+    let package = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
+        .unwrap_or_else(|| panic!("standard-library package identity must be valid"));
 
     let product = bray_package_interface::InterfaceProductIdentity::try_new(
         bray_standard_library::PUBLIC_STANDARD_LIBRARY_PRODUCT_IDENTITY,
@@ -496,26 +464,17 @@ fn build_runtime_standard_library_dependency(
 
     let request = CompilationRequest::with_options(
         package.clone(),
-        [
-            RUNTIME_MEMORY_SOURCE,
-            RUNTIME_TEXT_SOURCE,
-            RUNTIME_CHARACTER_SOURCE,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, source)| {
-            source_input(
-                source,
-                u32::try_from(index)
-                    .unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
-            )
-        })
-        .collect(),
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            target,
-        ),
+        [RUNTIME_MEMORY_SOURCE, RUNTIME_TEXT_SOURCE, RUNTIME_CHARACTER_SOURCE]
+            .into_iter()
+            .enumerate()
+            .map(|(index, source)| {
+                source_input(
+                    source,
+                    u32::try_from(index).unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
+                )
+            })
+            .collect(),
+        CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target),
     )
     .with_standard_library_source_authority()
     .with_package_interface_export(export);
@@ -534,18 +493,13 @@ fn build_runtime_standard_library_dependency(
         .and_then(|bundle| bundle.as_ref().ok())
         .unwrap_or_else(|| panic!("runtime standard-library fixture must export"));
 
-    let interface =
-        bray_package_interface::encode_package_interface(bundle).unwrap_or_else(|error| {
-            panic!("runtime standard-library interface must encode: {error:?}")
-        });
+    let interface = bray_package_interface::encode_package_interface(bundle)
+        .unwrap_or_else(|error| panic!("runtime standard-library interface must encode: {error:?}"));
 
     let policy = InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0));
 
-    let validated =
-        bray_package_interface::ValidatedPackageInterface::try_new(interface.bytes(), policy)
-            .unwrap_or_else(|error| {
-                panic!("runtime standard-library interface must validate: {error:?}")
-            });
+    let validated = bray_package_interface::ValidatedPackageInterface::try_new(interface.bytes(), policy)
+        .unwrap_or_else(|error| panic!("runtime standard-library interface must validate: {error:?}"));
 
     let implementation = bray_package_interface::PackageImplementationArtifact::try_new(
         &validated,
@@ -558,24 +512,13 @@ fn build_runtime_standard_library_dependency(
         [],
         bray_package_interface::InterfaceValidationLimits::default(),
     )
-    .unwrap_or_else(|error| {
-        panic!("runtime standard-library implementation must encode: {error:?}")
-    });
+    .unwrap_or_else(|error| panic!("runtime standard-library implementation must encode: {error:?}"));
 
-    DependencyInterfaceInput::new(
-        package,
-        product,
-        "std.brayi",
-        interface.shared_bytes(),
-        policy,
-    )
-    .with_implementation_artifact("std.brayimpl", Arc::new(implementation))
+    DependencyInterfaceInput::new(package, product, "std.brayi", interface.shared_bytes(), policy)
+        .with_implementation_artifact("std.brayimpl", Arc::new(implementation))
 }
 
-pub(crate) fn compilation_with_target_profile(
-    source: &str,
-    profile: bray_target::TargetProfile,
-) -> Compilation {
+pub(crate) fn compilation_with_target_profile(source: &str, profile: bray_target::TargetProfile) -> Compilation {
     compilation_with_sources_and_target_profile(&[source], profile)
 }
 
@@ -607,9 +550,7 @@ pub(crate) fn compilation_with_dependencies(
     }
 }
 
-pub(crate) fn encoded_semantic_dependency(
-    fixture: &EncodedSemanticTestInterface,
-) -> DependencyInterfaceInput {
+pub(crate) fn encoded_semantic_dependency(fixture: &EncodedSemanticTestInterface) -> DependencyInterfaceInput {
     DependencyInterfaceInput::new(
         fixture.package.clone(),
         fixture.product.clone(),
@@ -619,29 +560,17 @@ pub(crate) fn encoded_semantic_dependency(
     )
 }
 
-pub(crate) fn compilation_with_product(
-    source: &str,
-    product_kind: bray_symbols::ProductKind,
-) -> Compilation {
-    compilation_with_sources_product_and_worker_budget(
-        &[source],
-        product_kind,
-        WorkerBudget::serial(),
-    )
+pub(crate) fn compilation_with_product(source: &str, product_kind: bray_symbols::ProductKind) -> Compilation {
+    compilation_with_sources_product_and_worker_budget(&[source], product_kind, WorkerBudget::serial())
 }
 
 /// Returns the symbol graph of a compilation whose symbols build.
 pub(crate) fn symbol_graph(compilation: &Compilation) -> &bray_symbols::SymbolGraph {
-    compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
+    compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
 }
 
 /// Lowers a source function without errors and returns the type of its first parameter.
-pub(crate) fn source_function_parameter_type(
-    compilation: &Compilation,
-    name: &str,
-) -> bray_symbols::TypeId {
+pub(crate) fn source_function_parameter_type(compilation: &Compilation, name: &str) -> bray_symbols::TypeId {
     let lowered = compilation
         .lowered_unit(source_function_body_key(compilation, name))
         .unwrap_or_else(|error| panic!("fixture `{name}` must lower: {error:?}"));
@@ -656,22 +585,22 @@ pub(crate) fn source_function_parameter_type(
         .ty()
 }
 
-pub(crate) fn source_module_function_body_key(
-    compilation: &Compilation,
-    module: &[&str],
-    name: &str,
-) -> BoundUnitKey {
+pub(crate) fn source_module_function_body_key(compilation: &Compilation, module: &[&str], name: &str) -> BoundUnitKey {
     let symbols = compilation.symbol_graph().expect("source function declarations are available");
 
-    let function = symbols.functions().iter().find(|function| {
-        let symbol = function.id().into();
+    let function = symbols
+        .functions()
+        .iter()
+        .find(|function| {
+            let symbol = function.id().into();
 
-        function.origin() == SymbolOrigin::Source
-            && symbols.member_name(symbol).is_some_and(|member| member.as_str() == name)
-            && symbols.containing_module(symbol).is_some_and(|owner| {
-                owner.path().segments().eq(module.iter().copied())
-            })
-    }).unwrap_or_else(|| panic!("source module {module:?} has no function {name}"));
+            function.origin() == SymbolOrigin::Source
+                && symbols.member_name(symbol).is_some_and(|member| member.as_str() == name)
+                && symbols
+                    .containing_module(symbol)
+                    .is_some_and(|owner| owner.path().segments().eq(module.iter().copied()))
+        })
+        .unwrap_or_else(|| panic!("source module {module:?} has no function {name}"));
 
     source_symbol_body_key(compilation, symbols, function.id().into())
 }
@@ -681,9 +610,8 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
     implementation_name: &str,
     member_name: &str,
 ) -> BoundUnitKey {
-    let symbols = compilation
-        .symbol_graph()
-        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols =
+        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let implementation = symbols
         .named_trait_implementations()
@@ -694,9 +622,7 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
                     .member_name(implementation.id().into())
                     .is_some_and(|name| name.as_str() == implementation_name)
         })
-        .unwrap_or_else(|| {
-            panic!("source named trait implementation {implementation_name} must exist")
-        });
+        .unwrap_or_else(|| panic!("source named trait implementation {implementation_name} must exist"));
 
     let member = symbols
         .trait_callable_fulfillments()
@@ -704,24 +630,15 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
         .find(|member| {
             member.origin() == SymbolOrigin::Source
                 && symbols.containing_symbol(member.id().into()) == Some(implementation.id().into())
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|name| name.as_str() == member_name)
+                && symbols.member_name(member.id().into()).is_some_and(|name| name.as_str() == member_name)
         })
-        .unwrap_or_else(|| {
-            panic!(
-                "source trait callable fulfillment {implementation_name}.{member_name} must exist"
-            )
-        });
+        .unwrap_or_else(|| panic!("source trait callable fulfillment {implementation_name}.{member_name} must exist"));
 
     source_symbol_body_key(compilation, symbols, member.id().into())
 }
 
 pub(crate) fn callable_body_key(declaration: u32) -> BoundUnitKey {
-    valid_key(BoundUnitKey::callable_body(
-        symbol_key(SymbolKind::Function, declaration),
-        source_anchor(),
-    ))
+    valid_key(BoundUnitKey::callable_body(symbol_key(SymbolKind::Function, declaration), source_anchor()))
 }
 
 fn source_anchor() -> BoundSourceAnchor {
@@ -757,8 +674,7 @@ fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
 
     let owner = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration))
-    else {
+    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration)) else {
         panic!("test declaration kind must be source-declared");
     };
 
@@ -766,10 +682,7 @@ fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
 }
 
 /// Loads the production standard-library source for focused body checks.
-pub(crate) fn production_standard_library_compilation(
-    target: crate::SelectedTarget,
-    caller: &str,
-) -> Compilation {
+pub(crate) fn production_standard_library_compilation(target: crate::SelectedTarget, caller: &str) -> Compilation {
     static FIXTURES: ProductionFixtureCache = OnceLock::new();
 
     production_fixture(&FIXTURES, caller, target, build_production_standard_library)
@@ -785,9 +698,11 @@ pub(crate) fn production_source_inputs(roots: &[&str], caller: &str) -> Vec<Sour
         let metadata = path.metadata().expect("production source path exists");
 
         if metadata.is_dir() {
-            pending.extend(std::fs::read_dir(path)
-                .expect("production source directory is readable")
-                .map(|entry| entry.expect("production source entry is readable").path()));
+            pending.extend(
+                std::fs::read_dir(path)
+                    .expect("production source directory is readable")
+                    .map(|entry| entry.expect("production source entry is readable").path()),
+            );
         } else if path.extension().is_some_and(|extension| extension == "bray") {
             paths.push(path);
         }
@@ -806,10 +721,7 @@ pub(crate) fn production_source_inputs(roots: &[&str], caller: &str) -> Vec<Sour
         })
         .collect();
 
-    sources.push(source_input(
-        caller,
-        u32::try_from(paths.len()).expect("source count fits"),
-    ));
+    sources.push(source_input(caller, u32::try_from(paths.len()).expect("source count fits")));
 
     sources
 }
@@ -821,8 +733,11 @@ pub(crate) fn production_native_link_inputs(
     ["c", "pthread", "dl", "Kernel32"].into_iter().chain(extra).map(|name| {
         bray_symbols::NativeLinkRequirement::new(
             bray_base::NonEmptySharedStr::try_new(name).expect("production native library name is nonempty"),
-            if name == "dl" { bray_symbols::NativeLinkKind::Dynamic }
-            else { bray_symbols::NativeLinkKind::System },
+            if name == "dl" {
+                bray_symbols::NativeLinkKind::Dynamic
+            } else {
+                bray_symbols::NativeLinkKind::System
+            },
         )
     })
 }
@@ -830,12 +745,9 @@ pub(crate) fn production_native_link_inputs(
 fn build_production_standard_library(caller: &str, target: crate::SelectedTarget) -> Compilation {
     let sources = production_source_inputs(&["standard-library/std/src"], caller);
 
-    let options = crate::CompilationOptions::new(
-        crate::WorkerBudget::serial(),
-        bray_symbols::ProductKind::Library,
-        target,
-    )
-    .with_native_link_inputs(production_native_link_inputs([]));
+    let options =
+        crate::CompilationOptions::new(crate::WorkerBudget::serial(), bray_symbols::ProductKind::Library, target)
+            .with_native_link_inputs(production_native_link_inputs([]));
 
     Compilation::load(
         CompilationRequest::with_options(
@@ -900,50 +812,33 @@ pub(crate) fn finite_iterator_source(step: &str) -> String {
 }
 
 pub(crate) fn assert_boolean_constants(compilation: &Compilation, expected: &[(&str, bool)]) {
-    let graph = compilation
-        .symbol_graph()
-        .expect("constant symbols must publish");
+    let graph = compilation.symbol_graph().expect("constant symbols must publish");
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("constant values must publish");
+    let values = compilation.semantic_value_store().expect("constant values must publish");
 
     for (name, expected) in expected {
         let constant = graph
             .constants()
             .iter()
-            .find(|constant| {
-                graph
-                    .member_name(constant.id().into())
-                    .is_some_and(|member| member.as_str() == *name)
-            })
+            .find(|constant| graph.member_name(constant.id().into()).is_some_and(|member| member.as_str() == *name))
             .expect("expected source constant must exist");
 
         let definition = bray_symbols::AnyConstantDefinitionId::Constant(constant.id());
 
-        let owner = bray_symbols::GenericOwnerId::try_new(definition.into_any())
-            .expect("constant retains its generic owner");
+        let owner =
+            bray_symbols::GenericOwnerId::try_new(definition.into_any()).expect("constant retains its generic owner");
 
-        let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
-            .expect("constant has no generic arguments");
+        let substitution =
+            bray_symbols::GenericSubstitutionData::try_new(owner, [], []).expect("constant has no generic arguments");
 
-        let substitution = values
-            .intern_generic_substitution(substitution)
-            .expect("non-generic constant has an empty substitution");
+        let substitution =
+            values.intern_generic_substitution(substitution).expect("non-generic constant has an empty substitution");
 
         let result = compilation
-            .constant_instance(bray_symbols::ConstantInstanceKey::new(
-                definition,
-                substitution,
-                None,
-            ))
+            .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
             .expect("constant instance must evaluate");
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{name}: {:#?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{name}: {:#?}", result.diagnostics());
 
         assert_eq!(
             values.constant_value_data(result.value().value()).kind(),
@@ -958,12 +853,8 @@ mod fixture_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, OnceLock};
 
-    use super::{
-        ProductionFixtureCache, production_fixture, source_function_body_key, source_input,
-    };
-    use crate::{
-        Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-    };
+    use super::{ProductionFixtureCache, production_fixture, source_function_body_key, source_input};
+    use crate::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
     fn build(caller: &str, target: SelectedTarget) -> Compilation {
         let request = CompilationRequest::with_options(
@@ -982,11 +873,7 @@ mod fixture_tests {
                     1,
                 ),
             ],
-            CompilationOptions::new(
-                WorkerBudget::serial(),
-                bray_symbols::ProductKind::Library,
-                target,
-            ),
+            CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target),
         );
 
         Compilation::load(request).expect("fixture input")
@@ -1019,10 +906,7 @@ mod fixture_tests {
                 production_fixture(&fixtures, "module app;", target.clone(), &counted_build)
             });
 
-            (
-                first.join().expect("first fixture caller"),
-                second.join().expect("second fixture caller"),
-            )
+            (first.join().expect("first fixture caller"), second.join().expect("second fixture caller"))
         });
 
         assert_eq!(constructions.load(Ordering::Relaxed), 1);
@@ -1030,10 +914,7 @@ mod fixture_tests {
         let key = source_function_body_key(&first, "unchanged");
         let bound = first.bound_unit(key.clone()).expect("base bound unit");
 
-        assert!(Arc::ptr_eq(
-            &bound,
-            &second.bound_unit(key).expect("shared bound unit")
-        ));
+        assert!(Arc::ptr_eq(&bound, &second.bound_unit(key).expect("shared bound unit")));
 
         let invalid = production_fixture(
             &fixtures,
@@ -1069,12 +950,8 @@ mod fixture_tests {
         assert!(!revised.check_diagnostics().has_errors());
 
         assert!(std::ptr::eq(
-            first
-                .source_unit_syntax(bray_source::SourceId::new(1))
-                .expect("base syntax"),
-            revised
-                .source_unit_syntax(bray_source::SourceId::new(1))
-                .expect("reused syntax"),
+            first.source_unit_syntax(bray_source::SourceId::new(1)).expect("base syntax"),
+            revised.source_unit_syntax(bray_source::SourceId::new(1)).expect("reused syntax"),
         ));
 
         assert_eq!(constructions.load(Ordering::Relaxed), 1);
@@ -1088,10 +965,7 @@ mod fixture_tests {
 
         assert_eq!(constructions.load(Ordering::Relaxed), 2);
 
-        assert_ne!(
-            first.options().selected_target(),
-            windows.options().selected_target()
-        );
+        assert_ne!(first.options().selected_target(), windows.options().selected_target());
     }
 }
 
@@ -1102,21 +976,14 @@ pub(crate) fn diagnostic_source_fragments(
     diagnostics
         .iter()
         .flat_map(|diagnostic| {
-            diagnostic
-                .primary_span()
-                .into_iter()
-                .chain(diagnostic.labels().iter().map(|label| label.span()))
+            diagnostic.primary_span().into_iter().chain(diagnostic.labels().iter().map(|label| label.span()))
         })
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .map(|span| {
-            let source = compilation
-                .source(span.source_id())
-                .expect("test diagnostic source must exist");
+            let source = compilation.source(span.source_id()).expect("test diagnostic source must exist");
 
-            let text = source
-                .text_slice(span.range())
-                .expect("test diagnostic span must belong to its source");
+            let text = source.text_slice(span.range()).expect("test diagnostic span must belong to its source");
 
             (span, text.to_owned())
         })

@@ -4,17 +4,16 @@ use std::sync::Arc;
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 
 use crate::{
-    AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure,
-    TestCancellationSource, TestCaptureLimits, TestCapturePolicy, TestCatalogDigest,
-    TestCatalogEntryId, TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId,
-    TestHostControl, TestHostResult, TestHostTermination, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor,
-    TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
+    AssertionFailure, CapturedStream, CapturedStreamPolicy, ExplicitTestFailure, TestCancellationSource,
+    TestCaptureLimits, TestCapturePolicy, TestCatalogDigest, TestCatalogEntryId, TestDuration, TestErrorTypeIdentity,
+    TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult, TestHostTermination,
+    TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
+    TestSourceAnchor, TestStreamFailure, TestStreamFailureKind, TestTimeoutPolicy,
 };
 
 use super::support::{
-    Decoder, Encoder, TestProtocolError, decode_optional_error_type, encode_optional_error_type,
-    read_frame, write_frame,
+    Decoder, Encoder, TestProtocolError, decode_optional_error_type, encode_optional_error_type, read_frame,
+    write_frame,
 };
 
 const COMMAND_MAGIC: &[u8; 8] = b"BRAYTSCM";
@@ -22,10 +21,7 @@ const CONTROL_MAGIC: &[u8; 8] = b"BRAYTSCT";
 const RESULT_MAGIC: &[u8; 8] = b"BRAYTSRS";
 
 /// Writes one bounded native host startup command.
-pub fn write_host_command(
-    writer: &mut impl Write,
-    command: &TestHostCommand,
-) -> Result<(), TestProtocolError> {
+pub fn write_host_command(writer: &mut impl Write, command: &TestHostCommand) -> Result<(), TestProtocolError> {
     let mut encoder = Encoder::new(COMMAND_MAGIC);
 
     encoder.bytes(&command.id().bytes())?;
@@ -53,21 +49,11 @@ pub fn read_host_command(reader: &mut impl Read) -> Result<TestHostCommand, Test
 
     decoder.finish()?;
 
-    Ok(TestHostCommand::new(
-        id,
-        catalog_digest,
-        entry,
-        timeout,
-        capture,
-        error_type,
-    ))
+    Ok(TestHostCommand::new(id, catalog_digest, entry, timeout, capture, error_type))
 }
 
 /// Writes one control message to an active native test host.
-pub fn write_host_control(
-    writer: &mut impl Write,
-    control: TestHostControl,
-) -> Result<(), TestProtocolError> {
+pub fn write_host_control(writer: &mut impl Write, control: TestHostControl) -> Result<(), TestProtocolError> {
     let mut encoder = Encoder::new(CONTROL_MAGIC);
 
     encoder.u8(match control {
@@ -93,10 +79,7 @@ pub fn read_host_control(reader: &mut impl Read) -> Result<TestHostControl, Test
 }
 
 /// Writes one terminal native host result after cleanup.
-pub fn write_host_result(
-    writer: &mut impl Write,
-    result: &TestHostResult,
-) -> Result<(), TestProtocolError> {
+pub fn write_host_result(writer: &mut impl Write, result: &TestHostResult) -> Result<(), TestProtocolError> {
     let mut encoder = Encoder::new(RESULT_MAGIC);
 
     encoder.bytes(&result.command_id().bytes())?;
@@ -133,21 +116,12 @@ pub fn read_host_result(reader: &mut impl Read) -> Result<TestHostResult, TestPr
 
     decoder.finish()?;
 
-    Ok(TestHostResult::after_cleanup(
-        command_id,
-        catalog_digest,
-        outcome,
-        standard_output,
-        standard_error,
-    )
-    .with_suppressed(suppressed))
+    Ok(TestHostResult::after_cleanup(command_id, catalog_digest, outcome, standard_output, standard_error)
+        .with_suppressed(suppressed))
 }
 
 fn decode_digest(decoder: &mut Decoder<'_>) -> Result<[u8; 32], TestProtocolError> {
-    decoder
-        .bytes()?
-        .try_into()
-        .map_err(|_| TestProtocolError::Malformed)
+    decoder.bytes()?.try_into().map_err(|_| TestProtocolError::Malformed)
 }
 
 fn encode_timeout(encoder: &mut Encoder, timeout: TestTimeoutPolicy) {
@@ -163,9 +137,7 @@ fn encode_timeout(encoder: &mut Encoder, timeout: TestTimeoutPolicy) {
 fn decode_timeout(decoder: &mut Decoder<'_>) -> Result<TestTimeoutPolicy, TestProtocolError> {
     match decoder.u8()? {
         0 => Ok(TestTimeoutPolicy::Unlimited),
-        1 => Ok(TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(
-            decoder.u64()?,
-        ))),
+        1 => Ok(TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(decoder.u64()?))),
         _ => Err(TestProtocolError::Malformed),
     }
 }
@@ -182,14 +154,9 @@ fn encode_capture_policy(encoder: &mut Encoder, capture: TestCapturePolicy) {
     }
 }
 
-fn decode_capture_policy(
-    decoder: &mut Decoder<'_>,
-) -> Result<TestCapturePolicy, TestProtocolError> {
+fn decode_capture_policy(decoder: &mut Decoder<'_>) -> Result<TestCapturePolicy, TestProtocolError> {
     match decoder.u8()? {
-        0 => Ok(TestCapturePolicy::Captured(TestCaptureLimits::new(
-            decoder.u64()?,
-            decoder.u64()?,
-        ))),
+        0 => Ok(TestCapturePolicy::Captured(TestCaptureLimits::new(decoder.u64()?, decoder.u64()?))),
         1 => Ok(TestCapturePolicy::Inherited),
         2 => Ok(TestCapturePolicy::Discarded),
         _ => Err(TestProtocolError::Malformed),
@@ -199,11 +166,7 @@ fn decode_capture_policy(
 fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), TestProtocolError> {
     match outcome {
         TestOutcome::Passed => encoder.u8(0),
-        TestOutcome::ReturnedError {
-            error_type,
-            source,
-            formatted_value,
-        } => {
+        TestOutcome::ReturnedError { error_type, source, formatted_value } => {
             encoder.u8(1);
             encoder.string(error_type.as_str())?;
             encode_optional_source(encoder, *source)?;
@@ -270,36 +233,24 @@ fn decode_outcome(decoder: &mut Decoder<'_>) -> Result<TestOutcome, TestProtocol
     match decoder.u8()? {
         0 => Ok(TestOutcome::Passed),
         1 => {
-            let error_type = TestErrorTypeIdentity::try_new(decoder.string()?)
-                .ok_or(TestProtocolError::Malformed)?;
+            let error_type = TestErrorTypeIdentity::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
 
             let source = decode_optional_source(decoder)?;
             let formatted_value = decode_optional_string(decoder)?.map(Arc::from);
 
-            Ok(TestOutcome::ReturnedError {
-                error_type,
-                source,
-                formatted_value,
-            })
+            Ok(TestOutcome::ReturnedError { error_type, source, formatted_value })
         }
         2 => {
             let source = decode_optional_source(decoder)?;
 
-            Ok(TestOutcome::ExplicitFailure(ExplicitTestFailure::new(
-                source,
-                decoder.string()?,
-            )))
+            Ok(TestOutcome::ExplicitFailure(ExplicitTestFailure::new(source, decoder.string()?)))
         }
         3 => {
             let source = decode_source(decoder)?;
 
             match decode_optional_string(decoder)? {
-                Some(message) => Ok(TestOutcome::AssertionFailure(
-                    AssertionFailure::with_message(source, message),
-                )),
-                None => Ok(TestOutcome::AssertionFailure(
-                    AssertionFailure::without_message(source),
-                )),
+                Some(message) => Ok(TestOutcome::AssertionFailure(AssertionFailure::with_message(source, message))),
+                None => Ok(TestOutcome::AssertionFailure(AssertionFailure::without_message(source))),
             }
         }
         4 => {
@@ -329,23 +280,15 @@ fn decode_outcome(decoder: &mut Decoder<'_>) -> Result<TestOutcome, TestProtocol
 
             let source = decode_optional_source(decoder)?;
 
-            Ok(TestOutcome::Panicked(TestPanicReport::new(
-                cause,
-                source,
-                decoder.string()?,
-            )))
+            Ok(TestOutcome::Panicked(TestPanicReport::new(cause, source, decoder.string()?)))
         }
-        5 => Ok(TestOutcome::TimedOut(TestDuration::from_nanoseconds(
-            decoder.u64()?,
-        ))),
+        5 => Ok(TestOutcome::TimedOut(TestDuration::from_nanoseconds(decoder.u64()?))),
         6 => Ok(TestOutcome::Cancelled(match decoder.u8()? {
             0 => TestCancellationSource::Command,
             1 => TestCancellationSource::Invocation,
             _ => return Err(TestProtocolError::Malformed),
         })),
-        7 => Ok(TestOutcome::InfrastructureFailed(
-            decode_infrastructure_failure(decoder)?,
-        )),
+        7 => Ok(TestOutcome::InfrastructureFailed(decode_infrastructure_failure(decoder)?)),
         _ => Err(TestProtocolError::Malformed),
     }
 }
@@ -413,17 +356,12 @@ fn decode_stream(decoder: &mut Decoder<'_>) -> Result<CapturedStream, TestProtoc
     match policy {
         0 => Ok(CapturedStream::captured(bytes, discarded, failure)),
         1 if bytes.is_empty() && discarded == 0 => Ok(CapturedStream::inherited(failure)),
-        2 if bytes.is_empty() && discarded == 0 && failure.is_none() => {
-            Ok(CapturedStream::discarded())
-        }
+        2 if bytes.is_empty() && discarded == 0 && failure.is_none() => Ok(CapturedStream::discarded()),
         _ => Err(TestProtocolError::Malformed),
     }
 }
 
-fn encode_optional_source(
-    encoder: &mut Encoder,
-    source: Option<TestSourceAnchor>,
-) -> Result<(), TestProtocolError> {
+fn encode_optional_source(encoder: &mut Encoder, source: Option<TestSourceAnchor>) -> Result<(), TestProtocolError> {
     match source {
         Some(source) => {
             encoder.u8(1);
@@ -435,9 +373,7 @@ fn encode_optional_source(
     Ok(())
 }
 
-fn decode_optional_source(
-    decoder: &mut Decoder<'_>,
-) -> Result<Option<TestSourceAnchor>, TestProtocolError> {
+fn decode_optional_source(decoder: &mut Decoder<'_>) -> Result<Option<TestSourceAnchor>, TestProtocolError> {
     match decoder.u8()? {
         0 => Ok(None),
         1 => decode_source(decoder).map(Some),
@@ -460,9 +396,7 @@ fn encode_source(encoder: &mut Encoder, source: TestSourceAnchor) -> Result<(), 
 fn decode_source(decoder: &mut Decoder<'_>) -> Result<TestSourceAnchor, TestProtocolError> {
     let package = decoder.bytes()?;
 
-    let package: [u8; 32] = package
-        .try_into()
-        .map_err(|_| TestProtocolError::Malformed)?;
+    let package: [u8; 32] = package.try_into().map_err(|_| TestProtocolError::Malformed)?;
 
     let source = SourceId::stored(decoder.u32()?).ok_or(TestProtocolError::Malformed)?;
     let start = TextSize::new(decoder.u32()?);
@@ -479,10 +413,7 @@ fn decode_source(decoder: &mut Decoder<'_>) -> Result<TestSourceAnchor, TestProt
     ))
 }
 
-fn encode_optional_string(
-    encoder: &mut Encoder,
-    value: Option<&str>,
-) -> Result<(), TestProtocolError> {
+fn encode_optional_string(encoder: &mut Encoder, value: Option<&str>) -> Result<(), TestProtocolError> {
     match value {
         Some(value) => {
             encoder.u8(1);
@@ -494,9 +425,7 @@ fn encode_optional_string(
     Ok(())
 }
 
-fn decode_optional_string<'bytes>(
-    decoder: &mut Decoder<'bytes>,
-) -> Result<Option<&'bytes str>, TestProtocolError> {
+fn decode_optional_string<'bytes>(decoder: &mut Decoder<'bytes>) -> Result<Option<&'bytes str>, TestProtocolError> {
     match decoder.u8()? {
         0 => Ok(None),
         1 => decoder.string().map(Some),
@@ -549,9 +478,7 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
     }
 }
 
-fn decode_infrastructure_failure(
-    decoder: &mut Decoder<'_>,
-) -> Result<TestInfrastructureFailure, TestProtocolError> {
+fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfrastructureFailure, TestProtocolError> {
     let kind = match decoder.u8()? {
         0 => TestInfrastructureFailureKind::Protocol,
         1 => TestInfrastructureFailureKind::Host,
@@ -567,12 +494,10 @@ fn decode_infrastructure_failure(
         11 => TestInfrastructureFailureKind::TimeoutStorage,
         12 => TestInfrastructureFailureKind::TimeoutIdentityExhausted,
         13 => TestInfrastructureFailureKind::TimeoutClosed,
-        14 => TestInfrastructureFailureKind::TimeoutClock(
-            bray_runtime_abi::NativePlatformStatus::new(
-                decoder.u32()?,
-                decoder.u64()?.cast_signed(),
-            ),
-        ),
+        14 => TestInfrastructureFailureKind::TimeoutClock(bray_runtime_abi::NativePlatformStatus::new(
+            decoder.u32()?,
+            decoder.u64()?.cast_signed(),
+        )),
         _ => return Err(TestProtocolError::Malformed),
     };
 
@@ -584,12 +509,8 @@ fn decode_infrastructure_failure(
 
     let termination = match decoder.u8()? {
         0 => return Ok(TestInfrastructureFailure::new(kind, detail)),
-        1 => TestHostTermination::ExitCode {
-            code: decoder.u32()?.cast_signed(),
-        },
-        2 => TestHostTermination::Signal {
-            signal: decoder.u64()?.cast_signed(),
-        },
+        1 => TestHostTermination::ExitCode { code: decoder.u32()?.cast_signed() },
+        2 => TestHostTermination::Signal { signal: decoder.u64()?.cast_signed() },
         _ => return Err(TestProtocolError::Malformed),
     };
 
@@ -601,11 +522,10 @@ mod tests {
     use std::io::Cursor;
 
     use crate::{
-        CapturedStream, ExplicitTestFailure, TestCaptureLimits, TestCapturePolicy,
-        TestCatalogDigest, TestCatalogEntryId, TestDuration, TestErrorTypeIdentity,
-        TestHostCommand, TestHostCommandId, TestHostControl, TestHostResult,
-        TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport,
-        TestSourceAnchor, TestTimeoutPolicy,
+        CapturedStream, ExplicitTestFailure, TestCaptureLimits, TestCapturePolicy, TestCatalogDigest,
+        TestCatalogEntryId, TestDuration, TestErrorTypeIdentity, TestHostCommand, TestHostCommandId, TestHostControl,
+        TestHostResult, TestInfrastructureFailureKind, TestOutcome, TestPanicCause, TestPanicReport, TestSourceAnchor,
+        TestTimeoutPolicy,
     };
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 
@@ -614,22 +534,14 @@ mod tests {
         let failures = [
             (TestInfrastructureFailureKind::Host, None),
             (TestInfrastructureFailureKind::TimeoutRuntime, Some(5)),
-            (
-                TestInfrastructureFailureKind::TimeoutCallbackResources,
-                Some(3),
-            ),
+            (TestInfrastructureFailureKind::TimeoutCallbackResources, Some(3)),
             (TestInfrastructureFailureKind::TimeoutDeadlineOverflow, None),
             (TestInfrastructureFailureKind::TimeoutCapacity, None),
             (TestInfrastructureFailureKind::TimeoutStorage, None),
-            (
-                TestInfrastructureFailureKind::TimeoutIdentityExhausted,
-                None,
-            ),
+            (TestInfrastructureFailureKind::TimeoutIdentityExhausted, None),
             (TestInfrastructureFailureKind::TimeoutClosed, None),
             (
-                TestInfrastructureFailureKind::TimeoutClock(
-                    bray_runtime_abi::NativePlatformStatus::new(12, i64::MIN),
-                ),
+                TestInfrastructureFailureKind::TimeoutClock(bray_runtime_abi::NativePlatformStatus::new(12, i64::MIN)),
                 None,
             ),
         ];
@@ -644,8 +556,7 @@ mod tests {
                     TestHostCommandId::from_bytes([3; 32]),
                     TestCatalogDigest::from_bytes([4; 32]),
                     TestOutcome::InfrastructureFailed(
-                        crate::TestInfrastructureFailure::new(kind, detail)
-                            .with_host_termination(termination),
+                        crate::TestInfrastructureFailure::new(kind, detail).with_host_termination(termination),
                     ),
                     CapturedStream::captured(b"startup".iter().copied(), 9, None),
                     CapturedStream::discarded(),
@@ -653,11 +564,9 @@ mod tests {
 
                 let mut bytes = Vec::new();
 
-                super::write_host_result(&mut bytes, &result)
-                    .expect("encode native failure result");
+                super::write_host_result(&mut bytes, &result).expect("encode native failure result");
 
-                let decoded = super::read_host_result(&mut bytes.as_slice())
-                    .expect("decode native failure result");
+                let decoded = super::read_host_result(&mut bytes.as_slice()).expect("decode native failure result");
 
                 assert_eq!(decoded, result);
             }
@@ -687,10 +596,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(
-                SourceId::new(3),
-                TextRange::new(TextSize::new(4), TextSize::new(9)),
-            ),
+            SourceSpan::new(SourceId::new(3), TextRange::new(TextSize::new(4), TextSize::new(9))),
             SourceVersion::new(2),
         );
 
@@ -764,8 +670,7 @@ mod tests {
 
             super::write_host_result(&mut bytes, &result).expect("panic result must encode");
 
-            let decoded =
-                super::read_host_result(&mut Cursor::new(bytes)).expect("panic result must decode");
+            let decoded = super::read_host_result(&mut Cursor::new(bytes)).expect("panic result must decode");
 
             assert_eq!(decoded, result);
         }
@@ -775,21 +680,14 @@ mod tests {
     fn suppression_preserves_every_cause_in_encounter_order() {
         let source = TestSourceAnchor::new(
             [9; 32],
-            SourceSpan::new(
-                SourceId::new(2),
-                TextRange::new(TextSize::new(3), TextSize::new(7)),
-            ),
+            SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(7))),
             SourceVersion::new(11),
         );
 
         let result = TestHostResult::after_cleanup(
             TestHostCommandId::from_bytes([3; 32]),
             TestCatalogDigest::from_bytes([4; 32]),
-            TestOutcome::Panicked(TestPanicReport::new(
-                TestPanicCause::Message,
-                Some(source),
-                "body",
-            )),
+            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Message, Some(source), "body")),
             CapturedStream::discarded(),
             CapturedStream::discarded(),
         )
@@ -799,22 +697,13 @@ mod tests {
                 source: Some(source),
                 formatted_value: None,
             },
-            TestOutcome::Panicked(TestPanicReport::new(
-                TestPanicCause::Assertion,
-                Some(source),
-                "destruction",
-            )),
-            TestOutcome::Panicked(TestPanicReport::new(
-                TestPanicCause::AllocationFailure,
-                None,
-                "release",
-            )),
+            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Assertion, Some(source), "destruction")),
+            TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::AllocationFailure, None, "release")),
         ]);
 
         let mut bytes = Vec::new();
 
-        super::write_host_result(&mut bytes, &result)
-            .expect("fixture `super::write_host_result` call must succeed");
+        super::write_host_result(&mut bytes, &result).expect("fixture `super::write_host_result` call must succeed");
 
         assert_eq!(
             super::read_host_result(&mut Cursor::new(bytes))

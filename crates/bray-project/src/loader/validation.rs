@@ -8,11 +8,8 @@ use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::PackageIdentity;
 
 pub(super) fn read_manifest_source(path: &Path) -> Result<String, ProjectLoadError> {
-    let metadata =
-        std::fs::symlink_metadata(path).map_err(|error| ProjectLoadError::ReadManifest {
-            path: path.to_path_buf(),
-            kind: error.kind(),
-        })?;
+    let metadata = std::fs::symlink_metadata(path)
+        .map_err(|error| ProjectLoadError::ReadManifest { path: path.to_path_buf(), kind: error.kind() })?;
 
     if metadata.file_type().is_symlink() || !metadata.is_file() {
         return Err(ProjectLoadError::invalid_path(
@@ -22,10 +19,8 @@ pub(super) fn read_manifest_source(path: &Path) -> Result<String, ProjectLoadErr
         ));
     }
 
-    std::fs::read_to_string(path).map_err(|error| ProjectLoadError::ReadManifest {
-        path: path.to_path_buf(),
-        kind: error.kind(),
-    })
+    std::fs::read_to_string(path)
+        .map_err(|error| ProjectLoadError::ReadManifest { path: path.to_path_buf(), kind: error.kind() })
 }
 
 pub(super) fn require_owned_package_path(
@@ -68,9 +63,8 @@ pub(super) fn project_path(
     manifest_path: &Path,
     field: DiagnosticProjectManifestField,
 ) -> Result<ProjectPath, ProjectLoadError> {
-    ProjectPath::try_new(Arc::<str>::from(value.as_str()), allow_workspace_root).ok_or_else(|| {
-        ProjectLoadError::invalid_path(manifest_path.to_path_buf(), field, value.as_str().into())
-    })
+    ProjectPath::try_new(Arc::<str>::from(value.as_str()), allow_workspace_root)
+        .ok_or_else(|| ProjectLoadError::invalid_path(manifest_path.to_path_buf(), field, value.as_str().into()))
 }
 
 pub(super) fn local_name(
@@ -82,11 +76,7 @@ pub(super) fn local_name(
         return Ok(value.as_str().into());
     }
 
-    Err(ProjectLoadError::invalid_name(
-        manifest_path.to_path_buf(),
-        field,
-        DiagnosticSnippet::of(value),
-    ))
+    Err(ProjectLoadError::invalid_name(manifest_path.to_path_buf(), field, DiagnosticSnippet::of(value)))
 }
 
 pub(super) fn package_identity(
@@ -100,11 +90,7 @@ pub(super) fn package_identity(
         .flatten();
 
     let Some(identity) = identity else {
-        return Err(ProjectLoadError::invalid_name(
-            manifest_path.to_path_buf(),
-            field,
-            DiagnosticSnippet::of(value),
-        ));
+        return Err(ProjectLoadError::invalid_name(manifest_path.to_path_buf(), field, DiagnosticSnippet::of(value)));
     };
 
     if !source_authority.accepts(&identity) {
@@ -114,13 +100,11 @@ pub(super) fn package_identity(
                 field,
                 DiagnosticSnippet::of(value),
             ),
-            PackageSourceAuthority::StandardLibrary => {
-                ProjectLoadError::standard_library_package_identity_required(
-                    manifest_path.to_path_buf(),
-                    field,
-                    DiagnosticSnippet::of(value),
-                )
-            }
+            PackageSourceAuthority::StandardLibrary => ProjectLoadError::standard_library_package_identity_required(
+                manifest_path.to_path_buf(),
+                field,
+                DiagnosticSnippet::of(value),
+            ),
         });
     }
 
@@ -163,8 +147,7 @@ pub(super) fn sorted_unique_names<'text>(
 }
 
 pub(super) fn paths_overlap(first: &ProjectPath, second: &ProjectPath) -> bool {
-    is_path_prefix(first.as_str(), second.as_str())
-        || is_path_prefix(second.as_str(), first.as_str())
+    is_path_prefix(first.as_str(), second.as_str()) || is_path_prefix(second.as_str(), first.as_str())
 }
 
 fn is_local_name(value: &str) -> bool {
@@ -172,9 +155,7 @@ fn is_local_name(value: &str) -> bool {
 
     matches!(characters.next(), Some('a'..='z'))
         && characters.all(|character| {
-            character.is_ascii_lowercase()
-                || character.is_ascii_digit()
-                || matches!(character, '_' | '-')
+            character.is_ascii_lowercase() || character.is_ascii_digit() || matches!(character, '_' | '-')
         })
 }
 
@@ -187,11 +168,7 @@ fn has_valid_package_identity_syntax(value: &str) -> bool {
 }
 
 fn is_path_prefix(prefix: &str, path: &str) -> bool {
-    prefix == path
-        || prefix == "."
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|remainder| remainder.starts_with('/'))
+    prefix == path || prefix == "." || path.strip_prefix(prefix).is_some_and(|remainder| remainder.starts_with('/'))
 }
 
 pub(super) fn manifest_path(package_root: &Path) -> PathBuf {
@@ -205,14 +182,10 @@ mod tests {
     use bray_diagnostics::DiagnosticProjectManifestField;
     use bray_standard_library::PackageSourceAuthority;
 
-    use super::{
-        is_valid_ordinary_package_identity, local_name, package_identity, paths_overlap,
-        project_path,
-    };
+    use super::{is_valid_ordinary_package_identity, local_name, package_identity, paths_overlap, project_path};
 
     fn text(value: &str) -> crate::manifest::ProjectDocumentText {
-        serde_json::from_value(serde_json::Value::from(value))
-            .expect("fixture text decodes as project document text")
+        serde_json::from_value(serde_json::Value::from(value)).expect("fixture text decodes as project document text")
     }
 
     #[test]
@@ -271,8 +244,7 @@ mod tests {
             panic!("test source path must be valid");
         };
 
-        let Ok(nested) = project_path(&text("app/src/generated"), false, manifest, field)
-        else {
+        let Ok(nested) = project_path(&text("app/src/generated"), false, manifest, field) else {
             panic!("test nested path must be valid");
         };
 

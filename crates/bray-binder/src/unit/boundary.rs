@@ -13,16 +13,8 @@ pub(crate) struct AnonymousCallableBoundary {
 }
 
 impl AnonymousCallableBoundary {
-    pub(super) const fn new(
-        callable: AnonymousCallableSymbolId,
-        scope: LocalScopeId,
-        unit: BoundUnitKey,
-    ) -> Self {
-        Self {
-            callable,
-            scope,
-            unit,
-        }
+    pub(super) const fn new(callable: AnonymousCallableSymbolId, scope: LocalScopeId, unit: BoundUnitKey) -> Self {
+        Self { callable, scope, unit }
     }
 
     pub(crate) const fn callable(&self) -> AnonymousCallableSymbolId {

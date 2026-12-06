@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralKind, BoundStructuredExpressionKind};
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_symbols::{TypeData, TypeId};
 
@@ -24,18 +22,13 @@ where
     let literal = match request.view().expression(expression) {
         Some(BoundExpression::Literal(literal)) => literal,
         // An array literal adapts like its elements under an expected array type.
-        Some(BoundExpression::Structured(array))
-            if array.kind() == BoundStructuredExpressionKind::Array =>
-        {
-            let TypeData::Array { element, length } = request.semantic_values().type_data(ty)
-            else {
+        Some(BoundExpression::Structured(array)) if array.kind() == BoundStructuredExpressionKind::Array => {
+            let TypeData::Array { element, length } = request.semantic_values().type_data(ty) else {
                 return false;
             };
 
             return *length == super::array::array_length(request, array.operands().len())
-                && array.operands().iter().all(|operand| {
-                    numeric_literal_accepts_type(request, *operand, *element)
-                });
+                && array.operands().iter().all(|operand| numeric_literal_accepts_type(request, *operand, *element));
         }
         _ => return false,
     };
@@ -81,8 +74,7 @@ where
             continue;
         }
 
-        let expected = inference
-            .unique_matching_expectation(variable, |ty| numeric_kind(request, ty) == Some(kind));
+        let expected = inference.unique_matching_expectation(variable, |ty| numeric_kind(request, ty) == Some(kind));
 
         if let Some(expected) = expected {
             inference.add_evidence(variable, expected, expression);
@@ -106,8 +98,7 @@ where
             return None;
         }
 
-        let Some((result, real, imaginary)) = complex_literal(request, expression, variables)
-        else {
+        let Some((result, real, imaginary)) = complex_literal(request, expression, variables) else {
             continue;
         };
 
@@ -115,9 +106,7 @@ where
 
         let expected = match evidence {
             Some(evidence) => Some(evidence),
-            None => inference.unique_matching_expectation(result, |ty| {
-                complex_component_type(request, ty).is_some()
-            }),
+            None => inference.unique_matching_expectation(result, |ty| complex_component_type(request, ty).is_some()),
         };
 
         let Some(expected) = expected else {
@@ -158,8 +147,7 @@ where
             return None;
         }
 
-        let Some((literal_kind, _, variable)) = numeric_literal(request, expression, variables)
-        else {
+        let Some((literal_kind, _, variable)) = numeric_literal(request, expression, variables) else {
             continue;
         };
 
@@ -200,8 +188,7 @@ where
             return None;
         }
 
-        let Some((result, real, imaginary)) = complex_literal(request, expression, variables)
-        else {
+        let Some((result, real, imaginary)) = complex_literal(request, expression, variables) else {
             continue;
         };
 
@@ -227,19 +214,14 @@ where
 {
     let [real, imaginary] = request.view().complex_literal_components(expression)?;
 
-    Some((
-        *variables.get(&expression)?,
-        *variables.get(&real)?,
-        *variables.get(&imaginary)?,
-    ))
+    Some((*variables.get(&expression)?, *variables.get(&real)?, *variables.get(&imaginary)?))
 }
 
 fn complex_component_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let component =
-        type_representation(request, ty).and_then(RepresentationRole::complex_component)?;
+    let component = type_representation(request, ty).and_then(RepresentationRole::complex_component)?;
 
     Some(representation_type(request, component))
 }
@@ -274,8 +256,8 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundBinaryExpression, BoundExpression, BoundLiteralKind, BoundOperator,
-        BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnit, BoundUnitId,
+        BoundBinaryExpression, BoundExpression, BoundLiteralKind, BoundOperator, BoundStructuredExpression,
+        BoundStructuredExpressionKind, BoundUnit, BoundUnitId,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticType};
@@ -284,20 +266,14 @@ mod tests {
     use super::super::session::{ExpressionTypeSession, SessionProgress};
     use crate::representation::representation_type;
     use crate::test_support::{
-        TestCheckerContext, array_type, callable_entry, completed_expression_check,
-        expression_unit, literal_expression, nullable_type, push_expression, tuple_type,
+        TestCheckerContext, array_type, callable_entry, completed_expression_check, expression_unit,
+        literal_expression, nullable_type, push_expression, tuple_type,
     };
-    use crate::{
-        CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput,
-    };
+    use crate::{CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 
     #[test]
     fn fixed_literal_categories_have_their_language_defined_types() {
-        let kinds = [
-            BoundLiteralKind::Boolean,
-            BoundLiteralKind::Character,
-            BoundLiteralKind::String,
-        ];
+        let kinds = [BoundLiteralKind::Boolean, BoundLiteralKind::Character, BoundLiteralKind::String];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(70), kinds);
 
@@ -315,11 +291,7 @@ mod tests {
 
     #[test]
     fn unconstrained_numeric_literals_use_language_defaults() {
-        let kinds = [
-            BoundLiteralKind::Integer,
-            BoundLiteralKind::Real,
-            BoundLiteralKind::Imaginary,
-        ];
+        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(71), kinds);
 
@@ -337,11 +309,7 @@ mod tests {
 
     #[test]
     fn expected_numeric_types_adapt_matching_literal_families() {
-        let kinds = [
-            BoundLiteralKind::Integer,
-            BoundLiteralKind::Real,
-            BoundLiteralKind::Imaginary,
-        ];
+        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(72), kinds);
 
@@ -367,11 +335,7 @@ mod tests {
 
     #[test]
     fn expected_nullable_numeric_types_adapt_present_literals() {
-        let kinds = [
-            BoundLiteralKind::Integer,
-            BoundLiteralKind::Real,
-            BoundLiteralKind::Imaginary,
-        ];
+        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(81), kinds);
 
@@ -397,16 +361,8 @@ mod tests {
     #[test]
     fn expected_complex_types_adapt_literal_components() {
         let cases = [
-            (
-                BoundUnitId::new(76),
-                RepresentationRole::ScalarC64,
-                RepresentationRole::ScalarR32,
-            ),
-            (
-                BoundUnitId::new(77),
-                RepresentationRole::ScalarC128,
-                RepresentationRole::ScalarR64,
-            ),
+            (BoundUnitId::new(76), RepresentationRole::ScalarC64, RepresentationRole::ScalarR32),
+            (BoundUnitId::new(77), RepresentationRole::ScalarC128, RepresentationRole::ScalarR64),
         ];
 
         for (unit, complex_role, component_role) in cases {
@@ -415,18 +371,14 @@ mod tests {
             let complex = representation(&unit, complex_role);
             let component = representation(&unit, component_role);
 
-            let input = ExpressionTypeInput::new()
-                .with_expectations([ExpressionTypeExpectation::new(expressions[2], complex)]);
+            let input =
+                ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], complex)]);
 
             let result = completed_expression_check(&unit, &input);
 
             assert!(result.diagnostics().is_empty());
 
-            assert_expression_types(
-                result.value(),
-                &expressions,
-                &[component, component, complex],
-            );
+            assert_expression_types(result.value(), &expressions, &[component, component, complex]);
         }
 
         let (unit, expressions) = complex_literal_unit(BoundUnitId::new(80));
@@ -434,18 +386,13 @@ mod tests {
         let complex = representation(&unit, RepresentationRole::ScalarC64);
         let component = representation(&unit, RepresentationRole::ScalarR32);
 
-        let input = ExpressionTypeInput::new()
-            .with_evidence([ExpressionTypeEvidence::new(expressions[2], complex)]);
+        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], complex)]);
 
         let result = completed_expression_check(&unit, &input);
 
         assert!(result.diagnostics().is_empty());
 
-        assert_expression_types(
-            result.value(),
-            &expressions,
-            &[component, component, complex],
-        );
+        assert_expression_types(result.value(), &expressions, &[component, component, complex]);
     }
 
     #[test]
@@ -459,11 +406,7 @@ mod tests {
 
         assert!(result.diagnostics().is_empty());
 
-        assert_expression_types(
-            result.value(),
-            &expressions,
-            &[component, component, complex],
-        );
+        assert_expression_types(result.value(), &expressions, &[component, component, complex]);
     }
 
     #[test]
@@ -475,8 +418,7 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        let SessionProgress::Complete(mut session) = ExpressionTypeSession::begin(request, &[])
-        else {
+        let SessionProgress::Complete(mut session) = ExpressionTypeSession::begin(request, &[]) else {
             panic!("literal type session must start");
         };
 
@@ -494,26 +436,15 @@ mod tests {
             panic!("contextual propagation must complete");
         };
 
-        assert_eq!(
-            session
-                .expression_type(expressions[0])
-                .map(|result| result.ty()),
-            Some(u64)
-        );
+        assert_eq!(session.expression_type(expressions[0]).map(|result| result.ty()), Some(u64));
     }
 
     #[test]
     fn aggregate_context_reaches_literals_before_defaults_are_applied() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(73), |tree, origin| {
-            let integer = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Integer, None),
-            );
+            let integer = push_expression(tree, literal_expression(origin, BoundLiteralKind::Integer, None));
 
-            let real = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Real, None),
-            );
+            let real = push_expression(tree, literal_expression(origin, BoundLiteralKind::Real, None));
 
             let tuple = push_expression(
                 tree,
@@ -535,8 +466,8 @@ mod tests {
         let real = representation(&unit, RepresentationRole::ScalarR128);
         let tuple = tuple_type([integer, real]);
 
-        let input = ExpressionTypeInput::new()
-            .with_expectations([ExpressionTypeExpectation::new(expressions[2], tuple)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], tuple)]);
 
         let result = completed_expression_check(&unit, &input);
 
@@ -547,15 +478,9 @@ mod tests {
     #[test]
     fn array_context_reaches_literals_before_defaults_are_applied() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(81), |tree, origin| {
-            let first = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Integer, None),
-            );
+            let first = push_expression(tree, literal_expression(origin, BoundLiteralKind::Integer, None));
 
-            let second = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Integer, None),
-            );
+            let second = push_expression(tree, literal_expression(origin, BoundLiteralKind::Integer, None));
 
             let array = push_expression(
                 tree,
@@ -576,8 +501,7 @@ mod tests {
         let element = representation(&unit, RepresentationRole::ScalarU8);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new()
-            .with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 
@@ -588,15 +512,9 @@ mod tests {
     #[test]
     fn repeated_array_context_reaches_the_value_and_count_literals() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(82), |tree, origin| {
-            let value = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Integer, None),
-            );
+            let value = push_expression(tree, literal_expression(origin, BoundLiteralKind::Integer, None));
 
-            let count = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Integer, None),
-            );
+            let count = push_expression(tree, literal_expression(origin, BoundLiteralKind::Integer, None));
 
             let array = push_expression(
                 tree,
@@ -618,8 +536,7 @@ mod tests {
         let count = representation(&unit, RepresentationRole::ScalarUsize);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new()
-            .with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 
@@ -642,24 +559,14 @@ mod tests {
 
         let result = completed_expression_check(&unit, &input);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
-                .count(),
-            2
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).count(), 2);
 
         assert_expression_types(result.value(), &expressions, &[default]);
     }
 
     #[test]
     fn incompatible_expected_categories_do_not_change_literal_defaults() {
-        let kinds = [
-            BoundLiteralKind::Integer,
-            BoundLiteralKind::Real,
-            BoundLiteralKind::Imaginary,
-        ];
+        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(75), kinds);
 
@@ -685,35 +592,24 @@ mod tests {
 
         let result = completed_expression_check(&unit, &input);
 
-        let diagnostics = result
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
-            .collect::<Vec<_>>();
+        let diagnostics =
+            result.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).collect::<Vec<_>>();
 
         assert_eq!(diagnostics.len(), 3);
 
         assert_eq!(
             diagnostics[0].args(),
-            &[
-                DiagnosticArg::expected_type(DiagnosticType::Boolean),
-                DiagnosticArg::actual_type(DiagnosticType::I32),
-            ]
+            &[DiagnosticArg::expected_type(DiagnosticType::Boolean), DiagnosticArg::actual_type(DiagnosticType::I32),]
         );
 
         assert_eq!(
             diagnostics[1].args(),
-            &[
-                DiagnosticArg::expected_type(DiagnosticType::I64),
-                DiagnosticArg::actual_type(DiagnosticType::R64),
-            ]
+            &[DiagnosticArg::expected_type(DiagnosticType::I64), DiagnosticArg::actual_type(DiagnosticType::R64),]
         );
 
         assert_eq!(
             diagnostics[2].args(),
-            &[
-                DiagnosticArg::expected_type(DiagnosticType::R64),
-                DiagnosticArg::actual_type(DiagnosticType::C128),
-            ]
+            &[DiagnosticArg::expected_type(DiagnosticType::R64), DiagnosticArg::actual_type(DiagnosticType::C128),]
         );
 
         assert_expression_types(result.value(), &expressions, &defaults);
@@ -726,26 +622,15 @@ mod tests {
         let kinds = kinds.into_iter().collect::<Vec<_>>();
 
         expression_unit(unit, |tree, origin| {
-            kinds
-                .into_iter()
-                .map(|kind| push_expression(tree, literal_expression(origin, kind, None)))
-                .collect()
+            kinds.into_iter().map(|kind| push_expression(tree, literal_expression(origin, kind, None))).collect()
         })
     }
 
-    fn complex_literal_unit(
-        unit: BoundUnitId,
-    ) -> (BoundUnit, Vec<bray_bound_tree::BoundExpressionId>) {
+    fn complex_literal_unit(unit: BoundUnitId) -> (BoundUnit, Vec<bray_bound_tree::BoundExpressionId>) {
         expression_unit(unit, |tree, origin| {
-            let real = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Real, None),
-            );
+            let real = push_expression(tree, literal_expression(origin, BoundLiteralKind::Real, None));
 
-            let imaginary = push_expression(
-                tree,
-                literal_expression(origin, BoundLiteralKind::Imaginary, None),
-            );
+            let imaginary = push_expression(tree, literal_expression(origin, BoundLiteralKind::Imaginary, None));
 
             let complex = push_expression(
                 tree,

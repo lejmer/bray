@@ -15,67 +15,46 @@ pub fn commit_interface_semantic_fragments(
         .map(|(fragment, remap)| commit_fragment(fragment, &remap))
         .collect::<Result<Vec<_>, _>>()?;
 
-    extend_records(
-        &mut base.constraints,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.constraints.iter().cloned()),
-    );
+    extend_records(&mut base.constraints, committed.iter().flat_map(|fragment| fragment.constraints.iter().cloned()));
 
     extend_records(
         &mut base.callable_contracts,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_contracts.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.callable_contracts.iter().cloned()),
     );
 
     extend_records(
         &mut base.callable_signatures,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_signatures.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.callable_signatures.iter().cloned()),
     );
 
     extend_records(
         &mut base.generic_declarations,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.generic_declarations.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.generic_declarations.iter().cloned()),
     );
 
     extend_records(
         &mut base.callable_parameter_defaults,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_parameter_defaults.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.callable_parameter_defaults.iter().cloned()),
     );
 
     extend_records(
         &mut base.predicate_definitions,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.predicate_definitions.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.predicate_definitions.iter().cloned()),
     );
 
     extend_records(
         &mut base.declared_types,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.declared_types.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.declared_types.iter().cloned()),
     );
 
     extend_records(
         &mut base.type_representations,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.type_representations.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.type_representations.iter().cloned()),
     );
 
     extend_records(
         &mut base.declaration_templates,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.declaration_templates.iter().cloned()),
+        committed.iter().flat_map(|fragment| fragment.declaration_templates.iter().cloned()),
     );
 
     normalize_records(
@@ -137,11 +116,7 @@ pub fn commit_interface_semantic_fragments(
     normalize_records(
         &mut base.declaration_templates,
         InterfaceSemanticRecordKind::DeclarationTemplate,
-        |left, right| {
-            left.owner() == right.owner()
-                && left.kind() == right.kind()
-                && left.ordinal() == right.ordinal()
-        },
+        |left, right| left.owner() == right.owner() && left.kind() == right.kind() && left.ordinal() == right.ordinal(),
         |record| record.owner.clone(),
     )?;
 

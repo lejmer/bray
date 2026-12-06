@@ -11,12 +11,7 @@ pub(in crate::compilation) fn runtime_role(
     compilation: &Compilation,
     function: FunctionSymbolId,
 ) -> Result<Option<RuntimeAbiRole>, FactQueryError> {
-    super::source_role::source_role(
-        compilation,
-        function,
-        compilation.runtime_roles(),
-        ForeignSourceRole::Runtime,
-    )
+    super::source_role::source_role(compilation, function, compilation.runtime_roles(), ForeignSourceRole::Runtime)
 }
 
 pub(super) fn runtime_import_role(
@@ -33,15 +28,8 @@ pub(super) fn runtime_import_role(
         .implementation_hook(function.into())
         .map_err(FactQueryError::from)?;
 
-    Ok(
-        match hook
-            .filter(|hook| hook.is_available())
-            .map(|hook| hook.hook())
-        {
-            Some(ImplementationHook::NativeThreadExecution) => {
-                Some(RuntimeAbiRole::NativeThreadExecution)
-            }
-            _ => None,
-        },
-    )
+    Ok(match hook.filter(|hook| hook.is_available()).map(|hook| hook.hook()) {
+        Some(ImplementationHook::NativeThreadExecution) => Some(RuntimeAbiRole::NativeThreadExecution),
+        _ => None,
+    })
 }

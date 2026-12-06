@@ -2,19 +2,15 @@ use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplateKind;
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits,
-    InterfaceValidationPolicy, PackageImplementationArtifact, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
+    PackageImplementationArtifact, encode_package_interface,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::{
-    ConstantValueKind, ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName,
-};
+use bray_symbols::{ConstantValueKind, ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName};
 
 use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
-use super::fixtures::{
-    compilation, execution_consumer, export, implementation_dependency, source_constant_value,
-};
+use super::fixtures::{compilation, execution_consumer, export, implementation_dependency, source_constant_value};
 
 #[test]
 fn initialized_protected_storage_round_trips_through_an_interface() {
@@ -33,11 +29,7 @@ fn initialized_protected_storage_round_trips_through_an_interface() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let consumer = execution_consumer(
         &provider,
@@ -56,11 +48,7 @@ fn initialized_protected_storage_round_trips_through_an_interface() {
     "#,
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 }
 
 #[test]
@@ -78,11 +66,7 @@ fn imported_constant_templates_preserve_materialization_checks() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let consumer = execution_consumer(
         &provider,
@@ -130,9 +114,8 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
         compilation.check_diagnostics()
     );
 
-    let request = compilation
-        .package_interface_export_request()
-        .unwrap_or_else(|| panic!("constant export request must exist"));
+    let request =
+        compilation.package_interface_export_request().unwrap_or_else(|| panic!("constant export request must exist"));
 
     let bundle = compilation
         .build_package_interface_export_bundle(request)
@@ -140,33 +123,28 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
 
     let bundle = bundle.as_ref();
 
-    let interface = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("constant interface must encode: {error:?}"));
+    let interface =
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("constant interface must encode: {error:?}"));
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .unwrap_or_else(|error| panic!("constant implementation must encode: {error:?}"));
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
+            .unwrap_or_else(|error| panic!("constant implementation must encode: {error:?}"));
 
-    let package_identity = PackageIdentity::try_new("example.package")
-        .unwrap_or_else(|| panic!("test package identity must be valid"));
+    let package_identity =
+        PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("test package identity must be valid"));
 
     let package = ExternalSymbolKey::package(package_identity.clone());
 
     let module = ExternalSymbolKey::module(
         package.clone(),
-        ModulePathKey::try_new(["math"])
-            .unwrap_or_else(|| panic!("test module path must be valid")),
+        ModulePathKey::try_new(["math"]).unwrap_or_else(|| panic!("test module path must be valid")),
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 
     let callable = ExternalSymbolKey::named(
         module,
         SymbolKind::Function,
-        SymbolName::try_new("selected")
-            .unwrap_or_else(|| panic!("test callable name must be valid")),
+        SymbolName::try_new("selected").unwrap_or_else(|| panic!("test callable name must be valid")),
     )
     .unwrap_or_else(|| panic!("test callable key must be valid"));
 
@@ -180,10 +158,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
         .unwrap_or_else(|error| panic!("constant body must decode: {error:?}"))
         .unwrap_or_else(|| panic!("constant body must be present"));
 
-    assert_eq!(
-        body.template().kind(),
-        CheckedTemplateKind::ConstantCallableBody
-    );
+    assert_eq!(body.template().kind(), CheckedTemplateKind::ConstantCallableBody);
 
     let dependency = DependencyInterfaceInput::new(
         package_identity,
@@ -218,11 +193,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
     )
     .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     let value = source_constant_value(&consumer, "result");
 
@@ -260,11 +231,7 @@ fn generic_constant_type_members_export_forwarded_self_results() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -296,7 +263,9 @@ fn generic_constant_type_members_export_forwarded_self_results() {
         panic!("the imported generic method constructs its exact Self: {direct:?}");
     };
 
-    let [field] = fields.as_ref() else { panic!("Container has one field"); };
+    let [field] = fields.as_ref() else {
+        panic!("Container has one field");
+    };
 
     assert_eq!(values.constant_value_data(field.1).kind(), &ConstantValueKind::NullableAbsent);
 }
@@ -310,23 +279,15 @@ fn imported_constant_tuple_projections_retain_checked_ordinals() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
 
-    let interface =
-        encode_package_interface(bundle).expect("fixture package interface must encode");
+    let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
+            .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_dependency(&provider)
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
@@ -340,11 +301,7 @@ fn imported_constant_tuple_projections_retain_checked_ordinals() {
         [dependency],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     assert_eq!(source_constant_value(&consumer, "VALUE").kind(), &ConstantValueKind::Boolean(false));
 }
@@ -365,21 +322,14 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let bundle = export(&provider);
     let artifact = encode_package_interface(bundle).expect("fixture package interface must encode");
 
-    let implementation = PackageImplementationArtifact::try_from_export_bundle(
-        &artifact,
-        bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
+    let implementation =
+        PackageImplementationArtifact::try_from_export_bundle(&artifact, bundle, InterfaceValidationLimits::default())
+            .expect("fixture from export bundle must succeed");
 
     let dependency = super::fixtures::execution_bundle_dependency(bundle)
         .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
@@ -396,11 +346,7 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
     let values = consumer.semantic_value_store().expect("consumer has its semantic values");
     let direct = source_constant_value(&consumer, "DIRECT");
@@ -414,7 +360,9 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         panic!("hold must construct a product: {held:?}");
     };
 
-    let [field] = fields.as_ref() else { panic!("Holder has one field"); };
+    let [field] = fields.as_ref() else {
+        panic!("Holder has one field");
+    };
 
     assert_eq!(values.constant_value_data(field.1), optional.as_ref());
 
@@ -422,13 +370,13 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         panic!("choose must construct a union: {chosen:?}");
     };
 
-    let [field] = fields.as_ref() else { panic!("the selected alternative has one field"); };
+    let [field] = fields.as_ref() else {
+        panic!("the selected alternative has one field");
+    };
 
-    let binding = consumer.binding_context(&consumer.state.cancellation)
-        .expect("consumer declarations bind");
+    let binding = consumer.binding_context(&consumer.state.cancellation).expect("consumer declarations bind");
 
-    let variant_name = binding.member_name((*variant).into())
-        .expect("consumer resolves the imported union variant");
+    let variant_name = binding.member_name((*variant).into()).expect("consumer resolves the imported union variant");
 
     assert_eq!(variant_name.map(|name| name.as_str()), Some("Some"));
     assert_eq!(values.constant_value_data(field.1), optional.as_ref());
@@ -468,11 +416,7 @@ fn repeated_array_constant_templates_round_trip_and_instantiate_in_consumers() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let dependency = super::fixtures::implementation_dependency(export(&provider));
 
@@ -502,32 +446,20 @@ fn repeated_array_constant_templates_round_trip_and_instantiate_in_consumers() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     for (name, expected) in [("FIRST", 9), ("STATIC_LAST", 7)] {
         let value = super::fixtures::source_constant_value(&consumer, name);
 
-        assert!(
-            matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value)
-            if value == &bray_symbols::IntegerConstant::from_u64(expected))
-        );
+        assert!(matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value)
+            if value == &bray_symbols::IntegerConstant::from_u64(expected)));
     }
 
     let lowered = consumer
-        .lowered_unit(crate::test_support::source_function_body_key(
-            &consumer, "main",
-        ))
+        .lowered_unit(crate::test_support::source_function_body_key(&consumer, "main"))
         .expect("imported repeated-array defaults lower");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -632,11 +564,7 @@ fn associated_constants_round_trip_with_arguments_and_trait_requirements() {
     "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let dependency = super::fixtures::implementation_dependency(export(&provider));
 
@@ -682,11 +610,7 @@ fn associated_constants_round_trip_with_arguments_and_trait_requirements() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     for (name, expected) in [
         ("PROJECTED", 2),
@@ -718,16 +642,10 @@ fn associated_constants_round_trip_with_arguments_and_trait_requirements() {
     }
 
     let lowered = consumer
-        .lowered_unit(crate::test_support::source_function_body_key(
-            &consumer, "main",
-        ))
+        .lowered_unit(crate::test_support::source_function_body_key(&consumer, "main"))
         .expect("imported associated constant references lower");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -758,11 +676,7 @@ fn associated_constants_keep_provider_witnesses_for_imported_default_extents() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let dependency = super::fixtures::implementation_dependency(export(&provider));
 
@@ -784,11 +698,7 @@ fn associated_constants_keep_provider_witnesses_for_imported_default_extents() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     for (name, expected) in [("ELEMENT", 8), ("CAPACITY", 5)] {
         let value = super::fixtures::source_constant_value(&consumer, name);
@@ -889,11 +799,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let provider_only = crate::test_support::compilation_with_dependencies(
         r#"
@@ -904,16 +810,10 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         const PROVIDER_METHOD: usize = example.package.api.selected_method(false);
         const PROVIDER_DEFAULT: usize = example.package.api.selected_method(true);
         "#,
-        [super::fixtures::implementation_dependency(export(
-            &provider,
-        ))],
+        [super::fixtures::implementation_dependency(export(&provider))],
     );
 
-    assert!(
-        provider_only.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider_only.check_diagnostics()
-    );
+    assert!(provider_only.check_diagnostics().is_empty(), "{:#?}", provider_only.check_diagnostics());
 
     for checked in [&provider, &provider_only] {
         for (name, expected) in [("PROVIDER_METHOD", 3), ("PROVIDER_DEFAULT", 4)] {
@@ -976,11 +876,7 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     for (name, expected) in [
         ("PROVIDER_METHOD", 3),

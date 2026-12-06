@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticNativeProductFailureKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticNativeProductFailureKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 
@@ -17,22 +17,16 @@ pub(in crate::compilation) fn native_product_preparation_diagnostic(
     product: &ProductIdentity,
     target: &bray_target::TargetIdentity,
 ) -> Diagnostic {
-    let missing_standard_library =
-        failure == DiagnosticNativeProductFailureKind::MissingStandardLibrary;
+    let missing_standard_library = failure == DiagnosticNativeProductFailureKind::MissingStandardLibrary;
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-    .with_arg(DiagnosticArg::native_product_failure_kind(failure));
+    let diagnostic =
+        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+            .with_arg(DiagnosticArg::native_product_failure_kind(failure));
 
     if missing_standard_library {
-        diagnostic.with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::StandardLibraryDependencyRequired,
-        ))
+        diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired))
     } else {
         diagnostic
     }
@@ -45,25 +39,18 @@ pub(super) fn native_product_failure_kind(
 
     Some(match error {
         NativeProductPlanningError::CodegenUnavailable => Kind::CodegenBackendNotSelected,
-        NativeProductPlanningError::BitcodeTargetContract(error) => {
-            codegen_backend_failure_kind(error)
-        }
+        NativeProductPlanningError::BitcodeTargetContract(error) => codegen_backend_failure_kind(error),
         NativeProductPlanningError::MissingRuntime => Kind::MissingRuntime,
         NativeProductPlanningError::InvalidNativeLinkInput(error) => {
             Kind::InvalidNativeLinkInput(diagnostic_native_link_input_failure(error))
         }
         NativeProductPlanningError::Query(error) => fact_query_failure_kind(error)?,
         NativeProductPlanningError::MirCapacity(_) => Kind::CodegenMirCapacityExceeded,
-        NativeProductPlanningError::InvalidRuntimeSelection(error) => {
-            runtime_selection_failure_kind(error)
-        }
+        NativeProductPlanningError::InvalidRuntimeSelection(error) => runtime_selection_failure_kind(error),
         NativeProductPlanningError::ConflictingNativeArtifacts { first, second } => {
             Kind::NativeResolution(failure_detail(
                 "native_variant_conflict",
-                [
-                    path_failure_field("first_artifact", first),
-                    path_failure_field("second_artifact", second),
-                ],
+                [path_failure_field("first_artifact", first), path_failure_field("second_artifact", second)],
             ))
         }
         NativeProductPlanningError::NativeResolution(error) => {

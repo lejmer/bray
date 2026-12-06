@@ -2,20 +2,15 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use bray_bound_tree::BoundOperator;
-use bray_checker::{
-    fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary,
-};
+use bray_checker::{fold_machine_integer_binary, fold_machine_integer_truncate, fold_machine_integer_unary};
 use bray_codegen::{
-    CodegenCallSite, CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel,
-    RuntimeObservationMode, SizePreference, demanded_callable_instance_for_call,
+    CodegenCallSite, CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel, RuntimeObservationMode,
+    SizePreference, demanded_callable_instance_for_call,
 };
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitId, MirUnitKey};
 use bray_lowering::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
-use bray_symbols::{
-    ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
-    TypeId,
-};
+use bray_symbols::{ConstantTermId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, TypeId};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance};
@@ -66,12 +61,7 @@ impl<'compilation> ConcreteMirQueries<'compilation> {
 
 impl ConcreteMirQueries<'_> {
     fn pointer_width_bits(&self) -> NonZeroU16 {
-        self.compilation
-            .selected_target()
-            .target()
-            .profile()
-            .machine()
-            .pointer_width_bits()
+        self.compilation.selected_target().target().profile().machine().pointer_width_bits()
     }
 }
 
@@ -103,13 +93,7 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
         right: &IntegerConstant,
         representation: IntegerRepresentation,
     ) -> Option<ConstantValueKind> {
-        fold_machine_integer_binary(
-            operator,
-            left,
-            right,
-            representation,
-            self.pointer_width_bits(),
-        )
+        fold_machine_integer_binary(operator, left, right, representation, self.pointer_width_bits())
     }
 
     fn fold_integer_truncate(
@@ -125,14 +109,8 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
         Ok(self.cancellation.check()?)
     }
 
-    fn substituted_type(
-        &self,
-        instance: &Self::Instance,
-        ty: TypeId,
-    ) -> Result<TypeId, Self::Error> {
-        Ok(self
-            .compilation
-            .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
+    fn substituted_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
+        Ok(self.compilation.substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
     }
 
     fn concrete_constant_term(
@@ -140,8 +118,7 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
         instance: &Self::Instance,
         term: ConstantTermId,
     ) -> Result<ConstantTermId, Self::Error> {
-        self.compilation
-            .substitute_codegen_constant_term(term, Some(instance), self.cancellation)
+        self.compilation.substitute_codegen_constant_term(term, Some(instance), self.cancellation)
     }
 }
 
@@ -152,17 +129,12 @@ impl InliningContext for ConcreteMirQueries<'_> {
         instance.key().clone()
     }
 
-    fn instance_template<'instance>(
-        &self,
-        instance: &'instance Self::Instance,
-    ) -> &'instance MirUnitKey {
+    fn instance_template<'instance>(&self, instance: &'instance Self::Instance) -> &'instance MirUnitKey {
         instance.key().template()
     }
 
     fn signature(&self, instance: &Self::Instance) -> Result<InlineSignature, Self::Error> {
-        let signature = self
-            .compilation
-            .codegen_instance_signature(instance, self.cancellation)?;
+        let signature = self.compilation.codegen_instance_signature(instance, self.cancellation)?;
 
         Ok(InlineSignature {
             abi: signature.abi(),
@@ -178,17 +150,10 @@ impl InliningContext for ConcreteMirQueries<'_> {
         operation: MirOperationId,
         call: &MirCall,
     ) -> Result<Option<Self::Instance>, Self::Error> {
-        let demand =
-            demanded_callable_instance_for_call(CodegenCallSite::Operation(operation), call)
-                .expect("direct call has a concrete demand");
+        let demand = demanded_callable_instance_for_call(CodegenCallSite::Operation(operation), call)
+            .expect("direct call has a concrete demand");
 
-        let callee = self.compilation.concrete_codegen_callee(
-            owner,
-            &demand,
-            None,
-            self.target,
-            self.cancellation,
-        )?;
+        let callee = self.compilation.concrete_codegen_callee(owner, &demand, None, self.target, self.cancellation)?;
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) => Some(callee),
@@ -197,36 +162,21 @@ impl InliningContext for ConcreteMirQueries<'_> {
     }
 
     fn prepared_body(&self, instance: &Self::Instance) -> Result<MirUnit, Self::Error> {
-        let raw = self.compilation.codegen_mir_for_plan(
-            instance.key(),
-            MirUnitId::new(0),
-            None,
-            self.cancellation,
-        )?;
+        let raw = self.compilation.codegen_mir_for_plan(instance.key(), MirUnitId::new(0), None, self.cancellation)?;
 
         let basic = self.options.with_optimization(OptimizationLevel::Basic);
 
-        self.compilation
-            .optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
+        self.compilation.optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
     }
 
     fn concrete_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
-        self.compilation.concrete_codegen_type(
-            ty,
-            instance.substitution(),
-            Some(instance),
-            self.cancellation,
-        )
+        self.compilation.concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
     }
 
     fn has_substitution_bindings(&self, instance: &Self::Instance) -> bool {
-        instance.substitution().is_some_and(|substitution| {
-            !self
-                .values
-                .generic_substitution_data(substitution)
-                .bindings()
-                .is_empty()
-        })
+        instance
+            .substitution()
+            .is_some_and(|substitution| !self.values.generic_substitution_data(substitution).bindings().is_empty())
     }
 
     fn concrete_callables(
@@ -234,8 +184,7 @@ impl InliningContext for ConcreteMirQueries<'_> {
         instance: &Self::Instance,
         body: &MirUnit,
     ) -> Result<BTreeMap<MirCallableReference, MirCallableReference>, Self::Error> {
-        self.compilation
-            .concrete_mir_callables(instance, body, self.cancellation)
+        self.compilation.concrete_mir_callables(instance, body, self.cancellation)
     }
 }
 
@@ -247,9 +196,8 @@ mod tests {
     use bray_codegen::{CodegenOptions, DebugInformationMode, OptimizationLevel, SizePreference};
     use bray_ir::{MirOperationKind, MirUnitKey, inline_call};
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-        InterfaceValidationLimits, InterfaceValidationPolicy, PackageImplementationArtifact,
-        PackageInterfaceIdentity, encode_package_interface,
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
+        InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
     };
     use bray_symbols::PackageIdentity;
 
@@ -259,10 +207,7 @@ mod tests {
         source: &str,
         options: CodegenOptions,
     ) -> super::super::super::specialization::ConcreteCodegenReachability {
-        let compilation = crate::test_support::compilation_with_product(
-            source,
-            bray_symbols::ProductKind::Executable,
-        );
+        let compilation = crate::test_support::compilation_with_product(source, bray_symbols::ProductKind::Executable);
 
         reachability_for_compilation(&compilation, options)
     }
@@ -273,26 +218,19 @@ mod tests {
     ) -> super::super::super::specialization::ConcreteCodegenReachability {
         let cancellation = CancellationToken::new();
 
-        let target = compilation
-            .selected_target()
-            .target()
-            .codegen_target()
-            .expect("test target");
+        let target = compilation.selected_target().target().codegen_target().expect("test target");
 
         let semantic = compilation.product_semantics().expect("product semantics");
 
-        let roots = compilation
-            .product_root_instances(semantic.value(), None, &target, &cancellation)
-            .expect("root instances");
+        let roots =
+            compilation.product_root_instances(semantic.value(), None, &target, &cancellation).expect("root instances");
 
         compilation
             .codegen_reachability(roots, None, &target, options, false, &cancellation)
             .expect("reachability must close")
     }
 
-    fn direct_calls(
-        graph: &super::super::super::specialization::ConcreteCodegenReachability,
-    ) -> usize {
+    fn direct_calls(graph: &super::super::super::specialization::ConcreteCodegenReachability) -> usize {
         graph
             .graph()
             .instances()
@@ -329,10 +267,7 @@ mod tests {
             }
         "#;
 
-        let compilation = crate::test_support::compilation_with_product(
-            source,
-            bray_symbols::ProductKind::Executable,
-        );
+        let compilation = crate::test_support::compilation_with_product(source, bray_symbols::ProductKind::Executable);
 
         let release = crate::BuildConfiguration::Release.codegen_options();
 
@@ -346,10 +281,8 @@ mod tests {
 
         let none = reachability_for_compilation(&compilation, CodegenOptions::default());
 
-        let basic = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic =
+            reachability_for_compilation(&compilation, crate::BuildConfiguration::Development.codegen_options());
 
         let full = reachability_for_compilation(&compilation, release);
 
@@ -361,10 +294,8 @@ mod tests {
             .codegen_options(),
         );
 
-        let observed = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::ObservedRelease.codegen_options(),
-        );
+        let observed =
+            reachability_for_compilation(&compilation, crate::BuildConfiguration::ObservedRelease.codegen_options());
 
         let debug = reachability_for_compilation(&compilation, full_debug);
 
@@ -459,12 +390,7 @@ mod tests {
         for source in [direct, mutual] {
             let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
 
-            assert!(
-                full.graph()
-                    .instances()
-                    .iter()
-                    .all(|instance| instance.mir().is_valid())
-            );
+            assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
         }
     }
 
@@ -491,10 +417,7 @@ mod tests {
             }
         "#;
 
-        let basic = reachability(
-            source,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic = reachability(source, crate::BuildConfiguration::Development.codegen_options());
 
         let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
 
@@ -567,25 +490,14 @@ mod tests {
 
         source.push_str("}\n");
 
-        let compilation = crate::test_support::compilation_with_product(
-            &source,
-            bray_symbols::ProductKind::Executable,
-        );
+        let compilation = crate::test_support::compilation_with_product(&source, bray_symbols::ProductKind::Executable);
 
-        let basic = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic =
+            reachability_for_compilation(&compilation, crate::BuildConfiguration::Development.codegen_options());
 
-        let first = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::Release.codegen_options(),
-        );
+        let first = reachability_for_compilation(&compilation, crate::BuildConfiguration::Release.codegen_options());
 
-        let second = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::Release.codegen_options(),
-        );
+        let second = reachability_for_compilation(&compilation, crate::BuildConfiguration::Release.codegen_options());
 
         assert!(direct_calls(&first) > 0);
         assert!(direct_calls(&first) < direct_calls(&basic));
@@ -612,12 +524,7 @@ mod tests {
 
         assert!(direct_calls(&full) > 0);
 
-        assert!(
-            full.graph()
-                .instances()
-                .iter()
-                .all(|instance| instance.mir().is_valid())
-        );
+        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
     }
 
     #[test]
@@ -661,10 +568,7 @@ mod tests {
             }
         "#;
 
-        let borrowed = reachability(
-            borrowed,
-            crate::BuildConfiguration::Release.codegen_options(),
-        );
+        let borrowed = reachability(borrowed, crate::BuildConfiguration::Release.codegen_options());
 
         assert_eq!(direct_calls(&borrowed), 0);
 
@@ -695,10 +599,7 @@ mod tests {
             }
         "#;
 
-        let basic = reachability(
-            source,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic = reachability(source, crate::BuildConfiguration::Development.codegen_options());
 
         let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
 
@@ -706,12 +607,7 @@ mod tests {
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(full.graph().instances().len(), 1);
 
-        assert!(
-            full.graph()
-                .instances()
-                .iter()
-                .all(|instance| instance.mir().is_valid())
-        );
+        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
     }
 
     #[test]
@@ -732,10 +628,7 @@ mod tests {
             }
         "#;
 
-        let compilation = crate::test_support::compilation_with_product(
-            source,
-            bray_symbols::ProductKind::Library,
-        );
+        let compilation = crate::test_support::compilation_with_product(source, bray_symbols::ProductKind::Library);
 
         let release = crate::BuildConfiguration::Release.codegen_options();
 
@@ -752,19 +645,13 @@ mod tests {
         let default = reachability_for_compilation(&compilation, options(SizePreference::None));
         let size = reachability_for_compilation(&compilation, options(SizePreference::Size));
 
-        let minimum =
-            reachability_for_compilation(&compilation, options(SizePreference::MinimumSize));
+        let minimum = reachability_for_compilation(&compilation, options(SizePreference::MinimumSize));
 
         assert_eq!(direct_calls(&default), 0);
         assert_eq!(direct_calls(&size), 2);
         assert_eq!(direct_calls(&minimum), 2);
 
-        assert!(
-            size.graph()
-                .instances()
-                .iter()
-                .all(|instance| instance.mir().is_valid())
-        );
+        assert!(size.graph().instances().iter().all(|instance| instance.mir().is_valid()));
     }
 
     #[test]
@@ -833,18 +720,12 @@ mod tests {
         let caller = body("caller");
         let callee = body("select");
 
-        assert!(
-            callee.blocks().len() > 1,
-            "regression covers callee control-flow forwarding"
-        );
+        assert!(callee.blocks().len() > 1, "regression covers callee control-flow forwarding");
 
         assert!(
             caller.operations().iter().any(|operation| matches!(
                 operation.kind(),
-                MirOperationKind::Unary {
-                    operator: bray_ir::MirUnaryOperator::Not,
-                    ..
-                }
+                MirOperationKind::Unary { operator: bray_ir::MirUnaryOperator::Not, .. }
             )),
             "caller retains the prefix value used after the call"
         );
@@ -870,10 +751,7 @@ mod tests {
         assert!(inlined.is_valid());
 
         assert!(
-            inlined
-                .blocks()
-                .iter()
-                .any(|block| block.parameters().len() > 1),
+            inlined.blocks().iter().any(|block| block.parameters().len() > 1),
             "callee blocks carry the caller's live prefix value in SSA"
         );
     }
@@ -887,10 +765,7 @@ mod tests {
                     "module app; func identity(pos value: bool) -> bool { return value; }",
                     0,
                 ),
-                crate::test_support::source_input(
-                    "module app; func main() { if identity(false) {} }",
-                    1,
-                ),
+                crate::test_support::source_input("module app; func main() { if identity(false) {} }", 1),
             ],
             crate::CompilationOptions::new(
                 crate::WorkerBudget::serial(),
@@ -900,16 +775,10 @@ mod tests {
         ))
         .expect("cross-file compilation");
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
-        let basic = reachability_for_compilation(
-            &compilation,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic =
+            reachability_for_compilation(&compilation, crate::BuildConfiguration::Development.codegen_options());
 
         let caller = basic
             .graph()
@@ -924,12 +793,8 @@ mod tests {
             })
             .expect("caller instance");
 
-        let callee = basic
-            .graph()
-            .instances()
-            .iter()
-            .find(|instance| instance.key() != caller.key())
-            .expect("callee instance");
+        let callee =
+            basic.graph().instances().iter().find(|instance| instance.key() != caller.key()).expect("callee instance");
 
         let (site, operation) = caller
             .mir()
@@ -952,12 +817,7 @@ mod tests {
 
         assert_ne!(operation.source(), callee.mir().blocks()[0].source());
 
-        assert!(
-            inlined
-                .blocks()
-                .iter()
-                .any(|block| block.source() == callee.mir().blocks()[0].source())
-        );
+        assert!(inlined.blocks().iter().any(|block| block.source() == callee.mir().blocks()[0].source()));
 
         assert!(inlined.is_valid());
     }
@@ -998,25 +858,15 @@ mod tests {
                 .with_native_link_inputs(native_links.iter().cloned()),
             )
             .with_package_interface_export(export)
-            .with_dependency_interfaces([
-                crate::test_support::runtime_standard_library_dependency(
-                    &crate::SelectedTarget::baseline(),
-                ),
-            ]),
+            .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
+                &crate::SelectedTarget::baseline(),
+            )]),
         )
         .expect("library compilation");
 
-        assert!(
-            library.check_diagnostics().is_empty(),
-            "{:#?}",
-            library.check_diagnostics()
-        );
+        assert!(library.check_diagnostics().is_empty(), "{:#?}", library.check_diagnostics());
 
-        let bundle = library
-            .package_interface_export_bundle()
-            .expect("export bundle")
-            .as_ref()
-            .expect("valid export");
+        let bundle = library.package_interface_export_bundle().expect("export bundle").as_ref().expect("valid export");
 
         let interface = encode_package_interface(bundle).expect("encoded interface");
         let policy = InterfaceValidationPolicy::new(revision);
@@ -1050,18 +900,12 @@ mod tests {
             )
             .with_dependency_interfaces([
                 dependency,
-                crate::test_support::runtime_standard_library_dependency(
-                    &crate::SelectedTarget::baseline(),
-                ),
+                crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
             ]),
         )
         .expect("consumer compilation");
 
-        assert!(
-            consumer.check_diagnostics().is_empty(),
-            "{:#?}",
-            consumer.check_diagnostics()
-        );
+        assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
         consumer
     }
@@ -1135,23 +979,16 @@ mod tests {
             ] {
                 let graph = reachability_for_compilation(&consumer, options);
 
-                let keeps_imported_bodies = graph.graph().instances().iter().any(|instance| {
-                    matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-                });
+                let keeps_imported_bodies = graph
+                    .graph()
+                    .instances()
+                    .iter()
+                    .any(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)));
 
                 // The imported calls keep their non-unwinding behavior, so release builds inline them all.
-                assert_eq!(
-                    keeps_imported_bodies,
-                    options.optimization() != OptimizationLevel::Full
-                );
+                assert_eq!(keeps_imported_bodies, options.optimization() != OptimizationLevel::Full);
 
-                assert!(
-                    graph
-                        .graph()
-                        .instances()
-                        .iter()
-                        .all(|instance| instance.mir().is_valid())
-                );
+                assert!(graph.graph().instances().iter().all(|instance| instance.mir().is_valid()));
 
                 let symbols = graph
                     .graph()
@@ -1160,9 +997,7 @@ mod tests {
                     .filter_map(|instance| {
                         match consumer
                             .codegen_native_boundary(
-                                graph
-                                    .instance(instance)
-                                    .expect("reachable concrete instance"),
+                                graph.instance(instance).expect("reachable concrete instance"),
                                 &BTreeSet::new(),
                                 &CancellationToken::new(),
                             )
@@ -1266,11 +1101,7 @@ mod tests {
         );
 
         for compilation in [&source, &imported] {
-            assert!(
-                !compilation.check_diagnostics().has_errors(),
-                "{:?}",
-                compilation.check_diagnostics()
-            );
+            assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 
             for configuration in [
                 crate::BuildConfiguration::Development,
@@ -1279,11 +1110,10 @@ mod tests {
                     inner_iterations: std::num::NonZeroU64::new(3).expect("nonzero iterations"),
                 },
             ] {
-                let graph =
-                    reachability_for_compilation(compilation, configuration.codegen_options());
+                let graph = reachability_for_compilation(compilation, configuration.codegen_options());
 
-                let retained_adapter = graph.graph().instances().iter().any(|instance| {
-                    match instance.key().template() {
+                let retained_adapter =
+                    graph.graph().instances().iter().any(|instance| match instance.key().template() {
                         MirUnitKey::Bound(key) => {
                             matches!(
                                 key.declared_owner().kind(),
@@ -1299,13 +1129,9 @@ mod tests {
                             )
                         }
                         _ => false,
-                    }
-                });
+                    });
 
-                assert_eq!(
-                    retained_adapter,
-                    configuration == crate::BuildConfiguration::Development
-                );
+                assert_eq!(retained_adapter, configuration == crate::BuildConfiguration::Development);
 
                 if configuration != crate::BuildConfiguration::Development {
                     let values = compilation.semantic_value_store().expect("semantic values");
@@ -1320,29 +1146,17 @@ mod tests {
 
                         for binding in values.generic_substitution_data(substitution).bindings() {
                             if let bray_symbols::GenericArgument::Type(ty) = binding.argument() {
-                                assert!(!matches!(
-                                    values.type_data(ty),
-                                    bray_symbols::TypeData::ContextualSelf(_)
-                                ));
+                                assert!(!matches!(values.type_data(ty), bray_symbols::TypeData::ContextualSelf(_)));
 
                                 type_arguments += 1;
                             }
                         }
                     }
 
-                    assert!(
-                        type_arguments > 0,
-                        "the generic helper remains a closed call"
-                    );
+                    assert!(type_arguments > 0, "the generic helper remains a closed call");
                 }
 
-                assert!(
-                    graph
-                        .graph()
-                        .instances()
-                        .iter()
-                        .all(|instance| instance.mir().is_valid())
-                );
+                assert!(graph.graph().instances().iter().all(|instance| instance.mir().is_valid()));
             }
         }
     }
@@ -1370,19 +1184,17 @@ mod tests {
             "#,
         );
 
-        let basic = reachability_for_compilation(
-            &consumer,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic = reachability_for_compilation(&consumer, crate::BuildConfiguration::Development.codegen_options());
 
-        let full = reachability_for_compilation(
-            &consumer,
-            crate::BuildConfiguration::Release.codegen_options(),
-        );
+        let full = reachability_for_compilation(&consumer, crate::BuildConfiguration::Release.codegen_options());
 
-        assert!(basic.graph().instances().iter().any(|instance| {
-            matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_))
-        }));
+        assert!(
+            basic
+                .graph()
+                .instances()
+                .iter()
+                .any(|instance| { matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)) })
+        );
 
         let imported = basic
             .graph()
@@ -1420,12 +1232,7 @@ mod tests {
         assert!(inlined.is_valid());
         assert_ne!(imported.mir().blocks()[0].source(), operation.source());
 
-        assert!(
-            inlined
-                .blocks()
-                .iter()
-                .any(|block| block.source() == imported.mir().blocks()[0].source())
-        );
+        assert!(inlined.blocks().iter().any(|block| block.source() == imported.mir().blocks()[0].source()));
 
         assert_eq!(full.graph().instances().len(), 1);
         assert_eq!(direct_calls(&full), 0);
@@ -1455,25 +1262,14 @@ mod tests {
             "#,
         );
 
-        let basic = reachability_for_compilation(
-            &consumer,
-            crate::BuildConfiguration::Development.codegen_options(),
-        );
+        let basic = reachability_for_compilation(&consumer, crate::BuildConfiguration::Development.codegen_options());
 
-        let full = reachability_for_compilation(
-            &consumer,
-            crate::BuildConfiguration::Release.codegen_options(),
-        );
+        let full = reachability_for_compilation(&consumer, crate::BuildConfiguration::Release.codegen_options());
 
         assert!(direct_calls(&basic) > 0);
         assert_eq!(direct_calls(&full), 0);
         assert_eq!(full.graph().instances().len(), 1);
 
-        assert!(
-            full.graph()
-                .instances()
-                .iter()
-                .all(|instance| instance.mir().is_valid())
-        );
+        assert!(full.graph().instances().iter().all(|instance| instance.mir().is_valid()));
     }
 }

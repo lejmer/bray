@@ -32,8 +32,7 @@ impl Policy {
                     return Ok(Vec::new());
                 }
 
-                let source = std::fs::read_to_string(path)
-                    .map_err(|error| source::io_error("read", path, error))?;
+                let source = std::fs::read_to_string(path).map_err(|error| source::io_error("read", path, error))?;
 
                 let file = SourceFile::parse(&source, ra_ap_syntax::Edition::Edition2024).tree();
 
@@ -70,10 +69,7 @@ impl Policy {
         aliases: &BTreeMap<String, String>,
         self_type: Option<&str>,
     ) -> Option<&Category> {
-        let compact = path
-            .chars()
-            .filter(|character| !character.is_whitespace())
-            .collect::<String>();
+        let compact = path.chars().filter(|character| !character.is_whitespace()).collect::<String>();
 
         let mut segments = compact.rsplit("::");
 
@@ -90,15 +86,13 @@ impl Policy {
 
             let enum_name = aliases.get(enum_name).map_or(enum_name, String::as_str);
 
-            return self.categories.iter().find(|category| {
-                category.enum_name == enum_name && category.variant_name == variant_name
-            });
+            return self
+                .categories
+                .iter()
+                .find(|category| category.enum_name == enum_name && category.variant_name == variant_name);
         }
 
-        let mut matching = self
-            .categories
-            .iter()
-            .filter(|category| category.variant_name == variant_name);
+        let mut matching = self.categories.iter().filter(|category| category.variant_name == variant_name);
 
         let category = matching.next()?;
 
@@ -106,19 +100,13 @@ impl Policy {
     }
 
     fn contains_return_type(&self, return_type: &str) -> bool {
-        self.categories.iter().any(|category| {
-            return_type.contains(&category.enum_name)
-                || return_type.contains(&category.variant_name)
-        })
+        self.categories
+            .iter()
+            .any(|category| return_type.contains(&category.enum_name) || return_type.contains(&category.variant_name))
     }
 }
 
-pub(super) fn check(
-    path: &Path,
-    source: &str,
-    file: &ast::SourceFile,
-    policy: &Policy,
-) -> Vec<Diagnostic> {
+pub(super) fn check(path: &Path, source: &str, file: &ast::SourceFile, policy: &Policy) -> Vec<Diagnostic> {
     let mut diagnostics = marker_diagnostics(source, file);
 
     if source::is_test_source(path) {
@@ -145,21 +133,10 @@ pub(super) fn check(
             continue;
         };
 
-        push_constructor_diagnostic(
-            source,
-            policy,
-            &test_ranges,
-            &constructor,
-            has_payload,
-            &mut diagnostics,
-        );
+        push_constructor_diagnostic(source, policy, &test_ranges, &constructor, has_payload, &mut diagnostics);
     }
 
-    for record in file
-        .syntax()
-        .descendants()
-        .filter_map(ast::RecordExpr::cast)
-    {
+    for record in file.syntax().descendants().filter_map(ast::RecordExpr::cast) {
         let Some(path) = record.path() else {
             continue;
         };
@@ -193,11 +170,7 @@ fn failure_aliases(file: &ast::SourceFile, policy: &Policy) -> BTreeMap<String, 
             let path = tree.path()?.syntax().text().to_string();
             let enum_name = path.rsplit("::").next()?;
 
-            if !policy
-                .categories
-                .iter()
-                .any(|category| category.enum_name == enum_name)
-            {
+            if !policy.categories.iter().any(|category| category.enum_name == enum_name) {
                 return None;
             }
 
@@ -211,11 +184,7 @@ fn failure_aliases(file: &ast::SourceFile, policy: &Policy) -> BTreeMap<String, 
 fn enclosing_self_type(node: &SyntaxNode) -> Option<String> {
     let implementation = node.ancestors().find_map(ast::Impl::cast)?;
 
-    let self_type = implementation
-        .syntax()
-        .children()
-        .filter_map(ast::Type::cast)
-        .last()?;
+    let self_type = implementation.syntax().children().filter_map(ast::Type::cast).last()?;
 
     let compact = self_type
         .syntax()
@@ -247,21 +216,14 @@ fn push_constructor_diagnostic(
     let conversion = conversion_bindings(policy, constructor);
 
     let preserves_bindings = conversion.as_ref().is_some_and(|bindings| {
-        !bindings.is_empty()
-            && bindings
-                .iter()
-                .all(|binding| references_name(constructor, binding))
+        !bindings.is_empty() && bindings.iter().all(|binding| references_name(constructor, binding))
     });
 
     if has_payload && (conversion.is_none() || preserves_bindings) {
         return;
     }
 
-    let constructor_text = source_text(source, range)
-        .split(['(', '{'])
-        .next()
-        .unwrap_or("broad failure")
-        .trim();
+    let constructor_text = source_text(source, range).split(['(', '{']).next().unwrap_or("broad failure").trim();
 
     diagnostics.push(
         Diagnostic::new(Rule::ContextErasingFailureConversion, range.start())
@@ -275,10 +237,7 @@ fn push_constructor_diagnostic(
     );
 }
 
-fn call_constructor(
-    path_expression: ast::PathExpr,
-    category: &Category,
-) -> Option<(SyntaxNode, bool)> {
+fn call_constructor(path_expression: ast::PathExpr, category: &Category) -> Option<(SyntaxNode, bool)> {
     let Some(parent) = path_expression.syntax().parent() else {
         return (!category.has_payload).then(|| (path_expression.syntax().clone(), false));
     };
@@ -287,17 +246,13 @@ fn call_constructor(
         return (!category.has_payload).then(|| (path_expression.syntax().clone(), false));
     };
 
-    let is_callee = call
-        .expr()
-        .is_some_and(|callee| callee.syntax() == path_expression.syntax());
+    let is_callee = call.expr().is_some_and(|callee| callee.syntax() == path_expression.syntax());
 
     if !is_callee {
         return (!category.has_payload).then(|| (path_expression.syntax().clone(), false));
     }
 
-    let has_payload = call
-        .arg_list()
-        .is_some_and(|arguments| arguments.args().next().is_some());
+    let has_payload = call.arg_list().is_some_and(|arguments| arguments.args().next().is_some());
 
     Some((call.syntax().clone(), has_payload))
 }
@@ -357,10 +312,7 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
 
             let bindings = failure_context_bindings(pattern_bindings.clone());
 
-            let has_wildcard = pattern
-                .syntax()
-                .descendants()
-                .any(|node| ast::WildcardPat::cast(node).is_some());
+            let has_wildcard = pattern.syntax().descendants().any(|node| ast::WildcardPat::cast(node).is_some());
 
             if !bindings.is_empty() {
                 return Some(bindings);
@@ -369,11 +321,8 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
             if has_wildcard {
                 let mut bindings = pattern_bindings;
 
-                if let Some(scrutinee) = arm
-                    .syntax()
-                    .ancestors()
-                    .find_map(ast::MatchExpr::cast)
-                    .and_then(|expression| expression.expr())
+                if let Some(scrutinee) =
+                    arm.syntax().ancestors().find_map(ast::MatchExpr::cast).and_then(|expression| expression.expr())
                 {
                     bindings.extend(
                         scrutinee
@@ -407,19 +356,13 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
 
 fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<Vec<String>> {
     let is_from = function.name().is_some_and(|name| name.text() == "from")
-        && function
-            .syntax()
-            .ancestors()
-            .find_map(ast::Impl::cast)
-            .is_some_and(|implementation| {
-                implementation.trait_().is_some_and(|trait_type| {
-                    trait_type.syntax().text().to_string().contains("From")
-                })
-            });
+        && function.syntax().ancestors().find_map(ast::Impl::cast).is_some_and(|implementation| {
+            implementation.trait_().is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
+        });
 
-    let returns_broad_failure = function.ret_type().is_some_and(|return_type| {
-        policy.contains_return_type(&return_type.syntax().text().to_string())
-    });
+    let returns_broad_failure = function
+        .ret_type()
+        .is_some_and(|return_type| policy.contains_return_type(&return_type.syntax().text().to_string()));
 
     if !is_from && !returns_broad_failure {
         return None;
@@ -439,12 +382,7 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
         .collect::<Vec<_>>();
 
     if is_from {
-        return Some(
-            parameters
-                .into_iter()
-                .flat_map(|(bindings, _)| bindings)
-                .collect(),
-        );
+        return Some(parameters.into_iter().flat_map(|(bindings, _)| bindings).collect());
     }
 
     let has_failure_input = parameters.iter().any(|(bindings, is_failure_type)| {
@@ -458,9 +396,7 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
     let bindings = parameters
         .into_iter()
         .flat_map(|(bindings, is_failure_type)| {
-            bindings
-                .into_iter()
-                .filter(move |binding| is_failure_type || is_failure_context(binding))
+            bindings.into_iter().filter(move |binding| is_failure_type || is_failure_context(binding))
         })
         .collect();
 
@@ -468,13 +404,8 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
 }
 
 fn type_is_failure(ty: ast::Type) -> bool {
-    let compact = ty
-        .syntax()
-        .text()
-        .to_string()
-        .chars()
-        .filter(|character| !character.is_whitespace())
-        .collect::<String>();
+    let compact =
+        ty.syntax().text().to_string().chars().filter(|character| !character.is_whitespace()).collect::<String>();
 
     let direct = compact.trim_start_matches('&');
 
@@ -484,15 +415,9 @@ fn type_is_failure(ty: ast::Type) -> bool {
 
     let direct = direct.split('<').next().unwrap_or(direct);
 
-    let name = direct
-        .rsplit("::")
-        .next()
-        .unwrap_or(direct)
-        .to_ascii_lowercase();
+    let name = direct.rsplit("::").next().unwrap_or(direct).to_ascii_lowercase();
 
-    ["cause", "error", "failure"]
-        .iter()
-        .any(|role| name == *role || name.ends_with(role))
+    ["cause", "error", "failure"].iter().any(|role| name == *role || name.ends_with(role))
 }
 
 fn is_failure_binding(binding: &str) -> bool {
@@ -504,28 +429,20 @@ fn failure_context_bindings(bindings: Vec<String>) -> Vec<String> {
         return Vec::new();
     }
 
-    bindings
-        .into_iter()
-        .filter(|binding| is_failure_context(binding))
-        .collect()
+    bindings.into_iter().filter(|binding| is_failure_context(binding)).collect()
 }
 
 fn is_failure_context(binding: &str) -> bool {
     name_has_role(
         binding,
-        &[
-            "actual", "cause", "context", "error", "expected", "failure", "identity", "path",
-            "span", "target",
-        ],
+        &["actual", "cause", "context", "error", "expected", "failure", "identity", "path", "span", "target"],
     )
 }
 
 fn name_has_role(binding: &str, roles: &[&str]) -> bool {
     let binding = binding.to_ascii_lowercase();
 
-    roles
-        .iter()
-        .any(|part| binding == *part || binding.ends_with(&format!("_{part}")))
+    roles.iter().any(|part| binding == *part || binding.ends_with(&format!("_{part}")))
 }
 
 fn pattern_bindings(pattern: ast::Pat) -> impl Iterator<Item = String> {
@@ -538,9 +455,7 @@ fn pattern_bindings(pattern: ast::Pat) -> impl Iterator<Item = String> {
 }
 
 fn references_name(node: &SyntaxNode, name: &str) -> bool {
-    node.descendants()
-        .filter_map(ast::NameRef::cast)
-        .any(|reference| reference.text() == name)
+    node.descendants().filter_map(ast::NameRef::cast).any(|reference| reference.text() == name)
 }
 
 fn valid_categories(source: &str, file: &SourceFile) -> Vec<Category> {
@@ -592,9 +507,8 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
                     range,
                     category: None,
                     diagnostic: Some(
-                        Diagnostic::new(Rule::InvalidFailureCategory, offset).with_message(
-                            "broad failure category marker must be exactly `rust-style: broad-failure`",
-                        ),
+                        Diagnostic::new(Rule::InvalidFailureCategory, offset)
+                            .with_message("broad failure category marker must be exactly `rust-style: broad-failure`"),
                     ),
                 };
             }
@@ -611,9 +525,7 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
                 })
                 .min_by_key(|(_, start)| *start)
                 .filter(|(_, start)| {
-                    source_text(source, TextRange::new(comment_end, *start))
-                        .chars()
-                        .all(char::is_whitespace)
+                    source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace)
                 });
 
             let Some((variant, _)) = variant else {
@@ -621,9 +533,8 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
                     range,
                     category: None,
                     diagnostic: Some(
-                        Diagnostic::new(Rule::InvalidFailureCategory, offset).with_message(
-                            "broad failure category marker must be immediately before an enum variant",
-                        ),
+                        Diagnostic::new(Rule::InvalidFailureCategory, offset)
+                            .with_message("broad failure category marker must be immediately before an enum variant"),
                     ),
                 };
             };
@@ -638,14 +549,11 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
 
             CategoryMarker {
                 range,
-                category: enum_item
-                    .name()
-                    .zip(variant.name())
-                    .map(|(enum_name, variant_name)| Category {
-                        enum_name: enum_name.text().to_string(),
-                        has_payload: variant.field_list().is_some(),
-                        variant_name: variant_name.text().to_string(),
-                    }),
+                category: enum_item.name().zip(variant.name()).map(|(enum_name, variant_name)| Category {
+                    enum_name: enum_name.text().to_string(),
+                    has_payload: variant.field_list().is_some(),
+                    variant_name: variant_name.text().to_string(),
+                }),
                 diagnostic: None,
             }
         })
@@ -653,11 +561,7 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
 }
 
 fn directive_text(comment: &str) -> Option<&str> {
-    comment
-        .strip_prefix("//")?
-        .trim()
-        .strip_prefix("rust-style:")
-        .map(str::trim)
+    comment.strip_prefix("//")?.trim().strip_prefix("rust-style:").map(str::trim)
 }
 
 #[cfg(test)]
@@ -683,14 +587,10 @@ enum BroadFailure {
         let policy = Policy::from_sources(&[CATEGORY, source]);
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        exemption::apply(
-            source,
-            &file,
-            check(Path::new("src/example.rs"), source, &file, &policy),
-        )
-        .into_iter()
-        .map(|diagnostic| diagnostic.rule)
-        .collect()
+        exemption::apply(source, &file, check(Path::new("src/example.rs"), source, &file, &policy))
+            .into_iter()
+            .map(|diagnostic| diagnostic.rule)
+            .collect()
     }
 
     #[test]
@@ -974,14 +874,6 @@ fn ignored() -> BroadFailure {
         let policy = Policy::from_sources(&[CATEGORY, dedicated_test]);
         let file = SourceFile::parse(dedicated_test, Edition::Edition2024).tree();
 
-        assert!(
-            check(
-                Path::new("tests/integration.rs"),
-                dedicated_test,
-                &file,
-                &policy,
-            )
-            .is_empty()
-        );
+        assert!(check(Path::new("tests/integration.rs"), dedicated_test, &file, &policy,).is_empty());
     }
 }

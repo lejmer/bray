@@ -1,27 +1,22 @@
-use crate::compilation::binder::{
-    BindingQueryResult, semantic_contract_binding_error as binding_contract,
-};
+use crate::compilation::binder::{BindingQueryResult, semantic_contract_binding_error as binding_contract};
 use bray_binder::{BindingError, BindingQueryError, SymbolQueryProvider};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableContractExpressionTemplate, CallableContractTemplate,
-    CallableContractTemplateQuery, CallableOverloadTemplateQuery,
-    CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSymbolId,
-    DeclarationCapabilityTemplate, DeclarationExpressionTemplate, DeclarationPredicateClauseKind,
-    ExactSymbolId, GenericConstraintTemplate, GenericDeclarationTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationHeadTemplate,
-    ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery,
-    ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery,
-    OverloadArmTemplate, OverloadSignatureTemplate, PredicateDefinitionSymbolId,
-    PredicateParameterTemplate, PredicateSignatureTemplate, PredicateSignatureTemplateQuery,
-    StructFieldDefaultTemplateQuery, SymbolQueryRequest, UnevaluatedDefaultTemplate,
+    AnySymbolId, CallableContractExpressionTemplate, CallableContractTemplate, CallableContractTemplateQuery,
+    CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSymbolId,
+    DeclarationCapabilityTemplate, DeclarationExpressionTemplate, DeclarationPredicateClauseKind, ExactSymbolId,
+    GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
+    ImplementationHeadTemplate, ImplementationHeadTemplateQuery, ImplementationOverloadTemplateQuery,
+    ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery, OverloadArmTemplate,
+    OverloadSignatureTemplate, PredicateDefinitionSymbolId, PredicateParameterTemplate, PredicateSignatureTemplate,
+    PredicateSignatureTemplateQuery, StructFieldDefaultTemplateQuery, SymbolQueryRequest, UnevaluatedDefaultTemplate,
     UnionPayloadFieldDefaultTemplateQuery,
 };
 use bray_syntax::{
-    ExpressionSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax, SourceSyntaxNode,
-    SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TraitPredicateMemberDeclarationSyntax,
-    UsesClauseSyntax, WithClauseSyntax, walk_direct_child_nodes,
+    ExpressionSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax, SourceSyntaxNode, SyntaxKind,
+    SyntaxNodeView, SyntaxWalkControl, TraitPredicateMemberDeclarationSyntax, UsesClauseSyntax, WithClauseSyntax,
+    walk_direct_child_nodes,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
@@ -35,9 +30,7 @@ use crate::compilation::binder::symbol::imported::{
 };
 use crate::fact::SymbolQueryCache;
 
-impl CompilationSymbolQueryEvaluator<GenericDeclarationTemplateQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<GenericDeclarationTemplateQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<GenericDeclarationTemplateQuery> {
         &self.generic_declaration_templates
     }
@@ -47,9 +40,7 @@ impl CompilationSymbolQueryEvaluator<GenericDeclarationTemplateQuery>
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<GenericDeclarationTemplateQuery>,
     ) -> BindingQueryResult<
-        DiagnosticResult<
-            <GenericDeclarationTemplateQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        DiagnosticResult<<GenericDeclarationTemplateQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         bind_generic_declaration_template(context, request.owner())
     }
@@ -64,18 +55,13 @@ impl CompilationSymbolQueryEvaluator<CallableContractTemplateQuery> for Compilat
         &self,
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<CallableContractTemplateQuery>,
-    ) -> BindingQueryResult<
-        DiagnosticResult<
-            <CallableContractTemplateQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
-    > {
+    ) -> BindingQueryResult<DiagnosticResult<<CallableContractTemplateQuery as bray_symbols::SymbolQueryContract>::Value>>
+    {
         bind_callable_contract_template(context, request.owner())
     }
 }
 
-impl CompilationSymbolQueryEvaluator<PredicateSignatureTemplateQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<PredicateSignatureTemplateQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<PredicateSignatureTemplateQuery> {
         &self.predicate_signature_templates
     }
@@ -85,17 +71,13 @@ impl CompilationSymbolQueryEvaluator<PredicateSignatureTemplateQuery>
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<PredicateSignatureTemplateQuery>,
     ) -> BindingQueryResult<
-        DiagnosticResult<
-            <PredicateSignatureTemplateQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        DiagnosticResult<<PredicateSignatureTemplateQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         bind_predicate_signature_template(context, request.owner())
     }
 }
 
-impl CompilationSymbolQueryEvaluator<ImplementationHeadTemplateQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<ImplementationHeadTemplateQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<ImplementationHeadTemplateQuery> {
         &self.implementation_head_templates
     }
@@ -105,9 +87,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationHeadTemplateQuery>
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<ImplementationHeadTemplateQuery>,
     ) -> BindingQueryResult<
-        DiagnosticResult<
-            <ImplementationHeadTemplateQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        DiagnosticResult<<ImplementationHeadTemplateQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         bind_implementation_head_template(context, request.owner())
     }
@@ -125,9 +105,7 @@ macro_rules! impl_default_template_binding {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
                 bind_default_template(context, request.symbol())
             }
@@ -135,18 +113,9 @@ macro_rules! impl_default_template_binding {
     };
 }
 
-impl_default_template_binding!(
-    CallableParameterDefaultTemplateQuery,
-    callable_parameter_default_templates
-);
-impl_default_template_binding!(
-    StructFieldDefaultTemplateQuery,
-    struct_field_default_templates
-);
-impl_default_template_binding!(
-    UnionPayloadFieldDefaultTemplateQuery,
-    union_payload_field_default_templates
-);
+impl_default_template_binding!(CallableParameterDefaultTemplateQuery, callable_parameter_default_templates);
+impl_default_template_binding!(StructFieldDefaultTemplateQuery, struct_field_default_templates);
+impl_default_template_binding!(UnionPayloadFieldDefaultTemplateQuery, union_payload_field_default_templates);
 
 macro_rules! impl_overload_template_binding {
     ($contract:ty, $cache:ident, $accessor:ident) => {
@@ -160,9 +129,7 @@ macro_rules! impl_overload_template_binding {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
                 let symbol = if let Some(symbol) = context.symbols.$accessor(request.owner()) {
                     symbol
@@ -170,9 +137,7 @@ macro_rules! impl_overload_template_binding {
                     context
                         .imported_symbols()?
                         .and_then(|symbols| symbols.$accessor(request.owner()))
-                        .ok_or(BindingQueryError::Binding(
-                            BindingError::SymbolRecordUnavailable(request.symbol()),
-                        ))?
+                        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(request.symbol())))?
                 };
 
                 Ok(DiagnosticResult::without_diagnostics(overload_template(
@@ -185,11 +150,7 @@ macro_rules! impl_overload_template_binding {
     };
 }
 
-impl_overload_template_binding!(
-    CallableOverloadTemplateQuery,
-    callable_overload_templates,
-    callable_overload
-);
+impl_overload_template_binding!(CallableOverloadTemplateQuery, callable_overload_templates, callable_overload);
 impl_overload_template_binding!(
     ImplementationOverloadTemplateQuery,
     implementation_overload_templates,
@@ -218,14 +179,11 @@ fn bind_generic_declaration_template(
             for expression in clause.expressions() {
                 let ordinal = symbol_ordinal(constraints.len())?;
 
-                let constraint = if let Some(satisfaction) =
-                    expression.trait_satisfaction_constraint()
-                {
-                    let subject = type_binder(context, symbol)?
-                        .bind_type_expression(satisfaction.subject())?;
+                let constraint = if let Some(satisfaction) = expression.trait_satisfaction_constraint() {
+                    let subject = type_binder(context, symbol)?.bind_type_expression(satisfaction.subject())?;
 
-                    let application = type_binder(context, symbol)?
-                        .bind_trait_application(satisfaction.application())?;
+                    let application =
+                        type_binder(context, symbol)?.bind_trait_application(satisfaction.application())?;
 
                     diagnostics = diagnostics.merged(subject.diagnostics());
                     diagnostics = diagnostics.merged(application.diagnostics());
@@ -267,10 +225,7 @@ fn bind_generic_declaration_template(
             }
         }
 
-        Ok(DiagnosticResult::new(
-            GenericDeclarationTemplate::new(owner, parameters, constraints),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(GenericDeclarationTemplate::new(owner, parameters, constraints), diagnostics))
     })
 }
 
@@ -302,9 +257,7 @@ fn bind_callable_contract_template(
 
         push_callable_contract_children(symbol, &root, &mut expressions, &mut capabilities)?;
 
-        Ok(DiagnosticResult::without_diagnostics(
-            CallableContractTemplate::source(owner, expressions, capabilities),
-        ))
+        Ok(DiagnosticResult::without_diagnostics(CallableContractTemplate::source(owner, expressions, capabilities)))
     })
 }
 
@@ -336,24 +289,15 @@ fn push_callable_contract_child(
     capabilities: &mut Vec<DeclarationCapabilityTemplate>,
 ) -> BindingQueryResult<()> {
     match node.kind() {
-        SyntaxKind::RequiresClause => push_contract_expressions(
-            owner,
-            DeclarationPredicateClauseKind::Requires,
-            node,
-            expressions,
-        ),
-        SyntaxKind::EnsuresClause => push_contract_expressions(
-            owner,
-            DeclarationPredicateClauseKind::Ensures,
-            node,
-            expressions,
-        ),
-        SyntaxKind::WithClause => push_contract_expressions(
-            owner,
-            DeclarationPredicateClauseKind::Static,
-            node,
-            expressions,
-        ),
+        SyntaxKind::RequiresClause => {
+            push_contract_expressions(owner, DeclarationPredicateClauseKind::Requires, node, expressions)
+        }
+        SyntaxKind::EnsuresClause => {
+            push_contract_expressions(owner, DeclarationPredicateClauseKind::Ensures, node, expressions)
+        }
+        SyntaxKind::WithClause => {
+            push_contract_expressions(owner, DeclarationPredicateClauseKind::Static, node, expressions)
+        }
         SyntaxKind::WhenClause => {
             push_contract_expressions(owner, DeclarationPredicateClauseKind::Guard, node, expressions)?;
 
@@ -373,10 +317,7 @@ fn push_capabilities(
     };
 
     for path in clause.paths() {
-        output.push(DeclarationCapabilityTemplate::new(
-            symbol_ordinal(output.len())?,
-            SyntaxAnchor::from_node(&path),
-        ));
+        output.push(DeclarationCapabilityTemplate::new(symbol_ordinal(output.len())?, SyntaxAnchor::from_node(&path)));
     }
 
     Ok(())
@@ -417,9 +358,7 @@ fn bind_predicate_signature_template(
     let parameters = context
         .symbols
         .predicate_definition_parameters(owner)
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(symbol),
-        ))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(symbol)))?;
 
     with_declaration_root(context, symbol, |root| {
         let list = direct_children::<PredicateParameterListSyntax>(&root)?
@@ -440,10 +379,7 @@ fn bind_predicate_signature_template(
             ));
         }
 
-        let types = syntax
-            .iter()
-            .map(|syntax| syntax.type_expression())
-            .collect::<Vec<_>>();
+        let types = syntax.iter().map(|syntax| syntax.type_expression()).collect::<Vec<_>>();
 
         let result = type_binder(context, symbol)?.bind_type_expressions(types.iter())?;
 
@@ -467,30 +403,18 @@ fn bind_predicate_signature_template(
 
         let is_trusted = predicate_is_trusted(&root, owner)?;
 
-        Ok(DiagnosticResult::new(
-            PredicateSignatureTemplate::new(owner, entries, is_trusted),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(PredicateSignatureTemplate::new(owner, entries, is_trusted), diagnostics))
     })
 }
 
-fn predicate_is_trusted(
-    root: &SyntaxNodeView<'_>,
-    owner: PredicateDefinitionSymbolId,
-) -> BindingQueryResult<bool> {
+fn predicate_is_trusted(root: &SyntaxNodeView<'_>, owner: PredicateDefinitionSymbolId) -> BindingQueryResult<bool> {
     match owner {
-        PredicateDefinitionSymbolId::Predicate(_)
-        | PredicateDefinitionSymbolId::TraitFulfillment(_) => root
+        PredicateDefinitionSymbolId::Predicate(_) | PredicateDefinitionSymbolId::TraitFulfillment(_) => root
             .cast::<PredicateDeclarationSyntax>()
             .map(|syntax| syntax.predicate_modifiers().trusted_token().is_some()),
         PredicateDefinitionSymbolId::TraitMember(_) => root
             .cast::<TraitPredicateMemberDeclarationSyntax>()
-            .map(|syntax| {
-                syntax
-                    .trait_predicate_member_modifiers()
-                    .trusted_token()
-                    .is_some()
-            }),
+            .map(|syntax| syntax.trait_predicate_member_modifiers().trusted_token().is_some()),
     }
     .ok_or_else(|| syntax_contract(SyntaxAnchor::from_node(root)))
 }
@@ -499,26 +423,18 @@ fn bind_implementation_head_template(
     context: &CompilationBindingContext<'_>,
     implementation: ImplementationSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<ImplementationHeadTemplate>> {
-    let generic = context.resolve_symbol_query(SymbolQueryRequest::<
-        GenericDeclarationTemplateQuery,
-    >::new(
-        GenericOwnerId::try_new(implementation.into_any()).ok_or(BindingQueryError::Binding(
-            BindingError::GenericOwnerUnavailable(implementation.into_any()),
-        ))?,
+    let generic = context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
+        GenericOwnerId::try_new(implementation.into_any())
+            .ok_or(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(implementation.into_any())))?,
     ))?;
 
-    let subject = context.resolve_symbol_query(
-        SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation),
-    )?;
+    let subject =
+        context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))?;
 
-    let trait_application = context.resolve_symbol_query(SymbolQueryRequest::<
-        ImplementedTraitApplicationQuery,
-    >::new(implementation))?;
+    let trait_application =
+        context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))?;
 
-    let diagnostics = generic
-        .diagnostics()
-        .merged(subject.diagnostics())
-        .merged(trait_application.diagnostics());
+    let diagnostics = generic.diagnostics().merged(subject.diagnostics()).merged(trait_application.diagnostics());
 
     // The composed head shares immutable values owned by its dependency binding_context.
     Ok(DiagnosticResult::new(
@@ -543,35 +459,24 @@ fn bind_default_template(
 
         if matches!(
             context.symbols.symbol_origin(owner),
-            Some(
-                bray_symbols::SymbolOrigin::CompilerKnown
-                    | bray_symbols::SymbolOrigin::CompilerProvided
-            )
+            Some(bray_symbols::SymbolOrigin::CompilerKnown | bray_symbols::SymbolOrigin::CompilerProvided)
         ) {
             return bind_compiler_known_callable_parameter_default(context, parameter);
         }
     }
 
     if context.imported_semantic_address(owner)?.is_some()
-        && matches!(
-            owner,
-            AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)
-        )
+        && matches!(owner, AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_))
     {
         let provider = super::super::declaration_body::runtime_default_provider(context, owner)?;
 
         let Some(provider) = provider else {
-            return Ok(DiagnosticResult::without_diagnostics(
-                UnevaluatedDefaultTemplate::Absent,
-            ));
+            return Ok(DiagnosticResult::without_diagnostics(UnevaluatedDefaultTemplate::Absent));
         };
 
-        let address =
-            context
-                .imported_semantic_address(provider)?
-                .ok_or(BindingQueryError::Binding(
-                    BindingError::SymbolRecordUnavailable(provider),
-                ))?;
+        let address = context
+            .imported_semantic_address(provider)?
+            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(provider)))?;
 
         let imported = super::super::imported::imported_declaration_template(
             context,
@@ -586,10 +491,7 @@ fn bind_default_template(
             ));
         }
 
-        return Ok(DiagnosticResult::new(
-            UnevaluatedDefaultTemplate::Resolved,
-            imported.diagnostics().clone(),
-        ));
+        return Ok(DiagnosticResult::new(UnevaluatedDefaultTemplate::Resolved, imported.diagnostics().clone()));
     }
 
     with_declaration_root(context, owner, |root| {
@@ -612,30 +514,23 @@ fn bind_compiler_known_callable_parameter_default(
     context: &CompilationBindingContext<'_>,
     parameter: CallableParameterSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<UnevaluatedDefaultTemplate>> {
-    let parameter_symbol =
-        context
-            .symbols
-            .callable_parameter(parameter)
-            .ok_or(BindingQueryError::Binding(
-                BindingError::SymbolRecordUnavailable(parameter.into()),
-            ))?;
+    let parameter_symbol = context
+        .symbols
+        .callable_parameter(parameter)
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
 
     let surface = declaration_callable_surface(context, parameter_symbol.owner().into_any())?;
 
-    let parameter = surface
-        .parameters
-        .parameters()
-        .nth(parameter_symbol.ordinal() as usize)
-        .ok_or_else(|| {
-            binding_contract(
-                crate::compilation::SemanticQueryContext::Symbol(parameter.into()),
-                crate::compilation::SemanticQueryViolation::CountMismatch {
-                    data: crate::compilation::SemanticDataKind::CallableSignature,
-                    expected: parameter_symbol.ordinal() as usize + 1,
-                    actual: surface.parameters.parameters().count(),
-                },
-            )
-        })?;
+    let parameter = surface.parameters.parameters().nth(parameter_symbol.ordinal() as usize).ok_or_else(|| {
+        binding_contract(
+            crate::compilation::SemanticQueryContext::Symbol(parameter.into()),
+            crate::compilation::SemanticQueryViolation::CountMismatch {
+                data: crate::compilation::SemanticDataKind::CallableSignature,
+                expected: parameter_symbol.ordinal() as usize + 1,
+                actual: surface.parameters.parameters().count(),
+            },
+        )
+    })?;
 
     let default = parameter
         .expression()
@@ -659,12 +554,7 @@ fn overload_template(
         .iter()
         .copied()
         .map(OverloadArmTemplate::Source)
-        .chain(
-            resolved_arms
-                .iter()
-                .copied()
-                .map(OverloadArmTemplate::Resolved),
-        );
+        .chain(resolved_arms.iter().copied().map(OverloadArmTemplate::Resolved));
 
     OverloadSignatureTemplate::new(owner, arms)
 }
@@ -707,16 +597,15 @@ mod tests {
     use std::sync::Arc;
 
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy,
-        test_support::encoded_semantic_test_interface,
+        InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{
         CallableContractTemplate, CallableContractTemplateQuery, CallableOverloadTemplateQuery,
-        CallableParameterDefaultTemplateQuery, CallableSymbolId, GenericDeclarationTemplateQuery,
-        GenericOwnerId, ImplementationHeadTemplateQuery, ImplementationSymbolId, PackageIdentity,
-        PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolOrigin,
-        SymbolQueryRequest, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
+        CallableParameterDefaultTemplateQuery, CallableSymbolId, GenericDeclarationTemplateQuery, GenericOwnerId,
+        ImplementationHeadTemplateQuery, ImplementationSymbolId, PackageIdentity, PredicateDefinitionSymbolId,
+        PredicateSignatureTemplateQuery, SymbolOrigin, SymbolQueryRequest, TypeExpressionTemplate,
+        UnevaluatedDefaultTemplate,
     };
 
     use crate::compilation::binder::symbol::test_support::{binding_context, resolved_query, source_id};
@@ -769,34 +658,23 @@ overload choose_any = {fast}
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let function = source_id(
-            symbols.functions(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let function = source_id(symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let Some(owner) = GenericOwnerId::try_new(function.into()) else {
             panic!("function must be a generic declaration owner");
         };
 
-        let generic = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner),
-        );
+        let generic =
+            resolved_query(&binding_context, SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner));
 
         assert_eq!(generic.value().parameters().len(), 2);
         assert_eq!(generic.value().constraints().len(), 1);
 
-        assert_eq!(
-            expression_text(&compilation, generic.value().constraints()[0].expression()),
-            "count > 0"
-        );
+        assert_eq!(expression_text(&compilation, generic.value().constraints()[0].expression()), "count > 0");
 
         let contract = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(
-                function,
-            )),
+            SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(function)),
         );
 
         let CallableContractTemplate::Source(contract) = contract.value() else {
@@ -833,17 +711,11 @@ overload choose_any = {fast}
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let predicate = source_id(
-            symbols.predicates(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let predicate = source_id(symbols.predicates(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let predicate = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                PredicateDefinitionSymbolId::from(predicate),
-            ),
+            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(PredicateDefinitionSymbolId::from(predicate)),
         );
 
         assert_eq!(predicate.value().parameters().len(), 2);
@@ -869,21 +741,13 @@ overload choose_any = {fast}
         assert_eq!(head.value().generic().constraints().len(), 1);
         assert!(head.value().trait_application().is_none());
 
-        let overload = source_id(
-            symbols.callable_overloads(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let overload = source_id(symbols.callable_overloads(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let first = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload),
-        );
+        let first =
+            resolved_query(&binding_context, SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload));
 
-        let second = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload),
-        );
+        let second =
+            resolved_query(&binding_context, SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload));
 
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(first.value().arms().len(), 1);
@@ -915,16 +779,12 @@ overload choose_any = {fast}
 
         let plain = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                PredicateDefinitionSymbolId::from(*plain),
-            ),
+            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(PredicateDefinitionSymbolId::from(*plain)),
         );
 
         let opaque = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-                PredicateDefinitionSymbolId::from(*opaque),
-            ),
+            SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(PredicateDefinitionSymbolId::from(*opaque)),
         );
 
         assert!(!plain.value().is_trusted());
@@ -963,9 +823,7 @@ overload choose_any = {fast}
         for function in functions {
             let contract = resolved_query(
                 &binding_context,
-                SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(
-                    function,
-                )),
+                SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(function)),
             );
 
             let CallableContractTemplate::Source(contract) = contract.value() else {
@@ -999,8 +857,8 @@ overload choose_any = {fast}
         )
         .with_dependency_interfaces([dependency]);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
@@ -1026,10 +884,8 @@ overload choose_any = {fast}
             panic!("imported function must be a generic declaration owner");
         };
 
-        let generic = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner),
-        );
+        let generic =
+            resolved_query(&binding_context, SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner));
 
         assert_eq!(generic.value().parameters().len(), 2);
         assert_eq!(generic.value().constraints().len(), 1);
@@ -1037,9 +893,7 @@ overload choose_any = {fast}
 
         let contract = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(
-                function,
-            )),
+            SymbolQueryRequest::<CallableContractTemplateQuery>::new(CallableSymbolId::from(function)),
         );
 
         assert!(matches!(
@@ -1071,7 +925,6 @@ overload choose_any = {fast}
     }
 
     fn package(value: &str) -> PackageIdentity {
-        PackageIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test package identity must be valid"))
+        PackageIdentity::try_new(value).unwrap_or_else(|| panic!("test package identity must be valid"))
     }
 }

@@ -6,12 +6,7 @@ use super::workspace::{
     RustWorkspace, require_executable_source_contracts, require_ordered_names, require_unique_names,
 };
 
-const REQUIRED_CONTRACTS: &[&str] = &[
-    "mir-validation",
-    "lazy-publication",
-    "worker-determinism",
-    "recovery",
-];
+const REQUIRED_CONTRACTS: &[&str] = &["mir-validation", "lazy-publication", "worker-determinism", "recovery"];
 
 const REQUIRED_SEMANTIC_INPUTS: &[&str] = &[
     "CheckerPublication",
@@ -46,11 +41,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 
     require_enum_coverage(&fixture.bound_expressions, workspace, "BoundExpression")?;
 
-    require_enum_coverage(
-        &fixture.structured_expressions,
-        workspace,
-        "BoundStructuredExpressionKind",
-    )?;
+    require_enum_coverage(&fixture.structured_expressions, workspace, "BoundStructuredExpressionKind")?;
 
     require_enum_coverage(&fixture.patterns, workspace, "BoundPatternKind")?;
     require_enum_coverage(&fixture.unit_roots, workspace, "BoundUnitRoot")?;
@@ -61,17 +52,10 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 }
 
 fn require_contract_names(rows: &[CoverageRow]) -> Result<(), String> {
-    require_ordered_names(
-        rows.iter().map(|row| row.name.as_str()),
-        REQUIRED_CONTRACTS,
-        "lowering readiness contracts",
-    )
+    require_ordered_names(rows.iter().map(|row| row.name.as_str()), REQUIRED_CONTRACTS, "lowering readiness contracts")
 }
 
-fn require_semantic_input_coverage(
-    rows: &[CoverageRow],
-    workspace: &RustWorkspace,
-) -> Result<(), String> {
+fn require_semantic_input_coverage(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_unique_names(
         rows.iter().map(|row| row.name.as_str()),
         REQUIRED_SEMANTIC_INPUTS,
@@ -81,21 +65,10 @@ fn require_semantic_input_coverage(
     require_executable_rows(rows, workspace)
 }
 
-fn require_enum_coverage(
-    rows: &[CoverageRow],
-    workspace: &RustWorkspace,
-    enum_name: &str,
-) -> Result<(), String> {
-    let expected = workspace
-        .enum_variants(enum_name)?
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>();
+fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_name: &str) -> Result<(), String> {
+    let expected = workspace.enum_variants(enum_name)?.iter().cloned().collect::<BTreeSet<_>>();
 
-    let actual = rows
-        .iter()
-        .map(|row| row.name.clone())
-        .collect::<BTreeSet<_>>();
+    let actual = rows.iter().map(|row| row.name.clone()).collect::<BTreeSet<_>>();
 
     if actual != expected {
         return Err(format!(
@@ -108,13 +81,7 @@ fn require_enum_coverage(
 
 fn require_executable_rows(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_source_contracts(
-        rows.iter().map(|row| {
-            (
-                row.name.as_str(),
-                row.production.as_str(),
-                row.test.as_str(),
-            )
-        }),
+        rows.iter().map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
         workspace,
         "lowering",
     )

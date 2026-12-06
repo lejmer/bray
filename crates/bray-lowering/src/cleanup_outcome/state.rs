@@ -2,9 +2,8 @@ use super::model::CleanupOutcome;
 use crate::continuation::forward_cleanup_result;
 use bray_bound_tree::BoundCallResult;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallTarget, MirCapacityError, MirCleanupState, MirEdge,
-    MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
-    MirSourceAnchor, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
+    MirBlockId, MirCall, MirCallTarget, MirCapacityError, MirCleanupState, MirEdge, MirImmediateValue, MirOperand,
+    MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
@@ -136,8 +135,7 @@ impl CleanupOutcome {
     pub(crate) fn state_constants(
         values: &bray_symbols::SemanticValueStore,
         ty: TypeId,
-    ) -> Result<(TypeId, [bray_symbols::ConstantValueId; 4]), bray_symbols::SemanticValueStoreError>
-    {
+    ) -> Result<(TypeId, [bray_symbols::ConstantValueId; 4]), bray_symbols::SemanticValueStoreError> {
         let value = |state: MirCleanupState| {
             let MirOperand::Constant { value, .. } =
                 crate::operand::integer_constant(values, ty, u64::from(state.code()))?
@@ -249,9 +247,6 @@ impl CleanupOutcome {
     }
 
     pub(super) const fn boolean(value: bool, ty: TypeId) -> MirOperand {
-        MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(value),
-            ty,
-        }
+        MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty }
     }
 }

@@ -1,6 +1,6 @@
 use bray_syntax::{
-    CallableResultClauseSyntax, GenericParameterListSyntax, ParameterListSyntax, SyntaxKind,
-    SyntaxToken, TraitCallableMemberDeclarationSyntax, TraitCallableMemberDeclarationSyntaxBuilder,
+    CallableResultClauseSyntax, GenericParameterListSyntax, ParameterListSyntax, SyntaxKind, SyntaxToken,
+    TraitCallableMemberDeclarationSyntax, TraitCallableMemberDeclarationSyntaxBuilder,
     TraitCallableMemberModifiersSyntax, TypeCallableMemberDeclarationSyntax,
     TypeCallableMemberDeclarationSyntaxBuilder, TypeCallableMemberModifiersSyntax,
 };
@@ -33,12 +33,8 @@ const TRAIT_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 7] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const CALLABLE_MEMBER_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
-    SyntaxKind::OpenBraceToken,
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const CALLABLE_MEMBER_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
+    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 const CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 17] = [
     SyntaxKind::SemicolonToken,
@@ -73,9 +69,7 @@ const TRAIT_CALLABLE_MEMBER_DECLARATION_END_KINDS: [SyntaxKind; 9] = [
 ];
 
 impl Parser {
-    pub(super) fn parse_type_callable_member_declaration(
-        &mut self,
-    ) -> TypeCallableMemberDeclarationSyntax {
+    pub(super) fn parse_type_callable_member_declaration(&mut self) -> TypeCallableMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TypeCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
@@ -83,9 +77,7 @@ impl Parser {
         self.parse_callable_member_header(&mut builder);
 
         builder.push_callable_body_block_expression(
-            self.parse_callable_body_block_expression_until(
-                Parser::at_callable_member_body_missing_boundary,
-            ),
+            self.parse_callable_body_block_expression_until(Parser::at_callable_member_body_missing_boundary),
         );
 
         builder.build()
@@ -132,13 +124,10 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_trait_callable_member_declaration(
-        &mut self,
-    ) -> TraitCallableMemberDeclarationSyntax {
+    pub(super) fn parse_trait_callable_member_declaration(&mut self) -> TraitCallableMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitCallableMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_trait_callable_member_modifiers(self.parse_trait_callable_member_modifiers());
         self.parse_callable_member_header(&mut builder);
@@ -183,10 +172,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_callable_member_header(
-        &mut self,
-        builder: &mut impl CallableMemberDeclarationSyntaxSink,
-    ) {
+    fn parse_callable_member_header(&mut self, builder: &mut impl CallableMemberDeclarationSyntaxSink) {
         builder.push_func_keyword(self.expect(SyntaxKind::FuncKeyword));
         builder.push_identifier_token(self.parse_identifier());
 
@@ -203,15 +189,10 @@ impl Parser {
         self.parse_callable_contract_clauses(builder, Parser::at_callable_member_contract_boundary);
     }
 
-    fn parse_trait_callable_member_tail(
-        &mut self,
-        builder: &mut TraitCallableMemberDeclarationSyntaxBuilder,
-    ) {
+    fn parse_trait_callable_member_tail(&mut self, builder: &mut TraitCallableMemberDeclarationSyntaxBuilder) {
         if self.at(SyntaxKind::OpenBraceToken) {
             builder.push_callable_body_block_expression(
-                self.parse_callable_body_block_expression_until(
-                    Parser::at_callable_member_body_missing_boundary,
-                ),
+                self.parse_callable_body_block_expression_until(Parser::at_callable_member_body_missing_boundary),
             );
 
             return;
@@ -225,10 +206,7 @@ impl Parser {
         &mut self,
         builder: &mut TraitCallableMemberDeclarationSyntaxBuilder,
     ) {
-        self.recover_until_set(
-            builder,
-            RecoverySet::new(&TRAIT_CALLABLE_MEMBER_DECLARATION_END_KINDS),
-        );
+        self.recover_until_set(builder, RecoverySet::new(&TRAIT_CALLABLE_MEMBER_DECLARATION_END_KINDS));
     }
 
     fn at_callable_member_contract_boundary(&mut self) -> bool {
@@ -238,8 +216,7 @@ impl Parser {
     }
 
     fn at_callable_member_body_missing_boundary(&mut self) -> bool {
-        self.at_any(&CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS)
-            || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
+        self.at_any(&CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS) || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
     }
 
     pub(super) fn should_parse_type_callable_member_declaration(&mut self) -> bool {
@@ -298,9 +275,7 @@ impl Parser {
     }
 }
 
-trait CallableMemberDeclarationSyntaxSink:
-    RecoverySyntaxSink + CallableContractClauseSyntaxSink
-{
+trait CallableMemberDeclarationSyntaxSink: RecoverySyntaxSink + CallableContractClauseSyntaxSink {
     fn push_func_keyword(&mut self, token: SyntaxToken);
 
     fn push_identifier_token(&mut self, token: SyntaxToken);

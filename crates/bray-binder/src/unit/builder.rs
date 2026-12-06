@@ -1,22 +1,18 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundSourceAnchor, BoundTreeBuilder, BoundTreeCheckpoint, BoundUnitId, BoundUnitKey,
-    BoundUnitKeyData, BoundUnitView,
+    BoundSourceAnchor, BoundTreeBuilder, BoundTreeCheckpoint, BoundUnitId, BoundUnitKey, BoundUnitKeyData,
+    BoundUnitView,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_source::TextSize;
 use bray_symbols::{
-    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnyLocalSymbolId, AnySymbolId,
-    LocalBindingSymbolId, LocalConstantSymbolId, LocalScopeBoundary, LocalScopeId,
-    LocalSymbolRegionId, LocalSymbolSnapshotBuilder, LocalSymbolSnapshotCheckpoint,
-    PostconditionResultSymbolId, SymbolName, SymbolOrdinal,
+    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId,
+    LocalConstantSymbolId, LocalScopeBoundary, LocalScopeId, LocalSymbolRegionId, LocalSymbolSnapshotBuilder,
+    LocalSymbolSnapshotCheckpoint, PostconditionResultSymbolId, SymbolName, SymbolOrdinal,
 };
 
-use super::{
-    AnonymousCallableBoundary, BoundUnitConstructionError, BoundUnitConstructionResult,
-    local_region_key,
-};
+use super::{AnonymousCallableBoundary, BoundUnitConstructionError, BoundUnitConstructionResult, local_region_key};
 
 type AnonymousCallableIdentity = (LocalScopeId, SyntaxAnchor, Option<SymbolOrdinal>);
 type AnonymousParameterIdentity = (AnonymousCallableSymbolId, SymbolOrdinal);
@@ -59,12 +55,7 @@ impl BoundUnitLocalBuilder {
 
         let mut local_symbols = LocalSymbolSnapshotBuilder::new(region, region_key);
 
-        let root_scope = local_symbols.push_scope(
-            None,
-            LocalScopeBoundary::Root,
-            root_syntax,
-            visibility_start,
-        )?;
+        let root_scope = local_symbols.push_scope(None, LocalScopeBoundary::Root, root_syntax, visibility_start)?;
 
         Ok(Self {
             key,
@@ -111,9 +102,7 @@ impl BoundUnitLocalBuilder {
         syntax: SyntaxAnchor,
         visibility_start: TextSize,
     ) -> Result<LocalScopeId, BoundUnitConstructionError> {
-        self.local_symbols
-            .push_scope(Some(parent), boundary, syntax, visibility_start)
-            .map_err(Into::into)
+        self.local_symbols.push_scope(Some(parent), boundary, syntax, visibility_start).map_err(Into::into)
     }
 
     /// Allocates one logical pattern or local binding without making it visible by name.
@@ -128,9 +117,7 @@ impl BoundUnitLocalBuilder {
         ordinal: Option<SymbolOrdinal>,
         is_recovered: bool,
     ) -> Result<LocalBindingSymbolId, BoundUnitConstructionError> {
-        self.local_symbols
-            .push_binding(scope, name, anchors, ordinal, is_recovered)
-            .map_err(Into::into)
+        self.local_symbols.push_binding(scope, name, anchors, ordinal, is_recovered).map_err(Into::into)
     }
 
     pub(crate) fn push_constant(
@@ -141,16 +128,10 @@ impl BoundUnitLocalBuilder {
         ordinal: Option<SymbolOrdinal>,
         is_recovered: bool,
     ) -> Result<LocalConstantSymbolId, BoundUnitConstructionError> {
-        self.local_symbols
-            .push_constant(scope, name, anchors, ordinal, is_recovered)
-            .map_err(Into::into)
+        self.local_symbols.push_constant(scope, name, anchors, ordinal, is_recovered).map_err(Into::into)
     }
 
-    pub(crate) fn activate_local(
-        &mut self,
-        scope: LocalScopeId,
-        symbol: impl Into<AnyLocalSymbolId>,
-    ) {
+    pub(crate) fn activate_local(&mut self, scope: LocalScopeId, symbol: impl Into<AnyLocalSymbolId>) {
         let symbol = symbol.into();
 
         assert!(
@@ -165,12 +146,7 @@ impl BoundUnitLocalBuilder {
         self.activated_local_log.push(symbol);
     }
 
-    pub(crate) fn insert_surface_name(
-        &mut self,
-        scope: LocalScopeId,
-        name: SymbolName,
-        symbol: AnySymbolId,
-    ) {
+    pub(crate) fn insert_surface_name(&mut self, scope: LocalScopeId, name: SymbolName, symbol: AnySymbolId) {
         self.local_symbols.insert_surface_name(scope, name, symbol)
     }
 
@@ -182,11 +158,7 @@ impl BoundUnitLocalBuilder {
         self.local_symbols.scope_boundary(scope)
     }
 
-    pub(crate) fn local_symbols_named(
-        &self,
-        scope: LocalScopeId,
-        name: &str,
-    ) -> &[AnyLocalSymbolId] {
+    pub(crate) fn local_symbols_named(&self, scope: LocalScopeId, name: &str) -> &[AnyLocalSymbolId] {
         self.local_symbols.local_symbols_named(scope, name)
     }
 
@@ -209,15 +181,10 @@ impl BoundUnitLocalBuilder {
         ordinal: Option<SymbolOrdinal>,
         is_recovered: bool,
     ) -> Result<PostconditionResultSymbolId, BoundUnitConstructionError> {
-        self.local_symbols
-            .push_postcondition_result(scope, syntax, ordinal, is_recovered)
-            .map_err(Into::into)
+        self.local_symbols.push_postcondition_result(scope, syntax, ordinal, is_recovered).map_err(Into::into)
     }
 
-    pub(crate) fn postcondition_result(
-        &self,
-        scope: LocalScopeId,
-    ) -> Option<PostconditionResultSymbolId> {
+    pub(crate) fn postcondition_result(&self, scope: LocalScopeId) -> Option<PostconditionResultSymbolId> {
         self.local_symbols.postcondition_result(scope)
     }
 
@@ -293,11 +260,7 @@ impl BoundUnitLocalBuilder {
         self.anonymous_callables.insert(identity);
         self.anonymous_callable_log.push(identity);
 
-        Ok(AnonymousCallableBoundary::new(
-            callable,
-            callable_scope,
-            unit,
-        ))
+        Ok(AnonymousCallableBoundary::new(callable, callable_scope, unit))
     }
 
     pub(crate) fn push_anonymous_parameter(
@@ -309,11 +272,7 @@ impl BoundUnitLocalBuilder {
         mode: bray_symbols::CallableParameterMode,
         is_recovered: bool,
     ) -> Result<AnonymousCallableParameterSymbolId, BoundUnitConstructionError> {
-        assert_eq!(
-            boundary.unit(),
-            &self.key,
-            "anonymous parameter boundary must match its builder"
-        );
+        assert_eq!(boundary.unit(), &self.key, "anonymous parameter boundary must match its builder");
 
         let identity = (boundary.callable(), ordinal);
 
@@ -333,8 +292,7 @@ impl BoundUnitLocalBuilder {
             is_recovered,
         )?;
 
-        self.local_symbols
-            .insert_local_name(boundary.scope(), parameter.into());
+        self.local_symbols.insert_local_name(boundary.scope(), parameter.into());
 
         self.activated_locals.insert(parameter.into());
         self.activated_local_log.push(parameter.into());
@@ -381,24 +339,15 @@ impl BoundUnitLocalBuilder {
             return false;
         }
 
-        for symbol in self
-            .activated_local_log
-            .drain(checkpoint.activated_locals..)
-        {
+        for symbol in self.activated_local_log.drain(checkpoint.activated_locals..) {
             self.activated_locals.remove(&symbol);
         }
 
-        for identity in self
-            .anonymous_callable_log
-            .drain(checkpoint.anonymous_callables..)
-        {
+        for identity in self.anonymous_callable_log.drain(checkpoint.anonymous_callables..) {
             self.anonymous_callables.remove(&identity);
         }
 
-        for identity in self
-            .anonymous_parameter_log
-            .drain(checkpoint.anonymous_parameters..)
-        {
+        for identity in self.anonymous_parameter_log.drain(checkpoint.anonymous_parameters..) {
             self.anonymous_parameters.remove(&identity);
         }
 
@@ -432,19 +381,17 @@ impl BoundUnitLocalBuilder {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundSourceAnchor, BoundUnitId,
-        BoundUnitKind,
+        BoundErrorExpression, BoundExpression, BoundNodeOrigin, BoundSourceAnchor, BoundUnitId, BoundUnitKind,
     };
     use bray_source::{SourceVersion, TextSize};
     use bray_symbols::{
-        AnyLocalSymbolId, LocalScopeBoundary, LocalSymbolRegionId, SemanticValueStore,
-        SymbolOrdinal, TypeData,
+        AnyLocalSymbolId, LocalScopeBoundary, LocalSymbolRegionId, SemanticValueStore, SymbolOrdinal, TypeData,
     };
 
     use crate::unit::builder::BoundUnitLocalBuilder;
     use crate::unit::test_support::{
-        builder as new_builder, finish, fixture, push_binding, push_root_anonymous_callable,
-        push_scope, representative_binding, symbol_name,
+        builder as new_builder, finish, fixture, push_binding, push_root_anonymous_callable, push_scope,
+        representative_binding, symbol_name,
     };
 
     #[test]
@@ -453,23 +400,14 @@ mod tests {
         let mut builder = new_builder(&fixture, LocalSymbolRegionId::new(5));
         let root = builder.root_scope();
 
-        let block = push_scope(
-            &mut builder,
-            root,
-            LocalScopeBoundary::Block,
-            fixture.first,
-            3,
-        );
+        let block = push_scope(&mut builder, root, LocalScopeBoundary::Block, fixture.first, 3);
 
         let binding = push_binding(&mut builder, block, fixture.first, true);
 
         builder.activate_local(block, binding);
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || builder.activate_local(block, binding)
-            ))
-            .is_err()
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.activate_local(block, binding))).is_err()
         );
 
         let result = finish(builder);
@@ -480,17 +418,9 @@ mod tests {
 
         assert_eq!(scope.visibility_start(), TextSize::new(3));
 
-        assert_eq!(
-            scope.local_symbols_named("value"),
-            &[AnyLocalSymbolId::from(binding)]
-        );
+        assert_eq!(scope.local_symbols_named("value"), &[AnyLocalSymbolId::from(binding)]);
 
-        assert!(
-            result
-                .local_symbols()
-                .binding(binding)
-                .is_some_and(|symbol| symbol.is_recovered())
-        );
+        assert!(result.local_symbols().binding(binding).is_some_and(|symbol| symbol.is_recovered()));
     }
 
     #[test]
@@ -522,20 +452,10 @@ mod tests {
             .is_err()
         );
 
-        let contract = push_scope(
-            &mut builder,
-            root,
-            LocalScopeBoundary::Contract,
-            fixture.first,
-            4,
-        );
+        let contract = push_scope(&mut builder, root, LocalScopeBoundary::Contract, fixture.first, 4);
 
-        let result = match builder.push_postcondition_result(
-            contract,
-            fixture.first,
-            Some(SymbolOrdinal::new(0)),
-            true,
-        ) {
+        let result = match builder.push_postcondition_result(contract, fixture.first, Some(SymbolOrdinal::new(0)), true)
+        {
             Ok(result) => result,
             Err(error) => panic!("contract result must build: {error:?}"),
         };
@@ -543,10 +463,7 @@ mod tests {
         let snapshot = finish(builder);
 
         assert_eq!(
-            snapshot
-                .local_symbols()
-                .scope(contract)
-                .and_then(|scope| scope.postcondition_result()),
+            snapshot.local_symbols().scope(contract).and_then(|scope| scope.postcondition_result()),
             Some(result)
         );
     }
@@ -581,12 +498,7 @@ mod tests {
             .is_err()
         );
 
-        assert!(
-            finish(wrong_unit)
-                .local_symbols()
-                .anonymous_parameters()
-                .is_empty()
-        );
+        assert!(finish(wrong_unit).local_symbols().anonymous_parameters().is_empty());
     }
 
     #[test]
@@ -619,20 +531,14 @@ mod tests {
             .is_err()
         );
 
-        assert!(
-            finish(wrong_region)
-                .local_symbols()
-                .anonymous_parameters()
-                .is_empty()
-        );
+        assert!(finish(wrong_region).local_symbols().anonymous_parameters().is_empty());
     }
 
     #[test]
     fn anonymous_callable_and_parameter_identities_cannot_be_reused() {
         let fixture = fixture();
 
-        let (mut builder, root, boundary) =
-            builder_with_boundary(&fixture, LocalSymbolRegionId::new(10));
+        let (mut builder, root, boundary) = builder_with_boundary(&fixture, LocalSymbolRegionId::new(10));
 
         let outer_binding = push_binding(&mut builder, root, fixture.first, false);
 
@@ -651,27 +557,25 @@ mod tests {
         };
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder
-                .push_anonymous_parameter(
-                    &boundary,
-                    symbol_name("duplicate"),
-                    [fixture.second],
-                    SymbolOrdinal::new(0),
-                    bray_symbols::CallableParameterMode::Immutable,
-                    true,
-                )))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_anonymous_parameter(
+                &boundary,
+                symbol_name("duplicate"),
+                [fixture.second],
+                SymbolOrdinal::new(0),
+                bray_symbols::CallableParameterMode::Immutable,
+                true,
+            )))
             .is_err()
         );
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder
-                .push_root_anonymous_callable(
-                    root,
-                    BoundSourceAnchor::new(fixture.first, fixture.version),
-                    fixture.first.full_range().start(),
-                    Some(SymbolOrdinal::new(0)),
-                    true,
-                )))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_root_anonymous_callable(
+                root,
+                BoundSourceAnchor::new(fixture.first, fixture.version),
+                fixture.first.full_range().start(),
+                Some(SymbolOrdinal::new(0)),
+                true,
+            )))
             .is_err()
         );
 
@@ -691,16 +595,10 @@ mod tests {
 
         assert!(scope.local_symbols_named("value").is_empty());
 
-        assert_eq!(
-            scope.local_symbols_named("parameter"),
-            &[AnyLocalSymbolId::from(parameter)]
-        );
+        assert_eq!(scope.local_symbols_named("parameter"), &[AnyLocalSymbolId::from(parameter)]);
 
         assert_eq!(
-            snapshot
-                .local_symbols()
-                .anonymous_callable(callable)
-                .map(|record| record.callable_scope()),
+            snapshot.local_symbols().anonymous_callable(callable).map(|record| record.callable_scope()),
             Some(callable_scope)
         );
     }
@@ -713,32 +611,36 @@ mod tests {
 
         let key = outer.nested_anonymous_callable_key(source);
 
-        let mut builder = match BoundUnitLocalBuilder::new(
-            BoundUnitId::new(10),
-            key,
-            LocalSymbolRegionId::new(10),
-            TextSize::ZERO,
-        ) {
-            Ok(builder) => builder,
-            Err(error) => panic!("nested unit builder must build: {error:?}"),
-        };
+        let mut builder =
+            match BoundUnitLocalBuilder::new(BoundUnitId::new(10), key, LocalSymbolRegionId::new(10), TextSize::ZERO) {
+                Ok(builder) => builder,
+                Err(error) => panic!("nested unit builder must build: {error:?}"),
+            };
 
         let root = builder.root_scope();
         let foreign = BoundSourceAnchor::new(fixture.foreign, fixture.version);
 
-        let mismatched =
-            BoundSourceAnchor::new(fixture.first, SourceVersion::new(fixture.version.raw() + 1));
+        let mismatched = BoundSourceAnchor::new(fixture.first, SourceVersion::new(fixture.version.raw() + 1));
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || builder.push_root_anonymous_callable(root, foreign, TextSize::ZERO, None, true)
-            ))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_root_anonymous_callable(
+                root,
+                foreign,
+                TextSize::ZERO,
+                None,
+                true
+            )))
             .is_err()
         );
 
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder
-                .push_root_anonymous_callable(root, mismatched, TextSize::ZERO, None, true)))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_root_anonymous_callable(
+                root,
+                mismatched,
+                TextSize::ZERO,
+                None,
+                true
+            )))
             .is_err()
         );
 
@@ -767,10 +669,7 @@ mod tests {
         let result = finish(builder);
 
         assert_eq!(
-            result
-                .local_symbols()
-                .scope(root)
-                .map(|scope| scope.local_symbols_named("value")),
+            result.local_symbols().scope(root).map(|scope| scope.local_symbols_named("value")),
             Some(&[AnyLocalSymbolId::from(reused)][..])
         );
     }
@@ -792,22 +691,11 @@ mod tests {
 
         push_binding(&mut other, other_root, fixture.first, false);
 
-        representative_binding(
-            &mut other,
-            other_root,
-            [fixture.second],
-            SymbolOrdinal::new(1),
-            false,
-        );
+        representative_binding(&mut other, other_root, [fixture.second], SymbolOrdinal::new(1), false);
 
         let incompatible = other.checkpoint();
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                builder.rollback(incompatible)
-            }))
-            .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { builder.rollback(incompatible) })).is_err());
 
         assert!(builder.view().expression(expression).is_some());
 
@@ -816,10 +704,7 @@ mod tests {
         assert!(result.local_symbols().binding(retained).is_some());
 
         assert_eq!(
-            result
-                .local_symbols()
-                .scope(root)
-                .map(|scope| scope.local_symbols_named("value")),
+            result.local_symbols().scope(root).map(|scope| scope.local_symbols_named("value")),
             Some(&[AnyLocalSymbolId::from(retained)][..])
         );
     }
@@ -834,21 +719,16 @@ mod tests {
     fn builder_with_boundary(
         fixture: &crate::unit::test_support::Fixture,
         region: LocalSymbolRegionId,
-    ) -> (
-        BoundUnitLocalBuilder,
-        bray_symbols::LocalScopeId,
-        crate::unit::AnonymousCallableBoundary,
-    ) {
+    ) -> (BoundUnitLocalBuilder, bray_symbols::LocalScopeId, crate::unit::AnonymousCallableBoundary) {
         let outer = new_builder(fixture, region);
         let source = BoundSourceAnchor::new(fixture.first, fixture.version);
 
         let key = outer.nested_anonymous_callable_key(source);
 
-        let mut builder =
-            match BoundUnitLocalBuilder::new(BoundUnitId::new(7), key, region, TextSize::ZERO) {
-                Ok(builder) => builder,
-                Err(error) => panic!("nested unit builder must build: {error:?}"),
-            };
+        let mut builder = match BoundUnitLocalBuilder::new(BoundUnitId::new(7), key, region, TextSize::ZERO) {
+            Ok(builder) => builder,
+            Err(error) => panic!("nested unit builder must build: {error:?}"),
+        };
 
         let root = builder.root_scope();
         let boundary = push_root_anonymous_callable(&mut builder, root, fixture);
@@ -872,8 +752,7 @@ mod tests {
             Err(error) => panic!("test error type must build: {error:?}"),
         };
 
-        let origin =
-            BoundNodeOrigin::source(BoundSourceAnchor::new(fixture.first, fixture.version));
+        let origin = BoundNodeOrigin::source(BoundSourceAnchor::new(fixture.first, fixture.version));
 
         let expression = BoundExpression::Error(BoundErrorExpression::new(origin, error_type));
 

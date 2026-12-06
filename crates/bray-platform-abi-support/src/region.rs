@@ -10,11 +10,7 @@ pub struct MemoryRegion {
 impl MemoryRegion {
     /// Validates a readable region for a typed element count.
     pub fn read<T>(pointer: *const T, count: usize) -> Option<Self> {
-        Self::new(
-            pointer.cast(),
-            count.checked_mul(size_of::<T>())?,
-            align_of::<T>(),
-        )
+        Self::new(pointer.cast(), count.checked_mul(size_of::<T>())?, align_of::<T>())
     }
 
     /// Validates writable storage for one typed value.
@@ -25,10 +21,7 @@ impl MemoryRegion {
     fn new(pointer: *const u8, bytes: usize, alignment: usize) -> Option<Self> {
         let start = pointer.addr();
 
-        if !start.is_multiple_of(alignment)
-            || bytes != 0 && pointer.is_null()
-            || bytes > isize::MAX as usize
-        {
+        if !start.is_multiple_of(alignment) || bytes != 0 && pointer.is_null() || bytes > isize::MAX as usize {
             return None;
         }
 
@@ -45,18 +38,15 @@ impl MemoryRegion {
 
 /// Returns whether every region in one collection is pairwise disjoint.
 pub fn disjoint(regions: &[MemoryRegion]) -> bool {
-    regions.iter().enumerate().all(|(index, region)| {
-        regions
-            .iter()
-            .skip(index + 1)
-            .all(|other| !region.overlaps(*other))
-    })
+    regions
+        .iter()
+        .enumerate()
+        .all(|(index, region)| regions.iter().skip(index + 1).all(|other| !region.overlaps(*other)))
 }
 
 /// Returns whether no region in the left collection intersects the right collection.
 pub fn mutually_disjoint(left: &[MemoryRegion], right: &[MemoryRegion]) -> bool {
-    left.iter()
-        .all(|left| right.iter().all(|right| !left.overlaps(*right)))
+    left.iter().all(|left| right.iter().all(|right| !left.overlaps(*right)))
 }
 
 #[cfg(test)]
@@ -78,14 +68,7 @@ mod tests {
         assert!(mutually_disjoint(&[first], &[second]));
         assert!(!mutually_disjoint(&[first], &[first]));
 
-        assert!(
-            MemoryRegion::write(
-                (bytes.as_mut_ptr().cast::<u8>())
-                    .wrapping_add(1)
-                    .cast::<u64>()
-            )
-            .is_none()
-        );
+        assert!(MemoryRegion::write((bytes.as_mut_ptr().cast::<u8>()).wrapping_add(1).cast::<u64>()).is_none());
 
         assert!(MemoryRegion::read(std::ptr::null::<u8>(), 0).is_some());
         assert!(MemoryRegion::read(std::ptr::null::<u8>(), 1).is_none());

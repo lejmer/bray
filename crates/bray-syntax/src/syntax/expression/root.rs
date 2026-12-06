@@ -3,8 +3,8 @@ use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
     CallOperationSyntax, CasePatternSyntax, ConversionOperationSyntax, ElementIndexOperationSyntax,
     GenericArgumentListSyntax, MemberAccessOperationSyntax, NullablePropagationOperationSyntax,
-    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken,
-    TraitApplicationSyntax, TypeExpressionSyntax,
+    PrimaryExpressionSyntax, SliceIndexOperationSyntax, SyntaxKind, SyntaxToken, TraitApplicationSyntax,
+    TypeExpressionSyntax,
 };
 
 pub(in crate::syntax) fn first_expression(
@@ -12,14 +12,7 @@ pub(in crate::syntax) fn first_expression(
     node: &crate::green::GreenNode,
     start: bray_source::TextSize,
 ) -> Option<ExpressionSyntax> {
-    child_nodes(
-        source,
-        node,
-        start,
-        SyntaxKind::Expression,
-        ExpressionSyntax::from_green,
-    )
-    .next()
+    child_nodes(source, node, start, SyntaxKind::Expression, ExpressionSyntax::from_green).next()
 }
 
 define_source_syntax_node! {
@@ -164,14 +157,12 @@ impl ExpressionSyntax {
             return false;
         }
 
-        self.primary_expression()
-            .is_some_and(|primary| primary.is_block_shaped())
+        self.primary_expression().is_some_and(|primary| primary.is_block_shaped())
     }
 
     /// Returns the operator token when this expression is operator-shaped.
     pub fn operator_token(&self) -> Option<SyntaxToken> {
-        self.node
-            .first_child_token_matching(self.start, SyntaxKind::is_expression_operator)
+        self.node.first_child_token_matching(self.start, SyntaxKind::is_expression_operator)
     }
 
     /// Returns the primary-expression child when this is a primary expression.
@@ -190,10 +181,7 @@ impl ExpressionSyntax {
 impl ExpressionSyntaxBuilder {
     /// Appends an expression operator token.
     pub fn push_operator_token(&mut self, token: SyntaxToken) {
-        assert!(
-            token.kind().is_expression_operator(),
-            "expression.operator_token expected an expression operator"
-        );
+        assert!(token.kind().is_expression_operator(), "expression.operator_token expected an expression operator");
 
         self.node.push_token(token);
     }
@@ -237,10 +225,7 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left + right");
 
-        assert_eq!(
-            expression.operator_token().map(|token| token.kind()),
-            Some(SyntaxKind::PlusToken)
-        );
+        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PlusToken));
 
         assert_eq!(children.len(), 2);
     }

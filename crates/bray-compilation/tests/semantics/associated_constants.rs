@@ -35,20 +35,11 @@ fn associated_constants_preserve_direct_and_inherent_generic_arguments() {
         "#,
     );
 
-    assert_integer_constants(&compilation, &[
-        ("FIRST", 3),
-        ("SECOND", 5),
-        ("EXTRA_RESULT", 6),
-        ("ELEMENT", 7),
-    ]);
+    assert_integer_constants(&compilation, &[("FIRST", 3), ("SECOND", 5), ("EXTRA_RESULT", 6), ("ELEMENT", 7)]);
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -118,11 +109,7 @@ fn associated_constants_select_trait_overrides_and_defaults() {
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
@@ -185,11 +172,7 @@ fn associated_constants_keep_instantiations_distinct_in_conditions() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -227,10 +210,7 @@ fn associated_constants_report_rejected_and_recovered_references() {
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "rejected");
 
-        assert!(
-            lowered.diagnostics().has_errors(),
-            "{expression} must be rejected"
-        );
+        assert!(lowered.diagnostics().has_errors(), "{expression} must be rejected");
     }
 }
 
@@ -273,11 +253,7 @@ fn associated_constants_in_trait_default_aggregates_use_selected_self() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let value = source_constant_value(&compilation, "FIRST");
 
@@ -286,9 +262,7 @@ fn associated_constants_in_trait_default_aggregates_use_selected_self() {
     for name in ["SECOND", "THIRD"] {
         let value = source_constant_value(&compilation, name);
 
-        assert!(
-            matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3))
-        );
+        assert!(matches!(value.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3)));
     }
 }
 
@@ -453,38 +427,23 @@ fn associated_constants_follow_type_valued_qualifiers() {
     "#,
     );
 
-    assert_integer_constants(&compilation, &[
-        ("FIRST", 3),
-        ("SECOND", 5),
-        ("BORROWED", 6),
-        ("PROJECTED", 3),
-        ("GENERIC", 5),
-        ("CALLED", 5),
-    ]);
+    assert_integer_constants(
+        &compilation,
+        &[("FIRST", 3), ("SECOND", 5), ("BORROWED", 6), ("PROJECTED", 3), ("GENERIC", 5), ("CALLED", 5)],
+    );
 
     let projected = source_constant_value(&compilation, "DEFERRED_PROJECTED");
 
-    assert!(
-        matches!(projected.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3))
-    );
+    assert!(matches!(projected.kind(), ConstantValueKind::Integer(value) if value.to_u64() == Some(3)));
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 }
 
 #[test]
 fn type_valued_qualifiers_reject_runtime_uses() {
-    for expression in [
-        "Subjects.Target",
-        "subjects.Target",
-        "subjects.Target.VALUE",
-        "Subjects.Target.field",
-    ] {
+    for expression in ["Subjects.Target", "subjects.Target", "subjects.Target.VALUE", "Subjects.Target.field"] {
         let source = format!(
             r#"
         module app;
@@ -621,22 +580,13 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
         "#,
     );
 
-    assert_integer_constants(&compilation, &[
-        ("LITERAL", 7),
-        ("NESTED", 7),
-        ("DEFAULT", 7),
-        ("DISPATCHED", 20),
-    ]);
+    assert_integer_constants(&compilation, &[("LITERAL", 7), ("NESTED", 7), ("DEFAULT", 7), ("DISPATCHED", 20)]);
 }
 
 /// Asserts that the program checks cleanly and that each named constant has its integer value.
 #[track_caller]
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     for &(name, expected) in expected {
         let value = source_constant_value(compilation, name);

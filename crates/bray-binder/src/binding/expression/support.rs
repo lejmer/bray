@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundAssignmentOperator, BoundMemberSelector, BoundOperator, BoundReferenceTarget,
-    BoundStructuredExpressionKind, BoundUnresolvedReferenceKind, IterationSourceMode,
+    BoundAssignmentOperator, BoundMemberSelector, BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
+    BoundUnresolvedReferenceKind, IterationSourceMode,
 };
 use bray_symbols::MemberLookupResult;
 use bray_syntax::{SourceSyntaxNode, SyntaxKind};
@@ -8,9 +8,7 @@ use bray_syntax::{SourceSyntaxNode, SyntaxKind};
 use crate::binding::name::symbol_name;
 use crate::lookup::ResolvedName;
 
-pub(super) fn iteration_source_mode(
-    syntax: &bray_syntax::IterationSourceSyntax,
-) -> IterationSourceMode {
+pub(super) fn iteration_source_mode(syntax: &bray_syntax::IterationSourceSyntax) -> IterationSourceMode {
     iteration_source_mode_from_kind(syntax.mode_token().map(|token| token.kind()))
 }
 
@@ -88,9 +86,7 @@ pub(super) fn structured_kind(kind: SyntaxKind) -> Option<BoundStructuredExpress
     })
 }
 
-pub(super) fn member_selector(
-    operation: &bray_syntax::MemberAccessOperationSyntax,
-) -> Option<BoundMemberSelector> {
+pub(super) fn member_selector(operation: &bray_syntax::MemberAccessOperationSyntax) -> Option<BoundMemberSelector> {
     if let Some(token) = operation.identifier_token() {
         return symbol_name(operation.source(), &token).map(BoundMemberSelector::Name);
     }
@@ -114,9 +110,7 @@ pub(super) enum ReferenceResolution {
     Unresolved(BoundUnresolvedReferenceKind, Vec<BoundReferenceTarget>),
 }
 
-pub(super) fn classify_reference_result(
-    result: MemberLookupResult<ResolvedName>,
-) -> ReferenceResolution {
+pub(super) fn classify_reference_result(result: MemberLookupResult<ResolvedName>) -> ReferenceResolution {
     let result = result.map(reference_target, reference_target);
 
     match result {
@@ -124,26 +118,21 @@ pub(super) fn classify_reference_result(
         MemberLookupResult::NotFound => {
             ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::NotFound, Vec::new())
         }
-        MemberLookupResult::UndeclaredDependency => ReferenceResolution::Unresolved(
-            BoundUnresolvedReferenceKind::UndeclaredDependency,
-            Vec::new(),
-        ),
-        MemberLookupResult::WrongKind(candidates) => ReferenceResolution::Unresolved(
-            BoundUnresolvedReferenceKind::WrongKind,
-            candidates.into_vec(),
-        ),
-        MemberLookupResult::Ambiguous(candidates) => ReferenceResolution::Unresolved(
-            BoundUnresolvedReferenceKind::Ambiguous,
-            candidates.into_vec(),
-        ),
-        MemberLookupResult::Inaccessible(candidates) => ReferenceResolution::Unresolved(
-            BoundUnresolvedReferenceKind::Inaccessible,
-            candidates.into_vec(),
-        ),
-        MemberLookupResult::Malformed(candidates) => ReferenceResolution::Unresolved(
-            BoundUnresolvedReferenceKind::Malformed,
-            candidates.into_vec(),
-        ),
+        MemberLookupResult::UndeclaredDependency => {
+            ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::UndeclaredDependency, Vec::new())
+        }
+        MemberLookupResult::WrongKind(candidates) => {
+            ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::WrongKind, candidates.into_vec())
+        }
+        MemberLookupResult::Ambiguous(candidates) => {
+            ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::Ambiguous, candidates.into_vec())
+        }
+        MemberLookupResult::Inaccessible(candidates) => {
+            ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::Inaccessible, candidates.into_vec())
+        }
+        MemberLookupResult::Malformed(candidates) => {
+            ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::Malformed, candidates.into_vec())
+        }
     }
 }
 
@@ -156,19 +145,10 @@ mod tests {
 
     #[test]
     fn iteration_source_modes_preserve_shared_mutable_and_move_access() {
-        assert_eq!(
-            iteration_source_mode_from_kind(None),
-            IterationSourceMode::Shared
-        );
+        assert_eq!(iteration_source_mode_from_kind(None), IterationSourceMode::Shared);
 
-        assert_eq!(
-            iteration_source_mode_from_kind(Some(SyntaxKind::MutKeyword)),
-            IterationSourceMode::Mutable
-        );
+        assert_eq!(iteration_source_mode_from_kind(Some(SyntaxKind::MutKeyword)), IterationSourceMode::Mutable);
 
-        assert_eq!(
-            iteration_source_mode_from_kind(Some(SyntaxKind::MoveKeyword)),
-            IterationSourceMode::Move
-        );
+        assert_eq!(iteration_source_mode_from_kind(Some(SyntaxKind::MoveKeyword)), IterationSourceMode::Move);
     }
 }

@@ -18,14 +18,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let range_type = self.types.map(cursor.ty())?;
         let range = llvm(self.builder.build_load(range_type, pointer, "range.cursor"))?;
 
-        let fields = match self
-            .type_mapping(cursor.ty())
-            .map(|mapping| mapping.kind().clone())
-        {
+        let fields = match self.type_mapping(cursor.ty()).map(|mapping| mapping.kind().clone()) {
             Some(CodegenTypeKind::Aggregate(fields)) => fields,
-            unexpected => panic!(
-                "checked MIR translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
         };
 
         let start_index = self.aggregate_element(&fields, 0)?;
@@ -34,32 +29,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let start = extract_value(&self.builder, range, start_index)?.into_int_value();
         let end = extract_value(&self.builder, range, end_index)?.into_int_value();
 
-        let predicate = match self
-            .type_mapping(element_type)
-            .map(|mapping| mapping.kind())
-        {
+        let predicate = match self.type_mapping(element_type).map(|mapping| mapping.kind()) {
             Some(CodegenTypeKind::SignedInteger(_)) => IntPredicate::SLT,
             Some(CodegenTypeKind::UnsignedInteger(_)) => IntPredicate::ULT,
-            unexpected => panic!(
-                "checked MIR translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
         };
 
-        let present = llvm(
-            self.builder
-                .build_int_compare(predicate, start, end, "range.present"),
-        )?;
+        let present = llvm(self.builder.build_int_compare(predicate, start, end, "range.present"))?;
 
-        let incremented = llvm(self.builder.build_int_add(
-            start,
-            start.get_type().const_int(1, false),
-            "range.incremented",
-        ))?;
+        let incremented =
+            llvm(self.builder.build_int_add(start, start.get_type().const_int(1, false), "range.incremented"))?;
 
-        let next = llvm(
-            self.builder
-                .build_select(present, incremented, start, "range.next"),
-        )?;
+        let next = llvm(self.builder.build_select(present, incremented, start, "range.next"))?;
 
         let range = insert_value(
             &self.builder,
@@ -70,10 +51,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(pointer, range))?;
 
-        let item_block = self
-            .unit
-            .block(item)
-            .expect("checked MIR translation requires an established mapping or value");
+        let item_block =
+            self.unit.block(item).expect("checked MIR translation requires an established mapping or value");
 
         let [parameter] = item_block.parameters() else {
             panic!("checked MIR translation violated an established compiler contract");
@@ -95,10 +74,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         phi.add_incoming(&[(&element, item_route)]);
         self.builder.position_at_end(source);
 
-        llvm(
-            self.builder
-                .build_conditional_branch(present, item_route, exhausted_route),
-        )?;
+        llvm(self.builder.build_conditional_branch(present, item_route, exhausted_route))?;
 
         Ok(())
     }

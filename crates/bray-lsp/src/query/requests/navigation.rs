@@ -1,7 +1,6 @@
 use super::QueryError;
 use super::presentation::{
-    declaration_label, declaration_name, declaration_symbol_kind, location_for_anchor, lsp_range,
-    source,
+    declaration_label, declaration_name, declaration_symbol_kind, location_for_anchor, lsp_range, source,
 };
 use crate::model::Position;
 use crate::model::{DocumentSymbol, Hover, Location, MarkupContent};
@@ -22,19 +21,10 @@ pub(super) fn hover(
     let mut sections = Vec::new();
     let mut range = None;
 
-    match compilation.declaration_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )? {
-        SemanticAvailability::Available(declaration)
-        | SemanticAvailability::Recovered(Some(declaration)) => {
+    match compilation.declaration_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
+        SemanticAvailability::Available(declaration) | SemanticAvailability::Recovered(Some(declaration)) => {
             if let Some(record) = compilation.declaration_table().declaration(declaration) {
-                sections.push(format!(
-                    "```bray\n{}\n```",
-                    declaration_label(source, record)
-                ));
+                sections.push(format!("```bray\n{}\n```", declaration_label(source, record)));
 
                 range = lsp_range(source, record.range());
             }
@@ -42,12 +32,7 @@ pub(super) fn hover(
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {}
     }
 
-    match compilation.expression_type_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )? {
+    match compilation.expression_type_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
         SemanticAvailability::Available(result) | SemanticAvailability::Recovered(Some(result)) => {
             let values = compilation.semantic_value_store()?;
             let symbols = compilation.symbol_graph()?;
@@ -64,10 +49,7 @@ pub(super) fn hover(
     }
 
     Ok(Some(Hover {
-        contents: MarkupContent {
-            kind: "markdown",
-            value: sections.join("\n\n"),
-        },
+        contents: MarkupContent { kind: "markdown", value: sections.join("\n\n") },
         range,
     }))
 }
@@ -80,25 +62,17 @@ pub(super) fn definition(
     let source = source(document)?;
     let offset = offset_for_position(source, position)?;
 
-    let definition = document.compilation.definition_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let definition =
+        document.compilation.definition_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
 
     let anchor = match definition {
-        SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => {
-            anchor
-        }
+        SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => anchor,
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {
             return Ok(None);
         }
     };
 
-    location_for_anchor(document.compilation.as_ref(), anchor)
-        .ok_or(QueryError::MissingLocation(anchor))
-        .map(Some)
+    location_for_anchor(document.compilation.as_ref(), anchor).ok_or(QueryError::MissingLocation(anchor)).map(Some)
 }
 
 pub(super) fn references(
@@ -111,16 +85,10 @@ pub(super) fn references(
     let offset = offset_for_position(source, position)?;
     let compilation = document.compilation.as_ref();
 
-    let references = compilation.references_at(
-        document.source_id,
-        offset,
-        cancellation,
-        QueryPriority::Interactive,
-    )?;
+    let references = compilation.references_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
 
     let references = match references {
-        SemanticAvailability::Available(references)
-        | SemanticAvailability::Recovered(Some(references)) => references,
+        SemanticAvailability::Available(references) | SemanticAvailability::Recovered(Some(references)) => references,
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {
             return Ok(Vec::new());
         }
@@ -129,14 +97,8 @@ pub(super) fn references(
     let definition = if include_declaration {
         None
     } else {
-        match compilation.definition_at(
-            document.source_id,
-            offset,
-            cancellation,
-            QueryPriority::Interactive,
-        )? {
-            SemanticAvailability::Available(anchor)
-            | SemanticAvailability::Recovered(Some(anchor)) => Some(anchor),
+        match compilation.definition_at(document.source_id, offset, cancellation, QueryPriority::Interactive)? {
+            SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => Some(anchor),
             SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => None,
         }
     };
@@ -171,12 +133,7 @@ pub(super) fn document_symbols(
     let source = source(document)?;
     let table = document.compilation.declaration_table();
 
-    Ok(symbols_in_container(
-        source,
-        table,
-        table.root_container(),
-        document.source_id,
-    ))
+    Ok(symbols_in_container(source, table, table.root_container(), document.source_id))
 }
 
 fn symbols_in_container(

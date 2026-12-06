@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_symbols::{
-    StaticReferenceSelection, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
-};
+use bray_symbols::{StaticReferenceSelection, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use crate::{MirFieldReference, MirOperand, MirSourceAnchor, MirStorageId};
 
@@ -122,11 +120,7 @@ pub struct MirProjection {
 impl MirProjection {
     /// Creates a typed projection step.
     pub const fn new(kind: MirProjectionKind, source_type: TypeId, result_type: TypeId) -> Self {
-        Self {
-            kind,
-            source_type,
-            result_type,
-        }
+        Self { kind, source_type, result_type }
     }
 
     /// Returns the projection operation.
@@ -154,14 +148,10 @@ pub struct MirPlace {
 }
 
 impl MirPlace {
-    pub(crate) fn remap_local_ids(
-        &mut self,
-        mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping,
-    ) {
+    pub(crate) fn remap_local_ids(&mut self, mappings: &impl crate::unit::local_id_remap::MirLocalIdMapping) {
         let replacement = mappings.storage_place(self.storage);
 
-        self.storage =
-            replacement.map_or_else(|| mappings.storage(self.storage), MirPlace::storage);
+        self.storage = replacement.map_or_else(|| mappings.storage(self.storage), MirPlace::storage);
 
         self.ty = mappings.ty(self.ty);
 
@@ -198,21 +188,13 @@ impl MirPlace {
             }
 
             // Each instruction owns its complete path into the caller's shared record.
-            self.projections = replacement
-                .projections()
-                .iter()
-                .cloned()
-                .chain(self.projections.iter().cloned())
-                .collect();
+            self.projections =
+                replacement.projections().iter().cloned().chain(self.projections.iter().cloned()).collect();
         }
     }
 
     /// Creates a place from its root storage, source-order projections, and resulting type.
-    pub fn new(
-        storage: MirStorageId,
-        projections: impl IntoIterator<Item = MirProjection>,
-        ty: TypeId,
-    ) -> Self {
+    pub fn new(storage: MirStorageId, projections: impl IntoIterator<Item = MirProjection>, ty: TypeId) -> Self {
         Self {
             storage,
             projections: shared_slice(projections),
@@ -223,11 +205,7 @@ impl MirPlace {
     /// Returns a new place extending this checked path by one typed projection.
     pub fn project(&self, kind: MirProjectionKind, ty: TypeId) -> Self {
         // A projected place owns its path independently of the retained parent place.
-        let projections = self
-            .projections
-            .iter()
-            .cloned()
-            .chain([MirProjection::new(kind, self.ty, ty)]);
+        let projections = self.projections.iter().cloned().chain([MirProjection::new(kind, self.ty, ty)]);
 
         Self::new(self.storage, projections, ty)
     }
@@ -256,25 +234,17 @@ mod tests {
 
     #[test]
     fn extending_a_place_preserves_the_parent_and_each_projection_type() {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let leaf = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let leaf = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let inner = values
-            .intern_type(TypeData::tuple([leaf]))
-            .expect("fixture type must be interned");
+        let inner = values.intern_type(TypeData::tuple([leaf])).expect("fixture type must be interned");
 
-        let outer = values
-            .intern_type(TypeData::tuple([inner]))
-            .expect("fixture type must be interned");
+        let outer = values.intern_type(TypeData::tuple([inner])).expect("fixture type must be interned");
 
         let storage = MirStorageId::from_slot(MirUnitId::new(4), 2);
 
-        let parent =
-            MirPlace::new(storage, [], outer).project(MirProjectionKind::TupleField(0), inner);
+        let parent = MirPlace::new(storage, [], outer).project(MirProjectionKind::TupleField(0), inner);
 
         let child = parent.project(MirProjectionKind::TupleField(0), leaf);
 

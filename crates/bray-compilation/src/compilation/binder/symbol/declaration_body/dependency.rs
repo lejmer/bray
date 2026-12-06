@@ -1,14 +1,14 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement,
-    BoundDependencySubject, StorageAccessId, StorageIdentity, StoragePlan, StorageProjection,
+    BoundDependencyContract, BoundDependencyGuard, BoundDependencyRequirement, BoundDependencySubject, StorageAccessId,
+    StorageIdentity, StoragePlan, StorageProjection,
 };
 use bray_symbols::{
-    DeclarationDirectivesQuery, DependencyContractTemplateData, DependencyContractTemplateId,
-    DependencyGuard, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
-    DependencySubject, DependencySubjectRoot, DirectiveKind, StaticInstanceTemplateQuery,
-    StaticStorageDuration, StaticSymbolId, SymbolOrdinal, SymbolQueryRequest,
+    DeclarationDirectivesQuery, DependencyContractTemplateData, DependencyContractTemplateId, DependencyGuard,
+    DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
+    DirectiveKind, StaticInstanceTemplateQuery, StaticStorageDuration, StaticSymbolId, SymbolOrdinal,
+    SymbolQueryRequest,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -22,9 +22,7 @@ pub(in crate::compilation) fn extend_dependency_contract_with_statics(
         return Ok(contract);
     }
 
-    let template = context
-        .semantic_values()
-        .dependency_contract_template_data(contract);
+    let template = context.semantic_values().dependency_contract_template_data(contract);
 
     let mut requirements = template.requirements().to_vec();
 
@@ -37,7 +35,10 @@ pub(in crate::compilation) fn extend_dependency_contract_with_statics(
 
     Ok(context
         .semantic_values()
-        .intern_dependency_contract_template(template.with_requirements(requirements)).unwrap_or_else(|error| panic!("extend_dependency_contract_with_statics must satisfy its checked construction contract: {error:?}")))
+        .intern_dependency_contract_template(template.with_requirements(requirements))
+        .unwrap_or_else(|error| {
+            panic!("extend_dependency_contract_with_statics must satisfy its checked construction contract: {error:?}")
+        }))
 }
 
 pub(in crate::compilation::binder::symbol) fn portable_dependency_contract(
@@ -55,7 +56,10 @@ pub(in crate::compilation::binder::symbol) fn portable_dependency_contract(
 
     Ok(context
         .semantic_values()
-        .intern_dependency_contract_template(DependencyContractTemplateData::new(requirements)).unwrap_or_else(|error| panic!("portable_dependency_contract must satisfy its checked construction contract: {error:?}")))
+        .intern_dependency_contract_template(DependencyContractTemplateData::new(requirements))
+        .unwrap_or_else(|error| {
+            panic!("portable_dependency_contract must satisfy its checked construction contract: {error:?}")
+        }))
 }
 
 fn portable_requirement(
@@ -69,10 +73,7 @@ fn portable_requirement(
                 return Ok(None);
             };
 
-            Ok(Some(DependencyRequirement::direct(
-                subject.subject,
-                (*kind).into(),
-            )))
+            Ok(Some(DependencyRequirement::direct(subject.subject, (*kind).into())))
         }
         BoundDependencyRequirement::Value { source, path, .. } => {
             let Some(mut subject) = portable_subject(context, storage, *source)? else {
@@ -87,10 +88,7 @@ fn portable_requirement(
                 subject.append_projection(projection);
             }
 
-            Ok(Some(DependencyRequirement::direct(
-                subject.subject,
-                DependencyRequirementKind::ValueDependencies,
-            )))
+            Ok(Some(DependencyRequirement::direct(subject.subject, DependencyRequirementKind::ValueDependencies)))
         }
         BoundDependencyRequirement::Guarded(guarded) => {
             let Some(guard) = portable_guard(context, storage, guarded.guard())? else {
@@ -118,32 +116,25 @@ fn portable_guard(
     guard: BoundDependencyGuard,
 ) -> BindingQueryResult<Option<DependencyGuard>> {
     match guard {
-        BoundDependencyGuard::NullablePresent(access) => Ok(portable_guard_subject(
-            context,
-            storage,
-            access,
-            |projection| matches!(projection, StorageProjection::NullableValue),
-        )?
-        .map(|subject| DependencyGuard::NullablePresent(subject.subject))),
-        BoundDependencyGuard::ActiveUnionVariant { access, variant } => {
-            Ok(
-                portable_guard_subject(context, storage, access, |projection| {
-                    matches!(
-                        projection,
-                        StorageProjection::ActiveUnionPayloadField {
-                            variant: candidate,
-                            ..
-                        } if *candidate == variant
-                    )
-                })?
-                .map(|subject| DependencyGuard::ActiveUnionVariant {
-                    subject: subject.subject,
-                    variant,
-                }),
-            )
+        BoundDependencyGuard::NullablePresent(access) => {
+            Ok(portable_guard_subject(context, storage, access, |projection| {
+                matches!(projection, StorageProjection::NullableValue)
+            })?
+            .map(|subject| DependencyGuard::NullablePresent(subject.subject)))
         }
-        BoundDependencyGuard::BorrowCapabilityActive(_)
-        | BoundDependencyGuard::ScopedCapabilityLive(_) => Ok(None),
+        BoundDependencyGuard::ActiveUnionVariant { access, variant } => {
+            Ok(portable_guard_subject(context, storage, access, |projection| {
+                matches!(
+                    projection,
+                    StorageProjection::ActiveUnionPayloadField {
+                        variant: candidate,
+                        ..
+                    } if *candidate == variant
+                )
+            })?
+            .map(|subject| DependencyGuard::ActiveUnionVariant { subject: subject.subject, variant }))
+        }
+        BoundDependencyGuard::BorrowCapabilityActive(_) | BoundDependencyGuard::ScopedCapabilityLive(_) => Ok(None),
     }
 }
 
@@ -153,33 +144,31 @@ fn portable_bound_subject(
     subject: BoundDependencySubject,
 ) -> BindingQueryResult<Option<PortableSubject>> {
     match subject {
-        BoundDependencySubject::Storage(identity) => {
-            portable_storage_identity(context, storage, identity)
-        }
+        BoundDependencySubject::Storage(identity) => portable_storage_identity(context, storage, identity),
         BoundDependencySubject::StorageAccess(access) => portable_subject(context, storage, access),
         BoundDependencySubject::BorrowCapability(capability) => {
             let capability = storage.borrow_capability(capability).ok_or_else(|| {
-                panic!("A storage borrow identity has no retained capability. in portable_bound_subject, borrow: {:?}", capability)
+                panic!(
+                    "A storage borrow identity has no retained capability. in portable_bound_subject, borrow: {:?}",
+                    capability
+                )
             })?;
 
             portable_subject(context, storage, capability.access())
         }
-        BoundDependencySubject::ImplementationWitness(witness) => Ok(Some(PortableSubject::root(
-            DependencySubjectRoot::ImplementationWitness(witness),
-        ))),
-        BoundDependencySubject::ImplementationRequirement(requirement) => {
-            Ok(Some(PortableSubject::root(
-                DependencySubjectRoot::ImplementationRequirement(requirement),
-            )))
+        BoundDependencySubject::ImplementationWitness(witness) => {
+            Ok(Some(PortableSubject::root(DependencySubjectRoot::ImplementationWitness(witness))))
         }
-        BoundDependencySubject::ProductStatic(id) => Ok(Some(PortableSubject::root(
-            DependencySubjectRoot::ProductStatic(id),
-        ))),
-        BoundDependencySubject::ExactThreadStatic(id) => Ok(Some(PortableSubject::root(
-            DependencySubjectRoot::ExactThreadStatic(id),
-        ))),
-        BoundDependencySubject::ScopedCapability(_)
-        | BoundDependencySubject::LifecycleObligation(_) => Ok(None),
+        BoundDependencySubject::ImplementationRequirement(requirement) => {
+            Ok(Some(PortableSubject::root(DependencySubjectRoot::ImplementationRequirement(requirement))))
+        }
+        BoundDependencySubject::ProductStatic(id) => {
+            Ok(Some(PortableSubject::root(DependencySubjectRoot::ProductStatic(id))))
+        }
+        BoundDependencySubject::ExactThreadStatic(id) => {
+            Ok(Some(PortableSubject::root(DependencySubjectRoot::ExactThreadStatic(id))))
+        }
+        BoundDependencySubject::ScopedCapability(_) | BoundDependencySubject::LifecycleObligation(_) => Ok(None),
     }
 }
 
@@ -190,9 +179,7 @@ fn portable_subject(
 ) -> BindingQueryResult<Option<PortableSubject>> {
     let projection_count = storage
         .resolved_projections(access)
-        .unwrap_or_else(|| {
-            panic!("portable dependency must retain planned storage access {access:?}")
-        })
+        .unwrap_or_else(|| panic!("portable dependency must retain planned storage access {access:?}"))
         .len();
 
     portable_subject_with_projection_count(context, storage, access, projection_count)
@@ -204,9 +191,9 @@ fn portable_guard_subject(
     access: StorageAccessId,
     is_guard_projection: impl FnOnce(&StorageProjection) -> bool,
 ) -> BindingQueryResult<Option<PortableSubject>> {
-    let projections = storage.resolved_projections(access).unwrap_or_else(|| {
-        panic!("portable dependency must retain planned storage access {access:?}")
-    });
+    let projections = storage
+        .resolved_projections(access)
+        .unwrap_or_else(|| panic!("portable dependency must retain planned storage access {access:?}"));
 
     let projection_count = if projections.last().is_some_and(is_guard_projection) {
         projections.len().saturating_sub(1)
@@ -233,9 +220,7 @@ fn portable_subject_with_projection_count(
 
     for projection in storage
         .resolved_projections(access)
-        .unwrap_or_else(|| {
-            panic!("portable dependency must retain planned storage access {access:?}")
-        })
+        .unwrap_or_else(|| panic!("portable dependency must retain planned storage access {access:?}"))
         .iter()
         .take(projection_count)
     {
@@ -280,16 +265,18 @@ fn portable_storage_identity(
 
     let root = match identity {
         StorageIdentity::Parameter(parameter) => {
-            let parameter = context.symbols().callable_parameter(parameter).ok_or(
-                BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())),
-            )?;
+            let parameter = context
+                .symbols()
+                .callable_parameter(parameter)
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
 
             DependencySubjectRoot::Parameter(SymbolOrdinal::new(parameter.ordinal()))
         }
         StorageIdentity::PredicateParameter(parameter) => {
-            let parameter = context.symbols().predicate_parameter(parameter).ok_or(
-                BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())),
-            )?;
+            let parameter = context
+                .symbols()
+                .predicate_parameter(parameter)
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
 
             DependencySubjectRoot::Parameter(SymbolOrdinal::new(parameter.ordinal()))
         }
@@ -298,14 +285,14 @@ fn portable_storage_identity(
             let root = static_dependency_root(context, selection.template().declaration())?;
             let duration = root.static_duration().expect("static declarations retain their ownership domain");
 
-            let reference = context.semantic_values().intern_static_reference(selection.as_ref().clone())
+            let reference = context
+                .semantic_values()
+                .intern_static_reference(selection.as_ref().clone())
                 .expect("planned static reference fits the semantic store");
 
             DependencySubjectRoot::StaticInstance(reference, duration)
         }
-        StorageIdentity::Result(_) | StorageIdentity::PostconditionResult(_) => {
-            DependencySubjectRoot::Result
-        }
+        StorageIdentity::Result(_) | StorageIdentity::PostconditionResult(_) => DependencySubjectRoot::Result,
         StorageIdentity::LocalOwned(_)
         | StorageIdentity::Alternative { .. }
         | StorageIdentity::ContractParameter(_)
@@ -330,8 +317,7 @@ pub(in crate::compilation) fn static_dependency_root(
     id: bray_symbols::StaticSymbolId,
 ) -> BindingQueryResult<DependencySubjectRoot> {
     if context.imported_semantic_address(id.into())?.is_some() {
-        let template = context
-            .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(id))?;
+        let template = context.resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(id))?;
 
         return Ok(match template.value().duration() {
             StaticStorageDuration::Product => DependencySubjectRoot::ProductStatic(id),
@@ -339,22 +325,13 @@ pub(in crate::compilation) fn static_dependency_root(
         });
     }
 
-    let directives = context.resolve_symbol_query(SymbolQueryRequest::<
-        DeclarationDirectivesQuery,
-    >::new(id.into()))?;
+    let directives = context.resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(id.into()))?;
 
-    Ok(
-        if directives
-            .value()
-            .directives()
-            .iter()
-            .any(|directive| directive.kind() == DirectiveKind::ThreadLocal)
-        {
-            DependencySubjectRoot::ExactThreadStatic(id)
-        } else {
-            DependencySubjectRoot::ProductStatic(id)
-        },
-    )
+    Ok(if directives.value().directives().iter().any(|directive| directive.kind() == DirectiveKind::ThreadLocal) {
+        DependencySubjectRoot::ExactThreadStatic(id)
+    } else {
+        DependencySubjectRoot::ProductStatic(id)
+    })
 }
 
 struct PortableSubject {
@@ -363,19 +340,13 @@ struct PortableSubject {
 
 impl PortableSubject {
     fn root(root: DependencySubjectRoot) -> Self {
-        Self {
-            subject: DependencySubject::root(root),
-        }
+        Self { subject: DependencySubject::root(root) }
     }
 
     fn append_projection(&mut self, projection: DependencyProjection) {
         self.subject = DependencySubject::new(
             self.subject.subject_root(),
-            self.subject
-                .projections()
-                .iter()
-                .copied()
-                .chain([projection]),
+            self.subject.projections().iter().copied().chain([projection]),
         );
     }
 }

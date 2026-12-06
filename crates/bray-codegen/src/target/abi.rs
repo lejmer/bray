@@ -49,25 +49,17 @@ pub struct TargetAbi(Arc<[CallableAbiMapping]>);
 
 impl TargetAbi {
     /// Creates a mapping that covers every language-level callable ABI exactly once.
-    pub fn try_new(
-        mappings: impl IntoIterator<Item = CallableAbiMapping>,
-    ) -> Result<Self, TargetAbiBuildError> {
+    pub fn try_new(mappings: impl IntoIterator<Item = CallableAbiMapping>) -> Result<Self, TargetAbiBuildError> {
         let mut mappings: Vec<_> = mappings.into_iter().collect();
 
         mappings.sort_unstable_by_key(CallableAbiMapping::abi);
 
-        if mappings
-            .windows(2)
-            .any(|pair| pair[0].abi() == pair[1].abi())
-        {
+        if mappings.windows(2).any(|pair| pair[0].abi() == pair[1].abi()) {
             return Err(TargetAbiBuildError::DuplicateAbi);
         }
 
         for abi in [CallableAbi::Bray, CallableAbi::C, CallableAbi::System] {
-            if mappings
-                .binary_search_by_key(&abi, CallableAbiMapping::abi)
-                .is_err()
-            {
+            if mappings.binary_search_by_key(&abi, CallableAbiMapping::abi).is_err() {
                 return Err(TargetAbiBuildError::MissingAbi(abi));
             }
         }
@@ -82,10 +74,7 @@ impl TargetAbi {
 
     /// Returns the exact convention selected for one callable ABI.
     pub fn convention(&self, abi: CallableAbi) -> Option<&TargetCallingConvention> {
-        self.0
-            .binary_search_by_key(&abi, CallableAbiMapping::abi)
-            .ok()
-            .map(|index| self.0[index].convention())
+        self.0.binary_search_by_key(&abi, CallableAbiMapping::abi).ok().map(|index| self.0[index].convention())
     }
 }
 
@@ -127,10 +116,7 @@ mod tests {
         };
 
         assert_eq!(
-            abi.mappings()
-                .iter()
-                .map(CallableAbiMapping::abi)
-                .collect::<Vec<_>>(),
+            abi.mappings().iter().map(CallableAbiMapping::abi).collect::<Vec<_>>(),
             [CallableAbi::Bray, CallableAbi::C, CallableAbi::System]
         );
     }

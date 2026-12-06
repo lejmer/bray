@@ -13,10 +13,7 @@ fn assert_command_help(command: &Command) {
         command.get_name()
     );
 
-    for argument in command
-        .get_arguments()
-        .filter(|argument| !argument.is_hide_set())
-    {
+    for argument in command.get_arguments().filter(|argument| !argument.is_hide_set()) {
         assert!(
             argument.get_help().is_some() || argument.get_long_help().is_some(),
             "argument `{}` on command `{}` must have help",
@@ -35,10 +32,7 @@ fn assert_command_help(command: &Command) {
         }
     }
 
-    for subcommand in command
-        .get_subcommands()
-        .filter(|subcommand| !subcommand.is_hide_set())
-    {
+    for subcommand in command.get_subcommands().filter(|subcommand| !subcommand.is_hide_set()) {
         assert_command_help(subcommand);
     }
 }

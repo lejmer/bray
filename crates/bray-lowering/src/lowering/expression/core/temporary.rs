@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator,
-    BoundStructuredExpressionKind, SemanticSelection,
+    BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
+    SemanticSelection,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
@@ -18,23 +18,14 @@ impl Lowerer<'_> {
         let mut pending = expressions.into_iter().collect::<Vec<_>>();
 
         while let Some(expression) = pending.pop() {
-            let bound = self
-                .input
-                .unit()
-                .view()
-                .expression(expression)
-                .unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingBoundNode {value:?}",
-                        value = expression
-                    )
-                });
+            let bound = self.input.unit().view().expression(expression).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression)
+            });
 
             let changes_block = match bound {
-                BoundExpression::Binary(binary) => matches!(
-                    binary.operator(),
-                    BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-                ),
+                BoundExpression::Binary(binary) => {
+                    matches!(binary.operator(), BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
+                }
                 BoundExpression::Structured(structured) => !matches!(
                     structured.kind(),
                     BoundStructuredExpressionKind::Unit
@@ -64,10 +55,7 @@ impl Lowerer<'_> {
                 Some(SemanticSelection::Call(selection)) => {
                     selection.evaluates_defaults()
                         || (selection.abi() == CallableAbi::Bray
-                            && matches!(
-                                selection.resolution().result(),
-                                BoundCallResult::Immediate(_)
-                            )
+                            && matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
                             && selection.implementation_hook().is_none())
                 }
                 Some(SemanticSelection::Operation(operation)) => {
@@ -83,10 +71,7 @@ impl Lowerer<'_> {
                     self.input
                         .available_compiler_known_symbols()
                         .symbol_implementation(selection.iterate().definition().symbol()),
-                    Some(
-                        ImplementationHook::RangeSharedIterate
-                            | ImplementationHook::RangeMoveIterate
-                    )
+                    Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate)
                 ),
                 Some(
                     SemanticSelection::Reference(_)
@@ -157,48 +142,24 @@ impl Lowerer<'_> {
 
         let Some(temporary) = temporary else {
             if required {
-                let place = self.materialize_synthetic_place(
-                    current,
-                    Self::retained_source(&lowered.source),
-                    value,
-                    ty,
-                )?;
+                let place =
+                    self.materialize_synthetic_place(current, Self::retained_source(&lowered.source), value, ty)?;
 
-                return Ok(LoweredExpression::continuing(
-                    current,
-                    Some(MirOperand::Move(place)),
-                    lowered.source,
-                ));
+                return Ok(LoweredExpression::continuing(current, Some(MirOperand::Move(place)), lowered.source));
             }
 
-            return Ok(LoweredExpression::continuing(
-                current,
-                Some(value),
-                lowered.source,
-            ));
+            return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
         };
 
         let requires_lifecycle_storage = self.input.requires_lifecycle_storage(temporary);
 
         if !required && !requires_lifecycle_storage {
-            return Ok(LoweredExpression::continuing(
-                current,
-                Some(value),
-                lowered.source,
-            ));
+            return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
         }
 
-        let origin = self
-            .input
-            .unit()
-            .view()
-            .expression(expression)
-            .map(BoundExpression::origin)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = expression
-                )
+        let origin =
+            self.input.unit().view().expression(expression).map(BoundExpression::origin).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression)
             });
 
         let place = self.place_for_identity(temporary, ty, origin)?;
@@ -206,11 +167,7 @@ impl Lowerer<'_> {
         if value.reads_from(&place) {
             self.initialized_temporaries.insert(temporary);
 
-            return Ok(LoweredExpression::continuing(
-                current,
-                Some(value),
-                lowered.source,
-            ));
+            return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
         }
 
         self.push_operation(
@@ -226,11 +183,7 @@ impl Lowerer<'_> {
 
         self.initialized_temporaries.insert(temporary);
 
-        Ok(LoweredExpression::continuing(
-            current,
-            Some(MirOperand::Move(place)),
-            lowered.source,
-        ))
+        Ok(LoweredExpression::continuing(current, Some(MirOperand::Move(place)), lowered.source))
     }
 
     pub(in crate::lowering) fn materialize_synthetic_place(
@@ -240,11 +193,7 @@ impl Lowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirPlace, LoweringError> {
-        let storage = self.builder.push_storage(
-            Self::retained_source(&source),
-            MirStorageKind::Temporary,
-            ty,
-        )?;
+        let storage = self.builder.push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
 
         let place = MirPlace::new(storage, [], ty);
 

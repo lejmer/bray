@@ -2,8 +2,7 @@ use std::sync::Arc;
 
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::{
-    ForeignCallableDirection, InterfaceSymbolId, NativeLinkRequirement, NativeSymbolContract,
-    StaticStorageDuration,
+    ForeignCallableDirection, InterfaceSymbolId, NativeLinkRequirement, NativeSymbolContract, StaticStorageDuration,
 };
 
 use crate::{InterfaceCheckedTemplate, InterfaceValidationError};
@@ -62,10 +61,7 @@ impl InterfaceExecutableTemplate {
     }
 
     /// Returns a template associated with one private platform-service implementation.
-    pub const fn with_platform_service(
-        mut self,
-        role: Option<bray_runtime_interface::PlatformServiceRole>,
-    ) -> Self {
+    pub const fn with_platform_service(mut self, role: Option<bray_runtime_interface::PlatformServiceRole>) -> Self {
         self.platform_service = role;
 
         self
@@ -202,10 +198,7 @@ impl InterfaceNativeBinding {
     }
 
     /// Records the execution lanes that this callable's reachable code can require.
-    pub fn with_lane_requirements(
-        mut self,
-        lanes: impl IntoIterator<Item = ExecutionLaneRequirement>,
-    ) -> Self {
+    pub fn with_lane_requirements(mut self, lanes: impl IntoIterator<Item = ExecutionLaneRequirement>) -> Self {
         self.lane_requirements = ExecutionLaneRequirement::set(lanes);
 
         self

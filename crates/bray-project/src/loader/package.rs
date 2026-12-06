@@ -10,14 +10,12 @@ use bray_symbols::{PackageIdentity, PackageVersion, ProductIdentity, ProductKind
 use bray_target::{TargetIdentity, TargetOutputKind};
 
 use crate::manifest::{
-    ProjectDocumentText,
-    DependencyManifest, OutputKindManifest, PackageRoleManifest, PackageVersionManifest,
-    ProductKindManifest, ProductManifest, SourceRootManifest, WorkspacePackageManifest,
-    decode_package_manifest,
+    DependencyManifest, OutputKindManifest, PackageRoleManifest, PackageVersionManifest, ProductKindManifest,
+    ProductManifest, ProjectDocumentText, SourceRootManifest, WorkspacePackageManifest, decode_package_manifest,
 };
 use crate::{
-    FeatureName, PackageRole, ProjectDependency, ProjectLoadError, ProjectPackage, ProjectPath,
-    ProjectProduct, ProjectSourceRoot, ProjectTarget,
+    FeatureName, PackageRole, ProjectDependency, ProjectLoadError, ProjectPackage, ProjectPath, ProjectProduct,
+    ProjectSourceRoot, ProjectTarget,
 };
 
 use super::predicate::normalize_target_predicate;
@@ -65,12 +63,7 @@ pub(super) fn load_package(
     workspace_package_version: Option<&PackageVersion>,
     source_authority: PackageSourceAuthority,
 ) -> Result<PendingPackage, ProjectLoadError> {
-    let package_path = project_path(
-        &selection.path,
-        true,
-        workspace_manifest_path,
-        Field::WorkspacePackagePath,
-    )?;
+    let package_path = project_path(&selection.path, true, workspace_manifest_path, Field::WorkspacePackagePath)?;
 
     require_owned_package_path(workspace_root, &package_path, workspace_manifest_path)?;
 
@@ -79,27 +72,17 @@ pub(super) fn load_package(
     let manifest_source = read_manifest_source(&manifest_path)?;
     let manifest = decode_package_manifest(&manifest_source, &manifest_path)?;
 
-    let identity = package_identity(
-        &manifest.identity,
-        &manifest_path,
-        source_authority,
-        Field::PackageIdentity,
-    )?;
+    let identity = package_identity(&manifest.identity, &manifest_path, source_authority, Field::PackageIdentity)?;
 
     let version = package_version(manifest.version, workspace_package_version, &manifest_path)?;
 
-    let declared_feature_names =
-        sorted_unique_names(&manifest.features, &manifest_path, Field::PackageFeatures)?;
+    let declared_feature_names = sorted_unique_names(&manifest.features, &manifest_path, Field::PackageFeatures)?;
 
-    let enabled_feature_names = sorted_unique_names(
-        &selection.features,
-        workspace_manifest_path,
-        Field::PackageFeatures,
-    )?;
+    let enabled_feature_names =
+        sorted_unique_names(&selection.features, workspace_manifest_path, Field::PackageFeatures)?;
 
-    if let Some(feature) = enabled_feature_names
-        .iter()
-        .find(|feature| declared_feature_names.binary_search(feature).is_err())
+    if let Some(feature) =
+        enabled_feature_names.iter().find(|feature| declared_feature_names.binary_search(feature).is_err())
     {
         return Err(ProjectLoadError::undeclared_feature(
             workspace_manifest_path.to_path_buf(),
@@ -120,13 +103,8 @@ pub(super) fn load_package(
         .collect::<Vec<_>>()
         .into();
 
-    let source_roots = load_source_roots(
-        workspace_root,
-        &package_path,
-        manifest.source_roots,
-        output_root,
-        &manifest_path,
-    )?;
+    let source_roots =
+        load_source_roots(workspace_root, &package_path, manifest.source_roots, output_root, &manifest_path)?;
 
     let generators = super::generation::normalize_generators(
         manifest.generators,
@@ -136,14 +114,8 @@ pub(super) fn load_package(
         source_authority,
     )?;
 
-    let products = load_products(
-        &identity,
-        manifest.products,
-        &source_roots,
-        targets,
-        &manifest_path,
-        source_authority,
-    )?;
+    let products =
+        load_products(&identity, manifest.products, &source_roots, targets, &manifest_path, source_authority)?;
 
     let role = match selection.role {
         PackageRoleManifest::Root => PackageRole::Root,
@@ -170,15 +142,13 @@ fn package_version(
     manifest_path: &Path,
 ) -> Result<PackageVersion, ProjectLoadError> {
     match manifest {
-        PackageVersionManifest::Explicit(value) => {
-            PackageVersion::try_new(&value.as_str()).ok_or_else(|| {
-                ProjectLoadError::invalid_package_version(
-                    manifest_path.to_path_buf(),
-                    Field::PackageVersion,
-                    DiagnosticSnippet::of(&value),
-                )
-            })
-        }
+        PackageVersionManifest::Explicit(value) => PackageVersion::try_new(&value.as_str()).ok_or_else(|| {
+            ProjectLoadError::invalid_package_version(
+                manifest_path.to_path_buf(),
+                Field::PackageVersion,
+                DiagnosticSnippet::of(&value),
+            )
+        }),
         PackageVersionManifest::Inherited(inherited) if inherited.workspace => {
             // Package nodes share the immutable Arc-backed workspace version.
             workspace_version.cloned().ok_or_else(|| {
@@ -218,12 +188,7 @@ fn load_source_roots(
                 ));
             }
 
-            let sources = Arc::from(collect_sources(
-                workspace_root,
-                package_path,
-                &path,
-                manifest_path,
-            )?);
+            let sources = Arc::from(collect_sources(workspace_root, package_path, &path, manifest_path)?);
 
             Ok(ProjectSourceRoot::new(name, path, sources))
         })
@@ -232,9 +197,7 @@ fn load_source_roots(
     roots.sort_unstable_by(|left, right| left.name().cmp(right.name()));
 
     reject_duplicate(
-        roots
-            .windows(2)
-            .find(|pair| pair[0].name() == pair[1].name()),
+        roots.windows(2).find(|pair| pair[0].name() == pair[1].name()),
         manifest_path,
         Field::SourceRootName,
         |pair| DiagnosticSnippet::of(&pair[0]),
@@ -257,24 +220,13 @@ fn load_products(
 
     let mut products = manifests
         .into_iter()
-        .map(|manifest| {
-            load_product(
-                package,
-                manifest,
-                source_roots,
-                targets,
-                manifest_path,
-                source_authority,
-            )
-        })
+        .map(|manifest| load_product(package, manifest, source_roots, targets, manifest_path, source_authority))
         .collect::<Result<Vec<_>, _>>()?;
 
     products.sort_unstable_by(|left, right| left.identity().name().cmp(right.identity().name()));
 
     reject_duplicate(
-        products
-            .windows(2)
-            .find(|pair| pair[0].identity().name() == pair[1].identity().name()),
+        products.windows(2).find(|pair| pair[0].identity().name() == pair[1].identity().name()),
         manifest_path,
         Field::ProductIdentity,
         |pair| DiagnosticSnippet::of(&pair[0].identity().local_name()),
@@ -285,10 +237,7 @@ fn load_products(
     Ok(products.into())
 }
 
-fn validate_tested_libraries(
-    products: &[ProjectProduct],
-    manifest_path: &Path,
-) -> Result<(), ProjectLoadError> {
+fn validate_tested_libraries(products: &[ProjectProduct], manifest_path: &Path) -> Result<(), ProjectLoadError> {
     for product in products {
         let Some(tested_library) = product.tested_library() else {
             continue;
@@ -302,10 +251,7 @@ fn validate_tested_libraries(
             ));
         }
 
-        let Some(library) = products
-            .iter()
-            .find(|candidate| candidate.identity() == tested_library)
-        else {
+        let Some(library) = products.iter().find(|candidate| candidate.identity() == tested_library) else {
             return Err(ProjectLoadError::unknown_dependency_product(
                 manifest_path.to_path_buf(),
                 Field::ProductTestedLibrary,
@@ -361,17 +307,14 @@ fn load_product(
         })
         .transpose()?;
 
-    let generated_sources = sorted_unique_names(
-        &manifest.generated_sources,
-        manifest_path,
-        Field::ProductGeneratedSources,
-    )?
-    .iter()
-    .map(|name| crate::GeneratorIdentity {
-        package: package.clone(),
-        name: Arc::from(name.as_str()),
-    })
-    .collect::<Arc<[_]>>();
+    let generated_sources =
+        sorted_unique_names(&manifest.generated_sources, manifest_path, Field::ProductGeneratedSources)?
+            .iter()
+            .map(|name| crate::GeneratorIdentity {
+                package: package.clone(),
+                name: Arc::from(name.as_str()),
+            })
+            .collect::<Arc<[_]>>();
 
     if manifest.source_roots.is_empty() && generated_sources.is_empty() {
         return Err(missing_selection(manifest_path, Field::ProductSourceRoots));
@@ -380,13 +323,8 @@ fn load_product(
     let sources = select_sources(&manifest.source_roots, source_roots, manifest_path)?;
     let selected_targets = select_targets(&manifest.targets, targets, manifest_path)?;
 
-    let dependencies = load_dependencies(
-        manifest.dependencies,
-        &selected_targets,
-        targets,
-        manifest_path,
-        source_authority,
-    )?;
+    let dependencies =
+        load_dependencies(manifest.dependencies, &selected_targets, targets, manifest_path, source_authority)?;
 
     let outputs = select_outputs(manifest.outputs, manifest_path)?;
     let platform_services = select_platform_services(manifest.platform_services, manifest_path)?;
@@ -433,9 +371,10 @@ fn select_platform_services(
 
     bindings.sort_unstable_by(|left, right| left.0.cmp(&right.0));
 
-    if let Some(duplicate) = bindings.windows(2).find(|pair| {
-        pair[0].0.role() == pair[1].0.role() || pair[0].0.dotted_path() == pair[1].0.dotted_path()
-    }) {
+    if let Some(duplicate) = bindings
+        .windows(2)
+        .find(|pair| pair[0].0.role() == pair[1].0.role() || pair[0].0.dotted_path() == pair[1].0.dotted_path())
+    {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::PackagePlatformServices,
@@ -524,10 +463,7 @@ fn select_outputs(
 
     selections.sort_unstable_by_key(|selection| output_kind(*selection));
 
-    if let Some(output) = selections
-        .windows(2)
-        .find(|pair| output_kind(pair[0]) == output_kind(pair[1]))
-    {
+    if let Some(output) = selections.windows(2).find(|pair| output_kind(pair[0]) == output_kind(pair[1])) {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::ProductOutputs,
@@ -548,12 +484,8 @@ fn load_dependencies(
     let mut dependencies = manifests
         .into_iter()
         .map(|dependency| {
-            let package = package_identity(
-                &dependency.package,
-                manifest_path,
-                source_authority,
-                Field::DependencyPackage,
-            )?;
+            let package =
+                package_identity(&dependency.package, manifest_path, source_authority, Field::DependencyPackage)?;
 
             let product = local_name(&dependency.product, manifest_path, Field::DependencyProduct)?;
 
@@ -567,9 +499,7 @@ fn load_dependencies(
 
             let predicate = dependency
                 .when
-                .map(|predicate| {
-                    normalize_target_predicate(predicate, selected_targets, targets, manifest_path)
-                })
+                .map(|predicate| normalize_target_predicate(predicate, selected_targets, targets, manifest_path))
                 .transpose()?;
 
             let mut property_dependencies = Vec::new();
@@ -594,21 +524,13 @@ fn load_dependencies(
                 .collect::<Vec<_>>()
                 .into();
 
-            Ok(ProjectDependency::new(
-                product,
-                predicate,
-                property_dependencies,
-                active_targets,
-            ))
+            Ok(ProjectDependency::new(product, predicate, property_dependencies, active_targets))
         })
         .collect::<Result<Vec<_>, ProjectLoadError>>()?;
 
     dependencies.sort_unstable();
 
-    if let Some(pair) = dependencies
-        .windows(2)
-        .find(|pair| pair[0].product() == pair[1].product())
-    {
+    if let Some(pair) = dependencies.windows(2).find(|pair| pair[0].product() == pair[1].product()) {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::ProductDependencies,
@@ -645,11 +567,7 @@ fn reject_duplicate<T>(
         return Ok(());
     };
 
-    Err(ProjectLoadError::duplicate_selection(
-        manifest_path.to_path_buf(),
-        field,
-        value(duplicate),
-    ))
+    Err(ProjectLoadError::duplicate_selection(manifest_path.to_path_buf(), field, value(duplicate)))
 }
 
 const fn product_kind(kind: ProductKindManifest) -> ProductKind {
@@ -670,9 +588,7 @@ const fn output_kind(kind: OutputKindManifest) -> TargetOutputKind {
         OutputKindManifest::DebugCompanion => TargetOutputKind::DebugCompanion,
         OutputKindManifest::PackageInterface => TargetOutputKind::PackageInterface,
         OutputKindManifest::PackageImplementation => TargetOutputKind::PackageImplementation,
-        OutputKindManifest::PackageNativeImplementation => {
-            TargetOutputKind::PackageNativeImplementation
-        }
+        OutputKindManifest::PackageNativeImplementation => TargetOutputKind::PackageNativeImplementation,
         OutputKindManifest::DependencyMetadata => TargetOutputKind::DependencyMetadata,
         OutputKindManifest::Executable => TargetOutputKind::Executable,
         OutputKindManifest::StaticLibrary => TargetOutputKind::StaticLibrary,
@@ -685,22 +601,22 @@ const fn output_kind(kind: OutputKindManifest) -> TargetOutputKind {
 impl bray_diagnostics::DiagnosticNameSource for OutputKindManifest {
     fn diagnostic_name(&self) -> std::borrow::Cow<'_, str> {
         std::borrow::Cow::Borrowed(match output_kind(*self) {
-                TargetOutputKind::Assembly => "assembly",
-                TargetOutputKind::BackendIr => "backend_ir",
-                TargetOutputKind::UnoptimizedBackendIr => "unoptimized_backend_ir",
-                TargetOutputKind::BackendBitcode => "backend_bitcode",
-                TargetOutputKind::RelocatableObject => "relocatable_object",
-                TargetOutputKind::ExecutableModule => "executable_module",
-                TargetOutputKind::DebugCompanion => "debug_companion",
-                TargetOutputKind::PackageInterface => "package_interface",
-                TargetOutputKind::PackageImplementation => "package_implementation",
-                TargetOutputKind::PackageNativeImplementation => "package_native_implementation",
-                TargetOutputKind::DependencyMetadata => "dependency_metadata",
-                TargetOutputKind::TestCatalog => "test_catalog",
-                TargetOutputKind::Executable => "executable",
-                TargetOutputKind::StaticLibrary => "static_library",
-                TargetOutputKind::SharedLibrary => "shared_library",
-                TargetOutputKind::LinkedCompanion => "linked_companion",
+            TargetOutputKind::Assembly => "assembly",
+            TargetOutputKind::BackendIr => "backend_ir",
+            TargetOutputKind::UnoptimizedBackendIr => "unoptimized_backend_ir",
+            TargetOutputKind::BackendBitcode => "backend_bitcode",
+            TargetOutputKind::RelocatableObject => "relocatable_object",
+            TargetOutputKind::ExecutableModule => "executable_module",
+            TargetOutputKind::DebugCompanion => "debug_companion",
+            TargetOutputKind::PackageInterface => "package_interface",
+            TargetOutputKind::PackageImplementation => "package_implementation",
+            TargetOutputKind::PackageNativeImplementation => "package_native_implementation",
+            TargetOutputKind::DependencyMetadata => "dependency_metadata",
+            TargetOutputKind::TestCatalog => "test_catalog",
+            TargetOutputKind::Executable => "executable",
+            TargetOutputKind::StaticLibrary => "static_library",
+            TargetOutputKind::SharedLibrary => "shared_library",
+            TargetOutputKind::LinkedCompanion => "linked_companion",
         })
     }
 }

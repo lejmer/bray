@@ -1,8 +1,8 @@
 use bray_bound_tree::{CheckedMemoryOperationKind, CheckedTemplateNodeId};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand,
-    MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
+    MirProjectionKind, MirStorageKind, MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -23,25 +23,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let source_type = self.context.semantic_values().type_data(input.ty());
         let target_type = self.context.semantic_values().type_data(ty);
 
-        let (
-            TypeData::Array {
-                element: source_element,
-                ..
-            },
-            TypeData::Array {
-                element: target_element,
-                ..
-            },
-        ) = (source_type, target_type)
+        let (TypeData::Array { element: source_element, .. }, TypeData::Array { element: target_element, .. }) =
+            (source_type, target_type)
         else {
             panic!("checked array transform retains its source and result array types");
         };
 
         let (source_element, target_element) = (*source_element, *target_element);
 
-        let integer = self
-            .context
-            .representation_type(RepresentationRole::ScalarUsize)?;
+        let integer = self.context.representation_type(RepresentationRole::ScalarUsize)?;
 
         let length = self.value(
             block,
@@ -54,40 +44,23 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             integer,
         )?;
 
-        let output = self
-            .builder
-            .push_storage(self.source.clone(), MirStorageKind::Temporary, ty)
-            .map_err(capacity)?;
+        let output = self.builder.push_storage(self.source.clone(), MirStorageKind::Temporary, ty).map_err(capacity)?;
 
         let output = MirPlace::new(output, [], ty);
 
-        let header = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let header = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let body = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let body = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let completed = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let completed = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
         let index = self.parameter(header, integer)?;
         let zero = self.integer(integer, 0)?;
 
         self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(header, [zero])))?;
 
-        let nonempty = self.machine(
-            header,
-            MirBinaryOperator::LessThan,
-            MirOperand::Value(index),
-            length,
-            self.boolean,
-        )?;
+        let nonempty =
+            self.machine(header, MirBinaryOperator::LessThan, MirOperand::Value(index), length, self.boolean)?;
 
         self.terminate(
             header,
@@ -100,33 +73,21 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let retained = self.inserted.len();
 
-        let source = input.project(
-            MirProjectionKind::Index(MirOperand::Value(index)),
-            source_element,
-        );
+        let source = input.project(MirProjectionKind::Index(MirOperand::Value(index)), source_element);
 
         self.values.insert(element, MirOperand::Move(source));
         self.inserted.push(element);
 
         let (body, value) = self.node(body, converted)?;
 
-        let destination = output.clone().project(
-            MirProjectionKind::Index(MirOperand::Value(index)),
-            target_element,
-        );
+        let destination = output.clone().project(MirProjectionKind::Index(MirOperand::Value(index)), target_element);
 
         self.store(body, MirStoreKind::Initialize, destination, value)?;
         self.rewind_values(retained);
 
         let one = self.integer(integer, 1)?;
 
-        let next = self.machine(
-            body,
-            MirBinaryOperator::Add,
-            MirOperand::Value(index),
-            one,
-            integer,
-        )?;
+        let next = self.machine(body, MirBinaryOperator::Add, MirOperand::Value(index), one, integer)?;
 
         self.terminate(body, MirTerminatorKind::Goto(MirEdge::new(header, [next])))?;
 

@@ -8,13 +8,7 @@ pub(in crate::performance) fn validate(
     expected_side_effects: ExpectedSideEffects,
     working_directory: &std::path::Path,
 ) -> Result<(), String> {
-    validate_parts(
-        &execution.stdout,
-        &execution.stderr,
-        expected_sha256,
-        expected_side_effects,
-        working_directory,
-    )
+    validate_parts(&execution.stdout, &execution.stderr, expected_sha256, expected_side_effects, working_directory)
 }
 
 pub(in crate::performance) fn validate_parts(
@@ -36,9 +30,7 @@ pub(in crate::performance) fn validate_parts(
         ExpectedSideEffects::None => {}
         ExpectedSideEffects::AbsentPath(path) if !working_directory.join(path).exists() => {}
         ExpectedSideEffects::AbsentPath(_) => {
-            return Err(
-                "performance artifact did not clean up its declared file effect".to_owned(),
-            );
+            return Err("performance artifact did not clean up its declared file effect".to_owned());
         }
     }
 

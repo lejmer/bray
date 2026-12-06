@@ -23,8 +23,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     /// Returns the incoming outcome context when abnormal completion returns through it.
     fn forwarded_outcome_context(&self) -> Option<PointerValue<'context>> {
-        self.panic_report_context
-            .filter(|_| !self.frame_broadcast && !self.resident_report_may_be_live())
+        self.panic_report_context.filter(|_| !self.frame_broadcast && !self.resident_report_may_be_live())
     }
 
     pub(super) fn checked_panic_report_context(
@@ -59,19 +58,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.return_forwarded_outcome(context);
         }
 
-        if self.panic_report_context.is_none()
-            && !self.frame_broadcast
-            && self.frame_context.is_none()
-        {
+        if self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context.is_none() {
             return self.consume_boundary_failure(context);
         }
 
-        let (report, continued, cancelled) = crate::translation::branch_on_pending_outcome(
-            self.types.context(),
-            &self.builder,
-            ty,
-            context,
-        )?;
+        let (report, continued, cancelled) =
+            crate::translation::branch_on_pending_outcome(self.types.context(), &self.builder, ty, context)?;
 
         let runtime = bray_ir::MirRuntimeReference::new(
             bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
@@ -90,20 +82,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Consumes a boundary failure in place when this unit has no outcome to publish it to.
-    fn consume_boundary_failure(
-        &mut self,
-        context: PointerValue<'context>,
-    ) -> Result<(), CodegenFailure> {
+    fn consume_boundary_failure(&mut self, context: PointerValue<'context>) -> Result<(), CodegenFailure> {
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
         let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
 
-        let state = llvm(self.builder.build_load(
-            self.types.context().i32_type(),
-            state_pointer,
-            "call.outcome.state",
-        ))?
-        .into_int_value();
+        let state =
+            llvm(self.builder.build_load(self.types.context().i32_type(), state_pointer, "call.outcome.state"))?
+                .into_int_value();
 
         let completed = super::super::native_run_state_is(
             &self.builder,
@@ -114,15 +100,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
 
-        let consume = self
-            .types
-            .context()
-            .append_basic_block(self.function, "call.outcome.consume");
+        let consume = self.types.context().append_basic_block(self.function, "call.outcome.consume");
 
-        let continued = self
-            .types
-            .context()
-            .append_basic_block(self.function, "call.outcome.continue");
+        let continued = self.types.context().append_basic_block(self.function, "call.outcome.continue");
 
         crate::translation::panic::build_failure_branch(
             self.types.context(),
@@ -148,20 +128,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Returns when the callee published abnormal completion into the incoming context.
-    fn return_forwarded_outcome(
-        &mut self,
-        context: PointerValue<'context>,
-    ) -> Result<(), CodegenFailure> {
+    fn return_forwarded_outcome(&mut self, context: PointerValue<'context>) -> Result<(), CodegenFailure> {
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
         let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
 
-        let state = llvm(self.builder.build_load(
-            self.types.context().i32_type(),
-            state_pointer,
-            "call.outcome.state",
-        ))?
-        .into_int_value();
+        let state =
+            llvm(self.builder.build_load(self.types.context().i32_type(), state_pointer, "call.outcome.state"))?
+                .into_int_value();
 
         let completed = super::super::native_run_state_is(
             &self.builder,
@@ -172,15 +146,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
 
-        let propagate = self
-            .types
-            .context()
-            .append_basic_block(self.function, "call.outcome.forward");
+        let propagate = self.types.context().append_basic_block(self.function, "call.outcome.forward");
 
-        let continued = self
-            .types
-            .context()
-            .append_basic_block(self.function, "call.outcome.continue");
+        let continued = self.types.context().append_basic_block(self.function, "call.outcome.continue");
 
         crate::translation::panic::build_failure_branch(
             self.types.context(),
@@ -206,13 +174,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let pointee = self.types.map(pointee)?;
         let alignment = crate::conversion::target_value(alignment, "allocation_alignment")?;
 
-        crate::translation::allocate_aligned_temporary(
-            self.types.context(),
-            &self.builder,
-            pointee,
-            alignment,
-            name,
-        )
+        crate::translation::allocate_aligned_temporary(self.types.context(), &self.builder, pointee, alignment, name)
     }
     pub(in crate::translation::unit) fn invoke_operation_helper(
         &mut self,
@@ -235,9 +197,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         match context {
-            Some(context) => {
-                self.invoke_helper_with_panic_report_context(helper, arguments, context)
-            }
+            Some(context) => self.invoke_helper_with_panic_report_context(helper, arguments, context),
             None => self.invoke_helper(helper, arguments),
         }
     }
@@ -248,9 +208,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         arguments: &[BasicValueEnum<'context>],
         context: PointerValue<'context>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let key = helper
-            .symbol()
-            .expect("checked MIR call translation requires an established mapping or value");
+        let key = helper.symbol().expect("checked MIR call translation requires an established mapping or value");
 
         let symbol = self
             .request
@@ -267,24 +225,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         // translation state.
         let signature = symbol.signature().clone();
 
-        self.invoke_function_with_panic_report_context(
-            function,
-            &signature,
-            arguments,
-            "call.helper",
-            Some(context),
-        )
+        self.invoke_function_with_panic_report_context(function, &signature, arguments, "call.helper", Some(context))
     }
 
     pub(in crate::translation::unit) fn set_pending_call_context(
         &mut self,
         context: PointerValue<'context>,
     ) -> Result<(), CodegenFailure> {
-        if self
-            .pending_call_panic_report_context
-            .replace(context)
-            .is_some()
-        {
+        if self.pending_call_panic_report_context.replace(context).is_some() {
             panic!("checked MIR call translation violated an established compiler contract");
         }
 
@@ -319,27 +267,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
         let context = self.allocate_temporary(ty, "call.panic.report.context")?;
 
-        let allocation = context
-            .as_instruction_value()
-            .expect("a local outcome is an allocation");
+        let allocation = context.as_instruction_value().expect("a local outcome is an allocation");
 
         let builder = self.types.context().create_builder();
 
         match allocation.get_next_instruction() {
             Some(next) => builder.position_before(&next),
             None => builder.position_at_end(
-                allocation
-                    .get_parent()
-                    .expect("a local outcome allocation belongs to the entry block"),
+                allocation.get_parent().expect("a local outcome allocation belongs to the entry block"),
             ),
         }
 
-        crate::translation::panic::clear_outcome_slot(
-            self.types.context(),
-            &builder,
-            self.request.target(),
-            context,
-        )?;
+        crate::translation::panic::clear_outcome_slot(self.types.context(), &builder, self.request.target(), context)?;
 
         self.local_call_outcome = Some(context);
 

@@ -11,21 +11,13 @@ use bray_diagnostics::{
 
 const fn memory_diagnostic_kind(status: MemoryOperationStatus) -> Option<DiagnosticKind> {
     match status {
-        MemoryOperationStatus::MissingTrustedEvidence => {
-            Some(DiagnosticKind::CheckingMissingTrustedMemoryGuarantees)
-        }
-        MemoryOperationStatus::InvalidatedAllocation => {
-            Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation)
-        }
-        MemoryOperationStatus::UninitializedRawStorage => {
-            Some(DiagnosticKind::CheckingUninitializedRawStorage)
-        }
+        MemoryOperationStatus::MissingTrustedEvidence => Some(DiagnosticKind::CheckingMissingTrustedMemoryGuarantees),
+        MemoryOperationStatus::InvalidatedAllocation => Some(DiagnosticKind::CheckingMemoryOperationAfterDeallocation),
+        MemoryOperationStatus::UninitializedRawStorage => Some(DiagnosticKind::CheckingUninitializedRawStorage),
         MemoryOperationStatus::OutstandingObligations => {
             Some(DiagnosticKind::CheckingDeallocationWithOutstandingObligations)
         }
-        MemoryOperationStatus::Unreachable
-        | MemoryOperationStatus::Valid
-        | MemoryOperationStatus::Recovered => None,
+        MemoryOperationStatus::Unreachable | MemoryOperationStatus::Valid | MemoryOperationStatus::Recovered => None,
     }
 }
 
@@ -54,10 +46,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let execution = state.execution.as_ref().expect("memory diagnostics retain the evaluated inputs");
 
         let reached = || {
-            pointer.into_iter().flat_map(|pointer| state.memory.captured_referent_contents(pointer))
-                .chain(operation.arguments().iter().filter(|_| pointer.is_none())
+            pointer.into_iter().flat_map(|pointer| state.memory.captured_referent_contents(pointer)).chain(
+                operation
+                    .arguments()
+                    .iter()
+                    .filter(|_| pointer.is_none())
                     .filter_map(|argument| self.captured_memory_operand(execution, operation, *argument)?.binding())
-                    .flat_map(|pointer| state.memory.captured_referent_contents(pointer)))
+                    .flat_map(|pointer| state.memory.captured_referent_contents(pointer)),
+            )
         };
 
         let mut origins = vec![(
@@ -88,8 +84,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let origins = self.memory_failure_origins(state, operation, status, pointer);
 
-        self.record_memory_diagnostic(operation.expression().into(), kind,
-            crate::memory_diagnostics::diagnostic_checked_memory_operation(operation.kind()), origins);
+        self.record_memory_diagnostic(
+            operation.expression().into(),
+            kind,
+            crate::memory_diagnostics::diagnostic_checked_memory_operation(operation.kind()),
+            origins,
+        );
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn check_raw_retirements(
@@ -100,28 +100,46 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         use bray_symbols::{DependencyMutationKind as Mutation, DependencyReferenceKind};
 
-        if !self.publish { return; }
+        if !self.publish {
+            return;
+        }
 
         let mut origins = Vec::new();
         let mut failed = false;
 
         for effect in effects {
-            let Effect::Mutation { address: Some(address), discharged, kind: Mutation::Retire, access_type: Some(ty), .. } = effect else { continue; };
+            let Effect::Mutation {
+                address: Some(address),
+                discharged,
+                kind: Mutation::Retire,
+                access_type: Some(ty),
+                ..
+            } = effect
+            else {
+                continue;
+            };
 
             if crate::representation::reference_kind(self.request, *ty) != Some(DependencyReferenceKind::Address) {
                 continue;
             }
 
-            if let Some(pending) = state.memory.retirement_obligations(address, discharged.as_deref().unwrap_or_default(), Some(occurrence)) {
+            if let Some(pending) = state.memory.retirement_obligations(
+                address,
+                discharged.as_deref().unwrap_or_default(),
+                Some(occurrence),
+            ) {
                 failed = true;
                 origins.extend(pending.into_iter().map(BoundExecutionSite::from));
             }
         }
 
         if failed {
-            self.record_memory_diagnostic(occurrence, DiagnosticKind::CheckingDeallocationWithOutstandingObligations,
+            self.record_memory_diagnostic(
+                occurrence,
+                DiagnosticKind::CheckingDeallocationWithOutstandingObligations,
                 DiagnosticMemoryOperation::RawDeallocation,
-                [(DiagnosticRelatedLocationKind::InitializationOrigin, origins)]);
+                [(DiagnosticRelatedLocationKind::InitializationOrigin, origins)],
+            );
         }
     }
 
@@ -137,26 +155,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let span = self.request.source(node.source_anchor()).span();
 
-        let mut diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            kind,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::MemoryOperationFailure,
-            span,
-        ))
-        .with_arg(DiagnosticArg::memory_operation(operation));
+        let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
+            .with_arg(DiagnosticArg::memory_operation(operation));
 
         for (kind, origins) in origins {
-            for origin in origins
-                .into_iter()
-                .collect::<std::collections::BTreeSet<_>>()
-            {
-                let node = crate::diagnostic::bound_node_origin(self.request, origin.node()).unwrap_or_else(|| {
-                    panic!("memory failure origin {origin:?} retains its bound source")
-                });
+            for origin in origins.into_iter().collect::<std::collections::BTreeSet<_>>() {
+                let node = crate::diagnostic::bound_node_origin(self.request, origin.node())
+                    .unwrap_or_else(|| panic!("memory failure origin {origin:?} retains its bound source"));
 
                 let source = self.request.source(node.source_anchor()).span();
 

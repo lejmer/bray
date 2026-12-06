@@ -25,10 +25,7 @@ where
         panic!("test function must contain a body");
     };
 
-    (
-        binder_for_first_function(binding_context, &function),
-        body.block_expression(),
-    )
+    (binder_for_first_function(binding_context, &function), body.block_expression())
 }
 
 pub(crate) fn binder_for_first_function<'binding_context, C>(
@@ -38,19 +35,13 @@ pub(crate) fn binder_for_first_function<'binding_context, C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(symbol) = binding_context
-        .symbols()
-        .functions()
-        .iter()
-        .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+    let Some(symbol) =
+        binding_context.symbols().functions().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source)
     else {
         panic!("test graph must contain a source function");
     };
 
-    let source = BoundSourceAnchor::new(
-        SyntaxAnchor::from_node(function),
-        function.source().version(),
-    );
+    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(function), function.source().version());
 
     let key = match BoundUnitKey::callable_body(symbol.key().clone(), source) {
         Some(key) => key,
@@ -70,18 +61,12 @@ where
     Binder::new(binding_context, unit)
 }
 
-pub(crate) fn internal_path_context<C>(
-    binding_context: &C,
-    scope: bray_symbols::LocalScopeId,
-) -> PathBindingContext
+pub(crate) fn internal_path_context<C>(binding_context: &C, scope: bray_symbols::LocalScopeId) -> PathBindingContext
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(module) = binding_context
-        .symbols()
-        .modules()
-        .iter()
-        .find(|module| module.origin() == SymbolOrigin::Source)
+    let Some(module) =
+        binding_context.symbols().modules().iter().find(|module| module.origin() == SymbolOrigin::Source)
     else {
         panic!("test graph must contain a source module");
     };

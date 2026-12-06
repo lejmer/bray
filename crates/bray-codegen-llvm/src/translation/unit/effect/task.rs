@@ -15,50 +15,28 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let frame = self.native_inactive_frame(frame)?;
 
-        let runtime = self
-            .operation_runtime_helper(operation, MirHelperReference::ComposeAwaitedFrame(child))?;
+        let runtime = self.operation_runtime_helper(operation, MirHelperReference::ComposeAwaitedFrame(child))?;
 
-        let state = self
-            .types
-            .context()
-            .i32_type()
-            .const_int(u64::from(resume_state.raw()), false);
+        let state = self.types.context().i32_type().const_int(u64::from(resume_state.raw()), false);
 
         let address = match composition.completion() {
             Some(completion) => {
                 let destination = self.storage(completion)?;
 
-                llvm(self.builder.build_ptr_to_int(
-                    destination,
-                    self.pointer_integer_type(),
-                    "awaited.destination",
-                ))?
+                llvm(self.builder.build_ptr_to_int(destination, self.pointer_integer_type(), "awaited.destination"))?
             }
             None => self.pointer_integer_type().const_zero(),
         };
 
         let disposition = match composition {
-            bray_ir::MirFrameComposition::Completion(_) => {
-                bray_runtime_abi::NativeFrameComposition::Completion
-            }
-            bray_ir::MirFrameComposition::Abandon => {
-                bray_runtime_abi::NativeFrameComposition::Abandon
-            }
-            bray_ir::MirFrameComposition::Quiesce => {
-                bray_runtime_abi::NativeFrameComposition::Quiesce
-            }
+            bray_ir::MirFrameComposition::Completion(_) => bray_runtime_abi::NativeFrameComposition::Completion,
+            bray_ir::MirFrameComposition::Abandon => bray_runtime_abi::NativeFrameComposition::Abandon,
+            bray_ir::MirFrameComposition::Quiesce => bray_runtime_abi::NativeFrameComposition::Quiesce,
         };
 
-        let disposition = self
-            .types
-            .context()
-            .i8_type()
-            .const_int(u64::from(disposition.code()), false);
+        let disposition = self.types.context().i8_type().const_int(u64::from(disposition.code()), false);
 
-        self.invoke_native_runtime(
-            runtime,
-            &[frame, state.into(), address.into(), disposition.into()],
-        )
+        self.invoke_native_runtime(runtime, &[frame, state.into(), address.into(), disposition.into()])
     }
 
     pub(super) fn cleanup_inactive_frame(
@@ -104,15 +82,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         .as_global_value()
         .as_pointer_value();
 
-        self.invoke_native_runtime(
-            runtime,
-            &[
-                storage.into(),
-                callback.into(),
-                ready.into(),
-                outcome.into(),
-            ],
-        )?;
+        self.invoke_native_runtime(runtime, &[storage.into(), callback.into(), ready.into(), outcome.into()])?;
 
         Ok(())
     }
@@ -143,23 +113,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "task.allocated",
         ))?;
 
-        llvm(
-            self.builder
-                .build_conditional_branch(accepted, starting, failed),
-        )?;
+        llvm(self.builder.build_conditional_branch(accepted, starting, failed))?;
 
         self.builder.position_at_end(starting);
 
-        let frame_storage =
-            self.allocate_temporary(frame.get_type(), "task.frame.transfer.storage")?;
+        let frame_storage = self.allocate_temporary(frame.get_type(), "task.frame.transfer.storage")?;
 
         llvm(self.builder.build_store(frame_storage, frame))?;
 
-        let frame_transfer = llvm(self.builder.build_ptr_to_int(
-            frame_storage,
-            self.pointer_integer_type(),
-            "task.frame.transfer",
-        ))?;
+        let frame_transfer =
+            llvm(self.builder.build_ptr_to_int(frame_storage, self.pointer_integer_type(), "task.frame.transfer"))?;
 
         let status = self
             .invoke_native_runtime(start, &[task.into(), frame_transfer.into(), context.into()])?
@@ -173,10 +136,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "task.started",
         ))?;
 
-        llvm(
-            self.builder
-                .build_conditional_branch(accepted, completed, rejected),
-        )?;
+        llvm(self.builder.build_conditional_branch(accepted, completed, rejected))?;
 
         self.builder.position_at_end(rejected);
 
@@ -238,19 +198,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let layout = self.run_result_layout(result, variants)?;
 
-        let task = int_value(task)
-            .expect("checked MIR effect translation requires an established mapping or value");
+        let task = int_value(task).expect("checked MIR effect translation requires an established mapping or value");
 
-        let boolean = self
-            .types
-            .context()
-            .i8_type()
-            .const_int(u64::from(request_cancellation), false);
+        let boolean = self.types.context().i8_type().const_int(u64::from(request_cancellation), false);
 
-        let callback_type = self
-            .types
-            .context()
-            .ptr_type(inkwell::AddressSpace::default());
+        let callback_type = self.types.context().ptr_type(inkwell::AddressSpace::default());
 
         let requirements = bray_runtime_interface::ExecutionLaneRequirement::set(
             [cancellation, destruction].into_iter().flat_map(|helper| {
@@ -262,26 +214,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }),
         );
 
-        let requirements = self.types.context().i32_type().const_int(
-            u64::from(crate::native::activation::lane_bits(requirements)),
-            false,
-        );
+        let requirements = self
+            .types
+            .context()
+            .i32_type()
+            .const_int(u64::from(crate::native::activation::lane_bits(requirements)), false);
 
-        let cancellation = crate::mapping::frame::cleanup_callback(
-            self.module,
-            self.request.mappings(),
-            cancellation,
-            self.types,
-        )?
-        .unwrap_or_else(|| callback_type.const_null());
+        let cancellation =
+            crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), cancellation, self.types)?
+                .unwrap_or_else(|| callback_type.const_null());
 
-        let destruction = crate::mapping::frame::cleanup_callback(
-            self.module,
-            self.request.mappings(),
-            destruction,
-            self.types,
-        )?
-        .unwrap_or_else(|| callback_type.const_null());
+        let destruction =
+            crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), destruction, self.types)?
+                .unwrap_or_else(|| callback_type.const_null());
 
         let (quiesce, quiesce_storage) = crate::mapping::frame::lifecycle_factory_callback(
             self.module,
@@ -321,11 +266,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let affinity = llvm(self.builder.build_select(
             llvm(self.builder.build_int_compare(
                 inkwell::IntPredicate::NE,
-                llvm(self.builder.build_and(
-                    requirements,
-                    context.i32_type().const_int(4, false),
-                    "observation.main",
-                ))?,
+                llvm(self.builder.build_and(requirements, context.i32_type().const_int(4, false), "observation.main"))?,
                 context.i32_type().const_zero(),
                 "observation.main.required",
             ))?,
@@ -334,19 +275,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "observation.affinity",
         ))?;
 
-        let state = llvm(self.builder.build_insert_value(
-            state_type.const_zero(),
-            affinity,
-            0,
-            "observation.affinity.state",
-        ))?;
+        let state =
+            llvm(self.builder.build_insert_value(state_type.const_zero(), affinity, 0, "observation.affinity.state"))?;
 
-        let state = llvm(self.builder.build_insert_value(
-            state,
-            requirements,
-            1,
-            "observation.requirements",
-        ))?;
+        let state = llvm(self.builder.build_insert_value(state, requirements, 1, "observation.requirements"))?;
 
         let provider = crate::mapping::provider::key(self.module, &self.builder, self.types)?;
         let mut value = glue_type.const_zero();
@@ -376,13 +308,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let outcome = self.checked_call_panic_report_context()?;
 
-        let arguments = [
-            task.into(),
-            boolean.into(),
-            layout.into(),
-            glue.into(),
-            outcome.into(),
-        ];
+        let arguments = [task.into(), boolean.into(), layout.into(), glue.into(), outcome.into()];
 
         let token = self
             .invoke_native_runtime(*runtime, &arguments)?
@@ -393,27 +319,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let lease = extract_value(&self.builder, token, 0)?;
         let address = extract_value(&self.builder, lease, 4)?.into_int_value();
 
-        let context = llvm(self.builder.build_int_to_ptr(
-            address,
-            callback_type,
-            "observation.context",
-        ))?;
+        let context = llvm(self.builder.build_int_to_ptr(address, callback_type, "observation.context"))?;
 
         let descriptor = extract_value(&self.builder, token, 1)?;
 
         let future = self.types.map(future_type)?.into_struct_type().const_zero();
 
-        let future =
-            llvm(
-                self.builder
-                    .build_insert_value(future, context, 0, "observation.frame"),
-            )?;
+        let future = llvm(self.builder.build_insert_value(future, context, 0, "observation.frame"))?;
 
-        llvm(
-            self.builder
-                .build_insert_value(future, descriptor, 1, "observation.descriptor"),
-        )
-        .map(|value| value.into_struct_value().into())
+        llvm(self.builder.build_insert_value(future, descriptor, 1, "observation.descriptor"))
+            .map(|value| value.into_struct_value().into())
     }
 
     pub(super) fn resolve_native_task(
@@ -456,9 +371,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let represented = mapping
-            .layout()
-            .expect("checked MIR effect translation requires an established mapping or value");
+        let represented =
+            mapping.layout().expect("checked MIR effect translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
             panic!("checked MIR effect translation violated an established compiler contract");
@@ -481,18 +395,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .first()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let panicked_field = panicked
-            .fields()
-            .first()
-            .expect("checked MIR effect translation requires an established mapping or value");
+        let panicked_field =
+            panicked.fields().first().expect("checked MIR effect translation requires an established mapping or value");
 
         let completed_layout = self
             .type_mapping(completed_field.ty())
             .and_then(|mapping| mapping.layout())
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let tag = (*tag)
-            .expect("checked MIR effect translation requires an established mapping or value");
+        let tag = (*tag).expect("checked MIR effect translation requires an established mapping or value");
 
         let tag_size = self
             .type_mapping(tag)
@@ -500,46 +411,37 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|layout| layout.size())
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let layout_type =
-            crate::native::run_result_layout_type(self.types.context(), self.request.target());
+        let layout_type = crate::native::run_result_layout_type(self.types.context(), self.request.target());
 
-        let usize =
-            crate::native::pointer_integer_type(self.types.context(), self.request.target());
+        let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());
 
         let usize_constant = |value| usize.const_int(value, false).into();
 
         let tag_constant = |value: &bray_symbols::IntegerConstant| {
             value
                 .to_u64()
-                .map(|value| {
-                    self.types
-                        .context()
-                        .i64_type()
-                        .const_int(value, false)
-                        .into()
-                })
+                .map(|value| self.types.context().i64_type().const_int(value, false).into())
                 .expect("run-result discriminants must fit the native runtime layout")
         };
 
-        let value =
-            layout_type.const_named_struct(&[
-                usize_constant(represented.size()),
-                usize_constant(represented.alignment().get()),
-                usize_constant(tag_size),
-                tag_constant(completed.tag().expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                )),
-                usize_constant(completed_field.offset_bytes()),
-                usize_constant(completed_layout.size()),
-                usize_constant(completed_layout.alignment().get()),
-                tag_constant(panicked.tag().expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                )),
-                usize_constant(panicked_field.offset_bytes()),
-                tag_constant(cancelled.tag().expect(
-                    "checked MIR effect translation requires an established mapping or value",
-                )),
-            ]);
+        let value = layout_type.const_named_struct(&[
+            usize_constant(represented.size()),
+            usize_constant(represented.alignment().get()),
+            usize_constant(tag_size),
+            tag_constant(
+                completed.tag().expect("checked MIR effect translation requires an established mapping or value"),
+            ),
+            usize_constant(completed_field.offset_bytes()),
+            usize_constant(completed_layout.size()),
+            usize_constant(completed_layout.alignment().get()),
+            tag_constant(
+                panicked.tag().expect("checked MIR effect translation requires an established mapping or value"),
+            ),
+            usize_constant(panicked_field.offset_bytes()),
+            tag_constant(
+                cancelled.tag().expect("checked MIR effect translation requires an established mapping or value"),
+            ),
+        ]);
 
         let storage = self.allocate_temporary(layout_type, "task.result.layout")?;
 
@@ -566,10 +468,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = extract_value(
             &self.builder,
             frame,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                "frame_context_field_index",
-            )?,
+            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "frame_context_field_index")?,
         )?
         .into_pointer_value();
 
@@ -603,17 +502,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         match initializer {
             MirFrameInitializer::Callable(call) => self.translate_call(operation_id, call),
-            MirFrameInitializer::TaskObservation {
-                task,
-                result,
-                variants,
-                request_cancellation,
-                ..
-            } => {
+            MirFrameInitializer::TaskObservation { task, result, variants, request_cancellation, .. } => {
                 let future_type = self.operation_result_type(
-                    self.unit
-                        .operation(operation_id)
-                        .expect("task-observation creation retains its MIR operation"),
+                    self.unit.operation(operation_id).expect("task-observation creation retains its MIR operation"),
                 );
 
                 let cancellation = next_helper(
@@ -668,9 +559,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )?;
 
                 if helpers.next().is_some() {
-                    panic!(
-                        "checked MIR effect translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR effect translation violated an established compiler contract");
                 }
 
                 Ok(Some(result))

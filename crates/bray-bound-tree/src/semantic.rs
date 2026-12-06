@@ -1,7 +1,6 @@
 use super::{
-    BodyBehaviorContributions, BoundUnitId, BoundUnitKind, CheckedAsync,
-    CheckedDependencyContracts, CheckedExpressionTypes, CheckedLiteralValues, CheckedRefinements,
-    CheckedSemanticSelections, Liveness, StorageFlow,
+    BodyBehaviorContributions, BoundUnitId, BoundUnitKind, CheckedAsync, CheckedDependencyContracts,
+    CheckedExpressionTypes, CheckedLiteralValues, CheckedRefinements, CheckedSemanticSelections, Liveness, StorageFlow,
 };
 use crate::CheckedUnwind;
 
@@ -107,11 +106,7 @@ impl CheckedExpressionSemantics {
             SemanticSnapshotInputKind::Literals,
         )?;
 
-        Ok(Self {
-            types,
-            selections,
-            literals,
-        })
+        Ok(Self { types, selections, literals })
     }
 
     /// Returns the exact bound unit described by this snapshot.
@@ -209,13 +204,7 @@ impl CheckedBodySemantics {
             SemanticSnapshotInputKind::Asynchronous,
         )?;
 
-        require_semantic_identity(
-            unit,
-            kind,
-            behavior.unit(),
-            behavior.kind(),
-            SemanticSnapshotInputKind::Behavior,
-        )?;
+        require_semantic_identity(unit, kind, behavior.unit(), behavior.kind(), SemanticSnapshotInputKind::Behavior)?;
 
         Ok(Self {
             liveness,

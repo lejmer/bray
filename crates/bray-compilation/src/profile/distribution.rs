@@ -11,9 +11,7 @@ pub(super) struct DurationHistogram {
 
 impl DurationHistogram {
     pub(super) const fn new() -> Self {
-        Self {
-            values: BoundedHistogram::new(),
-        }
+        Self { values: BoundedHistogram::new() }
     }
 
     pub(super) fn record(&mut self, duration: u64) {
@@ -125,11 +123,7 @@ impl BoundedHistogram {
     }
 
     fn quantile_upper_bound(&self, numerator: u64, denominator: u64) -> u64 {
-        let rank = self
-            .samples
-            .saturating_mul(numerator)
-            .saturating_add(denominator.saturating_sub(1))
-            / denominator;
+        let rank = self.samples.saturating_mul(numerator).saturating_add(denominator.saturating_sub(1)) / denominator;
 
         let mut observed = 0_u64;
 

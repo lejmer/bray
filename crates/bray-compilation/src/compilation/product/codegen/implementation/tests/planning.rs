@@ -1,12 +1,14 @@
 use super::support::artifacts::generated_artifacts;
-use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
+use super::support::compilation::{
+    codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity,
+};
 use super::support::dependencies::{GenericDependencyFixture, generic_dependency_from_fixture};
 use super::support::linker::{test_linked_product, test_linker};
 use super::support::runtime::{runtime_artifact, runtime_native_plan};
 use super::support::specialization::CONCRETE_GENERIC_SOURCE;
 use crate::{
-    CancellationToken, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode,
-    CompilationRequest, DependencyInterfaceInput, SelectedTarget, WorkerBudget,
+    CancellationToken, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode, CompilationRequest,
+    DependencyInterfaceInput, SelectedTarget, WorkerBudget,
 };
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration};
@@ -76,17 +78,11 @@ fn synchronous_report_publishers_link_no_product_host_control() {
 
         // Linked runtime reports resolve the descriptor, but a resident executable uses
         // the null provider and never controls its product host.
-        let host = plan
-            .product_host()
-            .expect("a report publisher retains its product descriptor");
+        let host = plan.product_host().expect("a report publisher retains its product descriptor");
 
         assert!(!host.requires_control());
 
-        assert!(
-            !plan
-                .preservation_roots()
-                .any(|symbol| symbol == host.control_symbol())
-        );
+        assert!(!plan.preservation_roots().any(|symbol| symbol == host.control_symbol()));
 
         assert!(
             !plan
@@ -120,13 +116,11 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
 
     let parallel = profiled_dependency_library(
         source,
-        WorkerBudget::new(4)
-            .unwrap_or_else(|error| panic!("parallel test worker budget must validate: {error:?}")),
+        WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel test worker budget must validate: {error:?}")),
         PROFILE_DEPENDENCY,
     );
 
-    let reordered =
-        profiled_dependency_library(source, WorkerBudget::serial(), REORDERED_PROFILE_DEPENDENCY);
+    let reordered = profiled_dependency_library(source, WorkerBudget::serial(), REORDERED_PROFILE_DEPENDENCY);
 
     let serial = native_profile(&serial);
     let parallel = native_profile(&parallel);
@@ -148,19 +142,11 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
         assert!(
             serial.demands.iter().any(|demand| demand.kind == expected),
             "missing {expected:?} from {:?}",
-            serial
-                .demands
-                .iter()
-                .map(|demand| demand.kind)
-                .collect::<Vec<_>>()
+            serial.demands.iter().map(|demand| demand.kind).collect::<Vec<_>>()
         );
     }
 
-    assert!(serial.units.iter().any(|unit| {
-        unit.packages
-            .iter()
-            .any(|package| package == "example.dependency")
-    }));
+    assert!(serial.units.iter().any(|unit| { unit.packages.iter().any(|package| package == "example.dependency") }));
 
     let hosted = profiled_product(
         concat!(
@@ -180,19 +166,9 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
 
     let hosted = native_profile(&hosted);
 
-    assert!(
-        hosted
-            .demands
-            .iter()
-            .any(|demand| demand.kind == Kind::ExecutableEntry)
-    );
+    assert!(hosted.demands.iter().any(|demand| demand.kind == Kind::ExecutableEntry));
 
-    assert!(
-        hosted
-            .demands
-            .iter()
-            .any(|demand| demand.kind == Kind::StaticLifecycle)
-    );
+    assert!(hosted.demands.iter().any(|demand| demand.kind == Kind::StaticLifecycle));
 
     let host_root = hosted
         .demands
@@ -213,25 +189,16 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
 fn native_preparation_is_deterministic_across_worker_budgets() {
     let (serial_backend, serial_compilation) = codegen_compilation(source_request_with_runtime(
         &[CONCRETE_GENERIC_SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
-    let parallel_budget = WorkerBudget::new(4)
-        .unwrap_or_else(|error| panic!("parallel worker budget must validate: {error:?}"));
+    let parallel_budget =
+        WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must validate: {error:?}"));
 
-    let (parallel_backend, parallel_compilation) =
-        codegen_compilation(source_request_with_runtime(
-            &[CONCRETE_GENERIC_SOURCE],
-            CompilationOptions::new(
-                parallel_budget,
-                ProductKind::Library,
-                SelectedTarget::baseline(),
-            ),
-        ));
+    let (parallel_backend, parallel_compilation) = codegen_compilation(source_request_with_runtime(
+        &[CONCRETE_GENERIC_SOURCE],
+        CompilationOptions::new(parallel_budget, ProductKind::Library, SelectedTarget::baseline()),
+    ));
 
     let serial = development_native_plan(&serial_compilation)
         .unwrap_or_else(|error| panic!("serial native plan must prepare: {error:?}"));
@@ -239,19 +206,13 @@ fn native_preparation_is_deterministic_across_worker_budgets() {
     let parallel = development_native_plan(&parallel_compilation)
         .unwrap_or_else(|error| panic!("parallel native plan must prepare: {error:?}"));
 
-    assert_eq!(
-        native_partition_recipe(&serial),
-        native_partition_recipe(&parallel)
-    );
+    assert_eq!(native_partition_recipe(&serial), native_partition_recipe(&parallel));
 
     assert_eq!(serial.executable_host(), parallel.executable_host());
     assert_eq!(serial.product_host(), parallel.product_host());
     assert_eq!(serial.static_instances(), parallel.static_instances());
 
-    assert_eq!(
-        generated_artifacts(&serial_backend, &serial),
-        generated_artifacts(&parallel_backend, &parallel)
-    );
+    assert_eq!(generated_artifacts(&serial_backend, &serial), generated_artifacts(&parallel_backend, &parallel));
 }
 
 #[test]
@@ -312,8 +273,7 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
     for source in [CONCRETE_GENERIC_SOURCE, storage_source, predicate_source] {
         let native_links = if source == storage_source {
             vec![NativeLinkRequirement::new(
-                NonEmptySharedStr::try_new("native")
-                    .expect("fixture non empty shared str must be valid"),
+                NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
                 NativeLinkKind::Dynamic,
             )]
         } else {
@@ -322,24 +282,15 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
 
         let (first_backend, first_compilation) = codegen_compilation(source_request_with_runtime(
             &[source],
-            CompilationOptions::new(
-                WorkerBudget::serial(),
-                ProductKind::Library,
-                SelectedTarget::baseline(),
-            )
-            .with_native_link_inputs(native_links.iter().cloned()),
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
+                .with_native_link_inputs(native_links.iter().cloned()),
         ));
 
-        let (second_backend, second_compilation) =
-            codegen_compilation(source_request_with_runtime(
-                &[source],
-                CompilationOptions::new(
-                    WorkerBudget::serial(),
-                    ProductKind::Library,
-                    SelectedTarget::baseline(),
-                )
+        let (second_backend, second_compilation) = codegen_compilation(source_request_with_runtime(
+            &[source],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
                 .with_native_link_inputs(native_links.iter().cloned()),
-            ));
+        ));
 
         second_compilation
             .semantic_value_store()
@@ -348,24 +299,17 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             .expect("unrelated type must intern");
 
         let plan = |compilation: &crate::Compilation| {
-            development_native_plan(&compilation)
-                .unwrap_or_else(|error| panic!("native plan must prepare: {error:?}"))
+            development_native_plan(&compilation).unwrap_or_else(|error| panic!("native plan must prepare: {error:?}"))
         };
 
         let first = plan(&first_compilation);
         let second = plan(&second_compilation);
 
         let identities = |plan: &crate::compilation::product::codegen::NativeProductPlan| {
-            plan.units()
-                .iter()
-                .map(|unit| unit.key().content_identity())
-                .collect::<Vec<_>>()
+            plan.units().iter().map(|unit| unit.key().content_identity()).collect::<Vec<_>>()
         };
 
-        assert_eq!(
-            native_partition_recipe(&first),
-            native_partition_recipe(&second)
-        );
+        assert_eq!(native_partition_recipe(&first), native_partition_recipe(&second));
 
         assert_eq!(identities(&first), identities(&second));
 
@@ -390,107 +334,69 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             );
         }
 
-        assert_eq!(
-            generated_artifacts(&first_backend, &first),
-            generated_artifacts(&second_backend, &second),
-        );
+        assert_eq!(generated_artifacts(&first_backend, &first), generated_artifacts(&second_backend, &second),);
 
-        let profile = first_compilation
-            .selected_target()
-            .target()
-            .profile()
-            .clone();
+        let profile = first_compilation.selected_target().target().profile().clone();
 
         let name = bray_target::TargetOutputName::for_native(
             profile.machine().object_format(),
             bray_target::TargetOutputKind::RelocatableObject,
         );
 
-        let outputs = bray_target::TargetOutputDescription::try_new(profile, [name])
-            .expect("native output names must validate");
+        let outputs =
+            bray_target::TargetOutputDescription::try_new(profile, [name]).expect("native output names must validate");
 
-        let publish =
-            |compilation: &crate::Compilation,
-             native: &crate::compilation::product::codegen::NativeProductPlan| {
-                let output = bray_testing::temporary_directory();
+        let publish = |compilation: &crate::Compilation,
+                       native: &crate::compilation::product::codegen::NativeProductPlan| {
+            let output = bray_testing::temporary_directory();
 
-                let request = bray_emitter::EmissionRequest::try_new(
-                    test_product_identity(),
-                    ProductKind::Library,
-                    None,
-                    compilation
-                        .selected_target()
-                        .target()
-                        .profile()
-                        .identity()
-                        .clone(),
-                    bray_emitter::RequestedArtifactDestination::FilesystemDirectory(
-                        output.path().to_path_buf().into(),
-                    ),
-                    [bray_emitter::RequestedArtifact::new(
-                        bray_emitter::ArtifactKind::RelocatableObject,
-                        bray_emitter::ArtifactRequirement::Required,
-                    )],
-                    bray_emitter::ReplacementPolicy::ReplaceExisting,
-                )
-                .expect("native emission request must validate");
+            let request = bray_emitter::EmissionRequest::try_new(
+                test_product_identity(),
+                ProductKind::Library,
+                None,
+                compilation.selected_target().target().profile().identity().clone(),
+                bray_emitter::RequestedArtifactDestination::FilesystemDirectory(output.path().to_path_buf().into()),
+                [bray_emitter::RequestedArtifact::new(
+                    bray_emitter::ArtifactKind::RelocatableObject,
+                    bray_emitter::ArtifactRequirement::Required,
+                )],
+                bray_emitter::ReplacementPolicy::ReplaceExisting,
+            )
+            .expect("native emission request must validate");
 
-                let inputs =
-                    crate::ProductEmissionInputs::new(&outputs).with_native_codegen(native);
+            let inputs = crate::ProductEmissionInputs::new(&outputs).with_native_codegen(native);
 
-                let result = compilation
-                    .emit_product(request, inputs)
-                    .unwrap_or_else(|error| panic!("native emission must complete: {error:?}"));
+            let result = compilation
+                .emit_product(request, inputs)
+                .unwrap_or_else(|error| panic!("native emission must complete: {error:?}"));
 
-                let generation = result
-                    .generation()
-                    .expect("managed generation must publish");
+            let generation = result.generation().expect("managed generation must publish");
 
-                let artifact = &result.artifacts().artifacts()[0];
+            let artifact = &result.artifacts().artifacts()[0];
 
-                let path = generation
-                    .artifact_path(artifact.id())
-                    .expect("artifact path must resolve");
+            let path = generation.artifact_path(artifact.id()).expect("artifact path must resolve");
 
-                std::fs::read(
-                    path.parent()
-                        .expect("artifact must have a generation directory")
-                        .join("manifest.json"),
-                )
+            std::fs::read(path.parent().expect("artifact must have a generation directory").join("manifest.json"))
                 .expect("generation manifest must be readable")
-            };
+        };
 
-        assert_eq!(
-            publish(&first_compilation, &first),
-            publish(&second_compilation, &second)
-        );
+        assert_eq!(publish(&first_compilation, &first), publish(&second_compilation, &second));
 
         if source == CONCRETE_GENERIC_SOURCE {
             let changed_source = CONCRETE_GENERIC_SOURCE.replace("return count;", "return 12345;");
 
-            let (changed_backend, changed_compilation) =
-                codegen_compilation(source_request_with_runtime(
-                    &[&changed_source],
-                    CompilationOptions::new(
-                        WorkerBudget::serial(),
-                        ProductKind::Library,
-                        SelectedTarget::baseline(),
-                    ),
-                ));
+            let (changed_backend, changed_compilation) = codegen_compilation(source_request_with_runtime(
+                &[&changed_source],
+                CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+            ));
 
             let changed = plan(&changed_compilation);
 
-            assert_eq!(
-                native_partition_recipe(&first),
-                native_partition_recipe(&changed)
-            );
+            assert_eq!(native_partition_recipe(&first), native_partition_recipe(&changed));
 
             assert_ne!(identities(&first), identities(&changed));
 
-            assert_ne!(
-                generated_artifacts(&first_backend, &first),
-                generated_artifacts(&changed_backend, &changed),
-            );
+            assert_ne!(generated_artifacts(&first_backend, &first), generated_artifacts(&changed_backend, &changed),);
         }
     }
 }
@@ -501,8 +407,7 @@ fn native_preparation_rejects_an_already_cancelled_request() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
         &[CONCRETE_GENERIC_SOURCE],
         CompilationOptions::new(
-            WorkerBudget::new(4)
-                .unwrap_or_else(|error| panic!("parallel worker budget must validate: {error:?}")),
+            WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must validate: {error:?}")),
             ProductKind::Library,
             SelectedTarget::baseline(),
         ),
@@ -523,29 +428,19 @@ fn native_preparation_rejects_an_already_cancelled_request() {
 
     assert!(cancelled.is_err_and(|error| error.is_cancelled()));
 
-    assert!(
-        development_native_plan(&compilation)
-            .is_ok()
-    );
+    assert!(development_native_plan(&compilation).is_ok());
 }
 
 fn native_partition_recipe(
     plan: &crate::compilation::product::codegen::NativeProductPlan,
-) -> Vec<(
-    Vec<bray_codegen::CodegenInstanceKey>,
-    bray_codegen::CodegenWork,
-    Option<bray_codegen::CodegenOversizedUnit>,
-)> {
+) -> Vec<(Vec<bray_codegen::CodegenInstanceKey>, bray_codegen::CodegenWork, Option<bray_codegen::CodegenOversizedUnit>)>
+{
     plan.units()
         .iter()
         .map(|unit| {
             let key = unit.key();
 
-            (
-                key.instances().to_vec(),
-                key.estimated_work(),
-                key.oversized(),
-            )
+            (key.instances().to_vec(), key.estimated_work(), key.oversized())
         })
         .collect()
 }
@@ -621,34 +516,23 @@ fn profiled_product<const N: usize>(
         CompilationOptions::new(worker_budget, kind, target),
     )
     .with_dependency_interfaces(std::iter::once(runtime).chain(dependencies))
-    .with_profile(CompilationProfileConfiguration::new(
-        CompilationProfileMode::Summary,
-    ));
+    .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .unwrap_or_else(|error| panic!("profiled library must load: {error:?}"));
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
 
     let runtime = match kind {
-        ProductKind::Executable | ProductKind::Test => {
-            Some(runtime_artifact(&compilation, archive.path()))
-        }
+        ProductKind::Executable | ProductKind::Test => Some(runtime_artifact(&compilation, archive.path())),
         ProductKind::Library => None,
     };
 
-    let required_capabilities = runtime.as_ref().map_or_else(Vec::new, |_| {
-        vec![
-            RuntimeCapability::CooperativeExecution,
-            RuntimeCapability::MainThreadLane,
-        ]
-    });
+    let required_capabilities = runtime
+        .as_ref()
+        .map_or_else(Vec::new, |_| vec![RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane]);
 
     compilation
         .native_product_plan(
@@ -663,18 +547,10 @@ fn profiled_product<const N: usize>(
     compilation
 }
 
-fn native_profile(
-    compilation: &crate::Compilation,
-) -> bray_profile::CompilationProfileNativeCodegen {
-    let report = compilation
-        .profile_report()
-        .unwrap_or_else(|| panic!("native compilation profile must exist"));
+fn native_profile(compilation: &crate::Compilation) -> bray_profile::CompilationProfileNativeCodegen {
+    let report = compilation.profile_report().unwrap_or_else(|| panic!("native compilation profile must exist"));
 
-    report
-        .validate()
-        .unwrap_or_else(|error| panic!("native compilation profile must validate: {error:?}"));
+    report.validate().unwrap_or_else(|error| panic!("native compilation profile must validate: {error:?}"));
 
-    report
-        .native_codegen
-        .unwrap_or_else(|| panic!("native compilation profile must retain its inventory"))
+    report.native_codegen.unwrap_or_else(|| panic!("native compilation profile must retain its inventory"))
 }

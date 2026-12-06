@@ -3,27 +3,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{
-    BindingError, BindingQueryContext, BindingQueryError, PredicateClauseBindingContext,
-    SymbolQueryProvider, bind_trusted_capability_clause,
+    BindingError, BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider,
+    bind_trusted_capability_clause,
 };
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
+    DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractSet,
-    CallableContractsQuery, CallableExecution, CallableExecutionRequirement, CallablePhaseBehavior,
-    CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId, CallableTrust,
-    CheckedConstraint, CurrentRunCancellation, DependencyContractTemplateId, GenericConstraintSet,
-    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractSet, CallableContractsQuery,
+    CallableExecution, CallableExecutionRequirement, CallablePhaseBehavior, CallablePredicateContractsQuery,
+    CallableSignatureQuery, CallableSymbolId, CallableTrust, CheckedConstraint, CurrentRunCancellation,
+    DependencyContractTemplateId, GenericConstraintSet, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericTypeConstraintsQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
     TrustedCapabilityRequirement, TrustedCapabilitySymbolId, TypeData,
 };
 use bray_syntax::{
-    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView,
-    SyntaxWalkControl, UsesClauseSyntax, WithClauseSyntax, syntax_node_view,
-    walk_direct_child_nodes,
+    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    UsesClauseSyntax, WithClauseSyntax, syntax_node_view, walk_direct_child_nodes,
 };
 
 use super::binding::CompilationSymbolQueryEvaluator;
@@ -34,14 +32,11 @@ use super::declaration_body::{
 };
 use super::surface::{symbol_ordinal, syntax_node_for_anchor, with_declaration_root};
 use crate::compilation::binder::{
-    BindingQueryResult, CompilationBindingContext,
-    semantic_contract_binding_error as binding_contract,
+    BindingQueryResult, CompilationBindingContext, semantic_contract_binding_error as binding_contract,
     symbol_query_contract_binding_error as query_contract,
 };
 use crate::compilation::diagnostics::source_diagnostic;
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryViolation, SemanticSymbolCategory,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::SymbolQueryCache;
 
 impl CompilationSymbolQueryEvaluator<GenericTypeConstraintsQuery> for CompilationSymbolSemantics {
@@ -66,8 +61,7 @@ impl CompilationSymbolQueryEvaluator<GenericConstraintsQuery> for CompilationSym
         &self,
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<GenericConstraintsQuery>,
-    ) -> BindingQueryResult<DiagnosticResult<<GenericConstraintsQuery as SymbolQueryContract>::Value>>
-    {
+    ) -> BindingQueryResult<DiagnosticResult<<GenericConstraintsQuery as SymbolQueryContract>::Value>> {
         bind_generic_constraints(context, request.symbol())
     }
 }
@@ -81,15 +75,12 @@ impl CompilationSymbolQueryEvaluator<CallableContractsQuery> for CompilationSymb
         &self,
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<CallableContractsQuery>,
-    ) -> BindingQueryResult<DiagnosticResult<<CallableContractsQuery as SymbolQueryContract>::Value>>
-    {
+    ) -> BindingQueryResult<DiagnosticResult<<CallableContractsQuery as SymbolQueryContract>::Value>> {
         bind_callable_contracts(context, request.owner())
     }
 }
 
-impl CompilationSymbolQueryEvaluator<CallablePredicateContractsQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<CallablePredicateContractsQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<CallablePredicateContractsQuery> {
         &self.callable_predicate_contracts
     }
@@ -122,9 +113,7 @@ fn bind_callable_predicate_contracts(
         ));
     }
 
-    let clauses = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(direct_contract_clauses(root))
-    })?;
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
     let mut predicates = Vec::new();
     let mut execution = Vec::new();
@@ -156,9 +145,7 @@ fn bind_callable_predicate_contracts(
         }
     }
 
-    let groups = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(conditional_postconditions(root))
-    })?;
+    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
 
     for (guards, clause) in groups {
         let mut entry = Vec::new();
@@ -214,9 +201,7 @@ fn bind_callable_predicate_contracts(
 
             let dependency = context
                 .semantic_values()
-                .intern_dependency_contract_template(
-                    bray_symbols::DependencyContractTemplateData::new(dependencies),
-                )
+                .intern_dependency_contract_template(bray_symbols::DependencyContractTemplateData::new(dependencies))
                 .map_err(BindingQueryError::SemanticValue)?;
 
             let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
@@ -307,9 +292,8 @@ fn bind_generic_type_constraints(
     context: &CompilationBindingContext<'_>,
     generic_owner: GenericOwnerId,
 ) -> BindingQueryResult<DiagnosticResult<GenericConstraintSet>> {
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        GenericDeclarationTemplateQuery,
-    >::new(generic_owner))?;
+    let template =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))?;
 
     let mut constraints = Vec::new();
     let mut diagnostics = template.diagnostics().clone();
@@ -324,10 +308,7 @@ fn bind_generic_type_constraints(
             }
             bray_symbols::GenericConstraintTemplate::Source { .. } => continue,
             bray_symbols::GenericConstraintTemplate::Resolved(constraint) => {
-                if matches!(
-                    constraint.kind(),
-                    bray_symbols::CheckedConstraintKind::Predicate(_)
-                ) {
+                if matches!(constraint.kind(), bray_symbols::CheckedConstraintKind::Predicate(_)) {
                     continue;
                 }
 
@@ -338,10 +319,7 @@ fn bind_generic_type_constraints(
         constraints.push(constraint);
     }
 
-    Ok(DiagnosticResult::new(
-        GenericConstraintSet::new(constraints),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), diagnostics))
 }
 
 fn bind_generic_constraints(
@@ -359,9 +337,8 @@ fn bind_generic_constraints(
         )
     })?;
 
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        GenericDeclarationTemplateQuery,
-    >::new(generic_owner))?;
+    let template =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))?;
 
     // The published constraint query owns the Arc-backed template diagnostics independently.
     let template_diagnostics = template.diagnostics().clone();
@@ -382,19 +359,16 @@ fn bind_generic_constraints(
             })
             .collect::<BindingQueryResult<Vec<_>>>()?;
 
-        return Ok(DiagnosticResult::new(
-            GenericConstraintSet::new(constraints),
-            template_diagnostics,
-        ));
+        return Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), template_diagnostics));
     }
 
     let catalog_sources = if context.symbols.declaration_syntax_anchor(owner).is_none()
-        && template.value().constraints().iter().any(|constraint| {
-            matches!(
-                constraint,
-                bray_symbols::GenericConstraintTemplate::Source { .. }
-            )
-        }) {
+        && template
+            .value()
+            .constraints()
+            .iter()
+            .any(|constraint| matches!(constraint, bray_symbols::GenericConstraintTemplate::Source { .. }))
+    {
         with_declaration_root(context, owner, |root| {
             let mut sources = BTreeMap::new();
 
@@ -417,25 +391,16 @@ fn bind_generic_constraints(
         BTreeMap::new()
     };
 
-    let headers = context.resolve_symbol_query(
-        SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner),
-    )?;
+    let headers =
+        context.resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))?;
 
     let mut constraints = headers.value().constraints().to_vec();
     let mut diagnostics = template_diagnostics.merged(headers.diagnostics());
 
     for source in template.value().constraints() {
         let constraint = match source {
-            bray_symbols::GenericConstraintTemplate::Source {
-                ordinal,
-                unit,
-                expression,
-            } => {
-                let (unit, expression) = if context
-                    .symbols
-                    .declaration_syntax_anchor(owner)
-                    .is_some()
-                {
+            bray_symbols::GenericConstraintTemplate::Source { ordinal, unit, expression } => {
+                let (unit, expression) = if context.symbols.declaration_syntax_anchor(owner).is_some() {
                     (
                         syntax_node_for_anchor(context, *unit)?,
                         syntax_node_for_anchor(context, expression.syntax())?
@@ -443,9 +408,9 @@ fn bind_generic_constraints(
                             .expect("generic constraint template must retain an expression anchor"),
                     )
                 } else {
-                    let (clause, expression) = catalog_sources.get(&expression.syntax()).expect(
-                        "catalog generic constraint must retain its declaration expression",
-                    );
+                    let (clause, expression) = catalog_sources
+                        .get(&expression.syntax())
+                        .expect("catalog generic constraint must retain its declaration expression");
 
                     (syntax_node_view(clause), expression.clone())
                 };
@@ -453,10 +418,7 @@ fn bind_generic_constraints(
                 let result = if context.symbols.declaration_syntax_anchor(owner).is_some() {
                     let key = context
                         .compilation()
-                        .constraint_unit_key(
-                            owner,
-                            bray_declarations::SyntaxAnchor::from_node(&unit),
-                        )
+                        .constraint_unit_key(owner, bray_declarations::SyntaxAnchor::from_node(&unit))
                         .map_err(super::binding::binder_error)?;
 
                     let checked = checked_source_predicate_sequence(context, key)?;
@@ -498,10 +460,7 @@ fn bind_generic_constraints(
 
     constraints.sort_unstable_by_key(|constraint| constraint.ordinal());
 
-    Ok(DiagnosticResult::new(
-        GenericConstraintSet::new(constraints),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), diagnostics))
 }
 
 fn bind_callable_contracts(
@@ -519,13 +478,9 @@ fn bind_callable_contracts(
         return Ok(DiagnosticResult::new(contracts, diagnostics.merged(&rejection)));
     }
 
-    let clauses = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(direct_contract_clauses(root))
-    })?;
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
-    let checked = context.resolve_symbol_query(SymbolQueryRequest::<
-        CallablePredicateContractsQuery,
-    >::new(owner))?;
+    let checked = context.resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(owner))?;
 
     let mut predicates = checked.value().to_vec();
     let mut uses_clauses = Vec::new();
@@ -548,21 +503,14 @@ fn bind_callable_contracts(
     }
 
     if has_static_constraints {
-        bind_callable_static_constraints(
-            context,
-            owner.into_any(),
-            &mut predicates,
-            &mut diagnostics,
-        )?;
+        bind_callable_static_constraints(context, owner.into_any(), &mut predicates, &mut diagnostics)?;
     }
 
-    let capabilities =
-        bind_trusted_capability_clauses(context, owner.into_any(), uses_clauses, None)?;
+    let capabilities = bind_trusted_capability_clauses(context, owner.into_any(), uses_clauses, None)?;
 
     diagnostics = diagnostics.merged(capabilities.diagnostics());
 
-    let signature =
-        context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(owner))?;
+    let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(owner))?;
 
     let (execution, trust, abi, properties) = match signature.value().callable_type() {
         bray_symbols::TypeExpressionTemplate::Callable(callable) => (
@@ -608,19 +556,15 @@ fn bind_callable_contracts(
         }
     };
 
-    let definition =
-        bray_symbols::CallableDefinitionId::try_new(owner.into_any()).ok_or_else(|| {
-            query_contract(
-                owner.into_any(),
-                CallableContractsQuery::KIND,
-                SemanticQueryViolation::Unsupported(SemanticDataKind::BoundUnit),
-            )
-        })?;
+    let definition = bray_symbols::CallableDefinitionId::try_new(owner.into_any()).ok_or_else(|| {
+        query_contract(
+            owner.into_any(),
+            CallableContractsQuery::KIND,
+            SemanticQueryViolation::Unsupported(SemanticDataKind::BoundUnit),
+        )
+    })?;
 
-    let body_key = context
-        .compilation()
-        .callable_body_key(definition)
-        .map_err(super::binding::binder_error)?;
+    let body_key = context.compilation().callable_body_key(definition).map_err(super::binding::binder_error)?;
 
     let body_behavior = match &body_key {
         Some(key) => {
@@ -639,40 +583,27 @@ fn bind_callable_contracts(
     let empty_dependency = context
         .semantic_values()
         .empty_dependency_contract_template()
-        .unwrap_or_else(|error| {
-            panic!("semantic_value_binding_error in bind_callable_contracts: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("semantic_value_binding_error in bind_callable_contracts: {error:?}"));
 
     let dependency = extend_dependency_contract_with_statics(
         context,
         empty_dependency,
-        body_behavior
-            .as_ref()
-            .map_or(&[], |body| body.result().value().static_dependencies()),
+        body_behavior.as_ref().map_or(&[], |body| body.result().value().static_dependencies()),
     )?;
 
-    let used_capabilities = body_behavior
-        .as_ref()
-        .map(|behavior| behavior.result().value().trusted_capability_uses());
+    let used_capabilities = body_behavior.as_ref().map(|behavior| behavior.result().value().trusted_capability_uses());
 
-    let capability_recovered = body_behavior
-        .as_ref()
-        .is_some_and(|behavior| behavior.result().value().is_recovered());
+    let capability_recovered = body_behavior.as_ref().is_some_and(|behavior| behavior.result().value().is_recovered());
 
     let (mut invocation_behavior, mut deferred_execution_behavior) = callable_phase_behaviors(
         execution,
         abi,
         &properties,
-        capabilities
-            .value()
-            .iter()
-            .map(|capability| capability.requirement()),
+        capabilities.value().iter().map(|capability| capability.requirement()),
         dependency,
         empty_dependency,
         declared_execution_requirements,
-        body_behavior
-            .as_ref()
-            .map(|behavior| behavior.result().value()),
+        body_behavior.as_ref().map(|behavior| behavior.result().value()),
     );
 
     if owner.into_any().kind() == bray_symbols::SymbolKind::Destructor
@@ -683,21 +614,13 @@ fn bind_callable_contracts(
             .body_semantics_with_cancellation(key.clone(), context.cancellation())
             .map_err(super::binding::binder_error)?;
 
-        invocation_behavior = invocation_behavior.with_receiver_cleanup(
-            body.result()
-                .value()
-                .storage_flow()
-                .receiver_cleanup()
-                .iter()
-                .copied(),
-        );
+        invocation_behavior = invocation_behavior
+            .with_receiver_cleanup(body.result().value().storage_flow().receiver_cleanup().iter().copied());
     }
 
     let may_unwind = if let Some(key) = body_key {
-        let unwind = context
-            .compilation()
-            .unwind_behavior(key, context.cancellation())
-            .map_err(super::binding::binder_error)?;
+        let unwind =
+            context.compilation().unwind_behavior(key, context.cancellation()).map_err(super::binding::binder_error)?;
 
         unwind.result().value().may_unwind()
     } else {
@@ -734,9 +657,7 @@ pub(in crate::compilation) fn bind_declared_execution_requirements(
         return Ok(DiagnosticResult::without_diagnostics(Vec::new()));
     }
 
-    let clauses = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(direct_contract_clauses(root))
-    })?;
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
     let mut requirements = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
@@ -746,8 +667,7 @@ pub(in crate::compilation) fn bind_declared_execution_requirements(
             continue;
         };
 
-        let checked =
-            checked_callable_predicates(context, owner.into_any(), syntax_node_view(&clause))?;
+        let checked = checked_callable_predicates(context, owner.into_any(), syntax_node_view(&clause))?;
 
         diagnostics = diagnostics.merged(&checked.diagnostics);
         requirements.extend(checked.execution_requirements);
@@ -760,18 +680,14 @@ pub(in crate::compilation) fn bind_declared_trusted_capabilities(
     context: &CompilationBindingContext<'_>,
     owner: CallableSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<Vec<DeclaredTrustedCapability>>> {
-    let clauses = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(direct_contract_clauses(root))
-    })?;
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
     bind_trusted_capability_clauses(
         context,
         owner.into_any(),
         clauses.into_iter().filter_map(|clause| match clause {
             ContractClauseSyntax::Uses(clause) => Some(clause),
-            ContractClauseSyntax::Requires(_)
-            | ContractClauseSyntax::Ensures(_)
-            | ContractClauseSyntax::With => None,
+            ContractClauseSyntax::Requires(_) | ContractClauseSyntax::Ensures(_) | ContractClauseSyntax::With => None,
         }),
         None,
     )
@@ -813,14 +729,8 @@ pub(in crate::compilation) struct DeclaredTrustedCapability {
 }
 
 impl DeclaredTrustedCapability {
-    const fn new(
-        requirement: TrustedCapabilityRequirement,
-        source: bray_declarations::SyntaxAnchor,
-    ) -> Self {
-        Self {
-            requirement,
-            source,
-        }
+    const fn new(requirement: TrustedCapabilityRequirement, source: bray_declarations::SyntaxAnchor) -> Self {
+        Self { requirement, source }
     }
 
     pub(in crate::compilation) const fn requirement(self) -> TrustedCapabilityRequirement {
@@ -850,32 +760,20 @@ fn callable_phase_behaviors(
     declared_execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
     body: Option<&bray_bound_tree::CheckedBodyBehavior>,
 ) -> (CallablePhaseBehavior, Option<CallablePhaseBehavior>) {
-    let effects = body
-        .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::effects)
-        .copied();
+    let effects = body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::effects).copied();
 
-    let capabilities = body
-        .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::capabilities)
-        .copied();
+    let capabilities = body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::capabilities).copied();
 
-    let execution_requirements = declared_execution_requirements.into_iter().chain(
-        body.into_iter()
-            .flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements)
-            .copied(),
-    );
-
-    let lifecycle_obligations = body
+    let execution_requirements = declared_execution_requirements
         .into_iter()
-        .flat_map(bray_bound_tree::CheckedBodyBehavior::lifecycle_obligations)
-        .copied();
+        .chain(body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements).copied());
+
+    let lifecycle_obligations =
+        body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::lifecycle_obligations).copied();
 
     let current_run_cancellation = body.map_or_else(
         || {
-            if abi == bray_symbols::CallableAbi::Bray
-                && !properties.contains(&bray_symbols::ExecutionProperty::Total)
-            {
+            if abi == bray_symbols::CallableAbi::Bray && !properties.contains(&bray_symbols::ExecutionProperty::Total) {
                 CurrentRunCancellation::MayEnter
             } else {
                 CurrentRunCancellation::NotEntered
@@ -897,10 +795,7 @@ fn callable_phase_behaviors(
 
     match execution {
         CallableExecution::Synchronous => (body_behavior, None),
-        CallableExecution::Asynchronous => (
-            CallablePhaseBehavior::empty(empty_dependencies),
-            Some(body_behavior),
-        ),
+        CallableExecution::Asynchronous => (CallablePhaseBehavior::empty(empty_dependencies), Some(body_behavior)),
     }
 }
 
@@ -917,22 +812,13 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
     let mut declared_by_capability = BTreeMap::<_, BTreeSet<_>>::new();
 
     for capability in declared {
-        declared_by_capability
-            .entry(capability.capability())
-            .or_default()
-            .insert(capability.source());
+        declared_by_capability.entry(capability.capability()).or_default().insert(capability.source());
     }
 
-    let used_by_capability = used
-        .unwrap_or_default()
-        .iter()
-        .map(|use_| (use_.capability(), use_))
-        .collect::<BTreeMap<_, _>>();
+    let used_by_capability =
+        used.unwrap_or_default().iter().map(|use_| (use_.capability(), use_)).collect::<BTreeMap<_, _>>();
 
-    let declared = declared_by_capability
-        .keys()
-        .copied()
-        .collect::<BTreeSet<_>>();
+    let declared = declared_by_capability.keys().copied().collect::<BTreeSet<_>>();
 
     let used = used_by_capability.keys().copied().collect::<BTreeSet<_>>();
 
@@ -941,25 +827,18 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
     }
 
     if trust != CallableTrust::Trusted {
-        let anchor = context
-            .symbols
-            .declaration_syntax_anchor(owner)
-            .ok_or_else(|| {
-                query_contract(
-                    owner,
-                    CallableContractsQuery::KIND,
-                    SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                )
-            })?;
+        let anchor = context.symbols.declaration_syntax_anchor(owner).ok_or_else(|| {
+            query_contract(
+                owner,
+                CallableContractsQuery::KIND,
+                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
+            )
+        })?;
 
         for capability in declared.union(&used) {
             diagnostics.add(trusted_capability_diagnostic(
                 context,
-                trusted_capability_origins(
-                    *capability,
-                    &declared_by_capability,
-                    &used_by_capability,
-                ),
+                trusted_capability_origins(*capability, &declared_by_capability, &used_by_capability),
                 anchor,
                 DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable,
                 *capability,
@@ -973,16 +852,13 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
         return Ok(());
     }
 
-    let anchor = context
-        .symbols
-        .declaration_syntax_anchor(owner)
-        .ok_or_else(|| {
-            query_contract(
-                owner,
-                CallableContractsQuery::KIND,
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-            )
-        })?;
+    let anchor = context.symbols.declaration_syntax_anchor(owner).ok_or_else(|| {
+        query_contract(
+            owner,
+            CallableContractsQuery::KIND,
+            SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
+        )
+    })?;
 
     for capability in used.difference(&declared) {
         diagnostics.add(trusted_capability_diagnostic(
@@ -1004,10 +880,7 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
     for capability in declared.difference(&used) {
         diagnostics.add(trusted_capability_diagnostic(
             context,
-            declared_by_capability
-                .get(capability)
-                .into_iter()
-                .flat_map(|origins| origins.iter().copied()),
+            declared_by_capability.get(capability).into_iter().flat_map(|origins| origins.iter().copied()),
             anchor,
             DiagnosticKind::CheckingUnusedTrustedCapability,
             *capability,
@@ -1024,15 +897,12 @@ fn trusted_capability_diagnostic(
     kind: DiagnosticKind,
     capability: TrustedCapabilitySymbolId,
 ) -> BindingQueryResult<bray_diagnostics::Diagnostic> {
-    let name = context
-        .symbols
-        .member_name(capability.into())
-        .ok_or_else(|| {
-            binding_contract(
-                SemanticQueryContext::Symbol(capability.into()),
-                SemanticQueryViolation::Missing(SemanticDataKind::MemberName),
-            )
-        })?;
+    let name = context.symbols.member_name(capability.into()).ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Symbol(capability.into()),
+            SemanticQueryViolation::Missing(SemanticDataKind::MemberName),
+        )
+    })?;
 
     let origins = origins.into_iter().collect::<BTreeSet<_>>();
     let anchor = origins.first().copied().unwrap_or(fallback);
@@ -1040,10 +910,7 @@ fn trusted_capability_diagnostic(
 
     let mut diagnostic = source_diagnostic(anchor, kind)
         .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidTrustedCapabilityRequirement,
-            span,
-        ));
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTrustedCapabilityRequirement, span));
 
     for origin in origins.into_iter().skip(1) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -1064,11 +931,7 @@ fn trusted_capability_origins<'a>(
         .get(&capability)
         .into_iter()
         .flat_map(|origins| origins.iter().copied())
-        .chain(
-            used.get(&capability)
-                .into_iter()
-                .flat_map(|use_| use_.sources().iter().map(|source| source.syntax())),
-        )
+        .chain(used.get(&capability).into_iter().flat_map(|use_| use_.sources().iter().map(|source| source.syntax())))
 }
 
 pub(in crate::compilation) enum ContractClauseSyntax {
@@ -1094,12 +957,10 @@ fn bind_callable_predicates(
 ) -> BindingQueryResult<()> {
     let expressions = expressions.into_iter().collect::<Vec<_>>();
 
-    let callable =
-        CallableSymbolId::try_from_any(owner).expect("caller predicates belong to a callable");
+    let callable = CallableSymbolId::try_from_any(owner).expect("caller predicates belong to a callable");
 
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        bray_symbols::CallableContractTemplateQuery,
-    >::new(callable))?;
+    let template = context
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractTemplateQuery>::new(callable))?;
 
     let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
         panic!("source caller predicates retain their source template");
@@ -1139,11 +1000,7 @@ fn bind_callable_predicates(
         execution_requirements.extend(checked.execution_requirements);
     }
 
-    assert_eq!(
-        ordinals.len(),
-        checked.predicates.len(),
-        "checked predicate clauses retain source identities"
-    );
+    assert_eq!(ordinals.len(), checked.predicates.len(), "checked predicate clauses retain source identities");
 
     for (predicate, ordinal) in checked.predicates.into_iter().zip(ordinals) {
         predicates.push(CallableContractClause::new(ordinal, kind, predicate));
@@ -1168,22 +1025,14 @@ pub(in crate::compilation) fn contract_target_inputs(
     context: &CompilationBindingContext<'_>,
     owner: CallableSymbolId,
 ) -> BindingQueryResult<bray_symbols::TargetInputs> {
-    let clauses = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(direct_contract_clauses(root))
-    })?;
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
 
-    let groups = with_declaration_root(context, owner.into_any(), |root| {
-        Ok(conditional_postconditions(root))
-    })?;
+    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
 
     let mut targets = bray_symbols::TargetInputs::EMPTY;
 
     let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
-        let key = contract_clause_key(
-            context,
-            owner.into_any(),
-            bray_declarations::SyntaxAnchor::from_node(&syntax),
-        )?;
+        let key = contract_clause_key(context, owner.into_any(), bray_declarations::SyntaxAnchor::from_node(&syntax))?;
 
         let compilation = context.compilation();
 
@@ -1247,10 +1096,7 @@ pub(in crate::compilation) fn contract_entry_predicate(
         contract_clause_key(context, owner.into_any(), entry.unit_syntax())?,
     )?;
 
-    Ok(DiagnosticResult::new(
-        checked.predicates.get(index).copied(),
-        checked.diagnostics,
-    ))
+    Ok(DiagnosticResult::new(checked.predicates.get(index).copied(), checked.diagnostics))
 }
 
 fn contract_clause_key(
@@ -1266,14 +1112,10 @@ fn contract_clause_key(
         )
     })?;
 
-    let source = context
-        .compilation()
-        .bound_source(syntax)
-        .map_err(super::binding::binder_error)?;
+    let source = context.compilation().bound_source(syntax).map_err(super::binding::binder_error)?;
 
-    bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source).ok_or(
-        BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }),
-    )
+    bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source)
+        .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))
 }
 
 fn resolve_trait_satisfaction_constraint(
@@ -1290,19 +1132,10 @@ fn resolve_trait_satisfaction_constraint(
         ));
     };
 
-    let (subject, application) = resolve_trait_satisfaction_templates(
-        context,
-        subject,
-        application,
-        query_context,
-        diagnostics,
-    )?;
+    let (subject, application) =
+        resolve_trait_satisfaction_templates(context, subject, application, query_context, diagnostics)?;
 
-    Ok(CheckedConstraint::trait_satisfaction(
-        constraint.ordinal(),
-        subject,
-        application,
-    ))
+    Ok(CheckedConstraint::trait_satisfaction(constraint.ordinal(), subject, application))
 }
 
 fn resolve_type_equality_constraint(
@@ -1322,11 +1155,7 @@ fn resolve_type_equality_constraint(
     let left = resolve_type_template(context, left, query_context.clone(), diagnostics)?;
     let right = resolve_type_template(context, right, query_context, diagnostics)?;
 
-    Ok(CheckedConstraint::type_equality(
-        constraint.ordinal(),
-        left,
-        right,
-    ))
+    Ok(CheckedConstraint::type_equality(constraint.ordinal(), left, right))
 }
 
 fn resolve_type_template(
@@ -1347,8 +1176,8 @@ fn resolve_type_template(
         terms.insert(occurrence.key(), *result.value());
     }
 
-    let constants = bray_checker::CheckedConstantTerms::try_from_terms(terms)
-        .map_err(checked_constant_terms_binding_error)?;
+    let constants =
+        bray_checker::CheckedConstantTerms::try_from_terms(terms).map_err(checked_constant_terms_binding_error)?;
 
     bray_checker::resolve_type_expression_template(context.semantic_values, template, &constants)
         .ok_or_else(|| missing_semantic_data(query_context, SemanticDataKind::Type))
@@ -1363,11 +1192,7 @@ fn resolve_trait_satisfaction_templates(
 ) -> BindingQueryResult<(bray_symbols::TypeId, bray_symbols::TraitApplicationId)> {
     let mut terms = BTreeMap::new();
 
-    for occurrence in subject
-        .constant_expressions()
-        .into_iter()
-        .chain(application.constant_expressions())
-    {
+    for occurrence in subject.constant_expressions().into_iter().chain(application.constant_expressions()) {
         let result = context
             .compilation()
             .embedded_constant_term_with_cancellation(occurrence, context.cancellation())
@@ -1377,22 +1202,15 @@ fn resolve_trait_satisfaction_templates(
         terms.insert(occurrence.key(), *result.value());
     }
 
-    let constants = bray_checker::CheckedConstantTerms::try_from_terms(terms)
-        .map_err(checked_constant_terms_binding_error)?;
+    let constants =
+        bray_checker::CheckedConstantTerms::try_from_terms(terms).map_err(checked_constant_terms_binding_error)?;
 
-    let subject = bray_checker::resolve_type_expression_template(
-        context.semantic_values,
-        subject,
-        &constants,
-    )
-    .ok_or_else(|| missing_semantic_data(query_context.clone(), SemanticDataKind::Type))?;
+    let subject = bray_checker::resolve_type_expression_template(context.semantic_values, subject, &constants)
+        .ok_or_else(|| missing_semantic_data(query_context.clone(), SemanticDataKind::Type))?;
 
-    let application = bray_checker::resolve_trait_application_template(
-        context.semantic_values,
-        application,
-        &constants,
-    )
-    .ok_or_else(|| missing_semantic_data(query_context, SemanticDataKind::TraitApplication))?;
+    let application =
+        bray_checker::resolve_trait_application_template(context.semantic_values, application, &constants)
+            .ok_or_else(|| missing_semantic_data(query_context, SemanticDataKind::TraitApplication))?;
 
     Ok((subject, application))
 }
@@ -1403,25 +1221,18 @@ fn checked_constant_terms_binding_error(
     panic!("checked constant terms must have unique occurrences: {cause:?}")
 }
 
-fn constraint_context(
-    constraint: &bray_symbols::GenericConstraintTemplate,
-) -> SemanticQueryContext {
+fn constraint_context(constraint: &bray_symbols::GenericConstraintTemplate) -> SemanticQueryContext {
     constraint
         .unit_syntax()
         .map(|unit| SemanticQueryContext::Source(unit.source_id()))
-        .unwrap_or(SemanticQueryContext::Fact(
-            crate::fact::CompilationFactKey::CheckDiagnostics,
-        ))
+        .unwrap_or(SemanticQueryContext::Fact(crate::fact::CompilationFactKey::CheckDiagnostics))
 }
 
 fn missing_semantic_data(
     context: SemanticQueryContext,
     data: SemanticDataKind,
 ) -> BindingQueryError<crate::fact::FactQueryError> {
-    crate::compilation::binder::semantic_contract_binding_error(
-        context,
-        SemanticQueryViolation::Missing(data),
-    )
+    crate::compilation::binder::semantic_contract_binding_error(context, SemanticQueryViolation::Missing(data))
 }
 
 fn bind_callable_static_constraints(
@@ -1430,11 +1241,9 @@ fn bind_callable_static_constraints(
     predicates: &mut Vec<CallableContractClause>,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<()> {
-    let owner =
-        GenericOwnerId::try_new(owner).expect("static callable constraints have a generic owner");
+    let owner = GenericOwnerId::try_new(owner).expect("static callable constraints have a generic owner");
 
-    let checked =
-        context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))?;
+    let checked = context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))?;
 
     *diagnostics = diagnostics.merged(checked.diagnostics());
 
@@ -1442,12 +1251,10 @@ fn bind_callable_static_constraints(
         return Ok(());
     }
 
-    let callable = CallableSymbolId::try_from_any(owner.symbol())
-        .expect("static clauses belong to a callable");
+    let callable = CallableSymbolId::try_from_any(owner.symbol()).expect("static clauses belong to a callable");
 
-    let template = context.resolve_symbol_query(SymbolQueryRequest::<
-        bray_symbols::CallableContractTemplateQuery,
-    >::new(callable))?;
+    let template = context
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractTemplateQuery>::new(callable))?;
 
     let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
         panic!("source static clauses retain their source template");
@@ -1456,9 +1263,7 @@ fn bind_callable_static_constraints(
     let expressions = source
         .expressions()
         .iter()
-        .filter(|expression| {
-            expression.kind() == bray_symbols::DeclarationPredicateClauseKind::Static
-        })
+        .filter(|expression| expression.kind() == bray_symbols::DeclarationPredicateClauseKind::Static)
         .collect::<Vec<_>>();
 
     assert_eq!(
@@ -1471,10 +1276,9 @@ fn bind_callable_static_constraints(
         let ordinal = expression.ordinal();
 
         let clause = match constraint.kind() {
-            bray_symbols::CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => CallableContractClause::trait_satisfaction(ordinal, subject, application),
+            bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                CallableContractClause::trait_satisfaction(ordinal, subject, application)
+            }
             bray_symbols::CheckedConstraintKind::Predicate(predicate) => {
                 CallableContractClause::new(ordinal, CallableContractClauseKind::Static, predicate)
             }
@@ -1488,23 +1292,15 @@ fn bind_callable_static_constraints(
     Ok(())
 }
 
-pub(in crate::compilation) fn direct_contract_clauses(
-    root: SyntaxNodeView<'_>,
-) -> Vec<ContractClauseSyntax> {
+pub(in crate::compilation) fn direct_contract_clauses(root: SyntaxNodeView<'_>) -> Vec<ContractClauseSyntax> {
     let mut clauses = Vec::new();
 
     walk_direct_child_nodes(&root, |node| {
         let clause = match node.kind() {
-            SyntaxKind::RequiresClause => node
-                .cast::<RequiresClauseSyntax>()
-                .map(ContractClauseSyntax::Requires),
-            SyntaxKind::EnsuresClause => node
-                .cast::<EnsuresClauseSyntax>()
-                .map(ContractClauseSyntax::Ensures),
+            SyntaxKind::RequiresClause => node.cast::<RequiresClauseSyntax>().map(ContractClauseSyntax::Requires),
+            SyntaxKind::EnsuresClause => node.cast::<EnsuresClauseSyntax>().map(ContractClauseSyntax::Ensures),
             SyntaxKind::WithClause => Some(ContractClauseSyntax::With),
-            SyntaxKind::UsesClause => node
-                .cast::<UsesClauseSyntax>()
-                .map(ContractClauseSyntax::Uses),
+            SyntaxKind::UsesClause => node.cast::<UsesClauseSyntax>().map(ContractClauseSyntax::Uses),
             _ => None,
         };
 
@@ -1537,8 +1333,8 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use crate::test_support::{
-        compilation, compilation_with_options, diagnostic_kinds, only_call_selection,
-        source_callable_body_key, source_function, TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE,
+        TRUSTED_CALLER_OF_FOREIGN_CALL_SOURCE, compilation, compilation_with_options, diagnostic_kinds,
+        only_call_selection, source_callable_body_key, source_function,
     };
     use crate::{Compilation, CompilationOptions, WorkerBudget};
 
@@ -1556,11 +1352,7 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "checked");
 
-        assert!(
-            !contracts.diagnostics().has_errors(),
-            "{:?}",
-            contracts.diagnostics()
-        );
+        assert!(!contracts.diagnostics().has_errors(), "{:?}", contracts.diagnostics());
 
         let predicates = contracts
             .value()
@@ -1572,35 +1364,24 @@ mod tests {
         assert_eq!(predicates.len(), 1);
 
         let condition = bray_checker::execution_condition_from_type_term(
-            compilation
-                .semantic_value_store()
-                .expect("fixture compilation must provide its semantic value store"),
-            predicates[0]
-                .condition()
-                .expect("fixture `condition` call must succeed"),
+            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+            predicates[0].condition().expect("fixture `condition` call must succeed"),
             2,
         )
         .expect("fixture `bray_checker::execution_condition_from_type_term` call must succeed");
 
-        let bray_checker::ExecutionConditionKind::Operation(
-            bray_bound_tree::BoundOperator::LogicalAnd,
-            operands,
-        ) = condition.kind()
+        let bray_checker::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) =
+            condition.kind()
         else {
             panic!("the contract retains its conjunction");
         };
 
         assert_eq!(operands.len(), 2);
 
-        assert!(!matches!(
-            operands[0].kind(),
-            bray_checker::ExecutionConditionKind::Trusted(_)
-        ));
+        assert!(!matches!(operands[0].kind(), bray_checker::ExecutionConditionKind::Trusted(_)));
 
-        assert!(
-            matches!(operands[1].kind(), bray_checker::ExecutionConditionKind::Trusted(condition)
-            if matches!(condition.as_ref().kind(), bray_checker::ExecutionConditionKind::Predicate(..)))
-        );
+        assert!(matches!(operands[1].kind(), bray_checker::ExecutionConditionKind::Trusted(condition)
+            if matches!(condition.as_ref().kind(), bray_checker::ExecutionConditionKind::Predicate(..))));
     }
 
     #[test]
@@ -1609,41 +1390,24 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "outer");
 
-        assert_eq!(
-            diagnostic_kinds(contracts.diagnostics()),
-            [DiagnosticKind::CheckingUndeclaredTrustedCapability]
-        );
+        assert_eq!(diagnostic_kinds(contracts.diagnostics()), [DiagnosticKind::CheckingUndeclaredTrustedCapability]);
 
         let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
 
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("foreign_call"))]
-        );
+        assert_eq!(diagnostic.args(), &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("foreign_call"))]);
 
         assert!(diagnostic.primary_span().is_some());
 
-        assert_goal_state_diagnostic_kind(
-            contracts.diagnostics(),
-            DiagnosticKind::CheckingUndeclaredTrustedCapability,
-        );
+        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUndeclaredTrustedCapability);
     }
 
     #[test]
     fn callable_value_invocations_preserve_implementation_and_boundary_authority() {
         for (abi, declaration, expected) in [
             ("", "", None),
-            (
-                "",
-                "uses(raw_memory)",
-                Some(DiagnosticKind::CheckingUnusedTrustedCapability),
-            ),
+            ("", "uses(raw_memory)", Some(DiagnosticKind::CheckingUnusedTrustedCapability)),
             ("@abi(c)", "uses(foreign_call)", None),
-            (
-                "@abi(c)",
-                "",
-                Some(DiagnosticKind::CheckingUndeclaredTrustedCapability),
-            ),
+            ("@abi(c)", "", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
         ] {
             let compilation = compilation(&format!(
                 r#"
@@ -1661,33 +1425,26 @@ mod tests {
 
             let contracts = callable_contracts(&compilation, "outer");
 
-            assert_eq!(
-                diagnostic_kinds(contracts.diagnostics()),
-                expected.into_iter().collect::<Vec<_>>()
-            );
+            assert_eq!(diagnostic_kinds(contracts.diagnostics()), expected.into_iter().collect::<Vec<_>>());
         }
     }
 
     #[test]
     fn trusted_callable_contracts_reject_unused_capabilities() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             trusted module app;
 
             trusted func unused()
                 uses(foreign_call) {}
-        "#);
+        "#,
+        );
 
         let contracts = callable_contracts(&compilation, "unused");
 
-        assert_eq!(
-            diagnostic_kinds(contracts.diagnostics()),
-            [DiagnosticKind::CheckingUnusedTrustedCapability]
-        );
+        assert_eq!(diagnostic_kinds(contracts.diagnostics()), [DiagnosticKind::CheckingUnusedTrustedCapability]);
 
-        assert_goal_state_diagnostic_kind(
-            contracts.diagnostics(),
-            DiagnosticKind::CheckingUnusedTrustedCapability,
-        );
+        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUnusedTrustedCapability);
 
         let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
 
@@ -1704,12 +1461,14 @@ mod tests {
 
     #[test]
     fn trusted_capabilities_require_trusted_callable_declarations() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func ordinary()
                 uses(foreign_call) {}
-        "#);
+        "#,
+        );
 
         let contracts = callable_contracts(&compilation, "ordinary");
 
@@ -1745,19 +1504,17 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "outer");
 
-        assert_goal_state_diagnostic_kind(
-            contracts.diagnostics(),
-            DiagnosticKind::CheckingUndeclaredTrustedCapability,
-        );
+        assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUndeclaredTrustedCapability);
 
         let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
 
         assert_eq!(diagnostic.related_locations().len(), 2);
 
         assert!(
-            diagnostic.related_locations().iter().all(|related| {
-                related.kind() == DiagnosticRelatedLocationKind::RequirementOrigin
-            })
+            diagnostic
+                .related_locations()
+                .iter()
+                .all(|related| { related.kind() == DiagnosticRelatedLocationKind::RequirementOrigin })
         );
     }
 
@@ -1774,9 +1531,12 @@ mod tests {
     fn package_diagnostics_request_callable_contract_validation() {
         let compilation = trusted_capability_compilation("");
 
-        assert!(compilation.semantic_diagnostics().iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingUndeclaredTrustedCapability
-        }));
+        assert!(
+            compilation
+                .semantic_diagnostics()
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingUndeclaredTrustedCapability })
+        );
     }
 
     #[test]
@@ -1790,12 +1550,14 @@ mod tests {
 
     #[test]
     fn callable_contracts_retain_checked_predicate_dependencies() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func checked(pos value: bool)
                 requires(value) {}
-        "#);
+        "#,
+        );
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -1835,12 +1597,8 @@ mod tests {
             .semantic_value_store()
             .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
 
-        let invocation = values.dependency_contract_template_data(
-            contracts
-                .value()
-                .invocation_behavior()
-                .dependency_contract(),
-        );
+        let invocation =
+            values.dependency_contract_template_data(contracts.value().invocation_behavior().dependency_contract());
 
         let deferred = contracts
             .value()
@@ -1849,11 +1607,7 @@ mod tests {
 
         let deferred = values.dependency_contract_template_data(deferred.dependency_contract());
 
-        assert!(
-            contracts.diagnostics().is_empty(),
-            "{:#?}",
-            contracts.diagnostics()
-        );
+        assert!(contracts.diagnostics().is_empty(), "{:#?}", contracts.diagnostics());
 
         assert!(invocation.requirements().is_empty());
         assert_eq!(deferred.requirements().len(), 1);
@@ -1861,7 +1615,8 @@ mod tests {
 
     #[test]
     fn execution_predicates_apply_to_the_phase_that_executes_the_body() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func synchronous()
@@ -1869,7 +1624,8 @@ mod tests {
 
             async func asynchronous()
                 requires(blocking_execution()) {}
-        "#);
+        "#,
+        );
 
         let synchronous = callable_contracts(&compilation, "synchronous");
         let asynchronous = callable_contracts(&compilation, "asynchronous");
@@ -1882,24 +1638,14 @@ mod tests {
 
         assert!(synchronous.value().deferred_execution_behavior().is_none());
 
-        assert!(
-            asynchronous
-                .value()
-                .invocation_behavior()
-                .execution_requirements()
-                .is_empty()
-        );
+        assert!(asynchronous.value().invocation_behavior().execution_requirements().is_empty());
 
         let deferred = asynchronous
             .value()
             .deferred_execution_behavior()
             .unwrap_or_else(|| panic!("async callable must publish deferred behavior"));
 
-        assert_execution_requirement(
-            &compilation,
-            deferred,
-            ImplementationHook::BlockingExecution,
-        );
+        assert_execution_requirement(&compilation, deferred, ImplementationHook::BlockingExecution);
     }
 
     fn assert_execution_requirement(
@@ -1912,16 +1658,15 @@ mod tests {
         };
 
         assert_eq!(
-            compilation
-                .available_compiler_known_symbols()
-                .symbol_implementation(requirement.declaration()),
+            compilation.available_compiler_known_symbols().symbol_implementation(requirement.declaration()),
             Some(expected)
         );
     }
 
     #[test]
     fn selected_calls_retain_preconditions_and_normal_completion_postconditions() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func caller()
@@ -1935,7 +1680,8 @@ mod tests {
             {
                 return value;
             }
-        "#);
+        "#,
+        );
 
         let selections = compilation
             .semantic_selections(source_callable_body_key(&compilation))
@@ -1955,25 +1701,21 @@ mod tests {
             panic!("selected call must retain both contract predicates");
         };
 
-        assert_eq!(
-            precondition.kind(),
-            DeclarationPredicateClauseKind::Requires
-        );
+        assert_eq!(precondition.kind(), DeclarationPredicateClauseKind::Requires);
 
-        assert_eq!(
-            postcondition.kind(),
-            DeclarationPredicateClauseKind::Ensures
-        );
+        assert_eq!(postcondition.kind(), DeclarationPredicateClauseKind::Ensures);
     }
 
     #[test]
     fn callable_contract_predicates_must_be_boolean() {
-        let compilation = compilation(r#"
+        let compilation = compilation(
+            r#"
             module app;
 
             func checked()
                 requires(1) {}
-        "#);
+        "#,
+        );
 
         let contracts = callable_contracts(&compilation, "checked");
 
@@ -2023,11 +1765,8 @@ mod tests {
     fn callable_contracts(
         compilation: &Compilation,
         name: &str,
-    ) -> Arc<
-        bray_diagnostics::DiagnosticResult<
-            <CallableContractsQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
-    > {
+    ) -> Arc<bray_diagnostics::DiagnosticResult<<CallableContractsQuery as bray_symbols::SymbolQueryContract>::Value>>
+    {
         let function = source_function(compilation, name);
 
         let binding_context = compilation
@@ -2035,9 +1774,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("binder queries must be available: {error:?}"));
 
         binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-                CallableSymbolId::from(function),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(CallableSymbolId::from(function)))
             .unwrap_or_else(|error| panic!("callable contracts must publish: {error:?}"))
     }
 
@@ -2079,10 +1816,7 @@ mod tests {
             if valid {
                 assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
             } else {
-                assert_goal_state_diagnostic_kind(
-                    diagnostics,
-                    DiagnosticKind::BindingWrongNameKind,
-                );
+                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingWrongNameKind);
             }
         }
     }

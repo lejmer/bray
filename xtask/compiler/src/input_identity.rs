@@ -9,13 +9,8 @@ use sha2::{Digest as _, Sha256};
 
 const CACHE_FORMAT_REVISION: u8 = 1;
 pub(crate) const INPUT_IDENTITY_FILE_NAME: &str = "input.sha256";
-const ROOT_INPUTS: &[&str] = &[
-    ".cargo/config.toml",
-    "Cargo.toml",
-    "Cargo.lock",
-    "xtask/Cargo.toml",
-    "xtask/compiler/Cargo.toml",
-];
+const ROOT_INPUTS: &[&str] =
+    &[".cargo/config.toml", "Cargo.toml", "Cargo.lock", "xtask/Cargo.toml", "xtask/compiler/Cargo.toml"];
 const COMMON_SOURCE_INPUTS: &[&str] = &[
     "toolchains",
     "xtask/compiler/src/bundle.rs",
@@ -35,8 +30,7 @@ const RUNTIME_SOURCE_INPUTS: &[&str] = &[
     "xtask/compiler/src/native_product.rs",
     "xtask/compiler/src/runtime_artifact",
 ];
-const STANDARD_LIBRARY_SOURCE_INPUTS: &[&str] =
-    &["third-party/temporal", "xtask/compiler/src/standard_library"];
+const STANDARD_LIBRARY_SOURCE_INPUTS: &[&str] = &["third-party/temporal", "xtask/compiler/src/standard_library"];
 const RUNTIME_PACKAGES: &[&str] = &["bray-driver", "bray-llvm-toolchain", "bray-runtime-adapter"];
 const STANDARD_LIBRARY_PACKAGES: &[&str] = &[
     "bray-codegen",
@@ -128,13 +122,7 @@ impl WorkspaceSources {
     pub(crate) fn load(root: &Path) -> Result<Self, String> {
         let output = Command::new("cargo")
             .current_dir(root)
-            .args([
-                "metadata",
-                "--format-version",
-                "1",
-                "--locked",
-                "--all-features",
-            ])
+            .args(["metadata", "--format-version", "1", "--locked", "--all-features"])
             .output()
             .map_err(|error| format!("could not inspect workspace packages: {error}"))?;
 
@@ -145,15 +133,9 @@ impl WorkspaceSources {
         let metadata: CargoMetadata = serde_json::from_slice(&output.stdout)
             .map_err(|error| format!("could not decode workspace packages: {error}"))?;
 
-        let resolve = metadata
-            .resolve
-            .ok_or_else(|| "workspace package resolution is unavailable".to_owned())?;
+        let resolve = metadata.resolve.ok_or_else(|| "workspace package resolution is unavailable".to_owned())?;
 
-        let packages = metadata
-            .packages
-            .into_iter()
-            .map(|package| (package.id.clone(), package))
-            .collect();
+        let packages = metadata.packages.into_iter().map(|package| (package.id.clone(), package)).collect();
 
         let dependencies = resolve
             .nodes
@@ -162,12 +144,7 @@ impl WorkspaceSources {
                 let dependencies = node
                     .deps
                     .into_iter()
-                    .filter(|dependency| {
-                        dependency
-                            .dep_kinds
-                            .iter()
-                            .any(|kind| kind.kind.as_deref() != Some("dev"))
-                    })
+                    .filter(|dependency| dependency.dep_kinds.iter().any(|kind| kind.kind.as_deref() != Some("dev")))
                     .map(|dependency| dependency.pkg)
                     .collect();
 
@@ -175,20 +152,11 @@ impl WorkspaceSources {
             })
             .collect();
 
-        Ok(Self {
-            packages,
-            dependencies,
-        })
+        Ok(Self { packages, dependencies })
     }
 
-    fn resolved_packages<'package>(
-        &'package self,
-        names: &[&str],
-    ) -> Result<Vec<&'package CargoPackage>, String> {
-        let mut pending = names
-            .iter()
-            .map(|name| self.local_package_id(name))
-            .collect::<Result<Vec<_>, _>>()?;
+    fn resolved_packages<'package>(&'package self, names: &[&str]) -> Result<Vec<&'package CargoPackage>, String> {
+        let mut pending = names.iter().map(|name| self.local_package_id(name)).collect::<Result<Vec<_>, _>>()?;
 
         let mut visited = BTreeSet::new();
 
@@ -204,11 +172,7 @@ impl WorkspaceSources {
 
         let mut packages = visited
             .into_iter()
-            .map(|id| {
-                self.packages
-                    .get(&id)
-                    .ok_or_else(|| format!("resolved package {id} is unavailable"))
-            })
+            .map(|id| self.packages.get(&id).ok_or_else(|| format!("resolved package {id} is unavailable")))
             .collect::<Result<Vec<_>, _>>()?;
 
         packages.sort_by(|left, right| left.id.cmp(&right.id));
@@ -250,10 +214,7 @@ pub(crate) fn input_digest(
         hash_text(&mut digest, target.as_str());
     }
 
-    hash_text(
-        &mut digest,
-        &crate::preparation_tools::digest(root, targets)?,
-    );
+    hash_text(&mut digest, &crate::preparation_tools::digest(root, targets)?);
 
     for value in configuration {
         hash_text(&mut digest, value);
@@ -291,10 +252,7 @@ pub(crate) fn input_digest(
             .ok_or_else(|| format!("package {} has no source directory", package.name))?;
 
         if !directory.starts_with(root) {
-            return Err(format!(
-                "workspace package source is outside the repository: {}",
-                directory.display()
-            ));
+            return Err(format!("workspace package source is outside the repository: {}", directory.display()));
         }
 
         hash_path(&mut digest, root, directory)?;
@@ -320,8 +278,7 @@ pub(crate) fn write_digest(output: &Path, digest: &str) -> Result<(), String> {
 }
 
 fn hash_path(digest: &mut Sha256, root: &Path, path: &Path) -> Result<(), String> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
+    let metadata = fs::metadata(path).map_err(|error| format!("could not inspect {}: {error}", path.display()))?;
 
     if metadata.is_dir() {
         return hash_directory(digest, root, path);
@@ -331,10 +288,7 @@ fn hash_path(digest: &mut Sha256, root: &Path, path: &Path) -> Result<(), String
         return hash_file(digest, root, path);
     }
 
-    Err(format!(
-        "cache input is neither a file nor a directory: {}",
-        path.display()
-    ))
+    Err(format!("cache input is neither a file nor a directory: {}", path.display()))
 }
 
 fn hash_directory(digest: &mut Sha256, root: &Path, directory: &Path) -> Result<(), String> {
@@ -346,9 +300,8 @@ fn hash_directory(digest: &mut Sha256, root: &Path, directory: &Path) -> Result<
     entries.sort_by_key(fs::DirEntry::file_name);
 
     for entry in entries {
-        let file_type = entry
-            .file_type()
-            .map_err(|error| format!("could not inspect {}: {error}", entry.path().display()))?;
+        let file_type =
+            entry.file_type().map_err(|error| format!("could not inspect {}: {error}", entry.path().display()))?;
 
         if file_type.is_dir() {
             hash_directory(digest, root, &entry.path())?;
@@ -365,8 +318,8 @@ fn hash_file(digest: &mut Sha256, root: &Path, path: &Path) -> Result<(), String
 
     hash_text(digest, &identity);
 
-    let content = bray_base::sha256_file(path)
-        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let content =
+        bray_base::sha256_file(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
     digest.update(content);
 
@@ -379,10 +332,8 @@ fn hash_text(digest: &mut Sha256, value: &str) {
 }
 
 fn hash_command_identity(digest: &mut Sha256, program: &str, owner: &str) -> Result<(), String> {
-    let output = Command::new(program)
-        .arg("-vV")
-        .output()
-        .map_err(|error| format!("could not inspect {owner}: {error}"))?;
+    let output =
+        Command::new(program).arg("-vV").output().map_err(|error| format!("could not inspect {owner}: {error}"))?;
 
     if !output.status.success() {
         return Err(format!("could not inspect {owner}"));
@@ -400,9 +351,7 @@ fn build_environment() -> Vec<(String, String)> {
             let name = name.to_string_lossy().to_ascii_uppercase();
 
             (BUILD_ENVIRONMENT_NAMES.contains(&name.as_str())
-                || BUILD_ENVIRONMENT_PREFIXES
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix)))
+                || BUILD_ENVIRONMENT_PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
             .then(|| (name, value.to_string_lossy().into_owned()))
         })
         .collect::<Vec<_>>();
@@ -471,26 +420,16 @@ mod tests {
         assert!(!super::stored_digest_matches(directory.path(), &expected).expect("cache miss"));
 
         for bytes in [&b""[..], &b"short"[..], &[255][..]] {
-            std::fs::write(
-                directory.path().join(super::INPUT_IDENTITY_FILE_NAME),
-                bytes,
-            )
-            .expect("record");
+            std::fs::write(directory.path().join(super::INPUT_IDENTITY_FILE_NAME), bytes).expect("record");
 
-            assert!(
-                !super::stored_digest_matches(directory.path(), &expected)
-                    .expect("corrupt cache miss")
-            );
+            assert!(!super::stored_digest_matches(directory.path(), &expected).expect("corrupt cache miss"));
         }
 
         super::write_digest(directory.path(), &expected).expect("publish identity");
 
         assert!(super::stored_digest_matches(directory.path(), &expected).expect("cache hit"));
 
-        assert!(
-            !super::stored_digest_matches(directory.path(), &"b".repeat(64))
-                .expect("changed input")
-        );
+        assert!(!super::stored_digest_matches(directory.path(), &"b".repeat(64)).expect("changed input"));
     }
 
     #[test]
@@ -563,10 +502,7 @@ mod tests {
             .into_iter()
             .collect(),
             dependencies: [
-                (
-                    "root".to_owned(),
-                    vec!["local".to_owned(), "registry".to_owned()],
-                ),
+                ("root".to_owned(), vec!["local".to_owned(), "registry".to_owned()]),
                 ("local".to_owned(), Vec::new()),
                 ("registry".to_owned(), Vec::new()),
             ]
@@ -579,10 +515,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("package closure must resolve: {error}"));
 
         assert_eq!(
-            packages
-                .iter()
-                .map(|package| package.name.as_str())
-                .collect::<Vec<_>>(),
+            packages.iter().map(|package| package.name.as_str()).collect::<Vec<_>>(),
             ["local", "registry", "root"]
         );
     }

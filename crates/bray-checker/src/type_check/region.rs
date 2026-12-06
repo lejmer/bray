@@ -99,8 +99,7 @@ where
     }
 
     for expression in expressions {
-        let Some(BoundExpression::Structured(bound)) = request.view().expression(*expression)
-        else {
+        let Some(BoundExpression::Structured(bound)) = request.view().expression(*expression) else {
             continue;
         };
 
@@ -116,23 +115,12 @@ where
             );
         };
 
-        results.insert(
-            bound.origin().source_anchor().syntax(),
-            ResultRegion {
-                owner: *expression,
-                variable,
-                kind,
-            },
-        );
+        results.insert(bound.origin().source_anchor().syntax(), ResultRegion { owner: *expression, variable, kind });
     }
 
     let break_variables = collect_break_variables(request, expressions, variables);
 
-    ExpressionTypeRegions {
-        block_owners,
-        break_variables,
-        results,
-    }
+    ExpressionTypeRegions { block_owners, break_variables, results }
 }
 
 fn collect_break_variables<C>(
@@ -151,10 +139,7 @@ where
         };
 
         let Some(bound) = request.view().expression(*expression) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                (*expression)
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", (*expression));
         };
 
         let target = match bound {

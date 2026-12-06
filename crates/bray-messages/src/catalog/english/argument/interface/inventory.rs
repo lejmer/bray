@@ -1,8 +1,6 @@
 use bray_diagnostics::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 
-pub(crate) const fn format_english_interface_limit(
-    limit: DiagnosticInterfaceLimit,
-) -> &'static str {
+pub(crate) const fn format_english_interface_limit(limit: DiagnosticInterfaceLimit) -> &'static str {
     match limit {
         DiagnosticInterfaceLimit::LoadedInterfaceCount => "selected package-interface count",
         DiagnosticInterfaceLimit::CompilationSymbolCount => "compilation symbol count",
@@ -20,9 +18,7 @@ pub(crate) const fn format_english_interface_limit(
     }
 }
 
-pub(crate) const fn format_english_interface_section(
-    section: DiagnosticInterfaceSection,
-) -> &'static str {
+pub(crate) const fn format_english_interface_section(section: DiagnosticInterfaceSection) -> &'static str {
     match section {
         DiagnosticInterfaceSection::Strings => "strings",
         DiagnosticInterfaceSection::PackageMetadata => "package metadata",

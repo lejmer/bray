@@ -1,16 +1,15 @@
 //! Typed storage-plan inspection records.
 
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundExecutionSite, PlannedBorrowCapability, StorageAccess,
-    StorageAccessPlan, StorageAccessRoot, StorageAlternative, StorageBinding, StorageBindingTarget,
-    StorageIdentity, StoragePlan, StorageProjection,
+    BorrowCapabilityOrigin, BoundExecutionSite, PlannedBorrowCapability, StorageAccess, StorageAccessPlan,
+    StorageAccessRoot, StorageAlternative, StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan,
+    StorageProjection,
 };
 use bray_symbols::{SemanticValueStore, SymbolGraph};
 use serde::Serialize;
 
 use crate::inspection::{
-    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType,
-    TypeInspectionError,
+    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -58,22 +57,12 @@ impl InspectionStorage {
     ) -> Result<Self, StorageInspectionError> {
         let identities = plan
             .identity_entries()
-            .map(|(id, identity)| {
-                InspectionStorageIdentity::new(id.ordinal(), identity, symbols, sources)
-            })
+            .map(|(id, identity)| InspectionStorageIdentity::new(id.ordinal(), identity, symbols, sources))
             .collect::<Result<_, _>>()?;
 
         let accesses = plan
             .access_entries()
-            .map(|(id, access)| {
-                InspectionStorageAccess::new(
-                    id.ordinal(),
-                    access,
-                    symbols,
-                    semantic_values,
-                    sources,
-                )
-            })
+            .map(|(id, access)| InspectionStorageAccess::new(id.ordinal(), access, symbols, semantic_values, sources))
             .collect::<Result<_, _>>()?;
 
         let alternatives = plan
@@ -85,9 +74,7 @@ impl InspectionStorage {
 
         let borrow_capabilities = plan
             .borrow_capability_entries()
-            .map(|(id, capability)| {
-                InspectionBorrowCapability::new(id.ordinal(), capability, sources)
-            })
+            .map(|(id, capability)| InspectionBorrowCapability::new(id.ordinal(), capability, sources))
             .collect::<Result<_, _>>()?;
 
         Ok(Self {
@@ -101,36 +88,15 @@ impl InspectionStorage {
                     Ok(InspectionOwnedBorrow {
                         owner: InspectionType::from_type(semantic_values, symbols, owner)?,
                         kind: kind.as_str(),
-                        callable: InspectionSymbolIdentity::from_symbol(
-                            symbols,
-                            call.callable().definition().symbol(),
-                        ),
-                        signature: InspectionType::from_type(
-                            semantic_values,
-                            symbols,
-                            call.callable_type(),
-                        )?,
-                        parameter: InspectionType::from_type(
-                            semantic_values,
-                            symbols,
-                            call.parameter(),
-                        )?,
+                        callable: InspectionSymbolIdentity::from_symbol(symbols, call.callable().definition().symbol()),
+                        signature: InspectionType::from_type(semantic_values, symbols, call.callable_type())?,
+                        parameter: InspectionType::from_type(semantic_values, symbols, call.parameter())?,
                         result: InspectionType::from_type(semantic_values, symbols, call.result())?,
                     })
                 })
                 .collect::<Result<_, StorageInspectionError>>()?,
-            bindings: plan
-                .bindings()
-                .iter()
-                .copied()
-                .map(InspectionStorageBindingEntry::from)
-                .collect(),
-            plans: plan
-                .access_plans()
-                .iter()
-                .copied()
-                .map(InspectionStoragePlan::from)
-                .collect(),
+            bindings: plan.bindings().iter().copied().map(InspectionStorageBindingEntry::from).collect(),
+            plans: plan.access_plans().iter().copied().map(InspectionStoragePlan::from).collect(),
         })
     }
 
@@ -227,16 +193,11 @@ impl InspectionStorageProvenance {
             | StorageIdentity::CustomIndexBorrow(expression)
             | StorageIdentity::ScopedCapability { expression, .. }
             | StorageIdentity::ScopedResultReplacement(expression)
-            | StorageIdentity::Allocation(expression) => Ok(Self::Expression {
-                expression: expression.ordinal(),
-            }),
-            StorageIdentity::InvocationResult(occurrence) => Ok(Self::InvocationResult {
-                occurrence: occurrence.into(),
-            }),
-            StorageIdentity::InvocationInput {
-                expression,
-                ordinal,
-            } => Ok(Self::InvocationInput {
+            | StorageIdentity::Allocation(expression) => Ok(Self::Expression { expression: expression.ordinal() }),
+            StorageIdentity::InvocationResult(occurrence) => {
+                Ok(Self::InvocationResult { occurrence: occurrence.into() })
+            }
+            StorageIdentity::InvocationInput { expression, ordinal } => Ok(Self::InvocationInput {
                 expression: expression.ordinal(),
                 ordinal: ordinal.raw(),
             }),
@@ -252,10 +213,9 @@ impl InspectionStorageProvenance {
             StorageIdentity::PredicateParameter(symbol) => Ok(Self::SurfaceSymbol {
                 symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol.into()),
             }),
-            StorageIdentity::ContractParameter(symbol) => Ok(Self::LocalSymbol {
-                symbol_kind: "local_binding",
-                id: symbol.ordinal(),
-            }),
+            StorageIdentity::ContractParameter(symbol) => {
+                Ok(Self::LocalSymbol { symbol_kind: "local_binding", id: symbol.ordinal() })
+            }
             StorageIdentity::AnonymousParameter(symbol) => Ok(Self::LocalSymbol {
                 symbol_kind: "anonymous_callable_parameter",
                 id: symbol.ordinal(),
@@ -268,18 +228,12 @@ impl InspectionStorageProvenance {
                 let synthesis = origin.synthesized_origin();
 
                 Ok(Self::CompilerCreated {
-                    source: InspectionSyntaxAnchor::from_anchor(
-                        sources,
-                        origin.source_anchor().syntax(),
-                    ),
+                    source: InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax()),
                     synthesis_role: synthesis.map(|origin| origin.role().as_str()),
                     synthesis_ordinal: synthesis.map(|origin| origin.ordinal().raw()),
                 })
             }
-            StorageIdentity::Alternative {
-                pattern,
-                alternative,
-            } => Ok(Self::Alternative {
+            StorageIdentity::Alternative { pattern, alternative } => Ok(Self::Alternative {
                 pattern: pattern.ordinal(),
                 alternative: alternative.ordinal(),
             }),
@@ -317,11 +271,7 @@ impl InspectionStorageAccess {
                 .copied()
                 .map(|projection| InspectionStorageProjection::new(projection, symbols))
                 .collect(),
-            reached_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                access.reached_type(),
-            )?,
+            reached_type: InspectionType::from_type(semantic_values, symbols, access.reached_type())?,
             source: InspectionSyntaxAnchor::from_anchor(sources, access.source().syntax()),
             recovered: access.is_recovered(),
         })
@@ -333,15 +283,15 @@ impl InspectionStorageAccess {
         } else {
             format!(
                 " projections={}",
-                self.projections
-                    .iter()
-                    .map(InspectionStorageProjection::text)
-                    .collect::<Vec<_>>()
-                    .join(".")
+                self.projections.iter().map(InspectionStorageProjection::text).collect::<Vec<_>>().join(".")
             )
         };
 
-        let recovered = if self.recovered { " [recovered]" } else { "" };
+        let recovered = if self.recovered {
+            " [recovered]"
+        } else {
+            ""
+        };
 
         format!(
             "access:{} {}{projections} type={} {}{recovered}",
@@ -380,14 +330,10 @@ impl InspectionStorageAccessRoot {
         match self {
             Self::Storage { identity } => format!("storage:{identity}"),
             Self::Borrow { capability } => format!("borrow:{capability}"),
-            Self::BorrowedStorage {
-                capability,
-                identity,
-            } => format!("borrow:{capability} storage:{identity}"),
-            Self::OwnedIndirection {
-                owner_expression,
-                identity,
-            } => format!("owned expression:{owner_expression} storage:{identity}"),
+            Self::BorrowedStorage { capability, identity } => format!("borrow:{capability} storage:{identity}"),
+            Self::OwnedIndirection { owner_expression, identity } => {
+                format!("owned expression:{owner_expression} storage:{identity}")
+            }
             Self::Recovery { identity } => format!("recovery storage:{identity}"),
         }
     }
@@ -396,16 +342,9 @@ impl InspectionStorageAccessRoot {
 impl From<StorageAccessRoot> for InspectionStorageAccessRoot {
     fn from(root: StorageAccessRoot) -> Self {
         match root {
-            StorageAccessRoot::Storage(identity) => Self::Storage {
-                identity: identity.ordinal(),
-            },
-            StorageAccessRoot::Borrow(capability) => Self::Borrow {
-                capability: capability.ordinal(),
-            },
-            StorageAccessRoot::BorrowedStorage {
-                capability,
-                storage,
-            } => Self::BorrowedStorage {
+            StorageAccessRoot::Storage(identity) => Self::Storage { identity: identity.ordinal() },
+            StorageAccessRoot::Borrow(capability) => Self::Borrow { capability: capability.ordinal() },
+            StorageAccessRoot::BorrowedStorage { capability, storage } => Self::BorrowedStorage {
                 capability: capability.ordinal(),
                 identity: storage.ordinal(),
             },
@@ -413,9 +352,7 @@ impl From<StorageAccessRoot> for InspectionStorageAccessRoot {
                 owner_expression: owner.ordinal(),
                 identity: storage.ordinal(),
             },
-            StorageAccessRoot::Recovery(identity) => Self::Recovery {
-                identity: identity.ordinal(),
-            },
+            StorageAccessRoot::Recovery(identity) => Self::Recovery { identity: identity.ordinal() },
         }
     }
 }
@@ -463,27 +400,15 @@ impl InspectionStorageProjection {
             StorageProjection::ProductField(field) => Self::ProductField {
                 field: InspectionSymbolIdentity::from_symbol(symbols, field.into()),
             },
-            StorageProjection::TupleElement(ordinal) => Self::TupleElement {
-                ordinal: ordinal.raw(),
+            StorageProjection::TupleElement(ordinal) => Self::TupleElement { ordinal: ordinal.raw() },
+            StorageProjection::ElementFromStart(ordinal) => Self::ElementFromStart { ordinal: ordinal.raw() },
+            StorageProjection::ElementFromEnd(ordinal) => Self::ElementFromEnd { ordinal: ordinal.raw() },
+            StorageProjection::ElementFromInput(ordinal) => Self::ElementFromInput { ordinal: ordinal.raw() },
+            StorageProjection::ActiveUnionPayloadField { variant, field } => Self::ActiveUnionPayloadField {
+                variant: InspectionSymbolIdentity::from_symbol(symbols, variant.into()),
+                field: InspectionSymbolIdentity::from_symbol(symbols, field.into()),
             },
-            StorageProjection::ElementFromStart(ordinal) => Self::ElementFromStart {
-                ordinal: ordinal.raw(),
-            },
-            StorageProjection::ElementFromEnd(ordinal) => Self::ElementFromEnd {
-                ordinal: ordinal.raw(),
-            },
-            StorageProjection::ElementFromInput(ordinal) => Self::ElementFromInput {
-                ordinal: ordinal.raw(),
-            },
-            StorageProjection::ActiveUnionPayloadField { variant, field } => {
-                Self::ActiveUnionPayloadField {
-                    variant: InspectionSymbolIdentity::from_symbol(symbols, variant.into()),
-                    field: InspectionSymbolIdentity::from_symbol(symbols, field.into()),
-                }
-            }
-            StorageProjection::Element(selector) => Self::Element {
-                selector_expression: selector.ordinal(),
-            },
+            StorageProjection::Element(selector) => Self::Element { selector_expression: selector.ordinal() },
             StorageProjection::AnyElement => Self::AnyElement,
             StorageProjection::AddressTarget => Self::AddressTarget,
             StorageProjection::SliceRange { start, end } => Self::SliceRange {
@@ -506,19 +431,12 @@ impl InspectionStorageProjection {
             Self::ActiveUnionPayloadField { variant, field } => {
                 format!("{}:{}", variant.display_name(), field.display_name())
             }
-            Self::Element {
-                selector_expression,
-            } => format!("element:{selector_expression}"),
+            Self::Element { selector_expression } => format!("element:{selector_expression}"),
             Self::AnyElement => String::from("any_element"),
             Self::AddressTarget => String::from("address_target"),
-            Self::SliceRange {
-                start_expression,
-                end_expression,
-            } => format!(
-                "slice:{}:{}",
-                optional_ordinal(*start_expression),
-                optional_ordinal(*end_expression)
-            ),
+            Self::SliceRange { start_expression, end_expression } => {
+                format!("slice:{}:{}", optional_ordinal(*start_expression), optional_ordinal(*end_expression))
+            }
             Self::NullableValue => String::from("nullable_value"),
             Self::OwnedTarget => String::from("owned_target"),
             Self::UninitPayload => String::from("uninit_payload"),
@@ -547,11 +465,7 @@ impl InspectionStorageAlternative {
         Ok(Self {
             id,
             pattern: alternative.pattern().ordinal(),
-            accesses: alternative
-                .accesses()
-                .iter()
-                .map(|access| access.ordinal())
-                .collect(),
+            accesses: alternative.accesses().iter().map(|access| access.ordinal()).collect(),
         })
     }
 }
@@ -599,12 +513,8 @@ enum InspectionBorrowCapabilityOrigin {
 impl From<BorrowCapabilityOrigin> for InspectionBorrowCapabilityOrigin {
     fn from(origin: BorrowCapabilityOrigin) -> Self {
         match origin {
-            BorrowCapabilityOrigin::Operation(occurrence) => Self::Operation {
-                occurrence: occurrence.into(),
-            },
-            BorrowCapabilityOrigin::Entry(target) => Self::Entry {
-                target: target.into(),
-            },
+            BorrowCapabilityOrigin::Operation(occurrence) => Self::Operation { occurrence: occurrence.into() },
+            BorrowCapabilityOrigin::Entry(target) => Self::Entry { target: target.into() },
         }
     }
 }
@@ -617,22 +527,34 @@ struct InspectionStorageBindingEntry {
 
 impl From<(StorageBindingTarget, StorageBinding)> for InspectionStorageBindingEntry {
     fn from((target, binding): (StorageBindingTarget, StorageBinding)) -> Self {
-        Self {
-            target: target.into(),
-            binding: binding.into(),
-        }
+        Self { target: target.into(), binding: binding.into() }
     }
 }
 
 #[derive(Serialize)]
 #[serde(tag = "target_kind", rename_all = "snake_case")]
 enum InspectionStorageBindingTarget {
-    SurfaceSymbol { symbol_kind: &'static str, id: u32 },
-    LocalSymbol { symbol_kind: &'static str, id: u32 },
-    InvocationInput { expression: u32, ordinal: u32 },
-    InvocationResult { occurrence: InspectionExecutionSite },
-    ScopedResultReplacement { expression: u32 },
-    ScopedResultPayload { expression: u32 },
+    SurfaceSymbol {
+        symbol_kind: &'static str,
+        id: u32,
+    },
+    LocalSymbol {
+        symbol_kind: &'static str,
+        id: u32,
+    },
+    InvocationInput {
+        expression: u32,
+        ordinal: u32,
+    },
+    InvocationResult {
+        occurrence: InspectionExecutionSite,
+    },
+    ScopedResultReplacement {
+        expression: u32,
+    },
+    ScopedResultPayload {
+        expression: u32,
+    },
     Result,
 }
 
@@ -655,10 +577,9 @@ impl From<StorageBindingTarget> for InspectionStorageBindingTarget {
                 symbol_kind: "anonymous_callable_parameter",
                 id: symbol.ordinal(),
             },
-            StorageBindingTarget::Local(symbol) => Self::LocalSymbol {
-                symbol_kind: "local_binding",
-                id: symbol.ordinal(),
-            },
+            StorageBindingTarget::Local(symbol) => {
+                Self::LocalSymbol { symbol_kind: "local_binding", id: symbol.ordinal() }
+            }
             StorageBindingTarget::PatternDiscard(pattern) => Self::LocalSymbol {
                 symbol_kind: "pattern_discard",
                 id: pattern.ordinal(),
@@ -671,19 +592,16 @@ impl From<StorageBindingTarget> for InspectionStorageBindingTarget {
                 symbol_kind: "postcondition_result",
                 id: symbol.ordinal(),
             },
-            StorageBindingTarget::InvocationResult(occurrence) => Self::InvocationResult {
-                occurrence: occurrence.into(),
-            },
-            StorageBindingTarget::ScopedResultReplacement(expression) => Self::ScopedResultReplacement {
-                expression: expression.ordinal(),
-            },
-            StorageBindingTarget::ScopedResultPayload(expression) => Self::ScopedResultPayload {
-                expression: expression.ordinal(),
-            },
-            StorageBindingTarget::InvocationInput {
-                expression,
-                ordinal,
-            } => Self::InvocationInput {
+            StorageBindingTarget::InvocationResult(occurrence) => {
+                Self::InvocationResult { occurrence: occurrence.into() }
+            }
+            StorageBindingTarget::ScopedResultReplacement(expression) => {
+                Self::ScopedResultReplacement { expression: expression.ordinal() }
+            }
+            StorageBindingTarget::ScopedResultPayload(expression) => {
+                Self::ScopedResultPayload { expression: expression.ordinal() }
+            }
+            StorageBindingTarget::InvocationInput { expression, ordinal } => Self::InvocationInput {
                 expression: expression.ordinal(),
                 ordinal: ordinal.raw(),
             },
@@ -695,19 +613,19 @@ impl From<StorageBindingTarget> for InspectionStorageBindingTarget {
 #[derive(Serialize)]
 #[serde(tag = "binding_kind", rename_all = "snake_case")]
 enum InspectionStorageBinding {
-    Identity { identity: u32 },
-    Access { access: u32 },
+    Identity {
+        identity: u32,
+    },
+    Access {
+        access: u32,
+    },
 }
 
 impl From<StorageBinding> for InspectionStorageBinding {
     fn from(binding: StorageBinding) -> Self {
         match binding {
-            StorageBinding::Identity(identity) => Self::Identity {
-                identity: identity.ordinal(),
-            },
-            StorageBinding::Access(access) => Self::Access {
-                access: access.ordinal(),
-            },
+            StorageBinding::Identity(identity) => Self::Identity { identity: identity.ordinal() },
+            StorageBinding::Access(access) => Self::Access { access: access.ordinal() },
         }
     }
 }
@@ -715,13 +633,30 @@ impl From<StorageBinding> for InspectionStorageBinding {
 #[derive(Clone, Serialize)]
 #[serde(tag = "site_kind", rename_all = "snake_case")]
 enum InspectionExecutionSite {
-    Node { node_kind: &'static str, node: u32 },
-    Cleanup { node_kind: &'static str, node: u32 },
-    CallInput { expression: u32, ordinal: u32 },
-    Iterate { expression: u32 },
-    Next { expression: u32 },
-    ScopedEnter { expression: u32 },
-    ScopedExit { expression: u32 },
+    Node {
+        node_kind: &'static str,
+        node: u32,
+    },
+    Cleanup {
+        node_kind: &'static str,
+        node: u32,
+    },
+    CallInput {
+        expression: u32,
+        ordinal: u32,
+    },
+    Iterate {
+        expression: u32,
+    },
+    Next {
+        expression: u32,
+    },
+    ScopedEnter {
+        expression: u32,
+    },
+    ScopedExit {
+        expression: u32,
+    },
 }
 
 impl From<BoundExecutionSite> for InspectionExecutionSite {
@@ -735,25 +670,14 @@ impl From<BoundExecutionSite> for InspectionExecutionSite {
                 node_kind: node.kind().as_str(),
                 node: node.ordinal(),
             },
-            BoundExecutionSite::CallInput {
-                expression,
-                ordinal,
-            } => Self::CallInput {
+            BoundExecutionSite::CallInput { expression, ordinal } => Self::CallInput {
                 expression: expression.ordinal(),
                 ordinal: ordinal.raw(),
             },
-            BoundExecutionSite::Iterate(expression) => Self::Iterate {
-                expression: expression.ordinal(),
-            },
-            BoundExecutionSite::Next(expression) => Self::Next {
-                expression: expression.ordinal(),
-            },
-            BoundExecutionSite::ScopedEnter(expression) => Self::ScopedEnter {
-                expression: expression.ordinal(),
-            },
-            BoundExecutionSite::ScopedExit(expression) => Self::ScopedExit {
-                expression: expression.ordinal(),
-            },
+            BoundExecutionSite::Iterate(expression) => Self::Iterate { expression: expression.ordinal() },
+            BoundExecutionSite::Next(expression) => Self::Next { expression: expression.ordinal() },
+            BoundExecutionSite::ScopedEnter(expression) => Self::ScopedEnter { expression: expression.ordinal() },
+            BoundExecutionSite::ScopedExit(expression) => Self::ScopedExit { expression: expression.ordinal() },
         }
     }
 }

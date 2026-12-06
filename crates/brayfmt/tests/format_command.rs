@@ -6,14 +6,7 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::TemporaryFile;
 
 const UNFORMATTED: &[u8] = b"module app;func main(){return;}";
-const FORMATTED: &str = concat!(
-    "module app;\n",
-    "\n",
-    "func main()\n",
-    "{\n",
-    "    return;\n",
-    "}\n",
-);
+const FORMATTED: &str = concat!("module app;\n", "\n", "func main()\n", "{\n", "    return;\n", "}\n",);
 
 #[test]
 fn standard_input_write_formats_to_standard_output() {
@@ -31,10 +24,7 @@ fn standard_input_check_reports_changed_and_unchanged_source() {
     assert!(!changed.status.success(), "{changed:?}");
     assert!(changed.stdout.is_empty(), "{changed:?}");
 
-    assert!(
-        String::from_utf8_lossy(&changed.stderr).contains("source needs formatting: -"),
-        "{changed:?}"
-    );
+    assert!(String::from_utf8_lossy(&changed.stderr).contains("source needs formatting: -"), "{changed:?}");
 
     let unchanged = run(["--check", "-"], FORMATTED.as_bytes());
 
@@ -53,18 +43,14 @@ fn file_write_and_check_modes_publish_only_when_requested() {
     assert!(write.stderr.is_empty(), "{write:?}");
     assert_eq!(read(file.path()), FORMATTED.as_bytes());
 
-    std::fs::write(file.path(), UNFORMATTED)
-        .unwrap_or_else(|error| panic!("test source should be reset: {error:?}"));
+    std::fs::write(file.path(), UNFORMATTED).unwrap_or_else(|error| panic!("test source should be reset: {error:?}"));
 
     let check = run(["--check".into(), file.path().as_os_str().to_owned()], &[]);
 
     assert!(!check.status.success(), "{check:?}");
     assert_eq!(read(file.path()), UNFORMATTED);
 
-    assert!(
-        String::from_utf8_lossy(&check.stderr).contains("source needs formatting:"),
-        "{check:?}"
-    );
+    assert!(String::from_utf8_lossy(&check.stderr).contains("source needs formatting:"), "{check:?}");
 }
 
 #[test]
@@ -75,27 +61,16 @@ fn standard_input_rejects_invalid_utf8_through_structured_messages() {
     assert!(output.stdout.is_empty(), "{output:?}");
 
     assert!(
-        String::from_utf8_lossy(&output.stderr)
-            .contains("formatter source contains invalid UTF-8: -"),
+        String::from_utf8_lossy(&output.stderr).contains("formatter source contains invalid UTF-8: -"),
         "{output:?}"
     );
 }
 
 #[test]
 fn formatting_accepts_a_valid_explicit_configuration_file() {
-    let valid = TemporaryFile::write(
-        "valid-brayfmt.json",
-        br#"{"maximum_line_width":88}"#,
-    );
+    let valid = TemporaryFile::write("valid-brayfmt.json", br#"{"maximum_line_width":88}"#);
 
-    let valid_output = run(
-        [
-            "--config".into(),
-            valid.path().as_os_str().to_owned(),
-            "-".into(),
-        ],
-        UNFORMATTED,
-    );
+    let valid_output = run(["--config".into(), valid.path().as_os_str().to_owned(), "-".into()], UNFORMATTED);
 
     assert!(valid_output.status.success(), "{valid_output:?}");
     assert_eq!(valid_output.stdout, FORMATTED.as_bytes());
@@ -108,53 +83,24 @@ fn every_configuration_failure_preserves_its_structured_diagnostic_contract() {
     let missing = anchor.path().with_extension("missing");
     let malformed = TemporaryFile::write("malformed-brayfmt.json", b"{");
 
-    let unknown = TemporaryFile::write(
-        "unknown-structured-brayfmt.json",
-        br#"{"rules":{"unknown-rule":true}}"#,
-    );
+    let unknown = TemporaryFile::write("unknown-structured-brayfmt.json", br#"{"rules":{"unknown-rule":true}}"#);
 
-    let invalid = TemporaryFile::write(
-        "invalid-structured-brayfmt.json",
-        br#"{"maximum_line_width":0}"#,
-    );
+    let invalid = TemporaryFile::write("invalid-structured-brayfmt.json", br#"{"maximum_line_width":0}"#);
 
     let cases = [
-        (
-            missing.as_path(),
-            DiagnosticKind::FormatterConfigurationReadFailed,
-            &["file_path", "io_error_kind"][..],
-        ),
+        (missing.as_path(), DiagnosticKind::FormatterConfigurationReadFailed, &["file_path", "io_error_kind"][..]),
         (
             malformed.path(),
             DiagnosticKind::FormatterConfigurationMalformed,
-            &[
-                "file_path",
-                "document_parse_kind",
-                "document_line",
-                "document_column",
-            ][..],
+            &["file_path", "document_parse_kind", "document_line", "document_column"][..],
         ),
-        (
-            unknown.path(),
-            DiagnosticKind::FormatterConfigurationUnknownRule,
-            &["file_path", "referenced_name"][..],
-        ),
-        (
-            invalid.path(),
-            DiagnosticKind::FormatterConfigurationInvalidMaximumWidth,
-            &["file_path", "actual_count"][..],
-        ),
+        (unknown.path(), DiagnosticKind::FormatterConfigurationUnknownRule, &["file_path", "referenced_name"][..]),
+        (invalid.path(), DiagnosticKind::FormatterConfigurationInvalidMaximumWidth, &["file_path", "actual_count"][..]),
     ];
 
     for (path, kind, expected_argument_names) in cases {
         let output = run(
-            [
-                OsStr::new("--format"),
-                OsStr::new("json"),
-                OsStr::new("--config"),
-                path.as_os_str(),
-                OsStr::new("-"),
-            ],
+            [OsStr::new("--format"), OsStr::new("json"), OsStr::new("--config"), path.as_os_str(), OsStr::new("-")],
             UNFORMATTED,
         );
 
@@ -170,11 +116,7 @@ fn every_configuration_failure_preserves_its_structured_diagnostic_contract() {
             .as_array()
             .unwrap_or_else(|| panic!("{kind:?} arguments must be an array"))
             .iter()
-            .map(|argument| {
-                argument["name"]
-                    .as_str()
-                    .unwrap_or_else(|| panic!("{kind:?} argument name must be text"))
-            })
+            .map(|argument| argument["name"].as_str().unwrap_or_else(|| panic!("{kind:?} argument name must be text")))
             .collect::<Vec<_>>();
 
         assert_eq!(diagnostic["kind"], kind.as_str(), "{kind:?}: {output:?}");
@@ -195,15 +137,9 @@ where
         .spawn()
         .unwrap_or_else(|error| panic!("brayfmt command should start: {error:?}"));
 
-    let input_result = child
-        .stdin
-        .as_mut()
-        .unwrap_or_else(|| panic!("brayfmt stdin should be piped"))
-        .write_all(stdin);
+    let input_result = child.stdin.as_mut().unwrap_or_else(|| panic!("brayfmt stdin should be piped")).write_all(stdin);
 
-    let output = child
-        .wait_with_output()
-        .unwrap_or_else(|error| panic!("brayfmt command should finish: {error:?}"));
+    let output = child.wait_with_output().unwrap_or_else(|error| panic!("brayfmt command should finish: {error:?}"));
 
     // Invalid configuration can terminate the command before it reads stdin.
     if let Err(error) = input_result {

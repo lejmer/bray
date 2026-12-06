@@ -1,6 +1,6 @@
 use bray_syntax::{
-    BreakExpressionSyntax, ContinueExpressionSyntax, PanicExpressionSyntax, ReturnExpressionSyntax,
-    SyntaxKind, WithExpressionSyntax, YieldExpressionSyntax,
+    BreakExpressionSyntax, ContinueExpressionSyntax, PanicExpressionSyntax, ReturnExpressionSyntax, SyntaxKind,
+    WithExpressionSyntax, YieldExpressionSyntax,
 };
 
 use crate::parser::state::Parser;
@@ -14,9 +14,7 @@ impl Parser {
 
         let mut at_pattern_boundary = Parser::at_with_pattern_boundary;
 
-        builder.push_irrefutable_pattern(
-            self.parse_irrefutable_pattern_until(&mut at_pattern_boundary),
-        );
+        builder.push_irrefutable_pattern(self.parse_irrefutable_pattern_until(&mut at_pattern_boundary));
 
         if self.at(SyntaxKind::ColonToken) {
             let mut at_type_boundary = Parser::at_with_type_boundary;
@@ -30,10 +28,7 @@ impl Parser {
 
         builder.push_expression(self.parse_expression_until(&mut at_initializer_boundary));
 
-        self.recover_until_predicate(
-            &mut builder,
-            Parser::at_expression_before_block_recovery_boundary,
-        );
+        self.recover_until_predicate(&mut builder, Parser::at_expression_before_block_recovery_boundary);
 
         builder.push_block_expression(self.parse_flow_block_expression());
 
@@ -72,9 +67,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(in crate::parser::expression) fn parse_panic_expression(
-        &mut self,
-    ) -> PanicExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_panic_expression(&mut self) -> PanicExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = PanicExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -100,9 +93,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(in crate::parser::expression) fn parse_continue_expression(
-        &mut self,
-    ) -> ContinueExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_continue_expression(&mut self) -> ContinueExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = ContinueExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -130,10 +121,7 @@ mod tests {
 
     #[test]
     fn parser_parses_with_expressions() {
-        let cases = [(
-            "with value: Item = source { yield value; }",
-            "with value: Item = source { yield value; }",
-        )];
+        let cases = [("with value: Item = source { yield value; }", "with value: Item = source { yield value; }")];
 
         assert_expression_cases_to_eof_for_test(&cases);
     }

@@ -29,11 +29,7 @@ pub(super) fn first_character(snapshot: &SourceSnapshot, start: TextSize) -> Opt
 }
 
 pub(super) fn character_len_at(snapshot: &SourceSnapshot, index: usize) -> Option<usize> {
-    snapshot
-        .text()
-        .get(index..)
-        .and_then(|remainder| remainder.chars().next())
-        .map(char::len_utf8)
+    snapshot.text().get(index..).and_then(|remainder| remainder.chars().next()).map(char::len_utf8)
 }
 
 pub(super) fn offset_after_character(start: TextSize, character: char) -> TextSize {

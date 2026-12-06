@@ -55,12 +55,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.invoke_text_helper(
             operation_id,
             MirStandardLibraryHelper::StringEquals,
-            &[
-                left_data.into(),
-                left_length.into(),
-                right_data.into(),
-                right_length.into(),
-            ],
+            &[left_data.into(), left_length.into(), right_data.into(), right_length.into()],
         )
     }
 
@@ -118,8 +113,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         helper: MirStandardLibraryHelper,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_text_helper_result(operation_id, helper, arguments)
-            .map(|(value, _)| value)
+        self.invoke_text_helper_result(operation_id, helper, arguments).map(|(value, _)| value)
     }
 
     pub(super) fn invoke_text_helper_result(
@@ -161,12 +155,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         helper: MirStandardLibraryHelper,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let (value, source_type) =
-            self.invoke_text_helper_result(operation_id, helper, arguments)?;
+        let (value, source_type) = self.invoke_text_helper_result(operation_id, helper, arguments)?;
 
-        let result_type = operation
-            .result_type()
-            .expect("checked MIR text translation requires an established mapping or value");
+        let result_type =
+            operation.result_type().expect("checked MIR text translation requires an established mapping or value");
 
         if self.types.map(source_type)? == self.types.map(result_type)? {
             return Ok(value);
@@ -178,12 +170,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let zero = self.types.map(result_type)?.const_zero();
         let absent_value = self.initialize_value(zero, result_type, "text.nullable.absent")?;
 
-        llvm(self.builder.build_select(
-            present,
-            present_value,
-            absent_value,
-            "text.nullable.result",
-        ))
+        llvm(self.builder.build_select(present, present_value, absent_value, "text.nullable.result"))
     }
 
     pub(super) fn owned_text(
@@ -195,16 +182,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let data = self.aggregate_field_value(text, text_type, 0)?;
         let data = pointer_value(data).expect("text aggregates must contain a data pointer");
 
-        let length = self
-            .aggregate_field_value(text, text_type, 1)?
-            .into_int_value();
+        let length = self.aggregate_field_value(text, text_type, 1)?.into_int_value();
 
         let owner = self.aggregate_field_value(text, text_type, 2)?;
         let owner = pointer_value(owner).expect("text aggregates must contain an owner pointer");
 
-        let result = operation
-            .result_type()
-            .expect("checked MIR text translation requires an established mapping or value");
+        let result =
+            operation.result_type().expect("checked MIR text translation requires an established mapping or value");
 
         let string = if self.string_type(result) {
             result

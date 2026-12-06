@@ -2,9 +2,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId,
-    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
+    DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
 };
 use bray_messages::CompilerProfileMessageRenderer;
 use bray_tooling::{OutputFormat, write_diagnostics};
@@ -12,8 +11,14 @@ use bray_tooling::{OutputFormat, write_diagnostics};
 use super::DriverRunResult;
 
 pub(crate) enum DriverOutputError {
-    InspectionReport { path: PathBuf, kind: io::ErrorKind },
-    CompilerProfile { path: PathBuf, kind: io::ErrorKind },
+    InspectionReport {
+        path: PathBuf,
+        kind: io::ErrorKind,
+    },
+    CompilerProfile {
+        path: PathBuf,
+        kind: io::ErrorKind,
+    },
     ProfileSerialization,
     StandardOutput(io::ErrorKind),
     StandardError(io::ErrorKind),
@@ -27,33 +32,22 @@ pub(crate) fn write_driver_output(
     stderr: &mut impl Write,
 ) -> Result<(), DriverOutputError> {
     if let Some(path) = result.report_file() {
-        std::fs::write(path, result.stdout().as_bytes()).map_err(|error| {
-            DriverOutputError::InspectionReport {
-                path: path.to_path_buf(),
-                kind: error.kind(),
-            }
-        })?;
+        std::fs::write(path, result.stdout().as_bytes())
+            .map_err(|error| DriverOutputError::InspectionReport { path: path.to_path_buf(), kind: error.kind() })?;
     }
 
     if let (Some(profile), Some(path)) = (result.profile(), result.profile_output()) {
-        let mut bytes =
-            serde_json::to_vec(profile).map_err(|_| DriverOutputError::ProfileSerialization)?;
+        let mut bytes = serde_json::to_vec(profile).map_err(|_| DriverOutputError::ProfileSerialization)?;
 
         bytes.push(b'\n');
 
-        std::fs::write(path, bytes).map_err(|error| DriverOutputError::CompilerProfile {
-            path: path.to_path_buf(),
-            kind: error.kind(),
-        })?;
+        std::fs::write(path, bytes)
+            .map_err(|error| DriverOutputError::CompilerProfile { path: path.to_path_buf(), kind: error.kind() })?;
     }
 
-    stdout
-        .write_all(result.stdout().as_bytes())
-        .map_err(|error| DriverOutputError::StandardOutput(error.kind()))?;
+    stdout.write_all(result.stdout().as_bytes()).map_err(|error| DriverOutputError::StandardOutput(error.kind()))?;
 
-    stderr
-        .write_all(result.stderr().as_bytes())
-        .map_err(|error| DriverOutputError::StandardError(error.kind()))?;
+    stderr.write_all(result.stderr().as_bytes()).map_err(|error| DriverOutputError::StandardError(error.kind()))?;
 
     if let Some(profile) = result.profile() {
         write_profile_summary(profile, stderr)?;
@@ -67,14 +61,8 @@ pub(crate) fn write_driver_output(
         return write_build_json(result, stdout, stderr);
     }
 
-    write_diagnostics(
-        result.diagnostics(),
-        result.sources(),
-        result.output_format(),
-        stdout,
-        stderr,
-    )
-    .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))
+    write_diagnostics(result.diagnostics(), result.sources(), result.output_format(), stdout, stderr)
+        .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))
 }
 
 fn write_build_json(
@@ -84,22 +72,14 @@ fn write_build_json(
 ) -> Result<(), DriverOutputError> {
     let mut diagnostic_bytes = Vec::new();
 
-    write_diagnostics(
-        result.diagnostics(),
-        result.sources(),
-        OutputFormat::Json,
-        &mut diagnostic_bytes,
-        stderr,
-    )
-    .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))?;
+    write_diagnostics(result.diagnostics(), result.sources(), OutputFormat::Json, &mut diagnostic_bytes, stderr)
+        .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))?;
 
     let mut report = serde_json::from_slice::<serde_json::Value>(&diagnostic_bytes)
         .map_err(|_| DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData))?;
 
     let Some(report) = report.as_object_mut() else {
-        return Err(DriverOutputError::DiagnosticOutput(
-            std::io::ErrorKind::InvalidData,
-        ));
+        return Err(DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData));
     };
 
     report.insert(
@@ -109,14 +89,10 @@ fn write_build_json(
     );
 
     serde_json::to_writer_pretty(&mut *stdout, &report).map_err(|error| {
-        DriverOutputError::StandardOutput(
-            error.io_error_kind().unwrap_or(std::io::ErrorKind::Other),
-        )
+        DriverOutputError::StandardOutput(error.io_error_kind().unwrap_or(std::io::ErrorKind::Other))
     })?;
 
-    stdout
-        .write_all(b"\n")
-        .map_err(|error| DriverOutputError::StandardOutput(error.kind()))
+    stdout.write_all(b"\n").map_err(|error| DriverOutputError::StandardOutput(error.kind()))
 }
 
 pub(crate) fn write_driver_output_error(
@@ -130,9 +106,7 @@ pub(crate) fn write_driver_output_error(
     let fallback = DiagnosticBag::single(diagnostic);
 
     match failed_stream {
-        FailedOutputStream::Neither => {
-            write_diagnostics(&fallback, None, output_format, stdout, stderr)
-        }
+        FailedOutputStream::Neither => write_diagnostics(&fallback, None, output_format, stdout, stderr),
         FailedOutputStream::StandardOutput => {
             write_diagnostics(&fallback, None, OutputFormat::Text, &mut io::sink(), stderr)
         }
@@ -148,33 +122,21 @@ fn driver_output_error_diagnostic(
 ) -> (Diagnostic, FailedOutputStream) {
     match error {
         DriverOutputError::InspectionReport { path, kind } => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InspectionReportWriteFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::project_command_failure(
-                DiagnosticProjectCommandFailure::Io {
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InspectionReportWriteFailed, SeverityKind::Error)
+                .with_arg(DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
                     operation: DiagnosticProjectOperation::InspectionReportOutput,
                     path,
                     error: DiagnosticIoErrorKind::from(kind),
-                },
-            )),
+                })),
             FailedOutputStream::Neither,
         ),
         DriverOutputError::CompilerProfile { path, kind } => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::CompilerProfileWriteFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::project_command_failure(
-                DiagnosticProjectCommandFailure::Io {
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CompilerProfileWriteFailed, SeverityKind::Error)
+                .with_arg(DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
                     operation: DiagnosticProjectOperation::CompilerProfileReportOutput,
                     path,
                     error: DiagnosticIoErrorKind::from(kind),
-                },
-            )),
+                })),
             FailedOutputStream::Neither,
         ),
         DriverOutputError::ProfileSerialization => (
@@ -216,10 +178,7 @@ enum FailedOutputStream {
     StandardError,
 }
 
-fn stream_failure_diagnostic(
-    operation: DiagnosticProjectOperation,
-    kind: io::ErrorKind,
-) -> Diagnostic {
+fn stream_failure_diagnostic(operation: DiagnosticProjectOperation, kind: io::ErrorKind) -> Diagnostic {
     DiagnosticProjectCommandFailure::HostIo {
         operation,
         error: DiagnosticIoErrorKind::from(kind),
@@ -233,8 +192,7 @@ fn write_profile_summary(
 ) -> Result<(), DriverOutputError> {
     let renderer = CompilerProfileMessageRenderer::english();
 
-    write!(stderr, "{}", renderer.summary(profile))
-        .map_err(|error| DriverOutputError::ProfileSummary(error.kind()))
+    write!(stderr, "{}", renderer.summary(profile)).map_err(|error| DriverOutputError::ProfileSummary(error.kind()))
 }
 
 #[cfg(test)]
@@ -248,33 +206,23 @@ mod tests {
     };
     use bray_tooling::OutputFormat;
 
-    use super::{
-        DriverOutputError, driver_output_error_diagnostic, write_driver_output,
-        write_driver_output_error,
-    };
+    use super::{DriverOutputError, driver_output_error_diagnostic, write_driver_output, write_driver_output_error};
     use crate::run::DriverRunResult;
 
     #[test]
     fn build_json_reports_complete_stable_artifact_paths() {
-        let result =
-            DriverRunResult::new(ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Json)
-                .with_published_artifacts(vec![PathBuf::from(
-                    "build/native/debug/hello_world/application.exe",
-                )]);
+        let result = DriverRunResult::new(ExitCode::SUCCESS, DiagnosticBag::new(), OutputFormat::Json)
+            .with_published_artifacts(vec![PathBuf::from("build/native/debug/hello_world/application.exe")]);
 
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        write_driver_output(&result, &mut stdout, &mut stderr)
-            .unwrap_or_else(|_| panic!("build JSON must render"));
+        write_driver_output(&result, &mut stdout, &mut stderr).unwrap_or_else(|_| panic!("build JSON must render"));
 
-        let report: serde_json::Value = serde_json::from_slice(&stdout)
-            .unwrap_or_else(|error| panic!("build JSON must parse: {error}"));
+        let report: serde_json::Value =
+            serde_json::from_slice(&stdout).unwrap_or_else(|error| panic!("build JSON must parse: {error}"));
 
-        assert_eq!(
-            report["artifacts"][0],
-            "build/native/debug/hello_world/application.exe"
-        );
+        assert_eq!(report["artifacts"][0], "build/native/debug/hello_world/application.exe");
     }
 
     #[test]
@@ -287,10 +235,7 @@ mod tests {
             DiagnosticProjectOperation::InspectionReportOutput,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &inspection_bag,
-            DiagnosticKind::InspectionReportWriteFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&inspection_bag, DiagnosticKind::InspectionReportWriteFailed);
 
         let profile_bag = report_write_failure_bag(
             DriverOutputError::CompilerProfile {
@@ -300,10 +245,7 @@ mod tests {
             DiagnosticProjectOperation::CompilerProfileReportOutput,
         );
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &profile_bag,
-            DiagnosticKind::CompilerProfileWriteFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&profile_bag, DiagnosticKind::CompilerProfileWriteFailed);
     }
 
     fn report_write_failure_bag(
@@ -316,13 +258,11 @@ mod tests {
             panic!("report-write diagnostics must carry one structured failure");
         };
 
-        let bray_diagnostics::DiagnosticArgValue::ProjectCommandFailure(
-            DiagnosticProjectCommandFailure::Io {
-                operation,
-                path: _,
-                error: _,
-            },
-        ) = argument.value()
+        let bray_diagnostics::DiagnosticArgValue::ProjectCommandFailure(DiagnosticProjectCommandFailure::Io {
+            operation,
+            path: _,
+            error: _,
+        }) = argument.value()
         else {
             panic!("report-write diagnostics must preserve an exact file operation");
         };
@@ -335,21 +275,9 @@ mod tests {
     #[test]
     fn terminal_stream_failures_use_the_surviving_stream_without_recursion() {
         let cases = [
-            (
-                DriverOutputError::StandardOutput(io::ErrorKind::PermissionDenied),
-                true,
-                "write standard output",
-            ),
-            (
-                DriverOutputError::StandardError(io::ErrorKind::BrokenPipe),
-                false,
-                "write standard error",
-            ),
-            (
-                DriverOutputError::DiagnosticOutput(io::ErrorKind::WriteZero),
-                true,
-                "write compiler diagnostics",
-            ),
+            (DriverOutputError::StandardOutput(io::ErrorKind::PermissionDenied), true, "write standard output"),
+            (DriverOutputError::StandardError(io::ErrorKind::BrokenPipe), false, "write standard error"),
+            (DriverOutputError::DiagnosticOutput(io::ErrorKind::WriteZero), true, "write compiler diagnostics"),
         ];
 
         for (error, output_failed, expected) in cases {
@@ -368,7 +296,12 @@ mod tests {
             )
             .unwrap_or_else(|failure| panic!("fallback output should write: {failure:?}"));
 
-            let surviving = if output_failed { &stderr } else { &stdout };
+            let surviving = if output_failed {
+                &stderr
+            } else {
+                &stdout
+            };
+
             let text = String::from_utf8_lossy(surviving);
 
             assert!(text.contains(expected));

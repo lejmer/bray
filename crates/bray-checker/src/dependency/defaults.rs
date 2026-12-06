@@ -1,8 +1,7 @@
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::SemanticSelection;
 use bray_symbols::{
-    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind,
-    DependencySubjectRoot,
+    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubjectRoot,
 };
 
 /// Dependencies retained by a selected call, including inputs whose call-owned storage would escape.
@@ -19,13 +18,8 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
 ) -> Result<CallResultDependencies, CheckerQueryError<C::UpstreamError>> {
     let mut defaults = std::collections::BTreeMap::new();
 
-    for input in selection
-        .inputs()
-        .filter(|input| input.default_provider().is_some())
-    {
-        let ordinal = selection
-            .input_ordinal(input.root())
-            .expect("default input has its ordinal");
+    for input in selection.inputs().filter(|input| input.default_provider().is_some()) {
+        let ordinal = selection.input_ordinal(input.root()).expect("default input has its ordinal");
 
         let provider = super::call::selected_input_template(request, selection, ordinal)?;
 
@@ -36,9 +30,17 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
     let mut outcomes = expanded.template.captured_values().to_vec();
 
     for outcome in &mut outcomes {
-        let Some(requirements) = &outcome.report else { continue; };
+        let Some(requirements) = &outcome.report else {
+            continue;
+        };
 
-        let reports = expand(request, selection, &DependencyContractTemplateData::new(requirements.iter().cloned()), &defaults, false)?;
+        let reports = expand(
+            request,
+            selection,
+            &DependencyContractTemplateData::new(requirements.iter().cloned()),
+            &defaults,
+            false,
+        )?;
 
         expanded.escaping_evaluation_inputs.extend(reports.escaping_evaluation_inputs);
         outcome.report = Some(reports.template.requirements().into());
@@ -50,9 +52,17 @@ pub(crate) fn expand_result_defaults<C: CheckerRequestContext + ?Sized>(
         let mut failures = rows.to_vec();
 
         for row in &mut failures {
-            let Some(requirements) = &row.report else { continue; };
+            let Some(requirements) = &row.report else {
+                continue;
+            };
 
-            let reports = expand(request, selection, &DependencyContractTemplateData::new(requirements.iter().cloned()), &defaults, false)?;
+            let reports = expand(
+                request,
+                selection,
+                &DependencyContractTemplateData::new(requirements.iter().cloned()),
+                &defaults,
+                false,
+            )?;
 
             expanded.escaping_evaluation_inputs.extend(reports.escaping_evaluation_inputs);
             row.report = Some(reports.template.requirements().into());
@@ -79,12 +89,8 @@ fn expand<C: CheckerRequestContext + ?Sized>(
     let mut result = Vec::new();
     let mut escaping_evaluation_inputs = std::collections::BTreeSet::new();
 
-    let mut pending = template
-        .requirements()
-        .iter()
-        .cloned()
-        .map(|requirement| (requirement, from_default))
-        .collect::<Vec<_>>();
+    let mut pending =
+        template.requirements().iter().cloned().map(|requirement| (requirement, from_default)).collect::<Vec<_>>();
 
     let mut visited = std::collections::BTreeSet::new();
 
@@ -102,16 +108,10 @@ fn expand<C: CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        if let DependencyRequirement::FixedPoint {
-            definitions,
-            result: roots,
-        } = requirement
-        {
+        if let DependencyRequirement::FixedPoint { definitions, result: roots } = requirement {
             let definitions = definitions
                 .iter()
-                .map(|definition| {
-                    expand_witness_input_defaults(request, selection, definition, defaults)
-                })
+                .map(|definition| expand_witness_input_defaults(request, selection, definition, defaults))
                 .collect::<Result<Vec<_>, _>>()?;
 
             let roots = expand_witness_input_defaults(request, selection, &roots, defaults)?;
@@ -125,13 +125,7 @@ fn expand<C: CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        if let DependencyRequirement::ResultCall {
-            output,
-            callable,
-            requirement,
-            inputs,
-        } = requirement
-        {
+        if let DependencyRequirement::ResultCall { output, callable, requirement, inputs } = requirement {
             result.push(DependencyRequirement::result_call(
                 callable,
                 requirement,
@@ -144,13 +138,7 @@ fn expand<C: CheckerRequestContext + ?Sized>(
 
         let DependencyRequirement::Direct { subject, kind } = &requirement else {
             if let DependencyRequirement::Guarded(guarded) = requirement {
-                pending.extend(
-                    guarded
-                        .requirements()
-                        .iter()
-                        .cloned()
-                        .map(|requirement| (requirement, from_default)),
-                );
+                pending.extend(guarded.requirements().iter().cloned().map(|requirement| (requirement, from_default)));
             }
 
             continue;
@@ -183,29 +171,32 @@ fn expand<C: CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        pending.extend(
-            default
-                .requirements()
-                .iter()
-                .cloned()
-                .map(|requirement| (requirement, true)),
-        );
+        pending.extend(default.requirements().iter().cloned().map(|requirement| (requirement, true)));
     }
 
     let outcomes = template.captured_values().iter().cloned().map(|mut outcome| {
-        let omitted_origins = outcome.references.iter().filter(|relation| {
-            relation.entry().is_some_and(|entry| {
-                selection
-                    .input_ordinal(entry.subject_root())
-                    .and_then(|ordinal| selection.input(ordinal))
-                    .and_then(|input| input.expression())
-                    .is_none()
+        let omitted_origins = outcome
+            .references
+            .iter()
+            .filter(|relation| {
+                relation.entry().is_some_and(|entry| {
+                    selection
+                        .input_ordinal(entry.subject_root())
+                        .and_then(|ordinal| selection.input(ordinal))
+                        .and_then(|input| input.expression())
+                        .is_none()
+                })
             })
-        }).map(|relation| relation.exit()).collect::<std::collections::BTreeSet<_>>();
+            .map(|relation| relation.exit())
+            .collect::<std::collections::BTreeSet<_>>();
 
         if !omitted_origins.is_empty() {
-            outcome.references = outcome.references.iter().filter(|relation|
-                !omitted_origins.contains(relation.exit())).cloned().collect();
+            outcome.references = outcome
+                .references
+                .iter()
+                .filter(|relation| !omitted_origins.contains(relation.exit()))
+                .cloned()
+                .collect();
         }
 
         outcome
@@ -251,13 +242,7 @@ fn expand_witness_input_defaults<C: CheckerRequestContext + ?Sized>(
         )
     });
 
-    Ok(expanded
-        .template
-        .requirements()
-        .iter()
-        .cloned()
-        .chain(errors)
-        .collect())
+    Ok(expanded.template.requirements().iter().cloned().chain(errors).collect())
 }
 
 fn default_borrows_argument_storage<C: CheckerRequestContext + ?Sized>(
@@ -271,10 +256,7 @@ fn default_borrows_argument_storage<C: CheckerRequestContext + ?Sized>(
         return Ok(true);
     }
 
-    let Some(input) = selection
-        .input_ordinal(root)
-        .and_then(|ordinal| selection.input(ordinal))
-    else {
+    let Some(input) = selection.input_ordinal(root).and_then(|ordinal| selection.input(ordinal)) else {
         return Ok(false);
     };
 
@@ -319,7 +301,11 @@ pub(super) fn escaping_evaluation_diagnostic<C: CheckerRequestContext + ?Sized>(
     root: DependencySubjectRoot,
     id: bray_diagnostics::DiagnosticId,
 ) -> bray_diagnostics::Diagnostic {
-    let origin = crate::diagnostic::bound_node_origin(request, expression.into()).unwrap_or_else(|| panic!("escaping_evaluation_diagnostic requires bound node source origin, expression: {expression:?}, id: {id:?}"));
+    let origin = crate::diagnostic::bound_node_origin(request, expression.into()).unwrap_or_else(|| {
+        panic!(
+            "escaping_evaluation_diagnostic requires bound node source origin, expression: {expression:?}, id: {id:?}"
+        )
+    });
 
     let source = request.source(origin.source_anchor());
 
@@ -343,7 +329,11 @@ pub(super) fn escaping_evaluation_diagnostic<C: CheckerRequestContext + ?Sized>(
         })
         .expect("escaping evaluation has its source expression");
 
-    let argument = crate::diagnostic::bound_node_origin(request, argument.into()).unwrap_or_else(|| panic!("escaping_evaluation_diagnostic requires bound node source origin, expression: {expression:?}, id: {id:?}"));
+    let argument = crate::diagnostic::bound_node_origin(request, argument.into()).unwrap_or_else(|| {
+        panic!(
+            "escaping_evaluation_diagnostic requires bound node source origin, expression: {expression:?}, id: {id:?}"
+        )
+    });
 
     let argument = request.source(argument.source_anchor());
 

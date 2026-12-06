@@ -2,46 +2,36 @@ use bray_diagnostics::DiagnosticExecutionProofFailure as FailureCause;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, CheckedBodySemantics, CheckedExpressionSemantics, CheckedMemoryOperations,
-    StoragePlan,
+    AnyBoundNodeId, CheckedBodySemantics, CheckedExpressionSemantics, CheckedMemoryOperations, StoragePlan,
 };
 
-use super::super::model::{
-    AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisRefinement,
-};
+use super::super::model::{AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisRefinement};
 use super::flow::{ExecutionFlow, prepare_execution_flow};
 use super::state::ExecutionState;
 use crate::execution_guarantees::{ExecutionCandidate, ExecutionProperty};
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 
-type CandidateOutcome<C> = CheckerOutcome<
-    ExecutionCandidate,
-    <C as CheckerRequestContext>::UpstreamError,
->;
+type CandidateOutcome<C> = CheckerOutcome<ExecutionCandidate, <C as CheckerRequestContext>::UpstreamError>;
 
 /// Checks obligations against the same solved flow while their input facts and edges agree.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "candidate checks share independently computed body and call inputs"
-)]
+#[expect(clippy::too_many_arguments, reason = "candidate checks share independently computed body and call inputs")]
 pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
     request: CheckerUnitView<'_, C>,
     prepared: &crate::PreparedBodyAnalysis,
     predicate: bool,
-    contracts: &std::collections::BTreeMap<
-        bray_bound_tree::BoundExpressionId,
-        Vec<crate::ExecutionCompletionContract>,
-    >,
+    contracts: &std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, Vec<crate::ExecutionCompletionContract>>,
     expressions: &CheckedExpressionSemantics,
     storage: &StoragePlan,
     body: &CheckedBodySemantics,
     memory: &CheckedMemoryOperations,
-    check: impl FnOnce(&mut dyn FnMut(
-        Option<crate::ExecutionObligation>,
-        &[crate::ExecutionCondition],
-        &[(crate::ExecutionCondition, bray_source::SourceSpan)],
-        &[crate::PostconditionInputReference],
-    ) -> CandidateOutcome<C>) -> R,
+    check: impl FnOnce(
+        &mut dyn FnMut(
+            Option<crate::ExecutionObligation>,
+            &[crate::ExecutionCondition],
+            &[(crate::ExecutionCondition, bray_source::SourceSpan)],
+            &[crate::PostconditionInputReference],
+        ) -> CandidateOutcome<C>,
+    ) -> R,
 ) -> R {
     assert_execution_inputs(request, expressions, storage, body, memory);
 
@@ -63,8 +53,9 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         let property = obligation.and_then(|obligation| {
             obligation.property().or(match obligation {
                 crate::ExecutionObligation::Observation => Some(ExecutionProperty::Pure),
-                crate::ExecutionObligation::Termination
-                | crate::ExecutionObligation::FiniteIteration => Some(ExecutionProperty::Total),
+                crate::ExecutionObligation::Termination | crate::ExecutionObligation::FiniteIteration => {
+                    Some(ExecutionProperty::Total)
+                }
                 _ => None,
             })
         });
@@ -86,8 +77,15 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         if previous.as_ref().is_none_or(|flow| !flow.matches_inputs(assumptions, &excluded)) {
             let domain = previous.take().map(ExecutionFlow::into_domain).unwrap_or_else(|| {
                 let mut domain = prepare_execution_flow(
-                    prepared, request, expressions, std::borrow::Cow::Borrowed(&[]),
-                    storage, memory, contracts, body.dependencies(), body.liveness(),
+                    prepared,
+                    request,
+                    expressions,
+                    std::borrow::Cow::Borrowed(&[]),
+                    storage,
+                    memory,
+                    contracts,
+                    body.dependencies(),
+                    body.liveness(),
                 );
 
                 domain.checked_body = Some(body);
@@ -100,9 +98,9 @@ pub fn with_execution_candidate_checker<C: CheckerRequestContext + ?Sized, R>(
         }
 
         match &previous {
-            Some(flow) => check_execution_candidate(
-                flow, obligation, property, predicate, internal, postconditions, references,
-            ),
+            Some(flow) => {
+                check_execution_candidate(flow, obligation, property, predicate, internal, postconditions, references)
+            }
             None => CheckerOutcome::Cancelled,
         }
     })
@@ -157,12 +155,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
         graph
             .edges()
             .iter()
-            .filter(|edge| {
-                matches!(
-                    edge.kind(),
-                    AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
-                )
-            })
+            .filter(|edge| matches!(edge.kind(), AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue))
             .flat_map(|edge| reachable.edge_outputs(edge).into_iter().map(move |state| (edge, state)))
             .collect::<Vec<_>>()
     } else {
@@ -171,8 +164,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
 
     let bounded_loops = super::termination::bounded_loop_ranks(reachable, &cycles);
 
-    let finite_loops =
-        super::termination::finite_protocol_loops(reachable, &cycles, &mut candidate);
+    let finite_loops = super::termination::finite_protocol_loops(reachable, &cycles, &mut candidate);
 
     match check_completion(
         request,
@@ -191,8 +183,15 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
     }
 
     // A postcondition that mentions a changed owned input has no entry meaning to prove.
-    let checked = super::postcondition::report_changed_owned_inputs(reachable, references, &mut diagnostics)
-        .and_then(|changed| if changed { Ok(()) } else { check_postconditions(reachable, postconditions, &mut candidate) });
+    let checked = super::postcondition::report_changed_owned_inputs(reachable, references, &mut diagnostics).and_then(
+        |changed| {
+            if changed {
+                Ok(())
+            } else {
+                check_postconditions(reachable, postconditions, &mut candidate)
+            }
+        },
+    );
 
     match checked {
         Ok(()) => {}
@@ -206,9 +205,7 @@ fn check_execution_candidate<C: CheckerRequestContext + ?Sized>(
 
     if internal && property == Some(ExecutionProperty::Total) {
         for dependency in &mut candidate.dependencies {
-            if dependency.obligation
-                == crate::ExecutionObligation::Property(ExecutionProperty::Total, None)
-            {
+            if dependency.obligation == crate::ExecutionObligation::Property(ExecutionProperty::Total, None) {
                 dependency.obligation = crate::ExecutionObligation::Termination;
             }
         }
@@ -228,7 +225,10 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
     internal: bool,
     body: &CheckedBodySemantics,
     memory: &CheckedMemoryOperations,
-    reached_cleanup: &std::collections::BTreeMap<super::super::id::AnalysisOperationId, super::cleanup::ReachedScopeCleanup>,
+    reached_cleanup: &std::collections::BTreeMap<
+        super::super::id::AnalysisOperationId,
+        super::cleanup::ReachedScopeCleanup,
+    >,
     candidate: &mut ExecutionCandidate,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
 ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
@@ -247,20 +247,14 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
     if property == ExecutionProperty::Total {
         for block in evidence.values() {
             for (&expression, &proof) in &block.operation_domains {
-                operation_domains.entry(expression)
-                    .and_modify(|current| current.merge(proof))
-                    .or_insert(proof);
+                operation_domains.entry(expression).and_modify(|current| current.merge(proof)).or_insert(proof);
             }
         }
     }
 
     let mut visited = BTreeSet::new();
 
-    for block in graph
-        .blocks()
-        .iter()
-        .filter(|block| reachable.is_block_reachable(block.id()))
-    {
+    for block in graph.blocks().iter().filter(|block| reachable.is_block_reachable(block.id())) {
         if request.is_cancelled() {
             return Err(crate::CheckerQueryError::Cancelled);
         }
@@ -294,9 +288,7 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
                     true
                 }
                 AnalysisOperationKind::Result { .. } | AnalysisOperationKind::ScopedResult(_) => true,
-                AnalysisOperationKind::ScopeExit {
-                    scope, exit, ..
-                } => super::cleanup::check_scope_cleanup(
+                AnalysisOperationKind::ScopeExit { scope, exit, .. } => super::cleanup::check_scope_cleanup(
                     request,
                     body.storage_flow(),
                     scope,
@@ -304,14 +296,12 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
                     reached_cleanup.get(&operation.id()),
                     property,
                     |access| {
-                        (predicate || internal)
-                            && reachable.domain.generator_observations.eliminates(storage, access)
+                        (predicate || internal) && reachable.domain.generator_observations.eliminates(storage, access)
                     },
                     &mut candidate.dependencies,
                     diagnostics,
                 )?,
-                AnalysisOperationKind::Recovery(_)
-                | AnalysisOperationKind::Suspension { .. } => false,
+                AnalysisOperationKind::Recovery(_) | AnalysisOperationKind::Suspension { .. } => false,
                 AnalysisOperationKind::Call {
                     invocation: bray_bound_tree::BoundExecutionSite::Node(_),
                     ..
@@ -359,10 +349,7 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
                     }
                 }
                 AnalysisOperationKind::Call {
-                    invocation:
-                        bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(
-                            expression,
-                        )),
+                    invocation: bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)),
                     ..
                 }
                 | AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression))
@@ -381,8 +368,12 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
                             record_constant_failure(request, candidate, expression.into());
                         }
 
-                        if let Some((operand, maximum)) = proof.filter(|proof| proof.proven).and_then(|proof| proof.integer_maximum) {
-                            candidate.integer_maxima.entry(operand)
+                        if let Some((operand, maximum)) =
+                            proof.filter(|proof| proof.proven).and_then(|proof| proof.integer_maximum)
+                        {
+                            candidate
+                                .integer_maxima
+                                .entry(operand)
                                 .and_modify(|current| *current = (*current).max(maximum))
                                 .or_insert(maximum);
                         }
@@ -418,15 +409,7 @@ fn check_operations<C: CheckerRequestContext + ?Sized>(
             };
 
             if property == ExecutionProperty::Pure {
-                classify_mutation(
-                    request,
-                    operation.kind(),
-                    expressions,
-                    storage,
-                    body,
-                    dependency_start,
-                    candidate,
-                );
+                classify_mutation(request, operation.kind(), expressions, storage, body, dependency_start, candidate);
             }
 
             if !preserves {
@@ -512,11 +495,7 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
     candidate: &mut ExecutionCandidate,
 ) -> crate::CheckerQueryResult<(), C::UpstreamError> {
     if property == Some(ExecutionProperty::Total) {
-        for exit in graph
-            .exits()
-            .iter()
-            .filter(|exit| reachable.is_block_reachable(exit.block()))
-        {
+        for exit in graph.exits().iter().filter(|exit| reachable.is_block_reachable(exit.block())) {
             let cause = match exit.kind() {
                 AnalysisExitKind::Cancellation => FailureCause::Cancellation,
                 AnalysisExitKind::Divergence => {
@@ -524,7 +503,11 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
                         if matches!(request.view().expression(expression), Some(bray_bound_tree::BoundExpression::Structured(value))
                             if value.kind() == bray_bound_tree::BoundStructuredExpressionKind::Loop));
 
-                    if loop_exit { FailureCause::UnboundedLoop } else { FailureCause::NonReturningPath }
+                    if loop_exit {
+                        FailureCause::UnboundedLoop
+                    } else {
+                        FailureCause::NonReturningPath
+                    }
                 }
                 AnalysisExitKind::Recovery => FailureCause::Recovery,
                 AnalysisExitKind::Panic if !internal => FailureCause::Panic,
@@ -534,7 +517,8 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
             if candidate.failure.is_none() && cause == FailureCause::Panic {
                 if let Some(condition) = super::diagnostic::panic_requirement(reachable, exit.node())? {
                     candidate.failure = Some(crate::ExecutionVerificationFailure {
-                        source: node_span(request, exit.node()), cause,
+                        source: node_span(request, exit.node()),
+                        cause,
                         condition: Some(std::sync::Arc::new(condition)),
                     });
                 }
@@ -543,11 +527,12 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
             record_failure(request, candidate, exit.node(), cause);
         }
 
-        if let Some((edge, _)) = cycles.iter().find(|(edge, _)| {
-            !bounded_loops.contains_key(&edge.target()) && !finite_loops.contains(&edge.target())
-        }) {
-            let expression = graph.loop_expression(edge.target())
-                .expect("a cyclic edge targets its producer-owned loop header");
+        if let Some((edge, _)) = cycles
+            .iter()
+            .find(|(edge, _)| !bounded_loops.contains_key(&edge.target()) && !finite_loops.contains(&edge.target()))
+        {
+            let expression =
+                graph.loop_expression(edge.target()).expect("a cyclic edge targets its producer-owned loop header");
 
             record_failure(request, candidate, expression.into(), FailureCause::UnboundedLoop);
         }
@@ -564,20 +549,18 @@ fn check_expression_eligibility<C: CheckerRequestContext + ?Sized>(
 ) {
     let request = flow.domain.request;
 
-    let eligibility = flow
-        .domain
-        .expression_eligibility(expression, body.storage_flow());
+    let eligibility = flow.domain.expression_eligibility(expression, body.storage_flow());
 
     if eligibility != super::predicate::ExpressionEligibility::Constant {
         record_constant_failure(request, candidate, expression.into());
     }
 
-    if matches!(eligibility, super::predicate::ExpressionEligibility::Forbidden | super::predicate::ExpressionEligibility::ForbiddenBlock(_)) {
-        candidate
-            .observation_failure
-            .get_or_insert(node_span(request, expression.into()));
+    if matches!(
+        eligibility,
+        super::predicate::ExpressionEligibility::Forbidden | super::predicate::ExpressionEligibility::ForbiddenBlock(_)
+    ) {
+        candidate.observation_failure.get_or_insert(node_span(request, expression.into()));
     }
-
 }
 
 fn classify_mutation<C: CheckerRequestContext + ?Sized>(
@@ -598,22 +581,12 @@ fn classify_mutation<C: CheckerRequestContext + ?Sized>(
     };
 
     if let Some(expression) = occurrence.expression()
-        && matches!(
-            request.view().expression(expression),
-            Some(bray_bound_tree::BoundExpression::Assignment(_))
-        )
+        && matches!(request.view().expression(expression), Some(bray_bound_tree::BoundExpression::Assignment(_)))
     {
-        if body
-            .storage_flow()
-            .assignment_target(expression)
-            .is_some_and(|target| {
-                target.mutation_scope(storage, request.semantic_values())
-                    == StorageMutationScope::Inputs
-            })
-        {
-            candidate
-                .input_mutation
-                .get_or_insert(node_span(request, occurrence.node()));
+        if body.storage_flow().assignment_target(expression).is_some_and(|target| {
+            target.mutation_scope(storage, request.semantic_values()) == StorageMutationScope::Inputs
+        }) {
+            candidate.input_mutation.get_or_insert(node_span(request, occurrence.node()));
         }
 
         return;
@@ -623,9 +596,12 @@ fn classify_mutation<C: CheckerRequestContext + ?Sized>(
         return;
     };
 
-    if occurrence.expression().and_then(|expression| expressions.selections().expression(expression))
-        .is_some_and(|selection| matches!(selection, bray_bound_tree::SemanticSelection::Call(call)
-            if call.phase_behaviors().invocation().execution_properties().contains(&ExecutionProperty::Pure))) {
+    if occurrence.expression().and_then(|expression| expressions.selections().expression(expression)).is_some_and(
+        |selection| {
+            matches!(selection, bray_bound_tree::SemanticSelection::Call(call)
+            if call.phase_behaviors().invocation().execution_properties().contains(&ExecutionProperty::Pure))
+        },
+    ) {
         return;
     }
 
@@ -638,10 +614,8 @@ fn classify_mutation<C: CheckerRequestContext + ?Sized>(
     // Effects on exclusively owned local storage may use observational confinement.
     // Calls reaching inputs retain Pure, including any applicable guarded promise.
     for dependency in &mut candidate.dependencies[dependency_start..] {
-        if dependency.target.callable()
-            == Some(bray_bound_tree::BoundCallableTarget::Declaration(target))
-            && dependency.obligation
-                == crate::ExecutionObligation::Property(ExecutionProperty::Pure, None)
+        if dependency.target.callable() == Some(bray_bound_tree::BoundCallableTarget::Declaration(target))
+            && dependency.obligation == crate::ExecutionObligation::Property(ExecutionProperty::Pure, None)
         {
             dependency.obligation = crate::ExecutionObligation::Observation;
         }
@@ -653,9 +627,7 @@ fn node_span<C: CheckerRequestContext + ?Sized>(
     node: AnyBoundNodeId,
 ) -> bray_source::SourceSpan {
     let anchor = crate::diagnostic::bound_node_origin(request, node)
-        .map_or(request.unit().key().source().syntax(), |origin| {
-            origin.source_anchor().syntax()
-        });
+        .map_or(request.unit().key().source().syntax(), |origin| origin.source_anchor().syntax());
 
     bray_source::SourceSpan::new(anchor.source_id(), anchor.range())
 }
@@ -665,9 +637,7 @@ fn record_constant_failure<C: CheckerRequestContext + ?Sized>(
     candidate: &mut ExecutionCandidate,
     node: AnyBoundNodeId,
 ) {
-    candidate
-        .constant_failure
-        .get_or_insert_with(|| node_span(request, node));
+    candidate.constant_failure.get_or_insert_with(|| node_span(request, node));
 }
 
 fn record_failure<C: CheckerRequestContext + ?Sized>(
@@ -680,7 +650,11 @@ fn record_failure<C: CheckerRequestContext + ?Sized>(
         return;
     }
 
-    candidate.failure = Some(crate::ExecutionVerificationFailure { condition: None, source: node_span(request, node), cause });
+    candidate.failure = Some(crate::ExecutionVerificationFailure {
+        condition: None,
+        source: node_span(request, node),
+        cause,
+    });
 }
 
 fn check_postconditions<C: CheckerRequestContext + ?Sized>(
@@ -691,11 +665,16 @@ fn check_postconditions<C: CheckerRequestContext + ?Sized>(
     if candidate.failure.is_none()
         && let Some((source, failed)) = super::postcondition::unproven_postcondition(flow, postconditions)
     {
-        let condition = super::diagnostic::obligation(&flow.domain,
-            bray_diagnostics::DiagnosticContractObligationKind::Postcondition, &failed)?;
+        let condition = super::diagnostic::obligation(
+            &flow.domain,
+            bray_diagnostics::DiagnosticContractObligationKind::Postcondition,
+            &failed,
+        )?;
 
         candidate.failure = Some(crate::ExecutionVerificationFailure {
-            source, cause: FailureCause::Unproven, condition: Some(std::sync::Arc::new(condition)),
+            source,
+            cause: FailureCause::Unproven,
+            condition: Some(std::sync::Arc::new(condition)),
         });
     }
 
@@ -712,23 +691,11 @@ fn assert_execution_inputs<C: CheckerRequestContext + ?Sized>(
     crate::unit::assert_unit_inputs(
         request,
         [
-            (
-                "expression types",
-                (expressions.types().unit(), expressions.types().kind()),
-            ),
-            (
-                "semantic selections",
-                (
-                    expressions.selections().unit(),
-                    expressions.selections().kind(),
-                ),
-            ),
+            ("expression types", (expressions.types().unit(), expressions.types().kind())),
+            ("semantic selections", (expressions.selections().unit(), expressions.selections().kind())),
             ("storage plan", (storage.unit(), storage.kind())),
             ("memory operations", (memory.unit(), memory.kind())),
-            (
-                "async analysis",
-                (body.asynchronous().unit(), body.asynchronous().kind()),
-            ),
+            ("async analysis", (body.asynchronous().unit(), body.asynchronous().kind())),
         ],
     )
 }

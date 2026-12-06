@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::compilation;
 use super::fixtures::assert_lowers_without_errors;
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn typed_data_transfers_preserve_borrowed_ownership_markers() {
@@ -17,14 +17,8 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
         ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
         for (operation, capabilities) in [
-            (
-                format!("trusted core.memory.write<{pointee}>(destination, {value});"),
-                "raw_memory, unchecked_init",
-            ),
-            (
-                format!("_ = trusted core.memory.read<{pointee}>(destination);"),
-                "raw_memory",
-            ),
+            (format!("trusted core.memory.write<{pointee}>(destination, {value});"), "raw_memory, unchecked_init"),
+            (format!("_ = trusted core.memory.read<{pointee}>(destination);"), "raw_memory"),
         ] {
             for (borrowed, mutable, expose, call) in [
                 ("owner", "mut ", "_ = core.memory.address_of<Owner>(owner);", None),
@@ -35,11 +29,16 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                 ("forward(owner)", "", "", Some("trusted transfer_external();")),
                 ("forward(owner)", "", "", Some("trusted transfer_unresolved(address);")),
             ] {
-            let invoke = call.unwrap_or(operation.as_str());
-            let caller_capabilities = if call.is_some() { String::new() } else { format!("uses({capabilities})") };
+                let invoke = call.unwrap_or(operation.as_str());
 
-            let source = format!(
-                r#"
+                let caller_capabilities = if call.is_some() {
+                    String::new()
+                } else {
+                    format!("uses({capabilities})")
+                };
+
+                let source = format!(
+                    r#"
             trusted module app;
             using core.memory;
             using core.target;
@@ -161,14 +160,14 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                 observe(borrowed);
             }}
             "#
-            );
+                );
 
-            let application = super::fixtures::foreign_compilation(&source);
-            let diagnostics = application.check_diagnostics();
+                let application = super::fixtures::foreign_compilation(&source);
+                let diagnostics = application.check_diagnostics();
 
-            if diagnostics.has_errors() {
-                failures.push(format!("{source}: {diagnostics:#?}"));
-            }
+                if diagnostics.has_errors() {
+                    failures.push(format!("{source}: {diagnostics:#?}"));
+                }
             }
         }
     }
@@ -178,10 +177,9 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
 
 #[test]
 fn borrowed_payload_writes_preserve_marker_evidence_without_retiring_the_carrier() {
-    for (ty, result, argument, valid) in [
-        ("Marker", "&result.marker", "&guard.marker", true),
-        ("Guard", "&result", "guard", false),
-    ] {
+    for (ty, result, argument, valid) in
+        [("Marker", "&result.marker", "&guard.marker", true), ("Guard", "&result", "guard", false)]
+    {
         for mutation in [
             "guard.payload.value = true;",
             "if flag { guard.payload.value = true; } else { guard.payload.value = false; }",

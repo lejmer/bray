@@ -5,9 +5,8 @@ use bray_target::TargetIdentity;
 
 use crate::role::canonical_role_bindings;
 use crate::{
-    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation,
-    ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId,
-    RuntimeCapability, RuntimeIdentity, RuntimeRequirements, RuntimeRoleBinding,
+    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeAbiRole,
+    RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeIdentity, RuntimeRequirements, RuntimeRoleBinding,
     RuntimeRoleImplementation,
 };
 
@@ -40,8 +39,7 @@ impl RuntimeContract {
         capabilities: impl IntoIterator<Item = RuntimeCapability>,
         role_bindings: impl IntoIterator<Item = RuntimeRoleBinding>,
     ) -> Result<Self, RuntimeContractBuildError> {
-        let role_bindings = canonical_role_bindings(role_bindings)
-            .map_err(RuntimeContractBuildError::DuplicateRole)?;
+        let role_bindings = canonical_role_bindings(role_bindings).map_err(RuntimeContractBuildError::DuplicateRole)?;
 
         if let Some(binding) = role_bindings.iter().find(|binding| {
             binding.implementation() == RuntimeRoleImplementation::CompilerLowering
@@ -52,10 +50,7 @@ impl RuntimeContract {
 
         let capabilities = sorted_unique_shared_slice(capabilities);
 
-        if capabilities
-            .binary_search(&RuntimeCapability::CooperativeExecution)
-            .is_err()
-        {
+        if capabilities.binary_search(&RuntimeCapability::CooperativeExecution).is_err() {
             return Err(RuntimeContractBuildError::MissingCooperativeExecution);
         }
 
@@ -72,10 +67,7 @@ impl RuntimeContract {
     }
 
     /// Validates that this runtime supplies one complete reachable requirement set.
-    pub fn validate(
-        &self,
-        requirements: &RuntimeRequirements,
-    ) -> Result<(), RuntimeCompatibilityError> {
+    pub fn validate(&self, requirements: &RuntimeRequirements) -> Result<(), RuntimeCompatibilityError> {
         if let Some(required) = requirements.runtime()
             && required != &self.identity
         {
@@ -100,10 +92,8 @@ impl RuntimeContract {
             return Err(RuntimeCompatibilityError::FrameAbi(operation));
         }
 
-        if let Some(capability) = requirements
-            .capabilities()
-            .iter()
-            .find(|capability| self.capabilities.binary_search(capability).is_err())
+        if let Some(capability) =
+            requirements.capabilities().iter().find(|capability| self.capabilities.binary_search(capability).is_err())
         {
             return Err(RuntimeCompatibilityError::MissingCapability(*capability));
         }
@@ -117,11 +107,7 @@ impl RuntimeContract {
             return Err(RuntimeCompatibilityError::MissingCapability(capability));
         }
 
-        if let Some(role) = requirements
-            .roles()
-            .iter()
-            .find(|role| self.role_binding(**role).is_none())
-        {
+        if let Some(role) = requirements.roles().iter().find(|role| self.role_binding(**role).is_none()) {
             return Err(RuntimeCompatibilityError::MissingRole(*role));
         }
 
@@ -222,48 +208,38 @@ mod tests {
 
     use super::{RuntimeCompatibilityError, RuntimeContract, RuntimeContractBuildError};
     use crate::{
-        BinarySymbolName, ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiVersions,
-        RuntimeAbiRole, RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeIdentity,
-        RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
+        BinarySymbolName, ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiVersions, RuntimeAbiRole,
+        RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
+        RuntimeRoleBinding, RuntimeRoleImplementation,
     };
 
     #[test]
     fn runtime_contracts_reject_duplicate_and_compiler_owned_roles() {
         assert_eq!(
             runtime([runtime_binding(RuntimeAbiRole::FrameResume)]),
-            Err(RuntimeContractBuildError::CompilerOwnedRole(
-                RuntimeAbiRole::FrameResume
-            )),
+            Err(RuntimeContractBuildError::CompilerOwnedRole(RuntimeAbiRole::FrameResume)),
         );
 
         let role = runtime_binding(RuntimeAbiRole::TaskStart);
 
         assert_eq!(
             runtime([role.clone(), role]),
-            Err(RuntimeContractBuildError::DuplicateRole(
-                RuntimeAbiRole::TaskStart
-            ))
+            Err(RuntimeContractBuildError::DuplicateRole(RuntimeAbiRole::TaskStart))
         );
 
-        let compiler_owned = binding(
-            RuntimeAbiRole::TaskStart,
-            RuntimeRoleImplementation::CompilerLowering,
-        );
+        let compiler_owned = binding(RuntimeAbiRole::TaskStart, RuntimeRoleImplementation::CompilerLowering);
 
         assert_eq!(
             runtime([compiler_owned]),
-            Err(RuntimeContractBuildError::CompilerOwnedRole(
-                RuntimeAbiRole::TaskStart
-            ))
+            Err(RuntimeContractBuildError::CompilerOwnedRole(RuntimeAbiRole::TaskStart))
         );
     }
 
     #[test]
     fn compatibility_failures_preserve_the_exact_typed_cause() {
-        let Ok(runtime) = runtime([
-            runtime_binding(RuntimeAbiRole::TaskStart),
-            runtime_binding(RuntimeAbiRole::TaskAllocation),
-        ]) else {
+        let Ok(runtime) =
+            runtime([runtime_binding(RuntimeAbiRole::TaskStart), runtime_binding(RuntimeAbiRole::TaskAllocation)])
+        else {
             panic!("test runtime contract must be valid");
         };
 
@@ -371,18 +347,15 @@ mod tests {
 
         assert_eq!(
             runtime.validate(&missing_lane),
-            Err(RuntimeCompatibilityError::MissingCapability(
-                RuntimeCapability::ComputeLanes
-            ))
+            Err(RuntimeCompatibilityError::MissingCapability(RuntimeCapability::ComputeLanes))
         );
     }
 
     #[test]
     fn compatible_runtime_contracts_cover_roles_capabilities_and_target() {
-        let Ok(runtime) = runtime([
-            runtime_binding(RuntimeAbiRole::TaskAllocation),
-            runtime_binding(RuntimeAbiRole::TaskStart),
-        ]) else {
+        let Ok(runtime) =
+            runtime([runtime_binding(RuntimeAbiRole::TaskAllocation), runtime_binding(RuntimeAbiRole::TaskStart)])
+        else {
             panic!("test runtime contract must be valid");
         };
 
@@ -399,9 +372,7 @@ mod tests {
         assert_eq!(runtime.validate(&requirements), Ok(()));
     }
 
-    fn runtime<const N: usize>(
-        roles: [RuntimeRoleBinding; N],
-    ) -> Result<RuntimeContract, RuntimeContractBuildError> {
+    fn runtime<const N: usize>(roles: [RuntimeRoleBinding; N]) -> Result<RuntimeContract, RuntimeContractBuildError> {
         RuntimeContract::try_new(
             runtime_identity("bray.runtime.test"),
             runtime_artifact(),
@@ -423,16 +394,7 @@ mod tests {
         roles: [RuntimeAbiRole; R],
         capabilities: [RuntimeCapability; C],
     ) -> RuntimeRequirements {
-        RuntimeRequirements::new(
-            runtime,
-            version,
-            Some(frame_abi),
-            target,
-            panic_abi,
-            roles,
-            capabilities,
-            [],
-        )
+        RuntimeRequirements::new(runtime, version, Some(frame_abi), target, panic_abi, roles, capabilities, [])
     }
 
     fn frame_abi(resume: RuntimeAbiVersion) -> ProtectedFrameAbiVersions {
@@ -449,10 +411,7 @@ mod tests {
         binding(role, RuntimeRoleImplementation::BrayRuntime)
     }
 
-    fn binding(
-        role: RuntimeAbiRole,
-        implementation: RuntimeRoleImplementation,
-    ) -> RuntimeRoleBinding {
+    fn binding(role: RuntimeAbiRole, implementation: RuntimeRoleImplementation) -> RuntimeRoleBinding {
         let Some(symbol) = BinarySymbolName::try_new(format!("role_{role:?}")) else {
             panic!("test ABI symbol must be valid");
         };
@@ -461,8 +420,7 @@ mod tests {
     }
 
     fn runtime_identity(value: &str) -> RuntimeIdentity {
-        RuntimeIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test runtime identity must be valid"))
+        RuntimeIdentity::try_new(value).unwrap_or_else(|| panic!("test runtime identity must be valid"))
     }
 
     fn runtime_artifact() -> RuntimeArtifactId {
@@ -471,12 +429,10 @@ mod tests {
     }
 
     fn target(value: &str) -> TargetIdentity {
-        TargetIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test target identity must be valid"))
+        TargetIdentity::try_new(value).unwrap_or_else(|| panic!("test target identity must be valid"))
     }
 
     fn panic_abi(value: &str) -> PanicAbiIdentity {
-        PanicAbiIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test panic ABI identity must be valid"))
+        PanicAbiIdentity::try_new(value).unwrap_or_else(|| panic!("test panic ABI identity must be valid"))
     }
 }

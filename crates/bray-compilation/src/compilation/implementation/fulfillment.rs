@@ -1,13 +1,11 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery,
-    ExternalDeclarationIdentity, ExternalSymbolKeyData, GenericArgument, GenericOwnerId,
-    GenericSubstitutionData, ImplementationCoherenceQuery, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSymbolId, SymbolKeyData, SymbolQueryRequest,
-    TraitApplicationData, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId,
-    TraitSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery,
-    TraitTypeMemberSymbolId, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ExternalDeclarationIdentity,
+    ExternalSymbolKeyData, GenericArgument, GenericOwnerId, GenericSubstitutionData, ImplementationCoherenceQuery,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId, SymbolKeyData, SymbolQueryRequest,
+    TraitApplicationData, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitSymbolId,
+    TraitTypeFulfillmentSymbolId, TraitTypeFulfillmentValueQuery, TraitTypeMemberSymbolId, TypeId,
 };
 
 use super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -17,8 +15,7 @@ use crate::fact::FactQueryError;
 pub(in crate::compilation) struct ImplementationFulfillments<'symbols> {
     pub(in crate::compilation) callables: &'symbols [TraitCallableFulfillmentSymbolId],
     pub(in crate::compilation) types: &'symbols [TraitTypeFulfillmentSymbolId],
-    pub(in crate::compilation) constants:
-        &'symbols [bray_symbols::TraitConstantFulfillmentSymbolId],
+    pub(in crate::compilation) constants: &'symbols [bray_symbols::TraitConstantFulfillmentSymbolId],
 }
 
 pub(in crate::compilation) enum TypeValuedMemberResolution {
@@ -46,26 +43,16 @@ pub(in crate::compilation) fn implementation_requirement(
         )
     })?;
 
-    let substitution =
-        GenericSubstitutionData::try_new(owner, parameters, arguments).map_err(|cause| {
-            crate::compilation::SemanticQueryFailure::GenericSubstitution {
-                owner: Some(owner),
-                cause,
-            }
-        })?;
+    let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
+        .map_err(|cause| crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    let substitution = values
-        .intern_generic_substitution(substitution)
-        .map_err(FactQueryError::SemanticValueStore)?;
+    let substitution = values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
 
     let application = values
         .intern_trait_application(TraitApplicationData::new(definition, substitution))
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    Ok(bray_symbols::ImplementationRequirementKey::new(
-        subject,
-        application,
-    ))
+    Ok(bray_symbols::ImplementationRequirementKey::new(subject, application))
 }
 
 pub(in crate::compilation) fn matching_implementation_witness(
@@ -91,17 +78,13 @@ pub(in crate::compilation) fn implementation_instance_requirement(
     let instance = values.implementation_instance_data(instance);
 
     let coherence = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-            instance.definition(),
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(instance.definition()))
         .map_err(binding_query_error)?;
 
     let application = coherence.value().trait_application().ok_or_else(|| {
         crate::compilation::SemanticQueryFailure::contract(
             crate::compilation::SemanticQueryContext::Symbol(instance.definition().into_any()),
-            crate::compilation::SemanticQueryViolation::Missing(
-                crate::compilation::SemanticDataKind::TraitApplication,
-            ),
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::TraitApplication),
         )
     })?;
 
@@ -126,21 +109,16 @@ pub(in crate::compilation) fn selected_type_valued_member(
     let expected_name = fulfillment_name(binding_context, member.into())?.ok_or_else(|| {
         crate::compilation::SemanticQueryFailure::contract(
             crate::compilation::SemanticQueryContext::Symbol(member.into()),
-            crate::compilation::SemanticQueryViolation::Missing(
-                crate::compilation::SemanticDataKind::MemberName,
-            ),
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::MemberName),
         )
     })?;
 
-    let Some(fulfillment) = matching_fulfillment(binding_context, fulfillments, expected_name)?
-    else {
+    let Some(fulfillment) = matching_fulfillment(binding_context, fulfillments, expected_name)? else {
         return Ok(TypeValuedMemberResolution::Invalid);
     };
 
     let result = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(
-            fulfillment,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(fulfillment))
         .map_err(binding_query_error)?;
 
     *diagnostics = diagnostics.merged(result.diagnostics());
@@ -149,9 +127,7 @@ pub(in crate::compilation) fn selected_type_valued_member(
         return Ok(TypeValuedMemberResolution::Invalid);
     }
 
-    let checked = binding_context
-        .compilation()
-        .checked_constant_terms(result.value())?;
+    let checked = binding_context.compilation().checked_constant_terms(result.value())?;
 
     *diagnostics = diagnostics.merged(checked.diagnostics());
 
@@ -175,48 +151,43 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
     implementation: ImplementationSymbolId,
 ) -> Result<ImplementationFulfillments<'binding_context>, FactQueryError> {
     let source = match implementation {
-        ImplementationSymbolId::Inherent(id) => binding_context
-            .symbols()
-            .inherent_implementation(id)
-            .map(|symbol| ImplementationFulfillments {
+        ImplementationSymbolId::Inherent(id) => {
+            binding_context.symbols().inherent_implementation(id).map(|symbol| ImplementationFulfillments {
                 callables: symbol.callable_fulfillments(),
                 types: symbol.type_fulfillments(),
                 constants: symbol.constant_fulfillments(),
-            }),
-        ImplementationSymbolId::UnnamedTrait(id) => binding_context
-            .symbols()
-            .unnamed_trait_implementation(id)
-            .map(|symbol| ImplementationFulfillments {
+            })
+        }
+        ImplementationSymbolId::UnnamedTrait(id) => {
+            binding_context.symbols().unnamed_trait_implementation(id).map(|symbol| ImplementationFulfillments {
                 callables: symbol.callable_fulfillments(),
                 types: symbol.type_fulfillments(),
                 constants: symbol.constant_fulfillments(),
-            }),
-        ImplementationSymbolId::NamedTrait(id) => binding_context
-            .symbols()
-            .named_trait_implementation(id)
-            .map(|symbol| ImplementationFulfillments {
+            })
+        }
+        ImplementationSymbolId::NamedTrait(id) => {
+            binding_context.symbols().named_trait_implementation(id).map(|symbol| ImplementationFulfillments {
                 callables: symbol.callable_fulfillments(),
                 types: symbol.type_fulfillments(),
                 constants: symbol.constant_fulfillments(),
-            }),
+            })
+        }
     };
 
     if let Some(fulfillments) = source {
         return Ok(fulfillments);
     }
 
-    let imported = binding_context
-        .imported_symbols()
-        .map_err(binding_query_error)?;
+    let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
     let imported = match implementation {
-        ImplementationSymbolId::Inherent(id) => imported
-            .and_then(|symbols| symbols.inherent_implementation(id))
-            .map(|symbol| ImplementationFulfillments {
+        ImplementationSymbolId::Inherent(id) => {
+            imported.and_then(|symbols| symbols.inherent_implementation(id)).map(|symbol| ImplementationFulfillments {
                 callables: symbol.callable_fulfillments(),
                 types: symbol.type_fulfillments(),
                 constants: symbol.constant_fulfillments(),
-            }),
+            })
+        }
         ImplementationSymbolId::UnnamedTrait(id) => imported
             .and_then(|symbols| symbols.unnamed_trait_implementation(id))
             .map(|symbol| ImplementationFulfillments {
@@ -236,9 +207,7 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
     imported.ok_or_else(|| {
         crate::compilation::SemanticQueryFailure::contract(
             crate::compilation::SemanticQueryContext::Symbol(implementation.into_any()),
-            crate::compilation::SemanticQueryViolation::Missing(
-                crate::compilation::SemanticDataKind::Implementation,
-            ),
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Implementation),
         )
         .into()
     })
@@ -249,8 +218,8 @@ pub(in crate::compilation) fn selected_callable(
     fulfillments: &[TraitCallableFulfillmentSymbolId],
     member: TraitCallableMemberSymbolId,
 ) -> Result<Option<TraitCallableFulfillmentSymbolId>, FactQueryError> {
-    let name = fulfillment_name(binding_context, member.into())?
-        .expect("checked trait callable member retains its name");
+    let name =
+        fulfillment_name(binding_context, member.into())?.expect("checked trait callable member retains its name");
 
     matching_fulfillment(binding_context, fulfillments, name)
 }
@@ -284,14 +253,8 @@ pub(in crate::compilation) struct ImplementationCallableInstance {
 }
 
 impl ImplementationCallableInstance {
-    pub(in crate::compilation) const fn new(
-        instance: CallableInstanceData,
-        uses_trait_default: bool,
-    ) -> Self {
-        Self {
-            instance,
-            uses_trait_default,
-        }
+    pub(in crate::compilation) const fn new(instance: CallableInstanceData, uses_trait_default: bool) -> Self {
+        Self { instance, uses_trait_default }
     }
 
     pub(in crate::compilation) const fn instance(self) -> CallableInstanceData {
@@ -313,17 +276,13 @@ pub(in crate::compilation) fn implementation_callable_instance(
     let values = binding_context.semantic_values();
 
     match selected_callable(binding_context, fulfillments, member)? {
-        Some(fulfillment) => callable_instance(
-            values,
-            fulfillment.into(),
-            [trait_substitution, implementation_substitution],
-        )
-        .map(|instance| Some(ImplementationCallableInstance::new(instance, false))),
+        Some(fulfillment) => {
+            callable_instance(values, fulfillment.into(), [trait_substitution, implementation_substitution])
+                .map(|instance| Some(ImplementationCallableInstance::new(instance, false)))
+        }
         None => {
             let signature = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                    member.into(),
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member.into()))
                 .map_err(binding_query_error)?;
 
             if !signature.value().has_body() {
@@ -349,29 +308,25 @@ pub(in crate::compilation) fn instantiate_implementation_member(
     let selected_substitution = values.generic_substitution_data(selected.substitution());
 
     let member_parameters = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<
-            bray_symbols::GenericDeclarationTemplateQuery,
-        >::new(member_substitution.owner()))
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
+            member_substitution.owner(),
+        ))
         .map_err(binding_query_error)?;
 
     let selected_parameters = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<
-            bray_symbols::GenericDeclarationTemplateQuery,
-        >::new(selected_substitution.owner()))
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
+            selected_substitution.owner(),
+        ))
         .map_err(binding_query_error)?;
 
     let arguments = member_parameters
         .value()
         .parameters()
         .iter()
-        .map(
-            |parameter| match member_substitution.argument_for(*parameter) {
-                Some(argument) => Ok(argument),
-                None => values
-                    .intern_generic_parameter_argument(*parameter)
-                    .map_err(FactQueryError::SemanticValueStore),
-            },
-        )
+        .map(|parameter| match member_substitution.argument_for(*parameter) {
+            Some(argument) => Ok(argument),
+            None => values.intern_generic_parameter_argument(*parameter).map_err(FactQueryError::SemanticValueStore),
+        })
         .collect::<Result<Vec<_>, _>>()?;
 
     let substitution = GenericSubstitutionData::try_new(
@@ -379,22 +334,14 @@ pub(in crate::compilation) fn instantiate_implementation_member(
         selected_parameters.value().parameters().iter().copied(),
         arguments,
     )
-    .map_err(
-        |cause| crate::compilation::SemanticQueryFailure::GenericSubstitution {
-            owner: Some(selected_substitution.owner()),
-            cause,
-        },
-    )?;
+    .map_err(|cause| crate::compilation::SemanticQueryFailure::GenericSubstitution {
+        owner: Some(selected_substitution.owner()),
+        cause,
+    })?;
 
-    let substitution = values
-        .intern_generic_substitution(substitution)
-        .map_err(FactQueryError::SemanticValueStore)?;
+    let substitution = values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
 
-    callable_instance(
-        values,
-        selected.definition().symbol(),
-        [selected.substitution(), substitution],
-    )
+    callable_instance(values, selected.definition().symbol(), [selected.substitution(), substitution])
 }
 
 pub(in crate::compilation) fn callable_instance(
@@ -412,8 +359,7 @@ pub(in crate::compilation) fn callable_instance(
         )
     })?;
 
-    let substitution =
-        super::super::substitution::substitution_for_owner(values, callable, substitutions)?;
+    let substitution = super::super::substitution::substitution_for_owner(values, callable, substitutions)?;
 
     Ok(CallableInstanceData::new(definition, substitution))
 }
@@ -426,8 +372,7 @@ pub(in crate::compilation) fn implementation_constant_instance(
     witness: ImplementationInstanceId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<bray_symbols::ConstantInstanceKey>, FactQueryError> {
-    let name = fulfillment_name(context, member.into())?
-        .expect("trait constant member retains its declared name");
+    let name = fulfillment_name(context, member.into())?.expect("trait constant member retains its declared name");
 
     let selected = matching_fulfillment(context, fulfillments, name)?;
     let values = context.semantic_values();
@@ -440,38 +385,25 @@ pub(in crate::compilation) fn implementation_constant_instance(
         ),
         None => {
             let default = context
-                .resolve_symbol_query(SymbolQueryRequest::<
-                    bray_symbols::TraitConstantMemberDefinitionQuery,
-                >::new(member))
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::TraitConstantMemberDefinitionQuery>::new(
+                    member,
+                ))
                 .map_err(binding_query_error)?;
 
             *diagnostics = diagnostics.merged(default.diagnostics());
 
-            if !matches!(
-                default.value(),
-                bray_symbols::ConstantDefinitionState::Defined(_)
-            ) {
+            if !matches!(default.value(), bray_symbols::ConstantDefinitionState::Defined(_)) {
                 return Ok(None);
             }
 
-            (
-                bray_symbols::AnyConstantDefinitionId::TraitMember(member),
-                vec![trait_substitution],
-            )
+            (bray_symbols::AnyConstantDefinitionId::TraitMember(member), vec![trait_substitution])
         }
     };
 
-    let substitution = crate::compilation::substitution::substitution_for_owner(
-        values,
-        definition.into_any(),
-        substitutions,
-    )?;
+    let substitution =
+        crate::compilation::substitution::substitution_for_owner(values, definition.into_any(), substitutions)?;
 
-    Ok(Some(bray_symbols::ConstantInstanceKey::new(
-        definition,
-        substitution,
-        Some(witness),
-    )))
+    Ok(Some(bray_symbols::ConstantInstanceKey::new(definition, substitution, Some(witness))))
 }
 
 fn fulfillment_name<'binding_context>(
@@ -482,10 +414,7 @@ fn fulfillment_name<'binding_context>(
         return Ok(Some(name.as_str()));
     }
 
-    let Some(key) = binding_context
-        .symbol_key(fulfillment)
-        .map_err(binding_query_error)?
-    else {
+    let Some(key) = binding_context.symbol_key(fulfillment).map_err(binding_query_error)? else {
         return Ok(None);
     };
 
@@ -494,8 +423,7 @@ fn fulfillment_name<'binding_context>(
     };
 
     let ExternalSymbolKeyData::Declaration {
-        identity: ExternalDeclarationIdentity::Name(name),
-        ..
+        identity: ExternalDeclarationIdentity::Name(name), ..
     } = key.data()
     else {
         return Ok(None);

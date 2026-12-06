@@ -6,9 +6,7 @@ use inkwell::builder::Builder;
 use inkwell::context::ContextRef;
 use inkwell::llvm_sys::core::{LLVMAddCallSiteAttribute, LLVMBuildCallBr};
 use inkwell::types::{AsTypeRef, BasicMetadataTypeEnum, FunctionType};
-use inkwell::values::{
-    AsValueRef, BasicMetadataValueEnum, BasicValueEnum, InstructionOpcode, PointerValue,
-};
+use inkwell::values::{AsValueRef, BasicMetadataValueEnum, BasicValueEnum, InstructionOpcode, PointerValue};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum CallBrError {
@@ -68,15 +66,9 @@ pub(crate) fn build_callbr<'context>(
         nul_position: error.nul_position(),
     })?;
 
-    let mut destinations = indirect_destinations
-        .iter()
-        .map(BasicBlock::as_mut_ptr)
-        .collect::<Vec<_>>();
+    let mut destinations = indirect_destinations.iter().map(BasicBlock::as_mut_ptr).collect::<Vec<_>>();
 
-    let mut arguments = arguments
-        .iter()
-        .map(AsValueRef::as_value_ref)
-        .collect::<Vec<_>>();
+    let mut arguments = arguments.iter().map(AsValueRef::as_value_ref).collect::<Vec<_>>();
 
     // SAFETY: All handles share the validated insertion function and Inkwell context. The
     // destination and argument arrays remain borrowed for this call, and every attribute location
@@ -109,13 +101,9 @@ pub(crate) fn build_callbr<'context>(
         instruction
     };
 
-    let instruction = insertion_block
-        .get_last_instruction()
-        .ok_or(CallBrError::MissingInstruction)?;
+    let instruction = insertion_block.get_last_instruction().ok_or(CallBrError::MissingInstruction)?;
 
-    if instruction.get_opcode() != InstructionOpcode::CallBr
-        || instruction.as_value_ref() != built_instruction
-    {
+    if instruction.get_opcode() != InstructionOpcode::CallBr || instruction.as_value_ref() != built_instruction {
         return Err(CallBrError::UnexpectedInstruction);
     }
 
@@ -129,9 +117,7 @@ pub(crate) fn build_callbr<'context>(
 
     // SAFETY: The recovered instruction is a non-void callbr and its LLVM type was checked
     // against the basic result type supplied to LLVMBuildCallBr.
-    Ok(Some(unsafe {
-        BasicValueEnum::new(instruction.as_value_ref())
-    }))
+    Ok(Some(unsafe { BasicValueEnum::new(instruction.as_value_ref()) }))
 }
 
 fn validate_callbr<'context>(
@@ -143,26 +129,18 @@ fn validate_callbr<'context>(
     arguments: &[BasicMetadataValueEnum<'context>],
     attributes: &[(AttributeLoc, Attribute)],
 ) -> Result<(BasicBlock<'context>, u32, u32), CallBrError> {
-    let insertion_block = builder
-        .get_insert_block()
-        .ok_or(CallBrError::UnsetPosition)?;
+    let insertion_block = builder.get_insert_block().ok_or(CallBrError::UnsetPosition)?;
 
-    let function = insertion_block
-        .get_parent()
-        .ok_or(CallBrError::DestinationOutsideFunction)?;
+    let function = insertion_block.get_parent().ok_or(CallBrError::DestinationOutsideFunction)?;
 
     let context = function_type.get_context();
 
-    if function.get_type().get_context() != context
-        || function_pointer.get_type().get_context() != context
-    {
+    if function.get_type().get_context() != context || function_pointer.get_type().get_context() != context {
         return Err(CallBrError::ContextMismatch);
     }
 
     if default_destination.get_parent() != Some(function)
-        || indirect_destinations
-            .iter()
-            .any(|destination| destination.get_parent() != Some(function))
+        || indirect_destinations.iter().any(|destination| destination.get_parent() != Some(function))
     {
         return Err(CallBrError::DestinationOutsideFunction);
     }
@@ -179,34 +157,27 @@ fn validate_callbr<'context>(
         return Err(CallBrError::InvalidArguments);
     }
 
-    if arguments
-        .iter()
-        .any(|argument| argument_context(*argument) != Some(context))
-    {
+    if arguments.iter().any(|argument| argument_context(*argument) != Some(context)) {
         return Err(CallBrError::ContextMismatch);
     }
 
     if attributes.iter().any(|(location, _)| match location {
         AttributeLoc::Function => false,
         AttributeLoc::Return => function_type.get_return_type().is_none(),
-        AttributeLoc::Param(index) => {
-            usize::try_from(*index).map_or(true, |index| index >= arguments.len())
-        }
+        AttributeLoc::Param(index) => usize::try_from(*index).map_or(true, |index| index >= arguments.len()),
     }) {
         return Err(CallBrError::InvalidArguments);
     }
 
-    let destination_count =
-        u32::try_from(indirect_destinations.len()).map_err(|_| CallBrError::ResourceLimit {
-            resource: "callbr_indirect_destination_count",
-            actual: indirect_destinations.len(),
-        })?;
+    let destination_count = u32::try_from(indirect_destinations.len()).map_err(|_| CallBrError::ResourceLimit {
+        resource: "callbr_indirect_destination_count",
+        actual: indirect_destinations.len(),
+    })?;
 
-    let argument_count =
-        u32::try_from(arguments.len()).map_err(|_| CallBrError::ResourceLimit {
-            resource: "callbr_argument_count",
-            actual: arguments.len(),
-        })?;
+    let argument_count = u32::try_from(arguments.len()).map_err(|_| CallBrError::ResourceLimit {
+        resource: "callbr_argument_count",
+        actual: arguments.len(),
+    })?;
 
     Ok((insertion_block, destination_count, argument_count))
 }
@@ -257,29 +228,13 @@ mod tests {
         let entry = context.append_basic_block(function, "entry");
         let default = context.append_basic_block(other, "default");
 
-        let assembly = context.create_inline_asm(
-            function_type,
-            String::new(),
-            "!i".to_owned(),
-            false,
-            false,
-            None,
-            false,
-        );
+        let assembly =
+            context.create_inline_asm(function_type, String::new(), "!i".to_owned(), false, false, None, false);
 
         builder.position_at_end(entry);
 
         assert_eq!(
-            build_callbr(
-                &builder,
-                function_type,
-                assembly,
-                default,
-                &[default],
-                &[],
-                &[],
-                "assembly"
-            ),
+            build_callbr(&builder, function_type, assembly, default, &[default], &[], &[], "assembly"),
             Err(CallBrError::DestinationOutsideFunction)
         );
     }
@@ -297,41 +252,22 @@ mod tests {
         let default = context.append_basic_block(function, "default");
         let alternate = context.append_basic_block(function, "alternate");
 
-        let assembly = context.create_inline_asm(
-            function_type,
-            String::new(),
-            "=r,=r,0,!i".to_owned(),
-            false,
-            false,
-            None,
-            false,
-        );
+        let assembly =
+            context.create_inline_asm(function_type, String::new(), "=r,=r,0,!i".to_owned(), false, false, None, false);
 
-        let input = function
-            .get_first_param()
-            .unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
 
         builder.position_at_end(entry);
 
-        let output = build_callbr(
-            &builder,
-            function_type,
-            assembly,
-            default,
-            &[alternate],
-            &[input.into()],
-            &[],
-            "assembly",
-        )
-        .unwrap_or_else(|error| panic!("callbr must build: {error:?}"))
-        .unwrap_or_else(|| panic!("callbr must retain its aggregate output"));
+        let output =
+            build_callbr(&builder, function_type, assembly, default, &[alternate], &[input.into()], &[], "assembly")
+                .unwrap_or_else(|error| panic!("callbr must build: {error:?}"))
+                .unwrap_or_else(|| panic!("callbr must retain its aggregate output"));
 
         assert!(matches!(output, BasicValueEnum::StructValue(_)));
 
         assert_eq!(
-            entry
-                .get_last_instruction()
-                .map(|instruction| instruction.get_opcode()),
+            entry.get_last_instruction().map(|instruction| instruction.get_opcode()),
             Some(InstructionOpcode::CallBr)
         );
     }
@@ -348,19 +284,10 @@ mod tests {
         let default = context.append_basic_block(function, "default");
         let alternate = context.append_basic_block(function, "alternate");
 
-        let assembly = context.create_inline_asm(
-            function_type,
-            String::new(),
-            "*m,!i".to_owned(),
-            true,
-            false,
-            None,
-            false,
-        );
+        let assembly =
+            context.create_inline_asm(function_type, String::new(), "*m,!i".to_owned(), true, false, None, false);
 
-        let input = function
-            .get_first_param()
-            .unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
 
         let kind = Attribute::get_named_enum_kind_id("elementtype");
         let attribute = context.create_type_attribute(kind, context.i16_type().as_any_type_enum());
@@ -377,40 +304,23 @@ mod tests {
             default,
             &[alternate],
             &[input.into()],
-            &[
-                (AttributeLoc::Param(0), attribute),
-                (AttributeLoc::Function, read_only),
-            ],
+            &[(AttributeLoc::Param(0), attribute), (AttributeLoc::Function, read_only)],
             "assembly",
         )
         .unwrap_or_else(|error| panic!("memory callbr must build: {error:?}"));
 
         builder.position_at_end(default);
 
-        builder
-            .build_unreachable()
-            .unwrap_or_else(|error| panic!("default block must terminate: {error:?}"));
+        builder.build_unreachable().unwrap_or_else(|error| panic!("default block must terminate: {error:?}"));
 
         builder.position_at_end(alternate);
 
-        builder
-            .build_unreachable()
-            .unwrap_or_else(|error| panic!("alternate block must terminate: {error:?}"));
+        builder.build_unreachable().unwrap_or_else(|error| panic!("alternate block must terminate: {error:?}"));
 
         assert!(module.verify().is_ok());
 
-        assert!(
-            module
-                .print_to_string()
-                .to_string()
-                .contains("memory(read)")
-        );
+        assert!(module.print_to_string().to_string().contains("memory(read)"));
 
-        assert!(
-            module
-                .print_to_string()
-                .to_string()
-                .contains("ptr addrspace(1) elementtype(i16)")
-        );
+        assert!(module.print_to_string().to_string().contains("ptr addrspace(1) elementtype(i16)"));
     }
 }

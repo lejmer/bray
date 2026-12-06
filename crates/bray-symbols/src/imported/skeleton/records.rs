@@ -1,16 +1,12 @@
 use std::collections::BTreeMap;
 
 use crate::collection::TypedSymbolRecords;
-use crate::record::{
-    DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput,
-    for_each_declaration_symbol,
-};
+use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData,
-    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, MemberEntry, MemberLookupIndex,
-    MemberValidity, MemberVisibility, ModuleOwnerId, ModuleSymbol, PackageSymbol,
-    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolKey, SymbolOrigin,
+    AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData, ImportedSymbolSkeleton,
+    ImportedSymbolSkeletonBuildError, MemberEntry, MemberLookupIndex, MemberValidity, MemberVisibility, ModuleOwnerId,
+    ModuleSymbol, PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolKey, SymbolOrigin,
     SymbolRootKey, UnionPayloadDefaultProviderSymbol,
 };
 
@@ -178,9 +174,7 @@ macro_rules! push_default_provider {
         $collection:ident,
         $record:ident
     ) => {{
-        let Some(AnySymbolId::$subject_variant(subject)) =
-            $provider_subjects.get(&$assigned.id).copied()
-        else {
+        let Some(AnySymbolId::$subject_variant(subject)) = $provider_subjects.get(&$assigned.id).copied() else {
             return invalid_record($assigned.id);
         };
 
@@ -188,9 +182,7 @@ macro_rules! push_default_provider {
             return missing_containment($assigned.id);
         };
 
-        $records.$collection.push($record::new_imported(
-            $id, $key, container, subject, $backing,
-        ));
+        $records.$collection.push($record::new_imported($id, $key, container, subject, $backing));
     }};
 }
 
@@ -208,19 +200,14 @@ pub(super) fn build_records(
         let backing = ImportedSymbolBacking::new(assigned.interface, assigned.identity.id());
 
         match assigned.id {
-            AnySymbolId::Package(id) => {
-                push_package(&mut records, assigned, id, key, relationship_index)
-            }
+            AnySymbolId::Package(id) => push_package(&mut records, assigned, id, key, relationship_index),
             AnySymbolId::Module(id) => {
                 let Some(AnySymbolId::Package(owner)) = container else {
                     return invalid_record(assigned.id);
                 };
 
-                let ExternalSymbolKeyData::Module { path, .. } = assigned.identity.key().data()
-                else {
-                    return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(
-                        assigned.id.kind(),
-                    ));
+                let ExternalSymbolKeyData::Module { path, .. } = assigned.identity.key().data() else {
+                    return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(assigned.id.kind()));
                 };
 
                 records.modules.push(ModuleSymbol::new(ModuleSymbolInput {
@@ -240,11 +227,7 @@ pub(super) fn build_records(
                     return invalid_record(assigned.id);
                 };
 
-                records
-                    .receiver_parameters
-                    .push(ReceiverParameterSymbol::new_imported(
-                        id, key, owner, backing,
-                    ));
+                records.receiver_parameters.push(ReceiverParameterSymbol::new_imported(id, key, owner, backing));
             }
             AnySymbolId::CallableParameterDefaultProvider(id) => {
                 push_default_provider!(
@@ -330,10 +313,9 @@ fn push_package(
 fn imported_symbol_key(identity: &crate::ImportedSymbolIdentity) -> SymbolKey {
     match identity.key().data() {
         ExternalSymbolKeyData::Package(package) => SymbolKey::package(package.clone()),
-        ExternalSymbolKeyData::Module { package, path } => SymbolKey::module(
-            SymbolRootKey::Package(package.package_identity().clone()),
-            path.clone(),
-        ),
+        ExternalSymbolKeyData::Module { package, path } => {
+            SymbolKey::module(SymbolRootKey::Package(package.package_identity().clone()), path.clone())
+        }
         ExternalSymbolKeyData::Declaration { .. } | ExternalSymbolKeyData::Synthesized { .. } => {
             SymbolKey::external(identity.key().clone())
         }

@@ -11,10 +11,7 @@ pub(super) struct BoundedHtml {
 
 impl BoundedHtml {
     pub(super) fn new() -> Self {
-        Self {
-            contents: String::new(),
-            overflowed: false,
-        }
+        Self { contents: String::new(), overflowed: false }
     }
 
     pub(super) fn push_str(&mut self, value: &str) {
@@ -59,10 +56,7 @@ pub(super) fn finish(mut html: BoundedHtml) -> Result<String, String> {
     html.push_str("</main></body></html>");
 
     if html.overflowed {
-        return Err(format!(
-            "HTML performance report exceeds its {} byte bound",
-            MAX_HTML_BYTES
-        ));
+        return Err(format!("HTML performance report exceeds its {} byte bound", MAX_HTML_BYTES));
     }
 
     Ok(html.contents)

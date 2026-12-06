@@ -13,15 +13,9 @@ pub struct ModulePath {
 impl ModulePath {
     /// Creates a module path from source-order path segments.
     pub fn new(segments: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        let segments = segments
-            .into_iter()
-            .map(Into::into)
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let segments = segments.into_iter().map(Into::into).collect::<Vec<_>>().into_boxed_slice();
 
-        Self {
-            segments: Arc::from(segments),
-        }
+        Self { segments: Arc::from(segments) }
     }
 
     /// Returns source-order path segments.
@@ -64,8 +58,7 @@ impl DiagnosticNameSource for DeclarationName {
         match self {
             Self::Identifier(name) => Cow::Borrowed(name),
             Self::Keyword(kind) => Cow::Borrowed(
-                kind.fixed_text()
-                    .unwrap_or_else(|| panic!("keyword declaration name {kind:?} has source text")),
+                kind.fixed_text().unwrap_or_else(|| panic!("keyword declaration name {kind:?} has source text")),
             ),
             Self::Path(path) => path.diagnostic_name(),
             Self::Implementation(name) => name.subject().diagnostic_name(),
@@ -83,10 +76,7 @@ pub struct ImplementationDeclarationName {
 impl ImplementationDeclarationName {
     /// Creates an implementation name from its subject and optional trait path.
     pub const fn new(subject: ModulePath, trait_path: Option<ModulePath>) -> Self {
-        Self {
-            subject,
-            trait_path,
-        }
+        Self { subject, trait_path }
     }
 
     /// Returns the implementation subject path.
@@ -173,10 +163,7 @@ mod tests {
         assert_eq!(path.as_identifier(), None);
         assert_eq!(path.as_keyword(), None);
 
-        assert_eq!(
-            path.as_path().map(ModulePath::dotted),
-            Some(String::from("core"))
-        );
+        assert_eq!(path.as_path().map(ModulePath::dotted), Some(String::from("core")));
 
         assert_eq!(path.as_implementation(), None);
 
@@ -190,9 +177,6 @@ mod tests {
         assert_eq!(implementation.as_path(), None);
         assert_eq!(implementation_name.subject().dotted(), "Point");
 
-        assert_eq!(
-            implementation_name.trait_path().map(ModulePath::dotted),
-            Some(String::from("Display"))
-        );
+        assert_eq!(implementation_name.trait_path().map(ModulePath::dotted), Some(String::from("Display")));
     }
 }

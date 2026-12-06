@@ -25,10 +25,16 @@ pub(super) fn settle_layout_conditions<C: CheckerRequestContext + ?Sized>(
 
     let mut layouts = Layouts { request, facts: BTreeSet::new() };
 
-    let normal = template.captured_values().iter().map(|outcome| layouts.settle(outcome.guard))
+    let normal = template
+        .captured_values()
+        .iter()
+        .map(|outcome| layouts.settle(outcome.guard))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let failed = failures.unwrap_or_default().iter().map(|outcome| layouts.settle(outcome.guard))
+    let failed = failures
+        .unwrap_or_default()
+        .iter()
+        .map(|outcome| layouts.settle(outcome.guard))
         .collect::<Result<Vec<_>, _>>()?;
 
     let unchanged = normal.iter().chain(&failed).all(|guard| matches!(guard, Guard::Unchanged));
@@ -40,22 +46,33 @@ pub(super) fn settle_layout_conditions<C: CheckerRequestContext + ?Sized>(
         return Ok(template);
     }
 
-    let outcomes = template.captured_values().iter().zip(normal).filter_map(|(outcome, guard)| {
-        // Outcomes share their contents through reference counts.
-        let mut outcome = outcome.clone();
+    let outcomes = template
+        .captured_values()
+        .iter()
+        .zip(normal)
+        .filter_map(|(outcome, guard)| {
+            // Outcomes share their contents through reference counts.
+            let mut outcome = outcome.clone();
 
-        outcome.guard = layouts.guard(outcome.guard, guard)?;
+            outcome.guard = layouts.guard(outcome.guard, guard)?;
 
-        Some(outcome)
-    }).collect::<Vec<_>>();
+            Some(outcome)
+        })
+        .collect::<Vec<_>>();
 
-    let failures = failures.map(|failures| failures.iter().zip(failed).filter_map(|(outcome, guard)| {
-        let mut outcome = outcome.clone();
+    let failures = failures.map(|failures| {
+        failures
+            .iter()
+            .zip(failed)
+            .filter_map(|(outcome, guard)| {
+                let mut outcome = outcome.clone();
 
-        outcome.guard = layouts.guard(outcome.guard, guard)?;
+                outcome.guard = layouts.guard(outcome.guard, guard)?;
 
-        Some(outcome)
-    }).collect::<Vec<_>>());
+                Some(outcome)
+            })
+            .collect::<Vec<_>>()
+    });
 
     Ok(template.with_captured_values(outcomes).with_failure_outcomes(failures))
 }
@@ -87,8 +104,11 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
         let mut settled = false;
 
         while let Some(term) = pending.pop() {
-            if let ConstantTermData::Binary { operation: ConstantBinaryOperation::LogicalAnd, left, right } =
-                values.constant_term_data(term)
+            if let ConstantTermData::Binary {
+                operation: ConstantBinaryOperation::LogicalAnd,
+                left,
+                right,
+            } = values.constant_term_data(term)
             {
                 pending.extend([*left, *right]);
 
@@ -118,7 +138,9 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
     fn guard(&self, original: Option<ConstantTermId>, guard: Guard) -> Option<Option<ConstantTermId>> {
         match guard {
             Guard::Unchanged => Some(original),
-            Guard::Open(open) => Some(self.request.semantic_values().intern_conjunction(open.union(&self.facts).copied())),
+            Guard::Open(open) => {
+                Some(self.request.semantic_values().intern_conjunction(open.union(&self.facts).copied()))
+            }
             Guard::Impossible => None,
         }
     }
@@ -145,14 +167,17 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
                     layout
                 })
             }
-            ConstantTermData::Unary { operation: ConstantUnaryOperation::LogicalNot, operand } =>
-                match self.value(*operand, facts)? {
-                    Some(ConstantValueKind::Boolean(value)) => Some(ConstantValueKind::Boolean(!value)),
-                    _ => None,
-                },
+            ConstantTermData::Unary {
+                operation: ConstantUnaryOperation::LogicalNot,
+                operand,
+            } => match self.value(*operand, facts)? {
+                Some(ConstantValueKind::Boolean(value)) => Some(ConstantValueKind::Boolean(!value)),
+                _ => None,
+            },
             // A shift by at least the operand's width has no defined result.
             ConstantTermData::Binary {
-                operation: ConstantBinaryOperation::ShiftLeft | ConstantBinaryOperation::ShiftRight, ..
+                operation: ConstantBinaryOperation::ShiftLeft | ConstantBinaryOperation::ShiftRight,
+                ..
             } => None,
             ConstantTermData::Binary { operation, left, right } => {
                 let left = self.value(*left, facts)?;
@@ -169,11 +194,12 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
                     return Ok(decisive);
                 }
 
-                let (Some(left), Some(right)) = (left, right) else { return Ok(None); };
+                let (Some(left), Some(right)) = (left, right) else {
+                    return Ok(None);
+                };
 
-                let value = crate::constant::fold_binary(
-                    binary_operator(*operation), &left, &right, Self::PORTABLE_BITS,
-                ).ok();
+                let value =
+                    crate::constant::fold_binary(binary_operator(*operation), &left, &right, Self::PORTABLE_BITS).ok();
 
                 // Unsigned subtraction overflows below zero.
                 value.filter(|value| !matches!(value, ConstantValueKind::Integer(value) if value.sign() == IntegerSign::Negative))
@@ -186,13 +212,15 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
     fn layout(&self, callable: CallableInstanceData) -> Result<Option<u64>, CheckerQueryError<C::UpstreamError>> {
         let hook = self.request.context().implementation_hook(callable.definition().symbol())?;
 
-        let Some(kind) = hook.filter(|hook| hook.is_available())
+        let Some(kind) = hook
+            .filter(|hook| hook.is_available())
             .and_then(|hook| MemoryLayoutQueryKind::for_implementation_hook(hook.hook()))
         else {
             return Ok(None);
         };
 
-        let [binding] = self.request.semantic_values().generic_substitution_data(callable.substitution()).bindings() else {
+        let [binding] = self.request.semantic_values().generic_substitution_data(callable.substitution()).bindings()
+        else {
             panic!("a layout query has one type argument: {callable:?}");
         };
 
@@ -208,14 +236,19 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
         let values = self.request.semantic_values();
         let ty = crate::representation::representation_type(self.request, RepresentationRole::ScalarUsize);
 
-        let layout = values.intern_constant_value(ConstantValueData::new(ty, layout))
+        let layout = values
+            .intern_constant_value(ConstantValueData::new(ty, layout))
             .and_then(|layout| values.intern_constant_term(ConstantTermData::Value(layout)));
 
-        layout.and_then(|right| values.intern_constant_term(ConstantTermData::Binary {
-            operation: ConstantBinaryOperation::Equal,
-            left: query,
-            right,
-        })).expect("a layout condition belongs to the current semantic store")
+        layout
+            .and_then(|right| {
+                values.intern_constant_term(ConstantTermData::Binary {
+                    operation: ConstantBinaryOperation::Equal,
+                    left: query,
+                    right,
+                })
+            })
+            .expect("a layout condition belongs to the current semantic store")
     }
 }
 
@@ -240,12 +273,17 @@ mod tests {
         let context = TestCheckerContext::new(false);
         let entry = callable_entry(unit.key());
 
-        let layouts = Layouts { request: CheckerUnitView::new(&unit, &entry, &context), facts: BTreeSet::new() };
+        let layouts = Layouts {
+            request: CheckerUnitView::new(&unit, &entry, &context),
+            facts: BTreeSet::new(),
+        };
 
-        let literal = |value| term(ConstantTermData::IntegerLiteral {
-            ty: TargetSizedIntegerType::Usize,
-            value: IntegerConstant::from_u64(value),
-        });
+        let literal = |value| {
+            term(ConstantTermData::IntegerLiteral {
+                ty: TargetSizedIntegerType::Usize,
+                value: IntegerConstant::from_u64(value),
+            })
+        };
 
         let cases = [
             (ConstantBinaryOperation::Multiply, 3, 0, 0, Some(true)),
@@ -263,7 +301,11 @@ mod tests {
                 literal(expected),
             );
 
-            assert_eq!(layouts.value(condition, &mut BTreeSet::new()), Ok(settled.map(ConstantValueKind::Boolean)), "{left} {operation:?} {right} == {expected}");
+            assert_eq!(
+                layouts.value(condition, &mut BTreeSet::new()),
+                Ok(settled.map(ConstantValueKind::Boolean)),
+                "{left} {operation:?} {right} == {expected}"
+            );
         }
     }
 

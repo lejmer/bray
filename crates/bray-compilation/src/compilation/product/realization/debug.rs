@@ -16,10 +16,7 @@ impl Compilation {
         let mut sources = BTreeMap::new();
 
         let generated_file = CodegenSourceFile::try_new("generated.bray").unwrap_or_else(|| {
-            panic!(
-                "product InvalidCodegenSourceFile construction failed: path={:?}",
-                "generated.bray".to_owned()
-            )
+            panic!("product InvalidCodegenSourceFile construction failed: path={:?}", "generated.bray".to_owned())
         });
 
         let mut locations = Vec::new();
@@ -30,9 +27,7 @@ impl Compilation {
                     let source_anchor = origin.source_anchor();
                     let syntax = source_anchor.syntax();
 
-                    if let std::collections::btree_map::Entry::Vacant(e) =
-                        sources.entry(syntax.source_id())
-                    {
+                    if let std::collections::btree_map::Entry::Vacant(e) = sources.entry(syntax.source_id()) {
                         let source = self.source(syntax.source_id());
                         let actual_version = source.as_ref().map(|source| source.version());
 
@@ -40,12 +35,8 @@ impl Compilation {
                             .filter(|source| source.version() == source_anchor.source_version())
                             .unwrap_or_else(|| panic!("product SourceSnapshotMismatch construction failed: source={:?}, expected={:?}, actual={:?}", syntax.source_id(), source_anchor.source_version(), actual_version));
 
-                        let index = LineIndex::new(source.text()).map_err(|cause| {
-                            ProductQueryFailure::SourceIndex {
-                                source: source.source_id(),
-                                cause,
-                            }
-                        })?;
+                        let index = LineIndex::new(source.text())
+                            .map_err(|cause| ProductQueryFailure::SourceIndex { source: source.source_id(), cause })?;
 
                         let file = codegen_source_file(source)?;
 
@@ -59,15 +50,12 @@ impl Compilation {
                         )
                     })?;
 
-                    let location = index
-                        .line_column(syntax.range().start())
-                        .ok_or_else(|| missing_source_location(&syntax))?;
+                    let location =
+                        index.line_column(syntax.range().start()).ok_or_else(|| missing_source_location(&syntax))?;
 
-                    let line = NonZeroU32::new(location.line())
-                        .ok_or_else(|| missing_source_location(&syntax))?;
+                    let line = NonZeroU32::new(location.line()).ok_or_else(|| missing_source_location(&syntax))?;
 
-                    let column = NonZeroU32::new(location.column())
-                        .ok_or_else(|| missing_source_location(&syntax))?;
+                    let column = NonZeroU32::new(location.column()).ok_or_else(|| missing_source_location(&syntax))?;
 
                     // The clone retains the shared immutable normalized path.
                     CodegenDebugLocation::new(anchor, file.clone(), line, column)
@@ -78,12 +66,7 @@ impl Compilation {
                 | MirSourceAnchor::ExecutableHost(_)
                 | MirSourceAnchor::GeneratedHelper(_) => {
                     // The clone retains the shared immutable generated path.
-                    CodegenDebugLocation::new(
-                        anchor,
-                        generated_file.clone(),
-                        NonZeroU32::MIN,
-                        NonZeroU32::MIN,
-                    )
+                    CodegenDebugLocation::new(anchor, generated_file.clone(), NonZeroU32::MIN, NonZeroU32::MIN)
                 }
             };
 
@@ -104,9 +87,7 @@ fn missing_source_location(syntax: &bray_declarations::SyntaxAnchor) -> ProductQ
     )
 }
 
-fn codegen_source_file(
-    source: &SourceSnapshot,
-) -> Result<CodegenSourceFile, CodegenPreparationError> {
+fn codegen_source_file(source: &SourceSnapshot) -> Result<CodegenSourceFile, CodegenPreparationError> {
     let origin = source.origin();
 
     let path = origin

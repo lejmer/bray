@@ -43,16 +43,9 @@ pub struct SourceSyntaxErrors {
 
 impl SourceSyntaxErrors {
     pub(super) fn new(source: SourceSnapshot, diagnostics: DiagnosticBag) -> Self {
-        assert!(
-            diagnostics.has_errors(),
-            "recovered source {:?} must carry parser error diagnostics",
-            source.origin()
-        );
+        assert!(diagnostics.has_errors(), "recovered source {:?} must carry parser error diagnostics", source.origin());
 
-        Self {
-            source,
-            diagnostics,
-        }
+        Self { source, diagnostics }
     }
 
     /// Returns the unformatted source.

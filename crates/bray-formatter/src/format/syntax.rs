@@ -25,11 +25,8 @@ pub(super) fn braced_body_is_empty(node: SyntaxNodeView<'_>) -> bool {
         return false;
     };
 
-    let whitespace_only = |trivia: &[SyntaxTrivia]| {
-        trivia
-            .iter()
-            .all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia)
-    };
+    let whitespace_only =
+        |trivia: &[SyntaxTrivia]| trivia.iter().all(|trivia| trivia.kind() == SyntaxKind::WhitespaceTrivia);
 
     open.kind() == SyntaxKind::OpenBraceToken
         && close.kind() == SyntaxKind::CloseBraceToken
@@ -47,9 +44,7 @@ pub(super) fn compact_match_arm_body_is_empty(node: SyntaxNodeView<'_>) -> Optio
         return Some(true);
     };
 
-    if items.next().is_some()
-        || item.expression().is_none() && item.generator_iteration_expression().is_none()
-    {
+    if items.next().is_some() || item.expression().is_none() && item.generator_iteration_expression().is_none() {
         return None;
     }
 
@@ -69,15 +64,9 @@ pub(super) const fn is_declaration_clause_keyword(kind: SyntaxKind) -> bool {
 }
 
 pub(super) const fn is_open_delimiter(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::OpenParenToken | SyntaxKind::OpenBracketToken | SyntaxKind::LessToken
-    )
+    matches!(kind, SyntaxKind::OpenParenToken | SyntaxKind::OpenBracketToken | SyntaxKind::LessToken)
 }
 
 pub(super) const fn is_close_delimiter(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken
-    )
+    matches!(kind, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken)
 }

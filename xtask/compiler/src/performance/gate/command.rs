@@ -28,31 +28,12 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
     let base_ref = required(&mut options, "--base-ref")?;
     let candidate_revision = git(root, &["rev-parse", "HEAD"])?;
 
-    let base_revision = git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--end-of-options",
-            &format!("{base_ref}^{{commit}}"),
-        ],
-    )?;
+    let base_revision = git(root, &["rev-parse", "--verify", "--end-of-options", &format!("{base_ref}^{{commit}}")])?;
 
-    let merge_base = git(
-        root,
-        &["merge-base", "--all", &base_revision, &candidate_revision],
-    )?;
+    let merge_base = git(root, &["merge-base", "--all", &base_revision, &candidate_revision])?;
 
-    if !git(
-        root,
-        &["status", "--porcelain=v1", "--untracked-files=normal"],
-    )?
-    .is_empty()
-    {
-        return Err(
-            "performance gating requires a clean candidate checkout and committed policy"
-                .to_owned(),
-        );
+    if !git(root, &["status", "--porcelain=v1", "--untracked-files=normal"])?.is_empty() {
+        return Err("performance gating requires a clean candidate checkout and committed policy".to_owned());
     }
 
     if merge_base.lines().count() != 1 || merge_base.len() != 40 {
@@ -67,42 +48,29 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
         return Err(format!("gate output already exists: {}", output.display()));
     }
 
-    let confirmation = match (
-        options.remove("--confirmation-baseline"),
-        options.remove("--confirmation-candidate"),
-    ) {
+    let confirmation = match (options.remove("--confirmation-baseline"), options.remove("--confirmation-candidate")) {
         (None, None) => None,
-        (Some(baseline), Some(candidate)) => Some((
-            read::<PerformanceReport>(&baseline)?,
-            read::<PerformanceReport>(&candidate)?,
-        )),
+        (Some(baseline), Some(candidate)) => {
+            Some((read::<PerformanceReport>(&baseline)?, read::<PerformanceReport>(&candidate)?))
+        }
         _ => return Err("confirmation requires both baseline and candidate reports".to_owned()),
     };
 
-    let checkpoint = options
-        .remove("--checkpoint")
-        .map(|path| read::<Checkpoint>(&path))
-        .transpose()?;
+    let checkpoint = options.remove("--checkpoint").map(|path| read::<Checkpoint>(&path)).transpose()?;
 
     let policy: Policy = read(root.join("xtask/performance-policy.json"))?;
 
     let mut report = super::evaluation::evaluate(
         &baseline,
         &candidate,
-        confirmation
-            .as_ref()
-            .map(|(baseline, candidate)| (baseline, candidate)),
+        confirmation.as_ref().map(|(baseline, candidate)| (baseline, candidate)),
         policy,
         &merge_base,
         &candidate_revision,
         checkpoint,
     )?;
 
-    super::waivers::apply(
-        &mut report,
-        super::waivers::today()?,
-        super::waivers::live_issue_is_open,
-    )?;
+    super::waivers::apply(&mut report, super::waivers::today()?, super::waivers::live_issue_is_open)?;
 
     std::fs::create_dir_all(&output)
         .map_err(|error| format!("could not create gate output {}: {error}", output.display()))?;
@@ -136,9 +104,7 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
     Ok(())
 }
 
-pub(super) fn parse(
-    arguments: impl Iterator<Item = String>,
-) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn parse(arguments: impl Iterator<Item = String>) -> Result<BTreeMap<String, String>, String> {
     let mut arguments = arguments;
     let mut options = BTreeMap::new();
 
@@ -170,17 +136,14 @@ pub(super) fn parse(
 }
 
 fn required(options: &mut BTreeMap<String, String>, name: &str) -> Result<String, String> {
-    options
-        .remove(name)
-        .ok_or_else(|| format!("missing {name}. {USAGE}"))
+    options.remove(name).ok_or_else(|| format!("missing {name}. {USAGE}"))
 }
 
 fn read<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<T, String> {
     let path = path.as_ref();
     let bytes = read_report(path)?;
 
-    serde_json::from_slice(&bytes)
-        .map_err(|error| format!("invalid performance input {}: {error}", path.display()))
+    serde_json::from_slice(&bytes).map_err(|error| format!("invalid performance input {}: {error}", path.display()))
 }
 
 pub(super) fn git(root: &Path, arguments: &[&str]) -> Result<String, String> {

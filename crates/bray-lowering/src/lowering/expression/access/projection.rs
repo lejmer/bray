@@ -27,11 +27,7 @@ impl Lowerer<'_> {
             return source_type;
         };
 
-        projections.push(MirProjection::new(
-            MirProjectionKind::Dereference,
-            source_type,
-            *target,
-        ));
+        projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, *target));
 
         *target
     }
@@ -56,11 +52,7 @@ impl Lowerer<'_> {
             return source_type;
         }
 
-        projections.push(MirProjection::new(
-            MirProjectionKind::Dereference,
-            source_type,
-            reached_type,
-        ));
+        projections.push(MirProjection::new(MirProjectionKind::Dereference, source_type, reached_type));
 
         reached_type
     }
@@ -76,10 +68,7 @@ impl Lowerer<'_> {
             .and_then(|access| plan.access(access))
             .map(bray_bound_tree::StorageAccess::reached_type)
             .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
-                    value = identity
-                )
+                panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
             })
     }
 
@@ -93,8 +82,7 @@ impl Lowerer<'_> {
             Some(kind) => kind,
             None => match projection {
                 StorageProjection::Element(selector) => {
-                    let Some((continuation, selector)) = self.lower_selector(selector, current)?
-                    else {
+                    let Some((continuation, selector)) = self.lower_selector(selector, current)? else {
                         return Ok(None);
                     };
 
@@ -103,15 +91,11 @@ impl Lowerer<'_> {
                     MirProjectionKind::Index(selector)
                 }
                 StorageProjection::SliceRange { start, end } => {
-                    let Some((continuation, start)) =
-                        self.lower_optional_selector(start, current)?
-                    else {
+                    let Some((continuation, start)) = self.lower_optional_selector(start, current)? else {
                         return Ok(None);
                     };
 
-                    let Some((continuation, end)) =
-                        self.lower_optional_selector(end, continuation)?
-                    else {
+                    let Some((continuation, end)) = self.lower_optional_selector(end, continuation)? else {
                         return Ok(None);
                     };
 
@@ -132,9 +116,9 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<Option<(MirBlockId, Option<MirOperand>)>, LoweringError> {
         match selector {
-            Some(selector) => Ok(self
-                .lower_selector(selector, current)?
-                .map(|(current, value)| (current, Some(value)))),
+            Some(selector) => {
+                Ok(self.lower_selector(selector, current)?.map(|(current, value)| (current, Some(value))))
+            }
             None => Ok(Some((current, None))),
         }
     }
@@ -152,10 +136,7 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = lowered.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = selector
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = selector);
         };
 
         let value = match value {

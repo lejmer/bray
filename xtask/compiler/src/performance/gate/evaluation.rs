@@ -1,9 +1,7 @@
 use super::super::comparison::{compare, validate_identity};
 use super::super::model::PerformanceReport;
 use super::metrics::{single_timings, structural, timing};
-use super::model::{
-    Checkpoint, ConfirmationIdentity, Decision, GateReport, Policy, State, TimingEvidence,
-};
+use super::model::{Checkpoint, ConfirmationIdentity, Decision, GateReport, Policy, State, TimingEvidence};
 
 pub(super) fn evaluate(
     baseline: &PerformanceReport,
@@ -19,22 +17,14 @@ pub(super) fn evaluate(
     let comparison = compare(baseline, candidate)?;
 
     if let Some((confirm_base, confirm_candidate)) = confirmation {
-        validate_revisions(
-            confirm_base,
-            confirm_candidate,
-            merge_base,
-            candidate_revision,
-        )?;
+        validate_revisions(confirm_base, confirm_candidate, merge_base, candidate_revision)?;
 
         compare(confirm_base, confirm_candidate)?;
         validate_identity(baseline, confirm_base)?;
         validate_identity(candidate, confirm_candidate)?;
 
-        let initial_workloads = baseline
-            .workloads
-            .iter()
-            .map(|workload| workload.id.as_str())
-            .collect::<std::collections::BTreeSet<_>>();
+        let initial_workloads =
+            baseline.workloads.iter().map(|workload| workload.id.as_str()).collect::<std::collections::BTreeSet<_>>();
 
         let confirmation_workloads = confirm_base
             .workloads
@@ -43,20 +33,14 @@ pub(super) fn evaluate(
             .collect::<std::collections::BTreeSet<_>>();
 
         if initial_workloads != confirmation_workloads {
-            return Err(
-                "confirmation must measure the same workload set as the initial pair".to_owned(),
-            );
+            return Err("confirmation must measure the same workload set as the initial pair".to_owned());
         }
 
-        if baseline.identity.measured_at_unix_nanoseconds
-            == confirm_base.identity.measured_at_unix_nanoseconds
+        if baseline.identity.measured_at_unix_nanoseconds == confirm_base.identity.measured_at_unix_nanoseconds
             || candidate.identity.measured_at_unix_nanoseconds
                 == confirm_candidate.identity.measured_at_unix_nanoseconds
         {
-            return Err(
-                "confirmation must use independently measured baseline and candidate reports"
-                    .to_owned(),
-            );
+            return Err("confirmation must use independently measured baseline and candidate reports".to_owned());
         }
     }
 
@@ -86,16 +70,11 @@ pub(super) fn evaluate(
         if let Some(limits) = policy.structural.get(&row.id) {
             for (metric, limit) in limits {
                 let (baseline, candidate) = values.get(metric).copied().ok_or_else(|| {
-                    format!(
-                        "configured structural metric {} / {metric} has no comparable measurement",
-                        row.id
-                    )
+                    format!("configured structural metric {} / {metric} has no comparable measurement", row.id)
                 })?;
 
                 let exceeded = candidate.saturating_sub(baseline) > limit.maximum_increase
-                    || limit
-                        .maximum_value
-                        .is_some_and(|maximum| candidate > maximum);
+                    || limit.maximum_value.is_some_and(|maximum| candidate > maximum);
 
                 decisions.push(Decision {
                     workload: row.id.clone(),
@@ -138,23 +117,19 @@ pub(super) fn evaluate(
                 "controlled_execution.picoseconds",
                 &baseline_row.bray_execution,
                 &candidate_row.bray_execution,
-                confirmation_rows.map(|(baseline, candidate)| {
-                    (&baseline.bray_execution, &candidate.bray_execution)
-                }),
+                confirmation_rows.map(|(baseline, candidate)| (&baseline.bray_execution, &candidate.bray_execution)),
             ),
             (
                 "process_execution.picoseconds",
                 &baseline_row.process_execution,
                 &candidate_row.process_execution,
-                confirmation_rows.map(|(baseline, candidate)| {
-                    (&baseline.process_execution, &candidate.process_execution)
-                }),
+                confirmation_rows
+                    .map(|(baseline, candidate)| (&baseline.process_execution, &candidate.process_execution)),
             ),
         ] {
             let observed = timing(baseline, candidate, &policy);
 
-            let confirmation =
-                confirmation.map(|(baseline, candidate)| timing(baseline, candidate, &policy));
+            let confirmation = confirmation.map(|(baseline, candidate)| timing(baseline, candidate, &policy));
 
             decisions.push(timing_decision(&row.id, metric, observed, confirmation));
         }
@@ -166,30 +141,32 @@ pub(super) fn evaluate(
         let baseline = baseline_timings[&(workload.clone(), metric.clone())];
 
         decisions.push(Decision {
-            workload, metric, baseline, candidate,
-            state: if candidate > baseline { State::ReviewRequired } else { State::Pass },
-            evidence: "single compiler observation, repeated execution samples do not confirm compiler timing".to_owned(),
-            confirmation: None, timing: None, waiver: None,
+            workload,
+            metric,
+            baseline,
+            candidate,
+            state: if candidate > baseline {
+                State::ReviewRequired
+            } else {
+                State::Pass
+            },
+            evidence: "single compiler observation, repeated execution samples do not confirm compiler timing"
+                .to_owned(),
+            confirmation: None,
+            timing: None,
+            waiver: None,
         });
     }
 
-    let state = if decisions
-        .iter()
-        .any(|decision| decision.state == State::ConfirmedRegression)
-    {
+    let state = if decisions.iter().any(|decision| decision.state == State::ConfirmedRegression) {
         State::ConfirmedRegression
-    } else if decisions
-        .iter()
-        .any(|decision| decision.state == State::ReviewRequired)
-    {
+    } else if decisions.iter().any(|decision| decision.state == State::ReviewRequired) {
         State::ReviewRequired
     } else {
         State::Pass
     };
 
-    let blocking = decisions
-        .iter()
-        .any(|decision| decision.state == State::ConfirmedRegression)
+    let blocking = decisions.iter().any(|decision| decision.state == State::ConfirmedRegression)
         || !comparison.baseline_conformance_failures.is_empty()
         || !comparison.candidate_conformance_failures.is_empty();
 
@@ -218,13 +195,8 @@ pub(super) fn validate_revisions(
     merge_base: &str,
     candidate_revision: &str,
 ) -> Result<(), String> {
-    if baseline.identity.source_revision != merge_base
-        || candidate.identity.source_revision != candidate_revision
-    {
-        return Err(
-            "gate reports must identify the exact clean merge base and candidate commits"
-                .to_owned(),
-        );
+    if baseline.identity.source_revision != merge_base || candidate.identity.source_revision != candidate_revision {
+        return Err("gate reports must identify the exact clean merge base and candidate commits".to_owned());
     }
 
     if baseline.identity.host_class.is_none() || candidate.identity.host_class.is_none() {
@@ -241,20 +213,12 @@ pub(super) fn validate_policy(policy: &Policy) -> Result<(), String> {
         || policy.resolution_multiple < 1_000
         || policy.maximum_waiver_days == 0
     {
-        return Err(
-            "performance policy has invalid sampling, resolution, or waiver bounds".to_owned(),
-        );
+        return Err("performance policy has invalid sampling, resolution, or waiver bounds".to_owned());
     }
 
     for (workload, limits) in &policy.structural {
-        if !super::super::corpus::WORKLOADS
-            .iter()
-            .any(|entry| entry.id == workload)
-            || limits.is_empty()
-        {
-            return Err(format!(
-                "performance policy has unknown or empty workload {workload}"
-            ));
+        if !super::super::corpus::WORKLOADS.iter().any(|entry| entry.id == workload) || limits.is_empty() {
+            return Err(format!("performance policy has unknown or empty workload {workload}"));
         }
     }
 
@@ -285,18 +249,11 @@ fn timing_decision(
 
 fn confident_regression(evidence: TimingEvidence) -> bool {
     evidence.resolved
-        && evidence.candidate.saturating_sub(evidence.baseline)
-            > evidence.noise_bound.max(evidence.resolution_bound)
+        && evidence.candidate.saturating_sub(evidence.baseline) > evidence.noise_bound.max(evidence.resolution_bound)
 }
 
-fn validate_checkpoint(
-    checkpoint: &Checkpoint,
-    candidate: &PerformanceReport,
-) -> Result<(), String> {
-    if !candidate
-        .workloads
-        .iter()
-        .any(|workload| workload.id == checkpoint.workload)
+fn validate_checkpoint(checkpoint: &Checkpoint, candidate: &PerformanceReport) -> Result<(), String> {
+    if !candidate.workloads.iter().any(|workload| workload.id == checkpoint.workload)
         || [
             &checkpoint.caller_and_callee,
             &checkpoint.cleanup_and_report_release,

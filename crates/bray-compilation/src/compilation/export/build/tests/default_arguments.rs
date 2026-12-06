@@ -21,11 +21,7 @@ fn imported_construction_defaults_use_the_declaring_type_specialization() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let dependency = super::fixtures::implementation_dependency(export(&provider));
 
@@ -74,15 +70,10 @@ fn imported_construction_defaults_use_the_declaring_type_specialization() {
         [dependency],
     );
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
-    let result = consumer.codegen_instance_count_for_test(|key| {
-        matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_))
-    });
+    let result =
+        consumer.codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_)));
 
     assert_eq!(result.expect("fixture `result` call must succeed"), 4);
 }
@@ -170,11 +161,7 @@ fn qualified_union_case_and_generic_constructor_defaults_export() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let bundle = export(&compilation);
 
@@ -256,7 +243,11 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
     for imported in [false, true] {
         for annotated in [true, false] {
             for direct in [false, true] {
-                let prefix = if imported { "example.package.api." } else { "" };
+                let prefix = if imported {
+                    "example.package.api."
+                } else {
+                    ""
+                };
 
                 let holder_annotation = if annotated {
                     format!(": {prefix}Holder")
@@ -299,10 +290,7 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
                 );
 
                 let consumer = if imported {
-                    execution_consumer(
-                        &provider,
-                        &format!("module app;\nusing example.package.api;\n{body}"),
-                    )
+                    execution_consumer(&provider, &format!("module app;\nusing example.package.api;\n{body}"))
                 } else {
                     compilation(&format!("module api;\n{declarations}\n{body}"))
                 };
@@ -310,7 +298,8 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
                 let diagnostics = consumer.check_diagnostics();
 
                 if diagnostics.has_errors() {
-                    failures.push(format!("imported={imported}, annotated={annotated}, direct={direct}: {diagnostics:?}"));
+                    failures
+                        .push(format!("imported={imported}, annotated={annotated}, direct={direct}: {diagnostics:?}"));
                 }
             }
         }

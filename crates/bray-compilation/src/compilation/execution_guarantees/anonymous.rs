@@ -24,19 +24,13 @@ impl Compilation {
                 .bindings()
                 .iter()
                 .filter_map(|binding| {
-                    binding
-                        .key()
-                        .ordinal()
-                        .map(|ordinal| (ordinal, BoundReferenceTarget::Local(binding.id().into())))
+                    binding.key().ordinal().map(|ordinal| (ordinal, BoundReferenceTarget::Local(binding.id().into())))
                 })
                 .collect::<Vec<_>>();
 
             parameters.sort_by_key(|(ordinal, _)| *ordinal);
 
-            return Ok(parameters
-                .into_iter()
-                .map(|(_, reference)| reference)
-                .collect());
+            return Ok(parameters.into_iter().map(|(_, reference)| reference).collect());
         }
 
         if owner.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
@@ -58,8 +52,7 @@ impl Compilation {
 
         let bound = self.bound_unit_with_cancellation(owner.clone(), cancellation)?;
 
-        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.result().value().root()
-        else {
+        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.result().value().root() else {
             panic!("anonymous contract owner retains its own callable root");
         };
 
@@ -98,9 +91,13 @@ impl Compilation {
         let syntax = self.syntax_tree();
 
         let references = bound.result().value().tree().expressions().filter_map(|(_, expression)| {
-            let bray_bound_tree::BoundExpression::Name(name) = expression else { return None; };
+            let bray_bound_tree::BoundExpression::Name(name) = expression else {
+                return None;
+            };
 
-            let bray_bound_tree::BoundNodeOrigin::Source(origin) = name.origin() else { return None; };
+            let bray_bound_tree::BoundNodeOrigin::Source(origin) = name.origin() else {
+                return None;
+            };
 
             // An anonymous callable's clause unit binds its `when` guards first. They read the
             // inputs at entry, so only mentions inside the entry itself count.
@@ -121,7 +118,9 @@ impl Compilation {
                 .expect("a bound source name retains its syntax");
 
             // A selection path such as `item.count` binds its leading name to the input.
-            let token = node.tokens().find(bray_syntax::SyntaxToken::is_present)
+            let token = node
+                .tokens()
+                .find(bray_syntax::SyntaxToken::is_present)
                 .expect("a bound source name has its name token");
 
             Some(bray_checker::PostconditionInputReference {
@@ -151,9 +150,7 @@ impl Compilation {
             .symbol_for_key(owner.declared_owner())
             .expect("callable clause retains its lexical declaration");
 
-        let header = owner
-            .callable_type_header()
-            .map_or_else(|| owner.source().syntax(), |header| header.syntax());
+        let header = owner.callable_type_header().map_or_else(|| owner.source().syntax(), |header| header.syntax());
 
         let syntax = self.execution_declaration_node(header)?;
 
@@ -169,11 +166,7 @@ impl Compilation {
             let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
             if clause_diagnostics.has_errors() {
-                conditions.push((
-                    ExecutionCondition::unknown(),
-                    bray_symbols::PredicateDomain::Value,
-                    span,
-                ));
+                conditions.push((ExecutionCondition::unknown(), bray_symbols::PredicateDomain::Value, span));
 
                 diagnostics.add_range(clause_diagnostics);
 
@@ -183,15 +176,11 @@ impl Compilation {
             // The guards of the clause's groups are conditions of its domain.
             for entry in clause.entries.iter().filter(|entry| !entry.guard) {
                 // The clause unit's inputs are the callable's parameters in the same order.
-                let condition = bray_checker::execution_condition_term(
-                    values,
-                    &entry.condition,
-                    &clause.inputs,
-                    boolean,
-                )?
-                .map(|term| bray_checker::execution_condition_from_term(values, term, &references))
-                .transpose()?
-                .unwrap_or_else(ExecutionCondition::unknown);
+                let condition =
+                    bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
+                        .map(|term| bray_checker::execution_condition_from_term(values, term, &references))
+                        .transpose()?
+                        .unwrap_or_else(ExecutionCondition::unknown);
 
                 conditions.push((condition, entry.domain, entry.assertion.unwrap_or(span)));
             }

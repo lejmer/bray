@@ -6,16 +6,11 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 
 use crate::compilation::{
-    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure,
-    SemanticQueryViolation,
+    Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
-pub(super) type DomainPostcondition = (
-    ExecutionCondition,
-    bray_symbols::PredicateDomain,
-    SourceSpan,
-);
+pub(super) type DomainPostcondition = (ExecutionCondition, bray_symbols::PredicateDomain, SourceSpan);
 
 pub(in crate::compilation) fn selected_predicates(
     semantics: &bray_bound_tree::CheckedExpressionSemantics,
@@ -30,10 +25,7 @@ pub(in crate::compilation) fn selected_predicates(
                 _ => None,
             },
             bray_bound_tree::SemanticSelection::Predicate(predicate) => {
-                Some(bray_symbols::PredicateInstanceData::new(
-                    predicate.predicate(),
-                    predicate.substitution(),
-                ))
+                Some(bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()))
             }
             _ => None,
         })
@@ -47,17 +39,13 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<
-        std::collections::BTreeMap<
-            bray_symbols::PredicateInstanceData,
-            bray_checker::PredicateConditionInput,
-        >,
+        std::collections::BTreeMap<bray_symbols::PredicateInstanceData, bray_checker::PredicateConditionInput>,
         FactQueryError,
     > {
         let mut meanings = std::collections::BTreeMap::new();
 
         for predicate in selected_predicates(semantics) {
-            let definition =
-                self.predicate_definition_with_cancellation(predicate.definition(), cancellation)?;
+            let definition = self.predicate_definition_with_cancellation(predicate.definition(), cancellation)?;
 
             diagnostics.add_range(definition.diagnostics().iter().cloned());
 
@@ -67,21 +55,13 @@ impl Compilation {
 
                     let condition = definition
                         .condition()
-                        .map(|condition| {
-                            values.substitute_constant_term(condition, predicate.substitution())
-                        })
+                        .map(|condition| values.substitute_constant_term(condition, predicate.substitution()))
                         .transpose()?;
 
-                    Some(bray_checker::PredicateConditionInput::new(
-                        condition,
-                        definition.domain(),
-                    ))
+                    Some(bray_checker::PredicateConditionInput::new(condition, definition.domain()))
                 }
                 bray_symbols::PredicateDefinitionState::OpaqueTrusted => {
-                    Some(bray_checker::PredicateConditionInput::new(
-                        None,
-                        bray_symbols::PredicateDomain::Trusted,
-                    ))
+                    Some(bray_checker::PredicateConditionInput::new(None, bray_symbols::PredicateDomain::Trusted))
                 }
                 bray_symbols::PredicateDefinitionState::Required => {
                     let context = self.binding_context(cancellation)?;
@@ -120,10 +100,7 @@ impl Compilation {
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<
-        std::collections::BTreeMap<bray_checker::ExecutionPlace, ExecutionCondition>,
-        FactQueryError,
-    > {
+    ) -> Result<std::collections::BTreeMap<bray_checker::ExecutionPlace, ExecutionCondition>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut constants = std::collections::BTreeMap::new();
 
@@ -172,9 +149,9 @@ impl Compilation {
         let mut visited = std::collections::BTreeSet::new();
 
         for (expression, node) in bound.tree().expressions() {
-            if let Some(bray_bound_tree::SemanticSelection::Operation(
-                bray_bound_tree::SelectedOperation::Member(member),
-            )) = semantics.selections().expression(expression)
+            if let Some(bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
+                member,
+            ))) = semantics.selections().expression(expression)
                 && let Some(term) = member.constant_reference()
             {
                 let resolution = self.resolve_constant_term_reference(
@@ -187,10 +164,7 @@ impl Compilation {
 
                 let place = bray_checker::ExecutionPlace::constant_reference(term);
 
-                each(
-                    ConstantPlace { key: place.clone(), constant: place },
-                    evaluated(resolution),
-                );
+                each(ConstantPlace { key: place.clone(), constant: place }, evaluated(resolution));
 
                 continue;
             }
@@ -223,9 +197,7 @@ impl Compilation {
                 continue;
             }
 
-            let Some((_, resolution)) =
-                self.resolve_surface_constant(symbol, cancellation, diagnostics)?
-            else {
+            let Some((_, resolution)) = self.resolve_surface_constant(symbol, cancellation, diagnostics)? else {
                 continue;
             };
 
@@ -243,15 +215,10 @@ impl Compilation {
         anchors: &[SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<(ExecutionCondition, SourceSpan)>>, FactQueryError> {
-        let (conditions, diagnostics) = self
-            .predicate_condition_inputs(owner, anchors, cancellation)?
-            .into_parts();
+        let (conditions, diagnostics) = self.predicate_condition_inputs(owner, anchors, cancellation)?.into_parts();
 
         Ok(DiagnosticResult::new(
-            conditions
-                .into_iter()
-                .map(|(condition, _, source)| (condition, source))
-                .collect(),
+            conditions.into_iter().map(|(condition, _, source)| (condition, source)).collect(),
             diagnostics,
         ))
     }
@@ -264,9 +231,7 @@ impl Compilation {
         anchors: &[SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<(ExecutionCondition, SourceSpan)>>, FactQueryError> {
-        let (conditions, mut diagnostics) = self
-            .execution_condition_inputs(owner, anchors, cancellation)?
-            .into_parts();
+        let (conditions, mut diagnostics) = self.execution_condition_inputs(owner, anchors, cancellation)?.into_parts();
 
         let Some(callable) = callable else {
             return Ok(DiagnosticResult::new(conditions, diagnostics));
@@ -277,18 +242,11 @@ impl Compilation {
         let conditions = conditions
             .into_iter()
             .map(|(condition, source)| {
-                let condition = bray_checker::substitute_execution_condition(
-                    values,
-                    &condition,
-                    callable.substitution(),
-                )?;
+                let condition =
+                    bray_checker::substitute_execution_condition(values, &condition, callable.substitution())?;
 
-                let condition = self.instantiate_execution_condition_calls(
-                    &condition,
-                    witnesses,
-                    cancellation,
-                    &mut diagnostics,
-                )?;
+                let condition =
+                    self.instantiate_execution_condition_calls(&condition, witnesses, cancellation, &mut diagnostics)?;
 
                 Ok((condition, source))
             })
@@ -317,17 +275,17 @@ impl Compilation {
                 .symbol_for_key(key.declared_owner())
                 .expect("source clause retains its declared symbol identity");
 
-            symbols
-                .declaration_syntax_anchor(symbol)
-                .expect("source clause owner retains its declaration syntax")
+            symbols.declaration_syntax_anchor(symbol).expect("source clause owner retains its declaration syntax")
         };
 
         let parent = self.execution_declaration(anchor)?;
         let anchor = key.source().syntax();
 
-        let domain = parent.value().domains().iter().find(|domain| {
-            domain.postconditions.contains(&anchor) || domain.guards.contains(&anchor)
-        });
+        let domain = parent
+            .value()
+            .domains()
+            .iter()
+            .find(|domain| domain.postconditions.contains(&anchor) || domain.guards.contains(&anchor));
 
         let post = domain.is_some_and(|domain| domain.postconditions.contains(&anchor));
 
@@ -342,19 +300,12 @@ impl Compilation {
             .iter()
             .copied()
             .filter(|requirement| {
-                *requirement != anchor
-                    && (post || requirement.full_range().start() < anchor.full_range().start())
+                *requirement != anchor && (post || requirement.full_range().start() < anchor.full_range().start())
             })
             .collect::<Vec<_>>();
 
         if let Some(domain) = domain {
-            anchors.extend(
-                domain
-                    .guards
-                    .iter()
-                    .copied()
-                    .take_while(|guard| *guard != anchor),
-            );
+            anchors.extend(domain.guards.iter().copied().take_while(|guard| *guard != anchor));
         }
 
         if anchors.is_empty() {
@@ -385,10 +336,7 @@ impl Compilation {
                 // Ordinary predicates over immutable scalar values retain their entry meaning.
                 (!post
                     || domain == bray_symbols::PredicateDomain::Value
-                        && condition
-                            .inputs()
-                            .iter()
-                            .all(|input| stable.contains(*input)))
+                        && condition.inputs().iter().all(|input| stable.contains(*input)))
                 .then_some(condition)
             })
             .collect();
@@ -400,10 +348,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<std::collections::BTreeSet<bray_checker::ValueName>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<std::collections::BTreeSet<bray_checker::ValueName>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
 
@@ -418,8 +363,7 @@ impl Compilation {
                 return None;
             };
 
-            let role =
-                crate::compilation::foreign::compiler_known_representation(self, *definition)?;
+            let role = crate::compilation::foreign::compiler_known_representation(self, *definition)?;
 
             (role.numeric_kind().is_some()
                 || matches!(
@@ -451,16 +395,13 @@ impl Compilation {
             .expect("source clause retains its declaration symbol");
 
         let Some(callable) = bray_symbols::CallableSymbolId::try_from_any(symbol) else {
-            return Ok(DiagnosticResult::new(
-                Default::default(),
-                DiagnosticBag::new(),
-            ));
+            return Ok(DiagnosticResult::new(Default::default(), DiagnosticBag::new()));
         };
 
         let signature = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableSignatureQuery,
-            >::new(callable))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                callable,
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         let constants = self.checked_constant_terms_for_templates_with_cancellation(
@@ -468,8 +409,7 @@ impl Compilation {
             cancellation,
         )?;
 
-        let diagnostics =
-            DiagnosticBag::merged_all([signature.diagnostics(), constants.diagnostics()]);
+        let diagnostics = DiagnosticBag::merged_all([signature.diagnostics(), constants.diagnostics()]);
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(Default::default(), diagnostics));
@@ -493,9 +433,7 @@ impl Compilation {
             .parameters()
             .iter()
             .zip(callable_type.parameters())
-            .filter_map(|(parameter, shape)| {
-                stable(BoundReferenceTarget::Surface((*parameter).into()), shape)
-            })
+            .filter_map(|(parameter, shape)| stable(BoundReferenceTarget::Surface((*parameter).into()), shape))
             .collect();
 
         Ok(DiagnosticResult::new(result, diagnostics))
@@ -507,9 +445,7 @@ impl Compilation {
         anchors: &[SyntaxAnchor],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<super::condition::DomainPostcondition>>, FactQueryError> {
-        if owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable
-            || owner.callable_type_header().is_some()
-        {
+        if owner.kind() == bray_bound_tree::BoundUnitKind::AnonymousCallable || owner.callable_type_header().is_some() {
             return self.callable_predicate_condition_inputs(owner, anchors, cancellation);
         }
 
@@ -520,18 +456,16 @@ impl Compilation {
             let source = self.bound_source(*anchor)?;
 
             // A clause query owns the shared declaration identity independently of its caller.
-            let key = BoundUnitKey::contract_clause(owner.declared_owner().clone(), source)
-                .ok_or_else(|| {
-                    SemanticQueryFailure::contract(
-                        SemanticQueryContext::Source(anchor.source_id()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                    )
-                })?;
+            let key = BoundUnitKey::contract_clause(owner.declared_owner().clone(), source).ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Source(anchor.source_id()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                )
+            })?;
 
             let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-            let semantics =
-                self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+            let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
             let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
             let body = self.body_semantics_with_cancellation(key.clone(), cancellation)?;
@@ -554,11 +488,8 @@ impl Compilation {
 
             let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
-            let predicates = self.execution_predicate_inputs(
-                semantics.result().value(),
-                cancellation,
-                &mut diagnostics,
-            )?;
+            let predicates =
+                self.execution_predicate_inputs(semantics.result().value(), cancellation, &mut diagnostics)?;
 
             let normalized = bray_checker::predicate_conditions_with_inputs(
                 bound.result().value(),
@@ -567,19 +498,12 @@ impl Compilation {
                 self.semantic_value_store()?,
                 self.available_compiler_known_symbols(),
                 &constants,
-                Some((
-                    storage.result().value(),
-                    body.result().value().storage_flow(),
-                )),
+                Some((storage.result().value(), body.result().value().storage_flow())),
                 Some(&predicates),
             )?;
 
             if clause_diagnostics.has_errors() {
-                conditions.push((
-                    ExecutionCondition::unknown(),
-                    bray_symbols::PredicateDomain::Value,
-                    span,
-                ));
+                conditions.push((ExecutionCondition::unknown(), bray_symbols::PredicateDomain::Value, span));
             } else {
                 // An asserted entry is certified on its own, so it carries the span of its entry.
                 conditions.extend(normalized.into_iter().map(|entry| {
@@ -621,11 +545,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let evidence = self.instantiate_execution_proof(
-            evidence,
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let evidence = self.instantiate_execution_proof(evidence, cancellation, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Ok(None);
@@ -645,23 +565,13 @@ impl Compilation {
 
         let inputs = self.execution_unit_inputs(body, cancellation)?;
 
-        let proves = |conditions: &[ExecutionCondition]| {
-            evidence.prove_trusted_with_inputs(conditions, &inputs).is_ok()
-        };
+        let proves =
+            |conditions: &[ExecutionCondition]| evidence.prove_trusted_with_inputs(conditions, &inputs).is_ok();
 
-        let requirements = requirements
-            .into_parts()
-            .0
-            .into_iter()
-            .map(|(condition, _)| condition)
-            .collect::<Vec<_>>();
+        let requirements = requirements.into_parts().0.into_iter().map(|(condition, _)| condition).collect::<Vec<_>>();
 
         for domain in declaration.domains() {
-            let Some(obligation) = domain
-                .properties
-                .iter()
-                .find(|obligation| obligation.property == property)
-            else {
+            let Some(obligation) = domain.properties.iter().find(|obligation| obligation.property == property) else {
                 continue;
             };
 
@@ -686,18 +596,10 @@ impl Compilation {
             // Domains own their conjunction of shared immutable condition terms.
             let mut conditions = requirements.clone();
 
-            conditions.extend(
-                guards
-                    .into_parts()
-                    .0
-                    .into_iter()
-                    .map(|(condition, _)| condition),
-            );
+            conditions.extend(guards.into_parts().0.into_iter().map(|(condition, _)| condition));
 
             if proves(&conditions) {
-                return Ok(Some(
-                    (!domain.guards.is_empty()).then_some(obligation.source),
-                ));
+                return Ok(Some((!domain.guards.is_empty()).then_some(obligation.source)));
             }
         }
 
@@ -734,8 +636,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for (expression, _) in bound.tree().expressions() {
-            let Some(bray_bound_tree::SemanticSelection::Call(call)) =
-                semantics.selections().expression(expression)
+            let Some(bray_bound_tree::SemanticSelection::Call(call)) = semantics.selections().expression(expression)
             else {
                 continue;
             };
@@ -765,21 +666,16 @@ impl Compilation {
         callable: bray_symbols::CallableInstanceData,
         witnesses: &[bray_symbols::ImplementationInstanceId],
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<bray_checker::ExecutionCompletionContract>>, FactQueryError>
-    {
+    ) -> Result<DiagnosticResult<Vec<bray_checker::ExecutionCompletionContract>>, FactQueryError> {
         let mut diagnostics = DiagnosticBag::new();
 
         let body = match self.callable_body_key(callable.definition())? {
             Some(body) => Some(body),
             None => match callable.definition().callable_symbol() {
                 bray_symbols::CallableSymbolId::Function(function)
-                    if self
-                        .symbol_graph()?
-                        .declaration_syntax_anchor(function.into())
-                        .is_some() =>
+                    if self.symbol_graph()?.declaration_syntax_anchor(function.into()).is_some() =>
                 {
-                    let foreign =
-                        self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+                    let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
                     diagnostics.add_range(foreign.diagnostics().iter().cloned());
 
@@ -789,11 +685,7 @@ impl Compilation {
                         return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
                     }
                 }
-                _ if self
-                    .symbol_graph()?
-                    .declaration_syntax_anchor(callable.definition().symbol())
-                    .is_some() =>
-                {
+                _ if self.symbol_graph()?.declaration_syntax_anchor(callable.definition().symbol()).is_some() => {
                     return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
                 }
                 _ => None,
@@ -801,8 +693,7 @@ impl Compilation {
         };
 
         let Some(body) = body else {
-            let contract =
-                self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
+            let contract = self.imported_execution_contract(callable, &mut diagnostics, cancellation)?;
 
             let mut completion = Vec::new();
 
@@ -826,18 +717,14 @@ impl Compilation {
                         &mut diagnostics,
                     )?;
 
-                    postconditions.extend(conditions.into_iter().map(|condition| {
-                        (
-                            condition,
-                            bray_checker::ExecutionClauseId::Imported(*ordinal),
-                        )
-                    }));
+                    postconditions.extend(
+                        conditions
+                            .into_iter()
+                            .map(|condition| (condition, bray_checker::ExecutionClauseId::Imported(*ordinal))),
+                    );
                 }
 
-                completion.push(bray_checker::ExecutionCompletionContract {
-                    entry,
-                    postconditions,
-                });
+                completion.push(bray_checker::ExecutionCompletionContract { entry, postconditions });
             }
 
             return Ok(DiagnosticResult::new(completion, diagnostics));
@@ -846,27 +733,11 @@ impl Compilation {
         let declaration = self.execution_declaration(body.source().syntax())?;
         let mut contracts = Vec::new();
 
-        for domain in declaration
-            .value()
-            .domains()
-            .iter()
-            .filter(|domain| !domain.postconditions.is_empty())
-        {
-            let anchors = declaration
-                .value()
-                .requirements()
-                .iter()
-                .chain(&domain.guards)
-                .copied()
-                .collect::<Vec<_>>();
+        for domain in declaration.value().domains().iter().filter(|domain| !domain.postconditions.is_empty()) {
+            let anchors = declaration.value().requirements().iter().chain(&domain.guards).copied().collect::<Vec<_>>();
 
-            let entry = self.instance_execution_condition_inputs(
-                &body,
-                Some(callable),
-                witnesses,
-                &anchors,
-                cancellation,
-            )?;
+            let entry =
+                self.instance_execution_condition_inputs(&body, Some(callable), witnesses, &anchors, cancellation)?;
 
             let posts = self.instance_execution_condition_inputs(
                 &body,
@@ -880,12 +751,7 @@ impl Compilation {
             diagnostics.add_range(posts.diagnostics().iter().cloned());
 
             contracts.push(bray_checker::ExecutionCompletionContract {
-                entry: entry
-                    .into_parts()
-                    .0
-                    .into_iter()
-                    .map(|(condition, _)| condition)
-                    .collect(),
+                entry: entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect(),
                 postconditions: posts
                     .into_parts()
                     .0
@@ -915,10 +781,7 @@ mod tests {
                 "let stored: (&Owner)? = other; if let ?value = stored { return trusted project(owner, value); } return none;",
                 true,
             ),
-            (
-                "if let ?value = fetch(owner) { return trusted project(owner, value); } return none;",
-                true,
-            ),
+            ("if let ?value = fetch(owner) { return trusted project(owner, value); } return none;", true),
             (
                 "let issue = trusted lambda(pos owner: &Owner, pos stored: &Owner) -> &Owner requires(trusted held(owner = &owner.acquisition)) ensures(trusted held(owner = &result.acquisition)) executes(pure, total) { return stored; }; return trusted issue(owner, other);",
                 true,
@@ -979,20 +842,13 @@ mod tests {
 
             let checked = crate::test_support::source_function_lowering(&app, "forward");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{body}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{body}: {checked:#?}");
         }
     }
 
     #[test]
     fn forwarded_shared_scalars_remain_protected_after_exposure() {
-        for (operation, valid) in [
-            ("change();", true),
-            ("replace(core.memory.address_of<u64>(owner));", true),
-        ] {
+        for (operation, valid) in [("change();", true), ("replace(core.memory.address_of<u64>(owner));", true)] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -1015,29 +871,16 @@ mod tests {
 
             let checked = crate::test_support::source_function_lowering(&app, "forward");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{operation}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{operation}: {checked:#?}");
         }
     }
 
     #[test]
     fn completion_observation_publishes_its_checked_result_meaning() {
         for (body, valid) in [
-            (
-                "if value.is_complete() { return; } value.open = false; value.pending = false;",
-                true,
-            ),
-            (
-                "if value.is_complete() { value.open = true; return; } value.open = false; value.pending = false;",
-                false,
-            ),
-            (
-                "if !value.is_complete() { value.open = false; value.pending = false; }",
-                true,
-            ),
+            ("if value.is_complete() { return; } value.open = false; value.pending = false;", true),
+            ("if value.is_complete() { value.open = true; return; } value.open = false; value.pending = false;", false),
+            ("if !value.is_complete() { value.open = false; value.pending = false; }", true),
             (
                 "let done = value.is_complete(); value.open = true; if done { return; } value.open = false; value.pending = false;",
                 false,
@@ -1103,10 +946,7 @@ mod tests {
             let compilation = compilation(&source);
 
             let checked = compilation
-                .execution_properties(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "close",
-                ))
+                .execution_properties(crate::test_support::source_function_body_key(&compilation, "close"))
                 .expect("fixture callable must resolve its execution properties");
 
             let diagnostics = checked.diagnostics();
@@ -1129,11 +969,14 @@ mod tests {
             let compilation = compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
-            assert!(diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).any(|argument| {
-                matches!(argument.value(), DiagnosticArgValue::SelectionRejections(rejections)
+            assert!(
+                diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).any(|argument| {
+                    matches!(argument.value(), DiagnosticArgValue::SelectionRejections(rejections)
                     if rejections.rejections().iter().any(|rejection| matches!(
                         rejection.reason(), DiagnosticSelectionRejectionReason::PredicateOutsideContract)))
-            }), "{source}: {diagnostics:?}");
+                }),
+                "{source}: {diagnostics:?}"
+            );
         }
     }
 
@@ -1282,7 +1125,11 @@ mod tests {
     #[test]
     fn successful_propagation_retains_the_borrowed_completion_condition() {
         for valid in [true, false] {
-            let mutation = if valid { "" } else { "value.open = true;" };
+            let mutation = if valid {
+                ""
+            } else {
+                "value.open = true;"
+            };
 
             let source = format!(
                 r#"
@@ -1326,14 +1173,8 @@ mod tests {
         for (body, valid) in [
             ("let value: bool? = none; value?; return true;", true),
             ("let value: bool? = true; value?; return true;", false),
-            (
-                "let value: bool? = none; let nested: bool? = { value?; yield true; }; return true;",
-                false,
-            ),
-            (
-                "let value: bool? = none; let nested: bool? = { value?; yield true; }; return nested;",
-                true,
-            ),
+            ("let value: bool? = none; let nested: bool? = { value?; yield true; }; return true;", false),
+            ("let value: bool? = none; let nested: bool? = { value?; yield true; }; return nested;", true),
         ] {
             let source = format!(
                 r#"
@@ -1359,24 +1200,9 @@ mod tests {
     #[test]
     fn anonymous_postconditions_check_mutated_owned_parameters() {
         for (modifier, value, valid, failure) in [
-            (
-                "mut",
-                "true",
-                true,
-                DiagnosticKind::CheckingPostconditionNotProven,
-            ),
-            (
-                "mut",
-                "false",
-                false,
-                DiagnosticKind::CheckingPostconditionNotProven,
-            ),
-            (
-                "",
-                "true",
-                false,
-                DiagnosticKind::CheckingMissingMutationAuthority,
-            ),
+            ("mut", "true", true, DiagnosticKind::CheckingPostconditionNotProven),
+            ("mut", "false", false, DiagnosticKind::CheckingPostconditionNotProven),
+            ("", "true", false, DiagnosticKind::CheckingMissingMutationAuthority),
         ] {
             let source = format!(
                 r#"
@@ -1426,17 +1252,13 @@ mod tests {
     }
 
     /// The owned-input errors as each mention's offset, its text and the reported change.
-    fn changed_owned_inputs(
-        source: &str,
-    ) -> Vec<(usize, String, bray_diagnostics::DiagnosticOwnedInputChange)> {
+    fn changed_owned_inputs(source: &str) -> Vec<(usize, String, bray_diagnostics::DiagnosticOwnedInputChange)> {
         let compilation = compilation(source);
         let diagnostics = compilation.check_diagnostics();
 
         let changed = diagnostics
             .iter()
-            .filter(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingPostconditionChangedOwnedInput
-            })
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionChangedOwnedInput)
             .map(|diagnostic| {
                 let span = diagnostic.primary_span().expect("owned input error names its mention");
                 let range = span.range();
@@ -1469,8 +1291,7 @@ mod tests {
 
     /// The offset of `name` inside the first occurrence of `context`.
     fn mention(source: &str, context: &str, name: &str) -> usize {
-        source.find(context).expect("context occurs in source")
-            + context.find(name).expect("name occurs in context")
+        source.find(context).expect("context occurs in source") + context.find(name).expect("name occurs in context")
     }
 
     #[test]
@@ -1719,41 +1540,22 @@ mod tests {
             let compilation = compilation(&source);
 
             let checked = compilation
-                .execution_properties(crate::test_support::source_function_body_key(
-                    &compilation,
-                    "root",
-                ))
+                .execution_properties(crate::test_support::source_function_body_key(&compilation, "root"))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{source}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
         }
     }
 
     #[test]
     fn projection_preserves_completion_until_mutation() {
         for (body, valid) in [
-            (
-                "let projected: &mut Flags = &mut value; _ = projected.ready;",
-                true,
-            ),
+            ("let projected: &mut Flags = &mut value; _ = projected.ready;", true),
             ("observe(&mut value);", true),
             ("mutate(&mut value);", false),
-            (
-                "let projected = project(&mut value); _ = projected.ready;",
-                true,
-            ),
-            (
-                "let projected = project(&mut value); projected.ready = false;",
-                false,
-            ),
-            (
-                "let projected: &mut Flags = &mut value; projected.ready = false;",
-                false,
-            ),
+            ("let projected = project(&mut value); _ = projected.ready;", true),
+            ("let projected = project(&mut value); projected.ready = false;", false),
+            ("let projected: &mut Flags = &mut value; projected.ready = false;", false),
         ] {
             let source = format!(
                 r#"
@@ -1892,12 +1694,20 @@ mod tests {
     fn predicates_report_recursion_and_deep_nesting() {
         let chain = |levels: usize| {
             let nested = (1..levels)
-                .map(|level| format!("predicate p{level}(value: u32) = p{}(value);
-", level - 1))
+                .map(|level| {
+                    format!(
+                        "predicate p{level}(value: u32) = p{}(value);
+",
+                        level - 1
+                    )
+                })
                 .collect::<String>();
 
-            format!("predicate p0(value: u32) = value < 100;
-{nested}predicate used(value: u32) = p{}(value);", levels - 1)
+            format!(
+                "predicate p0(value: u32) = value < 100;
+{nested}predicate used(value: u32) = p{}(value);",
+                levels - 1
+            )
         };
 
         let limit = crate::SemanticAnalysisLimits::default().recursion_depth();
@@ -1910,12 +1720,19 @@ mod tests {
             (chain(limit), deep, 1),
             (chain(limit + 20), deep, 1),
             ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), recursive, 1),
-            ("predicate used(value: u32) = value == 0 || other(value - 1);
-predicate other(value: u32) = used(value);".to_owned(), recursive, 2),
+            (
+                "predicate used(value: u32) = value == 0 || other(value - 1);
+predicate other(value: u32) = used(value);"
+                    .to_owned(),
+                recursive,
+                2,
+            ),
         ] {
-            let source = format!("module app;
+            let source = format!(
+                "module app;
 {predicates}
-func checked(pos value: u32) requires(used(value)) {{}}");
+func checked(pos value: u32) requires(used(value)) {{}}"
+            );
 
             let checked = compilation(&source);
 
@@ -1927,7 +1744,9 @@ func checked(pos value: u32) requires(used(value)) {{}}");
 
             if reports > 0 && kind == deep {
                 bray_testing::assert_goal_state_diagnostic_kind(
-                    checked.check_diagnostics(), DiagnosticKind::CheckingPredicateNestingLimitExceeded);
+                    checked.check_diagnostics(),
+                    DiagnosticKind::CheckingPredicateNestingLimitExceeded,
+                );
             }
         }
     }
@@ -1937,42 +1756,71 @@ func checked(pos value: u32) requires(used(value)) {{}}");
         for (declarations, expected) in [
             ("const func f(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f"]),
             ("const func f(pos x: u32) -> u32 ensures(f(x) == result) { return x; }", vec!["f"]),
-            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
-              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f", "g"]),
+            (
+                "const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }",
+                vec!["f", "g"],
+            ),
             // The body of `g` uses `f`.
-            ("const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
-              const func g(pos x: u32) -> u32 { return f(x); }", vec!["f"]),
-            ("const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
-              predicate valid(x: u32) = f(x) > 0;", vec!["f", "valid"]),
-            ("const func f(pos x: u32) -> u32 { return Owner(x).value; }
+            (
+                "const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
+              const func g(pos x: u32) -> u32 { return f(x); }",
+                vec!["f"],
+            ),
+            (
+                "const func f(pos x: u32) -> u32 requires(valid(x)) { return x; }
+              predicate valid(x: u32) = f(x) > 0;",
+                vec!["f", "valid"],
+            ),
+            (
+                "const func f(pos x: u32) -> u32 { return Owner(x).value; }
               struct Owner
               {
                   value: u32;
 
                   construct(pos value: u32) -> Self requires(f(value) > 0) { return { value = value }; }
-              }", vec!["Owner"]),
-            ("const func f(pos x: u32) -> u32 requires(g(x) > 0 && h(x) > 0) { return x; }
+              }",
+                vec!["Owner"],
+            ),
+            (
+                "const func f(pos x: u32) -> u32 requires(g(x) > 0 && h(x) > 0) { return x; }
               const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }
-              const func h(pos x: u32) -> u32 requires(g(x) > 0) { return x; }", vec!["f", "g"]),
+              const func h(pos x: u32) -> u32 requires(g(x) > 0) { return x; }",
+                vec!["f", "g"],
+            ),
         ] {
-            let source = format!("module app;
+            let source = format!(
+                "module app;
 {declarations}
-func other(pos x: u32) {{ let y = f(x); }}");
+func other(pos x: u32) {{ let y = f(x); }}"
+            );
 
             let checked = compilation(&source);
 
-            let reports = checked.check_diagnostics().iter()
+            let reports = checked
+                .check_diagnostics()
+                .iter()
                 .map(|diagnostic| (diagnostic.kind(), diagnostic.args().to_vec()))
                 .collect::<Vec<_>>();
 
-            let expected = expected.into_iter()
-                .map(|name| (DiagnosticKind::CheckingRecursiveCondition, vec![bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name(&format!("app.{name}")))]))
+            let expected = expected
+                .into_iter()
+                .map(|name| {
+                    (
+                        DiagnosticKind::CheckingRecursiveCondition,
+                        vec![bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name(
+                            &format!("app.{name}"),
+                        ))],
+                    )
+                })
                 .collect::<Vec<_>>();
 
             assert_eq!(reports, expected, "{source}");
 
             bray_testing::assert_goal_state_diagnostic_kind(
-                checked.check_diagnostics(), DiagnosticKind::CheckingRecursiveCondition);
+                checked.check_diagnostics(),
+                DiagnosticKind::CheckingRecursiveCondition,
+            );
         }
     }
 
@@ -1998,12 +1846,23 @@ func other(pos x: u32) {{ let y = f(x); }}");
             // Both zeros are equal, but their powers can have opposite signs.
             ("r64", "left == right", "power(left, other) > 0.0", "power(right, other) > 0.0", false),
             ("r64", "left == 0.0", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
-            ("r64", "match left { case 0.0 { yield true; } case _ { yield false; } }", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            (
+                "r64",
+                "match left { case 0.0 { yield true; } case _ { yield false; } }",
+                "power(0.0, other) > 0.0",
+                "power(left, other) > 0.0",
+                false,
+            ),
             ("c64", "left == right", "power(left, other) == other", "power(right, other) == other", false),
         ] {
-            let body = if ["r64", "c64"].contains(&ty) { "value ** exponent" } else { "value" };
+            let body = if ["r64", "c64"].contains(&ty) {
+                "value ** exponent"
+            } else {
+                "value"
+            };
 
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const func power(pos value: {ty}, pos exponent: {ty}) -> {ty}
@@ -2020,7 +1879,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
                     panic("the condition doesn't hold");
                 }}
-            "#);
+            "#
+            );
 
             let checked = compilation(&source);
 
@@ -2037,7 +1897,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
     #[test]
     fn proofs_can_follow_any_number_of_operations() {
         for (requirement, valid) in [("value > 200", true), ("value > 201", false)] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 func required(pos value: i32)
@@ -2054,8 +1915,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
                     {}
                     required(value);
                 }}
-            "#, "value = value + 1;
-".repeat(200));
+            "#,
+                "value = value + 1;
+"
+                .repeat(200)
+            );
 
             assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{requirement}");
         }
@@ -2063,9 +1927,12 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
     #[test]
     fn requirements_use_the_types_of_values_that_only_contracts_mention() {
-        for (length, (ty, valid)) in ["span.length", "minimum()"].into_iter()
-            .flat_map(|length| [("u32", true), ("i32", false)].map(|case| (length, case))) {
-            let source = format!(r#"
+        for (length, (ty, valid)) in ["span.length", "minimum()"]
+            .into_iter()
+            .flat_map(|length| [("u32", true), ("i32", false)].map(|case| (length, case)))
+        {
+            let source = format!(
+                r#"
                 module app;
 
                 struct Span
@@ -2090,7 +1957,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 {{
                     required(span);
                 }}
-            "#);
+            "#
+            );
 
             assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{length}: {ty}");
         }
@@ -2100,12 +1968,13 @@ func other(pos x: u32) {{ let y = f(x); }}");
     fn contracts_report_calls_that_are_not_const() {
         for (clause, expected) in [
             ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),
-            ("ensures", &[
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-                DiagnosticKind::CheckingPostconditionNotProven,
-            ]),
+            (
+                "ensures",
+                &[DiagnosticKind::CheckingExecutionGuaranteeNotProven, DiagnosticKind::CheckingPostconditionNotProven],
+            ),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 func double(pos value: u32) -> u32
@@ -2118,7 +1987,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
                     {clause}(double(value) > 3)
                 {{
                 }}
-            "#);
+            "#
+            );
 
             let checked = compilation(&source);
 
@@ -2159,7 +2029,6 @@ func other(pos x: u32) {{ let y = f(x); }}");
             .replace("ARGUMENT", argument);
 
             bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
-
         }
     }
 
@@ -2189,11 +2058,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
         "#,
         );
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
     }
 
     #[test]
@@ -2257,18 +2122,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
         // Partial correctness applies only to normal outcomes. This cycle has none,
         // so its completion claims supply no result to a caller and prove no termination.
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 
         for name in ["first", "second"] {
             let dependencies =
-                crate::compilation::result_dependencies::source_function_dependencies(
-                    &compilation,
-                    name,
-                );
+                crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
 
             assert!(!dependencies.normal_completion());
         }
@@ -2342,22 +2200,32 @@ func other(pos x: u32) {{ let y = f(x); }}");
             bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &source);
 
             if !valid {
-                let failure = compilation.check_diagnostics().iter().find(|diagnostic|
-                    diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven)
+                let failure = compilation
+                    .check_diagnostics()
+                    .iter()
+                    .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven)
                     .expect("the caller's guarantee cannot select the guarded callee");
 
-                let label = failure.labels().iter().find(|label|
-                    label.kind() == bray_diagnostics::DiagnosticLabelKind::ExecutionProofFailure)
+                let label = failure
+                    .labels()
+                    .iter()
+                    .find(|label| label.kind() == bray_diagnostics::DiagnosticLabelKind::ExecutionProofFailure)
                     .expect("the failed dependency retains its invocation");
 
-                assert!(label.args().iter().any(|argument| matches!(argument.value(),
+                assert!(label.args().iter().any(|argument| matches!(
+                    argument.value(),
                     bray_diagnostics::DiagnosticArgValue::ExecutionProofFailure(
-                        bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence))));
+                        bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence
+                    )
+                )));
 
                 let span = label.span();
 
-                assert_eq!(&source[usize::try_from(span.start().bytes()).unwrap()
-                    ..usize::try_from(span.end().bytes()).unwrap()], format!("guarded({argument})"));
+                assert_eq!(
+                    &source
+                        [usize::try_from(span.start().bytes()).unwrap()..usize::try_from(span.end().bytes()).unwrap()],
+                    format!("guarded({argument})")
+                );
             }
         }
     }
@@ -2369,7 +2237,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("", "!result", false),
             ("if refill { fill(buffer); }", "!result", false),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 struct Buffer
@@ -2394,7 +2263,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
                     return limit < previous;
                 }}
-            "#);
+            "#
+            );
 
             assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{prepare} {promise}");
         }
@@ -2411,7 +2281,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("T.MAX", "right", false),
             ("ACTIVE", "left && ACTIVE == 259", true),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const ACTIVE: u32 = 259;
@@ -2438,7 +2309,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
                     return left == {other};
                 }}
-            "#);
+            "#
+            );
 
             assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{initial} {other}");
         }
@@ -2520,11 +2392,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
             let compilation = compilation(&source);
 
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
         }
     }
 
@@ -2551,11 +2419,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
         "#,
         );
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
     }
 
     #[test]
@@ -2624,16 +2488,22 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 Some(DiagnosticKind::CheckingContractAssertionNotCheckable),
             ),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 trusted module app;
 
                 {prefix}
 
                 func select(pos value: i32, pos label: string)
                     requires({entry}) {{}}
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2641,10 +2511,9 @@ func other(pos x: u32) {{ let y = f(x); }}");
     fn guards_reject_assertions() {
         // Only a whole `requires` or `ensures` entry can be asserted. An assertion in a guard can
         // panic, so the guard isn't a total predicate.
-        for (guard, error) in [
-            ("value > 0", None),
-            ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
-        ] {
+        for (guard, error) in
+            [("value > 0", None), ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven))]
+        {
             let contract = format!("when({guard}) {{ ensures(result > 0) }}");
 
             for declaration in [
@@ -2654,7 +2523,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ] {
                 let source = format!("module app; {declaration}");
 
-                bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    compilation(&source).check_diagnostics(),
+                    error,
+                    &source,
+                );
             }
         }
     }
@@ -2717,10 +2590,9 @@ func other(pos x: u32) {{ let y = f(x); }}");
     #[test]
     fn unproven_asserted_postconditions_are_not_total_for_callers() {
         // A failed check panics, so a caller is total only when the callee proves the entry.
-        for (echo, error) in [
-            ("", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
-            ("requires(v > 0)", None),
-        ] {
+        for (echo, error) in
+            [("", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)), ("requires(v > 0)", None)]
+        {
             for caller in [
                 "func total() -> i32 executes(total) { return echo(1); }",
                 "func checked(pos v: i32) -> i32 requires(v > 0 && echo(v) > 0) { return v; }",
@@ -2784,7 +2656,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("when(value > 5) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", None),
             ("when(value >= 0) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", not_proven),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 func select(pos value: i32) -> i32
@@ -2792,20 +2665,25 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 {{
                     return value;
                 }}
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
     #[test]
     fn anonymous_asserted_postconditions_hold_for_callers_unless_total() {
-        for (properties, error) in [
-            ("", None),
-            ("executes(total)", Some(DiagnosticKind::CheckingPostconditionNotProven)),
-        ] {
+        for (properties, error) in
+            [("", None), ("executes(total)", Some(DiagnosticKind::CheckingPostconditionNotProven))]
+        {
             // The caller relies on the entry that the lambda checks before it returns.
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 func caller(pos value: i32) -> i32
@@ -2820,16 +2698,22 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
                     return pick(value);
                 }}
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
     #[test]
     fn constant_calls_reject_false_asserted_requirements() {
         for (argument, error) in [("2", None), ("0", Some(DiagnosticKind::CheckingConstantCallRequirementNotProven))] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const func half(pos value: i32) -> i32
@@ -2839,9 +2723,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 }}
 
                 const VALUE: i32 = half({argument});
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2854,7 +2743,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("pick(false, 0)", None),
             ("pick(true, 0)", Some(DiagnosticKind::CheckingConstantCallPostconditionFailed)),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const func echo(pos value: i32) -> i32
@@ -2870,9 +2760,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 }}
 
                 const VALUE: i32 = {call};
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2882,7 +2777,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
         // The inner guard divides by the input, so it is defined only where the outer guard holds.
         for (argument, error) in [("0", None), ("20", None), ("5", failed)] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const func pick(pos divisor: i32) -> i32
@@ -2892,9 +2788,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 }}
 
                 const VALUE: i32 = pick({argument});
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2909,7 +2810,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("true, 0", None),
             ("true, -1", failed),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const VALUE: i32 = (const lambda(pos lenient: bool, pos value: i32) -> i32
@@ -2918,9 +2820,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 {{
                     return value;
                 }})({arguments});
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2929,7 +2836,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
         let failed = Some(DiagnosticKind::CheckingConstantCallPostconditionFailed);
 
         for (argument, error) in [("2", None), ("0", failed)] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 const func outer(pos value: i32) -> i32
@@ -2942,9 +2850,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 }}
 
                 const VALUE: i32 = outer({argument});
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -2969,7 +2882,9 @@ func other(pos x: u32) {{ let y = f(x); }}");
             .related_locations()
             .iter()
             .filter(|location| location.kind() == origin)
-            .map(|location| source[location.span().range().to_usize_range().expect("source range fits host")].to_owned())
+            .map(|location| {
+                source[location.span().range().to_usize_range().expect("source range fits host")].to_owned()
+            })
             .collect();
 
         let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
@@ -2981,7 +2896,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
     fn failed_constant_postconditions_point_at_their_entry() {
         let entry = r#"assert(result > 0, "positive")"#;
 
-        let source = format!(r#"
+        let source = format!(
+            r#"
             module app;
 
             const func echo(pos value: i32) -> i32
@@ -2991,7 +2907,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
             }}
 
             const VALUE: i32 = echo(0);
-        "#);
+        "#
+        );
 
         let (origins, notes) = contract_failure(
             &source,
@@ -3076,10 +2993,13 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
         assert_eq!(origins, ["assert(value > 0)"]);
 
-        assert_eq!(notes, [
-            "supply constant arguments that satisfy the selected callable's requires(...) clauses",
-            "the asserted condition `(value > 0)` is false",
-        ]);
+        assert_eq!(
+            notes,
+            [
+                "supply constant arguments that satisfy the selected callable's requires(...) clauses",
+                "the asserted condition `(value > 0)` is false",
+            ]
+        );
     }
 
     #[test]
@@ -3088,13 +3008,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
         // must hold at each call in its body.
         let unproven = Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 
-        for (requirement, error) in [
-            ("v > 0", None),
-            ("assert(v > 0)", None),
-            ("v > 5", unproven),
-            ("assert(v > 5)", unproven),
-        ] {
-            let source = format!(r#"
+        for (requirement, error) in
+            [("v > 0", None), ("assert(v > 0)", None), ("v > 5", unproven), ("assert(v > 5)", unproven)]
+        {
+            let source = format!(
+                r#"
                 module app;
 
                 const func outer(pos value: i32) -> i32
@@ -3106,9 +3024,14 @@ func other(pos x: u32) {{ let y = f(x); }}");
                         return v;
                     }})(value);
                 }}
-            "#);
+            "#
+            );
 
-            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
         }
     }
 
@@ -3127,14 +3050,11 @@ func other(pos x: u32) {{ let y = f(x); }}");
             ("pos x: &mut i32", "x == 0", "if x == 0 { x = 1; return 1; } return 0;"),
         ];
 
-        for (cases, error) in [
-            (entry_guard, None),
-            (changed_guard, Some(DiagnosticKind::CheckingPostconditionNotProven)),
-        ] {
+        for (cases, error) in
+            [(entry_guard, None), (changed_guard, Some(DiagnosticKind::CheckingPostconditionNotProven))]
+        {
             for (parameter, guard, body) in cases {
-                let callable = format!(
-                    "({parameter}) -> i32 when({guard}) {{ ensures(result == 0) }} {{ {body} }}"
-                );
+                let callable = format!("({parameter}) -> i32 when({guard}) {{ ensures(result == 0) }} {{ {body} }}");
 
                 for source in [
                     format!("module app; func select{callable}"),
@@ -3153,11 +3073,20 @@ func other(pos x: u32) {{ let y = f(x); }}");
     #[test]
     fn short_circuit_results_preserve_returned_predicate_meaning() {
         for (condition, returned, valid) in [
-            ("!state.open && state.input == 0 && state.output == 0", "!state.open && state.input == 0 && state.output == 0", true),
-            ("state.open || state.input != 0 || state.output != 0", "state.open || state.input != 0 || state.output != 0", true),
+            (
+                "!state.open && state.input == 0 && state.output == 0",
+                "!state.open && state.input == 0 && state.output == 0",
+                true,
+            ),
+            (
+                "state.open || state.input != 0 || state.output != 0",
+                "state.open || state.input != 0 || state.output != 0",
+                true,
+            ),
             ("!state.open && state.input == 0 && state.output == 0", "!state.open && state.input == 0", false),
         ] {
-            let compilation = compilation(&format!(r#"
+            let compilation = compilation(&format!(
+                r#"
                 module app;
 
                 struct State
@@ -3175,7 +3104,8 @@ func other(pos x: u32) {{ let y = f(x); }}");
                 {{
                     return {returned};
                 }}
-            "#));
+            "#
+            ));
 
             let diagnostics = compilation.check_diagnostics();
 
@@ -3195,13 +3125,11 @@ struct ConstantPlace {
 }
 
 /// The value of a resolved constant reference, with the target facts it read.
-fn evaluated(
-    resolution: bray_checker::ConstantReferenceResolution,
-) -> Option<bray_checker::EvaluatedConstantCall> {
+fn evaluated(resolution: bray_checker::ConstantReferenceResolution) -> Option<bray_checker::EvaluatedConstantCall> {
     match resolution {
-        bray_checker::ConstantReferenceResolution::Value(value) => Some(
-            bray_checker::EvaluatedConstantCall::new(value, Default::default()),
-        ),
+        bray_checker::ConstantReferenceResolution::Value(value) => {
+            Some(bray_checker::EvaluatedConstantCall::new(value, Default::default()))
+        }
         bray_checker::ConstantReferenceResolution::Evaluated(value) => Some(value),
         _ => None,
     }

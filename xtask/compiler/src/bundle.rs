@@ -54,9 +54,7 @@ impl NativeBuildOptionsBuilder {
 
                 Ok(true)
             }
-            "--output" | "--target" => Err(NativeBuildOptionsError::DuplicateOption(
-                argument.to_owned(),
-            )),
+            "--output" | "--target" => Err(NativeBuildOptionsError::DuplicateOption(argument.to_owned())),
             _ => Ok(false),
         }
     }
@@ -68,10 +66,7 @@ impl NativeBuildOptionsBuilder {
             return Err(NativeBuildOptionsError::EmptyOutput);
         }
 
-        Ok(NativeBuildOptions {
-            output,
-            target: self.target,
-        })
+        Ok(NativeBuildOptions { output, target: self.target })
     }
 }
 
@@ -118,14 +113,10 @@ impl DirectoryPublication {
         Ok(())
     }
 
-    pub(crate) fn begin(
-        destination: &Path,
-        prefix: &str,
-    ) -> Result<Self, DirectoryPublicationError> {
+    pub(crate) fn begin(destination: &Path, prefix: &str) -> Result<Self, DirectoryPublicationError> {
         let parent = destination.parent().unwrap_or_else(|| Path::new("."));
 
-        fs::create_dir_all(parent)
-            .map_err(|error| DirectoryPublicationError::write(parent, error))?;
+        fs::create_dir_all(parent).map_err(|error| DirectoryPublicationError::write(parent, error))?;
 
         let lock = PublicationLock::acquire(destination)?;
         let previous = previous_directory(destination)?;
@@ -139,8 +130,7 @@ impl DirectoryPublication {
 
         let contents = staging.path().join("contents");
 
-        fs::create_dir(&contents)
-            .map_err(|error| DirectoryPublicationError::write(&contents, error))?;
+        fs::create_dir(&contents).map_err(|error| DirectoryPublicationError::write(&contents, error))?;
 
         let work = staging.path().join("work");
 
@@ -176,18 +166,15 @@ impl DirectoryPublication {
         let replaces_existing = self.destination.exists();
 
         if replaces_existing {
-            rename_directory(&self.destination, previous).map_err(|error| {
-                DirectoryPublicationError::publish(&self.destination, previous, error)
-            })?;
+            rename_directory(&self.destination, previous)
+                .map_err(|error| DirectoryPublicationError::publish(&self.destination, previous, error))?;
         }
 
         if let Err(error) = rename_directory(&self.contents, &self.destination) {
-            let publication =
-                DirectoryPublicationError::publish(&self.contents, &self.destination, error);
+            let publication = DirectoryPublicationError::publish(&self.contents, &self.destination, error);
 
             if replaces_existing && let Err(error) = rename_directory(previous, &self.destination) {
-                let rollback =
-                    DirectoryPublicationError::publish(previous, &self.destination, error);
+                let rollback = DirectoryPublicationError::publish(previous, &self.destination, error);
 
                 return Err(DirectoryPublicationError::Rollback {
                     publication: Box::new(publication),
@@ -276,36 +263,20 @@ impl fmt::Display for DirectoryPublicationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InProgress(path) => {
-                write!(
-                    formatter,
-                    "directory publication is already in progress: {}",
-                    path.display()
-                )
+                write!(formatter, "directory publication is already in progress: {}", path.display())
             }
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create staging directory: {error}")
             }
-            Self::Rollback {
-                publication,
-                rollback,
-                preserved_previous,
-            } => write!(
+            Self::Rollback { publication, rollback, preserved_previous } => write!(
                 formatter,
                 "{publication}. Restoring the previous directory also failed: {rollback}. The previous directory is preserved under {}",
                 preserved_previous.display()
             ),
-            Self::Io {
-                action,
-                path,
-                destination,
-                source,
-            } => match destination {
-                Some(destination) => write!(
-                    formatter,
-                    "failed to {action} {} to {}: {source}",
-                    path.display(),
-                    destination.display()
-                ),
+            Self::Io { action, path, destination, source } => match destination {
+                Some(destination) => {
+                    write!(formatter, "failed to {action} {} to {}: {source}", path.display(), destination.display())
+                }
                 None => write!(formatter, "failed to {action} {}: {source}", path.display()),
             },
         }
@@ -354,9 +325,7 @@ fn required_value(
     arguments: &mut impl Iterator<Item = String>,
     option: &'static str,
 ) -> Result<String, NativeBuildOptionsError> {
-    arguments
-        .next()
-        .ok_or(NativeBuildOptionsError::MissingValue(option))
+    arguments.next().ok_or(NativeBuildOptionsError::MissingValue(option))
 }
 
 #[cfg(test)]
@@ -366,10 +335,7 @@ mod tests {
 
     use bray_target::NativeTarget;
 
-    use super::{
-        DirectoryPublication, DirectoryPublicationError, NativeBuildOptionsBuilder,
-        NativeBuildOptionsError,
-    };
+    use super::{DirectoryPublication, DirectoryPublicationError, NativeBuildOptionsBuilder, NativeBuildOptionsError};
 
     #[test]
     fn process_restart_reuses_published_contents_after_interrupted_preparation() {
@@ -378,12 +344,7 @@ mod tests {
 
         let child = |mode: &str| {
             std::process::Command::new(std::env::current_exe().expect("test executable"))
-                .args([
-                    "--exact",
-                    "bundle::tests::publication_child",
-                    "--ignored",
-                    "--nocapture",
-                ])
+                .args(["--exact", "bundle::tests::publication_child", "--ignored", "--nocapture"])
                 .env("BRAY_PUBLICATION_TEST_OUTPUT", &output)
                 .env("BRAY_PUBLICATION_TEST_MODE", mode)
                 .status()
@@ -394,17 +355,11 @@ mod tests {
         assert!(!output.exists());
         assert!(child("publish").success());
 
-        assert_eq!(
-            std::fs::read(output.join("complete")).expect("published artifact"),
-            b"complete"
-        );
+        assert_eq!(std::fs::read(output.join("complete")).expect("published artifact"), b"complete");
 
         assert!(child("interrupt").success());
 
-        assert_eq!(
-            std::fs::read(output.join("complete")).expect("retained artifact"),
-            b"complete"
-        );
+        assert_eq!(std::fs::read(output.join("complete")).expect("retained artifact"), b"complete");
 
         assert!(!output.join("partial").exists());
         assert!(child("publish").success());
@@ -413,18 +368,12 @@ mod tests {
         assert!(!output.exists());
         assert!(child("recover").success());
 
-        assert_eq!(
-            std::fs::read(output.join("complete")).expect("recovered previous bundle"),
-            b"complete"
-        );
+        assert_eq!(std::fs::read(output.join("complete")).expect("recovered previous bundle"), b"complete");
 
         assert!(child("interrupt-after-publication").success());
         assert!(child("recover").success());
 
-        assert_eq!(
-            std::fs::read(output.join("new")).expect("new published bundle retained"),
-            b"new"
-        );
+        assert_eq!(std::fs::read(output.join("new")).expect("new published bundle retained"), b"new");
 
         assert!(child("publish").success());
     }
@@ -432,8 +381,7 @@ mod tests {
     #[test]
     #[ignore = "invoked in a separate process by the publication recovery test"]
     fn publication_child() {
-        let output =
-            PathBuf::from(std::env::var_os("BRAY_PUBLICATION_TEST_OUTPUT").expect("test output"));
+        let output = PathBuf::from(std::env::var_os("BRAY_PUBLICATION_TEST_OUTPUT").expect("test output"));
 
         let mode = std::env::var("BRAY_PUBLICATION_TEST_MODE").expect("test mode");
 
@@ -444,36 +392,30 @@ mod tests {
             return;
         }
 
-        let publication = DirectoryPublication::begin(&output, "interrupted-publication-")
-            .expect("begin publication");
+        let publication = DirectoryPublication::begin(&output, "interrupted-publication-").expect("begin publication");
 
         if mode == "interrupt" {
-            std::fs::write(publication.contents().join("partial"), b"partial")
-                .expect("partial artifact");
+            std::fs::write(publication.contents().join("partial"), b"partial").expect("partial artifact");
 
             // Exit without destructors, like an interrupted preparation process.
             std::process::exit(0);
         }
 
         if mode.starts_with("interrupt-") {
-            std::fs::write(publication.contents().join("complete"), b"complete")
-                .expect("new complete artifact");
+            std::fs::write(publication.contents().join("complete"), b"complete").expect("new complete artifact");
 
-            std::fs::rename(&publication.destination, &publication.previous)
-                .expect("move previous bundle");
+            std::fs::rename(&publication.destination, &publication.previous).expect("move previous bundle");
 
             if mode == "interrupt-after-publication" {
                 std::fs::write(publication.contents().join("new"), b"new").expect("new marker");
 
-                std::fs::rename(&publication.contents, &publication.destination)
-                    .expect("publish replacement");
+                std::fs::rename(&publication.contents, &publication.destination).expect("publish replacement");
             }
 
             std::process::exit(0);
         }
 
-        std::fs::write(publication.contents().join("complete"), b"complete")
-            .expect("complete artifact");
+        std::fs::write(publication.contents().join("complete"), b"complete").expect("complete artifact");
 
         publication.publish().expect("publish complete bundle");
     }
@@ -482,26 +424,17 @@ mod tests {
     fn native_build_options_require_an_output() {
         let result = NativeBuildOptionsBuilder::default().finish();
 
-        assert!(matches!(
-            result,
-            Err(NativeBuildOptionsError::MissingOutput)
-        ));
+        assert!(matches!(result, Err(NativeBuildOptionsError::MissingOutput)));
     }
 
     #[test]
     fn native_build_options_accept_an_optional_target() {
         let mut options = NativeBuildOptionsBuilder::default();
 
-        let mut arguments = [
-            "output".to_owned(),
-            "--target".to_owned(),
-            "x86_64-pc-windows-msvc".to_owned(),
-        ]
-        .into_iter();
+        let mut arguments =
+            ["output".to_owned(), "--target".to_owned(), "x86_64-pc-windows-msvc".to_owned()].into_iter();
 
-        let output = arguments
-            .next()
-            .unwrap_or_else(|| panic!("output option value must exist"));
+        let output = arguments.next().unwrap_or_else(|| panic!("output option value must exist"));
 
         assert!(
             options
@@ -509,9 +442,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("output option must parse: {error}"))
         );
 
-        let target_option = arguments
-            .next()
-            .unwrap_or_else(|| panic!("target option must exist"));
+        let target_option = arguments.next().unwrap_or_else(|| panic!("target option must exist"));
 
         assert!(
             options
@@ -519,9 +450,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("target option must parse: {error}"))
         );
 
-        let options = options
-            .finish()
-            .unwrap_or_else(|error| panic!("native build options must be complete: {error}"));
+        let options = options.finish().unwrap_or_else(|error| panic!("native build options must be complete: {error}"));
 
         assert_eq!(options.output(), PathBuf::from("output"));
         assert_eq!(options.target(), Some(NativeTarget::X86_64WindowsMsvc));
@@ -539,15 +468,12 @@ mod tests {
         let output = directory.path().join("bundle");
         let lock_path = directory.path().join("bundle.lock");
 
-        fs::write(&lock_path, b"")
-            .unwrap_or_else(|error| panic!("stale lock file must be created: {error}"));
+        fs::write(&lock_path, b"").unwrap_or_else(|error| panic!("stale lock file must be created: {error}"));
 
         let publication = DirectoryPublication::begin(&output, "bray-publication-test-")
             .unwrap_or_else(|error| panic!("publication must recover stale lock: {error}"));
 
-        publication
-            .publish()
-            .unwrap_or_else(|error| panic!("publication must succeed: {error}"));
+        publication.publish().unwrap_or_else(|error| panic!("publication must succeed: {error}"));
 
         assert!(lock_path.exists());
     }
@@ -579,8 +505,7 @@ mod tests {
 
         let output = directory.path().join("bundle");
 
-        fs::create_dir(&output)
-            .unwrap_or_else(|error| panic!("existing output must be created: {error}"));
+        fs::create_dir(&output).unwrap_or_else(|error| panic!("existing output must be created: {error}"));
 
         fs::write(output.join("previous"), b"previous")
             .unwrap_or_else(|error| panic!("existing artifact must be written: {error}"));
@@ -591,9 +516,7 @@ mod tests {
         fs::write(publication.contents().join("current"), b"current")
             .unwrap_or_else(|error| panic!("staged artifact must be written: {error}"));
 
-        publication
-            .publish()
-            .unwrap_or_else(|error| panic!("publication must replace existing output: {error}"));
+        publication.publish().unwrap_or_else(|error| panic!("publication must replace existing output: {error}"));
 
         assert!(!output.join("previous").exists());
 

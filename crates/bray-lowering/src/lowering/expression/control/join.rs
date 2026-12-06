@@ -1,7 +1,5 @@
 use bray_bound_tree::{BoundExpressionId, BoundNodeOrigin};
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirSourceAnchor, MirTerminatorKind, MirValueId,
-};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirOperand, MirSourceAnchor, MirTerminatorKind, MirValueId};
 use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
@@ -17,13 +15,9 @@ impl Lowerer<'_> {
         let source = self.source(origin);
         let result_type = self.expression_type(expression);
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let result = self
-            .builder
-            .push_block_parameter(join, source, result_type)?;
+        let result = self.builder.push_block_parameter(join, source, result_type)?;
 
         Ok((join, result, result_type))
     }
@@ -36,17 +30,9 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
         if self.is_reachable(entry, join) {
-            Ok(LoweredExpression::continuing(
-                join,
-                Some(MirOperand::Value(result)),
-                source,
-            ))
+            Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
         } else {
-            self.set_terminator(
-                join,
-                Self::retained_source(&source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(join, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
 
             Ok(LoweredExpression::terminated(source))
         }
@@ -62,15 +48,9 @@ impl Lowerer<'_> {
             return Ok(());
         };
 
-        let value = completion
-            .value
-            .unwrap_or_else(|| self.unit_operand(result_type));
+        let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
 
-        self.set_terminator(
-            block,
-            completion.source,
-            MirTerminatorKind::Goto(MirEdge::new(join, [value])),
-        )?;
+        self.set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(join, [value])))?;
 
         Ok(())
     }
@@ -84,11 +64,7 @@ impl Lowerer<'_> {
             return Ok(());
         };
 
-        self.set_terminator(
-            block,
-            completion.source,
-            MirTerminatorKind::Goto(MirEdge::new(target, [])),
-        )?;
+        self.set_terminator(block, completion.source, MirTerminatorKind::Goto(MirEdge::new(target, [])))?;
 
         Ok(())
     }

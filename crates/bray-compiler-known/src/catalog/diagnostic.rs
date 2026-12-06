@@ -5,8 +5,8 @@ use bray_syntax::SyntaxKind;
 
 use super::{CatalogDeclarationKind, CatalogKind, CatalogSourceAnchor};
 use crate::{
-    CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole,
-    ImplementationHook, RepresentationRole,
+    CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook,
+    RepresentationRole,
 };
 
 /// Catalog entry category used by structural diagnostics.
@@ -119,10 +119,7 @@ pub struct CatalogRelatedKey {
 
 impl CatalogRelatedKey {
     pub(super) fn new(domain: CatalogKeyDomain, spelling: impl Into<Arc<str>>) -> Self {
-        Self {
-            domain,
-            spelling: spelling.into(),
-        }
+        Self { domain, spelling: spelling.into() }
     }
 
     /// Returns the stable-key namespace.
@@ -142,53 +139,79 @@ pub enum CatalogDiagnosticKind {
     /// The Bray lexer rejected catalog source text.
     Lexical(DiagnosticKind),
     /// Catalog source text exceeds compact source-range storage.
-    SourceTooLarge { bytes: usize },
+    SourceTooLarge {
+        bytes: usize,
+    },
     /// A non-EOF token did not match the catalog grammar.
     UnexpectedToken {
         expected: CatalogExpectation,
         actual: SyntaxKind,
     },
     /// The catalog source ended before a required grammar element.
-    UnexpectedEndOfFile { expected: CatalogExpectation },
+    UnexpectedEndOfFile {
+        expected: CatalogExpectation,
+    },
     /// The declared catalog family does not match the source inventory.
     CatalogKindMismatch {
         expected: CatalogKind,
         actual: CatalogKind,
     },
     /// A catalog family spelling is not recognized.
-    UnknownCatalogKind { spelling: Arc<str> },
+    UnknownCatalogKind {
+        spelling: Arc<str>,
+    },
     /// A catalog grammar revision is not a canonical compact decimal integer.
-    InvalidCatalogRevision { spelling: Arc<str> },
+    InvalidCatalogRevision {
+        spelling: Arc<str>,
+    },
     /// A catalog grammar revision has no exact parser implementation.
-    UnsupportedCatalogRevision { revision: CatalogGrammarRevision },
+    UnsupportedCatalogRevision {
+        revision: CatalogGrammarRevision,
+    },
     /// An entry category spelling is not recognized.
-    UnknownEntryKind { spelling: Arc<str> },
+    UnknownEntryKind {
+        spelling: Arc<str>,
+    },
     /// An entry field is not part of the private catalog language.
     UnknownField {
         entry: CatalogEntryKind,
         spelling: Arc<str>,
     },
     /// A declaration identity category spelling is not recognized.
-    UnknownDeclarationIdentityKind { spelling: Arc<str> },
+    UnknownDeclarationIdentityKind {
+        spelling: Arc<str>,
+    },
     /// An ordinal declaration identity is not a compact unsigned integer.
-    InvalidDeclarationIdentityOrdinal { spelling: Arc<str> },
+    InvalidDeclarationIdentityOrdinal {
+        spelling: Arc<str>,
+    },
     /// A singleton entry field appears more than once.
-    DuplicateField { field: CatalogField },
+    DuplicateField {
+        field: CatalogField,
+    },
     /// A required entry field is absent.
-    MissingField { field: CatalogField },
+    MissingField {
+        field: CatalogField,
+    },
     /// An entry category is not supported by the catalog family.
     UnsupportedEntry {
         catalog: CatalogKind,
         entry: CatalogEntryKind,
     },
     /// An explicit imported identity was assigned outside the recognized catalog.
-    UnsupportedDeclarationIdentity { catalog: CatalogKind },
+    UnsupportedDeclarationIdentity {
+        catalog: CatalogKind,
+    },
     /// A scope location is not supported by the catalog family.
-    UnsupportedScopeLocation { catalog: CatalogKind },
+    UnsupportedScopeLocation {
+        catalog: CatalogKind,
+    },
     /// Contributions to one scope key disagree about location.
     ConflictingScopeLocation,
     /// A stable key appears more than once in one identity domain.
-    DuplicateKey { domain: CatalogKeyDomain },
+    DuplicateKey {
+        domain: CatalogKeyDomain,
+    },
     /// Two recognized declarations describe the same owner-relative imported identity.
     DuplicateRecognizedDeclarationIdentity,
     /// A typed metadata spelling is not recognized.
@@ -206,7 +229,9 @@ pub enum CatalogDiagnosticKind {
         child: CatalogDeclarationKind,
     },
     /// A representation role was assigned to more than one compiler-known entry.
-    DuplicateRepresentationRole { role: RepresentationRole },
+    DuplicateRepresentationRole {
+        role: RepresentationRole,
+    },
     /// A representation role cannot describe the selected entry category.
     IncompatibleRepresentationRole {
         role: RepresentationRole,
@@ -223,11 +248,15 @@ pub enum CatalogDiagnosticKind {
         declaration: CatalogDeclarationKind,
     },
     /// An iteration role was assigned more than once.
-    DuplicateIterationRole { role: CompilerKnownIterationRole },
+    DuplicateIterationRole {
+        role: CompilerKnownIterationRole,
+    },
     /// A required iteration protocol component is absent.
     IncompleteIterationProtocol,
     /// An iteration member is not owned by its compiler-known trait.
-    InvalidIterationComponentOwner { role: CompilerKnownIterationRole },
+    InvalidIterationComponentOwner {
+        role: CompilerKnownIterationRole,
+    },
     /// A recognized catalog entry attempted to define an iteration protocol role.
     RecognizedIterationRole,
     /// An operation role was assigned to an incompatible declaration category.
@@ -236,11 +265,17 @@ pub enum CatalogDiagnosticKind {
         declaration: CatalogDeclarationKind,
     },
     /// One operation role has more than one declaration for the same component.
-    DuplicateOperationComponent { role: CompilerKnownOperationRole },
+    DuplicateOperationComponent {
+        role: CompilerKnownOperationRole,
+    },
     /// One operation role is missing a required declaration component.
-    IncompleteOperationContract { role: CompilerKnownOperationRole },
+    IncompleteOperationContract {
+        role: CompilerKnownOperationRole,
+    },
     /// A callable or result member assigned to an operation is not owned by its trait.
-    InvalidOperationComponentOwner { role: CompilerKnownOperationRole },
+    InvalidOperationComponentOwner {
+        role: CompilerKnownOperationRole,
+    },
     /// A recognized catalog entry attempted to define a compiler-known operation role.
     RecognizedOperationRole,
     /// A recognized catalog entry attempted to define protected representation.
@@ -251,7 +286,9 @@ pub enum CatalogDiagnosticKind {
         count: usize,
     },
     /// Validated data could not be represented by the descriptor contract.
-    DescriptorConstructionInvariant { domain: CatalogKeyDomain },
+    DescriptorConstructionInvariant {
+        domain: CatalogKeyDomain,
+    },
     /// An embedded Bray declaration fragment is malformed or recovered.
     InvalidDeclarationSurface,
     /// An embedded Bray type-expression fragment is malformed or recovered.
@@ -269,18 +306,11 @@ pub struct CatalogDiagnostic {
 impl CatalogDiagnostic {
     /// Creates a diagnostic at an exact catalog source anchor.
     pub fn new(anchor: CatalogSourceAnchor, kind: CatalogDiagnosticKind) -> Self {
-        Self {
-            anchor,
-            kind,
-            related_keys: Arc::from([]),
-        }
+        Self { anchor, kind, related_keys: Arc::from([]) }
     }
 
     /// Adds typed related stable keys.
-    pub(super) fn with_related_keys(
-        mut self,
-        related_keys: impl IntoIterator<Item = CatalogRelatedKey>,
-    ) -> Self {
+    pub(super) fn with_related_keys(mut self, related_keys: impl IntoIterator<Item = CatalogRelatedKey>) -> Self {
         self.related_keys = related_keys.into_iter().collect();
 
         self

@@ -1,7 +1,7 @@
 use super::{
-    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogSurfaceElement,
-    CatalogTypeSurface, CompilerKnownCatalog, CompilerKnownDeclarationOwner,
-    RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationOwner,
+    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogSurfaceElement, CatalogTypeSurface,
+    CompilerKnownCatalog, CompilerKnownDeclarationOwner, RecognizedStandardLibraryDeclarationIdentity,
+    RecognizedStandardLibraryDeclarationOwner,
 };
 use crate::CatalogGrammarRevision;
 
@@ -59,20 +59,16 @@ pub(super) fn render_catalog(
 }
 
 fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static COMPILER_KNOWN_REPRESENTATION_ROLES: &[CompilerKnownRepresentationBinding] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_REPRESENTATION_ROLES: &[CompilerKnownRepresentationBinding] = &[\n");
 
     for binding in catalog.role_registry().representations() {
         let target = match binding.target() {
-            super::CompilerKnownRepresentationTarget::Declaration(id) => format!(
-                "CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))",
-                id.raw()
-            ),
-            super::CompilerKnownRepresentationTarget::Value(id) => format!(
-                "CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))",
-                id.raw()
-            ),
+            super::CompilerKnownRepresentationTarget::Declaration(id) => {
+                format!("CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))", id.raw())
+            }
+            super::CompilerKnownRepresentationTarget::Value(id) => {
+                format!("CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))", id.raw())
+            }
         };
 
         output.push_str(&format!(
@@ -84,9 +80,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output.push_str(
-        "static COMPILER_KNOWN_IMPLEMENTATION_ROLES: &[CompilerKnownImplementationBinding] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_IMPLEMENTATION_ROLES: &[CompilerKnownImplementationBinding] = &[\n");
 
     for binding in catalog.role_registry().implementations() {
         output.push_str(&format!(
@@ -98,8 +92,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output
-        .push_str("static COMPILER_KNOWN_ITERATION_ROLES: &[CompilerKnownIterationBinding] = &[\n");
+    output.push_str("static COMPILER_KNOWN_ITERATION_ROLES: &[CompilerKnownIterationBinding] = &[\n");
 
     for binding in catalog.role_registry().iterations() {
         output.push_str(&format!(
@@ -111,8 +104,7 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     output.push_str("];\n\n");
 
-    output
-        .push_str("static COMPILER_KNOWN_OPERATION_ROLES: &[CompilerKnownOperationBinding] = &[\n");
+    output.push_str("static COMPILER_KNOWN_OPERATION_ROLES: &[CompilerKnownOperationBinding] = &[\n");
 
     for binding in catalog.role_registry().operations() {
         output.push_str(&format!(
@@ -139,10 +131,7 @@ fn render_scopes(output: &mut String, catalog: &CompilerKnownCatalog) {
             CatalogScopeLocation::Ambient => "CatalogScopeLocation::Ambient".to_owned(),
             CatalogScopeLocation::Module(path) => format!(
                 "CatalogScopeLocation::Module(CatalogPath::from_static(&[{}]))",
-                path.segments()
-                    .map(|segment| format!("Cow::Borrowed({segment:?})"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                path.segments().map(|segment| format!("Cow::Borrowed({segment:?})")).collect::<Vec<_>>().join(", ")
             ),
         };
 
@@ -160,20 +149,16 @@ fn render_scopes(output: &mut String, catalog: &CompilerKnownCatalog) {
 }
 
 fn render_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static COMPILER_KNOWN_DECLARATIONS: &[CompilerKnownDeclarationDescriptor] = &[\n",
-    );
+    output.push_str("static COMPILER_KNOWN_DECLARATIONS: &[CompilerKnownDeclarationDescriptor] = &[\n");
 
     for declaration in catalog.compiler_known_declarations() {
         let owner = match declaration.owner() {
-            CompilerKnownDeclarationOwner::Scope(id) => format!(
-                "CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new({}))",
-                id.raw()
-            ),
-            CompilerKnownDeclarationOwner::Declaration(id) => format!(
-                "CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))",
-                id.raw()
-            ),
+            CompilerKnownDeclarationOwner::Scope(id) => {
+                format!("CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new({}))", id.raw())
+            }
+            CompilerKnownDeclarationOwner::Declaration(id) => {
+                format!("CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))", id.raw())
+            }
         };
 
         output.push_str(&format!(
@@ -215,12 +200,8 @@ fn render_recognized_scopes(output: &mut String, catalog: &CompilerKnownCatalog)
     output.push_str("static RECOGNIZED_SCOPES: &[RecognizedStandardLibraryScopeDescriptor] = &[\n");
 
     for scope in catalog.recognized_standard_library_scopes() {
-        let segments = scope
-            .path()
-            .segments()
-            .map(|segment| format!("Cow::Borrowed({segment:?})"))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let segments =
+            scope.path().segments().map(|segment| format!("Cow::Borrowed({segment:?})")).collect::<Vec<_>>().join(", ");
 
         output.push_str(&format!(
             "    RecognizedStandardLibraryScopeDescriptor {{\n        id: RecognizedStandardLibraryScopeId::new({}),\n        key: RecognizedStandardLibraryScopeKey::from_static({:?}),\n        path: CatalogPath::from_static(&[{}]),\n        declaration_ids: Cow::Borrowed(&[{}]),\n    }},\n",
@@ -238,9 +219,7 @@ fn render_recognized_scopes(output: &mut String, catalog: &CompilerKnownCatalog)
 }
 
 fn render_recognized_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
-    output.push_str(
-        "static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor] = &[\n",
-    );
+    output.push_str("static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor] = &[\n");
 
     for declaration in catalog.recognized_standard_library_declarations() {
         let owner = match declaration.owner() {
@@ -313,7 +292,8 @@ fn render_surface_elements(elements: &[CatalogSurfaceElement]) -> String {
             }
             CatalogSurfaceElement::Token(token) => format!(
                 "CatalogSurfaceElement::Token(CatalogSurfaceToken::from_static(SyntaxKind::{:?}, {:?}))",
-                token.kind(), token.spelling()
+                token.kind(),
+                token.spelling()
             ),
             CatalogSurfaceElement::ExitNode(kind) => {
                 format!("CatalogSurfaceElement::ExitNode(SyntaxKind::{kind:?})")
@@ -327,27 +307,18 @@ fn render_ids<T>(ids: &[T], type_name: &str) -> String
 where
     T: Copy + Into<u32>,
 {
-    ids.iter()
-        .map(|id| format!("{type_name}::new({})", Into::<u32>::into(*id)))
-        .collect::<Vec<_>>()
-        .join(", ")
+    ids.iter().map(|id| format!("{type_name}::new({})", Into::<u32>::into(*id))).collect::<Vec<_>>().join(", ")
 }
 
 fn render_optional_id<T>(id: Option<T>, type_name: &str) -> String
 where
     T: Copy + Into<u32>,
 {
-    id.map_or_else(
-        || "None".to_owned(),
-        |id| format!("Some({type_name}::new({}))", Into::<u32>::into(id)),
-    )
+    id.map_or_else(|| "None".to_owned(), |id| format!("Some({type_name}::new({}))", Into::<u32>::into(id)))
 }
 
 fn render_declaration_surface(surface: CatalogDeclarationSurface) -> String {
-    format!(
-        "CatalogDeclarationSurface({})",
-        render_anchor(surface.anchor())
-    )
+    format!("CatalogDeclarationSurface({})", render_anchor(surface.anchor()))
 }
 
 fn render_type_surface(surface: CatalogTypeSurface) -> String {

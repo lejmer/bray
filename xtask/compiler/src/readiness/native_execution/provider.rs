@@ -11,38 +11,18 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
     let library = super::core::native_output("bray-native-provider-library-")?;
     let host = super::core::native_output("bray-native-provider-host-")?;
 
-    build_library(
-        root,
-        target,
-        runtime,
-        library.path(),
-        "shared-library",
-        None,
-        &[LIFETIME],
-    )?;
+    build_library(root, target, runtime, library.path(), "shared-library", None, &[LIFETIME])?;
 
     let image = shared_library_path(library.path(), target)?;
 
-    let first = host.path().join(
-        image
-            .path()
-            .file_name()
-            .expect("shared image has a file name"),
-    );
+    let first = host.path().join(image.path().file_name().expect("shared image has a file name"));
 
-    std::fs::copy(image.path(), &first)
-        .map_err(|error| format!("could not copy provider lifetime image: {error}"))?;
+    std::fs::copy(image.path(), &first).map_err(|error| format!("could not copy provider lifetime image: {error}"))?;
 
-    let second = host.path().join(format!(
-        "second-{}",
-        first
-            .file_name()
-            .expect("provider copy has a name")
-            .to_string_lossy()
-    ));
+    let second =
+        host.path().join(format!("second-{}", first.file_name().expect("provider copy has a name").to_string_lossy()));
 
-    std::fs::copy(&first, &second)
-        .map_err(|error| format!("could not copy independent provider image: {error}"))?;
+    std::fs::copy(&first, &second).map_err(|error| format!("could not copy independent provider image: {error}"))?;
 
     let lifetime = compile_fixture(
         root,
@@ -77,35 +57,16 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
     )?;
 
     execute(
-        subprocess::Exec::cmd(&formation)
-            .arg(&first)
-            .arg(&second)
-            .arg(&domain),
+        subprocess::Exec::cmd(&formation).arg(&first).arg(&second).arg(&domain),
         "provider formation and retirement races",
     )?;
 
     let archive = super::core::native_output("bray-native-provider-archive-")?;
     let imported = super::core::native_output("bray-native-provider-imported-")?;
 
-    build_library(
-        root,
-        target,
-        runtime,
-        archive.path(),
-        "static-library",
-        None,
-        &[LIFETIME],
-    )?;
+    build_library(root, target, runtime, archive.path(), "static-library", None, &[LIFETIME])?;
 
-    build_library(
-        root,
-        target,
-        runtime,
-        imported.path(),
-        "shared-library",
-        Some(archive.path()),
-        &[IMPORTED],
-    )?;
+    build_library(root, target, runtime, imported.path(), "shared-library", Some(archive.path()), &[IMPORTED])?;
 
     let image = shared_library_path(imported.path(), target)?;
 

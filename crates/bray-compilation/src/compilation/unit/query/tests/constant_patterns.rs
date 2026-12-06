@@ -20,20 +20,14 @@ fn patterns_publish_exhaustive_boolean_match_coverage() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.checked_patterns.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_patterns.is_published(&key), Ok(false));
 
     let analysis = match compilation.patterns(key.clone()) {
         Ok(analysis) => analysis,
         Err(error) => panic!("pattern analysis must be available: {error:?}"),
     };
 
-    assert_eq!(
-        compilation.state.checked_patterns.is_published(&key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.checked_patterns.is_published(&key), Ok(true));
 
     let repeated = match compilation.patterns(key) {
         Ok(analysis) => analysis,
@@ -49,11 +43,7 @@ fn patterns_publish_exhaustive_boolean_match_coverage() {
     assert!(coverage.is_exhaustive(), "{analysis:?}");
     assert!(coverage.unreachable_arms().is_empty());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 
     let literal_patterns = analysis
         .value()

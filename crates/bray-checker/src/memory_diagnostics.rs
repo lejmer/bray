@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    CheckedMemoryOperationKind, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
-    MemoryOffsetUnit,
+    CheckedMemoryOperationKind, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind, MemoryOffsetUnit,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
@@ -24,18 +23,13 @@ pub(crate) fn add_target_memory_operation_unavailable(
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::UnsupportedTargetRequirement,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsupportedTargetRequirement, span))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 }
 
-pub(crate) const fn diagnostic_memory_operation(
-    hook: ImplementationHook,
-) -> Option<DiagnosticMemoryOperation> {
+pub(crate) const fn diagnostic_memory_operation(hook: ImplementationHook) -> Option<DiagnosticMemoryOperation> {
     if let Some(operation) = crate::atomic::diagnostic_hook(hook) {
         return Some(operation);
     }
@@ -124,78 +118,54 @@ pub(crate) const fn diagnostic_checked_memory_operation(
 
     match kind {
         CheckedMemoryOperationKind::UninitNew { .. } => Operation::UninitializedStorage,
-        CheckedMemoryOperationKind::UninitPointer {
-            kind: MemoryAddressKind::Shared,
-            ..
-        } => Operation::UninitializedStoragePointer,
-        CheckedMemoryOperationKind::UninitPointer {
-            kind: MemoryAddressKind::Mutable,
-            ..
-        } => Operation::MutableUninitializedStoragePointer,
-        CheckedMemoryOperationKind::UninitFrom { .. }
-        | CheckedMemoryOperationKind::UninitWrite { .. } => Operation::ProtectedStorageWrite,
+        CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, .. } => {
+            Operation::UninitializedStoragePointer
+        }
+        CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Mutable, .. } => {
+            Operation::MutableUninitializedStoragePointer
+        }
+        CheckedMemoryOperationKind::UninitFrom { .. } | CheckedMemoryOperationKind::UninitWrite { .. } => {
+            Operation::ProtectedStorageWrite
+        }
         CheckedMemoryOperationKind::UninitAssumeInitialized { .. } => Operation::AssumeInitialized,
         CheckedMemoryOperationKind::UninitMove { .. } => Operation::MoveInitialized,
-        CheckedMemoryOperationKind::BorrowFrom {
-            kind: MemoryAddressKind::Shared,
-            ..
-        } => Operation::AnchoredSharedBorrow,
-        CheckedMemoryOperationKind::BorrowFrom {
-            kind: MemoryAddressKind::Mutable,
-            ..
-        } => Operation::AnchoredMutableBorrow,
-        CheckedMemoryOperationKind::Address {
-            kind: MemoryAddressKind::Shared,
-            ..
-        } => Operation::AddressOf,
-        CheckedMemoryOperationKind::Address {
-            kind: MemoryAddressKind::Mutable,
-            ..
-        } => Operation::MutableAddressOf,
+        CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Shared, .. } => {
+            Operation::AnchoredSharedBorrow
+        }
+        CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, .. } => {
+            Operation::AnchoredMutableBorrow
+        }
+        CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, .. } => Operation::AddressOf,
+        CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Mutable, .. } => Operation::MutableAddressOf,
         CheckedMemoryOperationKind::Null { .. } => Operation::NullPointer,
         CheckedMemoryOperationKind::IsNull { .. } => Operation::PointerNullCheck,
-        CheckedMemoryOperationKind::Offset {
-            unit: MemoryOffsetUnit::Element,
-            ..
-        } => Operation::PointerElementOffset,
-        CheckedMemoryOperationKind::Offset {
-            unit: MemoryOffsetUnit::Byte,
-            ..
-        } => Operation::PointerByteOffset,
-        CheckedMemoryOperationKind::ByteAddress { .. }
-        | CheckedMemoryOperationKind::Reinterpret { .. } => Operation::PointerReinterpretation,
+        CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, .. } => Operation::PointerElementOffset,
+        CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Byte, .. } => Operation::PointerByteOffset,
+        CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => {
+            Operation::PointerReinterpretation
+        }
         CheckedMemoryOperationKind::CallableFromPointer { .. } => Operation::CallableFromPointer,
         CheckedMemoryOperationKind::PointerFromCallable { .. } => Operation::PointerFromCallable,
         CheckedMemoryOperationKind::Read { .. } => Operation::PointerRead,
         CheckedMemoryOperationKind::Write { .. } => Operation::PointerWrite,
-        CheckedMemoryOperationKind::Copy {
-            kind: MemoryCopyKind::NonOverlapping,
-            ..
-        } => Operation::MemoryCopy,
-        CheckedMemoryOperationKind::Copy {
-            kind: MemoryCopyKind::Overlapping,
-            ..
-        } => Operation::OverlappingMemoryCopy,
-        CheckedMemoryOperationKind::LayoutQuery {
-            kind: MemoryLayoutQueryKind::Size,
-            ..
-        } => Operation::SizeDetermination,
-        CheckedMemoryOperationKind::LayoutQuery {
-            kind: MemoryLayoutQueryKind::Alignment,
-            ..
-        } => Operation::AlignmentDetermination,
-        CheckedMemoryOperationKind::LayoutQuery {
-            kind: MemoryLayoutQueryKind::Stride,
-            ..
-        } => Operation::StrideDetermination,
+        CheckedMemoryOperationKind::Copy { kind: MemoryCopyKind::NonOverlapping, .. } => Operation::MemoryCopy,
+        CheckedMemoryOperationKind::Copy { kind: MemoryCopyKind::Overlapping, .. } => Operation::OverlappingMemoryCopy,
+        CheckedMemoryOperationKind::LayoutQuery { kind: MemoryLayoutQueryKind::Size, .. } => {
+            Operation::SizeDetermination
+        }
+        CheckedMemoryOperationKind::LayoutQuery { kind: MemoryLayoutQueryKind::Alignment, .. } => {
+            Operation::AlignmentDetermination
+        }
+        CheckedMemoryOperationKind::LayoutQuery { kind: MemoryLayoutQueryKind::Stride, .. } => {
+            Operation::StrideDetermination
+        }
         CheckedMemoryOperationKind::LayoutQuery {
             kind: MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus,
             ..
         } => Operation::LayoutDetermination,
-        CheckedMemoryOperationKind::LayoutQuery {
-            kind: MemoryLayoutQueryKind::Trailing,
-            ..
-        } => Operation::TrailingLayoutDetermination,
+        CheckedMemoryOperationKind::LayoutQuery { kind: MemoryLayoutQueryKind::Trailing, .. } => {
+            Operation::TrailingLayoutDetermination
+        }
         CheckedMemoryOperationKind::RawAllocate => Operation::RawAllocation,
         CheckedMemoryOperationKind::RawDeallocate => Operation::RawDeallocation,
         CheckedMemoryOperationKind::Allocate => Operation::Allocation,
@@ -204,22 +174,12 @@ pub(crate) const fn diagnostic_checked_memory_operation(
         CheckedMemoryOperationKind::RawBufferPop { .. } => Operation::RawBufferPop,
         CheckedMemoryOperationKind::Deallocate => Operation::Deallocation,
         CheckedMemoryOperationKind::RawBufferCapacity => Operation::RawBufferCapacity,
-        CheckedMemoryOperationKind::RawBufferInitializedCount => {
-            Operation::RawBufferInitializedCount
-        }
+        CheckedMemoryOperationKind::RawBufferInitializedCount => Operation::RawBufferInitializedCount,
         CheckedMemoryOperationKind::RawBufferPointer => Operation::RawBufferPointer,
-        CheckedMemoryOperationKind::RawBufferInitializedSlice => {
-            Operation::RawBufferInitializedSlice
-        }
-        CheckedMemoryOperationKind::RawBufferInitializedSliceMut => {
-            Operation::MutableRawBufferInitializedSlice
-        }
-        CheckedMemoryOperationKind::RawBufferSparePointer { .. } => {
-            Operation::RawBufferSparePointer
-        }
-        CheckedMemoryOperationKind::RawBufferSetInitializedCount => {
-            Operation::RawBufferSetInitializedCount
-        }
+        CheckedMemoryOperationKind::RawBufferInitializedSlice => Operation::RawBufferInitializedSlice,
+        CheckedMemoryOperationKind::RawBufferInitializedSliceMut => Operation::MutableRawBufferInitializedSlice,
+        CheckedMemoryOperationKind::RawBufferSparePointer { .. } => Operation::RawBufferSparePointer,
+        CheckedMemoryOperationKind::RawBufferSetInitializedCount => Operation::RawBufferSetInitializedCount,
         CheckedMemoryOperationKind::RawBufferRelease { .. } => Operation::RawBufferRelease,
         CheckedMemoryOperationKind::RawBufferReplace { .. } => Operation::RawBufferReplace,
         CheckedMemoryOperationKind::RawBufferRelocate { .. } => Operation::RawBufferRelocate,
@@ -230,18 +190,10 @@ pub(crate) const fn diagnostic_checked_memory_operation(
         CheckedMemoryOperationKind::VolatileRead { .. } => Operation::VolatileRead,
         CheckedMemoryOperationKind::VolatileWrite { .. } => Operation::VolatileWrite,
         CheckedMemoryOperationKind::ExposeAddress { .. } => Operation::PointerExposeAddress,
-        CheckedMemoryOperationKind::FromExposedAddress { .. } => {
-            Operation::PointerFromExposedAddress
-        }
+        CheckedMemoryOperationKind::FromExposedAddress { .. } => Operation::PointerFromExposedAddress,
         CheckedMemoryOperationKind::CompareAddress { .. } => Operation::PointerAddressComparison,
-        CheckedMemoryOperationKind::Fence {
-            compiler_only: true,
-            ..
-        } => Operation::CompilerFence,
-        CheckedMemoryOperationKind::Fence {
-            compiler_only: false,
-            ..
-        } => Operation::HardwareFence,
+        CheckedMemoryOperationKind::Fence { compiler_only: true, .. } => Operation::CompilerFence,
+        CheckedMemoryOperationKind::Fence { compiler_only: false, .. } => Operation::HardwareFence,
         CheckedMemoryOperationKind::CatastrophicAbort => Operation::CatastrophicAbort,
         CheckedMemoryOperationKind::DebuggerTrap => Operation::DebuggerTrap,
         CheckedMemoryOperationKind::UnreachableTermination => Operation::UnreachableTermination,

@@ -1,7 +1,6 @@
 use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::{
-    SyntaxCast, SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot,
-    walk_syntax_node,
+    SyntaxCast, SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, walk_syntax_node,
 };
 
 /// Returns the first source-ordered descendant of the requested typed syntax category.
@@ -54,10 +53,7 @@ where
 
 /// Asserts that a token stream contains exactly one final EOF token.
 pub fn assert_single_final_eof(tokens: &[SyntaxToken], source_text: &str) {
-    let eof_count = tokens
-        .iter()
-        .filter(|token| token.kind() == SyntaxKind::EndOfFileToken)
-        .count();
+    let eof_count = tokens.iter().filter(|token| token.kind() == SyntaxKind::EndOfFileToken).count();
 
     assert_eq!(eof_count, 1, "expected exactly one EOF in {source_text:?}");
 
@@ -77,12 +73,7 @@ pub fn assert_tokens_cover_source_text(snapshot: &SourceSnapshot, tokens: &[Synt
     for token in tokens {
         let range = token.full_range();
 
-        assert_eq!(
-            range.start(),
-            cursor,
-            "token stream has a gap or overlap in {:?}",
-            snapshot.text()
-        );
+        assert_eq!(range.start(), cursor, "token stream has a gap or overlap in {:?}", snapshot.text());
 
         reconstructed.push_str(&token.full_text(snapshot.text()));
 

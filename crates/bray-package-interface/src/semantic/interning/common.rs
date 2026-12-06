@@ -9,9 +9,7 @@ pub(super) fn resolve_symbol(
     reference: &InterfaceSymbolReference,
 ) -> Result<AnySymbolId, InterfaceSemanticInternError> {
     // Resolution errors own an Arc-backed reference so they can cross the loading boundary.
-    symbols
-        .resolve(reference)
-        .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
+    symbols.resolve(reference).ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
 }
 
 pub(super) fn resolve_symbol_key(
@@ -19,9 +17,7 @@ pub(super) fn resolve_symbol_key(
     reference: &InterfaceSymbolReference,
 ) -> Result<SymbolKey, InterfaceSemanticInternError> {
     // Interface references are Arc-backed and errors own their stable reference.
-    symbols
-        .symbol_key(reference)
-        .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
+    symbols.symbol_key(reference).ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
 }
 
 pub(super) fn resolve<S: SemanticSymbol>(
@@ -42,9 +38,7 @@ pub(super) fn lookup<I: Copy>(table: &[Option<I>], index: Option<usize>) -> Opti
     table.get(index?)?.as_ref().copied()
 }
 
-pub(super) fn finish_table<I>(
-    table: Vec<Option<I>>,
-) -> Result<Arc<[I]>, InterfaceSemanticInternError> {
+pub(super) fn finish_table<I>(table: Vec<Option<I>>) -> Result<Arc<[I]>, InterfaceSemanticInternError> {
     table
         .into_iter()
         .collect::<Option<Vec<_>>>()

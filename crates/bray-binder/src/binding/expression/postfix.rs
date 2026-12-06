@@ -1,14 +1,13 @@
 use bray_bound_tree::{
     BoundArgument, BoundCallExpression, BoundConversionExpression, BoundErrorCallExpression,
-    BoundErrorConversionExpression, BoundExpression, BoundExpressionId, BoundGenericArgument,
-    BoundNodeOrigin, BoundStructuredExpressionKind,
+    BoundErrorConversionExpression, BoundExpression, BoundExpressionId, BoundGenericArgument, BoundNodeOrigin,
+    BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalScopeId;
 use bray_syntax::{
-    ArgumentListSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax,
-    GenericArgumentListSyntax, SourceSyntaxNode, SyntaxKind, SyntaxWalkControl,
-    walk_direct_child_nodes,
+    ArgumentListSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
 };
 
 use super::super::BindingResult;
@@ -66,8 +65,7 @@ impl ExpressionBinder {
                     self.bind_conversion(binder, &conversion, origin, current)
                 }
                 SyntaxKind::MemberAccessOperation => {
-                    let Some(member) = operation.cast::<bray_syntax::MemberAccessOperationSyntax>()
-                    else {
+                    let Some(member) = operation.cast::<bray_syntax::MemberAccessOperationSyntax>() else {
                         failure = Some(BindingError::UnsupportedSyntax);
 
                         return SyntaxWalkControl::Stop;
@@ -137,10 +135,7 @@ impl ExpressionBinder {
             return Ok(subject);
         };
 
-        self.push(
-            binder,
-            BoundExpression::Name(name.with_generic_argument_list(SyntaxAnchor::from_node(syntax))),
-        )
+        self.push(binder, BoundExpression::Name(name.with_generic_argument_list(SyntaxAnchor::from_node(syntax))))
     }
 
     pub(super) fn bind_call<C>(
@@ -167,9 +162,7 @@ impl ExpressionBinder {
         let arguments = self.bind_arguments(binder, scope, &syntax.argument_list())?;
 
         let recovered = syntax.is_recovered()
-            || generic_arguments
-                .iter()
-                .any(|argument| argument.is_recovered())
+            || generic_arguments.iter().any(|argument| argument.is_recovered())
             || arguments.iter().any(BoundArgument::is_recovered)
             || binder.expression_is_recovered(callee);
 
@@ -182,12 +175,7 @@ impl ExpressionBinder {
                 self.error_type,
             ))
         } else {
-            BoundExpression::Call(BoundCallExpression::pending(
-                origin,
-                callee,
-                generic_arguments,
-                arguments,
-            ))
+            BoundExpression::Call(BoundCallExpression::pending(origin, callee, generic_arguments, arguments))
         };
 
         Ok(expression)
@@ -207,15 +195,9 @@ impl ExpressionBinder {
         for argument in syntax.arguments() {
             let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
 
-            let name = argument
-                .identifier_token()
-                .and_then(|token| symbol_name(argument.source(), &token));
+            let name = argument.identifier_token().and_then(|token| symbol_name(argument.source(), &token));
 
-            arguments.push(BoundArgument::new(
-                expression,
-                name,
-                argument.is_recovered(),
-            ));
+            arguments.push(BoundArgument::new(expression, name, argument.is_recovered()));
         }
 
         Ok(arguments)

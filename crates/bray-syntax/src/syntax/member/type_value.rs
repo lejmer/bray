@@ -106,17 +106,12 @@ define_source_syntax_node! {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{
-        implementation_type_member_binding, keyword, snapshot as test_snapshot, token,
-    };
+    use crate::test_support::{implementation_type_member_binding, keyword, snapshot as test_snapshot, token};
     use crate::{SyntaxKind, SyntaxText};
 
     #[test]
     fn implementation_type_member_bindings_store_name_equals_type_and_semicolon() {
-        let snapshot = test_snapshot(
-            "syntax-implementation-type-member-test",
-            "type Item = Element;",
-        );
+        let snapshot = test_snapshot("syntax-implementation-type-member-test", "type Item = Element;");
 
         let binding = implementation_type_member_binding(snapshot, 0, false);
 
@@ -132,8 +127,7 @@ mod tests {
     fn trait_type_member_declarations_store_name_and_semicolon() {
         let snapshot = test_snapshot("syntax-trait-type-member-test", "type Item;");
 
-        let mut builder =
-            super::TraitTypeMemberDeclarationSyntax::builder(snapshot, TextSize::ZERO);
+        let mut builder = super::TraitTypeMemberDeclarationSyntax::builder(snapshot, TextSize::ZERO);
 
         builder.push_type_keyword(keyword(SyntaxKind::TypeKeyword, 0, 4, true));
         builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 5, 9));
@@ -144,14 +138,8 @@ mod tests {
         assert_eq!(declaration.full_text(), "type Item;");
         assert_eq!(declaration.type_keyword().kind(), SyntaxKind::TypeKeyword);
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            declaration.semicolon_token().kind(),
-            SyntaxKind::SemicolonToken
-        );
+        assert_eq!(declaration.semicolon_token().kind(), SyntaxKind::SemicolonToken);
     }
 }

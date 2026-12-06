@@ -6,14 +6,8 @@ pub struct DiagnosticForeignQueryFailure {
 }
 
 impl DiagnosticForeignQueryFailure {
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self { reason, context: context.into() }
     }
 
     /// Returns this failure category's stable machine-readable name.

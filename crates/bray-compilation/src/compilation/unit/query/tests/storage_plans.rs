@@ -1,7 +1,6 @@
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
-    BoundUnitKind, StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget,
-    StorageIdentity, StorageProjection,
+    BoundUnitKind, StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget, StorageIdentity, StorageProjection,
 };
 
 use std::sync::Arc;
@@ -30,88 +29,36 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.storage_plans.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.storage_plans.is_published(&key), Ok(false));
 
     let first = match compilation.storage_plan(key.clone()) {
         Ok(plan) => plan,
         Err(error) => panic!("storage planning must publish: {error:?}"),
     };
 
-    assert!(
-        first
-            .value()
-            .identities()
-            .iter()
-            .any(|identity| { matches!(identity, StorageIdentity::Parameter(_)) })
-    );
+    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Parameter(_)) }));
+
+    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::LocalOwned(_)) }));
+
+    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Result(_)) }));
+
+    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Temporary(_)) }));
 
     assert!(
-        first
-            .value()
-            .identities()
-            .iter()
-            .any(|identity| { matches!(identity, StorageIdentity::LocalOwned(_)) })
+        first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Parameter(_)) })
     );
 
-    assert!(
-        first
-            .value()
-            .identities()
-            .iter()
-            .any(|identity| { matches!(identity, StorageIdentity::Result(_)) })
-    );
+    assert!(first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Local(_)) }));
 
-    assert!(
-        first
-            .value()
-            .identities()
-            .iter()
-            .any(|identity| { matches!(identity, StorageIdentity::Temporary(_)) })
-    );
-
-    assert!(
-        first
-            .value()
-            .bindings()
-            .iter()
-            .any(|(target, _)| { matches!(target, StorageBindingTarget::Parameter(_)) })
-    );
-
-    assert!(
-        first
-            .value()
-            .bindings()
-            .iter()
-            .any(|(target, _)| { matches!(target, StorageBindingTarget::Local(_)) })
-    );
-
-    assert!(
-        first
-            .value()
-            .bindings()
-            .iter()
-            .any(|(target, _)| { matches!(target, StorageBindingTarget::Result) })
-    );
+    assert!(first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Result) }));
 
     assert!(first.value().accesses().iter().any(|access| {
-        access
-            .projections()
-            .iter()
-            .any(|projection| matches!(projection, StorageProjection::ProductField(_)))
+        access.projections().iter().any(|projection| matches!(projection, StorageProjection::ProductField(_)))
     }));
 
     assert!(!first.value().borrow_capabilities().is_empty());
 
-    assert!(
-        first
-            .value()
-            .accesses()
-            .iter()
-            .any(|access| { matches!(access.root(), StorageAccessRoot::Borrow(_)) })
-    );
+    assert!(first.value().accesses().iter().any(|access| { matches!(access.root(), StorageAccessRoot::Borrow(_)) }));
 
     for purpose in [
         StorageAccessPurpose::Read,
@@ -127,11 +74,7 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
         StorageAccessPurpose::Borrow(bray_symbols::BorrowKind::Mutable),
     ] {
         assert!(
-            first
-                .value()
-                .access_plans()
-                .iter()
-                .any(|plan| plan.purpose() == purpose),
+            first.value().access_plans().iter().any(|plan| plan.purpose() == purpose),
             "storage plan must retain {purpose:?}"
         );
     }
@@ -143,29 +86,18 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
 
     assert!(Arc::ptr_eq(&first, &second));
 
-    let dependencies = match compilation
-        .state
-        .fact_runtime
-        .dependencies(&crate::fact::CompilationFactKey::StoragePlan(key.clone()))
-    {
-        Ok(Some(dependencies)) => dependencies,
-        Ok(None) => panic!("published storage plans must retain dependencies"),
-        Err(error) => panic!("storage-plan dependencies must be readable: {error:?}"),
-    };
+    let dependencies =
+        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::StoragePlan(key.clone())) {
+            Ok(Some(dependencies)) => dependencies,
+            Ok(None) => panic!("published storage plans must retain dependencies"),
+            Err(error) => panic!("storage-plan dependencies must be readable: {error:?}"),
+        };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::BoundUnit(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(key.clone())));
 
-    assert!(
-        dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(
-            key.clone()
-        ))
-    );
+    assert!(dependencies.contains(&crate::fact::CompilationFactKey::CheckedPatterns(key.clone())));
 }
 
 #[test]
@@ -198,12 +130,7 @@ fn storage_plans_cover_receiver_predicate_and_anonymous_parameters() {
         .iter()
         .filter(|key| key.kind() == BoundUnitKind::CallableBody)
         .filter_map(|key| compilation.storage_plan(key.clone()).ok())
-        .find(|plan| {
-            plan.value()
-                .identities()
-                .iter()
-                .any(|identity| matches!(identity, StorageIdentity::Receiver(_)))
-        })
+        .find(|plan| plan.value().identities().iter().any(|identity| matches!(identity, StorageIdentity::Receiver(_))))
         .unwrap_or_else(|| panic!("type callable storage must retain its receiver"));
 
     assert!(receiver.diagnostics().is_empty());

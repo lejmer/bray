@@ -1,26 +1,23 @@
 use bray_bound_tree::{
-    BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall,
-    SelectedOperation, SelectionKind,
+    BoundReferenceTarget, CheckedExpressionTypes, DeclaredValueTypeTerm, SelectedCall, SelectedOperation, SelectionKind,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableArgumentRejection,
-    DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticReceiverCapability, DiagnosticReceiverMode,
-    DiagnosticRejectedSelectionCandidate, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticSelectionCandidate, DiagnosticSelectionCandidateIdentity,
-    DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates, DiagnosticSelectionKind,
-    DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, SeverityKind,
+    DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticReceiverCapability, DiagnosticReceiverMode, DiagnosticRejectedSelectionCandidate,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSelectionCandidate,
+    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
+    DiagnosticSelectionKind, DiagnosticSelectionRejectionReason, DiagnosticSelectionRejections, SeverityKind,
 };
 
 use crate::diagnostic::{diagnostic_id, expression_span};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::{
-    CallableCandidate, CallableSelectionRequest, CandidateSelection,
-    IterationSourceSelectionRequest, OperationSelectionRequest, SelectionCallableArgumentRejection,
-    SelectionCandidateKey, SelectionCandidateRejectionReason, SelectionCandidateSignature,
-    SelectionConstructionInputRejection, SelectionFailure, SelectionFailureCandidate,
-    SelectionRejectedCandidate,
+    CallableCandidate, CallableSelectionRequest, CandidateSelection, IterationSourceSelectionRequest,
+    OperationSelectionRequest, SelectionCallableArgumentRejection, SelectionCandidateKey,
+    SelectionCandidateRejectionReason, SelectionCandidateSignature, SelectionConstructionInputRejection,
+    SelectionFailure, SelectionFailureCandidate, SelectionRejectedCandidate,
 };
 
 pub(crate) fn select_callable<C>(
@@ -33,11 +30,7 @@ where
 {
     let expression = input.expression();
 
-    callable_outcome(
-        request,
-        expression,
-        super::call::select(request, types, input),
-    )
+    callable_outcome(request, expression, super::call::select(request, types, input))
 }
 
 pub(crate) fn select_callable_candidates<C>(
@@ -64,12 +57,7 @@ where
     Error: Into<CheckerQueryError<C::UpstreamError>>,
 {
     match result {
-        Ok(Some(selection)) => complete(
-            request,
-            expression,
-            DiagnosticSelectionKind::Callable,
-            selection,
-        ),
+        Ok(Some(selection)) => complete(request, expression, DiagnosticSelectionKind::Callable, selection),
         Ok(None) => CheckerOutcome::Cancelled,
         Err(error) => CheckerOutcome::from_query_error(error),
     }
@@ -87,12 +75,7 @@ where
     let kind = input.kind();
 
     match super::operation::select(request, types, input) {
-        Ok(Some(selection)) => complete(
-            request,
-            expression,
-            diagnostic_selection_kind(kind),
-            selection,
-        ),
+        Ok(Some(selection)) => complete(request, expression, diagnostic_selection_kind(kind), selection),
         Ok(None) => CheckerOutcome::Cancelled,
         Err(error) => CheckerOutcome::from_query_error(error),
     }
@@ -105,12 +88,7 @@ pub(crate) fn select_iteration_source<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    complete(
-        request,
-        input.expression(),
-        DiagnosticSelectionKind::IterationSource,
-        super::iteration::select(input),
-    )
+    complete(request, input.expression(), DiagnosticSelectionKind::IterationSource, super::iteration::select(input))
 }
 
 fn complete<C, T>(
@@ -134,10 +112,7 @@ where
 
     let mut diagnostic = Diagnostic::new(diagnostic_id(0), diagnostic_kind, SeverityKind::Error)
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::SelectionFailure,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
         .with_arg(DiagnosticArg::selection_kind(kind));
 
     if let Some(candidates) = failure_candidates(failure) {
@@ -152,8 +127,7 @@ where
             Err(error) => return CheckerOutcome::from_query_error(error),
         };
 
-        let diagnostic_candidates =
-            DiagnosticSelectionCandidates::try_from_prefix(retained, candidates.len());
+        let diagnostic_candidates = DiagnosticSelectionCandidates::try_from_prefix(retained, candidates.len());
 
         let diagnostic_candidates = match diagnostic_candidates {
             Ok(candidates) => candidates,
@@ -166,8 +140,7 @@ where
             }
         };
 
-        diagnostic =
-            diagnostic.with_arg(DiagnosticArg::selection_candidates(diagnostic_candidates));
+        diagnostic = diagnostic.with_arg(DiagnosticArg::selection_candidates(diagnostic_candidates));
 
         let related = match selection_candidate_locations(
             request,
@@ -198,10 +171,7 @@ where
             Err(error) => return CheckerOutcome::from_query_error(error),
         };
 
-        let diagnostic_rejections = match DiagnosticSelectionRejections::try_from_prefix(
-            retained,
-            rejections.len(),
-        ) {
+        let diagnostic_rejections = match DiagnosticSelectionRejections::try_from_prefix(retained, rejections.len()) {
             Ok(rejections) => rejections,
             Err(_) => {
                 panic!(
@@ -212,8 +182,7 @@ where
             }
         };
 
-        diagnostic =
-            diagnostic.with_arg(DiagnosticArg::selection_rejections(diagnostic_rejections));
+        diagnostic = diagnostic.with_arg(DiagnosticArg::selection_rejections(diagnostic_rejections));
 
         let retained_candidates = rejections
             .iter()
@@ -237,14 +206,10 @@ where
 
     match failure {
         SelectionFailure::Ambiguous(_) => {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::SelectionMustBeDisambiguated,
-            ));
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::SelectionMustBeDisambiguated));
         }
         SelectionFailure::Inaccessible { .. } => {}
-        SelectionFailure::Unavailable
-        | SelectionFailure::Incompatible(_)
-        | SelectionFailure::Recovered => {}
+        SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) | SelectionFailure::Recovered => {}
     }
 
     CheckerOutcome::complete(selection, DiagnosticBag::single(diagnostic))
@@ -272,16 +237,10 @@ where
 {
     let reason = match reason {
         SelectionCandidateRejectionReason::GenericArgumentCount { provided, maximum } => {
-            DiagnosticSelectionRejectionReason::GenericArgumentCount {
-                provided: *provided,
-                maximum: *maximum,
-            }
+            DiagnosticSelectionRejectionReason::GenericArgumentCount { provided: *provided, maximum: *maximum }
         }
         SelectionCandidateRejectionReason::ReceiverPresence { provided, required } => {
-            DiagnosticSelectionRejectionReason::ReceiverPresence {
-                provided: *provided,
-                required: *required,
-            }
+            DiagnosticSelectionRejectionReason::ReceiverPresence { provided: *provided, required: *required }
         }
         SelectionCandidateRejectionReason::ReceiverType { provided, required } => {
             DiagnosticSelectionRejectionReason::ReceiverType {
@@ -295,24 +254,20 @@ where
                     super::ReceiverCapability::Shared => DiagnosticReceiverCapability::Shared,
                     super::ReceiverCapability::Mutable => DiagnosticReceiverCapability::Mutable,
                     super::ReceiverCapability::Owned => DiagnosticReceiverCapability::Owned,
-                    super::ReceiverCapability::OwnedMutable => {
-                        DiagnosticReceiverCapability::OwnedMutable
-                    }
+                    super::ReceiverCapability::OwnedMutable => DiagnosticReceiverCapability::OwnedMutable,
                 },
                 required: match required {
                     bray_symbols::ReceiverMode::Shared => DiagnosticReceiverMode::Shared,
                     bray_symbols::ReceiverMode::Mutable => DiagnosticReceiverMode::Mutable,
                     bray_symbols::ReceiverMode::Consuming => DiagnosticReceiverMode::Consuming,
-                    bray_symbols::ReceiverMode::ConsumingMutable => {
-                        DiagnosticReceiverMode::ConsumingMutable
-                    }
+                    bray_symbols::ReceiverMode::ConsumingMutable => DiagnosticReceiverMode::ConsumingMutable,
                 },
             }
         }
         SelectionCandidateRejectionReason::CallableArgument(reason) => {
-            DiagnosticSelectionRejectionReason::CallableArgument(
-                diagnostic_callable_argument_rejection(request, reason)?,
-            )
+            DiagnosticSelectionRejectionReason::CallableArgument(diagnostic_callable_argument_rejection(
+                request, reason,
+            )?)
         }
         SelectionCandidateRejectionReason::OperandTypes { provided } => {
             DiagnosticSelectionRejectionReason::OperandTypes {
@@ -325,16 +280,14 @@ where
             }
         }
         SelectionCandidateRejectionReason::ConstructionInput(reason) => {
-            DiagnosticSelectionRejectionReason::ConstructionInput(
-                diagnostic_construction_input_rejection(request, reason)?,
-            )
+            DiagnosticSelectionRejectionReason::ConstructionInput(diagnostic_construction_input_rejection(
+                request, reason,
+            )?)
         }
         SelectionCandidateRejectionReason::PredicateOutsideContract => {
             DiagnosticSelectionRejectionReason::PredicateOutsideContract
         }
-        SelectionCandidateRejectionReason::ExpressionForm => {
-            DiagnosticSelectionRejectionReason::ExpressionForm
-        }
+        SelectionCandidateRejectionReason::ExpressionForm => DiagnosticSelectionRejectionReason::ExpressionForm,
         SelectionCandidateRejectionReason::RequiredImplementation => {
             DiagnosticSelectionRejectionReason::RequiredImplementation
         }
@@ -367,31 +320,23 @@ where
             DiagnosticCallableArgumentRejection::PositionalUnavailable { ordinal: *ordinal }
         }
         SelectionCallableArgumentRejection::Duplicate { name, ordinal } => {
-            DiagnosticCallableArgumentRejection::Duplicate {
+            DiagnosticCallableArgumentRejection::Duplicate { name: name.clone(), ordinal: *ordinal }
+        }
+        SelectionCallableArgumentRejection::Type { name, ordinal, expected, actual } => {
+            DiagnosticCallableArgumentRejection::Type {
                 name: name.clone(),
                 ordinal: *ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+                actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
             }
         }
-        SelectionCallableArgumentRejection::Type {
-            name,
-            ordinal,
-            expected,
-            actual,
-        } => DiagnosticCallableArgumentRejection::Type {
-            name: name.clone(),
-            ordinal: *ordinal,
-            expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
-            actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
-        },
-        SelectionCallableArgumentRejection::Missing {
-            name,
-            ordinal,
-            expected,
-        } => DiagnosticCallableArgumentRejection::Missing {
-            name: name.clone(),
-            ordinal: *ordinal,
-            expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
-        },
+        SelectionCallableArgumentRejection::Missing { name, ordinal, expected } => {
+            DiagnosticCallableArgumentRejection::Missing {
+                name: name.clone(),
+                ordinal: *ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+            }
+        }
     };
 
     Ok(reason)
@@ -418,31 +363,23 @@ where
             DiagnosticConstructionInputRejection::PositionalUnavailable { ordinal: *ordinal }
         }
         SelectionConstructionInputRejection::Duplicate { name, ordinal } => {
-            DiagnosticConstructionInputRejection::Duplicate {
+            DiagnosticConstructionInputRejection::Duplicate { name: name.clone(), ordinal: *ordinal }
+        }
+        SelectionConstructionInputRejection::Type { name, ordinal, expected, actual } => {
+            DiagnosticConstructionInputRejection::Type {
                 name: name.clone(),
                 ordinal: *ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+                actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
             }
         }
-        SelectionConstructionInputRejection::Type {
-            name,
-            ordinal,
-            expected,
-            actual,
-        } => DiagnosticConstructionInputRejection::Type {
-            name: name.clone(),
-            ordinal: *ordinal,
-            expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
-            actual: crate::diagnostic::diagnostic_type(request.context(), *actual)?,
-        },
-        SelectionConstructionInputRejection::Missing {
-            name,
-            ordinal,
-            expected,
-        } => DiagnosticConstructionInputRejection::Missing {
-            name: name.clone(),
-            ordinal: *ordinal,
-            expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
-        },
+        SelectionConstructionInputRejection::Missing { name, ordinal, expected } => {
+            DiagnosticConstructionInputRejection::Missing {
+                name: name.clone(),
+                ordinal: *ordinal,
+                expected: crate::diagnostic::diagnostic_type(request.context(), *expected)?,
+            }
+        }
     };
 
     Ok(reason)
@@ -450,11 +387,8 @@ where
 
 fn failure_candidates(failure: &SelectionFailure) -> Option<&[SelectionFailureCandidate]> {
     match failure {
-        SelectionFailure::Ambiguous(candidates)
-        | SelectionFailure::Inaccessible { candidates, .. } => Some(candidates),
-        SelectionFailure::Unavailable
-        | SelectionFailure::Incompatible(_)
-        | SelectionFailure::Recovered => None,
+        SelectionFailure::Ambiguous(candidates) | SelectionFailure::Inaccessible { candidates, .. } => Some(candidates),
+        SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) | SelectionFailure::Recovered => None,
     }
 }
 
@@ -468,10 +402,7 @@ where
     let identity = diagnostic_candidate_identity(request, candidate.key())?;
 
     let signature = match candidate.signature() {
-        SelectionCandidateSignature::Callable {
-            callable_type,
-            result_type,
-        } => {
+        SelectionCandidateSignature::Callable { callable_type, result_type } => {
             let callable = request.semantic_values().type_data(*callable_type);
 
             let bray_symbols::TypeData::Callable(callable) = callable else {
@@ -484,37 +415,32 @@ where
                 parameter_types: callable
                     .parameters()
                     .iter()
-                    .map(|parameter| {
-                        crate::diagnostic::diagnostic_type(request.context(), parameter.ty())
-                    })
+                    .map(|parameter| crate::diagnostic::diagnostic_type(request.context(), parameter.ty()))
                     .collect::<Result<Vec<_>, _>>()?
                     .into_boxed_slice(),
                 result_type: crate::diagnostic::diagnostic_type(request.context(), *result_type)?,
             }
         }
-        SelectionCandidateSignature::Operation {
-            operand_types,
-            result_type,
-        } => DiagnosticSelectionCandidateSignature::Operation {
-            operand_types: operand_types
-                .iter()
-                .copied()
-                .map(|ty| crate::diagnostic::diagnostic_type(request.context(), ty))
-                .collect::<Result<Vec<_>, _>>()?
-                .into_boxed_slice(),
-            result_type: result_type
-                .map(|ty| crate::diagnostic::diagnostic_type(request.context(), ty))
-                .transpose()?,
-        },
-        SelectionCandidateSignature::Iteration {
-            source_type,
-            cursor_type,
-            element_type,
-        } => DiagnosticSelectionCandidateSignature::Iteration {
-            source_type: crate::diagnostic::diagnostic_type(request.context(), *source_type)?,
-            cursor_type: crate::diagnostic::diagnostic_type(request.context(), *cursor_type)?,
-            element_type: crate::diagnostic::diagnostic_type(request.context(), *element_type)?,
-        },
+        SelectionCandidateSignature::Operation { operand_types, result_type } => {
+            DiagnosticSelectionCandidateSignature::Operation {
+                operand_types: operand_types
+                    .iter()
+                    .copied()
+                    .map(|ty| crate::diagnostic::diagnostic_type(request.context(), ty))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_boxed_slice(),
+                result_type: result_type
+                    .map(|ty| crate::diagnostic::diagnostic_type(request.context(), ty))
+                    .transpose()?,
+            }
+        }
+        SelectionCandidateSignature::Iteration { source_type, cursor_type, element_type } => {
+            DiagnosticSelectionCandidateSignature::Iteration {
+                source_type: crate::diagnostic::diagnostic_type(request.context(), *source_type)?,
+                cursor_type: crate::diagnostic::diagnostic_type(request.context(), *cursor_type)?,
+                element_type: crate::diagnostic::diagnostic_type(request.context(), *element_type)?,
+            }
+        }
     };
 
     Ok(DiagnosticSelectionCandidate::new(identity, signature))
@@ -534,20 +460,16 @@ where
 
             match request.symbols().symbol_for_key(key) {
                 Some(symbol) => match diagnostic_member_name(request, symbol)? {
-                    Some(name) => {
-                        DiagnosticSelectionCandidateIdentity::NamedDeclaration { identity, name }
-                    }
+                    Some(name) => DiagnosticSelectionCandidateIdentity::NamedDeclaration { identity, name },
                     None => DiagnosticSelectionCandidateIdentity::Declaration(identity),
                 },
                 None => DiagnosticSelectionCandidateIdentity::Declaration(identity),
             }
         }
-        SelectionCandidateKey::Iteration { iterable, iterator } => {
-            DiagnosticSelectionCandidateIdentity::Iteration {
-                iterable: bray_symbols::diagnostic_symbol_identity(iterable),
-                iterator: bray_symbols::diagnostic_symbol_identity(iterator),
-            }
-        }
+        SelectionCandidateKey::Iteration { iterable, iterator } => DiagnosticSelectionCandidateIdentity::Iteration {
+            iterable: bray_symbols::diagnostic_symbol_identity(iterable),
+            iterator: bray_symbols::diagnostic_symbol_identity(iterator),
+        },
         SelectionCandidateKey::Value(DeclaredValueTypeTerm::Expression(_)) => {
             DiagnosticSelectionCandidateIdentity::ExpressionValue
         }
@@ -559,12 +481,10 @@ where
         SelectionCandidateKey::Value(DeclaredValueTypeTerm::Pattern(_)) => {
             DiagnosticSelectionCandidateIdentity::PatternValue
         }
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(
-            BoundReferenceTarget::Local(_),
-        )) => DiagnosticSelectionCandidateIdentity::LocalValue,
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(
-            BoundReferenceTarget::Surface(symbol),
-        )) => {
+        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(_))) => {
+            DiagnosticSelectionCandidateIdentity::LocalValue
+        }
+        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol))) => {
             let Some(key) = request.symbols().symbol_key(*symbol) else {
                 panic!(
                     "Canonical semantic value construction or lookup failed without an available store cause. in diagnostic_candidate_identity"
@@ -574,9 +494,7 @@ where
             let identity = bray_symbols::diagnostic_symbol_identity(key);
 
             match diagnostic_member_name(request, *symbol)? {
-                Some(name) => {
-                    DiagnosticSelectionCandidateIdentity::NamedSurfaceValue { identity, name }
-                }
+                Some(name) => DiagnosticSelectionCandidateIdentity::NamedSurfaceValue { identity, name },
                 None => DiagnosticSelectionCandidateIdentity::SurfaceValue(identity),
             }
         }
@@ -595,9 +513,7 @@ where
     match request.member_name(symbol) {
         Ok(name) => Ok(name.map(bray_diagnostics::DiagnosticName::of)),
         Err(crate::CheckerQueryError::Cancelled) => Ok(None),
-        Err(crate::CheckerQueryError::Upstream(error)) => {
-            Err(crate::CheckerQueryError::Upstream(error))
-        }
+        Err(crate::CheckerQueryError::Upstream(error)) => Err(crate::CheckerQueryError::Upstream(error)),
     }
 }
 
@@ -660,9 +576,7 @@ where
 
             locations.insert(request.source(pattern.origin().source_anchor()).span());
         }
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(
-            BoundReferenceTarget::Local(symbol),
-        )) => {
+        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol))) => {
             let Some(anchor) = request.unit().local_symbols().syntax_anchor(*symbol) else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in candidate_source_locations"
@@ -671,9 +585,7 @@ where
 
             locations.insert(request.source_syntax(anchor).span());
         }
-        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(
-            BoundReferenceTarget::Surface(symbol),
-        )) => {
+        SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol))) => {
             if let Some(anchor) = request.symbols().declaration_syntax_anchor(*symbol) {
                 locations.insert(request.source_syntax(anchor).span());
             }
@@ -736,14 +648,8 @@ mod tests {
     #[test]
     fn selection_failures_map_to_exact_structured_diagnostics() {
         let cases = [
-            (
-                SelectionFailure::Unavailable,
-                Some(DiagnosticKind::CheckingNoApplicableCandidate),
-            ),
-            (
-                SelectionFailure::Ambiguous([].into()),
-                Some(DiagnosticKind::CheckingAmbiguousCandidate),
-            ),
+            (SelectionFailure::Unavailable, Some(DiagnosticKind::CheckingNoApplicableCandidate)),
+            (SelectionFailure::Ambiguous([].into()), Some(DiagnosticKind::CheckingAmbiguousCandidate)),
             (
                 SelectionFailure::Inaccessible {
                     candidates: [].into(),
@@ -751,10 +657,7 @@ mod tests {
                 },
                 None,
             ),
-            (
-                SelectionFailure::Incompatible([].into()),
-                Some(DiagnosticKind::CheckingIncompatibleCandidate),
-            ),
+            (SelectionFailure::Incompatible([].into()), Some(DiagnosticKind::CheckingIncompatibleCandidate)),
             (SelectionFailure::Recovered, None),
         ];
 

@@ -4,16 +4,16 @@ use std::sync::Arc;
 use bray_binder::{NameAccess, SymbolQueryProvider};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableOverloadArm,
-    DiagnosticCallableOverloadContext, DiagnosticCallableOverloadProblem, DiagnosticKind,
-    DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadContext,
+    DiagnosticCallableOverloadProblem, DiagnosticKind, DiagnosticLabelKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableOverloadSymbolId, CallableSignatureQuery, CallableSignatureTemplate,
-    CallableSymbolId, GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
-    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTypeSymbolId,
-    SymbolGraph, SymbolOrigin, SymbolQueryRequest, TraitSymbolId, diagnostic_symbol_kind,
+    AnySymbolId, CallableOverloadSymbolId, CallableSignatureQuery, CallableSignatureTemplate, CallableSymbolId,
+    GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationSymbolId,
+    ImportedSymbolSkeleton, MemberLookupResult, NamedTypeSymbolId, SymbolGraph, SymbolOrigin, SymbolQueryRequest,
+    TraitSymbolId, diagnostic_symbol_kind,
 };
 use bray_syntax::PathSyntax;
 
@@ -24,8 +24,7 @@ use super::foreign::diagnostic::template_diagnostic_type;
 use super::limits::try_count_comparison;
 use super::overlap::callable_selection_surfaces_overlap;
 use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-    SemanticSymbolCategory,
+    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -67,9 +66,7 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let binding_context = self.binding_context(cancellation)?;
 
-        let imported = binding_context
-            .imported_symbols()
-            .map_err(binding_query_error)?;
+        let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
         let values = self.semantic_value_store()?;
 
@@ -81,25 +78,17 @@ impl Compilation {
 
         let mut comparisons = 0;
 
-        for family in symbols
-            .callable_overloads()
-            .iter()
-            .filter(|family| family.origin() == SymbolOrigin::Source)
-        {
+        for family in symbols.callable_overloads().iter().filter(|family| family.origin() == SymbolOrigin::Source) {
             cancellation.check()?;
 
-            let expected_context = symbols
-                .containing_symbol(family.id().into())
-                .and_then(callable_family_context);
+            let expected_context = symbols.containing_symbol(family.id().into()).and_then(callable_family_context);
 
-            let owner = symbols
-                .containing_symbol(family.id().into())
-                .ok_or_else(|| {
-                    SemanticQueryFailure::contract(
-                        SemanticQueryContext::Symbol(family.id().into()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                    )
-                })?;
+            let owner = symbols.containing_symbol(family.id().into()).ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Symbol(family.id().into()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                )
+            })?;
 
             let mut seen = BTreeMap::<CallableSymbolId, Vec<SyntaxAnchor>>::new();
             let mut arms: Vec<CallableArm> = Vec::new();
@@ -110,12 +99,8 @@ impl Compilation {
                 };
 
                 let result = match owner {
-                    AnySymbolId::Module(module) => {
-                        binding_context.bind_surface_path(module, &path, NameAccess::Local)
-                    }
-                    owner => {
-                        binding_context.bind_owner_surface_path(owner, &path, NameAccess::Local)
-                    }
+                    AnySymbolId::Module(module) => binding_context.bind_surface_path(module, &path, NameAccess::Local),
+                    owner => binding_context.bind_owner_surface_path(owner, &path, NameAccess::Local),
                 }
                 .map_err(binding_query_error)?;
 
@@ -155,9 +140,7 @@ impl Compilation {
                     diagnostics.add(problem_diagnostic(
                         *anchor,
                         DiagnosticKind::CheckingDuplicateCallableOverloadArm,
-                        DiagnosticCallableOverloadProblem::DuplicateArm {
-                            arm: arm.diagnostic,
-                        },
+                        DiagnosticCallableOverloadProblem::DuplicateArm { arm: arm.diagnostic },
                         previous,
                     ));
 
@@ -180,8 +163,7 @@ impl Compilation {
                     *anchor,
                 )?;
 
-                if let (Some(expected_context), Some(provided_context)) =
-                    (expected_context, arm.context)
+                if let (Some(expected_context), Some(provided_context)) = (expected_context, arm.context)
                     && provided_context != expected_context
                 {
                     diagnostics.add(problem_diagnostic(
@@ -189,16 +171,8 @@ impl Compilation {
                         DiagnosticKind::CheckingInvalidCallableOverloadArm,
                         DiagnosticCallableOverloadProblem::ContextMismatch {
                             arm: arm.diagnostic,
-                            required: diagnostic_callable_context(
-                                symbols,
-                                imported,
-                                expected_context,
-                            )?,
-                            provided: diagnostic_callable_context(
-                                symbols,
-                                imported,
-                                provided_context,
-                            )?,
+                            required: diagnostic_callable_context(symbols, imported, expected_context)?,
+                            provided: diagnostic_callable_context(symbols, imported, provided_context)?,
                         },
                         &[],
                     ));
@@ -224,9 +198,7 @@ impl Compilation {
                     if !try_count_comparison(&mut comparisons, maximum_comparisons) {
                         let attempted = comparisons.checked_add(1).ok_or_else(|| {
                             SemanticQueryFailure::contract(
-                                SemanticQueryContext::Fact(
-                                    CompilationFactKey::CallableOverloadValidation,
-                                ),
+                                SemanticQueryContext::Fact(CompilationFactKey::CallableOverloadValidation),
                                 SemanticQueryViolation::CountOverflow {
                                     data: SemanticDataKind::OverloadComparison,
                                     value: comparisons,
@@ -235,12 +207,9 @@ impl Compilation {
                         })?;
 
                         diagnostics.add(
-                            source_diagnostic(
-                                left.anchor,
-                                DiagnosticKind::CheckingCallableOverloadLimitExceeded,
-                            )
-                            .with_arg(DiagnosticArg::actual_count(attempted))
-                            .with_arg(DiagnosticArg::maximum_count(maximum_comparisons)),
+                            source_diagnostic(left.anchor, DiagnosticKind::CheckingCallableOverloadLimitExceeded)
+                                .with_arg(DiagnosticArg::actual_count(attempted))
+                                .with_arg(DiagnosticArg::maximum_count(maximum_comparisons)),
                         );
 
                         return Ok(diagnostics);
@@ -307,20 +276,14 @@ impl Compilation {
         };
 
         let generic = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(generic.diagnostics().iter().cloned());
 
-        let may_be_satisfied =
-            self.generic_declaration_may_be_satisfied(generic.value(), cancellation)?;
+        let may_be_satisfied = self.generic_declaration_may_be_satisfied(generic.value(), cancellation)?;
 
-        let context = self
-            .symbol_graph()?
-            .containing_symbol(callable.into_any())
-            .and_then(callable_family_context);
+        let context = self.symbol_graph()?.containing_symbol(callable.into_any()).and_then(callable_family_context);
 
         let parameter_types = signature
             .value()
@@ -354,15 +317,15 @@ fn callable_family_context(symbol: AnySymbolId) -> Option<CallableFamilyContext>
         AnySymbolId::Struct(id) => Some(CallableFamilyContext::NamedType(id.into())),
         AnySymbolId::Union(id) => Some(CallableFamilyContext::NamedType(id.into())),
         AnySymbolId::Trait(id) => Some(CallableFamilyContext::Trait(id)),
-        AnySymbolId::InherentImplementation(id) => Some(CallableFamilyContext::Implementation(
-            ImplementationSymbolId::from(id),
-        )),
-        AnySymbolId::UnnamedTraitImplementation(id) => Some(CallableFamilyContext::Implementation(
-            ImplementationSymbolId::from(id),
-        )),
-        AnySymbolId::NamedTraitImplementation(id) => Some(CallableFamilyContext::Implementation(
-            ImplementationSymbolId::from(id),
-        )),
+        AnySymbolId::InherentImplementation(id) => {
+            Some(CallableFamilyContext::Implementation(ImplementationSymbolId::from(id)))
+        }
+        AnySymbolId::UnnamedTraitImplementation(id) => {
+            Some(CallableFamilyContext::Implementation(ImplementationSymbolId::from(id)))
+        }
+        AnySymbolId::NamedTraitImplementation(id) => {
+            Some(CallableFamilyContext::Implementation(ImplementationSymbolId::from(id)))
+        }
         _ => None,
     }
 }
@@ -373,29 +336,23 @@ fn diagnostic_callable_context(
     context: CallableFamilyContext,
 ) -> Result<DiagnosticCallableOverloadContext, FactQueryError> {
     let context = match context {
-        CallableFamilyContext::Module(id) => DiagnosticCallableOverloadContext::Module(
-            symbol_diagnostic_identity(symbols, imported, id.into())?,
-        ),
+        CallableFamilyContext::Module(id) => {
+            DiagnosticCallableOverloadContext::Module(symbol_diagnostic_identity(symbols, imported, id.into())?)
+        }
         CallableFamilyContext::NamedType(id) => {
             let symbol = match id {
                 NamedTypeSymbolId::Struct(id) => AnySymbolId::Struct(id),
                 NamedTypeSymbolId::Union(id) => AnySymbolId::Union(id),
             };
 
-            DiagnosticCallableOverloadContext::NamedType(symbol_diagnostic_identity(
-                symbols, imported, symbol,
-            )?)
+            DiagnosticCallableOverloadContext::NamedType(symbol_diagnostic_identity(symbols, imported, symbol)?)
         }
-        CallableFamilyContext::Trait(id) => DiagnosticCallableOverloadContext::Trait(
-            symbol_diagnostic_identity(symbols, imported, id.into())?,
+        CallableFamilyContext::Trait(id) => {
+            DiagnosticCallableOverloadContext::Trait(symbol_diagnostic_identity(symbols, imported, id.into())?)
+        }
+        CallableFamilyContext::Implementation(id) => DiagnosticCallableOverloadContext::Implementation(
+            symbol_diagnostic_identity(symbols, imported, id.into_any())?,
         ),
-        CallableFamilyContext::Implementation(id) => {
-            DiagnosticCallableOverloadContext::Implementation(symbol_diagnostic_identity(
-                symbols,
-                imported,
-                id.into_any(),
-            )?)
-        }
     };
 
     Ok(context)
@@ -408,11 +365,7 @@ fn diagnostic_callable_context(
 fn record_family_membership(
     diagnostics: &mut DiagnosticBag,
     memberships: &mut BTreeMap<CallableSymbolId, (CallableOverloadSymbolId, SyntaxAnchor)>,
-    reported: &mut BTreeSet<(
-        CallableOverloadSymbolId,
-        CallableOverloadSymbolId,
-        CallableSymbolId,
-    )>,
+    reported: &mut BTreeSet<(CallableOverloadSymbolId, CallableOverloadSymbolId, CallableSymbolId)>,
     symbols: &SymbolGraph,
     imported: Option<&ImportedSymbolSkeleton>,
     family: CallableOverloadSymbolId,
@@ -457,11 +410,7 @@ fn record_family_membership(
     diagnostics.add(problem_diagnostic(
         anchor,
         DiagnosticKind::CheckingConflictingCallableOverloadFamily,
-        DiagnosticCallableOverloadProblem::ConflictingFamilies {
-            arm: arm.clone(),
-            first,
-            second,
-        },
+        DiagnosticCallableOverloadProblem::ConflictingFamilies { arm: arm.clone(), first, second },
         &[previous_anchor],
     ));
 
@@ -470,15 +419,10 @@ fn record_family_membership(
 
 fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
     let label = match kind {
-        DiagnosticKind::CheckingDuplicateCallableOverloadArm => {
-            DiagnosticLabelKind::DuplicateOverloadArm
-        }
+        DiagnosticKind::CheckingDuplicateCallableOverloadArm => DiagnosticLabelKind::DuplicateOverloadArm,
         DiagnosticKind::CheckingConflictingCallableOverloadFamily
-        | DiagnosticKind::CheckingConflictingCallableOverloadSignature => {
-            DiagnosticLabelKind::ConflictingOverload
-        }
-        DiagnosticKind::CheckingInvalidCallableOverloadArm
-        | DiagnosticKind::CheckingCallableOverloadLimitExceeded => {
+        | DiagnosticKind::CheckingConflictingCallableOverloadSignature => DiagnosticLabelKind::ConflictingOverload,
+        DiagnosticKind::CheckingInvalidCallableOverloadArm | DiagnosticKind::CheckingCallableOverloadLimitExceeded => {
             DiagnosticLabelKind::InvalidOverload
         }
         _ => unreachable!("callable overload diagnostics must use an overload category"),
@@ -512,13 +456,10 @@ fn problem_diagnostic(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticArgName, DiagnosticArgValue, DiagnosticCallableOverloadProblem, DiagnosticKind,
-    };
+    use bray_diagnostics::{DiagnosticArgName, DiagnosticArgValue, DiagnosticCallableOverloadProblem, DiagnosticKind};
 
     use crate::test_support::{
-        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
-        diagnostic_kinds,
+        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options, diagnostic_kinds,
     };
     use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
@@ -545,27 +486,19 @@ overload choose =
 
         let diagnostics = diagnostic_kinds(compilation.semantic_diagnostics());
 
-        assert!(
-            !diagnostics
-                .iter()
-                .any(|kind| is_callable_overload_diagnostic(*kind))
-        );
+        assert!(!diagnostics.iter().any(|kind| is_callable_overload_diagnostic(*kind)));
     }
 
     #[test]
     fn callable_overload_families_report_indistinguishable_arms() {
-        let compilation = compilation(
-            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
-        );
+        let compilation = compilation(INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE);
 
         let diagnostics = diagnostic_kinds(compilation.semantic_diagnostics());
 
         assert_eq!(
             diagnostics
                 .iter()
-                .filter(|kind| {
-                    **kind == DiagnosticKind::CheckingConflictingCallableOverloadSignature
-                })
+                .filter(|kind| { **kind == DiagnosticKind::CheckingConflictingCallableOverloadSignature })
                 .count(),
             2
         );
@@ -685,9 +618,7 @@ overload choose =
         let diagnostics = compilation
             .semantic_diagnostics()
             .iter()
-            .filter(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingDuplicateCallableOverloadArm
-            })
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingDuplicateCallableOverloadArm)
             .collect::<Vec<_>>();
 
         assert_eq!(diagnostics.len(), 2);
@@ -709,19 +640,13 @@ overload choose =
         )
         .with_semantic_analysis_limits(SemanticAnalysisLimits::new(256, 0));
 
-        let compilation = compilation_with_options(
-            INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
-            options,
-        );
+        let compilation = compilation_with_options(INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, options);
 
         let diagnostics = compilation
             .callable_overload_diagnostics(&compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("limited overload validation must finish: {error:?}"));
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingCallableOverloadLimitExceeded]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingCallableOverloadLimitExceeded]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -755,9 +680,7 @@ overload second =
         assert_eq!(
             diagnostics
                 .iter()
-                .filter(|kind| {
-                    **kind == DiagnosticKind::CheckingConflictingCallableOverloadFamily
-                })
+                .filter(|kind| { **kind == DiagnosticKind::CheckingConflictingCallableOverloadFamily })
                 .count(),
             2
         );
@@ -822,10 +745,7 @@ struct Value
         let problem = callable_overload_problem(compilation.semantic_diagnostics());
 
         assert!(
-            matches!(
-                problem,
-                DiagnosticCallableOverloadProblem::ContextMismatch { .. }
-            ),
+            matches!(problem, DiagnosticCallableOverloadProblem::ContextMismatch { .. }),
             "unexpected overload problem: {problem:?}"
         );
     }
@@ -854,9 +774,7 @@ overload choose =
 
         let diagnostics = diagnostic_kinds(compilation.semantic_diagnostics());
 
-        assert!(
-            !diagnostics.contains(&DiagnosticKind::CheckingConflictingCallableOverloadSignature)
-        );
+        assert!(!diagnostics.contains(&DiagnosticKind::CheckingConflictingCallableOverloadSignature));
     }
 
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
@@ -869,17 +787,11 @@ overload choose =
         )
     }
 
-    fn callable_overload_problem(
-        diagnostics: &bray_diagnostics::DiagnosticBag,
-    ) -> &DiagnosticCallableOverloadProblem {
+    fn callable_overload_problem(diagnostics: &bray_diagnostics::DiagnosticBag) -> &DiagnosticCallableOverloadProblem {
         let diagnostic = diagnostics
             .iter()
-            .find(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingInvalidCallableOverloadArm
-            })
-            .unwrap_or_else(|| {
-                panic!("expected one invalid callable overload diagnostic, got: {diagnostics:?}")
-            });
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingInvalidCallableOverloadArm)
+            .unwrap_or_else(|| panic!("expected one invalid callable overload diagnostic, got: {diagnostics:?}"));
 
         let argument = diagnostic
             .args()

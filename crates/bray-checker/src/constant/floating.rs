@@ -29,12 +29,9 @@ pub(super) fn fold_real_binary(
             })
         }
         (RealConstantBits::Binary128(left), RealConstantBits::Binary128(right)) => {
-            fold_float::<Quad>(
-                operator,
-                u128::from_be_bytes(left),
-                u128::from_be_bytes(right),
-                |bits| encode_real(RepresentationRole::ScalarR128, bits),
-            )
+            fold_float::<Quad>(operator, u128::from_be_bytes(left), u128::from_be_bytes(right), |bits| {
+                encode_real(RepresentationRole::ScalarR128, bits)
+            })
         }
         _ => Err(ConstantOperationError::Invalid),
     }
@@ -78,13 +75,11 @@ pub(super) fn fold_complex_binary(
             let equal = compare(BoundOperator::Equal, left_real, right_real)?
                 && compare(BoundOperator::Equal, left_imaginary, right_imaginary)?;
 
-            Ok(ConstantValueKind::Boolean(
-                if operator == BoundOperator::Equal {
-                    equal
-                } else {
-                    !equal
-                },
-            ))
+            Ok(ConstantValueKind::Boolean(if operator == BoundOperator::Equal {
+                equal
+            } else {
+                !equal
+            }))
         }
         _ => Err(ConstantOperationError::Invalid),
     }
@@ -159,12 +154,8 @@ where
                 _ => unreachable!("constant real arithmetic uses an IEEE binary format"),
             };
 
-            return encode(bray_numeric::real_power(
-                format,
-                left.to_bits(),
-                right.to_bits(),
-            ))
-            .map(ConstantValueKind::Real);
+            return encode(bray_numeric::real_power(format, left.to_bits(), right.to_bits()))
+                .map(ConstantValueKind::Real);
         }
         BoundOperator::Divide | BoundOperator::Remainder if right.is_zero() => {
             return Err(ConstantOperationError::DivisionByZero);
@@ -188,48 +179,28 @@ pub(super) fn convert_real(
     target: RepresentationRole,
 ) -> Result<RealConstantBits, ConstantOperationError> {
     match (value, target) {
-        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR16) => {
-            Ok(RealConstantBits::Binary16(bits))
-        }
+        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR16) => Ok(RealConstantBits::Binary16(bits)),
         (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR32) => {
-            convert_float::<Half, Single>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR32, bits)
-            })
+            convert_float::<Half, Single>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR32, bits))
         }
         (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR64) => {
-            convert_float::<Half, Double>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR64, bits)
-            })
+            convert_float::<Half, Double>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR64, bits))
         }
         (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Half, Quad>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR128, bits)
-            })
+            convert_float::<Half, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
         }
-        (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR32) => {
-            Ok(RealConstantBits::Binary32(bits))
-        }
+        (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR32) => Ok(RealConstantBits::Binary32(bits)),
         (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR64) => {
-            convert_float::<Single, Double>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR64, bits)
-            })
+            convert_float::<Single, Double>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR64, bits))
         }
         (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Single, Quad>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR128, bits)
-            })
+            convert_float::<Single, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
         }
-        (RealConstantBits::Binary64(bits), RepresentationRole::ScalarR64) => {
-            Ok(RealConstantBits::Binary64(bits))
-        }
+        (RealConstantBits::Binary64(bits), RepresentationRole::ScalarR64) => Ok(RealConstantBits::Binary64(bits)),
         (RealConstantBits::Binary64(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Double, Quad>(u128::from(bits), |bits| {
-                encode_real(RepresentationRole::ScalarR128, bits)
-            })
+            convert_float::<Double, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
         }
-        (RealConstantBits::Binary128(bits), RepresentationRole::ScalarR128) => {
-            Ok(RealConstantBits::Binary128(bits))
-        }
+        (RealConstantBits::Binary128(bits), RepresentationRole::ScalarR128) => Ok(RealConstantBits::Binary128(bits)),
         _ => Err(ConstantOperationError::Invalid),
     }
 }
@@ -239,18 +210,18 @@ pub(crate) fn integer_to_real(
     target: RepresentationRole,
 ) -> Result<RealConstantBits, ConstantOperationError> {
     match target {
-        RepresentationRole::ScalarR16 => integer_to_float::<Half>(value, |bits| {
-            encode_real(RepresentationRole::ScalarR16, bits)
-        }),
-        RepresentationRole::ScalarR32 => integer_to_float::<Single>(value, |bits| {
-            encode_real(RepresentationRole::ScalarR32, bits)
-        }),
-        RepresentationRole::ScalarR64 => integer_to_float::<Double>(value, |bits| {
-            encode_real(RepresentationRole::ScalarR64, bits)
-        }),
-        RepresentationRole::ScalarR128 => integer_to_float::<Quad>(value, |bits| {
-            encode_real(RepresentationRole::ScalarR128, bits)
-        }),
+        RepresentationRole::ScalarR16 => {
+            integer_to_float::<Half>(value, |bits| encode_real(RepresentationRole::ScalarR16, bits))
+        }
+        RepresentationRole::ScalarR32 => {
+            integer_to_float::<Single>(value, |bits| encode_real(RepresentationRole::ScalarR32, bits))
+        }
+        RepresentationRole::ScalarR64 => {
+            integer_to_float::<Double>(value, |bits| encode_real(RepresentationRole::ScalarR64, bits))
+        }
+        RepresentationRole::ScalarR128 => {
+            integer_to_float::<Quad>(value, |bits| encode_real(RepresentationRole::ScalarR128, bits))
+        }
         _ => Err(ConstantOperationError::Invalid),
     }
 }
@@ -305,18 +276,10 @@ pub(super) fn truncate_real(
     pointer_width: std::num::NonZeroU16,
 ) -> Result<ConstantValueKind, ConstantOperationError> {
     match value {
-        RealConstantBits::Binary16(bits) => {
-            truncate_float::<Half>(u128::from(bits), target, pointer_width)
-        }
-        RealConstantBits::Binary32(bits) => {
-            truncate_float::<Single>(u128::from(bits), target, pointer_width)
-        }
-        RealConstantBits::Binary64(bits) => {
-            truncate_float::<Double>(u128::from(bits), target, pointer_width)
-        }
-        RealConstantBits::Binary128(bits) => {
-            truncate_float::<Quad>(u128::from_be_bytes(bits), target, pointer_width)
-        }
+        RealConstantBits::Binary16(bits) => truncate_float::<Half>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary32(bits) => truncate_float::<Single>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary64(bits) => truncate_float::<Double>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary128(bits) => truncate_float::<Quad>(u128::from_be_bytes(bits), target, pointer_width),
     }
 }
 
@@ -350,15 +313,10 @@ fn truncate_float<F: Float>(
         return Err(ConstantOperationError::NotRepresentable);
     }
 
-    Ok(ConstantValueKind::Integer(
-        super::integer::from_big_integer(integer),
-    ))
+    Ok(ConstantValueKind::Integer(super::integer::from_big_integer(integer)))
 }
 
-fn encode_real(
-    role: RepresentationRole,
-    bits: u128,
-) -> Result<RealConstantBits, ConstantOperationError> {
+fn encode_real(role: RepresentationRole, bits: u128) -> Result<RealConstantBits, ConstantOperationError> {
     RealConstantBits::from_bits(role, bits).ok_or(ConstantOperationError::Invalid)
 }
 
@@ -378,12 +336,7 @@ mod tests {
 
         let result = fold_real_binary(BoundOperator::Add, left, right);
 
-        assert_eq!(
-            result,
-            Ok(ConstantValueKind::Real(RealConstantBits::Binary32(
-                0x4070_0000
-            )))
-        );
+        assert_eq!(result, Ok(ConstantValueKind::Real(RealConstantBits::Binary32(0x4070_0000))));
     }
 
     #[test]
@@ -425,15 +378,10 @@ mod tests {
 
     #[test]
     fn real_and_integer_widening_do_not_use_host_floats() {
-        let real = convert_real(
-            RealConstantBits::Binary32(0x3fc0_0000),
-            RepresentationRole::ScalarR64,
-        );
+        let real = convert_real(RealConstantBits::Binary32(0x3fc0_0000), RepresentationRole::ScalarR64);
 
-        let integer = integer_to_real(
-            &IntegerConstant::new(IntegerSign::NonNegative, [42]),
-            RepresentationRole::ScalarR32,
-        );
+        let integer =
+            integer_to_real(&IntegerConstant::new(IntegerSign::NonNegative, [42]), RepresentationRole::ScalarR32);
 
         assert_eq!(real, Ok(RealConstantBits::Binary64(0x3ff8_0000_0000_0000)));
         assert_eq!(integer, Ok(RealConstantBits::Binary32(0x4228_0000)));
@@ -502,19 +450,14 @@ mod truncation_tests {
                     minimum,
                 ) && compare(BoundOperator::Less, maximum);
 
-                assert_eq!(
-                    valid,
-                    !expected.contains(Status::INVALID_OP),
-                    "{target:?} {bits:x}"
-                );
+                assert_eq!(valid, !expected.contains(Status::INVALID_OP), "{target:?} {bits:x}");
 
                 if valid {
                     assert!(
                         truncate_real(
                             value,
                             integer,
-                            std::num::NonZeroU16::new(64)
-                                .expect("fixture non zero u16 must be valid")
+                            std::num::NonZeroU16::new(64).expect("fixture non zero u16 must be valid")
                         )
                         .is_ok()
                     );
@@ -547,9 +490,7 @@ mod truncation_tests {
                 unreachable!()
             };
 
-            let (RealConstantBits::Binary64(lower), RealConstantBits::Binary64(upper)) =
-                (minimum, maximum)
-            else {
+            let (RealConstantBits::Binary64(lower), RealConstantBits::Binary64(upper)) = (minimum, maximum) else {
                 unreachable!()
             };
 
@@ -573,9 +514,8 @@ mod truncation_tests {
                 let value = RealConstantBits::Binary64(bits);
                 let real = Double::from_bits(u128::from(bits));
 
-                let representation = target
-                    .integer_representation()
-                    .expect("fixture `integer_representation` call must succeed");
+                let representation =
+                    target.integer_representation().expect("fixture `integer_representation` call must succeed");
 
                 let expected = match representation {
                     bray_compiler_known::IntegerRepresentation::Signed(width) => {
@@ -603,19 +543,14 @@ mod truncation_tests {
                     minimum,
                 ) && compare(BoundOperator::Less, maximum);
 
-                assert_eq!(
-                    valid,
-                    !expected.contains(Status::INVALID_OP),
-                    "{target:?} {bits:x}"
-                );
+                assert_eq!(valid, !expected.contains(Status::INVALID_OP), "{target:?} {bits:x}");
 
                 if valid {
                     assert!(
                         truncate_real(
                             value,
                             integer,
-                            std::num::NonZeroU16::new(64)
-                                .expect("fixture non zero u16 must be valid")
+                            std::num::NonZeroU16::new(64).expect("fixture non zero u16 must be valid")
                         )
                         .is_ok()
                     );

@@ -3,17 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::NameAccess;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, 
-    DiagnosticImplementationFamily, DiagnosticImplementationFamilySubject,
-    DiagnosticImplementationOverloadProblem, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticImplementationFamily,
+    DiagnosticImplementationFamilySubject, DiagnosticImplementationOverloadProblem, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationOverloadSymbolId,
-    ImplementationParticipationKind, ImplementationSymbolId, ImportedSymbolSkeleton,
-    MemberLookupResult, NamedTraitImplementationSymbolId, SymbolGraph, SymbolOrigin,
-    diagnostic_symbol_kind,
+    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationOverloadSymbolId, ImplementationParticipationKind,
+    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SymbolGraph,
+    SymbolOrigin, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -23,9 +21,7 @@ use super::participation::participant_source_anchor;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::diagnostics::{source_diagnostic, symbol_diagnostic_identity};
 use crate::compilation::limits::try_count_comparison;
-use crate::compilation::overlap::{
-    implementation_headers_overlap, implementation_subjects_overlap,
-};
+use crate::compilation::overlap::{implementation_headers_overlap, implementation_subjects_overlap};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
@@ -48,27 +44,19 @@ impl Compilation {
         // The domain key independently retains the Arc-backed package identity.
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
 
-        let participation =
-            self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
         let index = self.implementation_header_index(cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
         let binding_context = self.binding_context(cancellation)?;
 
-        let imported = binding_context
-            .imported_symbols()
-            .map_err(binding_query_error)?;
+        let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
         // The published coherence result owns its merged diagnostic bag.
         let mut diagnostics = participation.diagnostics().clone();
 
-        let families = self.resolve_implementation_families(
-            &binding_context,
-            imported,
-            index.value(),
-            cancellation,
-        )?;
+        let families = self.resolve_implementation_families(&binding_context, imported, index.value(), cancellation)?;
 
         diagnostics.add_range(families.diagnostics.iter().cloned());
 
@@ -95,10 +83,7 @@ impl Compilation {
 
             let application = values.trait_application_data(header.trait_application());
 
-            by_trait
-                .entry(application.definition())
-                .or_insert_with(Vec::new)
-                .push(*header);
+            by_trait.entry(application.definition()).or_insert_with(Vec::new).push(*header);
         }
 
         for trait_headers in by_trait.values() {
@@ -109,32 +94,26 @@ impl Compilation {
                     let left_participant = participants.get(&left.implementation()).copied();
                     let right_participant = participants.get(&right.implementation()).copied();
 
-                    if [left_participant, right_participant]
-                        .into_iter()
-                        .all(|participant| {
-                            participant.is_some_and(|participant| {
-                                participant.evidence().kind()
-                                    == ImplementationParticipationKind::CompilerKnown
-                            })
+                    if [left_participant, right_participant].into_iter().all(|participant| {
+                        participant.is_some_and(|participant| {
+                            participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
                         })
-                    {
+                    }) {
                         continue;
                     }
 
                     if !try_count_comparison(&mut comparisons, maximum_comparisons) {
-                        let attempted = comparisons
-                            .checked_add(1)
-                            .ok_or_else(|| {
-                                crate::compilation::SemanticQueryFailure::contract(
-                                    crate::compilation::SemanticQueryContext::Fact(
-                                        CompilationFactKey::ImplementationCoherence,
-                                    ),
-                                    crate::compilation::SemanticQueryViolation::CountOverflow {
-                                        data: crate::compilation::SemanticDataKind::ImplementationComparison,
-                                        value: comparisons,
-                                    },
-                                )
-                            })?;
+                        let attempted = comparisons.checked_add(1).ok_or_else(|| {
+                            crate::compilation::SemanticQueryFailure::contract(
+                                crate::compilation::SemanticQueryContext::Fact(
+                                    CompilationFactKey::ImplementationCoherence,
+                                ),
+                                crate::compilation::SemanticQueryViolation::CountOverflow {
+                                    data: crate::compilation::SemanticDataKind::ImplementationComparison,
+                                    value: comparisons,
+                                },
+                            )
+                        })?;
 
                         diagnostics.add(coherence_limit_diagnostic(
                             left_participant,
@@ -148,19 +127,11 @@ impl Compilation {
                     }
 
                     if implementation_headers_overlap(left, right, values) {
-                        let left_context = self.implementation_diagnostic_context(
-                            left,
-                            symbols,
-                            imported,
-                            cancellation,
-                        )?;
+                        let left_context =
+                            self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
-                        let right_context = self.implementation_diagnostic_context(
-                            right,
-                            symbols,
-                            imported,
-                            cancellation,
-                        )?;
+                        let right_context =
+                            self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
                         add_participant_diagnostic(
                             &mut diagnostics,
@@ -168,9 +139,7 @@ impl Compilation {
                             symbols,
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &left_context,
-                            right_participant.and_then(|participant| {
-                                participant_source_anchor(participant, symbols)
-                            }),
+                            right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
                         );
 
                         add_participant_diagnostic(
@@ -179,9 +148,7 @@ impl Compilation {
                             symbols,
                             DiagnosticKind::CheckingOverlappingImplementation,
                             &right_context,
-                            left_participant.and_then(|participant| {
-                                participant_source_anchor(participant, symbols)
-                            }),
+                            left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
                         );
 
                         continue;
@@ -204,11 +171,9 @@ impl Compilation {
             let left_participant = participants.get(&left.implementation()).copied();
             let right_participant = participants.get(&right.implementation()).copied();
 
-            let left_context =
-                self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
+            let left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
-            let right_context =
-                self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+            let right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
             add_participant_diagnostic(
                 &mut diagnostics,
@@ -216,8 +181,7 @@ impl Compilation {
                 symbols,
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &left_context,
-                right_participant
-                    .and_then(|participant| participant_source_anchor(participant, symbols)),
+                right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
             );
 
             add_participant_diagnostic(
@@ -226,8 +190,7 @@ impl Compilation {
                 symbols,
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
                 &right_context,
-                left_participant
-                    .and_then(|participant| participant_source_anchor(participant, symbols)),
+                left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
             );
         }
 
@@ -243,20 +206,13 @@ impl Compilation {
     ) -> Result<ImplementationDiagnosticContext, FactQueryError> {
         let checker = self.checker_context(cancellation)?;
 
-        let subject = bray_checker::diagnostic_type(&checker, header.subject())
-            .map_err(FactQueryError::from)?;
+        let subject = bray_checker::diagnostic_type(&checker, header.subject()).map_err(FactQueryError::from)?;
 
-        let application = self
-            .semantic_value_store()?
-            .trait_application_data(header.trait_application());
+        let application = self.semantic_value_store()?.trait_application_data(header.trait_application());
 
-        let trait_definition =
-            symbol_diagnostic_identity(symbols, imported, application.definition().into())?;
+        let trait_definition = symbol_diagnostic_identity(symbols, imported, application.definition().into())?;
 
-        Ok(ImplementationDiagnosticContext {
-            subject,
-            trait_definition,
-        })
+        Ok(ImplementationDiagnosticContext { subject, trait_definition })
     }
 
     fn resolve_implementation_families(
@@ -269,18 +225,12 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let values = self.semantic_value_store()?;
 
-        let headers = index
-            .headers()
-            .into_iter()
-            .map(|header| (header.implementation(), header))
-            .collect::<BTreeMap<_, _>>();
+        let headers =
+            index.headers().into_iter().map(|header| (header.implementation(), header)).collect::<BTreeMap<_, _>>();
 
         let mut resolved = ResolvedImplementationFamilies::default();
 
-        for family in symbols
-            .implementation_overloads()
-            .iter()
-            .filter(|family| family.origin() == SymbolOrigin::Source)
+        for family in symbols.implementation_overloads().iter().filter(|family| family.origin() == SymbolOrigin::Source)
         {
             cancellation.check()?;
 
@@ -328,48 +278,33 @@ impl Compilation {
             let mut seen = BTreeMap::<ImplementationSymbolId, Vec<SyntaxAnchor>>::new();
 
             for arm_anchor in family.arm_syntax() {
-                let path = arm_anchor
-                    .find_descendant::<PathSyntax>(self.syntax_tree())
-                    .ok_or_else(|| {
-                        crate::compilation::SemanticQueryFailure::located_contract(
-                            crate::compilation::SemanticQueryContext::Symbol(family_symbol),
-                            crate::compilation::SemanticQueryViolation::Missing(
-                                crate::compilation::SemanticDataKind::Syntax,
-                            ),
-                            SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
-                        )
-                    })?;
+                let path = arm_anchor.find_descendant::<PathSyntax>(self.syntax_tree()).ok_or_else(|| {
+                    crate::compilation::SemanticQueryFailure::located_contract(
+                        crate::compilation::SemanticQueryContext::Symbol(family_symbol),
+                        crate::compilation::SemanticQueryViolation::Missing(
+                            crate::compilation::SemanticDataKind::Syntax,
+                        ),
+                        SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
+                    )
+                })?;
 
-                let Some(implementation) = bind_family_arm(
-                    binding_context,
-                    symbols,
-                    imported,
-                    module.id(),
-                    &path,
-                    &mut resolved.diagnostics,
-                )?
+                let Some(implementation) =
+                    bind_family_arm(binding_context, symbols, imported, module.id(), &path, &mut resolved.diagnostics)?
                 else {
                     continue;
                 };
 
                 let implementation = ImplementationSymbolId::from(implementation);
 
-                resolved
-                    .memberships
-                    .entry(implementation)
-                    .or_default()
-                    .insert(family.id());
+                resolved.memberships.entry(implementation).or_default().insert(family.id());
 
-                let identity =
-                    symbol_diagnostic_identity(symbols, imported, implementation.into_any())?;
+                let identity = symbol_diagnostic_identity(symbols, imported, implementation.into_any())?;
 
                 if let Some(previous) = seen.get_mut(&implementation) {
                     resolved.diagnostics.add(implementation_overload_diagnostic(
                         *arm_anchor,
                         DiagnosticKind::CheckingDuplicateImplementationOverloadArm,
-                        DiagnosticImplementationOverloadProblem::DuplicateArm {
-                            implementation: identity,
-                        },
+                        DiagnosticImplementationOverloadProblem::DuplicateArm { implementation: identity },
                         previous,
                     ));
 
@@ -415,9 +350,7 @@ impl Compilation {
                         DiagnosticKind::CheckingInvalidImplementationOverloadArm,
                         DiagnosticImplementationOverloadProblem::FamilyMismatch {
                             implementation: identity,
-                            required: diagnostic_implementation_family(
-                                symbols, imported, expected,
-                            )?,
+                            required: diagnostic_implementation_family(symbols, imported, expected)?,
                             provided: diagnostic_implementation_family(symbols, imported, actual)?,
                         },
                         &[],
@@ -456,10 +389,7 @@ struct ImplementationDiagnosticContext {
 }
 
 impl ResolvedImplementationFamilies {
-    fn single_family(
-        &self,
-        implementation: ImplementationSymbolId,
-    ) -> Option<ImplementationOverloadSymbolId> {
+    fn single_family(&self, implementation: ImplementationSymbolId) -> Option<ImplementationOverloadSymbolId> {
         let families = self.memberships.get(&implementation)?;
 
         if families.len() != 1 {
@@ -478,27 +408,14 @@ fn bind_family_header(
     declaration: &ImplementationOverloadDeclarationSyntax,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<ImplementationFamilyKey>, FactQueryError> {
-    let subject = bind_surface_path(
-        binding_context,
-        module,
-        &declaration.implementation_overload_subject().path(),
-        diagnostics,
-    )?;
+    let subject =
+        bind_surface_path(binding_context, module, &declaration.implementation_overload_subject().path(), diagnostics)?;
 
-    let trait_definition = bind_surface_path(
-        binding_context,
-        module,
-        &declaration.trait_path(),
-        diagnostics,
-    )?;
+    let trait_definition = bind_surface_path(binding_context, module, &declaration.trait_path(), diagnostics)?;
 
     let subject = match subject {
-        Some(AnySymbolId::Struct(subject)) => {
-            Some(ImplementationFamilySubject::Named(subject.into()))
-        }
-        Some(AnySymbolId::Union(subject)) => {
-            Some(ImplementationFamilySubject::Named(subject.into()))
-        }
+        Some(AnySymbolId::Struct(subject)) => Some(ImplementationFamilySubject::Named(subject.into())),
+        Some(AnySymbolId::Union(subject)) => Some(ImplementationFamilySubject::Named(subject.into())),
         Some(symbol) => {
             diagnostics.add(implementation_overload_diagnostic(
                 SyntaxAnchor::from_node(&declaration.implementation_overload_subject().path()),
@@ -529,9 +446,7 @@ fn bind_family_header(
         };
 
         match subject {
-            ImplementationFamilySubject::Named(subject) => {
-                ImplementationFamilySubject::Borrowed(kind, subject)
-            }
+            ImplementationFamilySubject::Named(subject) => ImplementationFamilySubject::Borrowed(kind, subject),
             ImplementationFamilySubject::Borrowed(_, _) => unreachable!(),
         }
     } else {
@@ -556,10 +471,7 @@ fn bind_family_header(
         None => return Ok(None),
     };
 
-    Ok(Some(ImplementationFamilyKey::new(
-        subject,
-        trait_definition,
-    )))
+    Ok(Some(ImplementationFamilyKey::new(subject, trait_definition)))
 }
 
 fn bind_family_arm(
@@ -626,19 +538,13 @@ fn diagnostic_implementation_family(
     family: ImplementationFamilyKey,
 ) -> Result<DiagnosticImplementationFamily, FactQueryError> {
     let subject = match family.subject() {
-        ImplementationFamilySubject::Named(subject) => {
-            DiagnosticImplementationFamilySubject::Named(symbol_diagnostic_identity(
-                symbols,
-                imported,
-                named_type_symbol(subject),
-            )?)
-        }
-        ImplementationFamilySubject::Borrowed(kind, subject) => {
-            DiagnosticImplementationFamilySubject::Borrowed {
-                kind: bray_checker::diagnostic_borrow_kind(kind),
-                subject: symbol_diagnostic_identity(symbols, imported, named_type_symbol(subject))?,
-            }
-        }
+        ImplementationFamilySubject::Named(subject) => DiagnosticImplementationFamilySubject::Named(
+            symbol_diagnostic_identity(symbols, imported, named_type_symbol(subject))?,
+        ),
+        ImplementationFamilySubject::Borrowed(kind, subject) => DiagnosticImplementationFamilySubject::Borrowed {
+            kind: bray_checker::diagnostic_borrow_kind(kind),
+            subject: symbol_diagnostic_identity(symbols, imported, named_type_symbol(subject))?,
+        },
     };
 
     Ok(DiagnosticImplementationFamily::new(
@@ -660,9 +566,7 @@ fn bind_surface_path(
     path: &bray_syntax::PathSyntax,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let result = binding_context
-        .bind_surface_path(module, path, NameAccess::Local)
-        .map_err(binding_query_error)?;
+    let result = binding_context.bind_surface_path(module, path, NameAccess::Local).map_err(binding_query_error)?;
 
     diagnostics.add_range(result.diagnostics().iter().cloned());
 
@@ -691,9 +595,7 @@ fn add_participant_diagnostic(
 
     match participant.evidence().kind() {
         ImplementationParticipationKind::Declared => {
-            if let Some(anchor) =
-                symbols.declaration_syntax_anchor(participant.implementation().into_any())
-            {
+            if let Some(anchor) = symbols.declaration_syntax_anchor(participant.implementation().into_any()) {
                 diagnostics.add(participant_diagnostic(anchor, kind, context, related));
             }
         }
@@ -718,9 +620,7 @@ fn participant_diagnostic(
     related: Option<SyntaxAnchor>,
 ) -> Diagnostic {
     let label = match kind {
-        DiagnosticKind::CheckingOverlappingImplementation => {
-            DiagnosticLabelKind::OverlappingImplementation
-        }
+        DiagnosticKind::CheckingOverlappingImplementation => DiagnosticLabelKind::OverlappingImplementation,
         DiagnosticKind::CheckingUngroupedImplementationOverloads => {
             DiagnosticLabelKind::UngroupedImplementationOverload
         }
@@ -732,9 +632,7 @@ fn participant_diagnostic(
     let diagnostic = source_diagnostic(anchor, kind)
         .with_label(DiagnosticLabel::primary(label, span))
         .with_arg(DiagnosticArg::actual_type(context.subject.clone()))
-        .with_arg(DiagnosticArg::interface_symbol_identity(
-            context.trait_definition.clone(),
-        ));
+        .with_arg(DiagnosticArg::interface_symbol_identity(context.trait_definition.clone()));
 
     let Some(related) = related else {
         return diagnostic;
@@ -771,9 +669,7 @@ fn coherence_limit_diagnostic(
             },
         );
 
-    diagnostic
-        .with_arg(DiagnosticArg::actual_count(actual))
-        .with_arg(DiagnosticArg::maximum_count(maximum))
+    diagnostic.with_arg(DiagnosticArg::actual_count(actual)).with_arg(DiagnosticArg::maximum_count(maximum))
 }
 
 #[cfg(test)]
@@ -782,9 +678,7 @@ mod tests {
 
     use crate::fact::CompilationFactKey;
     use crate::test_support::{compilation, compilation_with_options, diagnostic_kinds};
-    use crate::{
-        Compilation, CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget,
-    };
+    use crate::{Compilation, CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
 
     const OVERLOAD_SURFACE: &str = r#"
     module app;
@@ -857,10 +751,7 @@ mod tests {
 
     #[test]
     fn exact_and_generic_implementation_overlap_is_reported_at_each_declaration() {
-        let exact = compilation(&format!(
-            "{OVERLOAD_SURFACE}{}",
-            EXACT_DUPLICATE_IMPLEMENTATIONS
-        ));
+        let exact = compilation(&format!("{OVERLOAD_SURFACE}{}", EXACT_DUPLICATE_IMPLEMENTATIONS));
 
         assert_eq!(
             diagnostic_kinds(exact.semantic_diagnostics())
@@ -875,9 +766,11 @@ mod tests {
             DiagnosticKind::CheckingOverlappingImplementation,
         );
 
-        for diagnostic in exact.semantic_diagnostics().iter().filter(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation
-        }) {
+        for diagnostic in exact
+            .semantic_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation)
+        {
             bray_testing::assert_goal_state_diagnostic(diagnostic);
         }
 
@@ -902,19 +795,18 @@ mod tests {
             2
         );
 
-        for diagnostic in generic.semantic_diagnostics().iter().filter(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation
-        }) {
+        for diagnostic in generic
+            .semantic_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingOverlappingImplementation)
+        {
             bray_testing::assert_goal_state_diagnostic(diagnostic);
         }
     }
 
     #[test]
     fn implementation_coherence_stops_at_the_comparison_limit() {
-        let source = format!(
-            "{OVERLOAD_SURFACE}{}",
-            EXACT_DUPLICATE_IMPLEMENTATIONS
-        );
+        let source = format!("{OVERLOAD_SURFACE}{}", EXACT_DUPLICATE_IMPLEMENTATIONS);
 
         let options = CompilationOptions::new(
             WorkerBudget::serial(),
@@ -927,10 +819,7 @@ mod tests {
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingImplementationCoherenceLimitExceeded]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingImplementationCoherenceLimitExceeded]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -966,9 +855,7 @@ mod tests {
 
         assert!(!diagnostic_kinds.contains(&DiagnosticKind::CheckingOverlappingImplementation));
 
-        assert!(
-            !diagnostic_kinds.contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads)
-        );
+        assert!(!diagnostic_kinds.contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads));
     }
 
     #[test]
@@ -988,9 +875,7 @@ mod tests {
 
         let diagnostic_kinds = diagnostic_kinds(compilation.semantic_diagnostics());
 
-        assert!(
-            !diagnostic_kinds.contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads)
-        );
+        assert!(!diagnostic_kinds.contains(&DiagnosticKind::CheckingUngroupedImplementationOverloads));
     }
 
     #[test]
@@ -1011,9 +896,7 @@ mod tests {
         assert_eq!(
             diagnostic_kinds(compilation.semantic_diagnostics())
                 .into_iter()
-                .filter(|kind| {
-                    *kind == DiagnosticKind::CheckingUngroupedImplementationOverloads
-                })
+                .filter(|kind| { *kind == DiagnosticKind::CheckingUngroupedImplementationOverloads })
                 .count(),
             2
         );
@@ -1037,10 +920,7 @@ overload Reader(Buffer) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingInvalidImplementationOverloadHeader]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadHeader]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -1070,10 +950,7 @@ overload Reader(Buffer) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingInvalidImplementationOverloadArm]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadArm]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -1103,9 +980,7 @@ overload Reader(Buffer) =
 
         let duplicates = diagnostics
             .iter()
-            .filter(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingDuplicateImplementationOverloadArm
-            })
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingDuplicateImplementationOverloadArm)
             .collect::<Vec<_>>();
 
         assert_eq!(duplicates.len(), 2);
@@ -1132,10 +1007,7 @@ overload Buffer(Reader) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(
-            diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingInvalidImplementationOverloadArm]
-        );
+        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadArm]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,

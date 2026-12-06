@@ -72,16 +72,9 @@ impl CatalogPath {
     where
         T: AsRef<str>,
     {
-        let segments = segments
-            .into_iter()
-            .map(|segment| Cow::Owned(segment.as_ref().to_owned()))
-            .collect::<Vec<_>>();
+        let segments = segments.into_iter().map(|segment| Cow::Owned(segment.as_ref().to_owned())).collect::<Vec<_>>();
 
-        if segments.is_empty()
-            || !segments
-                .iter()
-                .all(|segment| is_catalog_identifier(segment))
-        {
+        if segments.is_empty() || !segments.iter().all(|segment| is_catalog_identifier(segment)) {
             return None;
         }
 
@@ -129,10 +122,7 @@ mod tests {
     fn key_domains_are_independently_typed() {
         assert_eq!(compiler_known_scope("Ambient").as_str(), "Ambient");
 
-        assert_eq!(
-            recognized_scope("StandardLibrary").as_str(),
-            "StandardLibrary"
-        );
+        assert_eq!(recognized_scope("StandardLibrary").as_str(), "StandardLibrary");
 
         assert_eq!(value("True").as_str(), "True");
         assert_eq!(recognized("StringLength").as_str(), "StringLength");

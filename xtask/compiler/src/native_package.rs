@@ -5,14 +5,13 @@ use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeDefinitionSelection, NativeUnit,
-    NativeUnitKind, NativeUnitLocation, NativeUnitResolver, NativeUnitSummary,
+    NativeArtifactIndex, NativeContentDigest, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
+    NativeUnitLocation, NativeUnitResolver, NativeUnitSummary,
 };
 use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
     InterfaceValidationLimits, PackageImplementationArtifact, PackageImplementationConfiguration,
-    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface,
-    encode_package_interface,
+    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, encode_package_interface,
 };
 use bray_symbols::{NativeLinkRequirement, NativeSymbolContract, PackageIdentity, PackageVersion};
 use bray_target::NativeTarget;
@@ -26,17 +25,14 @@ pub(crate) fn publish(
     bitcode: Option<&[u8]>,
     links: &[NativeLinkRequirement],
 ) -> Result<Vec<u8>, String> {
-    let target = NativeTarget::for_identity(configuration.target())
-        .ok_or("foreign library target is unsupported")?;
+    let target = NativeTarget::for_identity(configuration.target()).ok_or("foreign library target is unsupported")?;
 
-    let package = PackageIdentity::try_new(format!("native.{name}"))
-        .ok_or("foreign package identity is invalid")?;
+    let package = PackageIdentity::try_new(format!("native.{name}")).ok_or("foreign package identity is invalid")?;
 
     let identity = PackageInterfaceIdentity::try_new(
         package,
         PackageVersion::try_new("0.0.0").expect("native package version must be valid"),
-        InterfaceProductIdentity::try_new("library")
-            .expect("native product identity must be valid"),
+        InterfaceProductIdentity::try_new("library").expect("native product identity must be valid"),
         InterfaceProductKind::Library,
         "native",
     )
@@ -77,8 +73,8 @@ pub(crate) fn publish(
     )
     .map_err(|error| format!("foreign package interface is invalid: {error:?}"))?;
 
-    let interface = encode_package_interface(&bundle)
-        .map_err(|error| format!("foreign interface encoding failed: {error:?}"))?;
+    let interface =
+        encode_package_interface(&bundle).map_err(|error| format!("foreign interface encoding failed: {error:?}"))?;
 
     let implementation = PackageImplementationArtifact::try_from_export_bundle(
         &interface,
@@ -92,8 +88,7 @@ pub(crate) fn publish(
     let object_unit = NativeUnit::new(
         archive_digest,
         NativeUnitKind::OpaqueArchive,
-        bray_native_artifact::scan_object_archive_summary(archive)
-            .expect("foreign producer native archive must parse"),
+        bray_native_artifact::scan_object_archive_summary(archive).expect("foreign producer native archive must parse"),
         links.iter().cloned(),
     );
 
@@ -116,27 +111,20 @@ pub(crate) fn publish(
             payloads.push((archive_digest.bytes(), Arc::from(archive)));
         }
 
-        variants.push((
-            NativeUnitKind::Bitcode,
-            index(target, producer, Some(toolchain), vec![optimized])?,
-        ));
+        variants.push((NativeUnitKind::Bitcode, index(target, producer, Some(toolchain), vec![optimized])?));
     }
 
-    let variants = variants
-        .iter()
-        .map(|(kind, bytes)| (*kind, bytes.as_slice()))
-        .collect::<Vec<_>>();
+    let variants = variants.iter().map(|(kind, bytes)| (*kind, bytes.as_slice())).collect::<Vec<_>>();
 
     implementation
         .try_native_only_artifact(&variants, &payloads)
         .and_then(|artifact| {
-            artifact
-                .verify_all()
-                .expect("foreign producer package must pass complete publication authentication");
+            artifact.verify_all().expect("foreign producer package must pass complete publication authentication");
 
-            artifact.shared_bytes().map(|bytes| bytes.to_vec()).map_err(
-                bray_package_interface::PackageImplementationArtifactBuildError::InvalidArtifact,
-            )
+            artifact
+                .shared_bytes()
+                .map(|bytes| bytes.to_vec())
+                .map_err(bray_package_interface::PackageImplementationArtifactBuildError::InvalidArtifact)
         })
         .map_err(|error| format!("foreign native package {name} encoding failed: {error:?}"))
 }
@@ -186,9 +174,7 @@ pub(crate) fn standard_library_inputs(
             record
                 .input(resolver.root().path())
                 .load_implementation()
-                .map_err(|error| {
-                    format!("foreign host native dependency could not load: {error:?}")
-                })?,
+                .map_err(|error| format!("foreign host native dependency could not load: {error:?}"))?,
         );
     }
 
@@ -206,22 +192,15 @@ pub(crate) fn dependency_inputs(
         .iter()
         .chain(dependencies)
         .enumerate()
-        .filter_map(
-            |(ordinal, artifact)| match artifact.native_representation(None) {
-                Ok(Some((_, index))) => Some(Ok((artifact, index))),
-                Ok(None) => {
-                    assert!(
-                        ordinal >= owned.len(),
-                        "foreign host owned packages must publish native objects"
-                    );
+        .filter_map(|(ordinal, artifact)| match artifact.native_representation(None) {
+            Ok(Some((_, index))) => Some(Ok((artifact, index))),
+            Ok(None) => {
+                assert!(ordinal >= owned.len(), "foreign host owned packages must publish native objects");
 
-                    None
-                }
-                Err(error) => Some(Err(format!(
-                    "foreign host package index is invalid: {error:?}"
-                ))),
-            },
-        )
+                None
+            }
+            Err(error) => Some(Err(format!("foreign host package index is invalid: {error:?}"))),
+        })
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .unzip();
@@ -231,10 +210,7 @@ pub(crate) fn dependency_inputs(
         .take(owned.len())
         .enumerate()
         .flat_map(|(artifact, index)| {
-            index.units().iter().map(move |unit| NativeUnitLocation {
-                artifact,
-                digest: unit.digest(),
-            })
+            index.units().iter().map(move |unit| NativeUnitLocation { artifact, digest: unit.digest() })
         })
         .collect::<Vec<_>>();
 
@@ -262,9 +238,7 @@ pub(crate) fn dependency_inputs(
 
             let fallback = match unit.summary() {
                 NativeUnitSummary::Exact { definitions, .. } => {
-                    definitions.iter().any(|definition| {
-                        definition.selection() == &NativeDefinitionSelection::Fallback
-                    })
+                    definitions.iter().any(|definition| definition.selection() == &NativeDefinitionSelection::Fallback)
                 }
                 NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. } => false,
             };
@@ -275,11 +249,7 @@ pub(crate) fn dependency_inputs(
                 return Ok(None);
             }
 
-            assert_ne!(
-                unit.kind(),
-                NativeUnitKind::Bitcode,
-                "foreign host requires linkable package inputs"
-            );
+            assert_ne!(unit.kind(), NativeUnitKind::Bitcode, "foreign host requires linkable package inputs");
 
             let bytes = artifacts[location.artifact]
                 .native_unit_bytes(location.digest.bytes())
@@ -288,26 +258,14 @@ pub(crate) fn dependency_inputs(
 
             let path = output.join(unit.kind().file_name(location.digest, index.target()));
 
-            std::fs::write(&path, &bytes).map_err(|error| {
-                format!(
-                    "could not stage foreign host dependency {}: {error}",
-                    path.display()
-                )
-            })?;
+            std::fs::write(&path, &bytes)
+                .map_err(|error| format!("could not stage foreign host dependency {}: {error}", path.display()))?;
 
-            Ok(Some(StagedNativeUnit {
-                kind: unit.kind(),
-                path,
-                fallback,
-                owner,
-            }))
+            Ok(Some(StagedNativeUnit { kind: unit.kind(), path, fallback, owner }))
         })
         .collect::<Result<Vec<_>, String>>()?;
 
-    Ok((
-        inputs.into_iter().flatten().collect(),
-        links.into_iter().collect(),
-    ))
+    Ok((inputs.into_iter().flatten().collect(), links.into_iter().collect()))
 }
 
 fn index(
@@ -347,16 +305,10 @@ mod tests {
         )
         .expect("fixture `publish` call must succeed");
 
-        let artifact = PackageImplementationArtifact::try_from_bytes(
-            bytes,
-            InterfaceValidationLimits::default(),
-        )
-        .expect("fixture from bytes must succeed");
+        let artifact = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default())
+            .expect("fixture from bytes must succeed");
 
-        assert_eq!(
-            artifact.identity().interface().package().as_str(),
-            "native.provider"
-        );
+        assert_eq!(artifact.identity().interface().package().as_str(), "native.provider");
 
         let index = artifact
             .native_variant(NativeUnitKind::Object)

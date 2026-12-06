@@ -1,21 +1,19 @@
 use bray_bound_tree::{
-    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundUnitId,
-    BoundUnitKey, BoundUnitRoot,
+    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundUnitId, BoundUnitKey,
+    BoundUnitRoot,
 };
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, LocalScopeId, PredicateDefinitionSymbolId,
-    PredicateSignatureTemplateQuery, SymbolQueryRequest,
+    AnySymbolId, CallableSignatureQuery, LocalScopeId, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
+    SymbolQueryRequest,
 };
 use bray_syntax::{
-    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, TypeExpressionSyntax,
-    WithClauseSyntax,
+    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, TypeExpressionSyntax, WithClauseSyntax,
 };
 
 use super::BoundUnitBindingError;
 use super::support::{
-    anchored_descendant, create_binder, error_type, insert_callable_inputs, insert_surface,
-    map_binding_error, map_query_error, missing_owner, missing_syntax, path_context,
-    push_callable_inputs,
+    anchored_descendant, create_binder, error_type, insert_callable_inputs, insert_surface, map_binding_error,
+    map_query_error, missing_owner, missing_syntax, path_context, push_callable_inputs,
 };
 use crate::binder::{Binder, BinderOutput};
 use crate::binding::{ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
@@ -112,24 +110,17 @@ where
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
     let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(key.declared_owner())
-            .ok_or_else(|| missing_owner(&key, None))?;
+        let owner =
+            binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| missing_owner(&key, None))?;
 
         callable_normal_completion_has_value(binding_context, owner).map_err(map_query_error)?
     } else {
         false
     };
 
-    bind_expression_sequence_unit(
-        binding_context,
-        unit,
-        key,
-        true,
-        has_result,
-        |binder, scope| push_callable_inputs(binder, scope).map(|_| ()),
-    )
+    bind_expression_sequence_unit(binding_context, unit, key, true, has_result, |binder, scope| {
+        push_callable_inputs(binder, scope).map(|_| ())
+    })
 }
 
 fn bind_expression_unit<C>(
@@ -151,32 +142,25 @@ fn bind_embedded_constant_unit<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    if let Some(syntax) =
-        anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax())
-    {
+    if let Some(syntax) = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax()) {
         return bind_expression_root_unit(
             binding_context,
             unit,
             key,
             |_, _| Ok(()),
-            move |expression_binder, binder, scope| {
-                expression_binder.bind_expression(binder, scope, Some(&syntax))
-            },
+            move |expression_binder, binder, scope| expression_binder.bind_expression(binder, scope, Some(&syntax)),
         );
     }
 
-    let syntax =
-        anchored_descendant::<_, TypeExpressionSyntax>(binding_context, key.source().syntax())
-            .ok_or_else(|| missing_syntax(&key))?;
+    let syntax = anchored_descendant::<_, TypeExpressionSyntax>(binding_context, key.source().syntax())
+        .ok_or_else(|| missing_syntax(&key))?;
 
     bind_expression_root_unit(
         binding_context,
         unit,
         key,
         |_, _| Ok(()),
-        move |expression_binder, binder, scope| {
-            expression_binder.bind_type_expression_value(binder, scope, &syntax)
-        },
+        move |expression_binder, binder, scope| expression_binder.bind_type_expression_value(binder, scope, &syntax),
     )
 }
 
@@ -208,10 +192,7 @@ fn bind_expression_unit_with_scope<C>(
     binding_context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    configure_scope: impl FnOnce(
-        &mut Binder<'_, C>,
-        LocalScopeId,
-    ) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
+    configure_scope: impl FnOnce(&mut Binder<'_, C>, LocalScopeId) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
 ) -> Result<(BinderOutput, BoundExpressionId), BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
@@ -219,31 +200,21 @@ where
     let syntax = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax())
         .ok_or_else(|| missing_syntax(&key))?;
 
-    bind_expression_root_unit(
-        binding_context,
-        unit,
-        key,
-        configure_scope,
-        move |expression_binder, binder, scope| {
-            expression_binder.bind_expression(binder, scope, Some(&syntax))
-        },
-    )
+    bind_expression_root_unit(binding_context, unit, key, configure_scope, move |expression_binder, binder, scope| {
+        expression_binder.bind_expression(binder, scope, Some(&syntax))
+    })
 }
 
 fn bind_expression_root_unit<C>(
     binding_context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    configure_scope: impl FnOnce(
-        &mut Binder<'_, C>,
-        LocalScopeId,
-    ) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
+    configure_scope: impl FnOnce(&mut Binder<'_, C>, LocalScopeId) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
     bind_root: impl FnOnce(
         &mut ExpressionBinder,
         &mut Binder<'_, C>,
         LocalScopeId,
-    )
-        -> Result<BoundExpressionId, crate::binding::BindingError<C::UpstreamError>>,
+    ) -> Result<BoundExpressionId, crate::binding::BindingError<C::UpstreamError>>,
 ) -> Result<(BinderOutput, BoundExpressionId), BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
@@ -263,8 +234,7 @@ where
         _ => ExpressionBinder::new(path_context, error_type),
     };
 
-    let root =
-        bind_root(&mut expression_binder, &mut binder, root_scope).map_err(map_binding_error)?;
+    let root = bind_root(&mut expression_binder, &mut binder, root_scope).map_err(map_binding_error)?;
 
     let output = binder.finish();
 
@@ -304,17 +274,10 @@ where
     let signature = binder
         .binding_context()
         .symbol_semantics()
-        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-            parameter.owner(),
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))
         .map_err(map_query_error)?;
 
-    insert_callable_inputs(
-        binder,
-        scope,
-        signature.value(),
-        parameter.ordinal() as usize,
-    )
+    insert_callable_inputs(binder, scope, signature.value(), parameter.ordinal() as usize)
 }
 
 fn push_predicate_inputs<C>(
@@ -335,9 +298,7 @@ where
     let signature = binder
         .binding_context()
         .symbol_semantics()
-        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(
-            owner,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(owner))
         .map_err(map_query_error)?;
 
     for parameter in signature.value().parameters() {
@@ -359,10 +320,7 @@ fn bind_expression_sequence_unit<C>(
     key: BoundUnitKey,
     uses_contract_scope: bool,
     has_contract_result: bool,
-    configure_scope: impl FnOnce(
-        &mut Binder<'_, C>,
-        LocalScopeId,
-    ) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
+    configure_scope: impl FnOnce(&mut Binder<'_, C>, LocalScopeId) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
 ) -> Result<(BinderOutput, BoundBlockId), BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
@@ -370,8 +328,7 @@ where
     let source = key.source();
     let syntax = source.syntax();
 
-    let expressions = anchored_expression_sequence(binding_context, syntax)
-        .ok_or_else(|| missing_syntax(&key))?;
+    let expressions = anchored_expression_sequence(binding_context, syntax).ok_or_else(|| missing_syntax(&key))?;
 
     bind_expression_sequence(
         binding_context,
@@ -396,10 +353,8 @@ where
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
     let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(key.declared_owner())
-            .ok_or_else(|| missing_owner(&key, None))?;
+        let owner =
+            binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| missing_owner(&key, None))?;
 
         callable_normal_completion_has_value(binding_context, owner).map_err(map_query_error)?
     } else {
@@ -424,10 +379,7 @@ where
         expressions.into_iter().collect(),
     )?;
 
-    Ok(assemble_bound_unit(
-        output,
-        BoundUnitRoot::ExpressionSequence(root),
-    ))
+    Ok(assemble_bound_unit(output, BoundUnitRoot::ExpressionSequence(root)))
 }
 
 /// Binds contract type inputs as declaration-local placeholders with stable parameter ordinals.
@@ -435,20 +387,10 @@ pub fn bind_callable_type_clause<C>(
     context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    parameters: &[(
-        bray_symbols::CallableParameterName,
-        bray_symbols::TypeId,
-        bray_declarations::SyntaxAnchor,
-    )],
+    parameters: &[(bray_symbols::CallableParameterName, bray_symbols::TypeId, bray_declarations::SyntaxAnchor)],
     result: bray_symbols::TypeId,
     expressions: Vec<ExpressionSyntax>,
-) -> Result<
-    (
-        BoundUnitComputation,
-        Vec<bray_bound_tree::BoundReferenceTarget>,
-    ),
-    BoundUnitBindingError<C::UpstreamError>,
->
+) -> Result<(BoundUnitComputation, Vec<bray_bound_tree::BoundReferenceTarget>), BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
 {
@@ -463,10 +405,7 @@ where
         has_result,
         |binder, root| {
             if let Some(symbol) = binder.unit().postcondition_result(root) {
-                binder.record_value_type(
-                    bray_bound_tree::BoundReferenceTarget::Local(symbol.into()),
-                    result,
-                );
+                binder.record_value_type(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), result);
             }
 
             for (ordinal, (name, ty, anchor)) in parameters.iter().enumerate() {
@@ -489,10 +428,7 @@ where
         expressions,
     )?;
 
-    Ok((
-        assemble_bound_unit(output, BoundUnitRoot::ExpressionSequence(root)),
-        references,
-    ))
+    Ok((assemble_bound_unit(output, BoundUnitRoot::ExpressionSequence(root)), references))
 }
 
 fn bind_expression_sequence<C>(
@@ -501,10 +437,7 @@ fn bind_expression_sequence<C>(
     key: BoundUnitKey,
     uses_contract_scope: bool,
     has_contract_result: bool,
-    configure_scope: impl FnOnce(
-        &mut Binder<'_, C>,
-        LocalScopeId,
-    ) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
+    configure_scope: impl FnOnce(&mut Binder<'_, C>, LocalScopeId) -> Result<(), BoundUnitBindingError<C::UpstreamError>>,
     expressions: Vec<ExpressionSyntax>,
 ) -> Result<(BinderOutput, BoundBlockId), BoundUnitBindingError<C::UpstreamError>>
 where
@@ -524,8 +457,7 @@ where
     let root_scope = binder.unit().root_scope();
 
     let expression_scope = if uses_contract_scope {
-        push_contract_scope(&mut binder, root_scope, syntax, has_contract_result)
-            .map_err(map_binding_error)?
+        push_contract_scope(&mut binder, root_scope, syntax, has_contract_result).map_err(map_binding_error)?
     } else {
         root_scope
     };
@@ -548,17 +480,10 @@ where
 
     let is_recovered = is_recovered
         || roots.iter().any(|root| {
-            binder
-                .unit_view()
-                .expression(*root)
-                .is_none_or(bray_bound_tree::BoundExpression::is_recovered)
+            binder.unit_view().expression(*root).is_none_or(bray_bound_tree::BoundExpression::is_recovered)
         });
 
-    let block = BoundBlock::new(
-        origin,
-        roots.iter().copied().map(BoundBlockItem::Expression),
-        is_recovered,
-    );
+    let block = BoundBlock::new(origin, roots.iter().copied().map(BoundBlockItem::Expression), is_recovered);
 
     let root = binder
         .unit_mut()
@@ -581,29 +506,17 @@ where
 {
     match anchor.syntax_kind() {
         SyntaxKind::Expression => {
-            anchored_descendant::<_, ExpressionSyntax>(binding_context, anchor)
-                .map(|expression| vec![expression])
+            anchored_descendant::<_, ExpressionSyntax>(binding_context, anchor).map(|expression| vec![expression])
         }
-        SyntaxKind::WhenClause => {
-            anchored_descendant::<_, bray_syntax::WhenClauseSyntax>(binding_context, anchor)
-                .map(|clause| vec![clause.condition()])
-        }
-        SyntaxKind::RequiresClause => {
-            anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
-                .map(|clause| clause.expressions().collect())
-        }
-        SyntaxKind::EnsuresClause => {
-            anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
-                .map(|clause| clause.expressions().collect())
-        }
-        SyntaxKind::WithClause => {
-            anchored_descendant::<_, WithClauseSyntax>(binding_context, anchor).map(|clause| {
-                clause
-                    .expressions()
-                    .filter(|expression| expression.trait_satisfaction_constraint().is_none())
-                    .collect()
-            })
-        }
+        SyntaxKind::WhenClause => anchored_descendant::<_, bray_syntax::WhenClauseSyntax>(binding_context, anchor)
+            .map(|clause| vec![clause.condition()]),
+        SyntaxKind::RequiresClause => anchored_descendant::<_, RequiresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().collect()),
+        SyntaxKind::EnsuresClause => anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
+            .map(|clause| clause.expressions().collect()),
+        SyntaxKind::WithClause => anchored_descendant::<_, WithClauseSyntax>(binding_context, anchor).map(|clause| {
+            clause.expressions().filter(|expression| expression.trait_satisfaction_constraint().is_none()).collect()
+        }),
         _ => None,
     }
 }

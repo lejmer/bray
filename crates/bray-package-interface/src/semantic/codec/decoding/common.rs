@@ -9,12 +9,11 @@ pub(super) fn validate_record_count(
 
     for count in counts {
         total = total
-            .checked_add(u64::try_from(count).map_err(|_| {
-                crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount)
-            })?)
-            .ok_or(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::RecordCount,
-            ))?;
+            .checked_add(
+                u64::try_from(count)
+                    .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount))?,
+            )
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordCount))?;
     }
 
     if total != section.record_count() {
@@ -32,8 +31,6 @@ pub(super) fn validate_record_count(
 }
 
 pub(super) fn decode_tag<T: WireTag>(value: u32) -> Result<T, InterfaceValidationError> {
-    T::from_wire(value).ok_or(crate::semantic::codec::invalid_discriminant(
-        crate::InterfaceValidationField::Discriminant,
-        value,
-    ))
+    T::from_wire(value)
+        .ok_or(crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Discriminant, value))
 }

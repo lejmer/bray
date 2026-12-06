@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::compilation;
 use super::fixtures::assert_lowers_without_errors;
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_exposed() {
@@ -61,28 +61,20 @@ fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_expos
             let valid = valid && !fields.contains("DataPointer");
             let application = compilation(&source);
 
-            assert!(
-                !application.syntax_tree_result().diagnostics().has_errors(),
-                "{source}"
-            );
+            assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
             let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-            assert_eq!(
-                !checked.diagnostics().has_errors(),
-                valid,
-                "{source}: {checked:#?}"
-            );
+            assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
         }
     }
 }
 
 #[test]
 fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
-    for (parameter, subject, binding) in [
-        ("pos owner: &Owner", "owner", ""),
-        ("pos original: Owner", "original", "let owner = &original;"),
-    ] {
+    for (parameter, subject, binding) in
+        [("pos owner: &Owner", "owner", ""), ("pos original: Owner", "original", "let owner = &original;")]
+    {
         for (use_owner, valid) in [
             ("observe(&owner.acquisition);", true),
             ("let fabricated: Marker = {}; observe(&fabricated);", false),
@@ -183,16 +175,17 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
             ""
         };
 
-        for publication in ["", "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner));"] {
-        let capabilities = match (raw, publication.is_empty()) {
-            (true, false) => "uses(intrinsic, raw_memory, unchecked_init)",
-            (true, true) => "uses(raw_memory, unchecked_init)",
-            (false, false) => "uses(intrinsic)",
-            (false, true) => "",
-        };
+        for publication in ["", "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner));"]
+        {
+            let capabilities = match (raw, publication.is_empty()) {
+                (true, false) => "uses(intrinsic, raw_memory, unchecked_init)",
+                (true, true) => "uses(raw_memory, unchecked_init)",
+                (false, false) => "uses(intrinsic)",
+                (false, true) => "",
+            };
 
-        let source = format!(
-            r#"
+            let source = format!(
+                r#"
             trusted module app;
             using core.memory;
             using core.target;
@@ -225,19 +218,19 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
                 observe(&owner.acquisition);
             }}
             "#
-        );
-
-        let application = compilation(&source);
-        let diagnostics = application.check_diagnostics();
-
-        bray_testing::assert_error_free(diagnostics, valid, &source);
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                &diagnostics,
-                DiagnosticKind::CheckingTrustedObligationNotProven,
             );
-        }
+
+            let application = compilation(&source);
+            let diagnostics = application.check_diagnostics();
+
+            bray_testing::assert_error_free(diagnostics, valid, &source);
+
+            if !valid {
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    &diagnostics,
+                    DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
+            }
         }
     }
 }
@@ -285,28 +278,19 @@ fn guarded_owner_authority_uses_entry_values_after_mutation_and_opaque_calls() {
 
         let application = compilation(&source);
 
-        assert!(
-            !application.syntax_tree_result().diagnostics().has_errors(),
-            "{source}"
-        );
+        assert!(!application.syntax_tree_result().diagnostics().has_errors(), "{source}");
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
 }
 
 #[test]
 fn shared_marker_borrows_preserve_the_original_owner_without_mutable_authority() {
-    for (parameter, argument, valid) in [
-        ("&Owner", "&owner", true),
-        ("&mut Owner", "&mut owner", true),
-        ("&Marker", "&owner.marker", true),
-    ] {
+    for (parameter, argument, valid) in
+        [("&Owner", "&owner", true), ("&mut Owner", "&mut owner", true), ("&Marker", "&owner.marker", true)]
+    {
         let source = format!(
             r#"
             trusted module app;

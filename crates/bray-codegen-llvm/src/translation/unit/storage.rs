@@ -25,10 +25,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 let global = self
                     .module
                     .get_global(mapping.symbol().as_str())
-                    .unwrap_or_else(|| {
-                        self.module
-                            .add_global(pointee, None, mapping.symbol().as_str())
-                    });
+                    .unwrap_or_else(|| self.module.add_global(pointee, None, mapping.symbol().as_str()));
 
                 let optional = mapping.presence() == bray_symbols::NativeSymbolPresence::Optional;
 
@@ -50,10 +47,7 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 .expect("checked MIR translation requires an established mapping or value"),
         };
 
-        llvm(
-            self.builder
-                .build_store(destination, global.as_pointer_value()),
-        )?;
+        llvm(self.builder.build_store(destination, global.as_pointer_value()))?;
 
         Ok(())
     }

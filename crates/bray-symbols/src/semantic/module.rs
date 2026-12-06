@@ -1,8 +1,8 @@
 use bray_declarations::DeclarationId;
 
 use crate::{
-    AnySymbolId, MemberCollectionBuildError, MemberEntry, MemberLookupIndex, MemberLookupResult,
-    MemberValidity, MemberVisibility, SymbolName,
+    AnySymbolId, MemberCollectionBuildError, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity,
+    MemberVisibility, SymbolName,
 };
 
 /// One validated module-level using declaration.
@@ -15,16 +15,8 @@ pub struct ModuleUsing {
 
 impl ModuleUsing {
     /// Creates one using relationship to an exact declaration identity.
-    pub const fn new(
-        declaration: DeclarationId,
-        target: AnySymbolId,
-        permits_internal_access: bool,
-    ) -> Self {
-        Self {
-            declaration,
-            target,
-            permits_internal_access,
-        }
+    pub const fn new(declaration: DeclarationId, target: AnySymbolId, permits_internal_access: bool) -> Self {
+        Self { declaration, target, permits_internal_access }
     }
 
     /// Returns the source declaration that introduced this relationship.
@@ -60,12 +52,7 @@ impl ModuleReExport {
         target: AnySymbolId,
         visibility: MemberVisibility,
     ) -> Self {
-        Self {
-            declaration,
-            name,
-            target,
-            visibility,
-        }
+        Self { declaration, name, target, visibility }
     }
 
     /// Returns the source declaration that introduced this lookup edge.
@@ -108,19 +95,10 @@ impl ModuleSurface {
 
         let lookup = MemberLookupIndex::new(re_exports.iter().map(|edge| {
             // The record and lookup index share the export name's Arc-backed text.
-            MemberEntry::new(
-                edge.target,
-                edge.name.clone(),
-                edge.visibility,
-                MemberValidity::Valid,
-            )
+            MemberEntry::new(edge.target, edge.name.clone(), edge.visibility, MemberValidity::Valid)
         }))?;
 
-        Ok(Self {
-            usings,
-            re_exports,
-            lookup,
-        })
+        Ok(Self { usings, re_exports, lookup })
     }
 
     /// Returns validated using relationships in canonical declaration order.
@@ -158,24 +136,16 @@ mod tests {
     use bray_declarations::DeclarationId;
 
     use super::{ModuleReExport, ModuleSurface, ModuleUsing};
-    use crate::{
-        AnySymbolId, FunctionSymbolId, MemberLookupResult, MemberVisibility, SymbolId, SymbolName,
-    };
+    use crate::{AnySymbolId, FunctionSymbolId, MemberLookupResult, MemberVisibility, SymbolId, SymbolName};
 
     #[test]
     fn module_surfaces_preserve_relationships_and_lookup_target_identity() {
         let target = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(7)));
         let using = ModuleUsing::new(DeclarationId::new(1), target, true);
 
-        let name =
-            SymbolName::try_new("run").unwrap_or_else(|| panic!("test export name must be valid"));
+        let name = SymbolName::try_new("run").unwrap_or_else(|| panic!("test export name must be valid"));
 
-        let export = ModuleReExport::new(
-            DeclarationId::new(2),
-            name,
-            target,
-            MemberVisibility::Internal,
-        );
+        let export = ModuleReExport::new(DeclarationId::new(2), name, target, MemberVisibility::Internal);
 
         let surface = ModuleSurface::new([using], [export])
             .unwrap_or_else(|error| panic!("test module surface must build: {error:?}"));
@@ -184,9 +154,6 @@ mod tests {
         assert_eq!(surface.re_exports()[0].target(), target);
         assert_eq!(surface.lookup("run"), MemberLookupResult::Found(target));
 
-        assert_eq!(
-            surface.lookup_public("run"),
-            MemberLookupResult::Inaccessible(Box::new([target]))
-        );
+        assert_eq!(surface.lookup_public("run"), MemberLookupResult::Inaccessible(Box::new([target])));
     }
 }

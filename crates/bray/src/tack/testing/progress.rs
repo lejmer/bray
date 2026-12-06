@@ -1,17 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use bray_messages::{
-    TestReportActivity, TestReportLineKind, TestReportMessageRenderer, TestReportOutcome,
-};
-use bray_test_protocol::{
-    TestCommandReport, TestExecutionPlan, TestIdentity, TestInvocationResult,
-};
+use bray_messages::{TestReportActivity, TestReportLineKind, TestReportMessageRenderer, TestReportOutcome};
+use bray_test_protocol::{TestCommandReport, TestExecutionPlan, TestIdentity, TestInvocationResult};
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 
-use super::report::{
-    operation_width, outcome_state, render_details, report_outcome, summary_state, summary_status,
-};
+use super::report::{operation_width, outcome_state, render_details, report_outcome, summary_state, summary_status};
 use crate::tack::progress::{
     ProgressVisualState, empty_count, empty_percentage, max_column_width, padded, terminal_heading,
     terminal_line_style, terminal_progress,
@@ -88,11 +82,8 @@ impl TerminalTestProgress {
         let heading = terminal_heading(&progress, messages.heading(plan.invocations().len()));
         let operation_width = operation_width(messages);
 
-        let identities = plan
-            .invocations()
-            .iter()
-            .map(|invocation| invocation.identity().to_string())
-            .collect::<Vec<_>>();
+        let identities =
+            plan.invocations().iter().map(|invocation| invocation.identity().to_string()).collect::<Vec<_>>();
 
         let subject_width = max_column_width(identities.iter().map(String::as_str));
 
@@ -110,20 +101,11 @@ impl TerminalTestProgress {
                     String::new(),
                 ));
 
-                bar.set_prefix(padded(
-                    messages.activity_operation(TestReportActivity::Waiting),
-                    operation_width,
-                ));
+                bar.set_prefix(padded(messages.activity_operation(TestReportActivity::Waiting), operation_width));
 
                 bar.set_message(padded(&identity, subject_width));
 
-                (
-                    invocation.identity().clone(),
-                    TestTerminalLine {
-                        bar,
-                        finished: false,
-                    },
-                )
+                (invocation.identity().clone(), TestTerminalLine { bar, finished: false })
             })
             .collect();
 
@@ -156,11 +138,8 @@ impl TerminalTestProgress {
             String::new(),
         ));
 
-        test.bar.set_prefix(padded(
-            self.messages
-                .activity_operation(TestReportActivity::Running),
-            self.operation_width,
-        ));
+        test.bar
+            .set_prefix(padded(self.messages.activity_operation(TestReportActivity::Running), self.operation_width));
 
         test.bar.enable_steady_tick(Duration::from_millis(80));
     }
@@ -185,17 +164,9 @@ impl TerminalTestProgress {
 
         test.bar.set_position(1);
 
-        test.bar.set_style(line_style(
-            self.messages,
-            TestReportLineKind::Result,
-            state,
-            String::new(),
-        ));
+        test.bar.set_style(line_style(self.messages, TestReportLineKind::Result, state, String::new()));
 
-        test.bar.set_prefix(padded(
-            self.messages.result_operation(outcome),
-            self.operation_width,
-        ));
+        test.bar.set_prefix(padded(self.messages.result_operation(outcome), self.operation_width));
 
         test.bar.finish();
         test.finished = true;
@@ -210,11 +181,7 @@ impl TerminalTestProgress {
         let state = summary_state(status);
         let counts = report.counts();
 
-        let detail = self.messages.summary_counts(
-            counts.passed(),
-            counts.failed(),
-            report.selection().filtered_out(),
-        );
+        let detail = self.messages.summary_counts(counts.passed(), counts.failed(), report.selection().filtered_out());
 
         let details = render_details(report, show_output);
 
@@ -235,10 +202,7 @@ impl TerminalTestProgress {
             padded(&detail, self.subject_width),
         ));
 
-        summary.set_prefix(padded(
-            self.messages.summary_operation(status),
-            self.operation_width,
-        ));
+        summary.set_prefix(padded(self.messages.summary_operation(status), self.operation_width));
 
         if let Some(duration) = report.duration() {
             summary.set_elapsed(duration.duration());
@@ -254,9 +218,7 @@ impl TerminalTestProgress {
             return;
         }
 
-        let operation = self
-            .messages
-            .result_operation(TestReportOutcome::InfrastructureFailed);
+        let operation = self.messages.result_operation(TestReportOutcome::InfrastructureFailed);
 
         for test in self.tests.values_mut().filter(|test| !test.finished) {
             test.bar.disable_steady_tick();

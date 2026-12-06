@@ -3,15 +3,12 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_codegen::{
-    AssemblySyntaxKind, CodegenInstanceKey, DebugInformationMode, DebugInformationOutputMode,
-    LinkableArtifactKind,
+    AssemblySyntaxKind, CodegenInstanceKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
 };
 use bray_emitter::{BackendEmissionPolicy, EmissionBackend};
 use bray_ir::{MirUnitId, MirUnitKey};
 use bray_linker::Linker;
-use bray_runtime_interface::{
-    RuntimeArtifact, RuntimeArtifactPurpose, RuntimeArtifactSelection, RuntimeCapability,
-};
+use bray_runtime_interface::{RuntimeArtifact, RuntimeArtifactPurpose, RuntimeArtifactSelection, RuntimeCapability};
 use bray_symbols::{CallableDefinitionId, ProductIdentity, ProductKind};
 
 use super::super::error::NativeProductPlanningError;
@@ -54,8 +51,7 @@ impl Compilation {
 
         if matches!(
             configuration,
-            crate::BuildConfiguration::ObservedRelease
-                | crate::BuildConfiguration::TimedRelease { .. }
+            crate::BuildConfiguration::ObservedRelease | crate::BuildConfiguration::TimedRelease { .. }
         ) {
             required_capabilities.push(RuntimeCapability::PerformanceObservation);
         }
@@ -85,11 +81,7 @@ impl Compilation {
             }),
             Arc::from(required_capabilities.clone()),
             Arc::from(
-                linker
-                    .into_iter()
-                    .flat_map(|(linker, _)| linker.driver_identities())
-                    .cloned()
-                    .collect::<Vec<_>>(),
+                linker.into_iter().flat_map(|(linker, _)| linker.driver_identities()).cloned().collect::<Vec<_>>(),
             ),
         );
 
@@ -132,11 +124,7 @@ impl Compilation {
         linker: Option<(&Linker, bray_linker::LinkedProductKind)>,
         cancellation: &CancellationToken,
     ) -> Result<NativeProductPlan, NativeProductPlanningError> {
-        let target = self
-            .selected_target()
-            .target()
-            .codegen_target()
-            .map_err(FactQueryError::from)?;
+        let target = self.selected_target().target().codegen_target().map_err(FactQueryError::from)?;
 
         let options = configuration.codegen_options();
 
@@ -159,17 +147,15 @@ impl Compilation {
         .filter_map(CallableDefinitionId::try_new)
         .collect::<BTreeSet<_>>();
 
-        let source_roots = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativeRootSelection,
-            || {
+        let source_roots =
+            self.profile_native_product_operation(crate::profile::ProfileOperation::NativeRootSelection, || {
                 self.product_root_instances(
                     semantic.value(),
                     test_discovery.as_deref().map(|discovery| discovery.value()),
                     &target,
                     cancellation,
                 )
-            },
-        )?;
+            })?;
 
         let entry_roots = source_roots
             .iter()
@@ -182,13 +168,10 @@ impl Compilation {
             .collect::<Vec<_>>();
 
         // Native product plans retain the exact immutable catalog selected for this host.
-        let test_catalog = test_discovery
-            .as_ref()
-            .map(|discovery| discovery.value().catalog().clone());
+        let test_catalog = test_discovery.as_ref().map(|discovery| discovery.value().catalog().clone());
 
         let final_image = semantic.value().kind() != ProductKind::Library
-            || linker
-                .is_some_and(|(_, kind)| kind == bray_linker::LinkedProductKind::SharedLibrary);
+            || linker.is_some_and(|(_, kind)| kind == bray_linker::LinkedProductKind::SharedLibrary);
 
         let super::super::preparation::NativeCodegenPreparation {
             native_links,
@@ -215,9 +198,8 @@ impl Compilation {
             cancellation,
         )?;
 
-        let product_host = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativePlanFinalization,
-            || {
+        let product_host =
+            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
                 self.codegen_product_host_mapping(
                     &product,
                     &mappings,
@@ -228,13 +210,11 @@ impl Compilation {
                     runtime_dependencies,
                     &target,
                 )
-            },
-        )?;
+            })?;
 
         let product_host = product_host.map(|host| {
             host.with_final_image(final_image).with_independent_load(
-                linker
-                    .is_some_and(|(_, kind)| kind == bray_linker::LinkedProductKind::SharedLibrary),
+                linker.is_some_and(|(_, kind)| kind == bray_linker::LinkedProductKind::SharedLibrary),
             )
         });
 
@@ -247,17 +227,11 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        let codegen = self
-            .state
-            .codegen
-            .as_ref()
-            .ok_or(NativeProductPlanningError::CodegenUnavailable)?;
+        let codegen = self.state.codegen.as_ref().ok_or(NativeProductPlanningError::CodegenUnavailable)?;
 
         let debug_output = match options.debug_information() {
             DebugInformationMode::None => DebugInformationOutputMode::Omit,
-            DebugInformationMode::LineTables | DebugInformationMode::Full => {
-                DebugInformationOutputMode::Embedded
-            }
+            DebugInformationMode::LineTables | DebugInformationMode::Full => DebugInformationOutputMode::Embedded,
         };
 
         let linkable_artifact = if configuration.uses_thin_lto() {
@@ -266,17 +240,14 @@ impl Compilation {
             LinkableArtifactKind::RelocatableObject
         };
 
-        let serialization =
-            bray_codegen::BackendSerializationOptions::new(AssemblySyntaxKind::TargetDefault)
-                .with_bitcode_semantics(
-                    if configuration.uses_thin_lto()
-                        || configuration == crate::BuildConfiguration::ObjectRelease
-                    {
-                        bray_codegen::BackendBitcodeSemantics::ThinLto
-                    } else {
-                        bray_codegen::BackendBitcodeSemantics::Plain
-                    },
-                );
+        let serialization = bray_codegen::BackendSerializationOptions::new(AssemblySyntaxKind::TargetDefault)
+            .with_bitcode_semantics(
+                if configuration.uses_thin_lto() || configuration == crate::BuildConfiguration::ObjectRelease {
+                    bray_codegen::BackendBitcodeSemantics::ThinLto
+                } else {
+                    bray_codegen::BackendBitcodeSemantics::Plain
+                },
+            );
 
         let policy = BackendEmissionPolicy::new(
             options.debug_information(),
@@ -285,21 +256,18 @@ impl Compilation {
             serialization,
         );
 
-        let backend = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativePlanFinalization,
-            || {
+        let backend =
+            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
                 Ok(EmissionBackend::new(
                     codegen.selected().clone(),
                     codegen.selected_capabilities().clone(),
                     units.iter().map(|unit| unit.key().clone()),
                     policy,
                 ))
-            },
-        )?;
+            })?;
 
-        let link = self.profile_native_product_operation(
-            crate::profile::ProfileOperation::NativePlanFinalization,
-            || {
+        let link =
+            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
                 linker
                     .map(|(_, kind)| {
                         self.product_link_inputs(
@@ -314,8 +282,7 @@ impl Compilation {
                         )
                     })
                     .transpose()
-            },
-        )?;
+            })?;
 
         let (link, selected_native) = match link {
             Some((link, payloads)) => (Some(link), payloads),
@@ -329,8 +296,7 @@ impl Compilation {
             .map(|mapping| mapping.instance().clone())
             .collect::<BTreeSet<_>>();
 
-        let native_statics =
-            planned_native_statics(product_host.as_ref(), &host_statics, &native_statics);
+        let native_statics = planned_native_statics(product_host.as_ref(), &host_statics, &native_statics);
 
         Ok(NativeProductPlan {
             #[cfg(test)]
@@ -366,10 +332,7 @@ impl Compilation {
         )
     }
 
-    pub(in super::super) fn profile_runtime_selection(
-        &self,
-        runtime: Option<&RuntimeArtifactSelection>,
-    ) {
+    pub(in super::super) fn profile_runtime_selection(&self, runtime: Option<&RuntimeArtifactSelection>) {
         let Some(profile) = self.state.fact_runtime.profile() else {
             return;
         };
@@ -402,9 +365,7 @@ impl Compilation {
     }
 }
 
-pub(in super::super) const fn runtime_artifact_purpose(
-    kind: ProductKind,
-) -> RuntimeArtifactPurpose {
+pub(in super::super) const fn runtime_artifact_purpose(kind: ProductKind) -> RuntimeArtifactPurpose {
     match kind {
         ProductKind::Test => RuntimeArtifactPurpose::TestRunner,
         ProductKind::Executable | ProductKind::Library => RuntimeArtifactPurpose::Product,
@@ -431,15 +392,11 @@ fn planned_native_statics(
         .flat_map(|host| host.statics())
         .map(|entry| {
             let local = host_statics.iter().find(|local| {
-                crate::compilation::product::realization::generated_identity(
-                    "static_host",
-                    local.key(),
-                ) == entry.identity().bytes()
+                crate::compilation::product::realization::generated_identity("static_host", local.key())
+                    == entry.identity().bytes()
             });
 
-            let native = native_statics
-                .iter()
-                .find(|native| native.identity() == entry.identity().bytes());
+            let native = native_statics.iter().find(|native| native.identity() == entry.identity().bytes());
 
             let cleanup_lanes = local
                 .into_iter()

@@ -1,8 +1,6 @@
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
-use bray_symbols::{
-    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
-};
+use bray_symbols::{ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey};
 use bray_syntax::{ExpressionSyntax, GenericArgumentSyntax, SourceSyntaxNode};
 
 use super::core::TypeExpressionBinder;
@@ -15,10 +13,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<ConstantExpressionOccurrence, Upstream> {
         let expected = self.bind_compiler_known_type_id(RepresentationRole::ScalarUsize)?;
 
-        Ok(self.constant_expression_occurrence(
-            expression,
-            ConstantExpressionExpectedType::Resolved(expected),
-        ))
+        Ok(self.constant_expression_occurrence(expression, ConstantExpressionExpectedType::Resolved(expected)))
     }
 
     pub(super) fn bind_constant_argument(
@@ -38,9 +33,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return Ok(self.constant_expression_occurrence(argument, expected));
         }
 
-        Err(BindingQueryError::Binding(BindingError::SyntaxContract(
-            SyntaxAnchor::from_node(argument),
-        )))
+        Err(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(argument))))
     }
 
     fn constant_expression_occurrence(

@@ -58,9 +58,7 @@ fn text_contains_recovery_instruction(text: &str) -> bool {
     let clause_starts_with_instruction = text.split(['.', ';']).any(|clause| {
         let clause = clause.trim_start();
 
-        IMPERATIVE_PREFIXES
-            .iter()
-            .any(|prefix| clause.starts_with(prefix))
+        IMPERATIVE_PREFIXES.iter().any(|prefix| clause.starts_with(prefix))
     });
 
     clause_starts_with_instruction
@@ -125,8 +123,6 @@ mod tests {
             assert!(text_contains_recovery_instruction(message), "{message}");
         }
 
-        assert!(!text_contains_recovery_instruction(
-            "selected target does not provide the required capability"
-        ));
+        assert!(!text_contains_recovery_instruction("selected target does not provide the required capability"));
     }
 }

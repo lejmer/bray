@@ -19,8 +19,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let source = self.memory_pointer(source)?;
 
         let count = self.operand(count).map(|value| {
-            int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            int_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })?;
 
         let layout = self.memory_layout(pointee);
@@ -31,21 +30,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.copy.bytes",
         ))?;
 
-        let alignment =
-            crate::conversion::target_value(layout.alignment().get(), "memory_copy_alignment")?;
+        let alignment = crate::conversion::target_value(layout.alignment().get(), "memory_copy_alignment")?;
 
         match kind {
             MemoryCopyKind::NonOverlapping => {
-                llvm(
-                    self.builder
-                        .build_memcpy(destination, alignment, source, alignment, bytes),
-                )?;
+                llvm(self.builder.build_memcpy(destination, alignment, source, alignment, bytes))?;
             }
             MemoryCopyKind::Overlapping => {
-                llvm(
-                    self.builder
-                        .build_memmove(destination, alignment, source, alignment, bytes),
-                )?;
+                llvm(self.builder.build_memmove(destination, alignment, source, alignment, bytes))?;
             }
         }
 
@@ -91,16 +83,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             && let Some(CodegenTypeKind::Array { length, .. }) =
                 self.type_mapping(*target).map(|mapping| mapping.kind())
         {
-            let result = memory
-                .result_type()
-                .expect("checked MIR memory translation requires an established mapping or value");
+            let result =
+                memory.result_type().expect("checked MIR memory translation requires an established mapping or value");
 
-            return Ok(self
-                .types
-                .map(result)?
-                .into_int_type()
-                .const_int(*length, false)
-                .into());
+            return Ok(self.types.map(result)?.into_int_type().const_int(*length, false).into());
         }
 
         let slice = self.operand(slice)?.into_struct_value();
@@ -108,10 +94,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         llvm(self.builder.build_extract_value(slice, 1, "slice.length"))
     }
 
-    pub(super) fn translate_byte_buffer_fill(
-        &mut self,
-        memory: &MirMemoryOperation,
-    ) -> Result<(), CodegenFailure> {
+    pub(super) fn translate_byte_buffer_fill(&mut self, memory: &MirMemoryOperation) -> Result<(), CodegenFailure> {
         let [destination, value, count] = memory.operands() else {
             panic!("checked MIR memory translation violated an established compiler contract");
         };
@@ -119,8 +102,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let destination = self.memory_pointer(destination)?;
 
         let value = self.operand(value).map(|value| {
-            int_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            int_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })?;
 
         let count = self.pointer_sized_memory_operand(count)?;

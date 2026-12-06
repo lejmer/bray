@@ -67,15 +67,8 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
         if width == 16 {
             for bits in 0..=u16::MAX {
                 for operation in [1, 3] {
-                    write_case(
-                        &mut output,
-                        width,
-                        format,
-                        operation,
-                        [u128::from(bits), 0],
-                        [one, 0],
-                    )
-                    .map_err(|error| CommandError::write(&path, error))?;
+                    write_case(&mut output, width, format, operation, [u128::from(bits), 0], [one, 0])
+                        .map_err(|error| CommandError::write(&path, error))?;
                 }
             }
         }
@@ -85,8 +78,7 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
                 let mut values = [0; 4];
 
                 for value in &mut values {
-                    let random =
-                        u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
+                    let random = u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
 
                     *value = if index < 1000 {
                         cases[(advance(&mut state) as usize) % cases.len()]
@@ -95,15 +87,8 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
                     };
                 }
 
-                write_case(
-                    &mut output,
-                    width,
-                    format,
-                    operation,
-                    [values[0], values[1]],
-                    [values[2], values[3]],
-                )
-                .map_err(|error| CommandError::write(&path, error))?;
+                write_case(&mut output, width, format, operation, [values[0], values[1]], [values[2], values[3]])
+                    .map_err(|error| CommandError::write(&path, error))?;
             }
         }
 
@@ -111,18 +96,15 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
             let base = if index < 300 {
                 cases[(advance(&mut state) as usize) % cases.len()]
             } else {
-                let bits =
-                    u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
+                let bits = u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
 
-                (one + (u128::from(advance(&mut state) % 3) << fraction))
-                    | (bits & ((1 << fraction) - 1))
+                (one + (u128::from(advance(&mut state) % 3) << fraction)) | (bits & ((1 << fraction) - 1))
             };
 
             let power = if index < 300 {
                 cases[(advance(&mut state) as usize) % cases.len()]
             } else {
-                let bits =
-                    u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
+                let bits = u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
 
                 let magnitude = (one - (1 << fraction)) | (bits & ((1 << fraction) - 1));
 
@@ -142,8 +124,7 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
             let mut values = [0; 4];
 
             for (component, value) in values.iter_mut().enumerate() {
-                let bits =
-                    u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
+                let bits = u128::from(advance(&mut state)) | (u128::from(advance(&mut state)) << 64);
 
                 let negative = if advance(&mut state) & 1 != 0 {
                     sign
@@ -171,15 +152,8 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
                 };
             }
 
-            write_case(
-                &mut output,
-                width,
-                format,
-                4,
-                [values[0], values[1]],
-                [values[2], values[3]],
-            )
-            .map_err(|error| CommandError::write(&path, error))?;
+            write_case(&mut output, width, format, 4, [values[0], values[1]], [values[2], values[3]])
+                .map_err(|error| CommandError::write(&path, error))?;
         }
     }
 
@@ -197,9 +171,7 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
         .map_err(|error| CommandError::write(&path, error))?;
     }
 
-    output
-        .flush()
-        .map_err(|error| CommandError::write(&path, error))?;
+    output.flush().map_err(|error| CommandError::write(&path, error))?;
 
     Ok(path)
 }

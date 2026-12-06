@@ -25,10 +25,7 @@ impl ExternalToolResponseFile {
             return Err(ExternalToolResponseFileBuildError::EmptyPath);
         }
 
-        Ok(Self {
-            path,
-            contents: contents.into(),
-        })
+        Ok(Self { path, contents: contents.into() })
     }
 
     /// Returns the exact path where the compiler host materializes the response file.
@@ -75,10 +72,7 @@ impl ExternalToolInvocation {
             return Err(ExternalToolInvocationBuildError::EmptyProgram);
         }
 
-        if current_directory
-            .as_ref()
-            .is_some_and(|directory| directory.as_os_str().is_empty())
-        {
+        if current_directory.as_ref().is_some_and(|directory| directory.as_os_str().is_empty()) {
             return Err(ExternalToolInvocationBuildError::EmptyCurrentDirectory);
         }
 
@@ -159,10 +153,7 @@ fn canonical_response_files(
 
     response_files.sort_unstable_by(|left, right| left.path.cmp(&right.path));
 
-    if response_files
-        .windows(2)
-        .any(|pair| pair[0].path == pair[1].path)
-    {
+    if response_files.windows(2).any(|pair| pair[0].path == pair[1].path) {
         return Err(ExternalToolInvocationBuildError::DuplicateResponseFile);
     }
 
@@ -235,44 +226,28 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::sync::Arc;
 
-    use super::{
-        ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile,
-    };
+    use super::{ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile};
 
     #[test]
     fn invocations_canonicalize_environment_and_response_files() {
         let invocation = ExternalToolInvocation::try_new(
             "linker",
             [OsString::from("first"), OsString::from("second")],
-            [
-                (OsString::from("Z_VAR"), OsString::from("last")),
-                (OsString::from("A_VAR"), OsString::from("first")),
-            ],
+            [(OsString::from("Z_VAR"), OsString::from("last")), (OsString::from("A_VAR"), OsString::from("first"))],
             None,
             [response_file("z.rsp"), response_file("a.rsp")],
         )
         .unwrap_or_else(|error| panic!("test invocation should be valid: {error:?}"));
 
-        assert_eq!(
-            invocation.arguments(),
-            [OsStr::new("first"), OsStr::new("second")]
-        );
+        assert_eq!(invocation.arguments(), [OsStr::new("first"), OsStr::new("second")]);
 
         assert_eq!(
-            invocation
-                .environment()
-                .iter()
-                .map(|(name, _)| name.as_os_str())
-                .collect::<Vec<_>>(),
+            invocation.environment().iter().map(|(name, _)| name.as_os_str()).collect::<Vec<_>>(),
             [OsStr::new("A_VAR"), OsStr::new("Z_VAR")]
         );
 
         assert_eq!(
-            invocation
-                .response_files()
-                .iter()
-                .map(|file| file.path())
-                .collect::<Vec<_>>(),
+            invocation.response_files().iter().map(|file| file.path()).collect::<Vec<_>>(),
             [std::path::Path::new("a.rsp"), std::path::Path::new("z.rsp")]
         );
     }
@@ -288,10 +263,7 @@ mod tests {
             ExternalToolInvocation::try_new(
                 "linker",
                 [],
-                [
-                    (OsString::from("PATH"), OsString::from("first")),
-                    (OsString::from("PATH"), OsString::from("second")),
-                ],
+                [(OsString::from("PATH"), OsString::from("first")), (OsString::from("PATH"), OsString::from("second")),],
                 None,
                 [],
             ),

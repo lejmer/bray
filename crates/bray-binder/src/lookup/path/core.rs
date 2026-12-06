@@ -2,22 +2,17 @@ use bray_bound_tree::BoundPatternTarget;
 use bray_diagnostics::{DiagnosticBag, DiagnosticNameKind, DiagnosticResult};
 use bray_source::SourceSnapshot;
 use bray_symbols::{
-    AnySymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleOwnerId, ModuleSymbolId,
-    SymbolGraph,
+    AnySymbolId, ImportedSymbolSkeleton, MemberLookupResult, ModuleOwnerId, ModuleSymbolId, SymbolGraph,
 };
 use bray_syntax::{PathSyntax, SyntaxToken};
 
-use super::super::binding::{
-    NameLookupResult, combine_name_lookups, lookup_surface_name, lookup_unqualified_name,
-};
+use super::super::binding::{NameLookupResult, combine_name_lookups, lookup_surface_name, lookup_unqualified_name};
 use super::super::category::{ResolvedName, ResolvedValueName, classify_value};
-use super::super::diagnostic::{
-    NameReference, lookup_diagnostic, malformed_lookup, report_lookup_result,
-};
+use super::super::diagnostic::{NameReference, lookup_diagnostic, malformed_lookup, report_lookup_result};
 use super::prefix::{
     PathLookup, combine_path_prefixes, compiler_known_module_for_owner, imported_path_prefix,
-    lookup_surface_name_with_imports, module_prefix_as_path_prefix, next_imported_module_prefix,
-    next_module_prefix, path_lookup, path_references, source_module_prefix, token_reference,
+    lookup_surface_name_with_imports, module_prefix_as_path_prefix, next_imported_module_prefix, next_module_prefix,
+    path_lookup, path_references, source_module_prefix, token_reference,
 };
 use crate::{BindingQueryContext, BindingQueryResult, ImportedPathRoot, binder::Binder};
 
@@ -25,8 +20,7 @@ use crate::{BindingQueryContext, BindingQueryResult, ImportedPathRoot, binder::B
 use super::super::binding::lookup_member_index;
 #[cfg(test)]
 use super::super::category::{
-    ResolvedMemberName, ResolvedTypeName, classify_callable_overload, classify_member,
-    classify_trait, classify_type,
+    ResolvedMemberName, ResolvedTypeName, classify_callable_overload, classify_member, classify_trait, classify_type,
 };
 #[cfg(test)]
 use bray_symbols::{CallableOverloadSymbolId, MemberLookupIndex, MemberVisibility, TraitSymbolId};
@@ -49,12 +43,7 @@ impl PathBindingContext {
         module_owner: ModuleOwnerId,
         access: NameAccess,
     ) -> Self {
-        Self {
-            scope,
-            module: Some(module),
-            module_owner,
-            access,
-        }
+        Self { scope, module: Some(module), module_owner, access }
     }
 
     pub(crate) const fn without_module(
@@ -62,12 +51,7 @@ impl PathBindingContext {
         module_owner: ModuleOwnerId,
         access: NameAccess,
     ) -> Self {
-        Self {
-            scope,
-            module: None,
-            module_owner,
-            access,
-        }
+        Self { scope, module: None, module_owner, access }
     }
 
     pub(crate) const fn scope(self) -> bray_symbols::LocalScopeId {
@@ -100,13 +84,9 @@ pub(crate) fn bind_module_path<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    bind_module_path_with_member_lookup(
-        binding_context,
-        module,
-        path,
-        access,
-        &mut |owner, name, access| binding_context.semantic_member_lookup(owner, name, access),
-    )
+    bind_module_path_with_member_lookup(binding_context, module, path, access, &mut |owner, name, access| {
+        binding_context.semantic_member_lookup(owner, name, access)
+    })
 }
 
 #[expect(
@@ -121,15 +101,9 @@ pub(crate) fn bind_source_path<Upstream>(
     path: &PathSyntax,
     access: NameAccess,
     ordinary: NameLookupResult<ResolvedName>,
-    members: &mut impl FnMut(
-        AnySymbolId,
-        &str,
-        NameAccess,
-    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
+    members: &mut impl FnMut(AnySymbolId, &str, NameAccess) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
 ) -> BindingQueryResult<NameLookupResult<ResolvedName>, Upstream> {
-    let module = symbols
-        .module(module)
-        .expect("source path has a module in its symbol graph");
+    let module = symbols.module(module).expect("source path has a module in its symbol graph");
 
     let Some(references) = path_references(path) else {
         return Ok(malformed_lookup());
@@ -165,8 +139,7 @@ where
 
     Ok(binding_context.imported_path_root(components)?.map(|root| {
         root.with_internal_access(
-            acknowledged
-                .is_some_and(|(length, internal)| internal && length > root.consumed_components()),
+            acknowledged.is_some_and(|(length, internal)| internal && length > root.consumed_components()),
         )
     }))
 }
@@ -181,8 +154,7 @@ pub fn bind_surface_path_with_member_lookup<C>(
         AnySymbolId,
         &str,
         NameAccess,
-    )
-        -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
+    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
 ) -> BindingQueryResult<DiagnosticResult<MemberLookupResult<AnySymbolId>>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
@@ -190,40 +162,26 @@ where
     let lookup = bind_module_path_lookup(binding_context, module, path, access, members)?;
     let result = surface_lookup(lookup.result);
 
-    let diagnostics = lookup
-        .reference
-        .map_or_else(DiagnosticBag::new, |reference| {
-            lookup_diagnostic(&reference, DiagnosticNameKind::Symbol, &result)
-                .map_or_else(DiagnosticBag::new, DiagnosticBag::single)
-        });
+    let diagnostics = lookup.reference.map_or_else(DiagnosticBag::new, |reference| {
+        lookup_diagnostic(&reference, DiagnosticNameKind::Symbol, &result)
+            .map_or_else(DiagnosticBag::new, DiagnosticBag::single)
+    });
 
     Ok(DiagnosticResult::new(result, diagnostics))
 }
 
-pub(crate) fn surface_lookup(
-    result: NameLookupResult<ResolvedName>,
-) -> MemberLookupResult<AnySymbolId> {
+pub(crate) fn surface_lookup(result: NameLookupResult<ResolvedName>) -> MemberLookupResult<AnySymbolId> {
     match result {
-        MemberLookupResult::Found(ResolvedName::Surface(symbol)) => {
-            MemberLookupResult::Found(symbol)
-        }
-        MemberLookupResult::Found(ResolvedName::Local(_)) => {
-            MemberLookupResult::Malformed(Box::new([]))
-        }
+        MemberLookupResult::Found(ResolvedName::Surface(symbol)) => MemberLookupResult::Found(symbol),
+        MemberLookupResult::Found(ResolvedName::Local(_)) => MemberLookupResult::Malformed(Box::new([])),
         MemberLookupResult::NotFound => MemberLookupResult::NotFound,
         MemberLookupResult::UndeclaredDependency => MemberLookupResult::UndeclaredDependency,
-        MemberLookupResult::WrongKind(candidates) => {
-            MemberLookupResult::WrongKind(surface_candidates(candidates))
-        }
-        MemberLookupResult::Ambiguous(candidates) => {
-            MemberLookupResult::Ambiguous(surface_candidates(candidates))
-        }
+        MemberLookupResult::WrongKind(candidates) => MemberLookupResult::WrongKind(surface_candidates(candidates)),
+        MemberLookupResult::Ambiguous(candidates) => MemberLookupResult::Ambiguous(surface_candidates(candidates)),
         MemberLookupResult::Inaccessible(candidates) => {
             MemberLookupResult::Inaccessible(surface_candidates(candidates))
         }
-        MemberLookupResult::Malformed(candidates) => {
-            MemberLookupResult::Malformed(surface_candidates(candidates))
-        }
+        MemberLookupResult::Malformed(candidates) => MemberLookupResult::Malformed(surface_candidates(candidates)),
     }
 }
 
@@ -247,8 +205,7 @@ fn bind_module_path_with_member_lookup<C>(
         AnySymbolId,
         &str,
         NameAccess,
-    )
-        -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
+    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
 ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
@@ -265,54 +222,31 @@ pub(super) fn bind_module_path_lookup<C>(
         AnySymbolId,
         &str,
         NameAccess,
-    )
-        -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
+    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, C::UpstreamError>,
 ) -> BindingQueryResult<PathLookup, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
 {
     let Some(module) = binding_context.symbols().module(module) else {
-        return Ok(PathLookup {
-            result: malformed_lookup(),
-            reference: None,
-        });
+        return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
     let Some(references) = path_references(path) else {
-        return Ok(PathLookup {
-            result: malformed_lookup(),
-            reference: None,
-        });
+        return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
     let Some(first) = references.first() else {
-        return Ok(PathLookup {
-            result: malformed_lookup(),
-            reference: None,
-        });
+        return Ok(PathLookup { result: malformed_lookup(), reference: None });
     };
 
-    let components = references
-        .iter()
-        .map(NameReference::text)
-        .collect::<Vec<_>>();
+    let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
     let imported_root = visible_imported_path_root(binding_context, module.id(), &components)?;
     let compiler_known = binding_context.symbols().compiler_known_environment();
 
     let ordinary = combine_name_lookups(
-        lookup_surface_name(
-            binding_context.symbols(),
-            module.id().into(),
-            first.text(),
-            access,
-        ),
-        lookup_surface_name(
-            binding_context.symbols(),
-            compiler_known.id().into(),
-            first.text(),
-            access,
-        ),
+        lookup_surface_name(binding_context.symbols(), module.id().into(), first.text(), access),
+        lookup_surface_name(binding_context.symbols(), compiler_known.id().into(), first.text(), access),
     );
 
     bind_path_with_ordinary(
@@ -428,36 +362,21 @@ where
         context: PathBindingContext,
         path: &PathSyntax,
     ) -> BindingQueryResult<NameLookupResult<AnySymbolId>, C::UpstreamError> {
-        self.bind_classified_path(
-            context,
-            path,
-            DiagnosticNameKind::Symbol,
-            |name| match name {
-                ResolvedName::Surface(symbol) => Some(symbol),
-                ResolvedName::Local(_) => None,
-            },
-        )
+        self.bind_classified_path(context, path, DiagnosticNameKind::Symbol, |name| match name {
+            ResolvedName::Surface(symbol) => Some(symbol),
+            ResolvedName::Local(_) => None,
+        })
     }
 
     pub(crate) fn bind_trusted_capability_path(
         &mut self,
         context: PathBindingContext,
         path: &PathSyntax,
-    ) -> BindingQueryResult<
-        NameLookupResult<bray_symbols::TrustedCapabilitySymbolId>,
-        C::UpstreamError,
-    > {
-        self.bind_classified_path(
-            context,
-            path,
-            DiagnosticNameKind::TrustedCapability,
-            |name| match name {
-                ResolvedName::Surface(AnySymbolId::TrustedCapability(capability)) => {
-                    Some(capability)
-                }
-                ResolvedName::Surface(_) | ResolvedName::Local(_) => None,
-            },
-        )
+    ) -> BindingQueryResult<NameLookupResult<bray_symbols::TrustedCapabilitySymbolId>, C::UpstreamError> {
+        self.bind_classified_path(context, path, DiagnosticNameKind::TrustedCapability, |name| match name {
+            ResolvedName::Surface(AnySymbolId::TrustedCapability(capability)) => Some(capability),
+            ResolvedName::Surface(_) | ResolvedName::Local(_) => None,
+        })
     }
 
     pub(crate) fn bind_reference_identifier(
@@ -498,8 +417,7 @@ where
         source: &SourceSnapshot,
         token: SyntaxToken,
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        self.reference_identifier_lookup(context, source, token)
-            .map(|(_, result)| result)
+        self.reference_identifier_lookup(context, source, token).map(|(_, result)| result)
     }
 
     fn reference_identifier_lookup(
@@ -507,8 +425,7 @@ where
         context: PathBindingContext,
         source: &SourceSnapshot,
         token: SyntaxToken,
-    ) -> BindingQueryResult<(Option<NameReference>, NameLookupResult<ResolvedName>), C::UpstreamError>
-    {
+    ) -> BindingQueryResult<(Option<NameReference>, NameLookupResult<ResolvedName>), C::UpstreamError> {
         let Some(reference) = token_reference(source, token) else {
             return Ok((None, malformed_lookup()));
         };
@@ -524,12 +441,7 @@ where
         context: PathBindingContext,
         path: &PathSyntax,
     ) -> BindingQueryResult<NameLookupResult<CallableOverloadSymbolId>, C::UpstreamError> {
-        self.bind_classified_path(
-            context,
-            path,
-            DiagnosticNameKind::CallableOverload,
-            classify_callable_overload,
-        )
+        self.bind_classified_path(context, path, DiagnosticNameKind::CallableOverload, classify_callable_overload)
     }
 
     fn lookup_reference_name(
@@ -569,8 +481,7 @@ where
             return malformed_lookup();
         };
 
-        let result =
-            lookup_member_index(index, reference.text(), is_accessible).classify(classify_member);
+        let result = lookup_member_index(index, reference.text(), is_accessible).classify(classify_member);
 
         report_lookup_result(self, &reference, DiagnosticNameKind::Member, &result);
 
@@ -600,28 +511,17 @@ where
         path: &PathSyntax,
     ) -> BindingQueryResult<PathLookup, C::UpstreamError> {
         let Some(references) = path_references(path) else {
-            return Ok(PathLookup {
-                result: malformed_lookup(),
-                reference: None,
-            });
+            return Ok(PathLookup { result: malformed_lookup(), reference: None });
         };
 
         let Some(first) = references.first() else {
-            return Ok(PathLookup {
-                result: malformed_lookup(),
-                reference: None,
-            });
+            return Ok(PathLookup { result: malformed_lookup(), reference: None });
         };
 
-        let components = references
-            .iter()
-            .map(NameReference::text)
-            .collect::<Vec<_>>();
+        let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
         let imported_root = match context.module {
-            Some(module) => {
-                visible_imported_path_root(self.binding_context(), module, &components)?
-            }
+            Some(module) => visible_imported_path_root(self.binding_context(), module, &components)?,
             None => None,
         };
 
@@ -638,16 +538,11 @@ where
             self.binding_context().symbols(),
             imported_root,
             context.module_owner,
-            context
-                .module
-                .map(|module| (self.binding_context().declarations(), module)),
+            context.module.map(|module| (self.binding_context().declarations(), module)),
             context.access,
             references,
             ordinary,
-            &mut |owner, name, access| {
-                self.binding_context()
-                    .semantic_member_lookup(owner, name, access)
-            },
+            &mut |owner, name, access| self.binding_context().semantic_member_lookup(owner, name, access),
         )
     }
 }
@@ -677,11 +572,7 @@ fn bind_path_with_ordinary<Upstream>(
     access: NameAccess,
     references: Vec<NameReference>,
     ordinary: NameLookupResult<ResolvedName>,
-    members: &mut impl FnMut(
-        AnySymbolId,
-        &str,
-        NameAccess,
-    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
+    members: &mut impl FnMut(AnySymbolId, &str, NameAccess) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
 ) -> BindingQueryResult<PathLookup, Upstream> {
     let access = imported_root.map_or(access, |root| root.name_access(access));
     let source_prefix = next_module_prefix(symbols, module_owner, None, &references, access);
@@ -703,23 +594,10 @@ fn bind_path_with_ordinary<Upstream>(
     let (result, consumed) = combine_path_prefixes(prefixes);
 
     if let Some((declarations, module)) = module_scope {
-        let components = references
-            .iter()
-            .map(NameReference::text)
-            .collect::<Vec<_>>();
+        let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
-        if !super::dependency::lookup_dependency_declared(
-            symbols,
-            declarations,
-            module,
-            &components,
-            &result,
-        ) {
-            return Ok(path_lookup(
-                MemberLookupResult::UndeclaredDependency,
-                references,
-                consumed.saturating_sub(1),
-            ));
+        if !super::dependency::lookup_dependency_declared(symbols, declarations, module, &components, &result) {
+            return Ok(path_lookup(MemberLookupResult::UndeclaredDependency, references, consumed.saturating_sub(1)));
         }
     }
 
@@ -741,11 +619,7 @@ pub(super) fn bind_remaining_path<Upstream>(
     references: Vec<NameReference>,
     mut result: NameLookupResult<ResolvedName>,
     mut consumed: usize,
-    members: &mut impl FnMut(
-        AnySymbolId,
-        &str,
-        NameAccess,
-    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
+    members: &mut impl FnMut(AnySymbolId, &str, NameAccess) -> BindingQueryResult<MemberLookupResult<AnySymbolId>, Upstream>,
 ) -> BindingQueryResult<PathLookup, Upstream> {
     while consumed < references.len() {
         let owner = match &result {
@@ -753,25 +627,15 @@ pub(super) fn bind_remaining_path<Upstream>(
             _ => return Ok(path_lookup(result, references, consumed.saturating_sub(1))),
         };
 
-        let mut ordinary = lookup_surface_name_with_imports(
-            symbols,
-            imported_symbols,
-            owner,
-            references[consumed].text(),
-            access,
-        );
+        let mut ordinary =
+            lookup_surface_name_with_imports(symbols, imported_symbols, owner, references[consumed].text(), access);
 
         let compiler_known = compiler_known_module_for_owner(symbols, imported_symbols, owner);
 
         if let Some(compiler_known) = compiler_known {
             ordinary = combine_name_lookups(
                 ordinary,
-                lookup_surface_name(
-                    symbols,
-                    compiler_known.into(),
-                    references[consumed].text(),
-                    access,
-                ),
+                lookup_surface_name(symbols, compiler_known.into(), references[consumed].text(), access),
             );
         }
 
@@ -779,27 +643,20 @@ pub(super) fn bind_remaining_path<Upstream>(
             AnySymbolId::Module(module) => symbols
                 .module(module)
                 .and_then(|module| {
-                    next_module_prefix(
-                        symbols,
-                        module.owner(),
-                        Some(module.path()),
-                        &references[consumed..],
-                        access,
-                    )
-                    .or_else(|| {
-                        next_module_prefix(
-                            symbols,
-                            ModuleOwnerId::from(symbols.compiler_known_environment().id()),
-                            Some(module.path()),
-                            &references[consumed..],
-                            access,
-                        )
-                    })
+                    next_module_prefix(symbols, module.owner(), Some(module.path()), &references[consumed..], access)
+                        .or_else(|| {
+                            next_module_prefix(
+                                symbols,
+                                ModuleOwnerId::from(symbols.compiler_known_environment().id()),
+                                Some(module.path()),
+                                &references[consumed..],
+                                access,
+                            )
+                        })
                 })
                 .or_else(|| {
-                    imported_symbols
-                        .and_then(|symbols| symbols.module(module))
-                        .and_then(|module| match module.owner() {
+                    imported_symbols.and_then(|symbols| symbols.module(module)).and_then(|module| {
+                        match module.owner() {
                             ModuleOwnerId::Package(package) => next_imported_module_prefix(
                                 imported_symbols?,
                                 package,
@@ -808,7 +665,8 @@ pub(super) fn bind_remaining_path<Upstream>(
                                 access,
                             ),
                             ModuleOwnerId::CompilerKnownEnvironment(_) => None,
-                        })
+                        }
+                    })
                 }),
             AnySymbolId::Package(package) => imported_symbols.and_then(|symbols| {
                 next_imported_module_prefix(symbols, package, None, &references[consumed..], access)
@@ -823,12 +681,11 @@ pub(super) fn bind_remaining_path<Upstream>(
             && (bray_symbols::NamedTypeSymbolId::try_from_any(owner).is_some()
                 || matches!(owner, AnySymbolId::Module(module) if symbols.symbol_origin(module.into()) == Some(bray_symbols::SymbolOrigin::Source)))
         {
-            ordinary = members(owner, references[consumed].text(), access)?
-                .map(ResolvedName::Surface, ResolvedName::Surface);
+            ordinary =
+                members(owner, references[consumed].text(), access)?.map(ResolvedName::Surface, ResolvedName::Surface);
         }
 
-        let prefixes =
-            std::iter::once((ordinary, 1)).chain(module_prefix.map(module_prefix_as_path_prefix));
+        let prefixes = std::iter::once((ordinary, 1)).chain(module_prefix.map(module_prefix_as_path_prefix));
 
         let (next, length) = combine_path_prefixes(prefixes);
 
@@ -845,8 +702,8 @@ mod tests {
     use bray_diagnostics::DiagnosticKind;
     use bray_source::{TextRange, TextSize};
     use bray_symbols::{
-        AnyLocalSymbolId, AnySymbolId, LocalSymbolRegionId, MemberEntry, MemberLookupIndex,
-        MemberLookupResult, MemberValidity, MemberVisibility, SymbolKind, SymbolName, SymbolOrigin,
+        AnyLocalSymbolId, AnySymbolId, LocalSymbolRegionId, MemberEntry, MemberLookupIndex, MemberLookupResult,
+        MemberValidity, MemberVisibility, SymbolKind, SymbolName, SymbolOrigin,
     };
     use bray_syntax::{PathSyntax, SourceSyntaxNode, SyntaxKind, SyntaxToken};
     use bray_testing::{diagnostics_of_kind, test_source_at, test_source_store};
@@ -902,10 +759,7 @@ mod tests {
             Ok(MemberLookupResult::Found(ResolvedTypeName::Named(_)))
         ));
 
-        assert!(matches!(
-            binder.bind_trait_path(context, &path("Display")),
-            Ok(MemberLookupResult::Found(_))
-        ));
+        assert!(matches!(binder.bind_trait_path(context, &path("Display")), Ok(MemberLookupResult::Found(_))));
 
         assert!(matches!(
             binder.bind_value_path(context, &path("size")),
@@ -1002,12 +856,8 @@ mod tests {
 
     #[test]
     fn imported_package_root_module_exposes_its_direct_declarations() {
-        let imported = bray_symbols::testing::imported_lookup_fixture(
-            "dependency",
-            "dependency",
-            SymbolKind::Function,
-            "convert",
-        );
+        let imported =
+            bray_symbols::testing::imported_lookup_fixture("dependency", "dependency", SymbolKind::Function, "convert");
 
         let (result, output) = bind_imported_surface_path(
             &imported,
@@ -1041,11 +891,8 @@ mod tests {
             "DisplayVec",
         );
 
-        let (result, output) = bind_imported_surface_path(
-            &imported,
-            "module app; const ready: bool = true;",
-            "dependency.api.DisplayVec",
-        );
+        let (result, output) =
+            bind_imported_surface_path(&imported, "module app; const ready: bool = true;", "dependency.api.DisplayVec");
 
         assert_eq!(result, MemberLookupResult::UndeclaredDependency);
 
@@ -1080,9 +927,7 @@ mod tests {
 
         assert_eq!(
             binder.bind_value_path(context, &path("value")),
-            Ok(MemberLookupResult::Found(ResolvedValueName::Local(
-                AnyLocalSymbolId::from(local)
-            )))
+            Ok(MemberLookupResult::Found(ResolvedValueName::Local(AnyLocalSymbolId::from(local))))
         );
 
         assert!(finish(binder).diagnostics().is_empty());
@@ -1107,25 +952,17 @@ mod tests {
             Ok(MemberLookupResult::Found(ResolvedTypeName::Named(_)))
         ));
 
-        assert!(matches!(
-            binder.bind_type_path(context, &path("Unit")),
-            Ok(MemberLookupResult::NotFound)
-        ));
+        assert!(matches!(binder.bind_type_path(context, &path("Unit")), Ok(MemberLookupResult::NotFound)));
 
         assert_eq!(
-            finish(binder)
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            finish(binder).diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::BindingUnresolvedName]
         );
     }
 
     #[test]
     fn source_modules_resolve_compiler_known_module_paths() {
-        let query_fixture =
-            QueryFixture::from_source("module app; using core.memory; const ready: bool = true;");
+        let query_fixture = QueryFixture::from_source("module app; using core.memory; const ready: bool = true;");
 
         let binding_context = query_fixture.context();
 
@@ -1138,10 +975,7 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(
-            binder.bind_module_path(context, &path("core.memory")),
-            Ok(MemberLookupResult::Found(_))
-        ));
+        assert!(matches!(binder.bind_module_path(context, &path("core.memory")), Ok(MemberLookupResult::Found(_))));
 
         assert!(matches!(
             binder.bind_value_path(context, &path("core.memory.copy")),
@@ -1153,11 +987,8 @@ mod tests {
 
     #[test]
     fn recovered_surface_names_in_lexical_scopes_remain_malformed() {
-        let query_fixture = QueryFixture::from_source(concat!(
-            "module app;\n",
-            "const size: bool = true;\n",
-            "func broken(",
-        ));
+        let query_fixture =
+            QueryFixture::from_source(concat!("module app;\n", "const size: bool = true;\n", "func broken(",));
 
         let binding_context = query_fixture.context();
 
@@ -1195,11 +1026,7 @@ mod tests {
         let result = finish(binder);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::BindingMalformedName]
         );
     }
@@ -1231,11 +1058,7 @@ mod tests {
         let result = finish(binder);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::BindingMalformedName]
         );
     }
@@ -1264,80 +1087,39 @@ mod tests {
         let public = PathBindingContext::new(root, module, owner, NameAccess::Public);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert_eq!(
-            binder.bind_type_path(public, &path("Missing")),
-            Ok(MemberLookupResult::NotFound)
-        );
+        assert_eq!(binder.bind_type_path(public, &path("Missing")), Ok(MemberLookupResult::NotFound));
 
-        assert!(matches!(
-            binder.bind_type_path(public, &path("size")),
-            Ok(MemberLookupResult::WrongKind(_))
-        ));
+        assert!(matches!(binder.bind_type_path(public, &path("size")), Ok(MemberLookupResult::WrongKind(_))));
 
-        assert!(matches!(
-            binder.bind_value_path(public, &path("secret")),
-            Ok(MemberLookupResult::Inaccessible(_))
-        ));
+        assert!(matches!(binder.bind_value_path(public, &path("secret")), Ok(MemberLookupResult::Inaccessible(_))));
 
-        assert!(matches!(
-            binder.bind_value_path(public, &path("duplicate")),
-            Ok(MemberLookupResult::Ambiguous(_))
-        ));
+        assert!(matches!(binder.bind_value_path(public, &path("duplicate")), Ok(MemberLookupResult::Ambiguous(_))));
 
-        assert!(matches!(
-            binder.bind_value_path(public, &path("broken")),
-            Ok(MemberLookupResult::Malformed(_))
-        ));
+        assert!(matches!(binder.bind_value_path(public, &path("broken")), Ok(MemberLookupResult::Malformed(_))));
 
         let result = finish(binder);
 
-        let unresolved =
-            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingUnresolvedName);
+        let unresolved = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingUnresolvedName);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &unresolved,
-            DiagnosticKind::BindingUnresolvedName,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&unresolved, DiagnosticKind::BindingUnresolvedName);
 
-        let wrong_kind =
-            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingWrongNameKind);
+        let wrong_kind = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingWrongNameKind);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &wrong_kind,
-            DiagnosticKind::BindingWrongNameKind,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&wrong_kind, DiagnosticKind::BindingWrongNameKind);
 
-        let inaccessible = diagnostics_of_kind(
-            result.diagnostics(),
-            DiagnosticKind::BindingInaccessibleName,
-        );
+        let inaccessible = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingInaccessibleName);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &inaccessible,
-            DiagnosticKind::BindingInaccessibleName,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&inaccessible, DiagnosticKind::BindingInaccessibleName);
 
-        let ambiguous =
-            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingAmbiguousName);
+        let ambiguous = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingAmbiguousName);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &ambiguous,
-            DiagnosticKind::BindingAmbiguousName,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&ambiguous, DiagnosticKind::BindingAmbiguousName);
 
-        let malformed =
-            diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingMalformedName);
+        let malformed = diagnostics_of_kind(result.diagnostics(), DiagnosticKind::BindingMalformedName);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &malformed,
-            DiagnosticKind::BindingMalformedName,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&malformed, DiagnosticKind::BindingMalformedName);
 
-        let kinds = result
-            .diagnostics()
-            .iter()
-            .map(|diagnostic| diagnostic.kind())
-            .collect::<Vec<_>>();
+        let kinds = result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
 
         assert_eq!(
             kinds,
@@ -1362,10 +1144,8 @@ mod tests {
 
     #[test]
     fn module_paths_apply_visibility_and_recovery() {
-        let internal_fixture = QueryFixture::from_source(concat!(
-            "internal module hidden;\n",
-            "const size: bool = true;",
-        ));
+        let internal_fixture =
+            QueryFixture::from_source(concat!("internal module hidden;\n", "const size: bool = true;",));
 
         let internal_context = internal_fixture.context();
 
@@ -1375,12 +1155,7 @@ mod tests {
 
         let (internal_module, internal_owner) = source_module(&internal_context);
 
-        let public = PathBindingContext::new(
-            internal_root,
-            internal_module,
-            internal_owner,
-            NameAccess::Public,
-        );
+        let public = PathBindingContext::new(internal_root, internal_module, internal_owner, NameAccess::Public);
 
         let mut internal_request = Binder::new(&internal_context, internal_unit);
 
@@ -1389,8 +1164,7 @@ mod tests {
             Ok(MemberLookupResult::Inaccessible(_))
         ));
 
-        let recovered_fixture =
-            QueryFixture::from_source(concat!("module broken\n", "const size: bool = true;",));
+        let recovered_fixture = QueryFixture::from_source(concat!("module broken\n", "const size: bool = true;",));
 
         let recovered_context = recovered_fixture.context();
 
@@ -1400,12 +1174,7 @@ mod tests {
 
         let (recovered_module, recovered_owner) = source_module(&recovered_context);
 
-        let internal = PathBindingContext::new(
-            recovered_root,
-            recovered_module,
-            recovered_owner,
-            NameAccess::Internal,
-        );
+        let internal = PathBindingContext::new(recovered_root, recovered_module, recovered_owner, NameAccess::Internal);
 
         let mut recovered_request = Binder::new(&recovered_context, recovered_unit);
 
@@ -1436,10 +1205,7 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(
-            binder.bind_value_path(context, &path("app.Point")),
-            Ok(MemberLookupResult::Ambiguous(_))
-        ));
+        assert!(matches!(binder.bind_value_path(context, &path("app.Point")), Ok(MemberLookupResult::Ambiguous(_))));
 
         assert_eq!(
             bray_testing::diagnostic_at(finish(binder).diagnostics(), 0).kind(),
@@ -1472,31 +1238,19 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(
-            binder.bind_module_path(context, &path("foo.bar")),
-            Ok(MemberLookupResult::Ambiguous(_))
-        ));
+        assert!(matches!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Ambiguous(_))));
 
-        assert!(matches!(
-            binder.bind_value_path(context, &path("foo.bar")),
-            Ok(MemberLookupResult::Ambiguous(_))
-        ));
+        assert!(matches!(binder.bind_value_path(context, &path("foo.bar")), Ok(MemberLookupResult::Ambiguous(_))));
     }
 
     #[test]
     fn undeclared_module_prefixes_do_not_create_synthetic_symbols() {
-        let query_fixture = QueryFixture::from_source(concat!(
-            "module foo.bar\n",
-            "{\n",
-            "    const size: bool = true;\n",
-            "}",
-        ));
+        let query_fixture =
+            QueryFixture::from_source(concat!("module foo.bar\n", "{\n", "    const size: bool = true;\n", "}",));
 
         let binding_context = query_fixture.context();
 
-        assert!(!binding_context.symbols().modules().iter().any(|module| {
-            module.path().segments().eq(["foo"])
-        }));
+        assert!(!binding_context.symbols().modules().iter().any(|module| { module.path().segments().eq(["foo"]) }));
 
         let unit_fixture = fixture();
         let unit = builder(&unit_fixture, LocalSymbolRegionId::new(43));
@@ -1507,10 +1261,7 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert_eq!(
-            binder.bind_module_path(context, &path("foo.bar")),
-            Ok(MemberLookupResult::Found(module))
-        );
+        assert_eq!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Found(module)));
 
         assert!(finish(binder).diagnostics().is_empty());
     }
@@ -1536,9 +1287,11 @@ mod tests {
 
         let (_, owner) = source_module(&binding_context);
 
-        let public_module = binding_context.symbols().modules().iter().find(|module| {
-            module.origin() == SymbolOrigin::Source && module.path().segments().eq(["foo", "bar"])
-        });
+        let public_module = binding_context
+            .symbols()
+            .modules()
+            .iter()
+            .find(|module| module.origin() == SymbolOrigin::Source && module.path().segments().eq(["foo", "bar"]));
 
         let Some(public_module) = public_module else {
             panic!("test graph must contain the public dotted module");
@@ -1547,13 +1300,9 @@ mod tests {
         let context = PathBindingContext::new(root, public_module.id(), owner, NameAccess::Public);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(
-            binder.bind_module_path(context, &path("foo.bar")),
-            Ok(MemberLookupResult::Inaccessible(_))
-        ));
+        assert!(matches!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Inaccessible(_))));
 
-        let acknowledged =
-            PathBindingContext::new(root, public_module.id(), owner, NameAccess::Internal);
+        let acknowledged = PathBindingContext::new(root, public_module.id(), owner, NameAccess::Internal);
 
         assert_eq!(
             binder.bind_module_path(acknowledged, &path("foo.bar")),
@@ -1561,11 +1310,7 @@ mod tests {
         );
 
         assert_eq!(
-            finish(binder)
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            finish(binder).diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [bray_diagnostics::DiagnosticKind::BindingInaccessibleName]
         );
     }
@@ -1612,12 +1357,8 @@ mod tests {
         let mut binder = Binder::new(&binding_context, unit);
 
         assert!(matches!(
-            binder.bind_member_from_index(
-                &index,
-                member_path.source(),
-                member_token,
-                |candidate, _| candidate != AnySymbolId::from(field.id()),
-            ),
+            binder.bind_member_from_index(&index, member_path.source(), member_token, |candidate, _| candidate
+                != AnySymbolId::from(field.id()),),
             MemberLookupResult::Inaccessible(_)
         ));
     }
@@ -1641,10 +1382,7 @@ mod tests {
 
         let mut missing = PathSyntax::builder(snapshot);
 
-        missing.push_identifier_token(SyntaxToken::missing(
-            SyntaxKind::IdentifierToken,
-            TextSize::ZERO,
-        ));
+        missing.push_identifier_token(SyntaxToken::missing(SyntaxKind::IdentifierToken, TextSize::ZERO));
 
         assert!(matches!(
             binder.bind_type_path(context, &missing.build()),
@@ -1691,24 +1429,15 @@ mod tests {
 
         let mut builder = PathSyntax::builder(snapshot);
 
-        builder.push_identifier_token(SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            text_range(0, 3),
-        ));
+        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(0, 3)));
 
         builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(3, 4)));
 
-        builder.push_identifier_token(SyntaxToken::missing(
-            SyntaxKind::IdentifierToken,
-            TextSize::new(4),
-        ));
+        builder.push_identifier_token(SyntaxToken::missing(SyntaxKind::IdentifierToken, TextSize::new(4)));
 
         builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(4, 5)));
 
-        builder.push_identifier_token(SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            text_range(5, 10),
-        ));
+        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(5, 10)));
 
         builder.build()
     }
@@ -1716,11 +1445,7 @@ mod tests {
     fn assert_imported_surface_path(imported: &bray_symbols::testing::ImportedLookupFixture) {
         let (result, output) = bind_imported_surface_path(
             imported,
-            concat!(
-                "module app;\n",
-                "using dependency.api;\n",
-                "const ready: bool = true;",
-            ),
+            concat!("module app;\n", "using dependency.api;\n", "const ready: bool = true;",),
             "dependency.api.DisplayVec",
         );
 
@@ -1754,9 +1479,7 @@ mod tests {
         (result, finish(binder))
     }
 
-    fn finish<C: BindingQueryContext + ?Sized>(
-        binder: Binder<'_, C>,
-    ) -> crate::binder::BinderOutput {
+    fn finish<C: BindingQueryContext + ?Sized>(binder: Binder<'_, C>) -> crate::binder::BinderOutput {
         binder.finish()
     }
 }

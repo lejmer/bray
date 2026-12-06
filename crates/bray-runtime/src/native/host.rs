@@ -9,13 +9,11 @@ pub(crate) use selected::record_cleanup_failure;
 pub use selected::{NativeHostCallbacks, configure_test_execution, register_host_callbacks};
 #[cfg(feature = "test-output")]
 pub(super) use selected::{
-    active, finish, record_outcome, record_report, record_returned_error, register_timeout,
-    with_output,
+    active, finish, record_outcome, record_report, record_returned_error, register_timeout, with_output,
 };
 #[cfg(not(feature = "test-output"))]
 pub(crate) use unselected::record_cleanup_failure;
 #[cfg(not(feature = "test-output"))]
 pub(super) use unselected::{
-    active, finish, record_outcome, record_report, record_returned_error, register_timeout,
-    with_output,
+    active, finish, record_outcome, record_report, record_returned_error, register_timeout, with_output,
 };

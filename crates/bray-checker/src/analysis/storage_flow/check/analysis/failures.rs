@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    StorageCompletion, StorageEffectRow, StorageInvalidation, StorageMutation,
-    StorageValueDestination, StorageValueRetirement,
+    StorageCompletion, StorageEffectRow, StorageInvalidation, StorageMutation, StorageValueDestination,
+    StorageValueRetirement,
 };
 use bray_symbols::DependencyFailureKind;
 use std::borrow::Cow;
@@ -43,10 +43,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         references.sort_by_key(|reference| {
             let relation = reference.relation();
 
-            let depth = invocation
-                .storage()
-                .subject(relation.exit())
-                .map_or(0, |(_, path)| path.steps().len());
+            let depth = invocation.storage().subject(relation.exit()).map_or(0, |(_, path)| path.steps().len());
 
             (depth, relation.entry().is_some())
         });
@@ -76,10 +73,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut can_fail = false;
 
         for reason in DependencyFailureKind::ALL {
-            for row in self
-                .execution
-                .invocation_failure_rows(execution, occurrence, reason)
-            {
+            for row in self.execution.invocation_failure_rows(execution, occurrence, reason) {
                 can_fail = true;
 
                 let effects = row
@@ -87,25 +81,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .cloned()
                     .or_else(|| outcomes.map(|outcomes| outcomes.shared_failure(reason)));
 
-                let cells = row
-                    .and_then(|row| prefixes.get(&StorageEffectRow::AbnormalCells(reason, row)))
-                    .cloned();
+                let cells = row.and_then(|row| prefixes.get(&StorageEffectRow::AbnormalCells(reason, row))).cloned();
 
-                let capture = if let Some((_, _, capture)) = captures
-                    .iter()
-                    .find(|(previous, changes, _)| previous == &effects && changes == &cells)
+                let capture = if let Some((_, _, capture)) =
+                    captures.iter().find(|(previous, changes, _)| previous == &effects && changes == &cells)
                 {
                     Option::<std::sync::Arc<_>>::clone(capture)
                 } else {
                     let capture = self
-                        .resolve_effect_prefix(
-                            state,
-                            kind,
-                            execution,
-                            effects.clone(),
-                            cells.clone(),
-                            roots,
-                        )
+                        .resolve_effect_prefix(state, kind, execution, effects.clone(), cells.clone(), roots)
                         .map(std::sync::Arc::new);
 
                     captures.push((effects, cells, capture.clone()));
@@ -114,9 +98,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 };
 
                 if let Some(capture) = capture {
-                    state
-                        .memory
-                        .capture_failure_effects(occurrence, (reason, row), capture);
+                    state.memory.capture_failure_effects(occurrence, (reason, row), capture);
                 }
             }
         }
@@ -143,48 +125,29 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         failure.failure_entry = None;
 
-        let execution = failure
-            .execution
-            .as_mut()
-            .expect("reachable failure retains its admitted execution");
+        let execution = failure.execution.as_mut().expect("reachable failure retains its admitted execution");
 
-        if !self
-            .execution
-            .assume_failure_row(execution, occurrence, row)
-        {
+        if !self.execution.assume_failure_row(execution, occurrence, row) {
             return None;
         }
 
         let admitted_rows = if row.is_none() {
-            execution
-                .admitted_call(occurrence)
-                .and_then(|entry| entry.failure_rows.clone())
+            execution.admitted_call(occurrence).and_then(|entry| entry.failure_rows.clone())
         } else {
             None
         };
 
-        let mutation = StorageMutation::InvocationFailure {
-            occurrence,
-            kind,
-            edge,
-            row,
-        };
+        let mutation = StorageMutation::InvocationFailure { occurrence, kind, edge, row };
 
         let write_plan = {
-            let resolve = failure
-                .memory
-                .reached_write_resolver(self.request.semantic_values());
+            let resolve = failure.memory.reached_write_resolver(self.request.semantic_values());
 
-            self.execution
-                .resolve_failure_writes(execution, mutation, &resolve)
+            self.execution.resolve_failure_writes(execution, mutation, &resolve)
         };
 
-        let mut writes = write_plan
-            .as_ref()
-            .map_or_else(Default::default, |(entry, writes)| {
-                self.execution
-                    .bind_failure_writes(execution, entry, mutation, writes, false)
-            });
+        let mut writes = write_plan.as_ref().map_or_else(Default::default, |(entry, writes)| {
+            self.execution.bind_failure_writes(execution, entry, mutation, writes, false)
+        });
 
         let write_plan = write_plan.map(|(_, writes)| writes);
 
@@ -192,37 +155,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             && occurrence
                 .expression()
                 .and_then(|expression| self.memory.operation(expression))
-                .is_some_and(|operation| {
-                    crate::memory::execution::commits_buffer_cleanup(operation.kind())
-                });
+                .is_some_and(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()));
 
-        let attempt = failure
-            .memory
-            .fail_transition(occurrence, (kind, row), commits_cleanup)
-            .map(|captured| {
-                let (performed, retirements) =
-                    self.apply_effect_prefix(&mut failure, mutation, &captured);
+        let attempt = failure.memory.fail_transition(occurrence, (kind, row), commits_cleanup).map(|captured| {
+            let (performed, retirements) = self.apply_effect_prefix(&mut failure, mutation, &captured);
 
-                PerformedFailureEffects {
-                    captured,
-                    performed,
-                    retirements,
-                }
-            });
+            PerformedFailureEffects { captured, performed, retirements }
+        });
 
         if let Some(attempt) = &attempt {
             writes.retire_storage(&attempt.retirements);
         }
 
         let completion = if let Some(plan) = write_plan {
-            self.publish_failure_writes(
-                &mut failure,
-                occurrence,
-                mutation,
-                &writes,
-                plan,
-                commits_cleanup,
-            )
+            self.publish_failure_writes(&mut failure, occurrence, mutation, &writes, plan, commits_cleanup)
         } else {
             if commits_cleanup {
                 failure.memory.complete_transition(occurrence);
@@ -241,25 +187,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.retain_failed_invocation_report(&mut failure, occurrence, kind, |index| {
             row.map_or_else(
-                || {
-                    crate::ExecutionCallEvidence::admits_failure_row(
-                        admitted_rows.as_deref(),
-                        index,
-                    )
-                },
+                || crate::ExecutionCallEvidence::admits_failure_row(admitted_rows.as_deref(), index),
                 |selected| selected == index,
             )
         });
 
-        Some((
-            failure,
-            FailureEdgeEffects {
-                row,
-                attempt,
-                completion,
-                retirements,
-            },
-        ))
+        Some((failure, FailureEdgeEffects { row, attempt, completion, retirements }))
     }
 
     fn publish_failure_writes(
@@ -303,10 +236,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         for destination in writes.destinations() {
-            let StorageValueDestination::Current {
-                target, installed, ..
-            } = destination
-            else {
+            let StorageValueDestination::Current { target, installed, .. } = destination else {
                 continue;
             };
 
@@ -351,10 +281,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         self.execution.complete_failed_writes(
-            state
-                .execution
-                .as_mut()
-                .expect("reached failure retains its captured inputs"),
+            state.execution.as_mut().expect("reached failure retains its captured inputs"),
             mutation,
             writes,
             &completion,
@@ -372,25 +299,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         plan: &bray_bound_tree::StorageFailureWrites,
         begin: bool,
     ) {
-        let bray_bound_tree::StorageFailureWrites::Bound {
-            producer,
-            references,
-            stored_values,
-            ..
-        } = plan
-        else {
+        let bray_bound_tree::StorageFailureWrites::Bound { producer, references, stored_values, .. } = plan else {
             return;
         };
 
         if let Some(producer) = producer {
-            self.stage_deferred_failure_storage(
-                state,
-                occurrence,
-                producer,
-                references,
-                stored_values,
-                begin,
-            );
+            self.stage_deferred_failure_storage(state, occurrence, producer, references, stored_values, begin);
         } else {
             self.stage_call_failure_storage(state, occurrence, references, stored_values, begin);
         }
@@ -405,37 +319,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         stored_values: &[bray_symbols::DependencyStoredValue],
         begin: bool,
     ) {
-        let execution = state
-            .execution
-            .as_ref()
-            .expect("reached failure retains its captured inputs");
+        let execution = state.execution.as_ref().expect("reached failure retains its captured inputs");
 
         let (_, reached, frame) = self
             .execution
             .direct_await_body(execution, occurrence)
             .expect("deferred failure writes retain their selected frame");
 
-        assert_eq!(
-            reached, producer,
-            "failure writes retain their selected producer"
-        );
+        assert_eq!(reached, producer, "failure writes retain their selected producer");
 
         let storage = if let Some(site) = producer.local() {
-            self.dependencies
-                .calls()
-                .get(&site)
-                .expect("local deferred failure retains its call contract")
-                .storage()
+            self.dependencies.calls().get(&site).expect("local deferred failure retains its call contract").storage()
         } else {
             &self
                 .dependencies
                 .frame_callees()
-                .get(
-                    frame
-                        .callee
-                        .as_deref()
-                        .expect("imported deferred failure retains its callee"),
-                )
+                .get(frame.callee.as_deref().expect("imported deferred failure retains its callee"))
                 .expect("imported deferred failure retains its body contract")
                 .storage
         };
@@ -444,21 +343,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let has_receiver = frame.has_receiver();
         let mut prepared = storage.prepared_references(references);
 
-        let invocation = super::references::InvocationOutputs::Frame {
-            storage,
-            entry: &entry,
-            has_receiver,
-            result: None,
-        };
+        let invocation =
+            super::references::InvocationOutputs::Frame { storage, entry: &entry, has_receiver, result: None };
 
-        self.stage_failure_outputs(
-            state,
-            occurrence,
-            invocation,
-            &mut prepared,
-            stored_values,
-            begin,
-        );
+        self.stage_failure_outputs(state, occurrence, invocation, &mut prepared, stored_values, begin);
     }
 
     fn stage_call_failure_storage(
@@ -469,38 +357,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         stored_values: &[bray_symbols::DependencyStoredValue],
         begin: bool,
     ) {
-        let execution = state
-            .execution
-            .as_ref()
-            .expect("reached failure retains its captured inputs");
+        let execution = state.execution.as_ref().expect("reached failure retains its captured inputs");
 
-        let entry = execution
-            .admitted_call(occurrence)
-            .expect("ordinary failure writes retain their admitted call")
-            .clone();
+        let entry =
+            execution.admitted_call(occurrence).expect("ordinary failure writes retain their admitted call").clone();
 
-        let contracts = self
-            .dependencies
-            .calls()
-            .get(&occurrence)
-            .expect("ordinary failure writes retain their call contract");
+        let contracts =
+            self.dependencies.calls().get(&occurrence).expect("ordinary failure writes retain their call contract");
 
         let mut prepared = contracts.storage().prepared_references(references);
 
-        let invocation = super::references::InvocationOutputs::Call {
-            contracts,
-            entry: Some(&entry),
-            roots: &[],
-        };
+        let invocation = super::references::InvocationOutputs::Call { contracts, entry: Some(&entry), roots: &[] };
 
-        self.stage_failure_outputs(
-            state,
-            occurrence,
-            invocation,
-            &mut prepared,
-            stored_values,
-            begin,
-        );
+        self.stage_failure_outputs(state, occurrence, invocation, &mut prepared, stored_values, begin);
     }
 
     pub(super) fn publish_failure_edge(
@@ -512,46 +381,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         use bray_bound_tree::StorageValueBoundary;
 
-        let mutation = bray_bound_tree::StorageMutation::InvocationFailure {
-            occurrence,
-            kind,
-            edge,
-            row: record.row,
-        };
+        let mutation = bray_bound_tree::StorageMutation::InvocationFailure { occurrence, kind, edge, row: record.row };
 
         if let Some(attempt) = record.attempt {
-            self.effects
-                .extend(std::sync::Arc::unwrap_or_clone(attempt.performed));
+            self.effects.extend(std::sync::Arc::unwrap_or_clone(attempt.performed));
 
-            self.record_outcome_mutation(
-                mutation,
-                std::borrow::Cow::Borrowed(&attempt.captured.invalidation),
-            );
+            self.record_outcome_mutation(mutation, std::borrow::Cow::Borrowed(&attempt.captured.invalidation));
 
-            self.publish_retirements(
-                mutation,
-                StorageValueBoundary::Execution,
-                attempt.retirements,
-            );
+            self.publish_retirements(mutation, StorageValueBoundary::Execution, attempt.retirements);
         } else {
-            self.record_outcome_mutation(
-                mutation,
-                std::borrow::Cow::Owned(StorageInvalidation::Unchanged),
-            );
+            self.record_outcome_mutation(mutation, std::borrow::Cow::Owned(StorageInvalidation::Unchanged));
         }
 
         // An alternative with no established writes cannot inherit another branch's publication.
-        self.completions.record(
-            self.block(),
-            mutation,
-            record.completion.unwrap_or_default(),
-        );
+        self.completions.record(self.block(), mutation, record.completion.unwrap_or_default());
 
-        self.publish_retirements(
-            mutation,
-            StorageValueBoundary::Retirement,
-            record.retirements,
-        );
+        self.publish_retirements(mutation, StorageValueBoundary::Retirement, record.retirements);
     }
 
     pub(super) fn resolve_effect_prefix(
@@ -567,8 +412,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let effects = mutations.as_deref();
         let mut escape_prefix = EffectPrefix::default();
 
-        let escaped =
-            self.address_escapes(state, execution, kind, effects, roots, &mut escape_prefix);
+        let escaped = self.address_escapes(state, execution, kind, effects, roots, &mut escape_prefix);
 
         if effects.is_some_and(<[_]>::is_empty)
             && cell_changes.is_none()
@@ -590,11 +434,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &escaped.published,
         );
 
-        let observes_running_task = occurrence.expression().is_some_and(|expression| {
-            self.execution
-                .awaited_task_frame(execution, expression)
-                .is_some()
-        });
+        let observes_running_task = occurrence
+            .expression()
+            .is_some_and(|expression| self.execution.awaited_task_frame(execution, expression).is_some());
 
         // A running task performed these effects before this observation. Only loans
         // it retained since its start froze their referents. Later loans did not.
@@ -610,9 +452,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         if let Some(invalidation) = &mut invalidation {
-            let memory = occurrence
-                .expression()
-                .and_then(|expression| self.memory.operation(expression));
+            let memory = occurrence.expression().and_then(|expression| self.memory.operation(expression));
 
             self.preserve_storage_values((state, &loans), (occurrence, memory), effects, invalidation);
         }
@@ -632,20 +472,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         state: &mut StorageFlowState,
         mutation: bray_bound_tree::StorageMutation,
         effects: &crate::analysis::storage_flow::memory::CapturedEffects,
-    ) -> (
-        EffectPrefix,
-        Vec<(Target, bray_bound_tree::StorageValueRetirement)>,
-    ) {
+    ) -> (EffectPrefix, Vec<(Target, bray_bound_tree::StorageValueRetirement)>) {
         // The addresses belong to the admitted transition.
         self.check_raw_retirements(state, mutation.occurrence(), &effects.mutations);
 
-        state
-            .memory
-            .escape_regions(effects.escaped.iter().cloned(), Some(mutation.occurrence()));
+        state.memory.escape_regions(effects.escaped.iter().cloned(), Some(mutation.occurrence()));
 
-        state
-            .memory
-            .escape_borrowed_regions(effects.borrowed.iter().cloned(), Some(mutation.occurrence()));
+        state.memory.escape_borrowed_regions(effects.borrowed.iter().cloned(), Some(mutation.occurrence()));
 
         let mut performed = EffectPrefix::default();
 
@@ -658,24 +491,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        state.memory.apply_effects(
-            Some(&effects.mutations),
-            &effects.invalidation,
-            mutation.occurrence(),
-        );
+        state.memory.apply_effects(Some(&effects.mutations), &effects.invalidation, mutation.occurrence());
 
         if let Some(cells) = &effects.cell_changes {
             let cells = state.memory.checked_cell_changes(cells);
 
-            state
-                .memory
-                .apply_cell_changes(cells, mutation.occurrence());
+            state.memory.apply_cell_changes(cells, mutation.occurrence());
         }
 
-        state.invalidate_observed_absence(
-            &effects.invalidation,
-            &self.input.footprint.discriminants,
-        );
+        state.invalidate_observed_absence(&effects.invalidation, &self.input.footprint.discriminants);
 
         self.refinements.invalidate_for_operation(
             &mut state.refinements,
@@ -684,13 +508,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             &self.input.footprint.discriminants,
         );
 
-        let execution = state
-            .execution
-            .as_mut()
-            .expect("reached outcome retains execution facts");
+        let execution = state.execution.as_mut().expect("reached outcome retains execution facts");
 
-        self.execution
-            .invalidate_observations(execution, mutation, &effects.invalidation);
+        self.execution.invalidate_observations(execution, mutation, &effects.invalidation);
 
         let retirements = state.memory.take_retirements();
 

@@ -1,8 +1,7 @@
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_RETENTION_CONTRACT, StorageExpectation,
-    Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_RETENTION_CONTRACT, StorageExpectation, Workload,
 };
 
 pub(super) const SHORTEST: Workload = Workload {

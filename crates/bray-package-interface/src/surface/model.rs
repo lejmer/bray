@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_base::NonEmptySharedStr;
 pub use bray_symbols::SymbolRelationshipKind;
 use bray_symbols::{
-    CallablePosition, ExternalSymbolKey, ImportedIdentitySurfaceError,
-    ImportedPackageIdentitySurface, InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName,
+    CallablePosition, ExternalSymbolKey, ImportedIdentitySurfaceError, ImportedPackageIdentitySurface,
+    InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName,
 };
 
 use crate::InterfaceContentHash;
@@ -97,13 +97,7 @@ impl PackageInterfaceIdentity {
     ) -> Option<Self> {
         let public_surface = InterfacePublicSurface(NonEmptySharedStr::try_new(public_surface)?);
 
-        Some(Self {
-            package,
-            version,
-            product,
-            kind,
-            public_surface,
-        })
+        Some(Self { package, version, product, kind, public_surface })
     }
 
     /// Returns the package identity shared by package products.
@@ -172,11 +166,7 @@ impl InterfaceDependency {
         product: InterfaceProductIdentity,
         content_hash: InterfaceContentHash,
     ) -> Self {
-        Self {
-            package,
-            product,
-            content_hash,
-        }
+        Self { package, product, content_hash }
     }
 
     /// Returns the selected dependency package.
@@ -360,13 +350,7 @@ impl ExportedLookupEdge {
         target: InterfaceSymbolReference,
         visibility: bray_symbols::MemberVisibility,
     ) -> Self {
-        Self {
-            owner,
-            name,
-            kind,
-            target,
-            visibility,
-        }
+        Self { owner, name, kind, target, visibility }
     }
 
     /// Returns the package or module supplying the exported lookup surface.
@@ -394,18 +378,11 @@ impl ExportedLookupEdge {
         &self.target
     }
 
-    pub(super) fn remap_dependency(
-        mut self,
-        remap: &[DependencyInterfaceId],
-    ) -> Result<Self, DependencyInterfaceId> {
+    pub(super) fn remap_dependency(mut self, remap: &[DependencyInterfaceId]) -> Result<Self, DependencyInterfaceId> {
         if let InterfaceSymbolReference::Dependency { dependency, .. } = &mut self.target {
             let original = *dependency;
 
-            let Some(canonical) = original
-                .to_index()
-                .and_then(|index| remap.get(index))
-                .copied()
-            else {
+            let Some(canonical) = original.to_index().and_then(|index| remap.get(index)).copied() else {
                 return Err(original);
             };
 
@@ -510,9 +487,8 @@ impl PackageInterfaceSurface {
     ) -> &[SymbolRelationship] {
         let key = (kind, owner);
 
-        let start = self
-            .relationships
-            .partition_point(|relationship| (relationship.kind(), relationship.owner()) < key);
+        let start =
+            self.relationships.partition_point(|relationship| (relationship.kind(), relationship.owner()) < key);
 
         let end = self.relationships[start..]
             .partition_point(|relationship| (relationship.kind(), relationship.owner()) == key);
@@ -531,14 +507,8 @@ impl PackageInterfaceSurface {
     }
 
     /// Resolves one exported ordinary name from a package or module surface.
-    pub fn exported_lookup(
-        &self,
-        owner: InterfaceSymbolId,
-        name: &str,
-    ) -> Option<&ExportedLookupEdge> {
-        let (_, index) = self
-            .export_index
-            .get_key_value(&(owner, SymbolName::try_new(name)?))?;
+    pub fn exported_lookup(&self, owner: InterfaceSymbolId, name: &str) -> Option<&ExportedLookupEdge> {
+        let (_, index) = self.export_index.get_key_value(&(owner, SymbolName::try_new(name)?))?;
 
         self.exports.get(*index)
     }
@@ -549,9 +519,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use bray_compiler_known::CompilerKnownDeclarationKey;
-    use bray_symbols::{
-        InterfaceSymbolId, SymbolKey, SymbolKind, SymbolRelationshipKind, SynthesizedSymbolKey,
-    };
+    use bray_symbols::{InterfaceSymbolId, SymbolKey, SymbolKind, SymbolRelationshipKind, SynthesizedSymbolKey};
 
     use super::{CompilerKnownSymbolReference, MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS};
 
@@ -560,29 +528,19 @@ mod tests {
         let bundle = crate::test_support::package_interface_export_bundle();
         let surface = bundle.surface();
 
-        let mut kinds = surface
-            .relationships()
-            .iter()
-            .map(|relationship| relationship.kind())
-            .collect::<BTreeSet<_>>();
+        let mut kinds = surface.relationships().iter().map(|relationship| relationship.kind()).collect::<BTreeSet<_>>();
 
         kinds.insert(SymbolRelationshipKind::DefaultProvider);
 
-        for owner in surface
-            .symbols()
-            .symbols()
-            .iter()
-            .map(|symbol| symbol.id())
-            .chain([InterfaceSymbolId::new(u32::MAX)])
+        for owner in
+            surface.symbols().symbols().iter().map(|symbol| symbol.id()).chain([InterfaceSymbolId::new(u32::MAX)])
         {
             for kind in kinds.iter().copied() {
                 let expected = surface
                     .relationships()
                     .iter()
                     .copied()
-                    .filter(|relationship| {
-                        relationship.kind() == kind && relationship.owner() == owner
-                    })
+                    .filter(|relationship| relationship.kind() == kind && relationship.owner() == owner)
                     .collect::<Vec<_>>();
 
                 assert_eq!(surface.relationships_for(owner, kind), expected);

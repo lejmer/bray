@@ -3,10 +3,7 @@ use std::sync::Arc;
 
 use bray_symbols::{ConstantValueId, SemanticValueStore};
 
-use crate::{
-    BoundExpression, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind,
-    CheckedExpressionTypes,
-};
+use crate::{BoundExpression, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitKind, CheckedExpressionTypes};
 
 /// One source literal and its value adapted to the final expression type.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -62,13 +59,8 @@ impl CheckedLiteralValues {
 
         entries.sort_unstable_by_key(|entry| entry.expression());
 
-        if let Some(pair) = entries
-            .windows(2)
-            .find(|pair| pair[0].expression() == pair[1].expression())
-        {
-            return Err(CheckedLiteralValueTableBuildError::DuplicateExpression(
-                pair[0].expression(),
-            ));
+        if let Some(pair) = entries.windows(2).find(|pair| pair[0].expression() == pair[1].expression()) {
+            return Err(CheckedLiteralValueTableBuildError::DuplicateExpression(pair[0].expression()));
         }
 
         for (expression, node) in unit.tree().expressions() {
@@ -77,18 +69,11 @@ impl CheckedLiteralValues {
             }
 
             if types.expression(expression).is_none() {
-                return Err(CheckedLiteralValueTableBuildError::MissingExpressionType(
-                    expression,
-                ));
+                return Err(CheckedLiteralValueTableBuildError::MissingExpressionType(expression));
             }
 
-            if entries
-                .binary_search_by_key(&expression, |entry| entry.expression())
-                .is_err()
-            {
-                return Err(CheckedLiteralValueTableBuildError::MissingLiteralValue(
-                    expression,
-                ));
+            if entries.binary_search_by_key(&expression, |entry| entry.expression()).is_err() {
+                return Err(CheckedLiteralValueTableBuildError::MissingLiteralValue(expression));
             }
         }
 
@@ -154,27 +139,18 @@ fn validate_entry(
 ) -> Result<(), CheckedLiteralValueTableBuildError> {
     let expression = entry.expression();
 
-    if !matches!(
-        unit.view().expression(expression),
-        Some(BoundExpression::Literal(_))
-    ) {
-        return Err(CheckedLiteralValueTableBuildError::InvalidLiteral(
-            expression,
-        ));
+    if !matches!(unit.view().expression(expression), Some(BoundExpression::Literal(_))) {
+        return Err(CheckedLiteralValueTableBuildError::InvalidLiteral(expression));
     }
 
     let Some(checked_type) = types.expression(expression) else {
-        return Err(CheckedLiteralValueTableBuildError::MissingExpressionType(
-            expression,
-        ));
+        return Err(CheckedLiteralValueTableBuildError::MissingExpressionType(expression));
     };
 
     let value = values.constant_value_data(entry.value());
 
     if !checked_type.is_recovered() && value.ty() != checked_type.ty() {
-        return Err(CheckedLiteralValueTableBuildError::ValueTypeMismatch(
-            expression,
-        ));
+        return Err(CheckedLiteralValueTableBuildError::ValueTypeMismatch(expression));
     }
 
     Ok(())
@@ -184,23 +160,20 @@ fn validate_entry(
 mod tests {
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
 
-    use super::{
-        CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues,
-    };
+    use super::{CheckedLiteralValueEntry, CheckedLiteralValueTableBuildError, CheckedLiteralValues};
     use crate::test_support::{expression_unit, push_expression, semantic_values};
     use crate::testing::checked_expression_types;
     use crate::{
-        BoundExpression, BoundLiteralExpression, BoundLiteralKind, BoundUnitId,
-        ExpressionTypeResult, ExpressionTypeStatus,
+        BoundExpression, BoundLiteralExpression, BoundLiteralKind, BoundUnitId, ExpressionTypeResult,
+        ExpressionTypeStatus,
     };
 
     #[test]
     fn literal_value_tables_validate_completeness_and_canonicalize_order() {
         let values = semantic_values();
 
-        let ty = values
-            .intern_type(TypeData::tuple([]))
-            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty =
+            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(80), |tree, origin| {
             (0..2)
@@ -227,10 +200,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("first value must intern: {error:?}"));
 
         let second = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("second value must intern: {error:?}"));
 
         let width = std::num::NonZeroU16::new(64).unwrap_or(std::num::NonZeroU16::MIN);
@@ -265,9 +235,7 @@ mod tests {
                 width,
                 [CheckedLiteralValueEntry::new(expressions[0], first)],
             ),
-            Err(CheckedLiteralValueTableBuildError::MissingLiteralValue(
-                expressions[1]
-            ))
+            Err(CheckedLiteralValueTableBuildError::MissingLiteralValue(expressions[1]))
         );
     }
 
@@ -283,9 +251,7 @@ mod tests {
     fn literal_value_tables_preserve_foreign_store_identity() {
         let values = semantic_values();
 
-        let ty = values
-            .intern_type(TypeData::Error)
-            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(81), |tree, origin| {
             vec![push_expression(
@@ -304,18 +270,14 @@ mod tests {
         let result = ExpressionTypeResult::new(ty, ExpressionTypeStatus::Valid);
         let types = checked_expression_types(&unit, expressions, result);
 
-        let foreign = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
+        let foreign =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
 
-        let foreign_type = foreign
-            .intern_type(TypeData::Error)
-            .unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
+        let foreign_type =
+            foreign.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
 
         let foreign_value = foreign
-            .intern_constant_value(ConstantValueData::new(
-                foreign_type,
-                ConstantValueKind::Error,
-            ))
+            .intern_constant_value(ConstantValueData::new(foreign_type, ConstantValueKind::Error))
             .unwrap_or_else(|error| panic!("foreign value must intern: {error:?}"));
 
         let width = std::num::NonZeroU16::new(64).unwrap_or(std::num::NonZeroU16::MIN);

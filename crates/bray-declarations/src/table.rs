@@ -3,9 +3,7 @@ use std::hash::{Hash, Hasher};
 
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::ModulePath;
-use crate::record::{
-    ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord,
-};
+use crate::record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
 
 /// Immutable declaration discovery table for one compilation input set.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -105,9 +103,7 @@ impl DeclarationTable {
 
     /// Returns module containers in stable container ID order.
     pub fn module_containers(&self) -> impl Iterator<Item = &ContainerRecord> {
-        self.containers
-            .iter()
-            .filter(|container| container.kind() == ContainerKind::Module)
+        self.containers.iter().filter(|container| container.kind() == ContainerKind::Module)
     }
 
     /// Returns the module container ID for a syntactic module path.
@@ -137,8 +133,7 @@ mod tests {
             .map(|index| {
                 let source = bray_testing::test_source_at(
                     &sources,
-                    u32::try_from(index)
-                        .expect("fixture value must fit the requested representation"),
+                    u32::try_from(index).expect("fixture value must fit the requested representation"),
                 );
 
                 let syntax = crate::test_support::parse_valid_source_unit_for_test(source);
@@ -147,9 +142,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        crate::merge_declaration_chunks(chunks.iter())
-            .into_parts()
-            .0
+        crate::merge_declaration_chunks(chunks.iter()).into_parts().0
     }
 
     #[test]
@@ -195,26 +188,17 @@ mod tests {
                 .iter()
                 .copied()
                 .filter(|id| {
-                    table
-                        .declaration(*id)
-                        .expect("fixture `declaration` call must succeed")
-                        .kind()
+                    table.declaration(*id).expect("fixture `declaration` call must succeed").kind()
                         == DeclarationKind::Using
                 })
                 .collect::<Vec<_>>();
 
-            assert_eq!(
-                table.using_declarations(part.id()),
-                Some(expected.as_slice())
-            );
+            assert_eq!(table.using_declarations(part.id()), Some(expected.as_slice()));
         }
 
         assert_eq!(table.using_declarations(ModulePartId::new(u32::MAX)), None);
 
-        assert_eq!(
-            table.using_declarations(ModulePartId::new(2)),
-            Some([].as_slice())
-        );
+        assert_eq!(table.using_declarations(ModulePartId::new(2)), Some([].as_slice()));
     }
 
     #[test]
@@ -259,25 +243,17 @@ mod tests {
 
         assert_eq!(table.module_parts().len(), 1);
 
-        let imports = table
-            .using_declarations(ModulePartId::new(0))
-            .expect("fixture `using_declarations` call must succeed");
+        let imports =
+            table.using_declarations(ModulePartId::new(0)).expect("fixture `using_declarations` call must succeed");
 
         assert_eq!(imports.len(), 1);
 
         assert_eq!(
-            table
-                .declaration(imports[0])
-                .expect("fixture `declaration` call must succeed")
-                .kind(),
+            table.declaration(imports[0]).expect("fixture `declaration` call must succeed").kind(),
             DeclarationKind::Using
         );
 
-        assert!(
-            table
-                .module_container(&crate::ModulePath::new(["app", "disabled"]))
-                .is_none()
-        );
+        assert!(table.module_container(&crate::ModulePath::new(["app", "disabled"])).is_none());
     }
 
     #[test]
@@ -296,9 +272,7 @@ mod tests {
 
         let part = &table.module_parts()[0];
 
-        let imports = table
-            .using_declarations(part.id())
-            .expect("fixture `using_declarations` call must succeed");
+        let imports = table.using_declarations(part.id()).expect("fixture `using_declarations` call must succeed");
 
         let unresolved = DeclarationId::new(u32::MAX);
         let candidates = vec![imports[0], unresolved, imports[1]];
@@ -321,10 +295,7 @@ mod tests {
             table.module_index,
         );
 
-        assert_eq!(
-            table.using_declarations(ModulePartId::new(0)),
-            Some(candidates.as_slice())
-        );
+        assert_eq!(table.using_declarations(ModulePartId::new(0)), Some(candidates.as_slice()));
     }
 
     #[test]

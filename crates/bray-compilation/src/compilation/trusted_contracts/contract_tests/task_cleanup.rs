@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn task_cleanup_revokes_preceding_guarantees() {
@@ -56,20 +56,19 @@ fn task_cleanup_revokes_preceding_guarantees() {
 
             let source_id = source_function_body_key(&compilation, "caller").source().syntax().source_id();
 
-            assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic|
-                crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "observe(&state)")
-            ), "cleanup of the reachable child must invalidate the later observation: {diagnostics:#?}");
+            assert!(
+                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
+                    crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "observe(&state)")
+                }),
+                "cleanup of the reachable child must invalidate the later observation: {diagnostics:#?}"
+            );
         }
     }
 }
 
 #[test]
 fn loop_cleanup_keeps_independent_complete_carriers() {
-    for operation in [
-        "opaque();",
-        "_ = take<T>(&mut pending);",
-        "await suspend();",
-    ] {
+    for operation in ["opaque();", "_ = take<T>(&mut pending);", "await suspend();"] {
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -170,11 +169,7 @@ fn loop_cleanup_keeps_independent_complete_carriers() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{operation}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{operation}: {:?}", checked.diagnostics());
     }
 }
 
@@ -183,21 +178,23 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
     for (parameter, initialize, argument) in [
         ("Future<unit>", "work(&mut owner)", "pending"),
         ("&mut Future<unit>", "work(&mut owner)", "&mut pending"),
-        (
-            "&mut (Future<unit>, i32)",
-            "(work(&mut owner), 0)",
-            "&mut pending",
-        ),
+        ("&mut (Future<unit>, i32)", "(work(&mut owner), 0)", "&mut pending"),
         ("Task<unit>", "work(&mut owner).start()", "pending"),
-        (
-            "&mut Task<unit>",
-            "work(&mut owner).start()",
-            "&mut pending",
-        ),
+        ("&mut Task<unit>", "work(&mut owner).start()", "&mut pending"),
     ] {
         let asynchronous = parameter.contains("Task<");
-        let execution = if asynchronous { "async " } else { "" };
-        let await_driver = if asynchronous { "await " } else { "" };
+
+        let execution = if asynchronous {
+            "async "
+        } else {
+            ""
+        };
+
+        let await_driver = if asynchronous {
+            "await "
+        } else {
+            ""
+        };
 
         let source = format!(
             r#"
@@ -244,27 +241,24 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
         let diagnostics = application.check_diagnostics();
 
         assert!(
-            diagnostics
-                .by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType)
-                .next()
-                .is_none(),
+            diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType).next().is_none(),
             "{parameter}: {diagnostics:?}"
         );
 
         assert!(
-            diagnostics
-                .by_kind(bray_diagnostics::DiagnosticKind::CheckingCannotInferExpressionType)
-                .next()
-                .is_none(),
+            diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingCannotInferExpressionType).next().is_none(),
             "{parameter}: {diagnostics:?}"
         );
 
         let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
 
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(&owner)")
-        }), "{parameter}: {diagnostics:?}");
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
+                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(&owner)")
+            }),
+            "{parameter}: {diagnostics:?}"
+        );
     }
 }
 
@@ -332,51 +326,24 @@ fn task_observation_preserves_the_shared_owner_marker() {
 #[test]
 fn task_cleanup_retains_loans_until_the_task_is_consumed() {
     for (body, valid) in [
-        (
-            "let task = work(&value).start(); opaque(); value = 1;",
-            false,
-        ),
+        ("let task = work(&value).start(); opaque(); value = 1;", false),
         ("_ = work(&value).start(); opaque(); value = 1;", false),
-        (
-            "let task = work(&value).start(); let moved = task; opaque(); value = 1;",
-            false,
-        ),
-        (
-            "let task = work(&value).start(); try await task.join(); value = 1;",
-            true,
-        ),
-        (
-            "{ let task = work(&value).start(); opaque(); } value = 1;",
-            true,
-        ),
-        (
-            "let task = work(&value).start(); try await task.cancel(); value = 1;",
-            true,
-        ),
-        (
-            "let task = work(&value).start(); if flag { try await task.join(); } value = 1;",
-            false,
-        ),
+        ("let task = work(&value).start(); let moved = task; opaque(); value = 1;", false),
+        ("let task = work(&value).start(); try await task.join(); value = 1;", true),
+        ("{ let task = work(&value).start(); opaque(); } value = 1;", true),
+        ("let task = work(&value).start(); try await task.cancel(); value = 1;", true),
+        ("let task = work(&value).start(); if flag { try await task.join(); } value = 1;", false),
         (
             "let task = work(&value).start(); if flag { try await task.join(); } else { try await task.cancel(); } value = 1;",
             true,
         ),
-        (
-            "let owner = { let task = work(&value).start(); yield Holder { task = task }; }; opaque(); value = 1;",
-            false,
-        ),
-        (
-            "{ let owner = Holder { task = work(&value).start() }; opaque(); } value = 1;",
-            true,
-        ),
+        ("let owner = { let task = work(&value).start(); yield Holder { task = task }; }; opaque(); value = 1;", false),
+        ("{ let owner = Holder { task = work(&value).start() }; opaque(); } value = 1;", true),
         (
             "let mut task = work(&previous).start(); task = work(&value).start(); previous = 1; try await task.join();",
             true,
         ),
-        (
-            "let mut task = work(&previous).start(); task = work(&value).start(); value = 1;",
-            false,
-        ),
+        ("let mut task = work(&previous).start(); task = work(&value).start(); value = 1;", false),
     ] {
         let source = format!(
             r#"
@@ -402,17 +369,17 @@ fn task_cleanup_retains_loans_until_the_task_is_consumed() {
         if valid {
             assert!(!diagnostics.has_errors(), "{body}: {diagnostics:?}");
         } else {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingConflictingBorrow,
-            );
+            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
 
             let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
 
-            assert!(diagnostics.iter().all(|diagnostic| {
-                diagnostic.kind() != DiagnosticKind::CheckingConflictingBorrow
-                    || super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "value = 1")
-            }), "{body}: {diagnostics:?}");
+            assert!(
+                diagnostics.iter().all(|diagnostic| {
+                    diagnostic.kind() != DiagnosticKind::CheckingConflictingBorrow
+                        || super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "value = 1")
+                }),
+                "{body}: {diagnostics:?}"
+            );
         }
     }
 }
@@ -520,9 +487,12 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
 
         let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
 
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")
-        }), "{body}: {diagnostics:?}");
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
+                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")
+            }),
+            "{body}: {diagnostics:?}"
+        );
     }
 }

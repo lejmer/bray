@@ -81,9 +81,7 @@ impl Rule {
 
     pub(super) fn severity(self) -> Severity {
         match self {
-            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::UnusedExemption => {
-                Severity::Warning
-            }
+            Self::ModuleTooLarge | Self::RepeatedModulePrefix | Self::UnusedExemption => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -102,25 +100,15 @@ impl Rule {
             Self::InvalidExemption => "style exemption is invalid",
             Self::InvalidFailureCategory => "broad failure category marker is invalid",
             Self::LegacyModRs => "legacy mod.rs module layout is not allowed",
-            Self::LetElseSeparation => {
-                "a let-else guard must be separated from adjacent statements"
-            }
-            Self::LetGroupSeparation => {
-                "a let statement group must be separated from adjacent non-let statements"
-            }
+            Self::LetElseSeparation => "a let-else guard must be separated from adjacent statements",
+            Self::LetGroupSeparation => "a let statement group must be separated from adjacent non-let statements",
             Self::ModuleTooLarge => "module exceeds the production source-line warning threshold",
-            Self::MultilineStatementSeparation => {
-                "a multiline statement must be separated from adjacent statements"
-            }
+            Self::MultilineStatementSeparation => "a multiline statement must be separated from adjacent statements",
             Self::MultipleBlankLines => "use at most one consecutive blank line",
             Self::NonThinLibRoot => "lib.rs must be a thin crate root",
-            Self::NonThinModuleRoot => {
-                "a module paired with a same-named directory must be a thin root"
-            }
+            Self::NonThinModuleRoot => "a module paired with a same-named directory must be a thin root",
             Self::RepeatedModulePrefix => "submodule filename repeats its parent module name",
-            Self::ReturnedExpressionSeparation => {
-                "a returned expression must be separated from preceding statements"
-            }
+            Self::ReturnedExpressionSeparation => "a returned expression must be separated from preceding statements",
             Self::UnusedExemption => "style exemption does not suppress a diagnostic",
             Self::WildcardImport => "wildcard imports and re-exports are not allowed",
         }
@@ -129,13 +117,10 @@ impl Rule {
     pub(super) fn exemption_scope(self) -> Option<ExemptionScope> {
         match self {
             Self::ContextErasingFailureConversion => Some(ExemptionScope::Expression),
-            Self::FunctionTooLarge
-            | Self::NonThinLibRoot
-            | Self::NonThinModuleRoot
-            | Self::WildcardImport => Some(ExemptionScope::Item),
-            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix => {
-                Some(ExemptionScope::File)
+            Self::FunctionTooLarge | Self::NonThinLibRoot | Self::NonThinModuleRoot | Self::WildcardImport => {
+                Some(ExemptionScope::Item)
             }
+            Self::LegacyModRs | Self::ModuleTooLarge | Self::RepeatedModulePrefix => Some(ExemptionScope::File),
             _ => None,
         }
     }

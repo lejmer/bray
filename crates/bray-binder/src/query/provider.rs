@@ -23,11 +23,7 @@ where
         &self,
         request: SymbolQueryRequest<Contract>,
     ) -> BindingQueryResult<
-        Arc<
-            bray_diagnostics::DiagnosticResult<
-                <Contract as bray_symbols::SymbolQueryContract>::Value,
-            >,
-        >,
+        Arc<bray_diagnostics::DiagnosticResult<<Contract as bray_symbols::SymbolQueryContract>::Value>>,
         <Self as SymbolQueryErrorProvider>::UpstreamError,
     >;
 }
@@ -56,8 +52,7 @@ mod tests {
 
     use bray_diagnostics::DiagnosticResult;
     use bray_symbols::{
-        ConstantDeclaredTypeQuery, ConstantSymbolId, SymbolId, SymbolQueryRequest,
-        TypeExpressionTemplate,
+        ConstantDeclaredTypeQuery, ConstantSymbolId, SymbolId, SymbolQueryRequest, TypeExpressionTemplate,
     };
 
     use super::{BindingSymbolQueryEvaluator, SymbolQueryProvider};
@@ -66,9 +61,7 @@ mod tests {
 
     struct DeclaredTypeBinder;
 
-    impl BindingSymbolQueryEvaluator<ConstantDeclaredTypeQuery, TestContext<'_>>
-        for DeclaredTypeBinder
-    {
+    impl BindingSymbolQueryEvaluator<ConstantDeclaredTypeQuery, TestContext<'_>> for DeclaredTypeBinder {
         fn evaluate_symbol_query(
             &self,
             context: &TestContext<'_>,
@@ -82,9 +75,7 @@ mod tests {
                 return Err(BindingQueryError::DependencyUnavailable);
             };
 
-            Ok(DiagnosticResult::without_diagnostics(
-                context.symbol_semantics().result.value().clone(),
-            ))
+            Ok(DiagnosticResult::without_diagnostics(context.symbol_semantics().result.value().clone()))
         }
     }
 
@@ -109,12 +100,10 @@ mod tests {
         thread::scope(|scope| {
             let handles = (0..4)
                 .map(|_| {
-                    scope.spawn(
-                        || match context.symbol_semantics().resolve_symbol_query(request) {
-                            Ok(result) => result,
-                            Err(error) => panic!("concurrent query read should succeed: {error:?}"),
-                        },
-                    )
+                    scope.spawn(|| match context.symbol_semantics().resolve_symbol_query(request) {
+                        Ok(result) => result,
+                        Err(error) => panic!("concurrent query read should succeed: {error:?}"),
+                    })
                 })
                 .collect::<Vec<_>>();
 
@@ -134,9 +123,8 @@ mod tests {
         let fixture = TestFixture::new();
         let context = fixture.context();
 
-        let unknown = SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(
-            ConstantSymbolId::from_symbol_id(SymbolId::new(99)),
-        );
+        let unknown =
+            SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(ConstantSymbolId::from_symbol_id(SymbolId::new(99)));
 
         assert_eq!(
             context.symbol_semantics().resolve_symbol_query(unknown),
@@ -157,14 +145,11 @@ mod tests {
 
         assert_eq!(
             first,
-            Ok(DiagnosticResult::without_diagnostics(
-                TypeExpressionTemplate::Resolved(fixture.declared_type)
-            ))
+            Ok(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(fixture.declared_type)))
         );
 
-        let unknown = SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(
-            ConstantSymbolId::from_symbol_id(SymbolId::new(99)),
-        );
+        let unknown =
+            SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(ConstantSymbolId::from_symbol_id(SymbolId::new(99)));
 
         assert_eq!(
             DeclaredTypeBinder.evaluate_symbol_query(&context, unknown),
@@ -180,9 +165,6 @@ mod tests {
 
         context.cancellation().cancel();
 
-        assert_eq!(
-            DeclaredTypeBinder.evaluate_symbol_query(&context, request),
-            Err(BindingQueryError::Cancelled)
-        );
+        assert_eq!(DeclaredTypeBinder.evaluate_symbol_query(&context, request), Err(BindingQueryError::Cancelled));
     }
 }

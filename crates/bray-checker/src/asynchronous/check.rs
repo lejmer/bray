@@ -1,15 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AsyncSuspensionKind, AsyncSuspensionPoint, AsyncTaskOperation, AsyncTaskOperationKind,
-    BodyBehaviorCall, BodyBehaviorPhase, BoundCallableTarget,
-    BoundExpression, BoundExpressionId, BoundUnitRoot, CheckedAsync,
-    CheckedSemanticSelections, Liveness,
-    SemanticSelection, StorageFlow, StoragePlan,
+    AsyncSuspensionKind, AsyncSuspensionPoint, AsyncTaskOperation, AsyncTaskOperationKind, BodyBehaviorCall,
+    BodyBehaviorPhase, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnitRoot, CheckedAsync,
+    CheckedSemanticSelections, Liveness, SemanticSelection, StorageFlow, StoragePlan,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{CallableExecution, CallableSignatureQuery};
 
@@ -18,10 +16,7 @@ use super::diagnostic::check_await_dependencies;
 
 use crate::analysis::{AnalysisOperationKind, AnalysisSuspensionKind, AnalysisTaskOperationKind};
 use crate::diagnostic::{diagnostic_id, expression_span};
-use crate::{
-    CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitView,
-};
+use crate::{CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 #[expect(
     clippy::too_many_arguments,
@@ -45,8 +40,9 @@ where
     }
 
     let execution = match request.unit().root() {
-        BoundUnitRoot::CallableBody { execution, .. }
-        | BoundUnitRoot::AnonymousCallable { execution, .. } => Some(execution),
+        BoundUnitRoot::CallableBody { execution, .. } | BoundUnitRoot::AnonymousCallable { execution, .. } => {
+            Some(execution)
+        }
         BoundUnitRoot::Expression(_) | BoundUnitRoot::ExpressionSequence(_) => None,
     };
 
@@ -56,8 +52,7 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    let mut suspensions =
-        BTreeMap::<bray_bound_tree::BoundExecutionSite, AsyncSuspensionPoint>::new();
+    let mut suspensions = BTreeMap::<bray_bound_tree::BoundExecutionSite, AsyncSuspensionPoint>::new();
 
     let mut task_operations = BTreeMap::new();
     let mut frame_dependencies = BTreeSet::new();
@@ -71,21 +66,12 @@ where
 
         match operation.kind() {
             AnalysisOperationKind::Suspension { occurrence, kind } => {
-                let expression = occurrence
-                    .expression()
-                    .expect("checked suspension has an expression owner");
+                let expression = occurrence.expression().expect("checked suspension has an expression owner");
 
-                add_suspension_context_diagnostic(
-                    request,
-                    execution,
-                    expression,
-                    kind,
-                    &mut diagnostics,
-                );
+                add_suspension_context_diagnostic(request, execution, expression, kind, &mut diagnostics);
 
-                let suspension_state = flow
-                    .suspension(occurrence)
-                    .expect("checked suspension retains its correlated storage state");
+                let suspension_state =
+                    flow.suspension(occurrence).expect("checked suspension retains its correlated storage state");
 
                 if !suspension_state.is_reachable() {
                     continue;
@@ -93,12 +79,9 @@ where
 
                 let (kind, calls, syntax_recovered) = match kind {
                     AnalysisSuspensionKind::Await => {
-                        let Some(BoundExpression::Await(await_expression)) =
-                            request.view().expression(expression)
+                        let Some(BoundExpression::Await(await_expression)) = request.view().expression(expression)
                         else {
-                            panic!(
-                                "await suspension retains its bound await expression: {expression:?}"
-                            );
+                            panic!("await suspension retains its bound await expression: {expression:?}");
                         };
 
                         let operand = await_expression.operand();
@@ -106,10 +89,7 @@ where
                         (
                             AsyncSuspensionKind::Await { operand },
                             flow.deferred_calls_at(occurrence).cloned().collect(),
-                            request
-                                .view()
-                                .expression(operand)
-                                .is_none_or(BoundExpression::is_recovered),
+                            request.view().expression(operand).is_none_or(BoundExpression::is_recovered),
                         )
                     }
                     AnalysisSuspensionKind::ScopedCall => (
@@ -117,23 +97,14 @@ where
                         BTreeSet::from([scoped_deferred_call(selections, occurrence)]),
                         false,
                     ),
-                    AnalysisSuspensionKind::Yield => {
-                        (AsyncSuspensionKind::Yield, BTreeSet::new(), false)
-                    }
+                    AnalysisSuspensionKind::Yield => (AsyncSuspensionKind::Yield, BTreeSet::new(), false),
                 };
 
-                let retained = liveness.retained_suspension_subjects(
-                    storage,
-                    occurrence,
-                    suspension_state,
-                );
+                let retained = liveness.retained_suspension_subjects(storage, occurrence, suspension_state);
 
                 frame_dependencies.extend(retained.iter().copied());
 
-                if matches!(
-                    kind,
-                    AsyncSuspensionKind::Await { .. } | AsyncSuspensionKind::ScopedCall
-                ) {
+                if matches!(kind, AsyncSuspensionKind::Await { .. } | AsyncSuspensionKind::ScopedCall) {
                     check_await_dependencies(
                         request,
                         storage,
@@ -191,14 +162,7 @@ where
         }
     }
 
-    check_selected_async_operations(
-        request,
-        selections,
-        execution,
-        cleanup,
-        &mut task_operations,
-        &mut diagnostics,
-    );
+    check_selected_async_operations(request, selections, execution, cleanup, &mut task_operations, &mut diagnostics);
 
     is_recovered |= flow.exits().iter().any(|exit| exit.is_recovered());
 
@@ -228,37 +192,25 @@ fn cleanup_suspensions<'a>(
     flow: &'a StorageFlow,
     liveness: &'a Liveness,
     storage: &'a StoragePlan,
-    broadcast_owners: &'a BTreeMap<
-        bray_bound_tree::StorageIdentityId,
-        bray_bound_tree::StorageAccessId,
-    >,
+    broadcast_owners: &'a BTreeMap<bray_bound_tree::StorageIdentityId, bray_bound_tree::StorageAccessId>,
 ) -> impl Iterator<Item = AsyncSuspensionPoint> + 'a {
     calls.into_iter().filter_map(|(exit, calls)| {
         let occurrence = bray_bound_tree::BoundExecutionSite::Cleanup(exit);
 
-        let state = flow
-            .suspension(occurrence)
-            .expect("selected cleanup retains its pre-resolution storage state");
+        let state = flow.suspension(occurrence).expect("selected cleanup retains its pre-resolution storage state");
 
         if !state.is_reachable() {
             return None;
         }
 
-        let retained = liveness.retained_suspension_subjects(
-            storage,
-            occurrence,
-            state,
-        );
+        let retained = liveness.retained_suspension_subjects(storage, occurrence, state);
 
         Some(AsyncSuspensionPoint::new(
             occurrence,
             AsyncSuspensionKind::Cleanup,
             calls,
             retained,
-            state
-                .initialization()
-                .live()
-                .filter_map(|identity| broadcast_owners.get(&identity).copied()),
+            state.initialization().live().filter_map(|identity| broadcast_owners.get(&identity).copied()),
             false,
         ))
     })
@@ -282,11 +234,8 @@ fn cleanup_deferred_calls(
         }
     }
 
-    let scope_accesses = plans.iter().flat_map(|plan| {
-        plan.lifecycle_resolution()
-            .iter()
-            .map(move |access| (plan.exit(), *access))
-    });
+    let scope_accesses =
+        plans.iter().flat_map(|plan| plan.lifecycle_resolution().iter().map(move |access| (plan.exit(), *access)));
 
     let replacement_accesses = replacements
         .iter()
@@ -317,9 +266,7 @@ fn broadcast_owners(
     requirements
         .iter()
         .filter_map(|requirement| {
-            let bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(phases) =
-                requirement.cleanup()
-            else {
+            let bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(phases) = requirement.cleanup() else {
                 return None;
             };
 
@@ -350,10 +297,7 @@ fn check_selected_async_operations<C>(
             panic!("selected scoped cleanup retains its invocation: {expression:?}");
         };
 
-        if matches!(
-            scoped.exit_result(),
-            bray_bound_tree::BoundCallResult::LazyFuture(_)
-        ) {
+        if matches!(scoped.exit_result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
             // The selected asynchronous call already checks its execution context.
             continue;
         }
@@ -372,14 +316,7 @@ fn check_selected_async_operations<C>(
             continue;
         };
 
-        add_task_operation(
-            request,
-            execution,
-            entry.expression(),
-            analysis_kind,
-            task_operations,
-            diagnostics,
-        );
+        add_task_operation(request, execution, entry.expression(), analysis_kind, task_operations, diagnostics);
     }
 }
 
@@ -423,8 +360,7 @@ fn add_task_context_diagnostic<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if kind != AnalysisTaskOperationKind::Start || execution != Some(CallableExecution::Synchronous)
-    {
+    if kind != AnalysisTaskOperationKind::Start || execution != Some(CallableExecution::Synchronous) {
         return;
     }
 
@@ -444,13 +380,8 @@ fn invalid_async_operation_diagnostic(
 ) -> Diagnostic {
     Diagnostic::new(id, kind, SeverityKind::Error)
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidAsyncOperation,
-            span,
-        ))
-        .with_note(DiagnosticNote::new(
-            DiagnosticNoteKind::AsynchronousCallableRequired,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidAsyncOperation, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::AsynchronousCallableRequired))
 }
 
 fn add_suspension_context_diagnostic<C: CheckerRequestContext + ?Sized>(
@@ -475,9 +406,7 @@ fn scoped_deferred_call(
     selections: &CheckedSemanticSelections,
     occurrence: bray_bound_tree::BoundExecutionSite,
 ) -> BodyBehaviorCall {
-    let expression = occurrence
-        .expression()
-        .expect("scoped suspension retains its with occurrence");
+    let expression = occurrence.expression().expect("scoped suspension retains its with occurrence");
 
     let Some(SemanticSelection::ScopedUse(scoped)) = selections.expression(expression) else {
         panic!("checked scoped suspension retains its lifecycle pair");
@@ -493,17 +422,15 @@ fn scoped_deferred_call(
 mod tests {
     use bray_bound_tree::{
         BorrowCapabilityOrigin, BoundAwaitExpression, BoundCallResult, BoundCallableTarget,
-        BoundDependencyRequirementKind,
-        BoundDependencySubject, BoundErrorExpression, BoundExpression, BoundResolvedCall,
-        BoundUnit, BoundUnitId,
-        CheckedSemanticSelections, ExpressionTypeResult, ExpressionTypeStatus, Liveness,
-        PlannedBorrowCapability, SelectedCall, SemanticSelection, StorageAccess, StorageAccessRoot,
-        StorageFlow, StorageIdentity, StoragePlanBuilder, StorageSuspensionState,
+        BoundDependencyRequirementKind, BoundDependencySubject, BoundErrorExpression, BoundExpression,
+        BoundResolvedCall, BoundUnit, BoundUnitId, CheckedSemanticSelections, ExpressionTypeResult,
+        ExpressionTypeStatus, Liveness, PlannedBorrowCapability, SelectedCall, SemanticSelection, StorageAccess,
+        StorageAccessRoot, StorageFlow, StorageIdentity, StoragePlanBuilder, StorageSuspensionState,
     };
     use bray_diagnostics::{DiagnosticArgValue, DiagnosticBag, DiagnosticKind};
     use bray_symbols::{
-        BorrowKind, CallableAbi, CallableExecution, LifecycleObligationKind,
-        TypeCallableMemberSymbolId, testing::implementation_instance,
+        BorrowKind, CallableAbi, CallableExecution, LifecycleObligationKind, TypeCallableMemberSymbolId,
+        testing::implementation_instance,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -512,9 +439,9 @@ mod tests {
         selected_task_operation,
     };
     use crate::test_support::{
-        TestCheckerContext, callable_entry, callable_instance, checked_expression_types,
-        compiler_known_symbol, empty_callable_phase_behaviors, error_type, expression_unit,
-        integer_literal_expression, push_expression, semantic_values, test_source_origins,
+        TestCheckerContext, callable_entry, callable_instance, checked_expression_types, compiler_known_symbol,
+        empty_callable_phase_behaviors, error_type, expression_unit, integer_literal_expression, push_expression,
+        semantic_values, test_source_origins,
     };
     use crate::{CheckerOutcome, CheckerUnitView};
 
@@ -540,33 +467,28 @@ mod tests {
                 BoundCallResult::Immediate(error_type()),
             );
 
-            let selection = SemanticSelection::Call(SelectedCall::new(
-                resolution,
-            error_type(),
-                bray_symbols::CallableConstness::Runtime,
-                CallableAbi::Bray,
-                empty_callable_phase_behaviors(),
-                None,
-                [],
-                [],
-            ).with_implementation_hook(request.available_compiler_known_symbols()
-                .symbol_implementation(symbol)));
-
-            assert_eq!(
-                selected_task_operation(&selection),
-                Some(expected),
-                "{key}"
+            let selection = SemanticSelection::Call(
+                SelectedCall::new(
+                    resolution,
+                    error_type(),
+                    bray_symbols::CallableConstness::Runtime,
+                    CallableAbi::Bray,
+                    empty_callable_phase_behaviors(),
+                    None,
+                    [],
+                    [],
+                )
+                .with_implementation_hook(request.available_compiler_known_symbols().symbol_implementation(symbol)),
             );
+
+            assert_eq!(selected_task_operation(&selection), Some(expected), "{key}");
         }
     }
 
     #[test]
     fn starting_tasks_requires_an_async_callable_context() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(71), |tree, origin| {
-            vec![push_expression(
-                tree,
-                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-            )]
+            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
         });
 
         let context = TestCheckerContext::new(false);
@@ -585,17 +507,11 @@ mod tests {
         );
 
         assert_eq!(
-            diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::CheckingTaskStartOutsideAsyncCallable]
         );
 
-        assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::CheckingTaskStartOutsideAsyncCallable,
-        );
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingTaskStartOutsideAsyncCallable);
     }
 
     #[test]
@@ -640,14 +556,8 @@ mod tests {
                 let witness = implementation_instance(semantic_values(), 73);
 
                 Vec::from([
-                    (
-                        BoundDependencySubject::Storage(identity),
-                        BoundDependencyRequirementKind::StorageAlive,
-                    ),
-                    (
-                        BoundDependencySubject::StorageAccess(access),
-                        BoundDependencyRequirementKind::StorageInitialized,
-                    ),
+                    (BoundDependencySubject::Storage(identity), BoundDependencyRequirementKind::StorageAlive),
+                    (BoundDependencySubject::StorageAccess(access), BoundDependencyRequirementKind::StorageInitialized),
                     (
                         BoundDependencySubject::BorrowCapability(borrow),
                         BoundDependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared),
@@ -671,16 +581,11 @@ mod tests {
             true,
         );
 
-        assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::CheckingUnavailableAwaitDependency,
-        );
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingUnavailableAwaitDependency);
 
         let diagnostic = diagnostics
             .iter()
-            .find(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingUnavailableAwaitDependency
-            })
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUnavailableAwaitDependency)
             .unwrap_or_else(|| panic!("await dependency diagnostic must be produced"));
 
         assert_eq!(diagnostic.notes().len(), 6);
@@ -689,15 +594,9 @@ mod tests {
         for note in diagnostic.notes() {
             assert_eq!(note.args().len(), 2);
 
-            assert!(matches!(
-                note.args()[0].value(),
-                DiagnosticArgValue::DependencySubjectKind(_)
-            ));
+            assert!(matches!(note.args()[0].value(), DiagnosticArgValue::DependencySubjectKind(_)));
 
-            assert!(matches!(
-                note.args()[1].value(),
-                DiagnosticArgValue::DependencyRequirementKind(_)
-            ));
+            assert!(matches!(note.args()[1].value(), DiagnosticArgValue::DependencyRequirementKind(_)));
         }
     }
 
@@ -706,10 +605,7 @@ mod tests {
         let (unit, expressions) = expression_unit(BoundUnitId::new(73), |tree, _| {
             let [_, start_origin, _] = test_source_origins();
 
-            vec![push_expression(
-                tree,
-                integer_literal_expression(start_origin, Some(error_type())),
-            )]
+            vec![push_expression(tree, integer_literal_expression(start_origin, Some(error_type())))]
         });
 
         let context = TestCheckerContext::new(false);
@@ -740,14 +636,8 @@ mod tests {
             &storage,
             expressions[0],
             &[
-                (
-                    BoundDependencySubject::StorageAccess(access),
-                    BoundDependencyRequirementKind::StorageInitialized,
-                ),
-                (
-                    BoundDependencySubject::Storage(identity),
-                    BoundDependencyRequirementKind::StorageAlive,
-                ),
+                (BoundDependencySubject::StorageAccess(access), BoundDependencyRequirementKind::StorageInitialized),
+                (BoundDependencySubject::Storage(identity), BoundDependencyRequirementKind::StorageAlive),
             ],
         );
 
@@ -767,8 +657,7 @@ mod tests {
         ) -> Vec<(BoundDependencySubject, BoundDependencyRequirementKind)>,
         include_suspension_state: bool,
     ) -> DiagnosticBag {
-        let CheckerOutcome::Complete(result) =
-            await_outcome_with(unavailable_dependencies, include_suspension_state)
+        let CheckerOutcome::Complete(result) = await_outcome_with(unavailable_dependencies, include_suspension_state)
         else {
             panic!("test async checking must complete");
         };
@@ -787,15 +676,10 @@ mod tests {
         let (unit, expressions) = expression_unit(BoundUnitId::new(72), |tree, origin| {
             let [_, operand_origin, _] = test_source_origins();
 
-            let operand = push_expression(
-                tree,
-                integer_literal_expression(operand_origin, Some(error_type())),
-            );
+            let operand = push_expression(tree, integer_literal_expression(operand_origin, Some(error_type())));
 
-            let await_expression = push_expression(
-                tree,
-                BoundExpression::Await(BoundAwaitExpression::pending(origin, operand, false)),
-            );
+            let await_expression =
+                push_expression(tree, BoundExpression::Await(BoundAwaitExpression::pending(origin, operand, false)));
 
             vec![operand, await_expression]
         });
@@ -821,23 +705,16 @@ mod tests {
             .unwrap_or_else(|error| panic!("empty test liveness must validate: {error:?}"));
 
         let suspension = include_suspension_state.then(|| {
-            StorageSuspensionState::new(expressions[1], Default::default(), [], [])
-                .with_execution_dependencies(unavailable.iter().map(|(subject, _)| *subject), unavailable.iter().copied())
+            StorageSuspensionState::new(expressions[1], Default::default(), [], []).with_execution_dependencies(
+                unavailable.iter().map(|(subject, _)| *subject),
+                unavailable.iter().copied(),
+            )
         });
 
-        let flow = StorageFlow::try_new(
-            unit.unit(),
-            unit.key().kind(),
-            [],
-            suspension,
-            [],
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("test storage flow must validate: {error:?}"));
+        let flow = StorageFlow::try_new(unit.unit(), unit.key().kind(), [], suspension, [], [], false)
+            .unwrap_or_else(|error| panic!("test storage flow must validate: {error:?}"));
 
-        let patterns =
-            bray_bound_tree::CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
+        let patterns = bray_bound_tree::CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
 
         let mut cleanup_shapes = crate::asynchronous::CleanupShapeResolver::new(request);
 

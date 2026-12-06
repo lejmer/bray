@@ -3,11 +3,10 @@ use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_linker::{
-    DebugLinkPolicy, LinkFailure, LinkInput, LinkInputId, LinkInputKind, LinkInputMode,
-    LinkInputProvenance, LinkInputSource, LinkModel, LinkOutcome, LinkPlan, LinkPlanBuilder,
-    LinkPolicy, LinkTarget, LinkedArtifact, LinkedArtifactKind, LinkedArtifactRequirement,
-    LinkedProductKind, LinkerDriverIdentity, LinkerDriverKind, PlannedLinkedArtifact,
-    SectionGarbageCollectionPolicy, StagingDestination, StagingDestinationId, StagingPathKey,
+    DebugLinkPolicy, LinkFailure, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
+    LinkInputSource, LinkModel, LinkOutcome, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkTarget, LinkedArtifact,
+    LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, LinkerDriverIdentity, LinkerDriverKind,
+    PlannedLinkedArtifact, SectionGarbageCollectionPolicy, StagingDestination, StagingDestinationId, StagingPathKey,
 };
 use bray_target::{CodeModel, ObjectFormat, RelocationModel, TargetArchitecture};
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -16,21 +15,15 @@ use super::fixtures::{always_cancelled, file_bytes, never_cancelled};
 
 use crate::test_support::{product_identity, target_identity};
 use crate::{
-    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactPublisher, ArtifactRequirement,
-    ArtifactRole, EmissionFailure, EmissionPlan, EmissionRequest, EmissionStatus, LinkerProducerId,
-    OutputSink, PlannedArtifact, PlannedArtifactDestination, ProductKind, ReplacementPolicy,
-    RequestedArtifact, RequestedArtifactDestination,
+    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactPublisher, ArtifactRequirement, ArtifactRole, EmissionFailure,
+    EmissionPlan, EmissionRequest, EmissionStatus, LinkerProducerId, OutputSink, PlannedArtifact,
+    PlannedArtifactDestination, ProductKind, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 
 #[test]
 fn linked_products_and_companions_publish_from_validated_staging() {
     let cases = [
-        linked_case(
-            LinkedProductKind::Executable,
-            ArtifactKind::Executable,
-            LinkedArtifactKind::Executable,
-            None,
-        ),
+        linked_case(LinkedProductKind::Executable, ArtifactKind::Executable, LinkedArtifactKind::Executable, None),
         linked_case(
             LinkedProductKind::SharedLibrary,
             ArtifactKind::SharedLibrary,
@@ -68,24 +61,14 @@ fn linked_products_and_companions_publish_from_validated_staging() {
             "unexpected linked emission outcome: {outcome:#?}"
         );
 
-        assert_eq!(
-            outcome.artifacts().artifacts().len(),
-            fixture.final_artifacts.len()
-        );
+        assert_eq!(outcome.artifacts().artifacts().len(), fixture.final_artifacts.len());
 
-        let generation = outcome
-            .generation()
-            .unwrap_or_else(|| panic!("managed publication must expose its generation"));
+        let generation =
+            outcome.generation().unwrap_or_else(|| panic!("managed publication must expose its generation"));
 
-        for (record, artifact) in outcome
-            .artifacts()
-            .artifacts()
-            .iter()
-            .zip(&fixture.final_artifacts)
-        {
-            let path = generation
-                .artifact_path(record.id())
-                .unwrap_or_else(|| panic!("published artifact path must resolve"));
+        for (record, artifact) in outcome.artifacts().artifacts().iter().zip(&fixture.final_artifacts) {
+            let path =
+                generation.artifact_path(record.id()).unwrap_or_else(|| panic!("published artifact path must resolve"));
 
             assert_eq!(file_bytes(&path), artifact.bytes);
             assert!(!artifact.staging_path.exists());
@@ -117,27 +100,17 @@ fn linked_output_validation_preserves_every_existing_destination() {
             .unwrap_or_else(|error| panic!("test destination must be written: {error}"));
     }
 
-    let outcome = ArtifactPublisher::new(&never_cancelled).publish_linked(
-        &fixture.emission,
-        [],
-        &fixture.link,
-        &fixture.outcome,
-    );
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&fixture.emission, [], &fixture.link, &fixture.outcome);
 
-    assert!(matches!(
-        outcome.status(),
-        EmissionStatus::Failed(EmissionFailure::InvalidContribution(_))
-    ));
+    assert!(matches!(outcome.status(), EmissionStatus::Failed(EmissionFailure::InvalidContribution(_))));
 
     assert_eq!(
         bray_testing::diagnostic_at(outcome.diagnostics(), 0).kind(),
         DiagnosticKind::EmissionArtifactReadFailed
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionArtifactReadFailed,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionArtifactReadFailed);
 
     for artifact in &fixture.final_artifacts {
         assert_eq!(file_bytes(&artifact.final_path), b"existing");
@@ -151,12 +124,8 @@ fn linked_output_validation_preserves_every_existing_destination() {
 fn invalid_linked_output_length_preserves_the_existing_destination() {
     let directory = bray_testing::temporary_directory();
 
-    let case = linked_case(
-        LinkedProductKind::Executable,
-        ArtifactKind::Executable,
-        LinkedArtifactKind::Executable,
-        None,
-    );
+    let case =
+        linked_case(LinkedProductKind::Executable, ArtifactKind::Executable, LinkedArtifactKind::Executable, None);
 
     let mut fixture = linked_publication_fixture(directory.path(), case);
     let artifact = &fixture.final_artifacts[0];
@@ -164,33 +133,25 @@ fn invalid_linked_output_length_preserves_the_existing_destination() {
     std::fs::write(&artifact.final_path, b"existing")
         .unwrap_or_else(|error| panic!("test destination must be written: {error}"));
 
-    let linked = fixture.link.outputs().iter().map(|output| {
-        LinkedArtifact::new(output.kind(), output.destination().id(), NonZeroU64::MIN)
-    });
+    let linked = fixture
+        .link
+        .outputs()
+        .iter()
+        .map(|output| LinkedArtifact::new(output.kind(), output.destination().id(), NonZeroU64::MIN));
 
     fixture.outcome = LinkOutcome::complete(linked, DiagnosticBag::new());
 
-    let outcome = ArtifactPublisher::new(&never_cancelled).publish_linked(
-        &fixture.emission,
-        [],
-        &fixture.link,
-        &fixture.outcome,
-    );
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&fixture.emission, [], &fixture.link, &fixture.outcome);
 
-    assert!(matches!(
-        outcome.status(),
-        EmissionStatus::Failed(EmissionFailure::InvalidContribution(_))
-    ));
+    assert!(matches!(outcome.status(), EmissionStatus::Failed(EmissionFailure::InvalidContribution(_))));
 
     assert_eq!(
         bray_testing::diagnostic_at(outcome.diagnostics(), 0).kind(),
         DiagnosticKind::EmissionArtifactLengthMismatch
     );
 
-    assert_goal_state_diagnostic_kind(
-        outcome.diagnostics(),
-        DiagnosticKind::EmissionArtifactLengthMismatch,
-    );
+    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::EmissionArtifactLengthMismatch);
 
     assert_eq!(file_bytes(&artifact.final_path), b"existing");
     assert!(!artifact.staging_path.exists());
@@ -202,12 +163,8 @@ fn link_failure_and_cancellation_preserve_existing_destinations() {
     for failed in [true, false] {
         let directory = bray_testing::temporary_directory();
 
-        let case = linked_case(
-            LinkedProductKind::Executable,
-            ArtifactKind::Executable,
-            LinkedArtifactKind::Executable,
-            None,
-        );
+        let case =
+            linked_case(LinkedProductKind::Executable, ArtifactKind::Executable, LinkedArtifactKind::Executable, None);
 
         let mut fixture = linked_publication_fixture(directory.path(), case);
         let artifact = &fixture.final_artifacts[0];
@@ -252,12 +209,8 @@ fn link_failure_and_cancellation_preserve_existing_destinations() {
 fn cancellation_before_linked_validation_cleans_private_staging() {
     let directory = bray_testing::temporary_directory();
 
-    let case = linked_case(
-        LinkedProductKind::Executable,
-        ArtifactKind::Executable,
-        LinkedArtifactKind::Executable,
-        None,
-    );
+    let case =
+        linked_case(LinkedProductKind::Executable, ArtifactKind::Executable, LinkedArtifactKind::Executable, None);
 
     let fixture = linked_publication_fixture(directory.path(), case);
     let artifact = &fixture.final_artifacts[0];
@@ -306,36 +259,21 @@ const fn linked_case(
     linked: LinkedArtifactKind,
     companion: Option<LinkedArtifactKind>,
 ) -> LinkedPublicationCase {
-    LinkedPublicationCase {
-        product,
-        artifact,
-        linked,
-        companion,
-    }
+    LinkedPublicationCase { product, artifact, linked, companion }
 }
 
-fn linked_publication_fixture(
-    directory: &Path,
-    case: LinkedPublicationCase,
-) -> LinkedPublicationFixture {
+fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> LinkedPublicationFixture {
     let product_kind = match case.product {
         LinkedProductKind::Executable => ProductKind::Executable,
         LinkedProductKind::SharedLibrary | LinkedProductKind::StaticLibrary => ProductKind::Library,
     };
 
-    let executable_host = (product_kind == ProductKind::Executable)
-        .then(crate::test_support::executable_host_contract);
+    let executable_host = (product_kind == ProductKind::Executable).then(crate::test_support::executable_host_contract);
 
-    let mut requested = vec![RequestedArtifact::new(
-        case.artifact,
-        ArtifactRequirement::Required,
-    )];
+    let mut requested = vec![RequestedArtifact::new(case.artifact, ArtifactRequirement::Required)];
 
     if case.companion.is_some() {
-        requested.push(RequestedArtifact::new(
-            ArtifactKind::LinkedCompanion,
-            ArtifactRequirement::Required,
-        ));
+        requested.push(RequestedArtifact::new(ArtifactKind::LinkedCompanion, ArtifactRequirement::Required));
     }
 
     let Ok(request) = EmissionRequest::try_new(
@@ -353,12 +291,8 @@ fn linked_publication_fixture(
     let primary_final = directory.join("primary.final");
     let primary_staging = directory.join("primary.stage");
 
-    let mut planned = vec![linked_planned_artifact(
-        &request,
-        case.artifact,
-        ArtifactRole::Product,
-        primary_final.clone(),
-    )];
+    let mut planned =
+        vec![linked_planned_artifact(&request, case.artifact, ArtifactRole::Product, primary_final.clone())];
 
     let mut final_artifacts = vec![LinkedFinalArtifact {
         final_path: primary_final,
@@ -388,8 +322,7 @@ fn linked_publication_fixture(
 
     let input_path = directory.join("input.o");
 
-    std::fs::write(&input_path, b"object")
-        .unwrap_or_else(|error| panic!("test link input must be written: {error}"));
+    std::fs::write(&input_path, b"object").unwrap_or_else(|error| panic!("test link input must be written: {error}"));
 
     let mut builder = LinkPlanBuilder::new(
         product_identity(),
@@ -419,44 +352,29 @@ fn linked_publication_fixture(
     builder.push_output(linked_output(0, case.linked, &primary_staging));
 
     if let Some(companion) = case.companion {
-        builder.push_output(linked_output(
-            1,
-            companion,
-            &final_artifacts[1].staging_path,
-        ));
+        builder.push_output(linked_output(1, companion, &final_artifacts[1].staging_path));
     }
 
     if case.product == LinkedProductKind::Executable {
-        builder.set_entry_point(
-            crate::test_support::executable_host_contract()
-                .native_entry()
-                .clone(),
-        );
+        builder.set_entry_point(crate::test_support::executable_host_contract().native_entry().clone());
     }
 
-    let link = builder
-        .finish()
-        .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"));
+    let link = builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"));
 
     for artifact in &final_artifacts {
         std::fs::write(&artifact.staging_path, artifact.bytes)
             .unwrap_or_else(|error| panic!("test linked staging must be written: {error}"));
     }
 
-    let artifacts = link
-        .outputs()
-        .iter()
-        .zip(&final_artifacts)
-        .map(|(output, artifact)| {
-            let Some(byte_len) = NonZeroU64::new(
-                u64::try_from(artifact.bytes.len())
-                    .unwrap_or_else(|_| panic!("test linked length must be representable")),
-            ) else {
-                panic!("test linked staging must be nonempty");
-            };
+    let artifacts = link.outputs().iter().zip(&final_artifacts).map(|(output, artifact)| {
+        let Some(byte_len) = NonZeroU64::new(
+            u64::try_from(artifact.bytes.len()).unwrap_or_else(|_| panic!("test linked length must be representable")),
+        ) else {
+            panic!("test linked staging must be nonempty");
+        };
 
-            LinkedArtifact::new(output.kind(), output.destination().id(), byte_len)
-        });
+        LinkedArtifact::new(output.kind(), output.destination().id(), byte_len)
+    });
 
     let outcome = LinkOutcome::complete(artifacts, DiagnosticBag::new());
 
@@ -475,9 +393,7 @@ fn linked_planned_artifact(
     role: ArtifactRole,
     path: PathBuf,
 ) -> PlannedArtifact {
-    let root = path
-        .parent()
-        .unwrap_or_else(|| panic!("test linked path must have a parent"));
+    let root = path.parent().unwrap_or_else(|| panic!("test linked path must have a parent"));
 
     let name = path
         .file_name()
@@ -514,9 +430,8 @@ fn linked_output(ordinal: u32, kind: LinkedArtifactKind, path: &Path) -> Planned
         panic!("test staging path identity must be valid");
     };
 
-    let destination =
-        StagingDestination::try_new(StagingDestinationId::new(ordinal), path, path_key)
-            .unwrap_or_else(|error| panic!("test staging destination must be valid: {error:?}"));
+    let destination = StagingDestination::try_new(StagingDestinationId::new(ordinal), path, path_key)
+        .unwrap_or_else(|error| panic!("test staging destination must be valid: {error:?}"));
 
     PlannedLinkedArtifact::new(kind, LinkedArtifactRequirement::Required, destination)
 }

@@ -1,6 +1,4 @@
-use bray_syntax::{
-    StaticDeclarationModifiersSyntax, StaticDeclarationSyntax, StaticDirectivesSyntax, SyntaxKind,
-};
+use bray_syntax::{StaticDeclarationModifiersSyntax, StaticDeclarationSyntax, StaticDirectivesSyntax, SyntaxKind};
 
 use super::directive::DirectiveScanKind;
 use super::module::MODULE_ITEM_START_KINDS;
@@ -15,18 +13,11 @@ const STATIC_DECLARATION_START_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::StaticKeyword,
 ];
 
-const STATIC_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] = [
-    SyntaxKind::WithKeyword,
-    SyntaxKind::EqualsToken,
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::EndOfFileToken,
-];
+const STATIC_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] =
+    [SyntaxKind::WithKeyword, SyntaxKind::EqualsToken, SyntaxKind::SemicolonToken, SyntaxKind::EndOfFileToken];
 
-const STATIC_INITIALIZER_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const STATIC_INITIALIZER_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 impl Parser {
     pub(super) fn parse_static_declaration(&mut self) -> StaticDeclarationSyntax {
@@ -60,9 +51,7 @@ impl Parser {
             if !self.at_static_initializer_boundary() {
                 let mut at_initializer_boundary = Parser::at_static_initializer_boundary;
 
-                builder.push_expression(
-                    self.parse_non_assignment_expression_until(&mut at_initializer_boundary),
-                );
+                builder.push_expression(self.parse_non_assignment_expression_until(&mut at_initializer_boundary));
             }
         }
 
@@ -83,17 +72,13 @@ impl Parser {
             }
 
             if self.at_directive_kind(SyntaxKind::LinkDirective) {
-                builder.push_link_directive(
-                    self.parse_link_directive(&STATIC_DECLARATION_START_KINDS),
-                );
+                builder.push_link_directive(self.parse_link_directive(&STATIC_DECLARATION_START_KINDS));
 
                 continue;
             }
 
             if self.at_directive_kind(SyntaxKind::SymbolDirective) {
-                builder.push_symbol_directive(
-                    self.parse_symbol_directive(&STATIC_DECLARATION_START_KINDS),
-                );
+                builder.push_symbol_directive(self.parse_symbol_directive(&STATIC_DECLARATION_START_KINDS));
 
                 continue;
             }
@@ -126,9 +111,7 @@ impl Parser {
     }
 
     fn at_static_declaration_modifier(&mut self) -> bool {
-        self.at(SyntaxKind::ExternKeyword)
-            || self.at(SyntaxKind::TrustedKeyword)
-            || self.at_visibility_modifier()
+        self.at(SyntaxKind::ExternKeyword) || self.at(SyntaxKind::TrustedKeyword) || self.at_visibility_modifier()
     }
 
     fn at_static_type_boundary(&mut self) -> bool {
@@ -160,9 +143,7 @@ impl Parser {
             scan.consume_directives_for_scan(&MODULE_ITEM_START_KINDS, |name| {
                 match SyntaxKind::directive_from_name(name) {
                     Some(SyntaxKind::ThreadLocalDirective) => DirectiveScanKind::Bare,
-                    Some(SyntaxKind::LinkDirective | SyntaxKind::SymbolDirective) => {
-                        DirectiveScanKind::ArgumentList
-                    }
+                    Some(SyntaxKind::LinkDirective | SyntaxKind::SymbolDirective) => DirectiveScanKind::ArgumentList,
                     _ => DirectiveScanKind::Unknown,
                 }
             });
@@ -185,8 +166,7 @@ mod tests {
 
     #[test]
     fn parser_parses_static_declaration_surface() {
-        let source =
-            "module app; @thread_local internal static Cache<T>: T with(T: Copy) = default<T>();";
+        let source = "module app; @thread_local internal static Cache<T>: T with(T: Copy) = default<T>();";
 
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -199,36 +179,20 @@ mod tests {
 
         assert_eq!(
             declaration.full_text(),
-            source
-                .strip_prefix("module app; ")
-                .expect("fixture `strip_prefix` call must succeed")
+            source.strip_prefix("module app; ").expect("fixture `strip_prefix` call must succeed")
         );
 
         assert_eq!(
-            declaration
-                .static_declaration_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.static_declaration_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
-        assert_eq!(
-            declaration
-                .static_directives()
-                .thread_local_directives()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().thread_local_directives().count(), 1);
 
         assert!(declaration.generic_parameter_list().is_some());
         assert_eq!(declaration.with_clauses().count(), 1);
 
-        assert_eq!(
-            declaration
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some("default<T>()".into())
-        );
+        assert_eq!(declaration.expression().map(|expression| expression.full_text()), Some("default<T>()".into()));
 
         assert!(result.diagnostics().is_empty());
     }
@@ -245,9 +209,7 @@ mod tests {
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
 
-        let declarations = result.syntax_tree().root().source_units()[0]
-            .static_declarations()
-            .collect::<Vec<_>>();
+        let declarations = result.syntax_tree().root().source_units()[0].static_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one static declaration: {declarations:?}");
@@ -263,18 +225,9 @@ mod tests {
 
         assert_eq!(declaration.static_directives().link_directives().count(), 1);
 
-        assert_eq!(
-            declaration.static_directives().symbol_directives().count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().symbol_directives().count(), 1);
 
-        assert_eq!(
-            declaration
-                .static_directives()
-                .thread_local_directives()
-                .count(),
-            1
-        );
+        assert_eq!(declaration.static_directives().thread_local_directives().count(), 1);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -285,9 +238,7 @@ mod tests {
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
 
-        let declarations = result.syntax_tree().root().source_units()[0]
-            .static_declarations()
-            .collect::<Vec<_>>();
+        let declarations = result.syntax_tree().root().source_units()[0].static_declarations().collect::<Vec<_>>();
 
         assert_eq!(declarations.len(), 2);
         assert!(declarations[0].expression().is_none());

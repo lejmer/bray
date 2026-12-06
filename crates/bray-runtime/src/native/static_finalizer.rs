@@ -13,35 +13,24 @@ pub(crate) fn run_static_finalizer(
     if !super::export::bray_runtime_task_start(task, address, &mut rejected).is_success() {
         let status = super::export::bray_runtime_task_destruction(task);
 
-        assert!(
-            status.is_success(),
-            "rejected finalizer admission releases its unstarted Source claim"
-        );
+        assert!(status.is_success(), "rejected finalizer admission releases its unstarted Source claim");
 
-        let incident = OwnedCleanupIncident::outcome(rejected)
-            .unwrap_or_else(OwnedCleanupIncident::runtime_failure);
+        let incident = OwnedCleanupIncident::outcome(rejected).unwrap_or_else(OwnedCleanupIncident::runtime_failure);
 
         let [broadcast, resolution] = dispose_inactive(frame);
 
         return [Some(incident), broadcast, resolution, None];
     }
 
-    let root =
-        NativeRootHandle::new(task.raw()).expect("an allocated Source claim has a nonzero handle");
+    let root = NativeRootHandle::new(task.raw()).expect("an allocated Source claim has a nonzero handle");
 
     let mut outcome = super::export::bray_runtime_root_terminal_observation(root);
 
     let [first, second, third] = match outcome.state() {
-        NativeRunState::COMPLETED => {
-            crate::product::collect_finalizer_incidents(|incident, destination| {
-                resolve(outcome.payload(), (&raw mut *incident).addr(), destination)
-            })
-        }
-        NativeRunState::PANICKED => [
-            Some(OwnedCleanupIncident::report_owner(outcome.take_report())),
-            None,
-            None,
-        ],
+        NativeRunState::COMPLETED => crate::product::collect_finalizer_incidents(|incident, destination| {
+            resolve(outcome.payload(), (&raw mut *incident).addr(), destination)
+        }),
+        NativeRunState::PANICKED => [Some(OwnedCleanupIncident::report_owner(outcome.take_report())), None, None],
         NativeRunState::CANCELLED | NativeRunState::PENDING | NativeRunState::RUNTIME_FAILURE => {
             [Some(OwnedCleanupIncident::runtime_failure()), None, None]
         }
@@ -54,15 +43,10 @@ pub(crate) fn run_static_finalizer(
     [first, second, third, resolution]
 }
 
-fn dispose_inactive(
-    frame: bray_runtime_abi::NativeInactiveFrame,
-) -> [Option<OwnedCleanupIncident>; 2] {
+fn dispose_inactive(frame: bray_runtime_abi::NativeInactiveFrame) -> [Option<OwnedCleanupIncident>; 2] {
     type Invoke = for<'a> extern "C" fn(&mut bray_runtime_abi::NativeActivationInvocation<'a>);
 
-    #[expect(
-        unsafe_code,
-        reason = "Source consumes the retained inactive finalizer through its lifecycle ABI"
-    )]
+    #[expect(unsafe_code, reason = "Source consumes the retained inactive finalizer through its lifecycle ABI")]
     unsafe extern "C" {
         safe fn bray_runtime_inactive_frame_broadcast(
             frame: &bray_runtime_abi::NativeInactiveFrame,
@@ -78,11 +62,9 @@ fn dispose_inactive(
         );
     }
 
-    let mut broadcast =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut broadcast = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
-    let mut resolution =
-        bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
+    let mut resolution = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::COMPLETED, 0);
 
     bray_runtime_inactive_frame_broadcast(
         &frame,
@@ -98,10 +80,7 @@ fn dispose_inactive(
         &mut resolution,
     );
 
-    [
-        OwnedCleanupIncident::outcome(broadcast),
-        OwnedCleanupIncident::outcome(resolution),
-    ]
+    [OwnedCleanupIncident::outcome(broadcast), OwnedCleanupIncident::outcome(resolution)]
 }
 
 pub(crate) fn with_static_cleanup_context<T>(
@@ -109,9 +88,7 @@ pub(crate) fn with_static_cleanup_context<T>(
     callback: impl FnOnce() -> T,
 ) -> Result<(T, Option<OwnedCleanupIncident>), bray_runtime_abi::NativeRuntimeStatus> {
     let Some(runtime) = runtime else {
-        let bridge = (!crate::bootstrap::in_thread_cleanup())
-            .then(super::bridge::Scope::enter)
-            .transpose()?;
+        let bridge = (!crate::bootstrap::in_thread_cleanup()).then(super::bridge::Scope::enter).transpose()?;
 
         // A closing attachment already owns its cleanup driver and rejects a
         // context exchange. Borrow it through completion instead of reentering.
@@ -120,8 +97,7 @@ pub(crate) fn with_static_cleanup_context<T>(
         let execution_status = execution.finish();
         let incidents = bridge.map_or(0, super::bridge::Scope::finish);
 
-        let incident = (incidents != 0 || !execution_status.is_success())
-            .then(OwnedCleanupIncident::runtime_failure);
+        let incident = (incidents != 0 || !execution_status.is_success()).then(OwnedCleanupIncident::runtime_failure);
 
         return Ok((result, incident));
     };
@@ -133,8 +109,7 @@ pub(crate) fn with_static_cleanup_context<T>(
         (result, reported)
     })?;
 
-    let incident =
-        (!reported || !shutdown.is_success()).then(OwnedCleanupIncident::runtime_failure);
+    let incident = (!reported || !shutdown.is_success()).then(OwnedCleanupIncident::runtime_failure);
 
     Ok((result, incident))
 }
@@ -142,8 +117,8 @@ pub(crate) fn with_static_cleanup_context<T>(
 #[cfg(test)]
 mod tests {
     use bray_runtime_abi::{
-        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind,
-        NativeFrameState, NativeInactiveFrame, NativeLaneRequirements, NativeStaticFinalizerStatus,
+        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind, NativeFrameState,
+        NativeInactiveFrame, NativeLaneRequirements, NativeStaticFinalizerStatus,
     };
 
     use super::run_static_finalizer;
@@ -152,8 +127,7 @@ mod tests {
         static RESOLUTIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
-    static FRAME_DESTRUCTIONS: std::sync::atomic::AtomicUsize =
-        std::sync::atomic::AtomicUsize::new(0);
+    static FRAME_DESTRUCTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     fn with_static_cleanup_runtime<T>(
         callback: impl FnOnce() -> T,
@@ -173,11 +147,7 @@ mod tests {
 
         assert!(cancellation.request());
 
-        assert!(
-            super::super::state::retain_current_runtime()
-                .expect("fixture runtime must remain retained")
-                .is_none()
-        );
+        assert!(super::super::state::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
 
@@ -201,11 +171,7 @@ mod tests {
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
 
-        assert!(
-            super::super::state::retain_current_runtime()
-                .expect("fixture runtime must remain retained")
-                .is_none()
-        );
+        assert!(super::super::state::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
     }
 
     #[test]
@@ -219,9 +185,8 @@ mod tests {
             outcome: &mut bray_runtime_abi::NativeRunOutcome,
             _: &mut bray_runtime_abi::NativeReportRecords,
         ) {
-            let isolated = super::super::state::retain_current_runtime()
-                .expect("Source owner query succeeds")
-                .is_none();
+            let isolated =
+                super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_none();
 
             *outcome = bray_runtime_abi::NativeRunOutcome::new(
                 bray_runtime_abi::NativeRunState::COMPLETED,
@@ -231,40 +196,24 @@ mod tests {
 
         let ((), incident) = super::with_static_cleanup_context(None, || {
             assert!(
-                super::super::state::initialize(bray_runtime_abi::NativeRuntimeConfiguration::new(
-                    16, 16
-                ))
-                .is_success()
+                super::super::state::initialize(bray_runtime_abi::NativeRuntimeConfiguration::new(16, 16)).is_success()
             );
 
-            let mut outcome = bray_runtime_abi::NativeRunOutcome::new(
-                bray_runtime_abi::NativeRunState::RUNTIME_FAILURE,
-                0,
-            );
+            let mut outcome =
+                bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::RUNTIME_FAILURE, 0);
 
-            assert_eq!(
-                bray_runtime_foreign_callback_execution(nested, 0, &mut outcome),
-                0
-            );
+            assert_eq!(bray_runtime_foreign_callback_execution(nested, 0, &mut outcome), 0);
 
             assert_eq!(outcome.state(), bray_runtime_abi::NativeRunState::COMPLETED);
             assert_eq!(outcome.payload(), 1);
 
-            assert!(
-                super::super::state::retain_current_runtime()
-                    .expect("Source owner query succeeds")
-                    .is_some()
-            );
+            assert!(super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_some());
         })
         .expect("fixture static cleanup context must be installed");
 
         assert!(incident.is_none());
 
-        assert!(
-            super::super::state::retain_current_runtime()
-                .expect("Source owner query succeeds")
-                .is_none()
-        );
+        assert!(super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_none());
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
     }
@@ -304,8 +253,8 @@ mod tests {
         let runtime = super::super::state::retain_runtime()
             .expect("fixture `super::super::state::retain_runtime` call must succeed");
 
-        let attachment = crate::bootstrap::RuntimeThreadScope::enter()
-            .expect("fixture execution scope must admit entry");
+        let attachment =
+            crate::bootstrap::RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         RETIRING_RUNTIME.set(Some(runtime.clone()));
         assert!(crate::bootstrap::register_thread_cleanup(cleanup));
@@ -352,10 +301,7 @@ mod tests {
                 super::super::export::bray_runtime_task_allocation()
                     .task()
                     .expect("the finalizer reserves its Source claim"),
-                inactive_frame(
-                    NativeFrameAffinity::ORIGIN_THREAD,
-                    NativeLaneRequirements::NONE,
-                ),
+                inactive_frame(NativeFrameAffinity::ORIGIN_THREAD, NativeLaneRequirements::NONE),
                 resolve,
             )
         });
@@ -371,14 +317,8 @@ mod tests {
 
         let cases = [
             (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE),
-            (
-                NativeFrameAffinity::MOVABLE,
-                NativeLaneRequirements::BLOCKING,
-            ),
-            (
-                NativeFrameAffinity::MOVABLE,
-                NativeLaneRequirements::COMPUTE,
-            ),
+            (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::BLOCKING),
+            (NativeFrameAffinity::MOVABLE, NativeLaneRequirements::COMPUTE),
         ];
 
         let ((), runtime_incidents) = with_static_cleanup_runtime(|| {
@@ -386,11 +326,11 @@ mod tests {
                 RESOLUTIONS.set(0);
 
                 let incidents = run_static_finalizer(
-                        super::super::export::bray_runtime_task_allocation()
-                            .task()
-                            .expect("the finalizer reserves its Source claim"),
-                        inactive_frame(affinity, requirements),
-                        resolve,
+                    super::super::export::bray_runtime_task_allocation()
+                        .task()
+                        .expect("the finalizer reserves its Source claim"),
+                    inactive_frame(affinity, requirements),
+                    resolve,
                 );
 
                 assert!(incidents.iter().all(Option::is_none), "{requirements:?}");
@@ -407,12 +347,7 @@ mod tests {
 
         FRAME_DESTRUCTIONS.store(0, std::sync::atomic::Ordering::Relaxed);
 
-        let main_frame = || {
-            inactive_frame(
-                NativeFrameAffinity::MAIN_THREAD,
-                NativeLaneRequirements::MAIN_THREAD,
-            )
-        };
+        let main_frame = || inactive_frame(NativeFrameAffinity::MAIN_THREAD, NativeLaneRequirements::MAIN_THREAD);
 
         let (incidents, runtime_incidents) = with_static_cleanup_runtime(|| {
             run_static_finalizer(
@@ -426,20 +361,14 @@ mod tests {
 
         assert_eq!(incidents.iter().flatten().count(), 1);
 
-        assert_eq!(
-            FRAME_DESTRUCTIONS.load(std::sync::atomic::Ordering::Relaxed),
-            1
-        );
+        assert_eq!(FRAME_DESTRUCTIONS.load(std::sync::atomic::Ordering::Relaxed), 1);
 
         assert!(runtime_incidents.is_none());
 
         // Ordinary startup forms an Origin driver without Main authority. Only
         // the distinguished main-thread lane startup establishes that identity.
         assert!(
-            super::super::fixtures::startup(bray_runtime_abi::NativeRuntimeConfiguration::new(
-                16, 16,
-            ))
-            .is_success()
+            super::super::fixtures::startup(bray_runtime_abi::NativeRuntimeConfiguration::new(16, 16,)).is_success()
         );
 
         let (incidents, runtime_incidents) = with_static_cleanup_runtime(|| {
@@ -457,13 +386,9 @@ mod tests {
         assert!(super::super::state::shutdown().is_success());
     }
 
-    fn inactive_frame(
-        affinity: NativeFrameAffinity,
-        requirements: NativeLaneRequirements,
-    ) -> NativeInactiveFrame {
-        let context =
-            usize::try_from(u64::from(affinity.code()) | (u64::from(requirements.bits()) << 32))
-                .unwrap_or_else(|_| panic!("native frame state must fit the test target"));
+    fn inactive_frame(affinity: NativeFrameAffinity, requirements: NativeLaneRequirements) -> NativeInactiveFrame {
+        let context = usize::try_from(u64::from(affinity.code()) | (u64::from(requirements.bits()) << 32))
+            .unwrap_or_else(|_| panic!("native frame state must fit the test target"));
 
         move_before_start(context)
     }
@@ -493,14 +418,10 @@ mod tests {
         // These fixtures capture only an immutable scalar. Cleanup has no body
         // execution requirement or exact-thread dependency of its own.
         if operation >= 2 {
-            return NativeFrameState::new(
-                NativeFrameAffinity::MOVABLE,
-                NativeLaneRequirements::NONE,
-            );
+            return NativeFrameState::new(NativeFrameAffinity::MOVABLE, NativeLaneRequirements::NONE);
         }
 
-        let context = u64::try_from(context)
-            .unwrap_or_else(|_| panic!("test frame context must fit the native ABI"));
+        let context = u64::try_from(context).unwrap_or_else(|_| panic!("test frame context must fit the native ABI"));
 
         let affinity = match context as u32 {
             0 => NativeFrameAffinity::MOVABLE,
@@ -509,10 +430,7 @@ mod tests {
             _ => panic!("test frame affinity must be known"),
         };
 
-        NativeFrameState::new(
-            affinity,
-            NativeLaneRequirements::from_bits((context >> 32) as u32),
-        )
+        NativeFrameState::new(affinity, NativeLaneRequirements::from_bits((context >> 32) as u32))
     }
 
     extern "C-unwind" fn resume(destination: &mut NativeFrameProgress, context: usize) {

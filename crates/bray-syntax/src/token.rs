@@ -63,13 +63,7 @@ impl SyntaxToken {
         leading_trivia: impl IntoIterator<Item = SyntaxTrivia>,
         trailing_trivia: impl IntoIterator<Item = SyntaxTrivia>,
     ) -> Self {
-        Self::with_trivia_and_presence(
-            kind,
-            range,
-            SyntaxTokenPresence::Present,
-            leading_trivia,
-            trailing_trivia,
-        )
+        Self::with_trivia_and_presence(kind, range, SyntaxTokenPresence::Present, leading_trivia, trailing_trivia)
     }
 
     pub(crate) fn with_trivia_and_presence(
@@ -85,8 +79,7 @@ impl SyntaxToken {
         let trailing_trivia = shared_slice(trailing_trivia);
 
         assert!(
-            presence.is_present()
-                || (range.is_empty() && leading_trivia.is_empty() && trailing_trivia.is_empty()),
+            presence.is_present() || (range.is_empty() && leading_trivia.is_empty() && trailing_trivia.is_empty()),
             "missing syntax tokens must be zero-width and cannot carry trivia"
         );
 
@@ -138,30 +131,18 @@ impl SyntaxToken {
     pub fn with_leading_trivia(self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
         let leading_trivia = shared_slice(trivia);
 
-        assert!(
-            self.is_present() || leading_trivia.is_empty(),
-            "missing syntax tokens cannot carry trivia"
-        );
+        assert!(self.is_present() || leading_trivia.is_empty(), "missing syntax tokens cannot carry trivia");
 
-        Self {
-            leading_trivia,
-            ..self
-        }
+        Self { leading_trivia, ..self }
     }
 
     /// Replaces the token's trailing trivia.
     pub fn with_trailing_trivia(self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
         let trailing_trivia = shared_slice(trivia);
 
-        assert!(
-            self.is_present() || trailing_trivia.is_empty(),
-            "missing syntax tokens cannot carry trivia"
-        );
+        assert!(self.is_present() || trailing_trivia.is_empty(), "missing syntax tokens cannot carry trivia");
 
-        Self {
-            trailing_trivia,
-            ..self
-        }
+        Self { trailing_trivia, ..self }
     }
 
     /// Returns the token kind.
@@ -280,19 +261,12 @@ mod tests {
         let trailing = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8)));
         let range = TextRange::new(TextSize::new(1), TextSize::new(7));
 
-        let original = SyntaxToken::with_trivia(
-            SyntaxKind::StaticKeyword,
-            range,
-            [leading.clone()],
-            [trailing.clone()],
-        );
+        let original =
+            SyntaxToken::with_trivia(SyntaxKind::StaticKeyword, range, [leading.clone()], [trailing.clone()]);
 
         let contextual = original.clone().with_kind(SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            contextual,
-            SyntaxToken::with_trivia(SyntaxKind::IdentifierToken, range, [leading], [trailing])
-        );
+        assert_eq!(contextual, SyntaxToken::with_trivia(SyntaxKind::IdentifierToken, range, [leading], [trailing]));
 
         assert_eq!(original.kind(), SyntaxKind::StaticKeyword);
     }
@@ -317,10 +291,7 @@ mod tests {
         assert!(token.is_present());
         assert!(!token.is_missing());
 
-        assert_eq!(
-            token.range(),
-            TextRange::new(TextSize::new(1), TextSize::new(5))
-        );
+        assert_eq!(token.range(), TextRange::new(TextSize::new(1), TextSize::new(5)));
 
         assert_eq!(token.start(), TextSize::new(1));
         assert_eq!(token.end(), TextSize::new(5));
@@ -329,10 +300,7 @@ mod tests {
         assert_eq!(token.leading_trivia(), &[leading]);
         assert_eq!(token.trailing_trivia(), &[trailing]);
 
-        assert_eq!(
-            token.full_range(),
-            TextRange::new(TextSize::ZERO, TextSize::new(6))
-        );
+        assert_eq!(token.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(6)));
     }
 
     #[test]
@@ -384,18 +352,11 @@ mod tests {
         let source_text = "// docs\nmain ";
         let leading = SyntaxTrivia::line_comment(TextRange::new(TextSize::ZERO, TextSize::new(7)));
 
-        let separator =
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8)));
+        let separator = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8)));
 
-        let token = SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::new(8), TextSize::new(12)),
-        )
-        .with_leading_trivia([leading, separator])
-        .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-            TextSize::new(12),
-            TextSize::new(13),
-        ))]);
+        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(8), TextSize::new(12)))
+            .with_leading_trivia([leading, separator])
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(12), TextSize::new(13)))]);
 
         assert_eq!(token.full_text(source_text), source_text);
 
@@ -424,10 +385,7 @@ mod tests {
     #[should_panic]
     fn missing_tokens_reject_trivia() {
         let _ = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4))
-            .with_leading_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(3),
-                TextSize::new(4),
-            ))]);
+            .with_leading_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(3), TextSize::new(4)))]);
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

@@ -1,20 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundExpressionId, BoundPatternId, BoundReferenceTarget,
-    BoundUnitKey, BoundUnitView,
+    AnyBoundNodeId, BoundBlockId, BoundExpressionId, BoundPatternId, BoundReferenceTarget, BoundUnitKey, BoundUnitView,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_symbols::{
-    AnySymbolId, ConstantSymbolId, LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId,
-    SymbolName, SymbolQueryKind, TypeData, TypeId,
+    AnySymbolId, ConstantSymbolId, LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, SymbolName, SymbolQueryKind,
+    TypeData, TypeId,
 };
 
 use crate::BindingQueryContext;
 use crate::unit::{
-    BoundUnitConstructionError, BoundUnitConstructionResult, BoundUnitLocalBuilder,
-    BoundUnitLocalCheckpoint,
+    BoundUnitConstructionError, BoundUnitConstructionResult, BoundUnitLocalBuilder, BoundUnitLocalCheckpoint,
 };
 
 /// The operation performed by one pattern binder.
@@ -93,12 +91,7 @@ pub(crate) struct Binder<'binding_context, C: BindingQueryContext + ?Sized> {
     control_targets: Vec<ControlTarget>,
     known_value_types: BTreeMap<BoundReferenceTarget, TypeId>,
     known_value_type_log: Vec<(BoundReferenceTarget, Option<TypeId>)>,
-    contextual_pattern_bindings: Vec<(
-        LocalScopeId,
-        SymbolName,
-        LocalBindingSymbolId,
-        BoundPatternId,
-    )>,
+    contextual_pattern_bindings: Vec<(LocalScopeId, SymbolName, LocalBindingSymbolId, BoundPatternId)>,
     dependencies: BTreeSet<BinderDependency>,
     dependency_log: Vec<BinderDependency>,
 }
@@ -146,21 +139,13 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         self.node_is_recovered(block.into())
     }
 
-    pub(crate) fn children_are_recovered(
-        &self,
-        operands: &[BoundExpressionId],
-        blocks: &[BoundBlockId],
-    ) -> bool {
-        operands
-            .iter()
-            .any(|operand| self.expression_is_recovered(*operand))
+    pub(crate) fn children_are_recovered(&self, operands: &[BoundExpressionId], blocks: &[BoundBlockId]) -> bool {
+        operands.iter().any(|operand| self.expression_is_recovered(*operand))
             || blocks.iter().any(|block| self.block_is_recovered(*block))
     }
 
     fn node_is_recovered(&self, node: AnyBoundNodeId) -> bool {
-        self.unit_view()
-            .node_is_recovered(node)
-            .is_none_or(|is_recovered| is_recovered)
+        self.unit_view().node_is_recovered(node).is_none_or(|is_recovered| is_recovered)
     }
 
     pub(crate) fn push_control_target(&mut self, target: ControlTarget) {
@@ -180,15 +165,8 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         self.control_target_of_kinds(&[kind])
     }
 
-    pub(crate) fn control_target_of_kinds(
-        &self,
-        kinds: &[ControlTargetKind],
-    ) -> Option<ControlTarget> {
-        self.control_targets
-            .iter()
-            .rev()
-            .copied()
-            .find(|target| kinds.contains(&target.kind()))
+    pub(crate) fn control_target_of_kinds(&self, kinds: &[ControlTargetKind]) -> Option<ControlTarget> {
+        self.control_targets.iter().rev().copied().find(|target| kinds.contains(&target.kind()))
     }
 
     pub(crate) fn record_value_type(&mut self, target: BoundReferenceTarget, ty: TypeId) {
@@ -216,8 +194,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         binding: LocalBindingSymbolId,
         pattern: BoundPatternId,
     ) {
-        self.contextual_pattern_bindings
-            .push((scope, name, binding, pattern));
+        self.contextual_pattern_bindings.push((scope, name, binding, pattern));
     }
 
     pub(crate) fn contextual_pattern_binding(
@@ -233,11 +210,9 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             }
 
             if let Some((_, _, binding, pattern)) =
-                self.contextual_pattern_bindings.iter().rev().find(
-                    |(candidate_scope, candidate_name, _, _)| {
-                        *candidate_scope == scope && candidate_name.as_str() == name
-                    },
-                )
+                self.contextual_pattern_bindings.iter().rev().find(|(candidate_scope, candidate_name, _, _)| {
+                    *candidate_scope == scope && candidate_name.as_str() == name
+                })
             {
                 return Ok(Some((*binding, *pattern)));
             }
@@ -292,11 +267,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         self.diagnostics.truncate(checkpoint.diagnostics);
         self.control_targets = checkpoint.control_targets.into_vec();
 
-        for (target, previous) in self
-            .known_value_type_log
-            .drain(checkpoint.known_value_type_log..)
-            .rev()
-        {
+        for (target, previous) in self.known_value_type_log.drain(checkpoint.known_value_type_log..).rev() {
             match previous {
                 Some(ty) => {
                     self.known_value_types.insert(target, ty);
@@ -307,8 +278,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             }
         }
 
-        self.contextual_pattern_bindings
-            .truncate(checkpoint.contextual_pattern_bindings);
+        self.contextual_pattern_bindings.truncate(checkpoint.contextual_pattern_bindings);
 
         for dependency in self.dependency_log.drain(checkpoint.dependency_log..) {
             self.dependencies.remove(&dependency);
@@ -325,17 +295,9 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         let unit = self.unit.finish();
         let diagnostics = DiagnosticBag::from(self.diagnostics);
 
-        let dependencies = self
-            .dependencies
-            .into_iter()
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let dependencies = self.dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice();
 
-        BinderOutput {
-            unit,
-            diagnostics,
-            dependencies,
-        }
+        BinderOutput { unit, diagnostics, dependencies }
     }
 }
 
@@ -363,13 +325,7 @@ impl BinderOutput {
         &self.dependencies
     }
 
-    pub(crate) fn into_parts(
-        self,
-    ) -> (
-        BoundUnitConstructionResult,
-        DiagnosticBag,
-        Box<[BinderDependency]>,
-    ) {
+    pub(crate) fn into_parts(self) -> (BoundUnitConstructionResult, DiagnosticBag, Box<[BinderDependency]>) {
         (self.unit, self.diagnostics, self.dependencies)
     }
 }
@@ -378,9 +334,7 @@ impl BinderOutput {
 mod tests {
     use bray_bound_tree::BoundReferenceTarget;
     use bray_diagnostics::{Diagnostic, DiagnosticId, DiagnosticKind, SeverityKind};
-    use bray_symbols::{
-        AnyLocalSymbolId, LocalSymbolRegionId, SemanticValueStore, SymbolQueryKind, TypeData,
-    };
+    use bray_symbols::{AnyLocalSymbolId, LocalSymbolRegionId, SemanticValueStore, SymbolQueryKind, TypeData};
 
     use super::{Binder, BinderDependency, ControlTarget, ControlTargetKind};
     use crate::BindingQueryContext;
@@ -401,10 +355,7 @@ mod tests {
 
         binder.push_control_target(target);
 
-        assert_eq!(
-            binder.binding_context().semantic_values().id(),
-            query_fixture.semantic_values.id()
-        );
+        assert_eq!(binder.binding_context().semantic_values().id(), query_fixture.semantic_values.id());
 
         assert_eq!(binder.control_target(), Some(target));
         assert_eq!(target.kind(), ControlTargetKind::Callable);
@@ -430,10 +381,7 @@ mod tests {
 
         binder.unit_mut().activate_local(root, abandoned);
 
-        let Ok(known_type) = binding_context
-            .semantic_values()
-            .intern_type(TypeData::tuple([]))
-        else {
+        let Ok(known_type) = binding_context.semantic_values().intern_type(TypeData::tuple([])) else {
             panic!("known test type must be available");
         };
 
@@ -443,10 +391,7 @@ mod tests {
 
         assert_eq!(binder.value_type(abandoned_target), Some(known_type));
 
-        binder.push_control_target(ControlTarget::new(
-            ControlTargetKind::Loop,
-            unit_fixture.first,
-        ));
+        binder.push_control_target(ControlTarget::new(ControlTargetKind::Loop, unit_fixture.first));
 
         binder.add_diagnostic(diagnostic(0));
         binder.record_dependency(BinderDependency::Target(query_fixture.constant));
@@ -470,10 +415,7 @@ mod tests {
             panic!("root scope must be published");
         };
 
-        assert_eq!(
-            scope.local_symbols_named("value"),
-            &[AnyLocalSymbolId::from(reused)]
-        );
+        assert_eq!(scope.local_symbols_named("value"), &[AnyLocalSymbolId::from(reused)]);
     }
 
     #[test]
@@ -484,19 +426,15 @@ mod tests {
         let unit = builder(&unit_fixture, LocalSymbolRegionId::new(22));
         let mut binder = Binder::new(&binding_context, unit);
 
-        let foreign = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
+        let foreign =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
 
-        let foreign_type = foreign
-            .intern_type(TypeData::Error)
-            .unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
+        let foreign_type =
+            foreign.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                binder.record_value_type(
-                    BoundReferenceTarget::Surface(query_fixture.constant.into()),
-                    foreign_type,
-                );
+                binder.record_value_type(BoundReferenceTarget::Surface(query_fixture.constant.into()), foreign_type);
             }))
             .is_err()
         );
@@ -521,10 +459,7 @@ mod tests {
 
         let target_dependency = BinderDependency::Target(query_fixture.constant);
 
-        let candidate_dependency = BinderDependency::Symbol {
-            symbol,
-            kind: SymbolQueryKind::ConstantDefinition,
-        };
+        let candidate_dependency = BinderDependency::Symbol { symbol, kind: SymbolQueryKind::ConstantDefinition };
 
         binder.record_dependency(target_dependency.clone());
         binder.record_dependency(symbol_dependency.clone());
@@ -539,10 +474,7 @@ mod tests {
 
         let result = binder.finish();
 
-        assert_eq!(
-            result.dependencies(),
-            &[symbol_dependency, target_dependency]
-        );
+        assert_eq!(result.dependencies(), &[symbol_dependency, target_dependency]);
 
         assert!(result.diagnostics().is_empty());
     }
@@ -559,10 +491,6 @@ mod tests {
     }
 
     fn diagnostic(id: u32) -> Diagnostic {
-        Diagnostic::new(
-            DiagnosticId::new(id),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        )
+        Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
     }
 }

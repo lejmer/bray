@@ -2,10 +2,9 @@ use std::path::{Path, PathBuf};
 
 use crate::test_support::{interface_artifact, product_identity, target_identity};
 use crate::{
-    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole,
-    DependencyMetadataProducerId, EmissionPlan, EmissionRequest, OutputSink, OutputSinkId,
-    PlannedArtifact, PlannedArtifactDestination, ProductKind, ReplacementPolicy, RequestedArtifact,
-    RequestedArtifactDestination,
+    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole, DependencyMetadataProducerId,
+    EmissionPlan, EmissionRequest, OutputSink, OutputSinkId, PlannedArtifact, PlannedArtifactDestination, ProductKind,
+    ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 
 pub(super) fn memory_plan(collector: OutputSinkId) -> EmissionPlan {
@@ -45,14 +44,10 @@ pub(super) fn filesystem_artifact_plan_with_product_and_identity(
 ) -> EmissionPlan {
     let artifacts: Vec<_> = artifacts.into_iter().collect();
 
-    let package_interface = artifacts
-        .iter()
-        .any(|(artifact, _)| artifact.kind == ArtifactKind::PackageInterface)
-        .then(interface_artifact);
+    let package_interface =
+        artifacts.iter().any(|(artifact, _)| artifact.kind == ArtifactKind::PackageInterface).then(interface_artifact);
 
-    let requested = artifacts
-        .iter()
-        .map(|(artifact, _)| RequestedArtifact::new(artifact.kind, artifact.requirement));
+    let requested = artifacts.iter().map(|(artifact, _)| RequestedArtifact::new(artifact.kind, artifact.requirement));
 
     let root = artifacts
         .first()
@@ -113,21 +108,14 @@ pub(super) fn publication_plan(
         None,
         target_identity(),
         destination,
-        [RequestedArtifact::new(
-            ArtifactKind::DependencyMetadata,
-            ArtifactRequirement::Required,
-        )],
+        [RequestedArtifact::new(ArtifactKind::DependencyMetadata, ArtifactRequirement::Required)],
         replacement,
     ) else {
         panic!("test publication request must be valid");
     };
 
     let artifact = PlannedArtifact::new(
-        ArtifactId::new(
-            request.product().clone(),
-            ArtifactKind::DependencyMetadata,
-            0,
-        ),
+        ArtifactId::new(request.product().clone(), ArtifactKind::DependencyMetadata, 0),
         ArtifactRequirement::Required,
         ArtifactRole::Companion,
         ArtifactProducer::DependencyMetadata(DependencyMetadataProducerId::new(0)),
@@ -143,14 +131,10 @@ pub(super) fn memory_artifact_plan(
 ) -> EmissionPlan {
     let artifacts: Vec<_> = artifacts.into_iter().collect();
 
-    let package_interface = artifacts
-        .iter()
-        .any(|artifact| artifact.kind == ArtifactKind::PackageInterface)
-        .then(interface_artifact);
+    let package_interface =
+        artifacts.iter().any(|artifact| artifact.kind == ArtifactKind::PackageInterface).then(interface_artifact);
 
-    let requested = artifacts
-        .iter()
-        .map(|artifact| RequestedArtifact::new(artifact.kind, artifact.requirement));
+    let requested = artifacts.iter().map(|artifact| RequestedArtifact::new(artifact.kind, artifact.requirement));
 
     let Ok(request) = EmissionRequest::try_new(
         product_identity(),
@@ -174,10 +158,7 @@ pub(super) fn memory_artifact_plan(
             artifact.requirement,
             artifact.role,
             artifact.producer,
-            PlannedArtifactDestination::Publish(OutputSink::Memory {
-                collector: collector.clone(),
-                artifact: id,
-            }),
+            PlannedArtifactDestination::Publish(OutputSink::Memory { collector: collector.clone(), artifact: id }),
         )
     });
 

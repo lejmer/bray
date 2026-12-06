@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
 use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeKind};
-use bray_ir::{
-    MirHelperReference, MirMemoryOperation, MirOperation, MirOperationId, MirStandardLibraryHelper,
-};
+use bray_ir::{MirHelperReference, MirMemoryOperation, MirOperation, MirOperationId, MirStandardLibraryHelper};
 use bray_runtime_abi::NativeRunState;
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
@@ -31,20 +29,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let zero = self.types.map(result)?.const_zero();
         let empty_value = self.initialize_value(zero, result, "memory.buffer.empty")?;
 
-        let empty = self
-            .builder
-            .get_insert_block()
-            .expect("allocation has an entry block");
+        let empty = self.builder.get_insert_block().expect("allocation has an entry block");
 
-        let allocate = self
-            .types
-            .context()
-            .append_basic_block(self.function, "memory.buffer.allocate");
+        let allocate = self.types.context().append_basic_block(self.function, "memory.buffer.allocate");
 
-        let done = self
-            .types
-            .context()
-            .append_basic_block(self.function, "memory.buffer.allocated");
+        let done = self.types.context().append_basic_block(self.function, "memory.buffer.allocated");
 
         let present = llvm(self.builder.build_int_compare(
             IntPredicate::NE,
@@ -65,27 +54,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             None
         };
 
-        llvm(
-            self.builder
-                .build_conditional_branch(present, allocate, done),
-        )?;
+        llvm(self.builder.build_conditional_branch(present, allocate, done))?;
 
         self.builder.position_at_end(allocate);
 
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
-        );
+        let helper =
+            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
 
         let arguments = [bytes.into(), alignment.into()];
 
         let pointer = match outcome {
-            Some(outcome) => {
-                self.invoke_helper_with_panic_report_context(helper, &arguments, outcome)
-            }
+            Some(outcome) => self.invoke_helper_with_panic_report_context(helper, &arguments, outcome),
             None => self.invoke_helper(helper, &arguments),
         }?
         .and_then(pointer_value)
@@ -95,25 +77,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let value = self.construct_positional_product(
             result,
-            &[
-                pointer.into(),
-                capacity.into(),
-                self.pointer_integer_type().const_zero().into(),
-            ],
+            &[pointer.into(), capacity.into(), self.pointer_integer_type().const_zero().into()],
         )?;
 
-        let allocated = self
-            .builder
-            .get_insert_block()
-            .expect("checked allocator retains its normal continuation");
+        let allocated = self.builder.get_insert_block().expect("checked allocator retains its normal continuation");
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
 
-        let value_phi = llvm(
-            self.builder
-                .build_phi(value.get_type(), "memory.buffer.owner"),
-        )?;
+        let value_phi = llvm(self.builder.build_phi(value.get_type(), "memory.buffer.owner"))?;
 
         value_phi.add_incoming(&[(&empty_value, empty), (&value, allocated)]);
 
@@ -141,10 +113,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
-        );
+        let helper =
+            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
 
         let pointer = self
             .invoke_operation_helper(operation_id, helper, &[bytes.into(), alignment.into()])?
@@ -171,17 +141,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
+        let helper =
+            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate));
 
         if self
-            .invoke_operation_helper(
-                operation_id,
-                helper,
-                &[pointer.into(), bytes.into(), alignment.into()],
-            )?
+            .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
             .is_some()
         {
             panic!("checked MIR memory translation violated an established compiler contract");
@@ -223,10 +187,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
-        );
+        let helper =
+            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
 
         let pointer = self
             .invoke_operation_helper(operation_id, helper, &[bytes.into(), alignment.into()])?
@@ -251,8 +213,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (allocation, fields) =
-            self.memory_aggregate_operand(allocation, *allocation_type, 3)?;
+        let (allocation, fields) = self.memory_aggregate_operand(allocation, *allocation_type, 3)?;
 
         let pointer = self.memory_aggregate_pointer(allocation, &fields, 0)?;
         let bytes = self.memory_aggregate_integer(allocation, &fields, 1)?;
@@ -260,17 +221,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
+        let helper =
+            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate));
 
         if self
-            .invoke_operation_helper(
-                operation_id,
-                helper,
-                &[pointer.into(), bytes.into(), alignment.into()],
-            )?
+            .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
             .is_some()
         {
             panic!("checked MIR memory translation violated an established compiler contract");
@@ -287,11 +242,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(BasicValueEnum<'context>, Arc<[CodegenFieldLayout]>), CodegenFailure> {
         let fields = self.aggregate_fields(ty);
 
-        assert_eq!(
-            fields.len(),
-            field_count,
-            "memory aggregate type {ty:?} has the wrong field count"
-        );
+        assert_eq!(fields.len(), field_count, "memory aggregate type {ty:?} has the wrong field count");
 
         let value = self.operand(operand)?;
 
@@ -306,9 +257,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<IntValue<'context>, CodegenFailure> {
         self.layout_field_value(value, fields, index)
             .map(|value| {
-                int_value(value).expect(
-                    "checked MIR memory translation requires an established mapping or value",
-                )
+                int_value(value).expect("checked MIR memory translation requires an established mapping or value")
             })
             .and_then(|value| self.pointer_sized_integer(value.into()))
     }
@@ -320,8 +269,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         index: usize,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         self.layout_field_value(value, fields, index).map(|value| {
-            pointer_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            pointer_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })
     }
 
@@ -340,9 +288,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 CodegenTypeKind::Pointer { target, .. } => Some(*target),
                 _ => None,
             })
-            .unwrap_or_else(|| {
-                panic!("owned-memory operand type {owner_type:?} must map to a pointer")
-            });
+            .unwrap_or_else(|| panic!("owned-memory operand type {owner_type:?} must map to a pointer"));
 
         let fields = self
             .type_mapping(value_type)
@@ -350,15 +296,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 CodegenTypeKind::Aggregate(fields) => Some(fields),
                 _ => None,
             })
-            .unwrap_or_else(|| {
-                panic!("owned-memory pointee type {value_type:?} must map to an aggregate")
-            });
+            .unwrap_or_else(|| panic!("owned-memory pointee type {value_type:?} must map to an aggregate"));
 
-        assert_eq!(
-            fields.len(),
-            field_count,
-            "owned-memory pointee type {value_type:?} has the wrong field count"
-        );
+        assert_eq!(fields.len(), field_count, "owned-memory pointee type {value_type:?} has the wrong field count");
 
         let llvm_type = self.types.map(value_type)?;
         let value = llvm(self.builder.build_load(llvm_type, owner, name))?;
@@ -366,25 +306,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok((owner, llvm_type, value, Arc::clone(fields)))
     }
 
-    pub(super) fn observe_memory_allocation(
-        &self,
-        bytes: IntValue<'context>,
-    ) -> Result<(), CodegenFailure> {
-        if self.request.options().runtime_observations()
-            != bray_codegen::RuntimeObservationMode::Memory
-        {
+    pub(super) fn observe_memory_allocation(&self, bytes: IntValue<'context>) -> Result<(), CodegenFailure> {
+        if self.request.options().runtime_observations() != bray_codegen::RuntimeObservationMode::Memory {
             return Ok(());
         }
 
         let continued = if let Some(context) = self.pending_call_panic_report_context {
             let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
-            let state_pointer = llvm(self.builder.build_struct_gep(
-                ty,
-                context,
-                0,
-                "memory.allocation.outcome.state",
-            ))?;
+            let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "memory.allocation.outcome.state"))?;
 
             let state = llvm(self.builder.build_load(
                 self.types.context().i32_type(),
@@ -393,12 +323,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ))?
             .into_int_value();
 
-            let completed = native_run_state_is(
-                &self.builder,
-                state,
-                NativeRunState::COMPLETED,
-                "memory.allocation.completed",
-            )?;
+            let completed =
+                native_run_state_is(&self.builder, state, NativeRunState::COMPLETED, "memory.allocation.completed")?;
 
             let function = self
                 .builder
@@ -406,20 +332,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .and_then(inkwell::basic_block::BasicBlock::get_parent)
                 .expect("checked MIR memory translation requires an established mapping or value");
 
-            let observe = self
-                .types
-                .context()
-                .append_basic_block(function, "memory.allocation.observe");
+            let observe = self.types.context().append_basic_block(function, "memory.allocation.observe");
 
-            let continued = self
-                .types
-                .context()
-                .append_basic_block(function, "memory.allocation.continue");
+            let continued = self.types.context().append_basic_block(function, "memory.allocation.continue");
 
-            llvm(
-                self.builder
-                    .build_conditional_branch(completed, observe, continued),
-            )?;
+            llvm(self.builder.build_conditional_branch(completed, observe, continued))?;
 
             self.builder.position_at_end(observe);
 
@@ -442,15 +359,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn observe_memory_copy(
-        &self,
-        bytes: IntValue<'context>,
-    ) -> Result<(), CodegenFailure> {
-        self.observe_memory_operation(
-            bray_runtime_abi::MEMORY_COPY_OBSERVATION_SYMBOL,
-            bytes,
-            "memory.observe.copy",
-        )
+    pub(super) fn observe_memory_copy(&self, bytes: IntValue<'context>) -> Result<(), CodegenFailure> {
+        self.observe_memory_operation(bray_runtime_abi::MEMORY_COPY_OBSERVATION_SYMBOL, bytes, "memory.observe.copy")
     }
 
     fn observe_memory_operation(
@@ -459,23 +369,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: IntValue<'context>,
         name: &str,
     ) -> Result<(), CodegenFailure> {
-        if self.request.options().runtime_observations()
-            != bray_codegen::RuntimeObservationMode::Memory
-        {
+        if self.request.options().runtime_observations() != bray_codegen::RuntimeObservationMode::Memory {
             return Ok(());
         }
 
         let integer = self.pointer_integer_type();
 
         let function = self.module.get_function(symbol).unwrap_or_else(|| {
-            self.module.add_function(
-                symbol,
-                self.types
-                    .context()
-                    .void_type()
-                    .fn_type(&[integer.into()], false),
-                None,
-            )
+            self.module.add_function(symbol, self.types.context().void_type().fn_type(&[integer.into()], false), None)
         });
 
         llvm(self.builder.build_call(function, &[value.into()], name))?;
@@ -488,8 +389,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operand: &bray_ir::MirOperand,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         self.operand(operand).map(|value| {
-            pointer_value(value)
-                .expect("checked MIR memory translation requires an established mapping or value")
+            pointer_value(value).expect("checked MIR memory translation requires an established mapping or value")
         })
     }
 
@@ -506,18 +406,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &self,
         pointer: PointerValue<'context>,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        llvm(
-            self.builder
-                .build_ptr_to_int(pointer, self.pointer_integer_type(), "memory.address"),
-        )
+        llvm(self.builder.build_ptr_to_int(pointer, self.pointer_integer_type(), "memory.address"))
     }
 
-    pub(in crate::translation::unit) fn pointer_integer_type(
-        &self,
-    ) -> inkwell::types::IntType<'context> {
-        self.types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None)
+    pub(in crate::translation::unit) fn pointer_integer_type(&self) -> inkwell::types::IntType<'context> {
+        self.types.context().ptr_sized_int_type(self.types.target_data(), None)
     }
 
     pub(super) fn memory_layout(&self, ty: bray_symbols::TypeId) -> bray_target::TargetValueLayout {

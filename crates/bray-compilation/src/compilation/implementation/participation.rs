@@ -6,10 +6,9 @@ use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey,
-    ImplementationParticipationEvidence, ImplementationParticipationKind,
-    ImplementationParticipationQuery, ImplementationParticipationSet, ImplementationSymbolId,
-    NamedTraitImplementationSymbolId, ParticipatingImplementation, SymbolGraph, SymbolOrigin,
+    AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
+    ImplementationParticipationKind, ImplementationParticipationQuery, ImplementationParticipationSet,
+    ImplementationSymbolId, NamedTraitImplementationSymbolId, ParticipatingImplementation, SymbolGraph, SymbolOrigin,
 };
 use bray_syntax::UsingDeclarationSyntax;
 
@@ -24,9 +23,7 @@ pub(super) fn participant_source_anchor(
         ImplementationParticipationKind::Declared => {
             symbols.declaration_syntax_anchor(participant.implementation().into_any())
         }
-        ImplementationParticipationKind::ExplicitUsing => {
-            participant.evidence().using_declarations().first().copied()
-        }
+        ImplementationParticipationKind::ExplicitUsing => participant.evidence().using_declarations().first().copied(),
         ImplementationParticipationKind::CompilerKnown => None,
     }
 }
@@ -71,18 +68,13 @@ impl Compilation {
         }
 
         // The cache and runtime each own the domain identity after this request returns.
-        let cell = self
-            .state
-            .implementation_participation
-            .cell(domain.clone())?;
+        let cell = self.state.implementation_participation.cell(domain.clone())?;
 
         let semantic_key = CompilationFactKey::ImplementationParticipation(domain.clone());
 
-        let result =
-            cell.get_or_compute(&self.state.fact_runtime, semantic_key, cancellation, || {
-                self.compute_implementation_participation(domain, cancellation)
-                    .map(Arc::new)
-            })?;
+        let result = cell.get_or_compute(&self.state.fact_runtime, semantic_key, cancellation, || {
+            self.compute_implementation_participation(domain, cancellation).map(Arc::new)
+        })?;
 
         // The caller owns the immutable publication independently of the map cell.
         Ok(Arc::clone(result))
@@ -108,31 +100,16 @@ impl Compilation {
             .unnamed_trait_implementations()
             .iter()
             .map(|implementation| {
-                (
-                    implementation.key(),
-                    ImplementationSymbolId::from(implementation.id()),
-                    implementation.origin(),
-                )
+                (implementation.key(), ImplementationSymbolId::from(implementation.id()), implementation.origin())
             })
-            .chain(
-                symbols
-                    .named_trait_implementations()
-                    .iter()
-                    .map(|implementation| {
-                        (
-                            implementation.key(),
-                            ImplementationSymbolId::from(implementation.id()),
-                            implementation.origin(),
-                        )
-                    }),
-            );
+            .chain(symbols.named_trait_implementations().iter().map(|implementation| {
+                (implementation.key(), ImplementationSymbolId::from(implementation.id()), implementation.origin())
+            }));
 
         for (key, implementation, origin) in implementations {
             cancellation.check()?;
 
-            let Some(evidence) =
-                participation_evidence(origin, implementation, available_compiler_known)
-            else {
+            let Some(evidence) = participation_evidence(origin, implementation, available_compiler_known) else {
                 continue;
             };
 
@@ -142,14 +119,16 @@ impl Compilation {
             participating.push(participant);
         }
 
-        let (imported, diagnostics) =
-            self.bind_imported_implementation_usings(&domain, symbols, cancellation)?;
+        let (imported, diagnostics) = self.bind_imported_implementation_usings(&domain, symbols, cancellation)?;
 
         participating.extend(imported);
 
-        let participation = ImplementationParticipationSet::try_new(domain.clone(), participating)
-            .unwrap_or_else(|cause| {
-                panic!("semantic ImplementationParticipation construction failed: domain={:?}, cause={:?}", domain, cause)
+        let participation =
+            ImplementationParticipationSet::try_new(domain.clone(), participating).unwrap_or_else(|cause| {
+                panic!(
+                    "semantic ImplementationParticipation construction failed: domain={:?}, cause={:?}",
+                    domain, cause
+                )
             });
 
         Ok(DiagnosticResult::new(participation, diagnostics))
@@ -164,42 +143,32 @@ impl Compilation {
         let declarations = self.product_source_graph()?.declarations();
         let binding_context = self.binding_context(cancellation)?;
 
-        let mut anchors_by_implementation =
-            BTreeMap::<NamedTraitImplementationSymbolId, BTreeSet<SyntaxAnchor>>::new();
+        let mut anchors_by_implementation = BTreeMap::<NamedTraitImplementationSymbolId, BTreeSet<SyntaxAnchor>>::new();
 
         let mut diagnostics = DiagnosticBag::new();
 
-        for declaration in declarations
-            .declarations()
-            .iter()
-            .filter(|declaration| declaration.kind() == DeclarationKind::Using)
+        for declaration in
+            declarations.declarations().iter().filter(|declaration| declaration.kind() == DeclarationKind::Using)
         {
             cancellation.check()?;
 
             let declaration_anchor = declaration.syntax_anchor();
 
-            let using_declaration = declaration_anchor
-                .find_descendant::<UsingDeclarationSyntax>(self.syntax_tree())
-                .ok_or_else(|| {
+            let using_declaration =
+                declaration_anchor.find_descendant::<UsingDeclarationSyntax>(self.syntax_tree()).ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
-                        crate::compilation::SemanticQueryContext::ImplementationDomain(
-                            domain.clone(),
-                        ),
+                        crate::compilation::SemanticQueryContext::ImplementationDomain(domain.clone()),
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(
-                            declaration_anchor.source_id(),
-                            declaration_anchor.range(),
-                        ),
+                        SourceSpan::new(declaration_anchor.source_id(), declaration_anchor.range()),
                     )
                 })?;
 
             let module = self.source_module_for_declaration(symbols, declaration)?;
 
-            let bound =
-                bind_implementation_using(&binding_context, module.id(), &using_declaration)
-                    .map_err(super::super::binder::binding_query_error)?;
+            let bound = bind_implementation_using(&binding_context, module.id(), &using_declaration)
+                .map_err(super::super::binder::binding_query_error)?;
 
             diagnostics.add_range(bound.diagnostics().iter().cloned());
 
@@ -211,10 +180,7 @@ impl Compilation {
                 continue;
             }
 
-            anchors_by_implementation
-                .entry(bound.implementation())
-                .or_default()
-                .insert(bound.using_declaration());
+            anchors_by_implementation.entry(bound.implementation()).or_default().insert(bound.using_declaration());
         }
 
         let mut participating = Vec::with_capacity(anchors_by_implementation.len());
@@ -236,31 +202,27 @@ impl Compilation {
             let anchors = anchors.into_iter().collect::<Vec<_>>();
 
             let evidence =
-                ImplementationParticipationEvidence::explicit_using(anchors.iter().copied())
-                    .ok_or_else(|| {
-                        let violation = if anchors.is_empty() {
-                            crate::compilation::SemanticQueryViolation::CountMismatch {
-                                data: crate::compilation::SemanticDataKind::ImplementationUsing,
-                                expected: 1,
-                                actual: 0,
-                            }
-                        } else {
-                            crate::compilation::SemanticQueryViolation::UnexpectedOrder(
-                                crate::compilation::SemanticDataKind::ImplementationUsing,
-                            )
-                        };
-
-                        crate::compilation::SemanticQueryFailure::contract(
-                            crate::compilation::SemanticQueryContext::Symbol(implementation.into()),
-                            violation,
+                ImplementationParticipationEvidence::explicit_using(anchors.iter().copied()).ok_or_else(|| {
+                    let violation = if anchors.is_empty() {
+                        crate::compilation::SemanticQueryViolation::CountMismatch {
+                            data: crate::compilation::SemanticDataKind::ImplementationUsing,
+                            expected: 1,
+                            actual: 0,
+                        }
+                    } else {
+                        crate::compilation::SemanticQueryViolation::UnexpectedOrder(
+                            crate::compilation::SemanticDataKind::ImplementationUsing,
                         )
-                    })?;
+                    };
 
-            let participant = participating_implementation(
-                key,
-                ImplementationSymbolId::from(implementation),
-                evidence,
-            )?;
+                    crate::compilation::SemanticQueryFailure::contract(
+                        crate::compilation::SemanticQueryContext::Symbol(implementation.into()),
+                        violation,
+                    )
+                })?;
+
+            let participant =
+                participating_implementation(key, ImplementationSymbolId::from(implementation), evidence)?;
 
             participating.push(participant);
         }
@@ -305,9 +267,7 @@ fn participation_evidence(
 ) -> Option<ImplementationParticipationEvidence> {
     match origin {
         SymbolOrigin::Source => Some(ImplementationParticipationEvidence::declared()),
-        SymbolOrigin::CompilerKnown
-            if available_compiler_known.contains(implementation.into_any()) =>
-        {
+        SymbolOrigin::CompilerKnown if available_compiler_known.contains(implementation.into_any()) => {
             Some(ImplementationParticipationEvidence::compiler_known())
         }
         SymbolOrigin::CompilerKnown => None,
@@ -320,15 +280,13 @@ mod tests {
     use std::sync::Arc;
 
     use bray_symbols::{
-        ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
-        ImplementationParticipationKind, ImplementationSymbolId,
+        ImplementationCoherenceDomainKey, ImplementationParticipationEvidence, ImplementationParticipationKind,
+        ImplementationSymbolId,
     };
     use bray_syntax::{SyntaxText, UsingDeclarationSyntax};
 
     use crate::fact::{CompilationFactKey, FactCellTestEvent};
-    use crate::test_support::{
-        FactTestGate, compilation, encoded_semantic_dependency, package_identity, source_input,
-    };
+    use crate::test_support::{FactTestGate, compilation, encoded_semantic_dependency, package_identity, source_input};
     use crate::{Compilation, CompilationRequest};
 
     const IMPLEMENTATIONS: &str = r#"module app;
@@ -372,11 +330,7 @@ impl First
 
         let implementations = result.value().implementations();
 
-        assert!(
-            implementations
-                .windows(2)
-                .all(|pair| pair[0].key() < pair[1].key())
-        );
+        assert!(implementations.windows(2).all(|pair| pair[0].key() < pair[1].key()));
 
         assert_eq!(
             implementations
@@ -392,12 +346,11 @@ impl First
             implementation.evidence() == &ImplementationParticipationEvidence::compiler_known()
         }));
 
-        assert!(implementations.iter().all(|implementation| {
-            !matches!(
-                implementation.implementation(),
-                ImplementationSymbolId::Inherent(_)
-            )
-        }));
+        assert!(
+            implementations.iter().all(|implementation| {
+                !matches!(implementation.implementation(), ImplementationSymbolId::Inherent(_))
+            })
+        );
     }
 
     #[test]
@@ -409,10 +362,9 @@ impl First
 
         let domain = ImplementationCoherenceDomainKey::new(package.clone());
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.implementation_participation(domain)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.implementation_participation(domain)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -439,33 +391,26 @@ impl First
             let first_compilation = Arc::clone(&compilation);
             let first_domain = domain.clone();
 
-            let first =
-                scope.spawn(move || first_compilation.implementation_participation(first_domain));
+            let first = scope.spawn(move || first_compilation.implementation_participation(first_domain));
 
             gate.wait_until_observed(FactCellTestEvent::Computing, 1);
 
             let second_compilation = Arc::clone(&compilation);
 
-            let second =
-                scope.spawn(move || second_compilation.implementation_participation(domain));
+            let second = scope.spawn(move || second_compilation.implementation_participation(domain));
 
             gate.wait_until_observed(FactCellTestEvent::Waiting, 1);
             gate.release();
 
             (
-                first
-                    .join()
-                    .unwrap_or_else(|_| panic!("first participation thread must not panic")),
-                second
-                    .join()
-                    .unwrap_or_else(|_| panic!("second participation thread must not panic")),
+                first.join().unwrap_or_else(|_| panic!("first participation thread must not panic")),
+                second.join().unwrap_or_else(|_| panic!("second participation thread must not panic")),
             )
         });
 
         let first = first.unwrap_or_else(|error| panic!("first request must succeed: {error:?}"));
 
-        let second =
-            second.unwrap_or_else(|error| panic!("second request must succeed: {error:?}"));
+        let second = second.unwrap_or_else(|error| panic!("second request must succeed: {error:?}"));
 
         assert!(Arc::ptr_eq(&first, &second));
     }
@@ -484,10 +429,7 @@ impl First
         let available = compilation.available_compiler_known_symbols();
 
         for participant in result.value().implementations() {
-            assert_eq!(
-                participant.evidence(),
-                &ImplementationParticipationEvidence::compiler_known()
-            );
+            assert_eq!(participant.evidence(), &ImplementationParticipationEvidence::compiler_known());
 
             assert!(available.contains(participant.implementation().into_any()));
         }
@@ -496,9 +438,7 @@ impl First
             .state
             .fact_runtime
             .input_dependencies(&CompilationFactKey::ImplementationParticipation(domain))
-            .unwrap_or_else(|error| {
-                panic!("participation dependencies must be readable: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("participation dependencies must be readable: {error:?}"))
             .unwrap_or_else(|| panic!("participation result must be published"));
 
         assert!(dependencies.contains(&crate::fact::CompilationInputKey::SelectedTarget));
@@ -508,24 +448,17 @@ impl First
     fn dependency_interfaces_do_not_contribute_or_get_demanded() {
         let fixture = bray_package_interface::test_support::encoded_semantic_test_interface();
 
-        let request =
-            CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
-                .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]);
+        let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
+            .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]);
 
-        let with_dependency = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let with_dependency =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let baseline = compilation("module app;")
             .implementation_participation(domain())
             .unwrap_or_else(|error| panic!("baseline participation must publish: {error:?}"));
 
-        assert!(
-            with_dependency
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
+        assert!(with_dependency.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
 
         let result = with_dependency
             .implementation_participation(domain())
@@ -533,13 +466,7 @@ impl First
 
         assert_eq!(result.as_ref(), baseline.as_ref());
 
-        assert!(
-            with_dependency
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
+        assert!(with_dependency.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
     }
 
     #[test]
@@ -555,9 +482,7 @@ impl First
 
         let second = compilation
             .implementation_participation(domain())
-            .unwrap_or_else(|error| {
-                panic!("participation result must remain available: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("participation result must remain available: {error:?}"));
 
         assert!(Arc::ptr_eq(&first, &second));
         assert!(first.diagnostics().is_empty());
@@ -566,19 +491,14 @@ impl First
             .value()
             .implementations()
             .iter()
-            .filter(|implementation| {
-                implementation.evidence().kind() == ImplementationParticipationKind::ExplicitUsing
-            })
+            .filter(|implementation| implementation.evidence().kind() == ImplementationParticipationKind::ExplicitUsing)
             .collect::<Vec<_>>();
 
         let [implementation] = explicitly_imported.as_slice() else {
             panic!("one explicitly imported implementation must participate");
         };
 
-        assert!(matches!(
-            implementation.implementation(),
-            ImplementationSymbolId::NamedTrait(_)
-        ));
+        assert!(matches!(implementation.implementation(), ImplementationSymbolId::NamedTrait(_)));
 
         let [anchor] = implementation.evidence().using_declarations() else {
             panic!("explicit participation must retain its using declaration");
@@ -590,10 +510,7 @@ impl First
 
         assert!(declaration.internal_keyword().is_some());
 
-        assert_eq!(
-            declaration.path().full_text(),
-            "example.dependency.templates.RecordContract"
-        );
+        assert_eq!(declaration.path().full_text(), "example.dependency.templates.RecordContract");
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -604,8 +521,7 @@ impl First
 
     #[test]
     fn ordinary_imported_usings_do_not_activate_implementations() {
-        let compilation =
-            compilation_with_dependency("module app;\nusing example.dependency.templates.run;\n");
+        let compilation = compilation_with_dependency("module app;\nusing example.dependency.templates.run;\n");
 
         let participation = compilation
             .implementation_participation(domain())
@@ -613,16 +529,9 @@ impl First
 
         assert!(participation.diagnostics().is_empty());
 
-        assert!(
-            participation
-                .value()
-                .implementations()
-                .iter()
-                .all(|implementation| {
-                    implementation.evidence().kind()
-                        != ImplementationParticipationKind::ExplicitUsing
-                })
-        );
+        assert!(participation.value().implementations().iter().all(|implementation| {
+            implementation.evidence().kind() != ImplementationParticipationKind::ExplicitUsing
+        }));
     }
 
     #[test]
@@ -649,10 +558,7 @@ impl First
             .unwrap_or_else(|error| panic!("participation result must publish: {error:?}"));
 
         assert_eq!(
-            participation
-                .diagnostics()
-                .by_kind(bray_diagnostics::DiagnosticKind::BindingAmbiguousName)
-                .count(),
+            participation.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::BindingAmbiguousName).count(),
             1
         );
     }
@@ -683,8 +589,7 @@ impl First
         let request = CompilationRequest::new(package_identity(), vec![source_input(source, 0)])
             .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]);
 
-        Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn domain() -> ImplementationCoherenceDomainKey {

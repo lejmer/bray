@@ -3,10 +3,10 @@ use super::linker::{test_linked_product, test_linker};
 use crate::{CompilationOptions, SelectedTarget, WorkerBudget};
 
 use bray_runtime_interface::{
-    BinarySymbolName, PlatformServiceBinding, PlatformServiceRole, ProtectedFrameAbiVersions,
-    RuntimeAbiRole, RuntimeArtifact, RuntimeArtifactComponentMetadata, RuntimeArtifactId,
-    RuntimeArtifactMetadata, RuntimeArtifactPurpose, RuntimeCapability, RuntimeContract,
-    RuntimeIdentity, RuntimeRoleBinding, RuntimeRoleImplementation,
+    BinarySymbolName, PlatformServiceBinding, PlatformServiceRole, ProtectedFrameAbiVersions, RuntimeAbiRole,
+    RuntimeArtifact, RuntimeArtifactComponentMetadata, RuntimeArtifactId, RuntimeArtifactMetadata,
+    RuntimeArtifactPurpose, RuntimeCapability, RuntimeContract, RuntimeIdentity, RuntimeRoleBinding,
+    RuntimeRoleImplementation,
 };
 use bray_symbols::{NativeLinkRequirement, ProductKind};
 
@@ -15,20 +15,14 @@ use std::sync::Arc;
 
 pub(in super::super) fn runtime_native_plan(
     source: &str,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
     runtime_native_plan_for_product(source, ProductKind::Executable)
 }
 
 pub(in super::super) fn runtime_native_plan_for_product(
     source: &str,
     product_kind: ProductKind,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
     runtime_native_plan_for_target(source, product_kind, SelectedTarget::baseline())
 }
 
@@ -36,10 +30,7 @@ pub(in super::super) fn runtime_native_plan_for_target(
     source: &str,
     product_kind: ProductKind,
     target: SelectedTarget,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
     runtime_native_plan_for_sources_target(&[source], product_kind, target, &[])
 }
 
@@ -48,17 +39,8 @@ pub(in super::super) fn runtime_native_plan_for_sources_target(
     product_kind: ProductKind,
     target: SelectedTarget,
     native_link_inputs: &[NativeLinkRequirement],
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
-    runtime_native_plan_for_sources_target_with_platform_services(
-        sources,
-        product_kind,
-        target,
-        native_link_inputs,
-        [],
-    )
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+    runtime_native_plan_for_sources_target_with_platform_services(sources, product_kind, target, native_link_inputs, [])
 }
 
 pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_services(
@@ -67,10 +49,7 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ser
     target: SelectedTarget,
     native_link_inputs: &[NativeLinkRequirement],
     platform_services: impl IntoIterator<Item = PlatformServiceBinding>,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
     runtime_native_plan_for_sources_target_with_platform_overrides(
         sources,
         product_kind,
@@ -90,10 +69,7 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
     platform_services: impl IntoIterator<Item = PlatformServiceBinding>,
     runtime_platform_services: impl IntoIterator<Item = PlatformServiceRole>,
     configuration: crate::BuildConfiguration,
-) -> (
-    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
-    Arc<crate::compilation::product::codegen::NativeProductPlan>,
-) {
+) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
     let (backend, compilation) = codegen_compilation(
         source_request_with_runtime(
             sources,
@@ -119,10 +95,7 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
             product,
             configuration,
             Some(runtime),
-            [
-                RuntimeCapability::CooperativeExecution,
-                RuntimeCapability::MainThreadLane,
-            ],
+            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
             Some((&test_linker(), test_linked_product(product_kind))),
         )
         .unwrap_or_else(|error| panic!("runtime native plan must resolve: {error:?}"));
@@ -157,23 +130,17 @@ fn runtime_artifact_with_roles_and_platform_services(
         .codegen_target()
         .unwrap_or_else(|error| panic!("test target must validate: {error:?}"));
 
-    let identity = RuntimeIdentity::try_new("bray.runtime.test")
-        .unwrap_or_else(|| panic!("test runtime identity must be valid"));
+    let identity =
+        RuntimeIdentity::try_new("bray.runtime.test").unwrap_or_else(|| panic!("test runtime identity must be valid"));
 
     let artifact = RuntimeArtifactId::try_new("bray.runtime.test.x86_64")
         .unwrap_or_else(|| panic!("test runtime artifact identity must be valid"));
 
-    let roles: Vec<_> = roles
-        .into_iter()
-        .filter(|role| role.native_symbol().is_some())
-        .collect();
+    let roles: Vec<_> = roles.into_iter().filter(|role| role.native_symbol().is_some()).collect();
 
     let bindings = roles.iter().copied().map(|role| {
-        let symbol = BinarySymbolName::try_new(
-            role.native_symbol()
-                .expect("selected native role has a symbol"),
-        )
-        .unwrap_or_else(|| panic!("test runtime role symbol must be valid"));
+        let symbol = BinarySymbolName::try_new(role.native_symbol().expect("selected native role has a symbol"))
+            .unwrap_or_else(|| panic!("test runtime role symbol must be valid"));
 
         RuntimeRoleBinding::new(role, symbol, RuntimeRoleImplementation::BrayRuntime)
     });
@@ -209,10 +176,7 @@ fn runtime_artifact_with_roles_and_platform_services(
         RuntimeArtifactComponentMetadata::try_new(
             product_component.clone(),
             RuntimeArtifactPurpose::Product,
-            roles
-                .iter()
-                .copied()
-                .filter(|role| role.available_to_product()),
+            roles.iter().copied().filter(|role| role.available_to_product()),
             capabilities,
         )
         .unwrap_or_else(|error| panic!("test component must validate: {error:?}")),
@@ -233,33 +197,22 @@ fn runtime_artifact_with_roles_and_platform_services(
         let symbols = contract
             .role_bindings()
             .iter()
-            .filter(|binding| {
-                purpose == RuntimeArtifactPurpose::TestRunner
-                    || binding.role().available_to_product()
-            })
+            .filter(|binding| purpose == RuntimeArtifactPurpose::TestRunner || binding.role().available_to_product())
             .map(|binding| binding.symbol_name().as_str());
 
         bray_testing::test_runtime_native_index(
             directory,
-            bray_target::NativeTarget::for_identity(target.identity())
-                .expect("test target must be native"),
+            bray_target::NativeTarget::for_identity(target.identity()).expect("test target must be native"),
             purpose,
             symbols,
             archive,
         )
     });
 
-    let metadata = RuntimeArtifactMetadata::try_new(
-        contract,
-        components,
-        indexes.iter().map(|(reference, _)| reference.clone()),
-    )
-    .unwrap_or_else(|error| panic!("test runtime metadata must validate: {error:?}"));
+    let metadata =
+        RuntimeArtifactMetadata::try_new(contract, components, indexes.iter().map(|(reference, _)| reference.clone()))
+            .unwrap_or_else(|error| panic!("test runtime metadata must validate: {error:?}"));
 
-    RuntimeArtifact::try_new(
-        metadata,
-        directory.to_path_buf(),
-        indexes.map(|(_, index)| index),
-    )
-    .unwrap_or_else(|error| panic!("test runtime artifact must validate: {error:?}"))
+    RuntimeArtifact::try_new(metadata, directory.to_path_buf(), indexes.map(|(_, index)| index))
+        .unwrap_or_else(|error| panic!("test runtime artifact must validate: {error:?}"))
 }

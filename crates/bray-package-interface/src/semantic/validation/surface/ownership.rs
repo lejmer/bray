@@ -3,10 +3,9 @@ use std::collections::BTreeMap;
 use bray_symbols::DeclaredStorageShape;
 
 use crate::{
-    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValueKind, InterfaceGenericArgument, InterfaceSemantics,
-    InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceValidationError,
-    InterfaceValidationField, PackageInterfaceSurface,
+    InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValueKind,
+    InterfaceGenericArgument, InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
+    InterfaceValidationError, InterfaceValidationField, PackageInterfaceSurface,
 };
 
 type Bindings = BTreeMap<InterfaceSymbolReference, InterfaceGenericArgument>;
@@ -18,12 +17,11 @@ fn invalid() -> InterfaceValidationError {
 #[cfg(test)]
 mod tests {
     use crate::{
-        InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId,
-        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
+        InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceSemantics,
+        InterfaceSymbolReference, InterfaceType, InterfaceTypeId,
     };
     use bray_symbols::{
-        DeclaredStorageShape, DependencyOwnedTransfer, DependencyValuePreservation as Mask,
-        SymbolOrdinal,
+        DeclaredStorageShape, DependencyOwnedTransfer, DependencyValuePreservation as Mask, SymbolOrdinal,
     };
 
     #[test]
@@ -37,19 +35,26 @@ mod tests {
         let selected = InterfaceConstantTermId::new(1);
         let field = InterfaceConstantProjection::TupleElement(SymbolOrdinal::new(0));
 
-        let semantics = InterfaceSemantics::new().with_values([], [
-            InterfaceType::Tuple([].into()),
-            InterfaceType::Nullable(empty),
-            InterfaceType::Tuple([nullable].into()),
-            InterfaceType::Borrow { kind: bray_symbols::BorrowKind::Mutable, target: tuple },
-        ], [], [
-            InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
-            InterfaceConstantTerm::Projection(bray_symbols::ConstantProjection::new(input, field.clone())),
-        ]);
+        let semantics = InterfaceSemantics::new().with_values(
+            [],
+            [
+                InterfaceType::Tuple([].into()),
+                InterfaceType::Nullable(empty),
+                InterfaceType::Tuple([nullable].into()),
+                InterfaceType::Borrow {
+                    kind: bray_symbols::BorrowKind::Mutable,
+                    target: tuple,
+                },
+            ],
+            [],
+            [
+                InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
+                InterfaceConstantTerm::Projection(bray_symbols::ConstantProjection::new(input, field.clone())),
+            ],
+        );
 
-        let transfer = DependencyOwnedTransfer::new(selected, []).with_preservation(Mask::new(true, [(
-            InterfaceConstantProjection::NullableValue, Mask::none(),
-        )].into()));
+        let transfer = DependencyOwnedTransfer::new(selected, [])
+            .with_preservation(Mask::new(true, [(InterfaceConstantProjection::NullableValue, Mask::none())].into()));
 
         assert!(semantics.validate_owned_preservation(&transfer, &[borrowed], bundle.surface()).is_ok());
 
@@ -57,7 +62,8 @@ mod tests {
 
         assert!(semantics.validate_owned_preservation(&malformed, &[borrowed], bundle.surface()).is_err());
 
-        let reached = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(field, Mask::none())].into()));
+        let reached =
+            DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(field, Mask::none())].into()));
 
         assert!(semantics.validate_owned_preservation(&reached, &[borrowed], bundle.surface()).is_err());
     }
@@ -75,13 +81,27 @@ mod tests {
         let module = crate::test_support::module_key(package.clone(), "api");
         let first = crate::test_support::named_key(module.clone(), SymbolKind::Struct, "First");
         let second = crate::test_support::named_key(module.clone(), SymbolKind::Struct, "Second");
-        let implementation = crate::test_support::named_key(module.clone(), SymbolKind::InherentImplementation, "FirstImpl");
+
+        let implementation =
+            crate::test_support::named_key(module.clone(), SymbolKind::InherentImplementation, "FirstImpl");
+
         let trait_key = crate::test_support::named_key(module, SymbolKind::Trait, "Unrelated");
         let first_field = crate::test_support::named_key(first.clone(), SymbolKind::StructField, "value");
         let second_field = crate::test_support::named_key(second.clone(), SymbolKind::StructField, "value");
 
-        let surface = crate::test_support::identity_surface(package, InterfaceProductIdentity::try_new("library").unwrap(),
-            [first.clone(), second.clone(), implementation.clone(), trait_key.clone(), first_field.clone(), second_field.clone()], []);
+        let surface = crate::test_support::identity_surface(
+            package,
+            InterfaceProductIdentity::try_new("library").unwrap(),
+            [
+                first.clone(),
+                second.clone(),
+                implementation.clone(),
+                trait_key.clone(),
+                first_field.clone(),
+                second_field.clone(),
+            ],
+            [],
+        );
 
         let reference = |key| InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).unwrap());
         let first = reference(&first);
@@ -95,22 +115,34 @@ mod tests {
 
         let semantics = InterfaceSemantics {
             substitutions: [InterfaceGenericSubstitution::new(first.clone(), [])].into(),
-            types: [InterfaceType::Tuple([].into()), InterfaceType::Named {
-                definition: first.clone(), substitution: InterfaceGenericSubstitutionId::new(0),
-            }, InterfaceType::ContextualSelf(first.clone()), InterfaceType::ContextualSelf(implementation.clone()),
-                InterfaceType::ContextualSelf(trait_key)].into(),
+            types: [
+                InterfaceType::Tuple([].into()),
+                InterfaceType::Named {
+                    definition: first.clone(),
+                    substitution: InterfaceGenericSubstitutionId::new(0),
+                },
+                InterfaceType::ContextualSelf(first.clone()),
+                InterfaceType::ContextualSelf(implementation.clone()),
+                InterfaceType::ContextualSelf(trait_key),
+            ]
+            .into(),
             constant_terms: [InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))].into(),
-            type_representations: [InterfaceTypeRepresentation::with_storage(first, DeclaredStorageShape::Structure([
-                bray_symbols::DeclaredStructStorageMember::new(Some(first_field.clone()), scalar),
-            ].into()))].into(),
+            type_representations: [InterfaceTypeRepresentation::with_storage(
+                first,
+                DeclaredStorageShape::Structure(
+                    [bray_symbols::DeclaredStructStorageMember::new(Some(first_field.clone()), scalar)].into(),
+                ),
+            )]
+            .into(),
             implementations: [InterfaceImplementationRecord::new(implementation, owner, None)].into(),
             ..InterfaceSemantics::default()
         };
 
         for (field, valid) in [(first_field, true), (second_field, false)] {
-            let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(
-                InterfaceConstantProjection::ProductField(field), Mask::none(),
-            )].into()));
+            let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(
+                true,
+                [(InterfaceConstantProjection::ProductField(field), Mask::none())].into(),
+            ));
 
             for ty in [owner, InterfaceTypeId::new(2), InterfaceTypeId::new(3)] {
                 assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
@@ -131,8 +163,10 @@ mod tests {
         let parameter = crate::test_support::named_key(owner.clone(), SymbolKind::GenericConstParameter, "N");
 
         let surface = crate::test_support::identity_surface(
-            package, InterfaceProductIdentity::try_new("library").unwrap(),
-            [owner, parameter.clone()], [],
+            package,
+            InterfaceProductIdentity::try_new("library").unwrap(),
+            [owner, parameter.clone()],
+            [],
         );
 
         let parameter = InterfaceSymbolReference::Local(surface.symbol_by_external_key(&parameter).unwrap());
@@ -140,20 +174,35 @@ mod tests {
         let symbolic = InterfaceTypeId::new(1);
         let fixed = InterfaceTypeId::new(2);
 
-        let semantics = InterfaceSemantics::new().with_values([], [
-            InterfaceType::Tuple([].into()),
-            InterfaceType::Array { element: InterfaceTypeId::new(0), length: InterfaceConstantTermId::new(1) },
-            InterfaceType::Array { element: InterfaceTypeId::new(0), length: InterfaceConstantTermId::new(2) },
-        ], [], [
-            InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
-            InterfaceConstantTerm::Parameter(parameter),
-            InterfaceConstantTerm::IntegerLiteral { ty: TargetSizedIntegerType::Usize, value: IntegerConstant::from_u64(1) },
-        ]);
+        let semantics = InterfaceSemantics::new().with_values(
+            [],
+            [
+                InterfaceType::Tuple([].into()),
+                InterfaceType::Array {
+                    element: InterfaceTypeId::new(0),
+                    length: InterfaceConstantTermId::new(1),
+                },
+                InterfaceType::Array {
+                    element: InterfaceTypeId::new(0),
+                    length: InterfaceConstantTermId::new(2),
+                },
+            ],
+            [],
+            [
+                InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0)),
+                InterfaceConstantTerm::Parameter(parameter),
+                InterfaceConstantTerm::IntegerLiteral {
+                    ty: TargetSizedIntegerType::Usize,
+                    value: IntegerConstant::from_u64(1),
+                },
+            ],
+        );
 
         for (ty, index, valid) in [(symbolic, 0, true), (fixed, 0, true), (fixed, 1, false)] {
-            let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(
-                InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(index)), Mask::none(),
-            )].into()));
+            let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(
+                true,
+                [(InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(index)), Mask::none())].into(),
+            ));
 
             assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
         }
@@ -262,7 +311,8 @@ impl InterfaceSemantics {
             (InterfaceType::Array { element, length }, InterfaceConstantProjection::ArrayElementOrdinal(ordinal)) => {
                 // Generic bounds can remain symbolic in a valid exported body.
                 // A mask selects existing inline data and grants no access authority.
-                if self.preservation_array_length(*length, bindings)?
+                if self
+                    .preservation_array_length(*length, bindings)?
                     .is_some_and(|length| u64::from(ordinal.raw()) >= length)
                 {
                     return Err(invalid());
@@ -270,11 +320,19 @@ impl InterfaceSemantics {
 
                 Ok(*element)
             }
-            (InterfaceType::Named { definition, substitution }, InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. }) => {
+            (
+                InterfaceType::Named { definition, substitution },
+                InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. },
+            ) => {
                 self.preservation_named_projection_type(definition, Some(*substitution), projection, bindings, surface)
             }
-            (InterfaceType::ContextualSelf(definition), InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. })
-                if matches!(super::reference::validate_symbol_kind(definition, surface)?, bray_symbols::SymbolKind::Struct | bray_symbols::SymbolKind::Union) =>
+            (
+                InterfaceType::ContextualSelf(definition),
+                InterfaceConstantProjection::ProductField(_) | InterfaceConstantProjection::UnionPayloadField { .. },
+            ) if matches!(
+                super::reference::validate_symbol_kind(definition, surface)?,
+                bray_symbols::SymbolKind::Struct | bray_symbols::SymbolKind::Union
+            ) =>
             {
                 self.preservation_named_projection_type(definition, None, projection, bindings, surface)
             }
@@ -290,59 +348,76 @@ impl InterfaceSemantics {
         bindings: &mut Bindings,
         surface: &PackageInterfaceSurface,
     ) -> Result<InterfaceTypeId, InterfaceValidationError> {
-                super::execution::validate_projection(projection, surface)?;
+        super::execution::validate_projection(projection, surface)?;
 
-                let representation = self.type_representations.iter()
-                    .find(|representation| representation.subject() == *definition).ok_or_else(invalid)?;
+        let representation = self
+            .type_representations
+            .iter()
+            .find(|representation| representation.subject() == *definition)
+            .ok_or_else(invalid)?;
 
-                let ty = match (representation.storage(), projection) {
-                    (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => {
-                        members.iter().find(|member| member.field().as_ref() == Some(field)).map(|member| *member.ty())
+        let ty = match (representation.storage(), projection) {
+            (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => {
+                members.iter().find(|member| member.field().as_ref() == Some(field)).map(|member| *member.ty())
+            }
+            (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField { field, .. }) => {
+                variants
+                    .iter()
+                    .flat_map(|variant| variant.members())
+                    .find(|member| member.field().as_ref() == Some(field))
+                    .map(|member| *member.ty())
+            }
+            _ => None,
+        }
+        .ok_or_else(invalid)?;
+
+        if let Some(substitution) = substitution {
+            let substitution =
+                self.substitutions.get(substitution.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
+
+            for binding in substitution.bindings() {
+                let argument = match binding.argument() {
+                    InterfaceGenericArgument::Type(target) => {
+                        match self.types.get(target.to_index().ok_or_else(invalid)?) {
+                            Some(InterfaceType::TypeParameter(parameter)) => {
+                                bindings.get(parameter).cloned().unwrap_or(binding.argument())
+                            }
+                            _ => binding.argument(),
+                        }
                     }
-                    (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField { field, .. }) => {
-                        variants
-                            .iter()
-                            .flat_map(|variant| variant.members())
-                            .find(|member| member.field().as_ref() == Some(field))
-                            .map(|member| *member.ty())
+                    InterfaceGenericArgument::Constant(term) => {
+                        match self.constant_terms.get(term.to_index().ok_or_else(invalid)?) {
+                            Some(InterfaceConstantTerm::Parameter(parameter)) => {
+                                bindings.get(parameter).cloned().unwrap_or(binding.argument())
+                            }
+                            _ => binding.argument(),
+                        }
                     }
-                    _ => None,
-                }.ok_or_else(invalid)?;
+                };
 
-                if let Some(substitution) = substitution {
-                    let substitution = self.substitutions.get(substitution.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
+                bindings.insert(binding.parameter(), argument);
+            }
+        }
 
-                    for binding in substitution.bindings() {
-                        let argument = match binding.argument() {
-                            InterfaceGenericArgument::Type(target) => match self.types.get(target.to_index().ok_or_else(invalid)?) {
-                                Some(InterfaceType::TypeParameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument()),
-                                _ => binding.argument(),
-                            },
-                            InterfaceGenericArgument::Constant(term) => match self.constant_terms.get(term.to_index().ok_or_else(invalid)?) {
-                                Some(InterfaceConstantTerm::Parameter(parameter)) => bindings.get(parameter).cloned().unwrap_or(binding.argument()),
-                                _ => binding.argument(),
-                            },
-                        };
-
-                        bindings.insert(binding.parameter(), argument);
-                    }
-                }
-
-                Ok(ty)
+        Ok(ty)
     }
 
-    fn preservation_array_length(&self, mut term: InterfaceConstantTermId, bindings: &Bindings) -> Result<Option<u64>, InterfaceValidationError> {
+    fn preservation_array_length(
+        &self,
+        mut term: InterfaceConstantTermId,
+        bindings: &Bindings,
+    ) -> Result<Option<u64>, InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
             match self.constant_terms.get(term.to_index().ok_or_else(invalid)?).ok_or_else(invalid)? {
                 InterfaceConstantTerm::Typed { term: inner, .. } => term = *inner,
-                InterfaceConstantTerm::Parameter(parameter) => {
-                    match bindings.get(parameter) {
-                        Some(InterfaceGenericArgument::Constant(value)) => term = *value,
-                        None => return Ok(None),
-                        Some(_) => return Err(invalid()),
-                    }
+                InterfaceConstantTerm::Parameter(parameter) => match bindings.get(parameter) {
+                    Some(InterfaceGenericArgument::Constant(value)) => term = *value,
+                    None => return Ok(None),
+                    Some(_) => return Err(invalid()),
+                },
+                InterfaceConstantTerm::IntegerLiteral { value, .. } => {
+                    return value.to_u64().map(Some).ok_or_else(invalid);
                 }
-                InterfaceConstantTerm::IntegerLiteral { value, .. } => return value.to_u64().map(Some).ok_or_else(invalid),
                 InterfaceConstantTerm::Value(value) => {
                     let value = self.constant_values.get(value.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
 

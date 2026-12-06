@@ -9,9 +9,7 @@ use super::model::{LinkKind, TargetDescription};
 use super::sdk;
 use xtask::command::require_success;
 
-pub(in crate::standard_library) fn run(
-    mut arguments: impl Iterator<Item = String>,
-) -> Result<(), String> {
+pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     match arguments.next().as_deref() {
         Some("generate") => generate(arguments),
         Some("probe") => probe(arguments),
@@ -43,23 +41,17 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--target" => {
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| "missing value for --target".to_owned())?;
+                let value = arguments.next().ok_or_else(|| "missing value for --target".to_owned())?;
 
                 set_once(&mut requested, value, "--target")?;
             }
             "--sdk-root" => {
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| "missing value for --sdk-root".to_owned())?;
+                let value = arguments.next().ok_or_else(|| "missing value for --sdk-root".to_owned())?;
 
                 set_once(&mut sdk_root, PathBuf::from(value), "--sdk-root")?;
             }
             "--compiler-root" => {
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| "missing value for --compiler-root".to_owned())?;
+                let value = arguments.next().ok_or_else(|| "missing value for --compiler-root".to_owned())?;
 
                 set_once(&mut compiler_root, PathBuf::from(value), "--compiler-root")?;
             }
@@ -69,8 +61,8 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
     let sdk_root = sdk_root.ok_or_else(|| "missing required --sdk-root".to_owned())?;
 
-    let host = NativeTarget::current()
-        .ok_or_else(|| "the current host has no supported native target profile".to_owned())?;
+    let host =
+        NativeTarget::current().ok_or_else(|| "the current host has no supported native target profile".to_owned())?;
 
     let requested = requested.as_deref().unwrap_or_else(|| host.as_str());
 
@@ -85,35 +77,22 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
     let loaded = files::load()?;
 
-    let probe = loaded
-        .probe(requested)
-        .ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
+    let probe = loaded.probe(requested).ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
 
     let directory = xtask::workspace::scratch_directory("bray-os-binding-probe-")
         .map_err(|error| format!("could not create native probe directory: {error}"))?;
 
-    let executable_name =
-        TargetOutputName::for_native(host.object_format(), TargetOutputKind::Executable)
-            .file_name("os_binding_probe")
-            .ok_or_else(|| "could not name the native probe executable".to_owned())?;
+    let executable_name = TargetOutputName::for_native(host.object_format(), TargetOutputKind::Executable)
+        .file_name("os_binding_probe")
+        .ok_or_else(|| "could not name the native probe executable".to_owned())?;
 
     let executable = directory.path().join(executable_name);
 
-    compile(
-        &probe.source,
-        &executable,
-        host,
-        probe.target,
-        &sdk_root,
-        compiler_root.as_deref(),
-    )?;
+    compile(&probe.source, &executable, host, probe.target, &sdk_root, compiler_root.as_deref())?;
 
-    xtask::validation_process::success(
-        subprocess::Exec::cmd(&executable),
-        xtask::validation_process::TIMEOUT,
-    )
-    .map(|_| ())
-    .map_err(|error| format!("running the native OS binding probe: {error}"))
+    xtask::validation_process::success(subprocess::Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
+        .map(|_| ())
+        .map_err(|error| format!("running the native OS binding probe: {error}"))
 }
 
 fn set_once<T>(slot: &mut Option<T>, value: T, option: &str) -> Result<(), String> {
@@ -144,14 +123,7 @@ fn compile(
         .env_remove("LIB")
         .env_remove("SDKROOT");
 
-    sdk::configure(
-        &mut command,
-        &compiler,
-        target,
-        description,
-        sdk_root,
-        compiler_root,
-    )?;
+    sdk::configure(&mut command, &compiler, target, description, sdk_root, compiler_root)?;
 
     command.arg(source).arg("-o").arg(executable);
 

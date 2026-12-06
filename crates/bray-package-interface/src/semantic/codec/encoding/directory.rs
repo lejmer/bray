@@ -16,9 +16,5 @@ pub(super) fn encode_semantic_directory(semantics: &InterfaceSemantics) -> Encod
         encoder.write_u32(entry.record());
     }
 
-    section(
-        InterfaceSectionTag::SemanticRecordDirectory,
-        entries.len(),
-        encoder,
-    )
+    section(InterfaceSectionTag::SemanticRecordDirectory, entries.len(), encoder)
 }

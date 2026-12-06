@@ -3,13 +3,11 @@ use bray_binder::{BindingQueryError, CallableTypeQualifiers, bind_callable_abi};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ReceiverMode,
-    SymbolGraph,
+    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ReceiverMode, SymbolGraph,
 };
 use bray_syntax::{
-    CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax,
-    ParameterListSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax,
-    walk_direct_child_nodes,
+    CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax, ParameterListSyntax, SyntaxKind,
+    SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, walk_direct_child_nodes,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -30,10 +28,7 @@ pub(super) fn declaration_callable_surface(
     with_declaration_root(context, symbol, |root| callable_surface(root, symbol))
 }
 
-fn callable_surface(
-    root: SyntaxNodeView<'_>,
-    symbol: AnySymbolId,
-) -> BindingQueryResult<CallableSurface> {
+fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQueryResult<CallableSurface> {
     let mut parameters = None;
     let mut result = None;
     let mut abi_directives = Vec::new();
@@ -54,9 +49,7 @@ fn callable_surface(
                 }
             }
             SyntaxKind::CallableResultClause => {
-                result = child
-                    .cast::<CallableResultClauseSyntax>()
-                    .map(|clause| clause.type_expression());
+                result = child.cast::<CallableResultClauseSyntax>().map(|clause| clause.type_expression());
             }
             SyntaxKind::CallableBodyBlockExpression => has_body = true,
             kind if is_callable_modifier_kind(kind) => collect_modifiers(child, &mut modifiers),
@@ -152,10 +145,7 @@ fn callable_qualifiers(
     )
 }
 
-const fn receiver_mode(
-    symbol: AnySymbolId,
-    modifiers: CallableModifierPresence,
-) -> Option<ReceiverMode> {
+const fn receiver_mode(symbol: AnySymbolId, modifiers: CallableModifierPresence) -> Option<ReceiverMode> {
     match symbol {
         AnySymbolId::TypeCallableMember(_)
         | AnySymbolId::TraitCallableMember(_)
@@ -166,17 +156,11 @@ const fn receiver_mode(
                 Some(receiver_mode_from_modifiers(modifiers))
             }
         }
-        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => {
-            Some(ReceiverMode::Mutable)
-        }
-        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => {
-            Some(ReceiverMode::ConsumingMutable)
-        }
+        AnySymbolId::Finalizer(_) | AnySymbolId::TraitFinalizerRequirement(_) => Some(ReceiverMode::Mutable),
+        AnySymbolId::Destructor(_) | AnySymbolId::TraitDestructorRequirement(_) => Some(ReceiverMode::ConsumingMutable),
         AnySymbolId::ScopeEnter(_)
         | AnySymbolId::TraitScopeEnterRequirement(_)
-        | AnySymbolId::TraitScopeEnterFulfillment(_) => {
-            Some(receiver_mode_from_modifiers(modifiers))
-        }
+        | AnySymbolId::TraitScopeEnterFulfillment(_) => Some(receiver_mode_from_modifiers(modifiers)),
         _ => None,
     }
 }
@@ -207,9 +191,8 @@ pub(super) fn compiler_known_surface(
 }
 
 pub(super) fn symbol_ordinal(index: usize) -> BindingQueryResult<bray_symbols::SymbolOrdinal> {
-    let ordinal = u32::try_from(index).map_err(|_| {
-        BindingQueryError::Binding(bray_binder::BindingError::IdentityCapacityExceeded)
-    })?;
+    let ordinal = u32::try_from(index)
+        .map_err(|_| BindingQueryError::Binding(bray_binder::BindingError::IdentityCapacityExceeded))?;
 
     Ok(bray_symbols::SymbolOrdinal::new(ordinal))
 }
@@ -274,10 +257,7 @@ pub(in crate::compilation) fn with_declaration_root<R>(
     let surface = compiler_known_surface(context.symbols, symbol)?;
 
     let fragment = surface.syntax_fragment().unwrap_or_else(|cause| {
-        panic!(
-            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
-            symbol, cause
-        )
+        panic!("semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}", symbol, cause)
     });
 
     consume(fragment.root())
@@ -290,12 +270,7 @@ pub(super) fn syntax_node_for_anchor<'syntax>(
     context
         .compilation
         .syntax_tree()
-        .find_node(
-            anchor.source_id(),
-            anchor.syntax_kind(),
-            anchor.full_range(),
-            anchor.is_recovered(),
-        )
+        .find_node(anchor.source_id(), anchor.syntax_kind(), anchor.full_range(), anchor.is_recovered())
         .ok_or_else(|| {
             binding_contract(
                 SemanticQueryContext::Source(anchor.source_id()),
@@ -313,11 +288,10 @@ mod tests {
 
     #[test]
     fn overflowing_symbol_ordinals_retain_identity_capacity_failure() {
-        let overflow = usize::try_from(u64::from(u32::MAX) + 1)
-            .unwrap_or_else(|_| panic!("test requires usize wider than u32"));
+        let overflow =
+            usize::try_from(u64::from(u32::MAX) + 1).unwrap_or_else(|_| panic!("test requires usize wider than u32"));
 
-        let error = symbol_ordinal(overflow)
-            .expect_err("overflowing ordinal must fail before symbol construction");
+        let error = symbol_ordinal(overflow).expect_err("overflowing ordinal must fail before symbol construction");
 
         assert_eq!(
             binding_query_error(error),

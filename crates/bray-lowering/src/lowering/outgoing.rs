@@ -11,21 +11,15 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<MirBlockId, LoweringError> {
-        let boolean =
-            self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
+        let boolean = self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
 
         let entered = self.new_initialization_guard(block, source, boolean, &[], false)?;
         let admitted = self.new_initialization_guard(block, source, boolean, &[], false)?;
 
         self.track_scope_admission(expression, source, Self::retained_place(&admitted));
 
-        self.scoped_guards.insert(
-            expression,
-            super::scoped::ScopedCleanup {
-                entered,
-                admitted: Self::retained_place(&admitted),
-            },
-        );
+        self.scoped_guards
+            .insert(expression, super::scoped::ScopedCleanup { entered, admitted: Self::retained_place(&admitted) });
 
         let owner = self.scoped_exit_owner(expression);
         let block = self.admit_outgoing(expression, block, source, owner)?;
@@ -43,11 +37,7 @@ impl Lowerer<'_> {
         value: Option<(bray_ir::MirValueId, TypeId)>,
     ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
         let guard = Self::retained_place(
-            &self
-                .scoped_guards
-                .get(&expression)
-                .expect("scoped cleanup retains its admission guard")
-                .admitted,
+            &self.scoped_guards.get(&expression).expect("scoped cleanup retains its admission guard").admitted,
         );
 
         let owner = self.scoped_exit_owner(expression);
@@ -74,10 +64,7 @@ impl Lowerer<'_> {
             panic!("scoped admission retains its selected exit");
         };
 
-        let ty = self
-            .input
-            .semantic_values()
-            .type_data(scoped.exit().1.callable_type());
+        let ty = self.input.semantic_values().type_data(scoped.exit().1.callable_type());
 
         let bray_symbols::TypeData::Callable(ty) = ty else {
             panic!("selected exit has its callable type");
@@ -95,9 +82,9 @@ impl Lowerer<'_> {
     }
 
     pub(in crate::lowering) fn requires_outgoing_admission(&self, ty: TypeId) -> bool {
-        self.input.cleanup_type(ty).is_none_or(|shape| {
-            shape.cleanup() != bray_bound_tree::AsyncStorageCleanupRequirement::None
-        })
+        self.input
+            .cleanup_type(ty)
+            .is_none_or(|shape| shape.cleanup() != bray_bound_tree::AsyncStorageCleanupRequirement::None)
     }
 
     pub(in crate::lowering) fn admit_outgoing_owner(
@@ -111,12 +98,7 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        self.admit_outgoing(
-            expression,
-            block,
-            source,
-            bray_ir::MirOutgoingOwner::Value(ty),
-        )
+        self.admit_outgoing(expression, block, source, bray_ir::MirOutgoingOwner::Value(ty))
     }
 
     pub(in crate::lowering) fn admit_outgoing(
@@ -131,8 +113,7 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::AdmitOutgoing {
                 owner,
-                runtime: self
-                    .runtime_reference(bray_runtime_interface::RuntimeAbiRole::OutgoingAdmission),
+                runtime: self.runtime_reference(bray_runtime_interface::RuntimeAbiRole::OutgoingAdmission),
             },
             None,
         )?;
@@ -176,8 +157,7 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::DischargeOutgoing {
                 owner,
-                runtime: self
-                    .runtime_reference(bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge),
+                runtime: self.runtime_reference(bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge),
             },
             None,
         )?;

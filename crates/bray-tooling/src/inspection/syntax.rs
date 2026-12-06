@@ -1,20 +1,16 @@
 use bray_compilation::Compilation;
 use bray_parser::SourceUnitSyntaxResult;
 use bray_source::{LineIndex, SourceSnapshot, SourceStore, TextSizeOverflow};
-use bray_syntax::{
-    SourceUnitSyntax, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
-};
+use bray_syntax::{SourceUnitSyntax, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
 use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionTrivia, TreeWriter, escaped_text, location_for_range,
-    location_range_text, push_indented_report_value, push_report_value, push_text_diagnostic,
-    quoted_text, range_text, render_pretty_json, trivia_entries, trivia_summary,
+    InspectionOutput, InspectionTrivia, TreeWriter, escaped_text, location_for_range, location_range_text,
+    push_indented_report_value, push_report_value, push_text_diagnostic, quoted_text, range_text, render_pretty_json,
+    trivia_entries, trivia_summary,
 };
-use crate::output::{
-    DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons,
-};
+use crate::output::{DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons};
 
 #[derive(Debug)]
 pub(crate) enum SyntaxInspectionRenderError {
@@ -31,8 +27,7 @@ pub(crate) fn render_syntax_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report)
-            .map_err(|error| SyntaxInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(|error| SyntaxInspectionRenderError::Json(error))?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -55,11 +50,7 @@ impl SyntaxInspectionReport {
                 .source_unit_syntax(snapshot.source_id())
                 .expect("retained syntax.rs relationships must provide SourceMismatch");
 
-            sources.push(SyntaxInspectionSource::from_result(
-                snapshot,
-                result,
-                compilation.sources(),
-            )?);
+            sources.push(SyntaxInspectionSource::from_result(snapshot, result, compilation.sources())?);
         }
 
         Ok(Self {
@@ -92,17 +83,11 @@ impl SyntaxInspectionSource {
         result: &SourceUnitSyntaxResult,
         sources: &SourceStore,
     ) -> Result<Self, SyntaxInspectionRenderError> {
-        assert_eq!(
-            result.source_id(),
-            snapshot.source_id(),
-            "syntax inspection must retain its parsed source"
-        );
+        assert_eq!(result.source_id(), snapshot.source_id(), "syntax inspection must retain its parsed source");
 
-        let line_index = LineIndex::new(snapshot.text())
-            .map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
+        let line_index = LineIndex::new(snapshot.text()).map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
 
-        let (tree, node_count, token_count) =
-            syntax_tree_elements(snapshot, &line_index, result.source_unit());
+        let (tree, node_count, token_count) = syntax_tree_elements(snapshot, &line_index, result.source_unit());
 
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
         let display_name = origin.display_name().to_owned();
@@ -148,11 +133,7 @@ enum SyntaxInspectionElement {
 }
 
 impl SyntaxInspectionElement {
-    fn node(
-        snapshot: &SourceSnapshot,
-        line_index: &LineIndex,
-        node: bray_syntax::SyntaxNodeView<'_>,
-    ) -> Self {
+    fn node(snapshot: &SourceSnapshot, line_index: &LineIndex, node: bray_syntax::SyntaxNodeView<'_>) -> Self {
         let range = node.full_range();
 
         let location = location_for_range(snapshot, line_index, range)
@@ -168,9 +149,7 @@ impl SyntaxInspectionElement {
     }
 
     fn token(snapshot: &SourceSnapshot, line_index: &LineIndex, token: &SyntaxToken) -> Self {
-        let text = token
-            .text(snapshot.text())
-            .expect("retained syntax.rs relationships must provide TokenText");
+        let text = token.text(snapshot.text()).expect("retained syntax.rs relationships must provide TokenText");
 
         let location = location_for_range(snapshot, line_index, token.range())
             .expect("retained syntax.rs relationships must provide SourceIndex");
@@ -213,20 +192,14 @@ impl SyntaxInspectionElement {
 
     fn text_line(&self) -> String {
         match self {
-            Self::Node {
-                kind,
-                span,
-                location,
-                recovered,
-                ..
-            } => {
-                let recovery = if *recovered { " [recovered]" } else { "" };
+            Self::Node { kind, span, location, recovered, .. } => {
+                let recovery = if *recovered {
+                    " [recovered]"
+                } else {
+                    ""
+                };
 
-                format!(
-                    "{kind} {} @{}{recovery}",
-                    location_range_text(*location),
-                    range_text(*span)
-                )
+                format!("{kind} {} @{}{recovery}", location_range_text(*location), range_text(*span))
             }
             Self::Token {
                 kind,
@@ -238,7 +211,12 @@ impl SyntaxInspectionElement {
                 trailing_trivia,
                 ..
             } => {
-                let recovery = if *missing { " [missing]" } else { "" };
+                let recovery = if *missing {
+                    " [missing]"
+                } else {
+                    ""
+                };
+
                 let trivia = trivia_summary(leading_trivia, trailing_trivia);
 
                 format!(
@@ -284,29 +262,20 @@ fn syntax_tree_elements(
         SyntaxWalkControl::Continue
     });
 
-    assert!(
-        stack.is_empty(),
-        "syntax traversal must exit every entered node"
-    );
+    assert!(stack.is_empty(), "syntax traversal must exit every entered node");
 
     let root = root.expect("syntax traversal must produce its source root");
 
     (root, node_count, token_count)
 }
 
-fn finish_node(
-    stack: &mut Vec<SyntaxInspectionElement>,
-    root: &mut Option<SyntaxInspectionElement>,
-) {
-    let node = stack
-        .pop()
-        .expect("retained syntax.rs relationships must provide TreeStructure");
+fn finish_node(stack: &mut Vec<SyntaxInspectionElement>, root: &mut Option<SyntaxInspectionElement>) {
+    let node = stack.pop().expect("retained syntax.rs relationships must provide TreeStructure");
 
     match stack.last_mut() {
-        Some(parent) => parent
-            .children_mut()
-            .expect("retained syntax.rs relationships must provide TreeStructure")
-            .push(node),
+        Some(parent) => {
+            parent.children_mut().expect("retained syntax.rs relationships must provide TreeStructure").push(node)
+        }
         None if root.is_none() => *root = Some(node),
         None => panic!("syntax traversal must produce exactly one root"),
     }
@@ -399,8 +368,8 @@ mod tests {
 
         assert!(diagnostics.has_errors());
 
-        let json: serde_json::Value = serde_json::from_str(&stdout)
-            .unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
 
         let tree = &json["sources"][0]["tree"];
         let tokens = descendant_tokens(tree);
@@ -441,8 +410,8 @@ mod tests {
 
         assert!(diagnostics.has_errors());
 
-        let json: serde_json::Value = serde_json::from_str(&stdout)
-            .unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
+        let json: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or_else(|error| panic!("syntax inspection should be JSON: {error:?}"));
 
         let tree = &json["sources"][0]["tree"];
 
@@ -453,17 +422,11 @@ mod tests {
 
         assert_eq!(skipped["recovered"], true);
 
-        assert_eq!(
-            reconstructed_source(tree),
-            "module main;\nfunc main()\n{\n@value;\nreturn;\n}\n"
-        );
+        assert_eq!(reconstructed_source(tree), "module main;\nfunc main()\n{\n@value;\nreturn;\n}\n");
     }
 
     fn descendant_tokens(root: &serde_json::Value) -> Vec<&serde_json::Value> {
-        descendant_elements(root)
-            .into_iter()
-            .filter(|element| element["element_kind"] == "token")
-            .collect()
+        descendant_elements(root).into_iter().filter(|element| element["element_kind"] == "token").collect()
     }
 
     fn descendant_elements(root: &serde_json::Value) -> Vec<&serde_json::Value> {
@@ -485,32 +448,19 @@ mod tests {
         let mut source = String::new();
 
         for token in descendant_tokens(root) {
-            for trivia in token["leading_trivia"]
-                .as_array()
-                .unwrap_or_else(|| panic!("token leading trivia should be an array"))
+            for trivia in
+                token["leading_trivia"].as_array().unwrap_or_else(|| panic!("token leading trivia should be an array"))
             {
-                source.push_str(
-                    trivia["text"]
-                        .as_str()
-                        .unwrap_or_else(|| panic!("trivia text should be a string")),
-                );
+                source.push_str(trivia["text"].as_str().unwrap_or_else(|| panic!("trivia text should be a string")));
             }
 
-            source.push_str(
-                token["text"]
-                    .as_str()
-                    .unwrap_or_else(|| panic!("token text should be a string")),
-            );
+            source.push_str(token["text"].as_str().unwrap_or_else(|| panic!("token text should be a string")));
 
             for trivia in token["trailing_trivia"]
                 .as_array()
                 .unwrap_or_else(|| panic!("token trailing trivia should be an array"))
             {
-                source.push_str(
-                    trivia["text"]
-                        .as_str()
-                        .unwrap_or_else(|| panic!("trivia text should be a string")),
-                );
+                source.push_str(trivia["text"].as_str().unwrap_or_else(|| panic!("trivia text should be a string")));
             }
         }
 
@@ -520,12 +470,7 @@ mod tests {
     fn compilation(source: &str) -> Compilation {
         match Compilation::load_sources(
             package_identity(),
-            vec![SourceInput::virtual_text(
-                SourceIdentity::new(0),
-                "syntax",
-                SourceVersion::new(0),
-                source,
-            )],
+            vec![SourceInput::virtual_text(SourceIdentity::new(0), "syntax", SourceVersion::new(0), source)],
         ) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),

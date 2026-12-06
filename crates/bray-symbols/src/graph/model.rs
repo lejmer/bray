@@ -7,16 +7,15 @@ use bray_syntax::SyntaxTree;
 use crate::collection::TypedSymbolRecords;
 use crate::provider::symbol_key_from_provider;
 use crate::record::{
-    CallableParameterDefaultProviderSymbol, CompilerKnownEnvironmentSymbol, ModuleSymbol,
-    PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol,
-    UnionPayloadDefaultProviderSymbol, for_each_declaration_symbol,
+    CallableParameterDefaultProviderSymbol, CompilerKnownEnvironmentSymbol, ModuleSymbol, PackageSymbol,
+    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
+    for_each_declaration_symbol,
 };
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbolId, CompilerKnownEnvironmentSymbolId,
-    CompilerKnownSymbolProvider, MemberLookupIndex, MemberLookupResult, MemberVisibility,
-    ModuleOwnerId, ModulePathKey, ModuleSymbolId, PackageIdentity, PackageSymbolId,
-    ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, SymbolGraphBuildError,
-    SymbolProvider, SymbolRecordId, SymbolRootId, UnionPayloadDefaultProviderSymbolId,
+    CompilerKnownSymbolProvider, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleOwnerId, ModulePathKey,
+    ModuleSymbolId, PackageIdentity, PackageSymbolId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
+    SymbolGraphBuildError, SymbolProvider, SymbolRecordId, SymbolRootId, UnionPayloadDefaultProviderSymbolId,
 };
 
 /// The deterministic roots of an immutable compilation-wide symbol graph.
@@ -27,14 +26,8 @@ pub struct SymbolGraphRoots {
 }
 
 impl SymbolGraphRoots {
-    pub(crate) fn new(
-        compiler_known: CompilerKnownEnvironmentSymbolId,
-        packages: Box<[PackageSymbolId]>,
-    ) -> Self {
-        Self {
-            compiler_known,
-            packages,
-        }
+    pub(crate) fn new(compiler_known: CompilerKnownEnvironmentSymbolId, packages: Box<[PackageSymbolId]>) -> Self {
+        Self { compiler_known, packages }
     }
 
     /// Returns the single compiler-known environment root.
@@ -60,32 +53,20 @@ macro_rules! map_callable_symbol {
             crate::CallableSymbolId::Function(id) => $graph.function(id).map($map),
             crate::CallableSymbolId::TypeMember(id) => $graph.type_callable_member(id).map($map),
             crate::CallableSymbolId::TraitMember(id) => $graph.trait_callable_member(id).map($map),
-            crate::CallableSymbolId::TraitFulfillment(id) => {
-                $graph.trait_callable_fulfillment(id).map($map)
-            }
+            crate::CallableSymbolId::TraitFulfillment(id) => $graph.trait_callable_fulfillment(id).map($map),
             crate::CallableSymbolId::Constructor(id) => $graph.constructor(id).map($map),
             crate::CallableSymbolId::Finalizer(id) => $graph.finalizer(id).map($map),
             crate::CallableSymbolId::Destructor(id) => $graph.destructor(id).map($map),
             crate::CallableSymbolId::ScopeEnter(id) => $graph.scope_enter(id).map($map),
             crate::CallableSymbolId::ScopeExit(id) => $graph.scope_exit(id).map($map),
-            crate::CallableSymbolId::TraitFinalizer(id) => {
-                $graph.trait_finalizer_requirement(id).map($map)
-            }
-            crate::CallableSymbolId::TraitDestructor(id) => {
-                $graph.trait_destructor_requirement(id).map($map)
-            }
-            crate::CallableSymbolId::TraitScopeEnter(id) => {
-                $graph.trait_scope_enter_requirement(id).map($map)
-            }
-            crate::CallableSymbolId::TraitScopeExit(id) => {
-                $graph.trait_scope_exit_requirement(id).map($map)
-            }
+            crate::CallableSymbolId::TraitFinalizer(id) => $graph.trait_finalizer_requirement(id).map($map),
+            crate::CallableSymbolId::TraitDestructor(id) => $graph.trait_destructor_requirement(id).map($map),
+            crate::CallableSymbolId::TraitScopeEnter(id) => $graph.trait_scope_enter_requirement(id).map($map),
+            crate::CallableSymbolId::TraitScopeExit(id) => $graph.trait_scope_exit_requirement(id).map($map),
             crate::CallableSymbolId::TraitScopeEnterFulfillment(id) => {
                 $graph.trait_scope_enter_fulfillment(id).map($map)
             }
-            crate::CallableSymbolId::TraitScopeExitFulfillment(id) => {
-                $graph.trait_scope_exit_fulfillment(id).map($map)
-            }
+            crate::CallableSymbolId::TraitScopeExitFulfillment(id) => $graph.trait_scope_exit_fulfillment(id).map($map),
         }
     };
 }
@@ -614,21 +595,14 @@ impl SymbolRecordId for CompilerKnownEnvironmentSymbolId {
 }
 
 impl SymbolProvider<CompilerKnownEnvironmentSymbolId> for SymbolGraph {
-    fn symbol(
-        &self,
-        id: CompilerKnownEnvironmentSymbolId,
-    ) -> Option<&CompilerKnownEnvironmentSymbol> {
+    fn symbol(&self, id: CompilerKnownEnvironmentSymbolId) -> Option<&CompilerKnownEnvironmentSymbol> {
         SymbolProvider::<CompilerKnownEnvironmentSymbolId>::symbol(self.compiler_known.as_ref(), id)
     }
 }
 
 impl_symbol_graph_provider!(PackageSymbolId, PackageSymbol, package);
 impl_symbol_graph_provider!(ModuleSymbolId, ModuleSymbol, module);
-impl_symbol_graph_provider!(
-    ReceiverParameterSymbolId,
-    ReceiverParameterSymbol,
-    receiver_parameter
-);
+impl_symbol_graph_provider!(ReceiverParameterSymbolId, ReceiverParameterSymbol, receiver_parameter);
 impl_symbol_graph_provider!(
     CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultProviderSymbol,
@@ -679,34 +653,22 @@ mod tests {
             Err(error) => panic!("test symbol graph must build: {error:?}"),
         };
 
-        let Some(function) = graph
-            .functions()
-            .iter()
-            .find(|function| function.origin() == SymbolOrigin::Source)
-        else {
+        let Some(function) = graph.functions().iter().find(|function| function.origin() == SymbolOrigin::Source) else {
             panic!("test source must declare one function");
         };
 
-        let Some(parameter) = graph
-            .callable_parameters()
-            .iter()
-            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(parameter) =
+            graph.callable_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare one callable parameter");
         };
 
-        let Some(source_module) = graph
-            .modules()
-            .iter()
-            .find(|module| module.origin() == SymbolOrigin::Source)
-        else {
+        let Some(source_module) = graph.modules().iter().find(|module| module.origin() == SymbolOrigin::Source) else {
             panic!("test source must produce one source module");
         };
 
-        let Some(compiler_known_module) = graph
-            .modules()
-            .iter()
-            .find(|module| module.origin() == SymbolOrigin::CompilerKnown)
+        let Some(compiler_known_module) =
+            graph.modules().iter().find(|module| module.origin() == SymbolOrigin::CompilerKnown)
         else {
             panic!("generated catalog must produce a compiler-known module");
         };
@@ -719,20 +681,11 @@ mod tests {
             panic!("defaulted parameter must have a runtime-default provider");
         };
 
-        assert_eq!(
-            graph.symbol_key(AnySymbolId::from(function.id())),
-            Some(function.key())
-        );
+        assert_eq!(graph.symbol_key(AnySymbolId::from(function.id())), Some(function.key()));
 
-        assert_eq!(
-            graph.symbol_for_key(function.key()),
-            Some(function.id().into())
-        );
+        assert_eq!(graph.symbol_for_key(function.key()), Some(function.id().into()));
 
-        assert_eq!(
-            graph.containing_symbol(source_module.id().into()),
-            Some(source_module.owner().into_any())
-        );
+        assert_eq!(graph.containing_symbol(source_module.id().into()), Some(source_module.owner().into_any()));
 
         assert_eq!(
             graph.containing_symbol(compiler_known_module.id().into()),
@@ -748,19 +701,10 @@ mod tests {
                 .map(crate::CallableParameterDefaultProviderSymbol::key)
         );
 
-        assert_eq!(
-            graph.symbol_origin(function.id().into()),
-            Some(SymbolOrigin::Source)
-        );
+        assert_eq!(graph.symbol_origin(function.id().into()), Some(SymbolOrigin::Source));
 
-        assert_eq!(
-            graph.symbol_declaration(function.id().into()),
-            function.declaration()
-        );
+        assert_eq!(graph.symbol_declaration(function.id().into()), function.declaration());
 
-        assert_eq!(
-            graph.symbols().filter(|symbol| *symbol == provider).count(),
-            1
-        );
+        assert_eq!(graph.symbols().filter(|symbol| *symbol == provider).count(), 1);
     }
 }

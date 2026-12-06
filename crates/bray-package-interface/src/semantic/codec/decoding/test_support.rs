@@ -4,9 +4,9 @@ use bray_symbols::{AnySymbolId, ExternalSymbolKey, PackageIdentity};
 
 use crate::test_support::{package_version, public_symbol_records};
 use crate::{
-    EncodedSemanticSection, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
-    InterfaceProductKind, InterfaceSectionTag, PackageInterfaceIdentity, PackageInterfaceSurface,
-    ValidatedInterfaceSection, build_package_interface_surface,
+    EncodedSemanticSection, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceSectionTag, PackageInterfaceIdentity, PackageInterfaceSurface, ValidatedInterfaceSection,
+    build_package_interface_surface,
 };
 
 pub(super) use crate::test_support::local_by_kind;
@@ -20,32 +20,18 @@ pub(super) struct Resolver {
 
 impl Resolver {
     pub(super) fn new(symbols: Vec<AnySymbolId>, keys: Vec<ExternalSymbolKey>) -> Self {
-        Self {
-            symbols,
-            keys,
-            compiler_known: Default::default(),
-        }
+        Self { symbols, keys, compiler_known: Default::default() }
     }
 
-    pub(super) fn with_compiler_known(
-        mut self,
-        key: bray_symbols::SymbolKey,
-        symbol: AnySymbolId,
-    ) -> Self {
+    pub(super) fn with_compiler_known(mut self, key: bray_symbols::SymbolKey, symbol: AnySymbolId) -> Self {
         assert_eq!(key.kind(), symbol.kind());
         assert!(self.compiler_known.insert(key, symbol).is_none());
 
         self
     }
 
-    pub(super) fn replace_symbol(
-        &mut self,
-        id: bray_symbols::InterfaceSymbolId,
-        symbol: AnySymbolId,
-    ) {
-        let index = id
-            .to_index()
-            .unwrap_or_else(|| panic!("test symbol ID must fit the host index"));
+    pub(super) fn replace_symbol(&mut self, id: bray_symbols::InterfaceSymbolId, symbol: AnySymbolId) {
+        let index = id.to_index().unwrap_or_else(|| panic!("test symbol ID must fit the host index"));
 
         self.symbols[index] = symbol;
     }
@@ -64,68 +50,35 @@ impl crate::InterfaceSymbolResolver for Resolver {
         self.symbols.get(id.to_index()?).copied()
     }
 
-    fn symbol_key(
-        &self,
-        reference: &crate::InterfaceSymbolReference,
-    ) -> Option<bray_symbols::SymbolKey> {
+    fn symbol_key(&self, reference: &crate::InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey> {
         if let crate::InterfaceSymbolReference::CompilerKnown(reference) = reference {
-            return self
-                .compiler_known
-                .get(reference.key())
-                .map(|_| reference.key().clone());
+            return self.compiler_known.get(reference.key()).map(|_| reference.key().clone());
         }
 
         let crate::InterfaceSymbolReference::Local(id) = reference else {
             return None;
         };
 
-        self.keys
-            .get(id.to_index()?)
-            .cloned()
-            .map(bray_symbols::SymbolKey::external)
+        self.keys.get(id.to_index()?).cloned().map(bray_symbols::SymbolKey::external)
     }
 }
 
 pub(super) fn owned_section_views(sections: &[OwnedSection]) -> Vec<ValidatedInterfaceSection<'_>> {
-    sections
-        .iter()
-        .map(|(tag, count, payload)| ValidatedInterfaceSection::for_test(*tag, *count, payload))
-        .collect()
+    sections.iter().map(|(tag, count, payload)| ValidatedInterfaceSection::for_test(*tag, *count, payload)).collect()
 }
 
-pub(super) fn encoded_section_views(
-    sections: &[EncodedSemanticSection],
-) -> Vec<ValidatedInterfaceSection<'_>> {
+pub(super) fn encoded_section_views(sections: &[EncodedSemanticSection]) -> Vec<ValidatedInterfaceSection<'_>> {
     sections
         .iter()
-        .map(|section| {
-            ValidatedInterfaceSection::for_test(
-                section.tag(),
-                section.record_count(),
-                section.payload(),
-            )
-        })
+        .map(|section| ValidatedInterfaceSection::for_test(section.tag(), section.record_count(), section.payload()))
         .collect()
 }
 
 pub(super) fn owned_sections(sections: &[EncodedSemanticSection]) -> Vec<OwnedSection> {
-    sections
-        .iter()
-        .map(|section| {
-            (
-                section.tag(),
-                section.record_count(),
-                section.payload().to_vec(),
-            )
-        })
-        .collect()
+    sections.iter().map(|section| (section.tag(), section.record_count(), section.payload().to_vec())).collect()
 }
 
-pub(super) fn record_range(
-    payload: &[u8],
-    table_index: usize,
-    record_index: usize,
-) -> Range<usize> {
+pub(super) fn record_range(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
     let count = read_u32(payload, table.start) as usize;
 
@@ -152,9 +105,7 @@ pub(super) fn record_range_with_local_owner(
 
     (0..count)
         .map(|record| record_range(payload, table_index, record))
-        .find(|range| {
-            read_u32(payload, range.start) == 1 && read_u32(payload, range.start + 4) == owner.raw()
-        })
+        .find(|range| read_u32(payload, range.start) == 1 && read_u32(payload, range.start + 4) == owner.raw())
         .unwrap_or_else(|| panic!("test record owner must exist"))
 }
 
@@ -193,11 +144,7 @@ pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &
     payload.splice(table, replacement);
 }
 
-pub(super) fn record_directory_entry(
-    payload: &[u8],
-    table_index: usize,
-    record_index: usize,
-) -> Range<usize> {
+pub(super) fn record_directory_entry(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
     let count = read_u32(payload, table.start) as usize;
 
@@ -241,15 +188,9 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     let end = offset + 4;
 
-    let bytes = bytes
-        .get(offset..end)
-        .unwrap_or_else(|| panic!("test record framing must be complete"));
+    let bytes = bytes.get(offset..end).unwrap_or_else(|| panic!("test record framing must be complete"));
 
-    u32::from_le_bytes(
-        bytes
-            .try_into()
-            .unwrap_or_else(|_| panic!("test record scalar must be complete")),
-    )
+    u32::from_le_bytes(bytes.try_into().unwrap_or_else(|_| panic!("test record scalar must be complete")))
 }
 
 pub(super) fn interface_surface(
@@ -260,21 +201,11 @@ pub(super) fn interface_surface(
     let (_, records) = public_symbol_records(&package, symbols);
 
     let dependencies = dependencies.into_iter().map(|dependency| {
-        InterfaceDependency::new(
-            dependency,
-            product_identity("dependency"),
-            InterfaceContentHash::from_bytes([1; 32]),
-        )
+        InterfaceDependency::new(dependency, product_identity("dependency"), InterfaceContentHash::from_bytes([1; 32]))
     });
 
-    build_package_interface_surface(
-        package_interface_identity(package),
-        dependencies,
-        records,
-        [],
-        [],
-    )
-    .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
+    build_package_interface_surface(package_interface_identity(package), dependencies, records, [], [])
+        .unwrap_or_else(|error| panic!("test interface surface must be valid: {error:?}"))
 }
 
 fn package_interface_identity(package: PackageIdentity) -> PackageInterfaceIdentity {
@@ -289,6 +220,5 @@ fn package_interface_identity(package: PackageIdentity) -> PackageInterfaceIdent
 }
 
 fn product_identity(value: &str) -> InterfaceProductIdentity {
-    InterfaceProductIdentity::try_new(value)
-        .unwrap_or_else(|| panic!("test product identity must be valid"))
+    InterfaceProductIdentity::try_new(value).unwrap_or_else(|| panic!("test product identity must be valid"))
 }

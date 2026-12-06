@@ -10,8 +10,7 @@ fn a_live_product_reader_excludes_publication_until_it_releases_the_lock() {
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
     let product = product_identity();
 
-    let publication = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"current", None)]);
+    let publication = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"current", None)]);
 
     assert_complete_artifact(&publication, b"current");
 
@@ -31,8 +30,7 @@ fn storage_clean_respects_live_pins_dry_runs_and_unmanaged_files() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"current", None)]);
+    let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"current", None)]);
 
     let public = output.path().join("application.brayd");
     let unmanaged = output.path().join("keep-user-data.txt");
@@ -56,17 +54,11 @@ fn storage_clean_respects_live_pins_dry_runs_and_unmanaged_files() {
         .expect("fixture storage cleanup must succeed");
 
     assert!(
-        preview
-            .iter()
-            .any(|entry| entry.category == crate::StorageCategory::CurrentOutputs),
+        preview.iter().any(|entry| entry.category == crate::StorageCategory::CurrentOutputs),
         "released product preview must include current outputs: {preview:?}"
     );
 
-    assert!(
-        preview
-            .iter()
-            .any(|entry| entry.category == crate::StorageCategory::RetainedRerun)
-    );
+    assert!(preview.iter().any(|entry| entry.category == crate::StorageCategory::RetainedRerun));
 
     assert!(preview.iter().all(|entry| !entry.removed && !entry.active));
     assert_eq!(file_bytes(&index), before);
@@ -80,8 +72,7 @@ fn storage_clean_respects_live_pins_dry_runs_and_unmanaged_files() {
     assert!(!test_generation_store(output.path()).exists());
     assert_eq!(file_bytes(&unmanaged), b"user data");
 
-    let rebuilt = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"rebuilt", None)]);
+    let rebuilt = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"rebuilt", None)]);
 
     assert_complete_artifact(&rebuilt, b"rebuilt");
 }
@@ -91,8 +82,7 @@ fn active_product_storage_respects_every_context_filter() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let active = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"active", None)]);
+    let active = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"active", None)]);
 
     assert_complete_artifact(&active, b"active");
 
@@ -105,8 +95,10 @@ fn active_product_storage_respects_every_context_filter() {
     .expect("the active product is inspectable without a filter");
 
     // The held publication keeps its entry lease, so the product is still active work.
-    assert!(unfiltered.iter().any(|entry| entry.active
-        && entry.category == crate::StorageCategory::ActiveWork), "{unfiltered:?}");
+    assert!(
+        unfiltered.iter().any(|entry| entry.active && entry.category == crate::StorageCategory::ActiveWork),
+        "{unfiltered:?}"
+    );
 
     let selections = [
         crate::StorageSelection {
@@ -127,13 +119,8 @@ fn active_product_storage_respects_every_context_filter() {
     ];
 
     for selection in selections {
-        let rows = crate::inspect_storage(
-            output.path(),
-            &selection,
-            crate::StoragePolicy::default(),
-            &never_cancelled,
-        )
-        .expect("fixture storage must be inspectable");
+        let rows = crate::inspect_storage(output.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
+            .expect("fixture storage must be inspectable");
 
         assert!(rows.is_empty());
     }
@@ -144,14 +131,10 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"never committed", None)]);
+    let current =
+        ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"never committed", None)]);
 
-    let store = current
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store()
-        .to_owned();
+    let store = current.generation().expect("fixture `generation` call must succeed").store().to_owned();
 
     let public = output.path().join("application.brayd");
     let journal = store.join("pending-publication.json");
@@ -162,13 +145,8 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
 
     std::fs::write(&staging, b"partial output").expect("fixture contents must be written");
 
-    std::fs::remove_file(
-        current
-            .generation()
-            .expect("fixture `generation` call must succeed")
-            .reference(),
-    )
-    .expect("fixture file must be removed");
+    std::fs::remove_file(current.generation().expect("fixture `generation` call must succeed").reference())
+        .expect("fixture file must be removed");
 
     drop(current);
     wait_for_lease_release(&store.join("entry.lock"));
@@ -186,8 +164,7 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
     assert!(!journal.exists());
     assert!(!staging.exists());
 
-    let rebuilt = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"committed", None)]);
+    let rebuilt = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"committed", None)]);
 
     assert_complete_artifact(&rebuilt, b"committed");
 }
@@ -210,8 +187,7 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
 
     let old_plan = profile_plan("debug");
 
-    let old = ArtifactPublisher::new(&never_cancelled)
-        .publish(&old_plan, [contribution(&old_plan, b"old", None)]);
+    let old = ArtifactPublisher::new(&never_cancelled).publish(&old_plan, [contribution(&old_plan, b"old", None)]);
 
     let old_directory = old
         .generation()
@@ -226,14 +202,9 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
 
     let plan = profile_plan("release");
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"current", None)]);
+    let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"current", None)]);
 
-    let store = current
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store()
-        .to_owned();
+    let store = current.generation().expect("fixture `generation` call must succeed").store().to_owned();
 
     let current_directory = current
         .generation()
@@ -255,13 +226,8 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
         ..Default::default()
     };
 
-    let rows = crate::inspect_storage(
-        output.path(),
-        &selection,
-        crate::StoragePolicy::default(),
-        &never_cancelled,
-    )
-    .expect("fixture storage must be inspectable");
+    let rows = crate::inspect_storage(output.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
+        .expect("fixture storage must be inspectable");
 
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].category, crate::StorageCategory::RetainedHistory);
@@ -282,10 +248,7 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
     assert!(current_directory.exists());
     assert!(staging.exists());
 
-    assert_eq!(
-        file_bytes(&output.path().join("application.brayd")),
-        b"current"
-    );
+    assert_eq!(file_bytes(&output.path().join("application.brayd")), b"current");
 
     let product_rows = crate::inspect_storage(
         output.path(),
@@ -298,11 +261,7 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
     )
     .expect("fixture storage must be inspectable");
 
-    assert!(
-        product_rows
-            .iter()
-            .all(|row| row.path != store.join("staging"))
-    );
+    assert!(product_rows.iter().all(|row| row.path != store.join("staging")));
 
     let selection = crate::StorageSelection {
         kind: Some(crate::StorageKind::Intermediates),
@@ -319,13 +278,8 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
     assert!(current_directory.exists());
 
     assert!(
-        crate::resolve_published_artifact(
-            output.path(),
-            plan.request().product(),
-            ArtifactKind::DependencyMetadata,
-            0
-        )
-        .is_ok()
+        crate::resolve_published_artifact(output.path(), plan.request().product(), ArtifactKind::DependencyMetadata, 0)
+            .is_ok()
     );
 }
 
@@ -334,14 +288,9 @@ fn inactive_product_reclamation_removes_public_files_and_preserves_unmanaged_nei
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let product = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"old", None)]);
+    let product = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"old", None)]);
 
-    let store = product
-        .generation()
-        .expect("fixture `generation` call must succeed")
-        .store()
-        .to_owned();
+    let store = product.generation().expect("fixture `generation` call must succeed").store().to_owned();
 
     let public = output.path().join("application.brayd");
     let unmanaged = output.path().join("notes.txt");
@@ -350,8 +299,7 @@ fn inactive_product_reclamation_removes_public_files_and_preserves_unmanaged_nei
     wait_for_lease_release(&store.join("entry.lock"));
     std::fs::write(&unmanaged, b"user data").expect("fixture contents must be written");
 
-    let mut managed =
-        crate::storage::ManagedStore::open(output.path()).expect("fixture file must open");
+    let mut managed = crate::storage::ManagedStore::open(output.path()).expect("fixture file must open");
 
     managed
         .maintain(
@@ -369,13 +317,9 @@ fn inactive_product_reclamation_removes_public_files_and_preserves_unmanaged_nei
     assert!(!public.exists());
     assert_eq!(file_bytes(&unmanaged), b"user data");
 
-    let error = crate::retain_published_generation(
-        output.path(),
-        plan.request().product(),
-        &never_cancelled,
-    )
-    .expect_err("unpublished generation must be unavailable")
-    .into_storage_error(&store);
+    let error = crate::retain_published_generation(output.path(), plan.request().product(), &never_cancelled)
+        .expect_err("unpublished generation must be unavailable")
+        .into_storage_error(&store);
 
     assert_eq!(error.kind(), &crate::StorageErrorKind::Unavailable);
 }
@@ -385,8 +329,7 @@ fn interrupted_storage_clean_resumes_after_public_output_removal() {
     let output = bray_testing::temporary_directory();
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let current = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"current", None)]);
+    let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"current", None)]);
 
     let public = output.path().join("application.brayd");
 
@@ -407,18 +350,12 @@ fn interrupted_storage_clean_resumes_after_public_output_removal() {
     assert!(resumed.iter().all(|entry| entry.removed));
 
     assert!(
-        crate::inspect_storage(
-            output.path(),
-            &selection,
-            crate::StoragePolicy::default(),
-            &never_cancelled
-        )
-        .expect("fixture storage must be inspectable")
-        .is_empty()
+        crate::inspect_storage(output.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
+            .expect("fixture storage must be inspectable")
+            .is_empty()
     );
 
-    let rebuilt = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"rebuilt", None)]);
+    let rebuilt = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"rebuilt", None)]);
 
     assert_complete_artifact(&rebuilt, b"rebuilt");
 }

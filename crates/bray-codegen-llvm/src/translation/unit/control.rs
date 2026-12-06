@@ -14,16 +14,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         // Keep this exhaustive so every MIR terminator requires an explicit translation.
         match terminator {
             MirTerminatorKind::Goto(edge) => self.translate_goto(edge)?,
-            MirTerminatorKind::BeginCleanup(cleanup)
-            | MirTerminatorKind::ContinueCleanup(cleanup) => self.translate_goto(cleanup.edge())?,
-            MirTerminatorKind::Branch {
-                condition,
-                then_edge,
-                else_edge,
-            } => {
-                let condition = int_value(self.operand(condition)?).expect(
-                    "checked MIR control translation requires an established mapping or value",
-                );
+            MirTerminatorKind::BeginCleanup(cleanup) | MirTerminatorKind::ContinueCleanup(cleanup) => {
+                self.translate_goto(cleanup.edge())?
+            }
+            MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
+                let condition = int_value(self.operand(condition)?)
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 let (source, moved_reports) = self.take_control_source()?;
 
@@ -32,58 +28,38 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.builder.position_at_end(source);
 
-                llvm(
-                    self.builder
-                        .build_conditional_branch(condition, then_route, else_route),
-                )?;
+                llvm(self.builder.build_conditional_branch(condition, then_route, else_route))?;
             }
-            MirTerminatorKind::Switch {
-                discriminant,
-                cases,
-                otherwise,
-            } => {
-                let discriminant = int_value(self.operand(discriminant)?).expect(
-                    "checked MIR control translation requires an established mapping or value",
-                );
+            MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
+                let discriminant = int_value(self.operand(discriminant)?)
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 let case_values = cases
                     .iter()
                     .map(|case| {
                         Ok(int_value(self.constant(case.value())?)
                             .filter(|value| value.get_type() == discriminant.get_type())
-                            .expect(
-                                "switch cases must use the discriminant's represented integer type",
-                            ))
+                            .expect("switch cases must use the discriminant's represented integer type"))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
                 let (source, moved_reports) = self.take_control_source()?;
 
-                let otherwise_route =
-                    self.route_edge(otherwise, "switch.otherwise", &moved_reports)?;
+                let otherwise_route = self.route_edge(otherwise, "switch.otherwise", &moved_reports)?;
 
                 let mut llvm_cases = Vec::with_capacity(cases.len());
 
                 for (index, (case, value)) in cases.iter().zip(case_values).enumerate() {
-                    let route = self.route_edge(
-                        case.edge(),
-                        &format!("switch.case.{index}"),
-                        &moved_reports,
-                    )?;
+                    let route = self.route_edge(case.edge(), &format!("switch.case.{index}"), &moved_reports)?;
 
                     llvm_cases.push((value, route));
                 }
 
                 self.builder.position_at_end(source);
 
-                llvm(
-                    self.builder
-                        .build_switch(discriminant, otherwise_route, &llvm_cases),
-                )?;
+                llvm(self.builder.build_switch(discriminant, otherwise_route, &llvm_cases))?;
             }
-            MirTerminatorKind::Return { value, report } => {
-                self.translate_return(value.as_ref(), report.as_ref())?
-            }
+            MirTerminatorKind::Return { value, report } => self.translate_return(value.as_ref(), report.as_ref())?,
             MirTerminatorKind::Unreachable => {
                 self.clear_moved_reports()?;
                 llvm(self.builder.build_unreachable())?;
@@ -93,20 +69,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             // Its report construction already wrote the incoming outcome.
             MirTerminatorKind::Panic { .. } | MirTerminatorKind::PropagatePanic { .. }
-                if self.forwarded_reports.is_direct_panic(block)
-                    && self.outcome_receives_direct_panics() =>
+                if self.forwarded_reports.is_direct_panic(block) && self.outcome_receives_direct_panics() =>
             {
                 self.return_direct_panic()?;
             }
-            MirTerminatorKind::Panic { cleanup, .. }
-            | MirTerminatorKind::CancelCurrentRun { cleanup } => {
+            MirTerminatorKind::Panic { cleanup, .. } | MirTerminatorKind::CancelCurrentRun { cleanup } => {
                 self.add_edge_arguments(cleanup.edge())?;
                 self.clear_moved_reports()?;
 
-                llvm(
-                    self.builder
-                        .build_unconditional_branch(self.block(cleanup.edge().target())),
-                )?;
+                llvm(self.builder.build_unconditional_branch(self.block(cleanup.edge().target())))?;
             }
             MirTerminatorKind::PropagatePanic { report, runtime } => {
                 self.translate_panic_propagation(report, *runtime)?;
@@ -114,12 +85,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTerminatorKind::PropagateCancellation { report, .. } => {
                 self.translate_cancellation_propagation(report)?;
             }
-            MirTerminatorKind::PatternBranch {
-                subject,
-                predicate,
-                matched,
-                unmatched,
-            } => {
+            MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
                 let condition = match (predicate, subject) {
                     (
                         MirPatternPredicate::NullablePresent | MirPatternPredicate::NullableAbsent,
@@ -146,71 +112,40 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let matched_route = self.route_edge(matched, "pattern.matched", &moved_reports)?;
 
-                let unmatched_route =
-                    self.route_edge(unmatched, "pattern.unmatched", &moved_reports)?;
+                let unmatched_route = self.route_edge(unmatched, "pattern.unmatched", &moved_reports)?;
 
                 self.builder.position_at_end(source);
 
-                llvm(self.builder.build_conditional_branch(
-                    condition,
-                    matched_route,
-                    unmatched_route,
-                ))?;
+                llvm(self.builder.build_conditional_branch(condition, matched_route, unmatched_route))?;
             }
-            MirTerminatorKind::RangeIterate {
-                cursor,
-                element_type,
-                item,
-                exhausted,
-            } => {
+            MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
                 self.translate_range_iteration(cursor, *element_type, *item, exhausted)?;
             }
             MirTerminatorKind::Suspend {
-                kind,
-                payload,
-                resume_state,
-                registration,
-                wake,
-                ..
+                kind, payload, resume_state, registration, wake, ..
             } => {
-                self.translate_suspension(
-                    *kind,
-                    payload.as_ref(),
-                    *resume_state,
-                    *registration,
-                    *wake,
-                )?;
+                self.translate_suspension(*kind, payload.as_ref(), *resume_state, *registration, *wake)?;
             }
             MirTerminatorKind::ForwardRunResult { result, edges } => {
                 let result_type = self.operand_type(result);
                 let result = self.operand(result)?;
                 let tag = self.union_tag(result, result_type)?;
 
-                let completed =
-                    self.union_variant_tag(result_type, edges.completed_variant(), tag.get_type())?;
+                let completed = self.union_variant_tag(result_type, edges.completed_variant(), tag.get_type())?;
 
-                let panicked =
-                    self.union_variant_tag(result_type, edges.panicked_variant(), tag.get_type())?;
+                let panicked = self.union_variant_tag(result_type, edges.panicked_variant(), tag.get_type())?;
 
-                let cancelled =
-                    self.union_variant_tag(result_type, edges.cancelled_variant(), tag.get_type())?;
+                let cancelled = self.union_variant_tag(result_type, edges.cancelled_variant(), tag.get_type())?;
 
                 let (source, moved_reports) = self.take_control_source()?;
 
-                let completed_route =
-                    self.route_edge(edges.completed(), "run.completed", &moved_reports)?;
+                let completed_route = self.route_edge(edges.completed(), "run.completed", &moved_reports)?;
 
-                let panicked_route =
-                    self.route_edge(edges.panicked().edge(), "run.panicked", &moved_reports)?;
+                let panicked_route = self.route_edge(edges.panicked().edge(), "run.panicked", &moved_reports)?;
 
-                let cancelled_route =
-                    self.route_edge(edges.cancelled().edge(), "run.cancelled", &moved_reports)?;
+                let cancelled_route = self.route_edge(edges.cancelled().edge(), "run.cancelled", &moved_reports)?;
 
-                let cases = [
-                    (completed, completed_route),
-                    (panicked, panicked_route),
-                    (cancelled, cancelled_route),
-                ];
+                let cases = [(completed, completed_route), (panicked, panicked_route), (cancelled, cancelled_route)];
 
                 self.builder.position_at_end(source);
 
@@ -219,18 +154,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirTerminatorKind::TakeCallReport { completed, report } => {
                 self.translate_normal_call_report(completed, report)?;
             }
-            MirTerminatorKind::CheckCallOutcome {
-                completed,
-                panicked,
-                cancelled,
-                completed_report,
-            } => self.translate_call_panic(
-                block,
-                completed,
-                completed_report.as_ref(),
-                panicked,
-                cancelled,
-            )?,
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
+                self.translate_call_panic(block, completed, completed_report.as_ref(), panicked, cancelled)?
+            }
         }
 
         Ok(())
@@ -247,53 +173,31 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         if let Some(frame_context) = self.frame_context {
             let pointer = self.frame_context_pointer()?;
 
-            let state_pointer = llvm(self.builder.build_struct_gep(
-                frame_context,
-                pointer,
-                0,
-                "frame.state.pointer",
-            ))?;
+            let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
 
-            let state = self
-                .types
-                .context()
-                .i32_type()
-                .const_int(u64::from(resume_state.raw()), false);
+            let state = self.types.context().i32_type().const_int(u64::from(resume_state.raw()), false);
 
             llvm(self.builder.build_store(state_pointer, state))?;
 
             let progress_kind = match kind {
-                bray_ir::MirSuspensionKind::Awaited => {
-                    bray_runtime_abi::NativeFrameProgressKind::SUSPENDED
-                }
-                bray_ir::MirSuspensionKind::Yield => {
-                    bray_runtime_abi::NativeFrameProgressKind::YIELDED
-                }
-                bray_ir::MirSuspensionKind::TaskEvent => {
-                    bray_runtime_abi::NativeFrameProgressKind::TASK_EVENT
-                }
+                bray_ir::MirSuspensionKind::Awaited => bray_runtime_abi::NativeFrameProgressKind::SUSPENDED,
+                bray_ir::MirSuspensionKind::Yield => bray_runtime_abi::NativeFrameProgressKind::YIELDED,
+                bray_ir::MirSuspensionKind::TaskEvent => bray_runtime_abi::NativeFrameProgressKind::TASK_EVENT,
             };
 
             let payload = match payload.map(|payload| self.operand(payload)).transpose()? {
                 Some(BasicValueEnum::IntValue(payload)) => payload,
-                Some(_) => panic!(
-                    "checked MIR control translation violated an established compiler contract"
-                ),
+                Some(_) => panic!("checked MIR control translation violated an established compiler contract"),
                 None => self.types.context().i64_type().const_zero(),
             };
 
             let payload = if payload.get_type().get_bit_width() == 64 {
                 payload
             } else {
-                llvm(self.builder.build_int_z_extend(
-                    payload,
-                    self.types.context().i64_type(),
-                    "suspension.payload",
-                ))?
+                llvm(self.builder.build_int_z_extend(payload, self.types.context().i64_type(), "suspension.payload"))?
             };
 
-            let progress =
-                self.build_frame_progress(progress_kind.code(), state, payload.into())?;
+            let progress = self.build_frame_progress(progress_kind.code(), state, payload.into())?;
 
             self.return_frame_progress(progress.into())?;
 
@@ -302,8 +206,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.runtime_function_pointer(wake)?;
 
-        let state =
-            self.runtime_integer_argument(registration, 0, u64::from(resume_state.raw()))?;
+        let state = self.runtime_integer_argument(registration, 0, u64::from(resume_state.raw()))?;
 
         let outcome = self
             .invoke_runtime(registration, &[state])?
@@ -320,14 +223,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<StructValue<'context>, CodegenFailure> {
         let mut progress = crate::native::frame_progress_type(self.types.context()).const_zero();
 
-        let fields: [BasicValueEnum<'context>; 2] = [
-            self.types
-                .context()
-                .i32_type()
-                .const_int(u64::from(kind), false)
-                .into(),
-            state.into(),
-        ];
+        let fields: [BasicValueEnum<'context>; 2] =
+            [self.types.context().i32_type().const_int(u64::from(kind), false).into(), state.into()];
 
         for (index, field) in fields.into_iter().enumerate() {
             progress = llvm(self.builder.build_insert_value(
@@ -347,13 +244,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             2
         };
 
-        Ok(llvm(self.builder.build_insert_value(
-            progress,
-            payload,
-            payload_index,
-            "frame.progress.payload",
-        ))?
-        .into_struct_value())
+        Ok(llvm(self.builder.build_insert_value(progress, payload, payload_index, "frame.progress.payload"))?
+            .into_struct_value())
     }
 
     pub(super) fn runtime_function_pointer(
@@ -389,14 +281,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .request
                     .mappings()
                     .terminator(self.instance.key(), block)
-                    .expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 let [literal] = mapping.constants() else {
-                    panic!(
-                        "checked MIR control translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR control translation violated an established compiler contract");
                 };
 
                 let literal = self.constant(*literal)?;
@@ -408,9 +296,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .request
                     .mappings()
                     .constant_term(self.instance.key(), term)
-                    .expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 let value = self.constant(value)?;
 
@@ -431,9 +317,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirPatternPredicate::ProductShape(_)
             | MirPatternPredicate::TupleShape(_)
             | MirPatternPredicate::ArrayShape(_)
-            | MirPatternPredicate::OwnedTarget => {
-                Ok(self.types.context().bool_type().const_int(1, false))
-            }
+            | MirPatternPredicate::OwnedTarget => Ok(self.types.context().bool_type().const_int(1, false)),
         }
     }
 
@@ -447,27 +331,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         match (left, right) {
-            (BasicValueEnum::IntValue(left), BasicValueEnum::IntValue(right)) => llvm(
-                self.builder
-                    .build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"),
-            ),
-            (BasicValueEnum::FloatValue(left), BasicValueEnum::FloatValue(right)) => llvm(
-                self.builder
-                    .build_float_compare(FloatPredicate::OEQ, left, right, "pattern.equal"),
-            ),
-            (BasicValueEnum::PointerValue(left), BasicValueEnum::PointerValue(right)) => llvm(
-                self.builder
-                    .build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"),
-            ),
+            (BasicValueEnum::IntValue(left), BasicValueEnum::IntValue(right)) => {
+                llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
+            }
+            (BasicValueEnum::FloatValue(left), BasicValueEnum::FloatValue(right)) => {
+                llvm(self.builder.build_float_compare(FloatPredicate::OEQ, left, right, "pattern.equal"))
+            }
+            (BasicValueEnum::PointerValue(left), BasicValueEnum::PointerValue(right)) => {
+                llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
+            }
             (BasicValueEnum::ArrayValue(left), BasicValueEnum::ArrayValue(right)) => {
                 self.equal_aggregate(left.into(), right.into(), left.get_type().len())
             }
             (BasicValueEnum::StructValue(left), BasicValueEnum::StructValue(right)) => {
                 self.equal_aggregate(left.into(), right.into(), left.get_type().count_fields())
             }
-            unexpected => panic!(
-                "checked MIR control translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR control translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -484,10 +365,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let right = extract_value(&self.builder, right, index)?;
             let field_equal = self.equal_values(left, right)?;
 
-            equal = llvm(
-                self.builder
-                    .build_and(equal, field_equal, "pattern.equal.all"),
-            )?;
+            equal = llvm(self.builder.build_and(equal, field_equal, "pattern.equal.all"))?;
         }
 
         Ok(equal)
@@ -502,12 +380,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let tag = self.union_tag(subject, subject_type)?;
         let expected = self.union_variant_tag(subject_type, variant, tag.get_type())?;
 
-        llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            tag,
-            expected,
-            "pattern.union.active",
-        ))
+        llvm(self.builder.build_int_compare(IntPredicate::EQ, tag, expected, "pattern.union.active"))
     }
 
     pub(super) fn union_tag(
@@ -523,16 +396,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             match mapping.kind() {
                 CodegenTypeKind::Union { tag, .. } => {
                     let Some(tag) = *tag else {
-                        panic!(
-                            "checked MIR control translation violated an established compiler contract"
-                        );
+                        panic!("checked MIR control translation violated an established compiler contract");
                     };
 
                     let storage = if self.types.is_address_value(subject_type)? {
                         pointer_value(subject).expect("union value retains its storage")
                     } else {
-                        let storage =
-                            self.allocate_temporary(subject.get_type(), "pattern.union.subject")?;
+                        let storage = self.allocate_temporary(subject.get_type(), "pattern.union.subject")?;
 
                         llvm(self.builder.build_store(storage, subject))?;
 
@@ -542,19 +412,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     break (storage, tag);
                 }
                 CodegenTypeKind::Pointer { target, .. } => {
-                    let storage = pointer_value(subject).expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    let storage = pointer_value(subject)
+                        .expect("checked MIR control translation requires an established mapping or value");
 
-                    let target_mapping = self.type_mapping(*target).expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    let target_mapping = self
+                        .type_mapping(*target)
+                        .expect("checked MIR control translation requires an established mapping or value");
 
                     if let CodegenTypeKind::Union { tag, .. } = target_mapping.kind() {
                         let Some(tag) = *tag else {
-                            panic!(
-                                "checked MIR control translation violated an established compiler contract"
-                            );
+                            panic!("checked MIR control translation violated an established compiler contract");
                         };
 
                         break (storage, tag);
@@ -564,21 +431,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                     subject_type = *target;
                 }
-                unexpected => panic!(
-                    "checked MIR control translation violated an established compiler contract: {unexpected:?}"
-                ),
+                unexpected => {
+                    panic!("checked MIR control translation violated an established compiler contract: {unexpected:?}")
+                }
             }
         };
 
         let mapped_tag = self.types.map(tag_type)?;
 
-        let tag = llvm(
-            self.builder
-                .build_load(mapped_tag, storage, "pattern.union.tag"),
-        )?;
+        let tag = llvm(self.builder.build_load(mapped_tag, storage, "pattern.union.tag"))?;
 
-        let tag = int_value(tag)
-            .expect("checked MIR control translation requires an established mapping or value");
+        let tag = int_value(tag).expect("checked MIR control translation requires an established mapping or value");
 
         Ok(tag)
     }
@@ -597,9 +460,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             match mapping.kind() {
                 kind @ CodegenTypeKind::Union { .. } => break kind,
                 CodegenTypeKind::Pointer { target, .. } => subject_type = *target,
-                unexpected => panic!(
-                    "checked MIR control translation violated an established compiler contract: {unexpected:?}"
-                ),
+                unexpected => {
+                    panic!("checked MIR control translation violated an established compiler contract: {unexpected:?}")
+                }
             }
         };
 
@@ -617,10 +480,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: Option<&MirOperand>,
     ) -> Result<(), CodegenFailure> {
         if self.frame_context.is_some() {
-            assert!(
-                report.is_none(),
-                "protected frames publish owned reports with their terminal state"
-            );
+            assert!(report.is_none(), "protected frames publish owned reports with their terminal state");
 
             if value.is_some() {
                 panic!("checked MIR control translation violated an established compiler contract");
@@ -632,10 +492,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.types.context().i64_type().const_zero().into(),
                 )?;
             } else {
-                let progress = self
-                    .frame_progress
-                    .take()
-                    .expect("source frame return retains its terminal progress");
+                let progress = self.frame_progress.take().expect("source frame return retains its terminal progress");
 
                 self.return_frame_progress(progress)?;
             }
@@ -661,9 +518,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     let ty = self.operand_type(value);
 
                     if self.mapped_type_size(ty) != 0 {
-                        panic!(
-                            "checked MIR control translation violated an established compiler contract"
-                        );
+                        panic!("checked MIR control translation violated an established compiler contract");
                     }
                 }
 
@@ -671,9 +526,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 llvm(self.builder.build_return(None))?;
             }
             CodegenResultMapping::Direct { ty, coercion, .. } => {
-                let value = value.expect(
-                    "checked MIR control translation requires an established mapping or value",
-                );
+                let value = value.expect("checked MIR control translation requires an established mapping or value");
 
                 let value = self.operand(value)?;
 
@@ -687,17 +540,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 llvm(self.builder.build_return(Some(&value)))?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
-                let value = value.expect(
-                    "checked MIR control translation requires an established mapping or value",
-                );
+                let value = value.expect("checked MIR control translation requires an established mapping or value");
 
                 let destination = self
                     .function
                     .get_first_param()
                     .and_then(pointer_value)
-                    .expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 let source_type = self.operand_type(value);
                 let value = self.operand(value)?;
@@ -712,10 +561,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    fn return_machine_value(
-        &mut self,
-        value: BasicValueEnum<'context>,
-    ) -> Result<(), CodegenFailure> {
+    fn return_machine_value(&mut self, value: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
         match self.signature.result() {
             CodegenResultMapping::Direct { ty, coercion, .. } => {
                 let value = match coercion {
@@ -730,9 +576,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .function
                     .get_first_param()
                     .and_then(pointer_value)
-                    .expect(
-                        "checked MIR control translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR control translation requires an established mapping or value");
 
                 self.store_value(destination, value, *pointee)?;
                 llvm(self.builder.build_return(None))?;

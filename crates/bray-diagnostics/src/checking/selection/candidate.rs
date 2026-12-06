@@ -79,10 +79,7 @@ impl DiagnosticSelectionCandidate {
         identity: DiagnosticSelectionCandidateIdentity,
         signature: DiagnosticSelectionCandidateSignature,
     ) -> Self {
-        Self {
-            identity,
-            signature,
-        }
+        Self { identity, signature }
     }
 
     /// Returns the source-facing candidate identity.
@@ -116,17 +113,11 @@ impl DiagnosticSelectionCandidates {
         let candidates = candidates.into_iter();
         let omitted_count = candidates.len().saturating_sub(Self::MAXIMUM);
 
-        let retained = candidates
-            .take(Self::MAXIMUM)
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let retained = candidates.take(Self::MAXIMUM).collect::<Vec<_>>().into_boxed_slice();
 
         let omitted_count = u64::try_from(omitted_count).unwrap_or(u64::MAX);
 
-        Self {
-            candidates: retained,
-            omitted_count,
-        }
+        Self { candidates: retained, omitted_count }
     }
 
     /// Builds a bounded prefix while preserving the exact complete candidate count.
@@ -142,13 +133,9 @@ impl DiagnosticSelectionCandidates {
 
         let omitted_count = total_count - candidates.len();
 
-        let omitted_count =
-            u64::try_from(omitted_count).map_err(|_| DiagnosticSelectionCandidatesBuildError)?;
+        let omitted_count = u64::try_from(omitted_count).map_err(|_| DiagnosticSelectionCandidatesBuildError)?;
 
-        Ok(Self {
-            candidates,
-            omitted_count,
-        })
+        Ok(Self { candidates, omitted_count })
     }
 
     /// Returns every applicable candidate in deterministic order.
@@ -329,10 +316,7 @@ pub struct DiagnosticRejectedSelectionCandidate {
 
 impl DiagnosticRejectedSelectionCandidate {
     /// Creates one rejected candidate from its identity, surface, and mismatch.
-    pub const fn new(
-        candidate: DiagnosticSelectionCandidate,
-        reason: DiagnosticSelectionRejectionReason,
-    ) -> Self {
+    pub const fn new(candidate: DiagnosticSelectionCandidate, reason: DiagnosticSelectionRejectionReason) -> Self {
         Self { candidate, reason }
     }
 
@@ -371,13 +355,9 @@ impl DiagnosticSelectionRejections {
 
         let omitted_count = total_count - rejections.len();
 
-        let omitted_count =
-            u64::try_from(omitted_count).map_err(|_| DiagnosticSelectionCandidatesBuildError)?;
+        let omitted_count = u64::try_from(omitted_count).map_err(|_| DiagnosticSelectionCandidatesBuildError)?;
 
-        Ok(Self {
-            rejections,
-            omitted_count,
-        })
+        Ok(Self { rejections, omitted_count })
     }
 
     /// Returns the retained rejected candidates in canonical selection order.

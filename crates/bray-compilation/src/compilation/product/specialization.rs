@@ -5,29 +5,23 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_codegen::{
-    CodegenImplementationWitness, CodegenInstanceKey, CodegenReachability, CodegenSpecialization,
-    CodegenTarget, DemandedCallableInstance, IntrinsicCall,
+    CodegenImplementationWitness, CodegenInstanceKey, CodegenReachability, CodegenSpecialization, CodegenTarget,
+    DemandedCallableInstance, IntrinsicCall,
 };
-use bray_ir::{
-    MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirTargetContract,
-    MirUnitKey,
-};
+use bray_ir::{MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirTargetContract, MirUnitKey};
 use bray_symbols::{
-    CallableInstanceData, CheckedConstraintKind, ConstantTermData, ConstantValueData,
-    ConstantValueKind, ExactSymbolId, GenericArgument, GenericConstraintsQuery, GenericOwnerId,
-    GenericSubstitutionData, GenericSubstitutionId, ImplementationInstanceData,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSymbolId, NamedTypeSymbolId, StaticInstanceKey,
-    StaticReferenceSelection, StructSymbolId, SymbolQueryRequest, TargetSizedIntegerType,
-    TraitCallableMemberSymbolId,
+    CallableInstanceData, CheckedConstraintKind, ConstantTermData, ConstantValueData, ConstantValueKind, ExactSymbolId,
+    GenericArgument, GenericConstraintsQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
+    ImplementationSymbolId, NamedTypeSymbolId, StaticInstanceKey, StaticReferenceSelection, StructSymbolId,
+    SymbolQueryRequest, TargetSizedIntegerType, TraitCallableMemberSymbolId,
 };
 
 use super::super::CodegenPreparationError;
 use super::super::Compilation;
 use super::super::binder::binding_query_error;
 use super::super::implementation::{
-    implementation_callable_instance, implementation_fulfillments,
-    implementation_instance_requirement,
+    implementation_callable_instance, implementation_fulfillments, implementation_instance_requirement,
 };
 use super::super::substitution::named_type;
 use super::realization::{
@@ -51,8 +45,7 @@ pub(super) struct ConcreteCodegenInstance {
 }
 
 pub(super) struct ConcreteCodegenReachability {
-    execution_requirements:
-        BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
+    execution_requirements: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     cancellation_free: std::collections::BTreeSet<CodegenInstanceKey>,
     graph: CodegenReachability,
     instances: BTreeMap<CodegenInstanceKey, ConcreteCodegenInstance>,
@@ -71,11 +64,8 @@ type ConcreteReachabilityParts = (
     Arc<[super::codegen::NativeDemand]>,
     BTreeMap<CodegenInstanceKey, super::codegen::reuse::SelectedNativeUnit>,
 );
-type ConcreteStaticSelection = (
-    StaticInstanceKey,
-    CodegenSpecialization,
-    Vec<(CodegenImplementationWitness, ImplementationInstanceId)>,
-);
+type ConcreteStaticSelection =
+    (StaticInstanceKey, CodegenSpecialization, Vec<(CodegenImplementationWitness, ImplementationInstanceId)>);
 
 impl ConcreteCodegenReachability {
     pub(super) fn new(
@@ -119,10 +109,7 @@ impl ConcreteCodegenReachability {
             .flat_map(|frame| frame.states())
             .flat_map(|state| state.retention().operation_requirements().iter().copied());
 
-        frames
-            .chain(self.execution_requirements(instance.key()))
-            .flatten()
-            .copied()
+        frames.chain(self.execution_requirements(instance.key())).flatten().copied()
     }
 
     /// Returns whether a generated lifecycle can never enter current-run cancellation.
@@ -146,9 +133,7 @@ impl ConcreteCodegenReachability {
     }
 
     #[cfg(test)]
-    pub(super) fn selected_native_units(
-        &self,
-    ) -> impl Iterator<Item = &super::codegen::reuse::SelectedNativeUnit> {
+    pub(super) fn selected_native_units(&self) -> impl Iterator<Item = &super::codegen::reuse::SelectedNativeUnit> {
         self.selected_native.values()
     }
 
@@ -156,17 +141,9 @@ impl ConcreteCodegenReachability {
         &self.demands
     }
 
-    pub(super) fn with_demands(
-        mut self,
-        added: impl IntoIterator<Item = super::codegen::NativeDemand>,
-    ) -> Self {
+    pub(super) fn with_demands(mut self, added: impl IntoIterator<Item = super::codegen::NativeDemand>) -> Self {
         // Existing Arc-backed demands remain shared while the planning phase extends them.
-        let mut demands = self
-            .demands
-            .iter()
-            .cloned()
-            .chain(added)
-            .collect::<Vec<_>>();
+        let mut demands = self.demands.iter().cloned().chain(added).collect::<Vec<_>>();
 
         demands.sort_unstable();
         demands.dedup();
@@ -177,12 +154,7 @@ impl ConcreteCodegenReachability {
     }
 
     pub(super) fn into_parts(self) -> ConcreteReachabilityParts {
-        (
-            self.graph,
-            self.instances,
-            self.demands,
-            self.selected_native,
-        )
+        (self.graph, self.instances, self.demands, self.selected_native)
     }
 }
 
@@ -198,15 +170,10 @@ impl ConcreteCodegenInstance {
 
         witnesses.sort_unstable_by(|left, right| left.0.cmp(&right.0));
 
-        let identities: Vec<_> = witnesses
-            .iter()
-            .map(|(identity, _)| identity.clone())
-            .collect();
+        let identities: Vec<_> = witnesses.iter().map(|(identity, _)| identity.clone()).collect();
 
         let contextual_self_identity = contextual_self_witness.and_then(|selected| {
-            witnesses
-                .iter()
-                .find_map(|(identity, witness)| (*witness == selected).then_some(identity))
+            witnesses.iter().find_map(|(identity, witness)| (*witness == selected).then_some(identity))
         });
 
         if key.specialization() != &specialization
@@ -223,11 +190,7 @@ impl ConcreteCodegenInstance {
             static_initializer: None,
             lifecycle: None,
             substitution: Some(callable.substitution()),
-            witnesses: witnesses
-                .into_iter()
-                .map(|(_, witness)| witness)
-                .collect::<Vec<_>>()
-                .into(),
+            witnesses: witnesses.into_iter().map(|(_, witness)| witness).collect::<Vec<_>>().into(),
             contextual_self_witness,
         })
     }
@@ -253,9 +216,7 @@ impl ConcreteCodegenInstance {
         let template = match reference {
             // The nested instance owns the source key beyond the parent MIR operation borrow.
             bray_ir::MirAnonymousCallableReference::Bound(key) => MirUnitKey::Bound(key.clone()),
-            bray_ir::MirAnonymousCallableReference::Imported(key) => {
-                MirUnitKey::ImportedExecutable(*key)
-            }
+            bray_ir::MirAnonymousCallableReference::Imported(key) => MirUnitKey::ImportedExecutable(*key),
         };
 
         // The nested instance shares its parent's immutable specialization context.
@@ -316,11 +277,7 @@ impl ConcreteCodegenInstance {
             static_initializer: Some(instance),
             lifecycle: None,
             substitution: Some(substitution),
-            witnesses: witnesses
-                .iter()
-                .map(|(_, witness)| *witness)
-                .collect::<Vec<_>>()
-                .into(),
+            witnesses: witnesses.iter().map(|(_, witness)| *witness).collect::<Vec<_>>().into(),
             contextual_self_witness: None,
         }
     }
@@ -361,13 +318,7 @@ impl ConcreteCodegenInstance {
         target: MirTargetContract,
     ) -> Self {
         Self {
-            key: Self::specialization_key(
-                template,
-                specialization,
-                witnesses,
-                contextual_self_witness,
-                target,
-            ),
+            key: Self::specialization_key(template, specialization, witnesses, contextual_self_witness, target),
             callable: None,
             anonymous_callable_type: None,
             static_initializer: None,
@@ -378,10 +329,7 @@ impl ConcreteCodegenInstance {
         }
     }
 
-    pub(super) fn try_generated_lifecycle(
-        key: CodegenInstanceKey,
-        reference: MirHelperReference,
-    ) -> Option<Self> {
+    pub(super) fn try_generated_lifecycle(key: CodegenInstanceKey, reference: MirHelperReference) -> Option<Self> {
         let MirUnitKey::GeneratedLifecycle(template) = key.template() else {
             return None;
         };
@@ -415,9 +363,7 @@ impl ConcreteCodegenInstance {
     }
 
     pub(super) fn static_declaration(&self) -> Option<bray_symbols::StaticSymbolId> {
-        self.static_initializer
-            .as_ref()
-            .map(|instance| instance.template().declaration())
+        self.static_initializer.as_ref().map(|instance| instance.template().declaration())
     }
 
     pub(super) fn static_instance(&self) -> Option<&StaticInstanceKey> {
@@ -483,25 +429,17 @@ impl Compilation {
             let binding_context = self.binding_context(cancellation)?;
             let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
 
-            let substitution = substitute_contextual_self_in_substitution(
-                values,
-                substitution,
-                contextual_self,
-            )?;
+            let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
 
-            let selected_witnesses = if reference.selected_witnesses().is_empty()
-                && owner.static_declaration() == Some(declaration)
-            {
-                owner.implementation_witnesses()
-            } else {
-                reference.selected_witnesses()
-            };
+            let selected_witnesses =
+                if reference.selected_witnesses().is_empty() && owner.static_declaration() == Some(declaration) {
+                    owner.implementation_witnesses()
+                } else {
+                    reference.selected_witnesses()
+                };
 
-            let witnesses = self.concrete_codegen_demand_witnesses(
-                selected_witnesses,
-                owner.substitution(),
-                contextual_self,
-            )?;
+            let witnesses =
+                self.concrete_codegen_demand_witnesses(selected_witnesses, owner.substitution(), contextual_self)?;
 
             (substitution, witnesses)
         };
@@ -523,15 +461,13 @@ impl Compilation {
         reference: &bray_ir::MirAnonymousCallableReference,
         callable_type: bray_symbols::TypeId,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
-        ConcreteCodegenInstance::anonymous_callable(owner, reference, callable_type).ok_or_else(
-            || {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::Instance(owner.key().clone()),
-                    ProductDataKind::AnonymousCallableInstance,
-                )
-                .into()
-            },
-        )
+        ConcreteCodegenInstance::anonymous_callable(owner, reference, callable_type).ok_or_else(|| {
+            ProductQueryFailure::missing(
+                ProductQueryContext::Instance(owner.key().clone()),
+                ProductDataKind::AnonymousCallableInstance,
+            )
+            .into()
+        })
     }
 
     pub(super) fn concrete_codegen_bound_helper(
@@ -556,40 +492,28 @@ impl Compilation {
         let reference = self.canonical_lifecycle_reference(reference, &self.state.cancellation)?;
 
         let role = MirGeneratedLifecycleRole::from_reference(&reference).unwrap_or_else(|| {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference
-            );
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference);
         });
 
         let ty = reference.lifecycle_type().unwrap_or_else(|| {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference
-            );
+            panic!("checked native MissingHelperInstance contract failed: {:?}", reference);
         });
 
         let binding_context = self.binding_context(&self.state.cancellation)?;
 
-        let identity =
-            structural_type_identity(self.semantic_value_store()?, &binding_context, ty)?;
+        let identity = structural_type_identity(self.semantic_value_store()?, &binding_context, ty)?;
 
         let key = CodegenInstanceKey::new(
-            MirUnitKey::GeneratedLifecycle(
-                MirGeneratedLifecycleKey::new(role, identity).with_execution(
-                    if matches!(reference, MirHelperReference::LifecycleFrame { .. }) {
-                        bray_symbols::CallableExecution::Asynchronous
-                    } else {
-                        bray_symbols::CallableExecution::Synchronous
-                    },
-                ),
-            ),
+            MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(role, identity).with_execution(
+                if matches!(reference, MirHelperReference::LifecycleFrame { .. }) {
+                    bray_symbols::CallableExecution::Asynchronous
+                } else {
+                    bray_symbols::CallableExecution::Synchronous
+                },
+            )),
             CodegenSpecialization::NonGeneric,
             [],
-            MirTargetContract::new(
-                target.profile().clone(),
-                self.selected_target().target().runtime_abi(),
-            ),
+            MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
         );
 
         let context = ProductQueryContext::Instance(key.clone());
@@ -610,14 +534,7 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
-        self.concrete_codegen_callable_with_context(
-            callable,
-            witnesses,
-            None,
-            None,
-            target,
-            cancellation,
-        )
+        self.concrete_codegen_callable_with_context(callable, witnesses, None, None, target, cancellation)
     }
 
     fn concrete_codegen_callable_with_context(
@@ -646,10 +563,7 @@ impl Compilation {
         let specialization = self.codegen_specialization(callable.substitution())?;
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
-        let target = MirTargetContract::new(
-            target.profile().clone(),
-            self.selected_target().target().runtime_abi(),
-        );
+        let target = MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi());
 
         if default_provider.is_some() {
             return Ok(ConcreteCodegenInstance::specialized_helper(
@@ -672,20 +586,14 @@ impl Compilation {
 
         let context = ProductQueryContext::Instance(key.clone());
 
-        ConcreteCodegenInstance::try_callable(
-            key,
-            callable,
-            specialization,
-            witnesses,
-            contextual_self_witness,
-        )
-        .ok_or_else(|| {
-            panic!(
-                "product Conflict construction failed: context={:?}, data={:?}",
-                context,
-                ProductDataKind::ConcreteInstance
-            );
-        })
+        ConcreteCodegenInstance::try_callable(key, callable, specialization, witnesses, contextual_self_witness)
+            .ok_or_else(|| {
+                panic!(
+                    "product Conflict construction failed: context={:?}, data={:?}",
+                    context,
+                    ProductDataKind::ConcreteInstance
+                );
+            })
     }
 
     pub(super) fn concrete_codegen_callee(
@@ -697,13 +605,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
         if demand.trait_dispatch().is_some() {
-            return self.concrete_codegen_generic_callee(
-                owner,
-                demand,
-                default_provider,
-                target,
-                cancellation,
-            );
+            return self.concrete_codegen_generic_callee(owner, demand, default_provider, target, cancellation);
         }
 
         let values = self.semantic_value_store()?;
@@ -719,14 +621,10 @@ impl Compilation {
             None => callable.substitution(),
         };
 
-        let mut witnesses = self.concrete_codegen_demand_witnesses(
-            demand.witnesses(),
-            owner.substitution(),
-            contextual_self,
-        )?;
+        let mut witnesses =
+            self.concrete_codegen_demand_witnesses(demand.witnesses(), owner.substitution(), contextual_self)?;
 
-        let substitution =
-            substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
+        let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
 
         let callable = CallableInstanceData::new(callable.definition(), substitution);
         let callable = self.normalize_codegen_callable_arguments(callable, owner, cancellation)?;
@@ -738,15 +636,8 @@ impl Compilation {
             cancellation,
         )?);
 
-        self.concrete_codegen_callable_with_context(
-            callable,
-            witnesses,
-            None,
-            default_provider,
-            target,
-            cancellation,
-        )
-        .map(ConcreteCodegenCallee::Instance)
+        self.concrete_codegen_callable_with_context(callable, witnesses, None, default_provider, target, cancellation)
+            .map(ConcreteCodegenCallee::Instance)
     }
 
     fn concrete_codegen_generic_callee(
@@ -757,28 +648,22 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let dispatch = demand
-            .trait_dispatch()
-            .expect("generic callable demand retains checked dispatch");
+        let dispatch = demand.trait_dispatch().expect("generic callable demand retains checked dispatch");
 
-        let owner_substitution = owner
-            .substitution()
-            .expect("generic dispatch retains its owner substitution");
+        let owner_substitution = owner.substitution().expect("generic dispatch retains its owner substitution");
 
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
         let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
 
-        let requirement =
-            super::super::implementation::dispatch_requirement(&binding_context, dispatch)
-                .map_err(super::realization::codegen_checker_error)?;
+        let requirement = super::super::implementation::dispatch_requirement(&binding_context, dispatch)
+            .map_err(super::realization::codegen_checker_error)?;
 
         let subject = requirement.subject();
         let application = requirement.trait_application();
 
-        let subject = values
-            .substitute_type(subject, owner_substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let subject =
+            values.substitute_type(subject, owner_substitution).map_err(FactQueryError::SemanticValueStore)?;
 
         let application = values
             .substitute_trait_application(application, owner_substitution)
@@ -786,22 +671,15 @@ impl Compilation {
 
         let subject = substitute_contextual_self(values, subject, contextual_self)?;
 
-        let application =
-            substitute_contextual_self_in_application(values, application, contextual_self)?;
+        let application = substitute_contextual_self_in_application(values, application, contextual_self)?;
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let mut witnesses = self.concrete_codegen_demand_witnesses(
-            demand.witnesses(),
-            Some(owner_substitution),
-            contextual_self,
-        )?;
+        let mut witnesses =
+            self.concrete_codegen_demand_witnesses(demand.witnesses(), Some(owner_substitution), contextual_self)?;
 
         let witness = self.concrete_codegen_matching_witness(
-            witnesses
-                .iter()
-                .copied()
-                .chain(owner.implementation_witnesses().iter().copied()),
+            witnesses.iter().copied().chain(owner.implementation_witnesses().iter().copied()),
             requirement,
             cancellation,
         )?;
@@ -816,10 +694,7 @@ impl Compilation {
             }
 
             let intrinsic = demand.intrinsic().ok_or_else(|| {
-                ProductQueryFailure::missing(
-                    ProductQueryContext::CallSite(demand.site()),
-                    ProductDataKind::Intrinsic,
-                )
+                ProductQueryFailure::missing(ProductQueryContext::CallSite(demand.site()), ProductDataKind::Intrinsic)
             })?;
 
             let context = super::super::checker::CompilationCheckerContext::new(binding_context);
@@ -839,9 +714,7 @@ impl Compilation {
                         _ => subject,
                     };
 
-                    let representation = self
-                        .available_compiler_known_symbols()
-                        .type_representation(values, operand);
+                    let representation = self.available_compiler_known_symbols().type_representation(values, operand);
 
                     IntrinsicCall::Binary(match representation {
                         Some(role) if role.complex_component().is_some() => operator.for_complex(),
@@ -849,15 +722,9 @@ impl Compilation {
                         _ => operator,
                     })
                 }
-                bray_ir::MirCallIntrinsic::Comparison {
-                    less,
-                    equal,
-                    greater,
-                } => IntrinsicCall::Comparison {
-                    less,
-                    equal,
-                    greater,
-                },
+                bray_ir::MirCallIntrinsic::Comparison { less, equal, greater } => {
+                    IntrinsicCall::Comparison { less, equal, greater }
+                }
                 bray_ir::MirCallIntrinsic::Conversion(target) => {
                     let target = values
                         .substitute_type(target, owner_substitution)
@@ -865,15 +732,13 @@ impl Compilation {
 
                     let target = substitute_contextual_self(values, target, contextual_self)?;
 
-                    let conversion = bray_checker::built_in_conversion_plan_for_context(
-                        &context, subject, target,
-                    )
-                    .ok_or_else(|| {
-                        ProductQueryFailure::missing(
-                            ProductQueryContext::ImplementationRequirement(requirement),
-                            ProductDataKind::ConversionPlan,
-                        )
-                    })?;
+                    let conversion = bray_checker::built_in_conversion_plan_for_context(&context, subject, target)
+                        .ok_or_else(|| {
+                            ProductQueryFailure::missing(
+                                ProductQueryContext::ImplementationRequirement(requirement),
+                                ProductDataKind::ConversionPlan,
+                            )
+                        })?;
 
                     IntrinsicCall::Conversion(conversion)
                 }
@@ -882,9 +747,7 @@ impl Compilation {
             return Ok(ConcreteCodegenCallee::Intrinsic(intrinsic));
         };
 
-        witnesses.extend(
-            self.concrete_codegen_implementation_constraint_witnesses(witness, cancellation)?,
-        );
+        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(witness, cancellation)?);
 
         witnesses.push(witness);
 
@@ -895,8 +758,7 @@ impl Compilation {
             contextual_self,
         )?;
 
-        let declaration =
-            self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
+        let declaration = self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
 
         if default_provider.is_some() {
             return self
@@ -918,8 +780,7 @@ impl Compilation {
 
         let implementation = values.implementation_instance_data(witness);
 
-        let fulfillments =
-            implementation_fulfillments(&binding_context, implementation.definition())?;
+        let fulfillments = implementation_fulfillments(&binding_context, implementation.definition())?;
 
         let application = values.trait_application_data(application);
 
@@ -978,8 +839,7 @@ impl Compilation {
     ) -> Result<ImplementationRequirementKey, CodegenPreparationError> {
         let binding_context = self.binding_context(cancellation)?;
 
-        implementation_instance_requirement(&binding_context, witness)
-            .map_err(CodegenPreparationError::from)
+        implementation_instance_requirement(&binding_context, witness).map_err(CodegenPreparationError::from)
     }
 
     fn concrete_codegen_forwarded_constraint_witnesses(
@@ -1001,11 +861,7 @@ impl Compilation {
 
         let mut requirements = Vec::new();
 
-        for generic_owner in [Some(symbol), implementation]
-            .into_iter()
-            .flatten()
-            .filter_map(GenericOwnerId::try_new)
-        {
+        for generic_owner in [Some(symbol), implementation].into_iter().flatten().filter_map(GenericOwnerId::try_new) {
             requirements.extend(self.concrete_codegen_constraint_requirements(
                 generic_owner,
                 callable.substitution(),
@@ -1016,13 +872,9 @@ impl Compilation {
         let mut forwarded = Vec::new();
 
         for requirement in requirements {
-            let available = direct_witnesses
-                .iter()
-                .copied()
-                .chain(owner.implementation_witnesses().iter().copied());
+            let available = direct_witnesses.iter().copied().chain(owner.implementation_witnesses().iter().copied());
 
-            let witness =
-                self.concrete_codegen_requirement_witness(available, requirement, cancellation)?;
+            let witness = self.concrete_codegen_requirement_witness(available, requirement, cancellation)?;
 
             forwarded.push(witness);
         }
@@ -1046,20 +898,13 @@ impl Compilation {
             )
         })?;
 
-        let requirements = self.concrete_codegen_constraint_requirements(
-            owner,
-            instance.substitution(),
-            cancellation,
-        )?;
+        let requirements =
+            self.concrete_codegen_constraint_requirements(owner, instance.substitution(), cancellation)?;
 
         let mut witnesses = Vec::new();
 
         for requirement in requirements {
-            witnesses.push(self.concrete_codegen_requirement_witness(
-                std::iter::empty(),
-                requirement,
-                cancellation,
-            )?);
+            witnesses.push(self.concrete_codegen_requirement_witness(std::iter::empty(), requirement, cancellation)?);
         }
 
         Ok(witnesses)
@@ -1073,15 +918,12 @@ impl Compilation {
     ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
         let available = available.into_iter().collect::<Vec<_>>();
 
-        let context = self
-            .checker_context(cancellation)?
-            .with_implementation_witnesses(available.iter().copied());
+        let context = self.checker_context(cancellation)?.with_implementation_witnesses(available.iter().copied());
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
 
-        let subject = normalizer
-            .normalize_type(requirement.subject())
-            .map_err(super::realization::codegen_checker_error)?;
+        let subject =
+            normalizer.normalize_type(requirement.subject()).map_err(super::realization::codegen_checker_error)?;
 
         let application = normalizer
             .normalize_trait_application(requirement.trait_application())
@@ -1095,19 +937,14 @@ impl Compilation {
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        if let Some(witness) =
-            self.concrete_codegen_matching_witness(available, requirement, cancellation)?
-        {
+        if let Some(witness) = self.concrete_codegen_matching_witness(available, requirement, cancellation)? {
             return Ok(witness);
         }
 
-        let selection =
-            self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
         if selection.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                selection.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(selection.diagnostics().clone()));
         }
 
         let ImplementationSelection::Selected(witness) = selection.value() else {
@@ -1135,26 +972,18 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         if constraints.diagnostics().has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(
-                constraints.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(constraints.diagnostics().clone()));
         }
 
         let context = super::super::checker::CompilationCheckerContext::new(binding_context);
         let mut requirements = Vec::new();
 
         for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } = constraint.kind()
-            else {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
                 continue;
             };
 
-            let subject = values
-                .substitute_type(subject, substitution)
-                .map_err(FactQueryError::SemanticValueStore)?;
+            let subject = values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?;
 
             let application = values
                 .substitute_trait_application(application, substitution)
@@ -1194,19 +1023,12 @@ impl Compilation {
                     None => data.substitution(),
                 };
 
-                let substitution = substitute_contextual_self_in_substitution(
-                    values,
-                    substitution,
-                    contextual_self,
-                )?;
+                let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
 
                 let substitution = self.realize_codegen_substitution(substitution)?;
 
                 values
-                    .intern_implementation_instance(ImplementationInstanceData::new(
-                        data.definition(),
-                        substitution,
-                    ))
+                    .intern_implementation_instance(ImplementationInstanceData::new(data.definition(), substitution))
                     .map_err(|error| FactQueryError::SemanticValueStore(error).into())
             })
             .collect()
@@ -1223,17 +1045,11 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
         let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
 
-        let callable =
-            substitute_callable_instance(values, *callable, owner.substitution(), contextual_self)?;
+        let callable = substitute_callable_instance(values, *callable, owner.substitution(), contextual_self)?;
 
         let callable = self.normalize_codegen_callable_arguments(callable, owner, cancellation)?;
 
-        let witnesses = self.concrete_codegen_forwarded_constraint_witnesses(
-            owner,
-            &callable,
-            &[],
-            cancellation,
-        )?;
+        let witnesses = self.concrete_codegen_forwarded_constraint_witnesses(owner, &callable, &[], cancellation)?;
 
         self.concrete_codegen_callable(callable, witnesses, target, cancellation)
     }
@@ -1251,9 +1067,9 @@ impl Compilation {
             .iter()
             .map(|binding| match binding.argument() {
                 GenericArgument::Type(ty) => Ok(GenericArgument::Type(ty)),
-                GenericArgument::Constant(term) => self
-                    .realize_codegen_constant_argument(term)
-                    .map(GenericArgument::Constant),
+                GenericArgument::Constant(term) => {
+                    self.realize_codegen_constant_argument(term).map(GenericArgument::Constant)
+                }
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 
@@ -1262,14 +1078,9 @@ impl Compilation {
             data.bindings().iter().map(|binding| binding.parameter()),
             arguments,
         )
-        .map_err(|cause| ProductQueryFailure::GenericSubstitution {
-            substitution: Some(substitution),
-            cause,
-        })?;
+        .map_err(|cause| ProductQueryFailure::GenericSubstitution { substitution: Some(substitution), cause })?;
 
-        let realized = values
-            .intern_generic_substitution(realized)
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let realized = values.intern_generic_substitution(realized).map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(realized)
     }
@@ -1291,10 +1102,8 @@ impl Compilation {
             TargetSizedIntegerType::Usize => bray_compiler_known::RepresentationRole::ScalarUsize,
         };
 
-        let definition = self
-            .available_compiler_known_symbols()
-            .representation_symbol::<StructSymbolId>(role)
-            .ok_or_else(|| {
+        let definition =
+            self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).ok_or_else(|| {
                 ProductQueryFailure::missing(
                     ProductQueryContext::CompilerKnownRepresentation(role),
                     ProductDataKind::CompilerKnownRepresentation,
@@ -1304,10 +1113,7 @@ impl Compilation {
         let ty = named_type(values, NamedTypeSymbolId::Struct(definition));
 
         let value = values
-            .intern_constant_value(ConstantValueData::new(
-                ty?,
-                ConstantValueKind::Integer(value.clone()),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty?, ConstantValueKind::Integer(value.clone())))
             .map_err(FactQueryError::SemanticValueStore)?;
 
         values
@@ -1319,10 +1125,7 @@ impl Compilation {
         &self,
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Vec<(CodegenImplementationWitness, ImplementationInstanceId)>,
-        CodegenPreparationError,
-    > {
+    ) -> Result<Vec<(CodegenImplementationWitness, ImplementationInstanceId)>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
         let mut concrete = BTreeMap::new();
@@ -1330,8 +1133,7 @@ impl Compilation {
         for witness in witnesses {
             let data = values.implementation_instance_data(witness);
 
-            let definition =
-                self.portable_codegen_symbol_key(&binding_context, data.definition().into_any())?;
+            let definition = self.portable_codegen_symbol_key(&binding_context, data.definition().into_any())?;
 
             let specialization = self.codegen_specialization(data.substitution())?;
 
@@ -1339,9 +1141,10 @@ impl Compilation {
                 CodegenImplementationWitness::try_new(definition.clone(), specialization).unwrap_or_else(|| {
                     let actual = definition.kind();
 
-                    panic!("implementation witness requires an implementation key: key={definition:?}, actual={actual:?}");
-                },
-                );
+                    panic!(
+                        "implementation witness requires an implementation key: key={definition:?}, actual={actual:?}"
+                    );
+                });
 
             match concrete.insert(identity.clone(), witness) {
                 Some(existing) if existing != witness => {

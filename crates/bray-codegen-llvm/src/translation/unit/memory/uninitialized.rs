@@ -56,11 +56,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let value = self.operand(storage)?;
 
-        self.snapshot_value(
-            value,
-            self.operation_result_type(operation),
-            "protected.value",
-        )
+        self.snapshot_value(value, self.operation_result_type(operation), "protected.value")
     }
 
     pub(super) fn translate_uninit_move(

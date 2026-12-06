@@ -697,12 +697,8 @@ impl DiagnosticInterfaceValidationFailure {
             Self::PayloadChecksumMismatch { .. } => "payload_checksum_mismatch",
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
-            Self::ImplementationConfigurationMismatch { .. } => {
-                "implementation_configuration_mismatch"
-            }
-            Self::ImplementationInterfaceIdentityMismatch { .. } => {
-                "implementation_interface_identity_mismatch"
-            }
+            Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
+            Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
             Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",
             Self::UnknownSectionChecksumMismatch { .. } => "unknown_section_checksum_mismatch",

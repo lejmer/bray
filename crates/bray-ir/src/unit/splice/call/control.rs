@@ -2,9 +2,8 @@ use super::super::mapping::LocalIds;
 use super::values::InlineValues;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
 use crate::{
-    MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError, MirEdge, MirOperand,
-    MirOperationId, MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirValueId,
+    MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError, MirEdge, MirOperand, MirOperationId,
+    MirOperationKind, MirPlace, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 pub(super) fn copy_inline_body(
@@ -46,10 +45,7 @@ pub(super) fn copy_inline_body(
                         .iter()
                         .cloned()
                         .chain(
-                            values
-                                .parameter_order
-                                .iter()
-                                .map(|parameter| MirOperand::Value(ids.parameters[parameter])),
+                            values.parameter_order.iter().map(|parameter| MirOperand::Value(ids.parameters[parameter])),
                         )
                         .chain(retained.iter().copied().map(MirOperand::Value)),
                 );
@@ -58,12 +54,7 @@ pub(super) fn copy_inline_body(
             })
             .expect("edge arguments can be extended");
 
-            if let MirTerminatorKind::CheckCallOutcome {
-                panicked,
-                cancelled,
-                ..
-            } = &mut kind
-            {
+            if let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } = &mut kind {
                 bridge_failure(builder, panicked, block.terminator().source(), values)?;
                 bridge_failure(builder, cancelled, block.terminator().source(), values)?;
             }
@@ -95,10 +86,7 @@ fn bridge_failure(
         return Ok(());
     }
 
-    assert!(
-        values.parameter_order.is_empty(),
-        "scalar callees have no report-only failure edges"
-    );
+    assert!(values.parameter_order.is_empty(), "scalar callees have no report-only failure edges");
 
     let bridge = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
@@ -107,10 +95,7 @@ fn bridge_failure(
         source.clone(),
         MirTerminatorKind::Goto(MirEdge::new(
             edge.target(),
-            values
-                .continuation
-                .keys()
-                .map(|value| MirOperand::Move(values.spills[value].clone())),
+            values.continuation.keys().map(|value| MirOperand::Move(values.spills[value].clone())),
         )),
     );
 
@@ -131,16 +116,11 @@ pub(super) fn copy_operation(
 
     remap_operation(&mut kind, ids);
 
-    let ty = operation
-        .result()
-        .map(|value| ids.ty(unit.value(value).expect("operation result").ty()));
+    let ty = operation.result().map(|value| ids.ty(unit.value(value).expect("operation result").ty()));
 
     let actual = builder.push_operation(destination, operation.source().clone(), kind, ty)?;
 
-    assert_eq!(
-        actual.result(),
-        operation.result().map(|value| ids.value(value))
-    );
+    assert_eq!(actual.result(), operation.result().map(|value| ids.value(value)));
 
     Ok(())
 }
@@ -155,11 +135,7 @@ pub(super) fn store(
     builder.push_operation(
         block,
         source.clone(),
-        MirOperationKind::Store {
-            kind: MirStoreKind::Initialize,
-            destination,
-            value,
-        },
+        MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value },
         None,
     )?;
 
@@ -185,24 +161,17 @@ fn inline_outcome(
                 builder.push_operation(
                     block,
                     source.clone(),
-                    MirOperationKind::TakeIncomingReport {
-                        destination,
-                        normal_report: report,
-                    },
+                    MirOperationKind::TakeIncomingReport { destination, normal_report: report },
                     None,
                 )?;
             }
 
             return Ok(MirTerminatorKind::Goto(MirEdge::new(
                 normal.0,
-                value
-                    .into_iter()
-                    .chain(normal.2.iter().copied().map(MirOperand::Value)),
+                value.into_iter().chain(normal.2.iter().copied().map(MirOperand::Value)),
             )));
         }
-        MirTerminatorKind::PropagatePanic { report, .. } => {
-            (report, failure.expect("checked panic exit").0)
-        }
+        MirTerminatorKind::PropagatePanic { report, .. } => (report, failure.expect("checked panic exit").0),
         MirTerminatorKind::PropagateCancellation { report, .. } => {
             (report, failure.expect("checked cancellation exit").1)
         }
@@ -214,8 +183,5 @@ fn inline_outcome(
     destination.remap_local_ids(ids);
     store(builder, block, source, destination, report)?;
 
-    Ok(MirTerminatorKind::Goto(MirEdge::new(
-        ids.block(edge.target()),
-        [],
-    )))
+    Ok(MirTerminatorKind::Goto(MirEdge::new(ids.block(edge.target()), [])))
 }

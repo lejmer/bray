@@ -2,13 +2,11 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::model::{
-    ArtifactKind, ComparisonReport, CompilationLanguage, MetricComparison, Observation,
-    ObservationComparison, PerformanceReport,
+    ArtifactKind, ComparisonReport, CompilationLanguage, MetricComparison, Observation, ObservationComparison,
+    PerformanceReport,
 };
 
-use super::format::{
-    grouped, kibibytes, milliseconds, picoseconds_milliseconds, picoseconds_title,
-};
+use super::format::{grouped, kibibytes, milliseconds, picoseconds_milliseconds, picoseconds_title};
 use super::html::{BoundedHtml, document_start, escape, finish, write};
 use super::presentation::{MetricUnit, assessment, comparison_metric};
 use super::ranking::{CandidateWinners, executable_bytes, observation_value};
@@ -152,7 +150,12 @@ fn candidate_row(
     let allocation_count = observation_value(&observations.allocation_count);
     let allocated_bytes = observation_value(&observations.allocated_bytes);
     let copied_bytes = observation_value(&observations.copied_bytes);
-    let row_class = if is_bray { " class=\"bray-row\"" } else { "" };
+
+    let row_class = if is_bray {
+        " class=\"bray-row\""
+    } else {
+        ""
+    };
 
     let _ = write!(
         html,
@@ -161,28 +164,16 @@ fn candidate_row(
         <td {}>{} {}/s</td><td {}>{}</td><td {}>{}</td><td {}>{}</td><td {}>{}</td></tr>",
         escape(&workload.id),
         language,
-        winner_class(
-            Some(compilation.process_elapsed_nanoseconds),
-            winners.compilation_process
-        ),
+        winner_class(Some(compilation.process_elapsed_nanoseconds), winners.compilation_process),
         super::format::nanoseconds_title(compilation.process_elapsed_nanoseconds),
         milliseconds(compilation.process_elapsed_nanoseconds),
-        winner_class(
-            Some(compilation.compiler_elapsed_nanoseconds),
-            winners.compiler_work
-        ),
+        winner_class(Some(compilation.compiler_elapsed_nanoseconds), winners.compiler_work),
         super::format::nanoseconds_title(compilation.compiler_elapsed_nanoseconds),
         milliseconds(compilation.compiler_elapsed_nanoseconds),
-        winner_class(
-            Some(controlled.median_picoseconds),
-            winners.controlled_median
-        ),
+        winner_class(Some(controlled.median_picoseconds), winners.controlled_median),
         picoseconds_title(controlled.median_picoseconds),
         picoseconds_milliseconds(controlled.median_picoseconds),
-        winner_class(
-            Some(controlled.median_absolute_deviation_picoseconds),
-            winners.controlled_mad
-        ),
+        winner_class(Some(controlled.median_absolute_deviation_picoseconds), winners.controlled_mad),
         picoseconds_title(controlled.median_absolute_deviation_picoseconds),
         picoseconds_milliseconds(controlled.median_absolute_deviation_picoseconds),
         winner_class(Some(process.median_picoseconds), winners.process_median),
@@ -242,17 +233,9 @@ fn compilation_changes(
 fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     let mut html = document_start("Compiler performance comparison");
 
-    super::presentation::conformance(
-        &mut html,
-        "Baseline",
-        &comparison.baseline_conformance_failures,
-    );
+    super::presentation::conformance(&mut html, "Baseline", &comparison.baseline_conformance_failures);
 
-    super::presentation::conformance(
-        &mut html,
-        "Candidate",
-        &comparison.candidate_conformance_failures,
-    );
+    super::presentation::conformance(&mut html, "Candidate", &comparison.candidate_conformance_failures);
 
     super::presentation::identity(&mut html, "Baseline", &comparison.baseline_identity);
     super::presentation::identity(&mut html, "Candidate", &comparison.candidate_identity);
@@ -263,11 +246,7 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
         &comparison.application_compilation,
     );
 
-    compilation_changes(
-        &mut html,
-        "Matched source-library compilation changes",
-        &comparison.library_compilation,
-    );
+    compilation_changes(&mut html, "Matched source-library compilation changes", &comparison.library_compilation);
 
     html.push_str(
         "<section><h2>Changes</h2><p>Negative duration and size changes are improvements. \
@@ -278,20 +257,11 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     );
 
     for workload in &comparison.workloads {
-        let executable = workload
-            .artifacts
-            .iter()
-            .find(|artifact| artifact.kind == ArtifactKind::Executable);
+        let executable = workload.artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable);
 
         let retained = executable.map_or_else(
             || "Unavailable".to_owned(),
-            |artifact| {
-                format!(
-                    "+{} and -{}",
-                    artifact.added_static_inputs.len(),
-                    artifact.removed_static_inputs.len()
-                )
-            },
+            |artifact| format!("+{} and -{}", artifact.added_static_inputs.len(), artifact.removed_static_inputs.len()),
         );
 
         let _ = write!(
@@ -346,19 +316,11 @@ fn comparison_row(
     process: MetricComparison,
     artifacts: &[super::model::ArtifactComparison],
 ) {
-    let executable = artifacts
-        .iter()
-        .find(|artifact| artifact.kind == ArtifactKind::Executable);
+    let executable = artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable);
 
     let retained = executable.map_or_else(
         || "Unavailable".to_owned(),
-        |artifact| {
-            format!(
-                "+{} and -{}",
-                artifact.added_static_inputs.len(),
-                artifact.removed_static_inputs.len()
-            )
-        },
+        |artifact| format!("+{} and -{}", artifact.added_static_inputs.len(), artifact.removed_static_inputs.len()),
     );
 
     let _ = write!(
@@ -370,10 +332,8 @@ fn comparison_row(
         comparison_metric(compiler_work, MetricUnit::Duration),
         comparison_metric(controlled, MetricUnit::PicosecondsDuration),
         comparison_metric(process, MetricUnit::PicosecondsDuration),
-        executable.map_or_else(
-            || "Unavailable".to_owned(),
-            |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)
-        ),
+        executable
+            .map_or_else(|| "Unavailable".to_owned(), |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)),
         retained,
     );
 }
@@ -385,12 +345,8 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
         html.push_str("<h3>Compiler operations</h3><dl>");
 
         for (name, metric) in &workload.compiler_operations {
-            let _ = write!(
-                html,
-                "<dt>{}</dt><dd>{}</dd>",
-                escape(name),
-                comparison_metric(*metric, MetricUnit::Duration)
-            );
+            let _ =
+                write!(html, "<dt>{}</dt><dd>{}</dd>", escape(name), comparison_metric(*metric, MetricUnit::Duration));
         }
 
         html.push_str("</dl>");
@@ -423,26 +379,11 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
 
     html.push_str("<h3>Observed work</h3><dl>");
 
-    observation_comparison_detail(
-        html,
-        "Allocations",
-        &workload.observations.allocation_count,
-        MetricUnit::Count,
-    );
+    observation_comparison_detail(html, "Allocations", &workload.observations.allocation_count, MetricUnit::Count);
 
-    observation_comparison_detail(
-        html,
-        "Allocated bytes",
-        &workload.observations.allocated_bytes,
-        MetricUnit::Bytes,
-    );
+    observation_comparison_detail(html, "Allocated bytes", &workload.observations.allocated_bytes, MetricUnit::Bytes);
 
-    observation_comparison_detail(
-        html,
-        "Copied bytes",
-        &workload.observations.copied_bytes,
-        MetricUnit::Bytes,
-    );
+    observation_comparison_detail(html, "Copied bytes", &workload.observations.copied_bytes, MetricUnit::Bytes);
 
     for (name, observation) in &workload.observations.platform_operations {
         observation_comparison_detail(html, name, observation, MetricUnit::Count);
@@ -455,16 +396,9 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
     html.push_str("</section>");
 }
 
-fn artifact_comparison_details(
-    html: &mut BoundedHtml,
-    artifacts: &[super::model::ArtifactComparison],
-) {
+fn artifact_comparison_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactComparison]) {
     for artifact in artifacts {
-        let _ = write!(
-            html,
-            "<details><summary>{:?} changes</summary><h4>Sections</h4><dl>",
-            artifact.kind
-        );
+        let _ = write!(html, "<details><summary>{:?} changes</summary><h4>Sections</h4><dl>", artifact.kind);
 
         for (name, metric) in &artifact.sections {
             let _ = write!(
@@ -504,15 +438,10 @@ fn observation_comparison_detail(
     unit: MetricUnit,
 ) {
     let rendered = match observation {
-        ObservationComparison::Measured { comparison, scope } => format!(
-            "{}, measured in {}",
-            comparison_metric(*comparison, unit),
-            escape(scope)
-        ),
-        ObservationComparison::Incomparable {
-            baseline,
-            candidate,
-        } => format!(
+        ObservationComparison::Measured { comparison, scope } => {
+            format!("{}, measured in {}", comparison_metric(*comparison, unit), escape(scope))
+        }
+        ObservationComparison::Incomparable { baseline, candidate } => format!(
             "Incomparable. Baseline {}. Candidate {}.",
             observation_summary(baseline, unit),
             observation_summary(candidate, unit),
@@ -542,10 +471,10 @@ fn observation_summary(observation: &Observation, unit: MetricUnit) -> String {
 
 fn retained_inputs(html: &mut BoundedHtml, inputs: &[super::model::RetainedInput]) {
     for input in inputs {
-        let identity = input.member.as_ref().map_or_else(
-            || input.artifact.clone(),
-            |member| format!("{} ({member})", input.artifact),
-        );
+        let identity = input
+            .member
+            .as_ref()
+            .map_or_else(|| input.artifact.clone(), |member| format!("{} ({member})", input.artifact));
 
         let _ = write!(html, "<li><code>{}</code></li>", escape(&identity));
     }
@@ -572,20 +501,12 @@ fn workload_details(html: &mut BoundedHtml, workload: &super::model::WorkloadRep
     super::presentation::workload_compilation_details(html, "Bray", &workload.compilation);
     super::presentation::batching_detail(html, &workload.batching);
 
-    let _ = write!(
-        html,
-        "<p><strong>Shared comparison contract:</strong> {}</p>",
-        escape(&workload.peer_contract),
-    );
+    let _ = write!(html, "<p><strong>Shared comparison contract:</strong> {}</p>", escape(&workload.peer_contract),);
 
     html.push_str("<h3>Observed work</h3><dl>");
     observation_detail(html, "Allocations", &workload.observations.allocation_count);
 
-    observation_detail(
-        html,
-        "Allocated bytes",
-        &workload.observations.allocated_bytes,
-    );
+    observation_detail(html, "Allocated bytes", &workload.observations.allocated_bytes);
 
     observation_detail(html, "Copied bytes", &workload.observations.copied_bytes);
 
@@ -633,11 +554,7 @@ fn workload_details(html: &mut BoundedHtml, workload: &super::model::WorkloadRep
     html.push_str("</section>");
 }
 
-fn measurement_detail(
-    html: &mut BoundedHtml,
-    language: &str,
-    execution: &super::model::ExecutionStatistics,
-) {
+fn measurement_detail(html: &mut BoundedHtml, language: &str, execution: &super::model::ExecutionStatistics) {
     let raw_median = super::statistics::median(&execution.raw_samples_nanoseconds);
 
     let _ = write!(
@@ -653,13 +570,10 @@ fn measurement_detail(
 
 fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactReport]) {
     for artifact in artifacts {
-        let (logical_provenance_count, omitted_logical_provenance) =
-            artifact.linker_map.as_ref().map_or((0, 0), |map| {
-                (
-                    map.logical_provenance.entries.len(),
-                    map.logical_provenance.omitted_count,
-                )
-            });
+        let (logical_provenance_count, omitted_logical_provenance) = artifact
+            .linker_map
+            .as_ref()
+            .map_or((0, 0), |map| (map.logical_provenance.entries.len(), map.logical_provenance.omitted_count));
 
         let _ = write!(
             html,
@@ -683,10 +597,10 @@ fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactR
         html.push_str("<h4>Retained static inputs</h4><ul>");
 
         for input in &artifact.dependencies.static_inputs.entries {
-            let identity = input.member.as_ref().map_or_else(
-                || input.artifact.clone(),
-                |member| format!("{} ({member})", input.artifact),
-            );
+            let identity = input
+                .member
+                .as_ref()
+                .map_or_else(|| input.artifact.clone(), |member| format!("{} ({member})", input.artifact));
 
             let _ = write!(html, "<li><code>{}</code></li>", escape(&identity));
         }
@@ -706,12 +620,7 @@ fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactR
         html.push_str("</ul><h4>Sections</h4><ul>");
 
         for section in &artifact.sections.entries {
-            let _ = write!(
-                html,
-                "<li><code>{}</code>, {}</li>",
-                escape(&section.name),
-                kibibytes(section.bytes)
-            );
+            let _ = write!(html, "<li><code>{}</code>, {}</li>", escape(&section.name), kibibytes(section.bytes));
         }
 
         html.push_str("</ul></details>");
@@ -721,21 +630,11 @@ fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactR
 fn observation_detail(html: &mut BoundedHtml, label: &str, observation: &Observation) {
     match observation {
         Observation::Measured { value, scope } => {
-            let _ = write!(
-                html,
-                "<dt>{}</dt><dd>{}, measured in {}</dd>",
-                escape(label),
-                grouped(*value),
-                escape(scope)
-            );
+            let _ =
+                write!(html, "<dt>{}</dt><dd>{}, measured in {}</dd>", escape(label), grouped(*value), escape(scope));
         }
         Observation::Unavailable { reason } => {
-            let _ = write!(
-                html,
-                "<dt>{}</dt><dd>Unavailable because {}</dd>",
-                escape(label),
-                escape(reason)
-            );
+            let _ = write!(html, "<dt>{}</dt><dd>Unavailable because {}</dd>", escape(label), escape(reason));
         }
     }
 }
@@ -815,11 +714,10 @@ mod tests {
 
         first_workload_logical_provenance(&mut report).omitted_count = 3;
 
-        let first = render_candidate(&report)
-            .unwrap_or_else(|error| panic!("candidate report must render: {error}"));
+        let first = render_candidate(&report).unwrap_or_else(|error| panic!("candidate report must render: {error}"));
 
-        let second = render_candidate(&report)
-            .unwrap_or_else(|error| panic!("candidate report must render twice: {error}"));
+        let second =
+            render_candidate(&report).unwrap_or_else(|error| panic!("candidate report must render twice: {error}"));
 
         assert_eq!(first, second);
         assert!(first.contains("workload&lt;&amp;&gt;&quot;&#39;"));
@@ -847,18 +745,12 @@ mod tests {
 
         workload.bray_execution.median_units_per_second = 20;
 
-        let rust = workload
-            .peers
-            .get_mut(&PeerLanguage::Rust)
-            .unwrap_or_else(|| panic!("Rust peer must exist"));
+        let rust = workload.peers.get_mut(&PeerLanguage::Rust).unwrap_or_else(|| panic!("Rust peer must exist"));
 
         rust.controlled_execution.median_picoseconds = 1_500_000_000;
         rust.controlled_execution.median_units_per_second = 30;
 
-        let cpp = workload
-            .peers
-            .get_mut(&PeerLanguage::Cpp)
-            .unwrap_or_else(|| panic!("C++ peer must exist"));
+        let cpp = workload.peers.get_mut(&PeerLanguage::Cpp).unwrap_or_else(|| panic!("C++ peer must exist"));
 
         cpp.controlled_execution.median_picoseconds = 3_500_000_000;
         cpp.controlled_execution.median_units_per_second = 10;
@@ -882,11 +774,10 @@ mod tests {
         let comparison = super::super::comparison::compare(&baseline, &candidate)
             .unwrap_or_else(|error| panic!("reports must compare: {error}"));
 
-        let first = render_comparison(&comparison)
-            .unwrap_or_else(|error| panic!("comparison must render: {error}"));
+        let first = render_comparison(&comparison).unwrap_or_else(|error| panic!("comparison must render: {error}"));
 
-        let second = render_comparison(&comparison)
-            .unwrap_or_else(|error| panic!("comparison must render twice: {error}"));
+        let second =
+            render_comparison(&comparison).unwrap_or_else(|error| panic!("comparison must render twice: {error}"));
 
         assert_eq!(first, second);
         assert!(first.contains("-1.500 ms"));

@@ -35,18 +35,13 @@ pub(super) fn validate_artifact_file(
         "blake3" => ArtifactDigestAlgorithm::Blake3,
         "sha256" => ArtifactDigestAlgorithm::Sha256,
         _ => {
-            return Err(StorageError::new(
-                path,
-                StorageErrorKind::Generation(Problem::DigestAlgorithm),
-            ));
+            return Err(StorageError::new(path, StorageErrorKind::Generation(Problem::DigestAlgorithm)));
         }
     };
 
     let digest = decode_lowercase_hex::<32>(&artifact.digest)
         .and_then(|bytes| ArtifactDigest::try_new(algorithm, bytes))
-        .ok_or_else(|| {
-            StorageError::new(path, StorageErrorKind::Generation(Problem::DigestEncoding))
-        })?;
+        .ok_or_else(|| StorageError::new(path, StorageErrorKind::Generation(Problem::DigestEncoding)))?;
 
     validate_staged_content(path, artifact.byte_len, Some(&digest), cancellation)
         .map_err(|error| StorageError::content(path, error))?;
@@ -54,10 +49,7 @@ pub(super) fn validate_artifact_file(
     Ok(())
 }
 
-pub(super) fn validate_manifest(
-    path: &Path,
-    manifest: &GenerationManifest,
-) -> Result<(), StorageError> {
+pub(super) fn validate_manifest(path: &Path, manifest: &GenerationManifest) -> Result<(), StorageError> {
     let mut identities = std::collections::BTreeSet::new();
     let mut private_paths = std::collections::BTreeSet::new();
     let mut public_paths = std::collections::BTreeSet::new();

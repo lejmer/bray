@@ -1,13 +1,13 @@
-use std::sync::Arc;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
+use super::effect::Effect;
 use bray_bound_tree::StorageInitialization;
 use bray_bound_tree::{BorrowCapabilityId, BoundExecutionSite};
-use bray_symbols::TypeId;
-use super::effect::Effect;
-pub(super) use bray_bound_tree::{StorageContents as Contents, StorageCapturedTransition as Transfer};
+pub(super) use bray_bound_tree::{StorageCapturedTransition as Transfer, StorageContents as Contents};
 use bray_bound_tree::{merge_storage_bindings as merge_stored, merge_storage_contents as merge_contents};
+use bray_symbols::TypeId;
 
 pub(in crate::analysis::storage_flow) use bray_bound_tree::{
     StorageOrigin as Origin, StoragePath as Place, StorageTarget as Target,
@@ -61,7 +61,8 @@ impl RetainedBorrow {
         let changed = self.address.merge(&other.address);
 
         if self.ancestors.iter().any(|ancestor| !other.ancestors.contains(ancestor)) {
-            self.ancestors = self.ancestors.iter().copied().filter(|ancestor| other.ancestors.contains(ancestor)).collect();
+            self.ancestors =
+                self.ancestors.iter().copied().filter(|ancestor| other.ancestors.contains(ancestor)).collect();
 
             return true;
         }
@@ -90,8 +91,7 @@ pub(in crate::analysis::storage_flow) struct State {
     pub(super) retirements: BTreeSet<(Target, Retirement)>,
     // Complete reference shapes, with whether the type contains no reference slots.
     pub(super) complete_reference_types: std::sync::Arc<BTreeMap<TypeId, bool>>,
-    pub(super) entry_borrows:
-        std::sync::Arc<BTreeMap<bray_bound_tree::StorageIdentityId, bray_symbols::BorrowKind>>,
+    pub(super) entry_borrows: std::sync::Arc<BTreeMap<bray_bound_tree::StorageIdentityId, bray_symbols::BorrowKind>>,
     pub(super) owned_storage: std::sync::Arc<[bray_bound_tree::StorageIdentityId]>,
     pub(super) unaddressed_storage: std::sync::Arc<[bray_bound_tree::StorageIdentityId]>,
     // Bounds of the current evaluation of each producing slot.
@@ -124,29 +124,28 @@ impl State {
             "evaluated values must be transferred before joining control flow"
         );
 
-        assert!(self.retirements.is_empty() && incoming.retirements.is_empty(), "captured descriptor retirements must publish before joining control flow");
+        assert!(
+            self.retirements.is_empty() && incoming.retirements.is_empty(),
+            "captured descriptor retirements must publish before joining control flow"
+        );
 
         let no_payload = |initialization: &StorageInitialization, slot: &Target| {
-            slot.storage_path().is_some_and(|slot| {
-                initialization.no_payload(Some(slot.root)).any(|path| path.contains_storage(slot))
-            })
+            slot.storage_path()
+                .is_some_and(|slot| initialization.no_payload(Some(slot.root)).any(|path| path.contains_storage(slot)))
         };
 
         let left_absent = |slot: &Target| no_payload(initialization, slot);
         let right_absent = |slot: &Target| no_payload(incoming_initialization, slot);
 
         let mut changed = !Arc::ptr_eq(&self.values, &incoming.values)
-            && merge_stored(
-                Arc::make_mut(&mut self.values),
-                &incoming.values,
-                left_absent,
-                right_absent,
-            );
+            && merge_stored(Arc::make_mut(&mut self.values), &incoming.values, left_absent, right_absent);
 
         let destination_count = self.assignment_destinations.len();
 
         self.assignment_destinations.retain(|assignment, destination| {
-            let Some(other) = incoming.assignment_destinations.get(assignment) else { return false; };
+            let Some(other) = incoming.assignment_destinations.get(assignment) else {
+                return false;
+            };
 
             changed |= destination.merge(other);
 
@@ -260,34 +259,56 @@ impl ReferenceExit<'_> {
         &self.absent
     }
 
-    pub(in crate::analysis::storage_flow) fn report_payloads(&self, result: bray_bound_tree::StorageIdentityId)
-        -> impl Iterator<Item = (&Place, &bray_bound_tree::ReportDependencies, bool)> {
-        self.slots.range(Place::root(result)..).take_while(move |(slot, _)| slot.root == result).filter_map(|(slot, value)| {
-            let (report, complete) = value.report_dependencies()?;
+    pub(in crate::analysis::storage_flow) fn report_payloads(
+        &self,
+        result: bray_bound_tree::StorageIdentityId,
+    ) -> impl Iterator<Item = (&Place, &bray_bound_tree::ReportDependencies, bool)> {
+        self.slots.range(Place::root(result)..).take_while(move |(slot, _)| slot.root == result).filter_map(
+            |(slot, value)| {
+                let (report, complete) = value.report_dependencies()?;
 
-            (!self.absent.iter().any(|absent| absent.contains_storage(slot)))
-                .then_some((slot, report.as_ref(), complete))
-        })
+                (!self.absent.iter().any(|absent| absent.contains_storage(slot))).then_some((
+                    slot,
+                    report.as_ref(),
+                    complete,
+                ))
+            },
+        )
     }
 
-    pub(in crate::analysis::storage_flow) fn whole_sources(&self) -> impl Iterator<Item = (&Target, &BTreeSet<Target>, bool)> {
-        self.stored.iter().filter(|(target, _)| !target.previous)
+    pub(in crate::analysis::storage_flow) fn whole_sources(
+        &self,
+    ) -> impl Iterator<Item = (&Target, &BTreeSet<Target>, bool)> {
+        self.stored
+            .iter()
+            .filter(|(target, _)| !target.previous)
             .filter_map(|(target, value)| value.whole_sources().map(|(sources, complete)| (target, sources, complete)))
     }
 
-    pub(in crate::analysis::storage_flow) fn stored_bindings(&self) -> impl Iterator<Item = (&Target, ReferenceExitValue<'_>)> {
+    pub(in crate::analysis::storage_flow) fn stored_bindings(
+        &self,
+    ) -> impl Iterator<Item = (&Target, ReferenceExitValue<'_>)> {
         self.stored.iter().filter(|(target, _)| !target.previous).flat_map(|(slot, value)| {
-            value.is_no_payload().then_some((slot, ReferenceExitValue::NoPayload)).into_iter()
-                .chain(value.possible_references().map(move |references| {
-                    (slot, ReferenceExitValue::Address {
-                        targets: &references.targets,
-                        nullable: references.has_empty_alternative(),
-                        bounds: if references.is_unknown() { ReferenceBounds::Unknown }
-                            else if references.is_bounded() { ReferenceBounds::InputRegions }
-                            else if references.is_displaced() { ReferenceBounds::Displaced }
-                            else { ReferenceBounds::Known },
-                    })
-                }))
+            value.is_no_payload().then_some((slot, ReferenceExitValue::NoPayload)).into_iter().chain(
+                value.possible_references().map(move |references| {
+                    (
+                        slot,
+                        ReferenceExitValue::Address {
+                            targets: &references.targets,
+                            nullable: references.has_empty_alternative(),
+                            bounds: if references.is_unknown() {
+                                ReferenceBounds::Unknown
+                            } else if references.is_bounded() {
+                                ReferenceBounds::InputRegions
+                            } else if references.is_displaced() {
+                                ReferenceBounds::Displaced
+                            } else {
+                                ReferenceBounds::Known
+                            },
+                        },
+                    )
+                }),
+            )
         })
     }
 
@@ -308,8 +329,8 @@ impl ReferenceExit<'_> {
     ) -> impl Iterator<Item = (&Place, &AddressValue, ReferenceBounds)> {
         self.slots.iter().flat_map(move |(slot, value)| {
             value.possible_references().map(move |references| {
-                let carried_bound = value.address_bounds.as_ref()
-                    .is_some_and(|bounds| std::ptr::eq(bounds, references));
+                let carried_bound =
+                    value.address_bounds.as_ref().is_some_and(|bounds| std::ptr::eq(bounds, references));
 
                 let bounds = if references.is_unknown() && !carried_bound {
                     ReferenceBounds::Unknown

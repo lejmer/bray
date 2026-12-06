@@ -27,14 +27,8 @@ mod tests {
 
     #[test]
     fn crlf_normalization_preserves_lone_carriage_returns() {
-        assert_eq!(
-            normalize_line_endings(b"first\nsecond\n"),
-            normalize_line_endings(b"first\r\nsecond\r\n"),
-        );
+        assert_eq!(normalize_line_endings(b"first\nsecond\n"), normalize_line_endings(b"first\r\nsecond\r\n"),);
 
-        assert_eq!(
-            normalize_line_endings(b"first\rsecond").as_ref(),
-            b"first\rsecond"
-        );
+        assert_eq!(normalize_line_endings(b"first\rsecond").as_ref(), b"first\rsecond");
     }
 }

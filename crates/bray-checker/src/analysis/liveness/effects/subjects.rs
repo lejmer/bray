@@ -2,8 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
-    BorrowCapabilityId, BoundDependencyRequirement, BoundDependencySubject, StorageAccessRoot,
-    StoragePlan,
+    BorrowCapabilityId, BoundDependencyRequirement, BoundDependencySubject, StorageAccessRoot, StoragePlan,
 };
 
 pub(in crate::analysis) fn dependency_subjects<C: CheckerRequestContext + ?Sized>(
@@ -40,11 +39,7 @@ pub(super) fn collect_dependency_subjects<C: CheckerRequestContext + ?Sized>(
                 if !inputs.value_carries_no_borrows(*ty)
                     && inputs.copied_value_source(request, storage, selections, *source, path, *ty).is_none()
                 {
-                    collect_subject(
-                        BoundDependencySubject::StorageAccess(*source),
-                        storage,
-                        subjects,
-                    );
+                    collect_subject(BoundDependencySubject::StorageAccess(*source), storage, subjects);
                 }
             }
             BoundDependencyRequirement::Guarded(requirement) => {
@@ -64,8 +59,7 @@ fn collect_subject(
 ) {
     if matches!(
         subject,
-        BoundDependencySubject::ImplementationWitness(_)
-            | BoundDependencySubject::ImplementationRequirement(_)
+        BoundDependencySubject::ImplementationWitness(_) | BoundDependencySubject::ImplementationRequirement(_)
     ) {
         return;
     }
@@ -85,10 +79,7 @@ fn collect_subject(
     }
 }
 
-pub(super) fn access_root_subjects(
-    storage: &StoragePlan,
-    root: StorageAccessRoot,
-) -> Vec<BoundDependencySubject> {
+pub(super) fn access_root_subjects(storage: &StoragePlan, root: StorageAccessRoot) -> Vec<BoundDependencySubject> {
     match root {
         StorageAccessRoot::Storage(storage)
         | StorageAccessRoot::Recovery(storage)
@@ -96,10 +87,7 @@ pub(super) fn access_root_subjects(
             vec![BoundDependencySubject::Storage(storage)]
         }
         StorageAccessRoot::Borrow(capability) => borrow_capability_subjects(storage, capability),
-        StorageAccessRoot::BorrowedStorage {
-            capability,
-            storage: retained,
-        } => {
+        StorageAccessRoot::BorrowedStorage { capability, storage: retained } => {
             let mut subjects = vec![BoundDependencySubject::Storage(retained)];
 
             subjects.extend(borrow_capability_subjects(storage, capability));

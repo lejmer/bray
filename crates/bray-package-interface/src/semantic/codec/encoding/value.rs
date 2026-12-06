@@ -31,9 +31,5 @@ pub(super) fn encode_constants(semantics: &InterfaceSemantics) -> EncodedSemanti
     encode_record_table(&mut encoder, &semantics.constant_values, encode_value);
     encode_record_table(&mut encoder, &semantics.constant_terms, encode_value);
 
-    section(
-        InterfaceSectionTag::Constants,
-        semantics.constant_values.len() + semantics.constant_terms.len(),
-        encoder,
-    )
+    section(InterfaceSectionTag::Constants, semantics.constant_values.len() + semantics.constant_terms.len(), encoder)
 }

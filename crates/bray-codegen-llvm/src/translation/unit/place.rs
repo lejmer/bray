@@ -1,18 +1,13 @@
 use super::core::UnitTranslator;
 use super::support::{insert_value, int_value, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
-use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirPlace, MirProjectionKind, MirStorageId, MirValueId,
-};
+use bray_ir::{MirBlockId, MirOperand, MirOperation, MirPlace, MirProjectionKind, MirStorageId, MirValueId};
 use inkwell::basic_block::BasicBlock;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(super) fn place(
-        &mut self,
-        place: &MirPlace,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    pub(super) fn place(&mut self, place: &MirPlace) -> Result<PointerValue<'context>, CodegenFailure> {
         let mut pointer = self.storage(place.storage())?;
 
         let mut source_type = self
@@ -59,24 +54,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         // Keep this exhaustive so every place projection requires an explicit translation.
         match projection.kind() {
             MirProjectionKind::Dereference
-                if self
-                    .type_mapping(projection.result_type())
-                    .is_some_and(|mapping| {
-                        matches!(
-                            mapping.kind(),
-                            CodegenTypeKind::UnsizedSlice { .. }
-                                | CodegenTypeKind::UnsizedTraitView
-                        )
-                    }) =>
+                if self.type_mapping(projection.result_type()).is_some_and(|mapping| {
+                    matches!(mapping.kind(), CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView)
+                }) =>
             {
                 Ok(pointer)
             }
-            MirProjectionKind::Dereference => Ok(pointer_value(llvm(self.builder.build_load(
-                self.types.map(source_type)?,
-                pointer,
-                "dereference",
-            ))?)
-            .expect("dereferencing a represented pointer must produce a pointer value")),
+            MirProjectionKind::Dereference => {
+                Ok(pointer_value(llvm(self.builder.build_load(self.types.map(source_type)?, pointer, "dereference"))?)
+                    .expect("dereferencing a represented pointer must produce a pointer value"))
+            }
             MirProjectionKind::Field(_)
             | MirProjectionKind::TupleField(_)
             | MirProjectionKind::ElementFromStart(_)
@@ -85,12 +72,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             {
                 let index = self.projection_element(source_type, projection.kind())?;
 
-                llvm(self.builder.build_struct_gep(
-                    self.types.map(source_type)?,
-                    pointer,
-                    index,
-                    "projection",
-                ))
+                llvm(self.builder.build_struct_gep(self.types.map(source_type)?, pointer, index, "projection"))
             }
             MirProjectionKind::ElementFromStart(index) => {
                 self.sequence_element_pointer(pointer, source_type, &kind, *index, false)
@@ -103,17 +85,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.index_pointer(pointer, source_type, &kind, index)
             }
-            MirProjectionKind::Slice { start, end } => self.slice_pointer(
-                pointer,
-                source_type,
-                projection.result_type(),
-                &kind,
-                start.as_ref(),
-                end.as_ref(),
-            ),
-            MirProjectionKind::Variant(variant) => {
-                self.union_variant_pointer(pointer, &kind, *variant)
+            MirProjectionKind::Slice { start, end } => {
+                self.slice_pointer(pointer, source_type, projection.result_type(), &kind, start.as_ref(), end.as_ref())
             }
+            MirProjectionKind::Variant(variant) => self.union_variant_pointer(pointer, &kind, *variant),
             MirProjectionKind::ActiveUnionPayloadField { variant, field } => {
                 self.union_field_pointer(pointer, &kind, *variant, *field)
             }
@@ -121,15 +96,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let field = kind
                     .union_variant(*variant)
                     .and_then(|layout| layout.payload_element(*ordinal))
-                    .expect(
-                        "checked MIR place translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 self.representation_offset_pointer(pointer, field.offset_bytes())
             }
-            MirProjectionKind::NullableValue => {
-                self.nullable_value_pointer(pointer, source_type, &kind)
-            }
+            MirProjectionKind::NullableValue => self.nullable_value_pointer(pointer, source_type, &kind),
             MirProjectionKind::OwnedStorage => Ok(pointer),
             MirProjectionKind::Field(_) | MirProjectionKind::TupleField(_) => {
                 panic!(
@@ -147,19 +118,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ordinal: u32,
         from_end: bool,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let integer = self
-            .types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None);
+        let integer = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
         let ordinal = u64::from(ordinal);
 
         let (pointer, element, index) = match kind {
             CodegenTypeKind::Array { element, length } => {
-                assert!(
-                    ordinal < *length,
-                    "checked array projection {ordinal} exceeds length {length}"
-                );
+                assert!(ordinal < *length, "checked array projection {ordinal} exceeds length {length}");
 
                 let index = if from_end {
                     length - ordinal - 1
@@ -199,8 +164,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         kind: &CodegenTypeKind,
         index: BasicValueEnum<'context>,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let index = int_value(index)
-            .expect("checked MIR place translation requires an established mapping or value");
+        let index = int_value(index).expect("checked MIR place translation requires an established mapping or value");
 
         match kind {
             CodegenTypeKind::Array { element, .. } => {
@@ -224,17 +188,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         CodegenTypeKind::Pointer { target, .. } => Some(*target),
                         _ => None,
                     })
-                    .expect(
-                        "checked MIR place translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 let stride = self.mapped_type_size(element);
 
                 self.dynamic_offset_pointer(data, index, stride)
             }
-            unexpected => panic!(
-                "checked MIR place translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -247,10 +209,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         start: Option<&MirOperand>,
         end: Option<&MirOperand>,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let integer_type = self
-            .types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None);
+        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
         let zero = integer_type.const_zero();
 
@@ -264,9 +223,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let (data, source_length, element) = match source_kind {
-            CodegenTypeKind::Array { element, length } => {
-                (pointer, integer_type.const_int(*length, false), *element)
-            }
+            CodegenTypeKind::Array { element, length } => (pointer, integer_type.const_int(*length, false), *element),
             CodegenTypeKind::Aggregate(fields) => {
                 let (data, length) = self.slice_parts(pointer, source_type, fields)?;
 
@@ -276,9 +233,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         CodegenTypeKind::Pointer { target, .. } => Some(*target),
                         _ => None,
                     })
-                    .expect(
-                        "checked MIR place translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 (data, self.pointer_sized_integer(length.into())?, element)
             }
@@ -287,9 +242,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 (data, length, *element)
             }
-            unexpected => panic!(
-                "checked MIR place translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
+            }
         };
 
         let end = match end {
@@ -335,38 +290,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(PointerValue<'context>, inkwell::values::IntValue<'context>), CodegenFailure> {
         let source = self.types.map(source_type)?;
 
-        let data = llvm(
-            self.builder
-                .build_struct_gep(source, pointer, 0, "slice.data.address"),
-        )?;
+        let data = llvm(self.builder.build_struct_gep(source, pointer, 0, "slice.data.address"))?;
 
-        let length =
-            llvm(
-                self.builder
-                    .build_struct_gep(source, pointer, 1, "slice.length.address"),
-            )?;
+        let length = llvm(self.builder.build_struct_gep(source, pointer, 1, "slice.length.address"))?;
 
-        let data = llvm(self.builder.build_load(
-            self.types.default_pointer_type()?,
-            data,
-            "slice.data",
+        let data = llvm(self.builder.build_load(self.types.default_pointer_type()?, data, "slice.data"))?;
+
+        let length = llvm(self.builder.build_load(
+            self.types.context().ptr_sized_int_type(self.types.target_data(), None),
+            length,
+            "slice.length",
         ))?;
 
-        let length = llvm(
-            self.builder.build_load(
-                self.types
-                    .context()
-                    .ptr_sized_int_type(self.types.target_data(), None),
-                length,
-                "slice.length",
-            ),
-        )?;
-
         Ok((
-            pointer_value(data)
-                .expect("checked MIR place translation requires an established mapping or value"),
-            int_value(length)
-                .expect("checked MIR place translation requires an established mapping or value"),
+            pointer_value(data).expect("checked MIR place translation requires an established mapping or value"),
+            int_value(length).expect("checked MIR place translation requires an established mapping or value"),
         ))
     }
 
@@ -396,25 +334,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "slice.length.address",
         ))?;
 
-        let data = llvm(self.builder.build_load(
-            self.types.map(fields[pointer_index].ty())?,
-            pointer_field,
-            "slice.data",
-        ))
-        .map(|value| {
-            pointer_value(value)
-                .expect("checked MIR place translation requires an established mapping or value")
-        })?;
+        let data =
+            llvm(self.builder.build_load(self.types.map(fields[pointer_index].ty())?, pointer_field, "slice.data"))
+                .map(|value| {
+                    pointer_value(value)
+                        .expect("checked MIR place translation requires an established mapping or value")
+                })?;
 
-        let length = llvm(self.builder.build_load(
-            self.types.map(fields[length_index].ty())?,
-            length_field,
-            "slice.length",
-        ))
-        .map(|value| {
-            int_value(value)
-                .expect("checked MIR place translation requires an established mapping or value")
-        })?;
+        let length =
+            llvm(self.builder.build_load(self.types.map(fields[length_index].ty())?, length_field, "slice.length"))
+                .map(|value| {
+                    int_value(value).expect("checked MIR place translation requires an established mapping or value")
+                })?;
 
         Ok((data, length))
     }
@@ -427,13 +358,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         let offset = kind
             .union_variant(variant)
-            .and_then(|layout| {
-                layout
-                    .fields()
-                    .iter()
-                    .map(bray_codegen::CodegenFieldLayout::offset_bytes)
-                    .min()
-            })
+            .and_then(|layout| layout.fields().iter().map(bray_codegen::CodegenFieldLayout::offset_bytes).min())
             .expect("checked MIR place translation requires an established mapping or value");
 
         self.representation_offset_pointer(pointer, offset)
@@ -469,9 +394,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ))?)
             .expect("pointer-represented nullable values must load a pointer payload")),
             CodegenTypeKind::Aggregate(fields) => {
-                let payload = fields.len().checked_sub(1).expect(
-                    "checked MIR place translation requires an established mapping or value",
-                );
+                let payload = fields
+                    .len()
+                    .checked_sub(1)
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 llvm(self.builder.build_struct_gep(
                     self.types.map(source_type)?,
@@ -480,9 +406,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "nullable.value",
                 ))
             }
-            unexpected => panic!(
-                "checked MIR place translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -492,51 +418,29 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         index: inkwell::values::IntValue<'context>,
         stride: u64,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let integer_type = self
-            .types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None);
+        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
-        let index = llvm(
-            self.builder
-                .build_int_cast(index, integer_type, "index.pointer_size"),
-        )?;
+        let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
 
-        let offset = llvm(self.builder.build_int_mul(
-            index,
-            integer_type.const_int(stride, false),
-            "index.byte_offset",
-        ))?;
+        let offset =
+            llvm(self.builder.build_int_mul(index, integer_type.const_int(stride, false), "index.byte_offset"))?;
 
-        let address = llvm(
-            self.builder
-                .build_ptr_to_int(pointer, integer_type, "index.base"),
-        )?;
+        let address = llvm(self.builder.build_ptr_to_int(pointer, integer_type, "index.base"))?;
 
         let address = llvm(self.builder.build_int_add(address, offset, "index.address"))?;
 
-        llvm(
-            self.builder
-                .build_int_to_ptr(address, pointer.get_type(), "index.pointer"),
-        )
+        llvm(self.builder.build_int_to_ptr(address, pointer.get_type(), "index.pointer"))
     }
 
     pub(super) fn pointer_sized_integer(
         &self,
         value: BasicValueEnum<'context>,
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-        let value = int_value(value)
-            .expect("checked MIR place translation requires an established mapping or value");
+        let value = int_value(value).expect("checked MIR place translation requires an established mapping or value");
 
-        let integer_type = self
-            .types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None);
+        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
-        llvm(
-            self.builder
-                .build_int_cast(value, integer_type, "integer.pointer_size"),
-        )
+        llvm(self.builder.build_int_cast(value, integer_type, "integer.pointer_size"))
     }
 
     pub(super) fn projection_element(
@@ -544,46 +448,37 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         source: bray_symbols::TypeId,
         projection: &MirProjectionKind,
     ) -> Result<u32, CodegenFailure> {
-        let mapping = self
-            .type_mapping(source)
-            .expect("checked MIR place translation requires an established mapping or value");
+        let mapping =
+            self.type_mapping(source).expect("checked MIR place translation requires an established mapping or value");
 
         match (mapping.kind(), projection) {
             (CodegenTypeKind::Aggregate(fields), MirProjectionKind::Field(reference)) => {
                 let index = fields
                     .iter()
                     .position(|field| field.reference() == Some(*reference))
-                    .expect(
-                        "checked MIR place translation requires an established mapping or value",
-                    );
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 self.aggregate_element(fields, index)
             }
             (CodegenTypeKind::Aggregate(fields), MirProjectionKind::TupleField(index))
-            | (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromStart(index)) => {
-                self.aggregate_element(
-                    fields,
-                    crate::conversion::resource_limit::<usize, _>(*index, "place_field_index")?,
-                )
-            }
+            | (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromStart(index)) => self
+                .aggregate_element(fields, crate::conversion::resource_limit::<usize, _>(*index, "place_field_index")?),
             (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromEnd(index)) => {
                 let index: usize = crate::conversion::resource_limit(*index, "place_field_index")?;
 
-                let index = fields.len().checked_sub(index + 1).expect(
-                    "checked MIR place translation requires an established mapping or value",
-                );
+                let index = fields
+                    .len()
+                    .checked_sub(index + 1)
+                    .expect("checked MIR place translation requires an established mapping or value");
 
                 self.aggregate_element(fields, index)
             }
-            (
-                _,
-                MirProjectionKind::NullableValue
-                | MirProjectionKind::Variant(_)
-                | MirProjectionKind::OwnedStorage,
-            ) => Ok(0),
-            unexpected => panic!(
-                "checked MIR place translation violated an established compiler contract: {unexpected:?}"
-            ),
+            (_, MirProjectionKind::NullableValue | MirProjectionKind::Variant(_) | MirProjectionKind::OwnedStorage) => {
+                Ok(0)
+            }
+            unexpected => {
+                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -598,8 +493,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         if let Some(layout) = self.equivalent_codegen_layout(source, target) {
-            let storage =
-                self.aligned_alloca(source, layout.alignment().get(), "convert.representation")?;
+            let storage = self.aligned_alloca(source, layout.alignment().get(), "convert.representation")?;
 
             self.store_value(storage, value, source)?;
 
@@ -609,47 +503,33 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let target_type = self.types.map(target)?;
 
         match (value, target_type) {
-            (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(target)) => {
-                llvm(self.builder.build_int_cast_sign_flag(
-                    value,
-                    target,
-                    self.signed_integer(source),
-                    "convert.integer",
-                ))
-                .map(Into::into)
-            }
-            (BasicValueEnum::FloatValue(value), BasicTypeEnum::FloatType(target)) => llvm(
-                self.builder
-                    .build_float_cast(value, target, "convert.float"),
+            (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(target)) => llvm(
+                self.builder.build_int_cast_sign_flag(value, target, self.signed_integer(source), "convert.integer"),
             )
             .map(Into::into),
+            (BasicValueEnum::FloatValue(value), BasicTypeEnum::FloatType(target)) => {
+                llvm(self.builder.build_float_cast(value, target, "convert.float")).map(Into::into)
+            }
             (BasicValueEnum::IntValue(value), BasicTypeEnum::FloatType(target)) => {
                 llvm(if self.signed_integer(source) {
-                    self.builder
-                        .build_signed_int_to_float(value, target, "convert.integer.float")
+                    self.builder.build_signed_int_to_float(value, target, "convert.integer.float")
                 } else {
-                    self.builder
-                        .build_unsigned_int_to_float(value, target, "convert.integer.float")
+                    self.builder.build_unsigned_int_to_float(value, target, "convert.integer.float")
                 })
                 .map(Into::into)
             }
             (BasicValueEnum::FloatValue(value), BasicTypeEnum::IntType(integer)) => {
                 llvm(if self.signed_integer(target) {
-                    self.builder
-                        .build_float_to_signed_int(value, integer, "convert.float.integer")
+                    self.builder.build_float_to_signed_int(value, integer, "convert.float.integer")
                 } else {
-                    self.builder.build_float_to_unsigned_int(
-                        value,
-                        integer,
-                        "convert.float.integer",
-                    )
+                    self.builder.build_float_to_unsigned_int(value, integer, "convert.float.integer")
                 })
                 .map(Into::into)
             }
             (value, target) if value.get_type() == target => Ok(value),
-            unexpected => panic!(
-                "checked MIR place translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
+            }
         }
     }
 
@@ -661,9 +541,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let source = self.type_mapping(source)?;
         let target = self.type_mapping(target)?;
 
-        (source.kind() == target.kind() && source.layout() == target.layout())
-            .then(|| source.layout())
-            .flatten()
+        (source.kind() == target.kind() && source.layout() == target.layout()).then(|| source.layout()).flatten()
     }
 
     pub(super) fn project_value(
@@ -700,10 +578,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("value-producing MIR operation must retain its result type")
     }
 
-    pub(super) fn value_type(
-        &mut self,
-        value: MirValueId,
-    ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+    pub(super) fn value_type(&mut self, value: MirValueId) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
         let ty = self
             .unit
             .value(value)
@@ -714,9 +589,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn signed_integer(&self, ty: bray_symbols::TypeId) -> bool {
-        let mapping = self
-            .type_mapping(ty)
-            .expect("checked MIR place translation requires an established mapping or value");
+        let mapping =
+            self.type_mapping(ty).expect("checked MIR place translation requires an established mapping or value");
 
         match mapping.kind() {
             CodegenTypeKind::SignedInteger(_) => true,
@@ -731,10 +605,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CodegenTypeKind::UnsizedTraitView
             | CodegenTypeKind::Union { .. }
             | CodegenTypeKind::Callable(_) => {
-                panic!(
-                    "integer operation requires an integer mapping, type {ty:?}: {:?}",
-                    mapping.kind()
-                )
+                panic!("integer operation requires an integer mapping, type {ty:?}: {:?}", mapping.kind())
             }
         }
     }
@@ -746,18 +617,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .unwrap_or_else(|| panic!("MIR block must have an LLVM block mapping: {block:?}"))
     }
 
-    pub(super) fn storage(
-        &mut self,
-        storage: MirStorageId,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    pub(super) fn storage(&mut self, storage: MirStorageId) -> Result<PointerValue<'context>, CodegenFailure> {
         if let Some(pointer) = self.storages.get(&storage).copied() {
             return Ok(pointer);
         }
 
-        let model = self
-            .unit
-            .storage(storage)
-            .expect("checked MIR place translation requires an established mapping or value");
+        let model =
+            self.unit.storage(storage).expect("checked MIR place translation requires an established mapping or value");
 
         if !matches!(model.kind(), bray_ir::MirStorageKind::Static(_)) {
             panic!("checked MIR place translation violated an established compiler contract");

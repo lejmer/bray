@@ -1,7 +1,6 @@
 use bray_codegen::{CodegenFailure, CodegenInstanceKey, CodegenMappings, CodegenSymbolKey};
 use inkwell::{
-    AddressSpace, builder::Builder, context::Context, module::Module, types::StructType,
-    values::PointerValue,
+    AddressSpace, builder::Builder, context::Context, module::Module, types::StructType, values::PointerValue,
 };
 
 pub(crate) fn factory_type(context: &Context) -> StructType<'_> {
@@ -20,19 +19,13 @@ pub(crate) fn initialize_factory(
         .symbol(&CodegenSymbolKey::FrameFactory(instance.clone()))
         .expect("frame constructor has its immutable factory record");
 
-    let constructor = mappings
-        .instance_symbol(instance)
-        .expect("factory retains its constructor");
+    let constructor = mappings.instance_symbol(instance).expect("factory retains its constructor");
 
-    let function = module
-        .get_function(constructor.name().as_str())
-        .expect("factory constructor is declared");
+    let function = module.get_function(constructor.name().as_str()).expect("factory constructor is declared");
 
     let descriptor = super::cleanup::storage_descriptor(module, mappings, instance);
 
-    let global = module
-        .get_global(factory.name().as_str())
-        .expect("factory record is declared");
+    let global = module.get_global(factory.name().as_str()).expect("factory record is declared");
 
     let value = factory_type(context).const_named_struct(&[
         function.as_global_value().as_pointer_value().into(),
@@ -49,20 +42,11 @@ pub(crate) fn factory_field<'context>(
     field: u32,
 ) -> Result<PointerValue<'context>, CodegenFailure> {
     let member = builder
-        .build_struct_gep(
-            factory_type(context),
-            factory,
-            field,
-            "frame.factory.member",
-        )
+        .build_struct_gep(factory_type(context), factory, field, "frame.factory.member")
         .map_err(CodegenFailure::backend_library)?;
 
     Ok(builder
-        .build_load(
-            context.ptr_type(AddressSpace::default()),
-            member,
-            "frame.factory.value",
-        )
+        .build_load(context.ptr_type(AddressSpace::default()), member, "frame.factory.value")
         .map_err(CodegenFailure::backend_library)?
         .into_pointer_value())
 }
@@ -78,9 +62,7 @@ pub(crate) fn cleanup_callback<'context>(
         return Ok(None);
     };
 
-    let symbol = mappings
-        .symbol(key)
-        .expect("selected cleanup has its symbol");
+    let symbol = mappings.symbol(key).expect("selected cleanup has its symbol");
 
     let name = format!("{}.frame.cleanup", symbol.name().as_str());
 
@@ -93,9 +75,7 @@ pub(crate) fn cleanup_callback<'context>(
 
     let callback = module.add_function(
         &name,
-        context
-            .void_type()
-            .fn_type(&[pointer.into(), pointer.into()], false),
+        context.void_type().fn_type(&[pointer.into(), pointer.into()], false),
         Some(inkwell::module::Linkage::Internal),
     );
 
@@ -104,24 +84,14 @@ pub(crate) fn cleanup_callback<'context>(
 
     builder.position_at_end(entry);
 
-    let payload = callback
-        .get_nth_param(0)
-        .expect("cleanup receives its payload");
+    let payload = callback.get_nth_param(0).expect("cleanup receives its payload");
 
-    let outcome = callback
-        .get_nth_param(1)
-        .expect("cleanup receives its outcome")
-        .into_pointer_value();
+    let outcome = callback.get_nth_param(1).expect("cleanup receives its outcome").into_pointer_value();
 
-    let function = module
-        .get_function(symbol.name().as_str())
-        .expect("selected cleanup is declared");
+    let function = module.get_function(symbol.name().as_str()).expect("selected cleanup is declared");
 
     assert!(
-        matches!(
-            symbol.signature().result(),
-            bray_codegen::CodegenResultMapping::Void
-        ),
+        matches!(symbol.signature().result(), bray_codegen::CodegenResultMapping::Void),
         "frame cleanup consumes its value without returning another owner"
     );
 
@@ -139,9 +109,7 @@ pub(crate) fn cleanup_callback<'context>(
 
     super::cleanup::publish_collection(module, &builder, collection[0], types)?;
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(Some(callback.as_global_value().as_pointer_value()))
 }
@@ -182,15 +150,23 @@ pub(crate) fn lifecycle_factory_callback<'context>(
     builder.position_at_end(context.append_basic_block(callback, "frame.factory"));
 
     let payload = callback.get_nth_param(0).expect("the factory borrows its value");
-    let collection = callback.get_nth_param(1).expect("the factory borrows its persistent collection").into_pointer_value();
+
+    let collection =
+        callback.get_nth_param(1).expect("the factory borrows its persistent collection").into_pointer_value();
+
     let output = callback.get_nth_param(2).expect("the factory receives its token destination").into_pointer_value();
-    let outcome = callback.get_nth_param(3).expect("the factory receives its construction outcome").into_pointer_value();
+
+    let outcome =
+        callback.get_nth_param(3).expect("the factory receives its construction outcome").into_pointer_value();
+
     let collection_type = crate::native::run_outcome_type(context, types.target());
 
-    let state = builder.build_struct_gep(collection_type, collection, 0, "cleanup.state")
+    let state = builder
+        .build_struct_gep(collection_type, collection, 0, "cleanup.state")
         .map_err(CodegenFailure::backend_library)?;
 
-    let report = builder.build_struct_gep(collection_type, collection, 2, "cleanup.report")
+    let report = builder
+        .build_struct_gep(collection_type, collection, 2, "cleanup.report")
         .map_err(CodegenFailure::backend_library)?;
 
     let function = module.get_function(symbol.name().as_str()).expect("typed cleanup is declared");
@@ -214,8 +190,17 @@ pub(crate) fn lifecycle_factory_callback<'context>(
     };
 
     let call = super::invoke_with_outcome(
-        &builder, function, symbol.signature(), &arguments, outcome,
-        if indirect.is_some() { "" } else { "cleanup.future" }, types,
+        &builder,
+        function,
+        symbol.signature(),
+        &arguments,
+        outcome,
+        if indirect.is_some() {
+            ""
+        } else {
+            "cleanup.future"
+        },
+        types,
     )?;
 
     let future = if let Some((ty, slot)) = indirect {
@@ -226,11 +211,15 @@ pub(crate) fn lifecycle_factory_callback<'context>(
 
     let future = future.into_struct_value();
 
-    let frame = builder.build_extract_value(future, 0, "cleanup.context")
-        .map_err(CodegenFailure::backend_library)?.into_pointer_value();
+    let frame = builder
+        .build_extract_value(future, 0, "cleanup.context")
+        .map_err(CodegenFailure::backend_library)?
+        .into_pointer_value();
 
-    let activation = builder.build_extract_value(future, 1, "cleanup.descriptor")
-        .map_err(CodegenFailure::backend_library)?.into_pointer_value();
+    let activation = builder
+        .build_extract_value(future, 1, "cleanup.descriptor")
+        .map_err(CodegenFailure::backend_library)?
+        .into_pointer_value();
 
     let token = crate::native::activation::inactive_token(context, types.target(), &builder, frame, activation)?;
 

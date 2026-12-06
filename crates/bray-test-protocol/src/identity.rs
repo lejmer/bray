@@ -35,10 +35,7 @@ pub struct TestIdentity {
 impl TestIdentity {
     /// Creates a test identity from its product and declaration path.
     pub const fn new(product: ProductIdentity, declaration: TestDeclarationPath) -> Self {
-        Self {
-            product,
-            declaration,
-        }
+        Self { product, declaration }
     }
 
     /// Returns the product that owns the test.
@@ -54,12 +51,7 @@ impl TestIdentity {
 
 impl std::fmt::Display for TestIdentity {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{}/{}::",
-            self.product.package().as_str(),
-            self.product.name()
-        )?;
+        write!(formatter, "{}/{}::", self.product.package().as_str(), self.product.name())?;
 
         for segment in self.declaration.module().segments() {
             write!(formatter, "{segment}.")?;
@@ -87,11 +79,7 @@ pub struct TestSourceAnchor {
 impl TestSourceAnchor {
     /// Creates a source anchor from an exact span and source revision.
     pub const fn new(package: [u8; 32], span: SourceSpan, version: SourceVersion) -> Self {
-        Self {
-            package,
-            span,
-            version,
-        }
+        Self { package, span, version }
     }
 
     /// Returns the product namespace that qualifies the source ID.
@@ -117,20 +105,14 @@ mod tests {
 
     #[test]
     fn displayed_test_identity_is_product_qualified_and_stable() {
-        let product = ProductIdentity::try_new(
-            PackageIdentity::try_new("sample.package").expect("package"),
-            "checks",
-        )
-        .expect("product");
+        let product = ProductIdentity::try_new(PackageIdentity::try_new("sample.package").expect("package"), "checks")
+            .expect("product");
 
         let path = TestDeclarationPath::new(
             ModulePathKey::try_new(["nested", "module"]).expect("module"),
             SymbolName::try_new("works").expect("name"),
         );
 
-        assert_eq!(
-            TestIdentity::new(product, path).to_string(),
-            "sample.package/checks::nested.module.works"
-        );
+        assert_eq!(TestIdentity::new(product, path).to_string(), "sample.package/checks::nested.module.works");
     }
 }

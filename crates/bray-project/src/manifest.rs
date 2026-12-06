@@ -120,9 +120,7 @@ pub(crate) struct WorkspacePackageVersionManifest {
 /// A rejected inheritance selection is quoted as its canonical document spelling.
 impl bray_diagnostics::DiagnosticSnippetSource for WorkspacePackageVersionManifest {
     fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
-        std::borrow::Cow::Owned(
-            serde_json::to_string(self).expect("a decoded version selection serializes"),
-        )
+        std::borrow::Cow::Owned(serde_json::to_string(self).expect("a decoded version selection serializes"))
     }
 }
 
@@ -286,29 +284,20 @@ pub(crate) struct InPredicateManifest {
     pub values: Vec<TargetPredicateValueManifest>,
 }
 
-pub(crate) fn decode_workspace_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<WorkspaceManifest, ProjectLoadError> {
+pub(crate) fn decode_workspace_manifest(source: &str, path: &Path) -> Result<WorkspaceManifest, ProjectLoadError> {
     match manifest_revision(source, path)? {
         ManifestRevision::Revision1 => decode_revision_1(source, path),
     }
 }
 
-pub(crate) fn decode_package_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<PackageManifest, ProjectLoadError> {
+pub(crate) fn decode_package_manifest(source: &str, path: &Path) -> Result<PackageManifest, ProjectLoadError> {
     match manifest_revision(source, path)? {
         ManifestRevision::Revision1 => decode_revision_1(source, path),
     }
 }
 
 /// Decodes and writes one workspace manifest in the canonical supported serialization.
-pub fn canonicalize_workspace_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<String, ProjectLoadError> {
+pub fn canonicalize_workspace_manifest(source: &str, path: &Path) -> Result<String, ProjectLoadError> {
     let mut manifest = decode_workspace_manifest(source, path)?;
 
     manifest.normalize();
@@ -317,10 +306,7 @@ pub fn canonicalize_workspace_manifest(
 }
 
 /// Decodes and writes one package manifest in the canonical supported serialization.
-pub fn canonicalize_package_manifest(
-    source: &str,
-    path: &Path,
-) -> Result<String, ProjectLoadError> {
+pub fn canonicalize_package_manifest(source: &str, path: &Path) -> Result<String, ProjectLoadError> {
     let mut manifest = decode_package_manifest(source, path)?;
 
     manifest.normalize();
@@ -329,8 +315,8 @@ pub fn canonicalize_package_manifest(
 }
 
 fn manifest_revision(source: &str, path: &Path) -> Result<ManifestRevision, ProjectLoadError> {
-    let probe = serde_json::from_str::<ManifestRevisionProbe>(source)
-        .map_err(|error| parse_manifest_error(path, &error))?;
+    let probe =
+        serde_json::from_str::<ManifestRevisionProbe>(source).map_err(|error| parse_manifest_error(path, &error))?;
 
     ManifestRevision::from_number(probe.format).ok_or_else(|| {
         ProjectLoadError::unsupported_format(
@@ -353,14 +339,14 @@ fn encode_manifest<T>(manifest: &T, path: &Path) -> Result<String, ProjectLoadEr
 where
     T: Serialize,
 {
-    serde_json::to_string_pretty(manifest)
-        .map(|source| format!("{source}\n"))
-        .map_err(|_| ProjectLoadError::ParseManifest {
+    serde_json::to_string_pretty(manifest).map(|source| format!("{source}\n")).map_err(|_| {
+        ProjectLoadError::ParseManifest {
             path: path.to_path_buf(),
             kind: bray_diagnostics::DiagnosticDocumentParseKind::Serialization,
             line: None,
             column: None,
-        })
+        }
+    })
 }
 
 fn parse_manifest_error(path: &Path, error: &serde_json::Error) -> ProjectLoadError {

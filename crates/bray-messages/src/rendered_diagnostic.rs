@@ -1,7 +1,7 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticCode, DiagnosticId, DiagnosticKind, DiagnosticLabelKind,
-    DiagnosticLabelStyle, DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceEdit,
-    DiagnosticSuggestionApplicability, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticCode, DiagnosticId, DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle,
+    DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceEdit, DiagnosticSuggestionApplicability,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 
@@ -94,22 +94,10 @@ impl RenderedDiagnostic {
     /// Returns whether every user-facing component was rendered completely.
     pub fn is_complete(&self) -> bool {
         message_is_complete(&self.message)
-            && self
-                .labels
-                .iter()
-                .all(|label| message_is_complete(label.message()))
-            && self
-                .notes
-                .iter()
-                .all(|note| message_is_complete(note.message()))
-            && self
-                .related_locations
-                .iter()
-                .all(|location| message_is_complete(location.message()))
-            && self
-                .suggestions
-                .iter()
-                .all(|suggestion| message_is_complete(suggestion.message()))
+            && self.labels.iter().all(|label| message_is_complete(label.message()))
+            && self.notes.iter().all(|note| message_is_complete(note.message()))
+            && self.related_locations.iter().all(|location| message_is_complete(location.message()))
+            && self.suggestions.iter().all(|suggestion| message_is_complete(suggestion.message()))
     }
 }
 
@@ -126,16 +114,8 @@ pub struct RenderedDiagnosticRelatedLocation {
 }
 
 impl RenderedDiagnosticRelatedLocation {
-    pub(crate) fn new(
-        kind: DiagnosticRelatedLocationKind,
-        span: SourceSpan,
-        message: String,
-    ) -> Self {
-        Self {
-            kind,
-            span,
-            message,
-        }
+    pub(crate) fn new(kind: DiagnosticRelatedLocationKind, span: SourceSpan, message: String) -> Self {
+        Self { kind, span, message }
     }
 
     /// Returns the stable relationship category.
@@ -170,12 +150,7 @@ impl RenderedDiagnosticSuggestion {
         edits: Vec<DiagnosticSourceEdit>,
         message: String,
     ) -> Self {
-        Self {
-            kind,
-            applicability,
-            edits,
-            message,
-        }
+        Self { kind, applicability, edits, message }
     }
 
     /// Returns the stable suggestion category.
@@ -215,12 +190,7 @@ impl RenderedDiagnosticLabel {
         span: SourceSpan,
         message: String,
     ) -> Self {
-        Self {
-            kind,
-            style,
-            span,
-            message,
-        }
+        Self { kind, style, span, message }
     }
 
     /// Returns the stable label category.
@@ -253,16 +223,8 @@ pub struct RenderedDiagnosticNote {
 }
 
 impl RenderedDiagnosticNote {
-    pub(crate) fn new(
-        kind: DiagnosticNoteKind,
-        rendered_kind: RenderedDiagnosticNoteKind,
-        message: String,
-    ) -> Self {
-        Self {
-            kind,
-            rendered_kind,
-            message,
-        }
+    pub(crate) fn new(kind: DiagnosticNoteKind, rendered_kind: RenderedDiagnosticNoteKind, message: String) -> Self {
+        Self { kind, rendered_kind, message }
     }
 
     /// Returns the stable note category.

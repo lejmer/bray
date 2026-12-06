@@ -18,7 +18,7 @@ impl Phase {
             kind,
             name: name.to_owned(),
             imported,
-            started: Instant::now()
+            started: Instant::now(),
         };
 
         phase.report("start");
@@ -27,8 +27,13 @@ impl Phase {
     }
 
     fn report(&self, event: &str) {
-        let line = format!("[matrix] {}-{} name={} imported={} elapsed_ms={} pid={} panicking={}\n",
-            self.kind, event, self.name, self.imported, self.started.elapsed().as_millis(),
+        let line = format!(
+            "[matrix] {}-{} name={} imported={} elapsed_ms={} pid={} panicking={}\n",
+            self.kind,
+            event,
+            self.name,
+            self.imported,
+            self.started.elapsed().as_millis(),
             std::process::id(),
             std::thread::panicking()
         );

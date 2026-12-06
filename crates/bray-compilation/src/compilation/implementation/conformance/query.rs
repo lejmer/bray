@@ -5,32 +5,29 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticCallableBehaviorComponent,
-    DiagnosticCallableBehaviorPhase, 
-    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch,
-    DiagnosticCallableContractSurface,  
-     DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
-    DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticReceiverMode, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTraitFulfillmentMismatch,
+    Diagnostic, DiagnosticArg, DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase,
+    DiagnosticCallableContractClauseCategory, DiagnosticCallableContractMismatch, DiagnosticCallableContractSurface,
+    DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch, DiagnosticGenericParameterCategory,
+    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticReceiverMode,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTraitFulfillmentMismatch,
     SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CallableSignatureQuery, ConstantDefinitionState, ImplementationCoherenceQuery,
-    ImplementationSymbolId, PredicateDefinitionState, SymbolQueryRequest,
-    TraitConstantMemberDefinitionQuery, TraitImplementationConformance,
+    CallableSignatureQuery, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
+    PredicateDefinitionState, SymbolQueryRequest, TraitConstantMemberDefinitionQuery, TraitImplementationConformance,
     TraitImplementationConformanceQuery, TraitMemberFulfillmentId, TraitMemberRequirementId,
     TraitPredicateMemberDefinitionQuery, TraitRequirementConformance, TraitRequirementResolution,
-    TraitTypeFulfillmentValueQuery, TypeExpressionTemplate, diagnostic_callable_abi,
-    diagnostic_callable_execution, diagnostic_callable_constness, diagnostic_callable_trust, diagnostic_callable_position, diagnostic_callable_parameter_mode,
+    TraitTypeFulfillmentValueQuery, TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness,
+    diagnostic_callable_execution, diagnostic_callable_parameter_mode, diagnostic_callable_position,
+    diagnostic_callable_trust,
 };
 
 use super::compatibility::{
-    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory,
-    CallableContractMismatch, CallableContractSurface, CompatibilityContext, ConstraintCategory,
-    GenericConstraintMismatch, GenericParameterCategory, GenericSurfaceMismatch,
-    TraitFulfillmentMismatch, fulfillment_is_compatible, subject_lifecycle_is_compatible,
+    CallableBehaviorComponent, CallableBehaviorPhase, CallableContractClauseCategory, CallableContractMismatch,
+    CallableContractSurface, CompatibilityContext, ConstraintCategory, GenericConstraintMismatch,
+    GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch, fulfillment_is_compatible,
+    subject_lifecycle_is_compatible,
 };
 use crate::compilation::{Compilation, binder::CompilationBindingContext};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
@@ -48,10 +45,7 @@ impl Compilation {
         >,
         FactQueryError,
     > {
-        self.trait_implementation_conformance_with_cancellation(
-            implementation,
-            &self.state.cancellation,
-        )
+        self.trait_implementation_conformance_with_cancellation(implementation, &self.state.cancellation)
     }
 
     pub(in crate::compilation) fn trait_implementation_conformance_with_cancellation(
@@ -79,19 +73,13 @@ impl Compilation {
             .into());
         }
 
-        let cell = self
-            .state
-            .trait_implementation_conformance
-            .cell(implementation)?;
+        let cell = self.state.trait_implementation_conformance.cell(implementation)?;
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,
             CompilationFactKey::TraitImplementationConformance(implementation),
             cancellation,
-            || {
-                self.compute_trait_implementation_conformance(implementation, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_trait_implementation_conformance(implementation, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -115,9 +103,7 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         let coherence = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-                implementation,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         let imported = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
@@ -139,46 +125,27 @@ impl Compilation {
 
         let trait_symbol = symbols
             .trait_symbol(trait_application_data.definition())
-            .or_else(|| {
-                imported
-                    .and_then(|symbols| symbols.trait_symbol(trait_application_data.definition()))
-            })
+            .or_else(|| imported.and_then(|symbols| symbols.trait_symbol(trait_application_data.definition())))
             .ok_or_else(|| {
                 crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(
-                        trait_application_data.definition().into(),
-                    ),
-                    crate::compilation::SemanticQueryViolation::Missing(
-                        crate::compilation::SemanticDataKind::Symbol,
-                    ),
+                    crate::compilation::SemanticQueryContext::Symbol(trait_application_data.definition().into()),
+                    crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
                 )
             })?;
 
         let mut requirements = trait_requirements(trait_symbol);
         let mut fulfillments = implementation_fulfillments(symbols, implementation)?;
 
-        sort_by_symbol_key(symbols, imported, &mut requirements, |requirement| {
-            requirement.symbol()
-        })?;
+        sort_by_symbol_key(symbols, imported, &mut requirements, |requirement| requirement.symbol())?;
 
-        sort_by_symbol_key(symbols, imported, &mut fulfillments, |fulfillment| {
-            fulfillment.symbol()
-        })?;
+        sort_by_symbol_key(symbols, imported, &mut fulfillments, |fulfillment| fulfillment.symbol())?;
 
         let mut fulfillments_by_slot = BTreeMap::<_, Vec<_>>::new();
 
         for fulfillment in &fulfillments {
-            let slot = member_slot(
-                symbols,
-                imported,
-                fulfillment.symbol(),
-                fulfillment_kind(*fulfillment),
-            )?;
+            let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(*fulfillment))?;
 
-            fulfillments_by_slot
-                .entry(slot)
-                .or_default()
-                .push(*fulfillment);
+            fulfillments_by_slot.entry(slot).or_default().push(*fulfillment);
         }
 
         let type_bindings = type_fulfillment_bindings(
@@ -190,13 +157,8 @@ impl Compilation {
             &mut diagnostics,
         )?;
 
-        let subject_lifecycle = subject_lifecycle_fulfillments(
-            self,
-            values,
-            coherence.value().subject(),
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let subject_lifecycle =
+            subject_lifecycle_fulfillments(self, values, coherence.value().subject(), cancellation, &mut diagnostics)?;
 
         let compatibility = CompatibilityContext::new(
             symbols,
@@ -215,25 +177,16 @@ impl Compilation {
         for requirement in requirements {
             cancellation.check()?;
 
-            let slot = member_slot(
-                symbols,
-                imported,
-                requirement.symbol(),
-                requirement_kind(requirement),
-            )?;
+            let slot = member_slot(symbols, imported, requirement.symbol(), requirement_kind(requirement))?;
 
-            if !matches!(
-                requirement,
-                TraitMemberRequirementId::Finalizer(_) | TraitMemberRequirementId::Destructor(_)
-            ) {
+            if !matches!(requirement, TraitMemberRequirementId::Finalizer(_) | TraitMemberRequirementId::Destructor(_))
+            {
                 requirement_slots.insert(slot.clone());
             }
 
             let matching_fulfillments = fulfillments_by_slot.get(&slot);
 
-            let fulfillment = matching_fulfillments
-                .and_then(|matches| matches.first())
-                .copied();
+            let fulfillment = matching_fulfillments.and_then(|matches| matches.first()).copied();
 
             let resolution = if matches!(
                 requirement,
@@ -253,15 +206,8 @@ impl Compilation {
                                 DiagnosticKind::CheckingIncompatibleTraitFulfillment,
                                 implementation.into_any(),
                                 &slot,
-                                Some(self.diagnostic_trait_mismatch(
-                                    implementation,
-                                    mismatch,
-                                    cancellation,
-                                )?),
-                                [(
-                                    DiagnosticRelatedLocationKind::RequirementOrigin,
-                                    requirement.symbol(),
-                                )],
+                                Some(self.diagnostic_trait_mismatch(implementation, mismatch, cancellation)?),
+                                [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                             )?);
 
                             TraitRequirementResolution::Incompatible(symbol)
@@ -274,10 +220,7 @@ impl Compilation {
                             implementation.into_any(),
                             &slot,
                             None,
-                            [(
-                                DiagnosticRelatedLocationKind::RequirementOrigin,
-                                requirement.symbol(),
-                            )],
+                            [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                         )?);
 
                         TraitRequirementResolution::Missing
@@ -286,12 +229,7 @@ impl Compilation {
             } else {
                 match fulfillment {
                     Some(fulfillment) => {
-                        match fulfillment_is_compatible(
-                            &compatibility,
-                            requirement,
-                            fulfillment,
-                            &mut diagnostics,
-                        )? {
+                        match fulfillment_is_compatible(&compatibility, requirement, fulfillment, &mut diagnostics)? {
                             None => TraitRequirementResolution::Explicit(fulfillment),
                             Some(mismatch) => {
                                 diagnostics.add(conformance_diagnostic(
@@ -299,27 +237,15 @@ impl Compilation {
                                     DiagnosticKind::CheckingIncompatibleTraitFulfillment,
                                     fulfillment.symbol(),
                                     &slot,
-                                    Some(self.diagnostic_trait_mismatch(
-                                        implementation,
-                                        mismatch,
-                                        cancellation,
-                                    )?),
-                                    [(
-                                        DiagnosticRelatedLocationKind::RequirementOrigin,
-                                        requirement.symbol(),
-                                    )],
+                                    Some(self.diagnostic_trait_mismatch(implementation, mismatch, cancellation)?),
+                                    [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                                 )?);
 
                                 TraitRequirementResolution::Incompatible(fulfillment.symbol())
                             }
                         }
                     }
-                    None if requirement_has_default(
-                        &binding_context,
-                        requirement,
-                        &mut diagnostics,
-                    )? =>
-                    {
+                    None if requirement_has_default(&binding_context, requirement, &mut diagnostics)? => {
                         TraitRequirementResolution::TraitDefault
                     }
                     None => {
@@ -329,10 +255,7 @@ impl Compilation {
                             implementation.into_any(),
                             &slot,
                             None,
-                            [(
-                                DiagnosticRelatedLocationKind::RequirementOrigin,
-                                requirement.symbol(),
-                            )],
+                            [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
                         )?);
 
                         TraitRequirementResolution::Missing
@@ -347,11 +270,7 @@ impl Compilation {
             };
 
             let resolution = if let Some(selected) = selected {
-                let conformance = self.execution_contract_conformance(
-                    requirement.symbol(),
-                    selected,
-                    cancellation,
-                )?;
+                let conformance = self.execution_contract_conformance(requirement.symbol(), selected, cancellation)?;
 
                 let valid = *conformance.value();
 
@@ -376,12 +295,10 @@ impl Compilation {
                         duplicate.symbol(),
                         &slot,
                         None,
-                        matches[..index].iter().copied().map(|previous| {
-                            (
-                                DiagnosticRelatedLocationKind::FirstDeclaration,
-                                previous.symbol(),
-                            )
-                        }),
+                        matches[..index]
+                            .iter()
+                            .copied()
+                            .map(|previous| (DiagnosticRelatedLocationKind::FirstDeclaration, previous.symbol())),
                     )?);
 
                     duplicate_fulfillments.push(duplicate);
@@ -392,12 +309,7 @@ impl Compilation {
         let mut extra_fulfillments = Vec::new();
 
         for fulfillment in fulfillments {
-            let slot = member_slot(
-                symbols,
-                imported,
-                fulfillment.symbol(),
-                fulfillment_kind(fulfillment),
-            )?;
+            let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(fulfillment))?;
 
             if !requirement_slots.contains(&slot) {
                 extra_fulfillments.push(fulfillment);
@@ -405,12 +317,7 @@ impl Compilation {
         }
 
         for fulfillment in &extra_fulfillments {
-            let slot = member_slot(
-                symbols,
-                imported,
-                fulfillment.symbol(),
-                fulfillment_kind(*fulfillment),
-            )?;
+            let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(*fulfillment))?;
 
             diagnostics.add(conformance_diagnostic(
                 symbols,
@@ -442,17 +349,11 @@ impl Compilation {
         let diagnostic_count = |value| diagnostic_count(implementation, value);
 
         let type_value = |template: &TypeExpressionTemplate| {
-            crate::compilation::foreign::diagnostic::template_diagnostic_type(
-                self,
-                template,
-                cancellation,
-            )
+            crate::compilation::foreign::diagnostic::template_diagnostic_type(self, template, cancellation)
         };
 
         let mismatch = match mismatch {
-            TraitFulfillmentMismatch::MemberCategory => {
-                DiagnosticTraitFulfillmentMismatch::MemberCategory
-            }
+            TraitFulfillmentMismatch::MemberCategory => DiagnosticTraitFulfillmentMismatch::MemberCategory,
             TraitFulfillmentMismatch::Generic(mismatch) => match mismatch {
                 GenericSurfaceMismatch::FulfillmentIsNotGeneric => {
                     DiagnosticTraitFulfillmentMismatch::FulfillmentIsNotGeneric
@@ -463,36 +364,31 @@ impl Compilation {
                         provided: diagnostic_count(provided)?,
                     }
                 }
-                GenericSurfaceMismatch::ParameterCategory {
-                    ordinal,
-                    required,
-                    provided,
-                } => DiagnosticTraitFulfillmentMismatch::GenericParameterCategory {
-                    ordinal: diagnostic_count(ordinal)?,
-                    required: diagnostic_generic_category(required),
-                    provided: diagnostic_generic_category(provided),
-                },
-                GenericSurfaceMismatch::ConstantParameterType {
-                    ordinal,
-                    required,
-                    provided,
-                } => DiagnosticTraitFulfillmentMismatch::GenericConstantParameterType {
-                    ordinal: diagnostic_count(ordinal)?,
-                    required: type_value(&required)?,
-                    provided: type_value(&provided)?,
-                },
+                GenericSurfaceMismatch::ParameterCategory { ordinal, required, provided } => {
+                    DiagnosticTraitFulfillmentMismatch::GenericParameterCategory {
+                        ordinal: diagnostic_count(ordinal)?,
+                        required: diagnostic_generic_category(required),
+                        provided: diagnostic_generic_category(provided),
+                    }
+                }
+                GenericSurfaceMismatch::ConstantParameterType { ordinal, required, provided } => {
+                    DiagnosticTraitFulfillmentMismatch::GenericConstantParameterType {
+                        ordinal: diagnostic_count(ordinal)?,
+                        required: type_value(&required)?,
+                        provided: type_value(&provided)?,
+                    }
+                }
                 GenericSurfaceMismatch::Constraints(mismatch) => {
-                    DiagnosticTraitFulfillmentMismatch::GenericConstraints(
-                        diagnostic_generic_constraint_mismatch(implementation, mismatch)?,
-                    )
+                    DiagnosticTraitFulfillmentMismatch::GenericConstraints(diagnostic_generic_constraint_mismatch(
+                        implementation,
+                        mismatch,
+                    )?)
                 }
             },
-            TraitFulfillmentMismatch::Receiver { required, provided } => {
-                DiagnosticTraitFulfillmentMismatch::Receiver {
-                    required: required.map(diagnostic_receiver_mode),
-                    provided: provided.map(diagnostic_receiver_mode),
-                }
-            }
+            TraitFulfillmentMismatch::Receiver { required, provided } => DiagnosticTraitFulfillmentMismatch::Receiver {
+                required: required.map(diagnostic_receiver_mode),
+                provided: provided.map(diagnostic_receiver_mode),
+            },
             TraitFulfillmentMismatch::CallableConstness { required, provided } => {
                 DiagnosticTraitFulfillmentMismatch::CallableConstness {
                     required: diagnostic_callable_constness(required),
@@ -523,61 +419,52 @@ impl Compilation {
                     provided: diagnostic_count(provided)?,
                 }
             }
-            TraitFulfillmentMismatch::CallableParameterName {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::CallableParameterName {
-                ordinal: diagnostic_count(ordinal)?,
-                required: required.clone(),
-                provided: provided.clone(),
-            },
-            TraitFulfillmentMismatch::CallableParameterPosition {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::CallableParameterPosition {
-                ordinal: diagnostic_count(ordinal)?,
-                required: diagnostic_callable_position(required),
-                provided: diagnostic_callable_position(provided),
-            },
-            TraitFulfillmentMismatch::CallableParameterMode {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::CallableParameterMode {
-                ordinal: diagnostic_count(ordinal)?,
-                required: diagnostic_callable_parameter_mode(required),
-                provided: diagnostic_callable_parameter_mode(provided),
-            },
-            TraitFulfillmentMismatch::CallableParameterType {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::CallableParameterType {
-                ordinal: diagnostic_count(ordinal)?,
-                required: type_value(&required)?,
-                provided: type_value(&provided)?,
-            },
+            TraitFulfillmentMismatch::CallableParameterName { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::CallableParameterName {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: required.clone(),
+                    provided: provided.clone(),
+                }
+            }
+            TraitFulfillmentMismatch::CallableParameterPosition { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::CallableParameterPosition {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: diagnostic_callable_position(required),
+                    provided: diagnostic_callable_position(provided),
+                }
+            }
+            TraitFulfillmentMismatch::CallableParameterMode { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::CallableParameterMode {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: diagnostic_callable_parameter_mode(required),
+                    provided: diagnostic_callable_parameter_mode(provided),
+                }
+            }
+            TraitFulfillmentMismatch::CallableParameterType { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::CallableParameterType {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: type_value(&required)?,
+                    provided: type_value(&provided)?,
+                }
+            }
             TraitFulfillmentMismatch::CallableResultType { required, provided } => {
                 DiagnosticTraitFulfillmentMismatch::CallableResultType {
                     required: type_value(&required)?,
                     provided: type_value(&provided)?,
                 }
             }
-            TraitFulfillmentMismatch::CallableParameterDefault {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::CallableParameterDefault {
-                ordinal: diagnostic_count(ordinal)?,
-                required,
-                provided,
-            },
+            TraitFulfillmentMismatch::CallableParameterDefault { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::CallableParameterDefault {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required,
+                    provided,
+                }
+            }
             TraitFulfillmentMismatch::CallableContract(mismatch) => {
-                DiagnosticTraitFulfillmentMismatch::CallableContract(
-                    diagnostic_callable_contract_mismatch(implementation, mismatch)?,
-                )
+                DiagnosticTraitFulfillmentMismatch::CallableContract(diagnostic_callable_contract_mismatch(
+                    implementation,
+                    mismatch,
+                )?)
             }
             TraitFulfillmentMismatch::ConstantType { required, provided } => {
                 DiagnosticTraitFulfillmentMismatch::ConstantType {
@@ -585,9 +472,7 @@ impl Compilation {
                     provided: type_value(&provided)?,
                 }
             }
-            TraitFulfillmentMismatch::TypeValueUnavailable => {
-                DiagnosticTraitFulfillmentMismatch::TypeValueUnavailable
-            }
+            TraitFulfillmentMismatch::TypeValueUnavailable => DiagnosticTraitFulfillmentMismatch::TypeValueUnavailable,
             TraitFulfillmentMismatch::PredicateTrust { required, provided } => {
                 DiagnosticTraitFulfillmentMismatch::PredicateTrust { required, provided }
             }
@@ -597,34 +482,27 @@ impl Compilation {
                     provided: diagnostic_count(provided)?,
                 }
             }
-            TraitFulfillmentMismatch::PredicateParameterName {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::PredicateParameterName {
-                ordinal: diagnostic_count(ordinal)?,
-                required: required.clone(),
-                provided: provided.clone(),
-            },
-            TraitFulfillmentMismatch::PredicateParameterType {
-                ordinal,
-                required,
-                provided,
-            } => DiagnosticTraitFulfillmentMismatch::PredicateParameterType {
-                ordinal: diagnostic_count(ordinal)?,
-                required: type_value(&required)?,
-                provided: type_value(&provided)?,
-            },
+            TraitFulfillmentMismatch::PredicateParameterName { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::PredicateParameterName {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: required.clone(),
+                    provided: provided.clone(),
+                }
+            }
+            TraitFulfillmentMismatch::PredicateParameterType { ordinal, required, provided } => {
+                DiagnosticTraitFulfillmentMismatch::PredicateParameterType {
+                    ordinal: diagnostic_count(ordinal)?,
+                    required: type_value(&required)?,
+                    provided: type_value(&provided)?,
+                }
+            }
         };
 
         Ok(mismatch)
     }
 }
 
-fn diagnostic_count(
-    implementation: ImplementationSymbolId,
-    value: usize,
-) -> Result<u64, FactQueryError> {
+fn diagnostic_count(implementation: ImplementationSymbolId, value: usize) -> Result<u64, FactQueryError> {
     u64::try_from(value).map_err(|_| {
         crate::compilation::SemanticQueryFailure::contract(
             crate::compilation::SemanticQueryContext::Symbol(implementation.into_any()),
@@ -644,24 +522,20 @@ fn diagnostic_generic_constraint_mismatch(
     let diagnostic_count = |value| diagnostic_count(implementation, value);
 
     let mismatch = match mismatch {
-        GenericConstraintMismatch::Count { required, provided } => {
-            DiagnosticGenericConstraintMismatch::Count {
-                required: diagnostic_count(required)?,
-                provided: diagnostic_count(provided)?,
-            }
-        }
+        GenericConstraintMismatch::Count { required, provided } => DiagnosticGenericConstraintMismatch::Count {
+            required: diagnostic_count(required)?,
+            provided: diagnostic_count(provided)?,
+        },
         GenericConstraintMismatch::Ordinal { index } => {
             DiagnosticGenericConstraintMismatch::Ordinal(diagnostic_count(index)?)
         }
-        GenericConstraintMismatch::Category {
-            index,
-            required,
-            provided,
-        } => DiagnosticGenericConstraintMismatch::Category {
-            index: diagnostic_count(index)?,
-            required: diagnostic_constraint_category(required),
-            provided: diagnostic_constraint_category(provided),
-        },
+        GenericConstraintMismatch::Category { index, required, provided } => {
+            DiagnosticGenericConstraintMismatch::Category {
+                index: diagnostic_count(index)?,
+                required: diagnostic_constraint_category(required),
+                provided: diagnostic_constraint_category(provided),
+            }
+        }
         GenericConstraintMismatch::PredicateDependencies { index } => {
             DiagnosticGenericConstraintMismatch::PredicateDependencies(diagnostic_count(index)?)
         }
@@ -683,38 +557,31 @@ fn diagnostic_callable_contract_mismatch(
     let diagnostic_count = |value| diagnostic_count(implementation, value);
 
     let mismatch = match mismatch {
-        CallableContractMismatch::ClauseCount {
-            surface,
-            required,
-            provided,
-        } => DiagnosticCallableContractMismatch::ClauseCount {
-            surface: diagnostic_callable_contract_surface(surface),
-            required: diagnostic_count(required)?,
-            provided: diagnostic_count(provided)?,
-        },
+        CallableContractMismatch::ClauseCount { surface, required, provided } => {
+            DiagnosticCallableContractMismatch::ClauseCount {
+                surface: diagnostic_callable_contract_surface(surface),
+                required: diagnostic_count(required)?,
+                provided: diagnostic_count(provided)?,
+            }
+        }
         CallableContractMismatch::ClauseOrdinal { surface, index } => {
             DiagnosticCallableContractMismatch::ClauseOrdinal {
                 surface: diagnostic_callable_contract_surface(surface),
                 index: diagnostic_count(index)?,
             }
         }
-        CallableContractMismatch::ClauseKind { surface, index } => {
-            DiagnosticCallableContractMismatch::ClauseKind {
-                surface: diagnostic_callable_contract_surface(surface),
-                index: diagnostic_count(index)?,
-            }
-        }
-        CallableContractMismatch::ClauseCategory {
-            surface,
-            index,
-            required,
-            provided,
-        } => DiagnosticCallableContractMismatch::ClauseCategory {
+        CallableContractMismatch::ClauseKind { surface, index } => DiagnosticCallableContractMismatch::ClauseKind {
             surface: diagnostic_callable_contract_surface(surface),
             index: diagnostic_count(index)?,
-            required: diagnostic_callable_clause_category(required),
-            provided: diagnostic_callable_clause_category(provided),
         },
+        CallableContractMismatch::ClauseCategory { surface, index, required, provided } => {
+            DiagnosticCallableContractMismatch::ClauseCategory {
+                surface: diagnostic_callable_contract_surface(surface),
+                index: diagnostic_count(index)?,
+                required: diagnostic_callable_clause_category(required),
+                provided: diagnostic_callable_clause_category(provided),
+            }
+        }
         CallableContractMismatch::PredicateDependencies { surface, index } => {
             DiagnosticCallableContractMismatch::PredicateDependencies {
                 surface: diagnostic_callable_contract_surface(surface),
@@ -733,12 +600,10 @@ fn diagnostic_callable_contract_mismatch(
                 index: diagnostic_count(index)?,
             }
         }
-        CallableContractMismatch::Behavior { phase, component } => {
-            DiagnosticCallableContractMismatch::Behavior {
-                phase: diagnostic_callable_behavior_phase(phase),
-                component: diagnostic_callable_behavior_component(component),
-            }
-        }
+        CallableContractMismatch::Behavior { phase, component } => DiagnosticCallableContractMismatch::Behavior {
+            phase: diagnostic_callable_behavior_phase(phase),
+            component: diagnostic_callable_behavior_component(component),
+        },
         CallableContractMismatch::DeferredExecutionPresence => {
             DiagnosticCallableContractMismatch::DeferredExecutionPresence
         }
@@ -759,23 +624,17 @@ const fn diagnostic_callable_clause_category(
     value: CallableContractClauseCategory,
 ) -> DiagnosticCallableContractClauseCategory {
     match value {
-        CallableContractClauseCategory::Predicate => {
-            DiagnosticCallableContractClauseCategory::Predicate
-        }
+        CallableContractClauseCategory::Predicate => DiagnosticCallableContractClauseCategory::Predicate,
         CallableContractClauseCategory::TraitSatisfaction => {
             DiagnosticCallableContractClauseCategory::TraitSatisfaction
         }
     }
 }
 
-const fn diagnostic_callable_behavior_phase(
-    value: CallableBehaviorPhase,
-) -> DiagnosticCallableBehaviorPhase {
+const fn diagnostic_callable_behavior_phase(value: CallableBehaviorPhase) -> DiagnosticCallableBehaviorPhase {
     match value {
         CallableBehaviorPhase::Invocation => DiagnosticCallableBehaviorPhase::Invocation,
-        CallableBehaviorPhase::DeferredExecution => {
-            DiagnosticCallableBehaviorPhase::DeferredExecution
-        }
+        CallableBehaviorPhase::DeferredExecution => DiagnosticCallableBehaviorPhase::DeferredExecution,
     }
 }
 
@@ -784,27 +643,15 @@ const fn diagnostic_callable_behavior_component(
 ) -> DiagnosticCallableBehaviorComponent {
     match value {
         CallableBehaviorComponent::Effects => DiagnosticCallableBehaviorComponent::Effects,
-        CallableBehaviorComponent::Capabilities => {
-            DiagnosticCallableBehaviorComponent::Capabilities
-        }
-        CallableBehaviorComponent::TrustedCapabilities => {
-            DiagnosticCallableBehaviorComponent::TrustedCapabilities
-        }
-        CallableBehaviorComponent::ExecutionRequirements => {
-            DiagnosticCallableBehaviorComponent::ExecutionRequirements
-        }
-        CallableBehaviorComponent::LifecycleObligations => {
-            DiagnosticCallableBehaviorComponent::LifecycleObligations
-        }
-        CallableBehaviorComponent::Dependencies => {
-            DiagnosticCallableBehaviorComponent::Dependencies
-        }
+        CallableBehaviorComponent::Capabilities => DiagnosticCallableBehaviorComponent::Capabilities,
+        CallableBehaviorComponent::TrustedCapabilities => DiagnosticCallableBehaviorComponent::TrustedCapabilities,
+        CallableBehaviorComponent::ExecutionRequirements => DiagnosticCallableBehaviorComponent::ExecutionRequirements,
+        CallableBehaviorComponent::LifecycleObligations => DiagnosticCallableBehaviorComponent::LifecycleObligations,
+        CallableBehaviorComponent::Dependencies => DiagnosticCallableBehaviorComponent::Dependencies,
     }
 }
 
-const fn diagnostic_generic_category(
-    category: GenericParameterCategory,
-) -> DiagnosticGenericParameterCategory {
+const fn diagnostic_generic_category(category: GenericParameterCategory) -> DiagnosticGenericParameterCategory {
     match category {
         GenericParameterCategory::Type => DiagnosticGenericParameterCategory::Type,
         GenericParameterCategory::Constant => DiagnosticGenericParameterCategory::Constant,
@@ -820,16 +667,10 @@ const fn diagnostic_receiver_mode(mode: bray_symbols::ReceiverMode) -> Diagnosti
     }
 }
 
-const fn diagnostic_callable_contract_surface(
-    value: CallableContractSurface,
-) -> DiagnosticCallableContractSurface {
+const fn diagnostic_callable_contract_surface(value: CallableContractSurface) -> DiagnosticCallableContractSurface {
     match value {
-        CallableContractSurface::InvocationPreconditions => {
-            DiagnosticCallableContractSurface::InvocationPreconditions
-        }
-        CallableContractSurface::StaticConstraints => {
-            DiagnosticCallableContractSurface::StaticConstraints
-        }
+        CallableContractSurface::InvocationPreconditions => DiagnosticCallableContractSurface::InvocationPreconditions,
+        CallableContractSurface::StaticConstraints => DiagnosticCallableContractSurface::StaticConstraints,
         CallableContractSurface::CompletionPostconditions => {
             DiagnosticCallableContractSurface::CompletionPostconditions
         }
@@ -866,55 +707,13 @@ fn trait_requirements(trait_symbol: &bray_symbols::TraitSymbol) -> Vec<TraitMemb
         .iter()
         .copied()
         .map(TraitMemberRequirementId::Callable)
-        .chain(
-            trait_symbol
-                .constant_members()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::Constant),
-        )
-        .chain(
-            trait_symbol
-                .type_members()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::Type),
-        )
-        .chain(
-            trait_symbol
-                .predicate_members()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::Predicate),
-        )
-        .chain(
-            trait_symbol
-                .finalizer_requirements()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::Finalizer),
-        )
-        .chain(
-            trait_symbol
-                .destructor_requirements()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::Destructor),
-        )
-        .chain(
-            trait_symbol
-                .scope_enter_requirements()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::ScopeEnter),
-        )
-        .chain(
-            trait_symbol
-                .scope_exit_requirements()
-                .iter()
-                .copied()
-                .map(TraitMemberRequirementId::ScopeExit),
-        )
+        .chain(trait_symbol.constant_members().iter().copied().map(TraitMemberRequirementId::Constant))
+        .chain(trait_symbol.type_members().iter().copied().map(TraitMemberRequirementId::Type))
+        .chain(trait_symbol.predicate_members().iter().copied().map(TraitMemberRequirementId::Predicate))
+        .chain(trait_symbol.finalizer_requirements().iter().copied().map(TraitMemberRequirementId::Finalizer))
+        .chain(trait_symbol.destructor_requirements().iter().copied().map(TraitMemberRequirementId::Destructor))
+        .chain(trait_symbol.scope_enter_requirements().iter().copied().map(TraitMemberRequirementId::ScopeEnter))
+        .chain(trait_symbol.scope_exit_requirements().iter().copied().map(TraitMemberRequirementId::ScopeExit))
         .collect()
 }
 
@@ -938,68 +737,20 @@ fn implementation_fulfillments(
                 .iter()
                 .copied()
                 .map(TraitMemberFulfillmentId::Callable)
+                .chain(implementation.constant_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Constant))
+                .chain(implementation.type_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Type))
+                .chain(implementation.predicate_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Predicate))
+                .chain(implementation.constructors().iter().copied().map(TraitMemberFulfillmentId::Constructor))
                 .chain(
-                    implementation
-                        .constant_fulfillments()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Constant),
+                    implementation.callable_overloads().iter().copied().map(TraitMemberFulfillmentId::CallableOverload),
+                )
+                .chain(implementation.finalizers().iter().copied().map(TraitMemberFulfillmentId::Finalizer))
+                .chain(implementation.destructors().iter().copied().map(TraitMemberFulfillmentId::Destructor))
+                .chain(
+                    implementation.scope_enter_fulfillments().iter().copied().map(TraitMemberFulfillmentId::ScopeEnter),
                 )
                 .chain(
-                    implementation
-                        .type_fulfillments()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Type),
-                )
-                .chain(
-                    implementation
-                        .predicate_fulfillments()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Predicate),
-                )
-                .chain(
-                    implementation
-                        .constructors()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Constructor),
-                )
-                .chain(
-                    implementation
-                        .callable_overloads()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::CallableOverload),
-                )
-                .chain(
-                    implementation
-                        .finalizers()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Finalizer),
-                )
-                .chain(
-                    implementation
-                        .destructors()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::Destructor),
-                )
-                .chain(
-                    implementation
-                        .scope_enter_fulfillments()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::ScopeEnter),
-                )
-                .chain(
-                    implementation
-                        .scope_exit_fulfillments()
-                        .iter()
-                        .copied()
-                        .map(TraitMemberFulfillmentId::ScopeExit),
+                    implementation.scope_exit_fulfillments().iter().copied().map(TraitMemberFulfillmentId::ScopeExit),
                 )
                 .collect()
         }};
@@ -1036,25 +787,20 @@ fn sort_by_symbol_key<T>(
     for value in values.iter() {
         let symbol = symbol(value);
 
-        let key = symbols
-            .symbol_key(symbol)
-            .or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol)));
+        let key = symbols.symbol_key(symbol).or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol)));
 
         if key.is_none() {
             return Err(crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(symbol),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SymbolKey,
-                ),
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::SymbolKey),
             )
             .into());
         }
     }
 
     values.sort_by(|left, right| {
-        let left = symbols
-            .symbol_key(symbol(left))
-            .or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol(left))));
+        let left =
+            symbols.symbol_key(symbol(left)).or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol(left))));
 
         let right = symbols
             .symbol_key(symbol(right))
@@ -1097,9 +843,7 @@ fn member_slot(
         .ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(symbol),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::MemberName,
-                ),
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::MemberName),
             )
         })?;
 
@@ -1141,8 +885,7 @@ fn type_fulfillment_bindings(
     requirements: &[TraitMemberRequirementId],
     fulfillments: &BTreeMap<MemberSlot, Vec<TraitMemberFulfillmentId>>,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) -> Result<BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>, FactQueryError>
-{
+) -> Result<BTreeMap<bray_symbols::TraitTypeMemberSymbolId, TypeExpressionTemplate>, FactQueryError> {
     let mut bindings = BTreeMap::new();
 
     for requirement in requirements {
@@ -1159,9 +902,7 @@ fn type_fulfillment_bindings(
         };
 
         let value = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(
-                *fulfillment,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(*fulfillment))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         *diagnostics = diagnostics.merged(value.diagnostics());
@@ -1178,18 +919,14 @@ fn subject_lifecycle_fulfillments(
     subject: bray_symbols::TypeId,
     cancellation: &CancellationToken,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
-) -> Result<
-    BTreeMap<MemberSlot, (bray_symbols::AnySymbolId, bray_symbols::CallableSymbolId)>,
-    FactQueryError,
-> {
+) -> Result<BTreeMap<MemberSlot, (bray_symbols::AnySymbolId, bray_symbols::CallableSymbolId)>, FactQueryError> {
     let subject = values.type_data(subject);
 
     let bray_symbols::TypeData::Named { definition, .. } = subject else {
         return Ok(BTreeMap::new());
     };
 
-    let surface =
-        compilation.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
+    let surface = compilation.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
 
     *diagnostics = diagnostics.merged(surface.diagnostics());
 
@@ -1204,16 +941,15 @@ fn subject_lifecycle_fulfillments(
             | bray_symbols::TypeAssociatedLifecycleSlot::ScopeExit => continue,
         };
 
-        let callable =
-            bray_symbols::CallableSymbolId::try_from_any(member.id()).ok_or_else(|| {
-                crate::compilation::SemanticQueryFailure::contract(
-                    crate::compilation::SemanticQueryContext::Symbol(member.id()),
-                    crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {
-                        expected: crate::compilation::SemanticSymbolCategory::Callable,
-                        actual: member.id().kind(),
-                    },
-                )
-            })?;
+        let callable = bray_symbols::CallableSymbolId::try_from_any(member.id()).ok_or_else(|| {
+            crate::compilation::SemanticQueryFailure::contract(
+                crate::compilation::SemanticQueryContext::Symbol(member.id()),
+                crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {
+                    expected: crate::compilation::SemanticSymbolCategory::Callable,
+                    actual: member.id().kind(),
+                },
+            )
+        })?;
 
         fulfillments.insert(slot, (member.id(), callable));
     }
@@ -1229,9 +965,7 @@ fn requirement_has_default(
     match requirement {
         TraitMemberRequirementId::Callable(requirement) => {
             let signature = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                    requirement.into(),
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(requirement.into()))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             *diagnostics = diagnostics.merged(signature.diagnostics());
@@ -1240,31 +974,21 @@ fn requirement_has_default(
         }
         TraitMemberRequirementId::Constant(requirement) => {
             let definition = binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<TraitConstantMemberDefinitionQuery>::new(requirement),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantMemberDefinitionQuery>::new(requirement))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             *diagnostics = diagnostics.merged(definition.diagnostics());
 
-            Ok(matches!(
-                definition.value(),
-                ConstantDefinitionState::Defined(_)
-            ))
+            Ok(matches!(definition.value(), ConstantDefinitionState::Defined(_)))
         }
         TraitMemberRequirementId::Predicate(requirement) => {
             let definition = binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<TraitPredicateMemberDefinitionQuery>::new(requirement),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<TraitPredicateMemberDefinitionQuery>::new(requirement))
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             *diagnostics = diagnostics.merged(definition.diagnostics());
 
-            Ok(matches!(
-                definition.value(),
-                PredicateDefinitionState::Defined(_)
-            ))
+            Ok(matches!(definition.value(), PredicateDefinitionState::Defined(_)))
         }
         TraitMemberRequirementId::Type(_)
         | TraitMemberRequirementId::Finalizer(_)
@@ -1282,44 +1006,27 @@ fn conformance_diagnostic(
     mismatch: Option<DiagnosticTraitFulfillmentMismatch>,
     related: impl IntoIterator<Item = (DiagnosticRelatedLocationKind, bray_symbols::AnySymbolId)>,
 ) -> Result<Diagnostic, FactQueryError> {
-    let anchor = symbols
-        .declaration_syntax_anchor(span_symbol)
-        .ok_or_else(|| {
-            crate::compilation::SemanticQueryFailure::contract(
-                crate::compilation::SemanticQueryContext::Symbol(span_symbol),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SourceAnchor,
-                ),
-            )
-        })?;
+    let anchor = symbols.declaration_syntax_anchor(span_symbol).ok_or_else(|| {
+        crate::compilation::SemanticQueryFailure::contract(
+            crate::compilation::SemanticQueryContext::Symbol(span_symbol),
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::SourceAnchor),
+        )
+    })?;
 
     let member = match slot {
         MemberSlot::Named(_, name) => DiagnosticArg::trait_member_name(bray_diagnostics::DiagnosticName::of(&name)),
-        MemberSlot::Constructor => {
-            DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ConstructKeyword)
-        }
-        MemberSlot::Finalizer => {
-            DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::FinalizeKeyword)
-        }
-        MemberSlot::Destructor => {
-            DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::DestructKeyword)
-        }
-        MemberSlot::ScopeEnter => {
-            DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::EnterKeyword)
-        }
-        MemberSlot::ScopeExit => {
-            DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ExitKeyword)
-        }
+        MemberSlot::Constructor => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ConstructKeyword),
+        MemberSlot::Finalizer => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::FinalizeKeyword),
+        MemberSlot::Destructor => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::DestructKeyword),
+        MemberSlot::ScopeEnter => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::EnterKeyword),
+        MemberSlot::ScopeExit => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ExitKeyword),
     };
 
     let primary_span = SourceSpan::new(anchor.source_id(), anchor.range());
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_primary_span(primary_span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::TraitFulfillment,
-            primary_span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TraitFulfillment, primary_span))
         .with_arg(member)
         .with_optional_arg(mismatch.map(DiagnosticArg::trait_fulfillment_mismatch));
 
@@ -1342,8 +1049,8 @@ mod tests {
     use std::sync::Arc;
 
     use bray_diagnostics::{
-        DiagnosticArgValue, DiagnosticGenericParameterCategory, DiagnosticKind,
-        DiagnosticRelatedLocationKind, DiagnosticTraitFulfillmentMismatch,
+        DiagnosticArgValue, DiagnosticGenericParameterCategory, DiagnosticKind, DiagnosticRelatedLocationKind,
+        DiagnosticTraitFulfillmentMismatch,
     };
     use bray_messages::DiagnosticRenderer;
     use bray_symbols::{ImplementationSymbolId, SymbolOrigin, TraitRequirementResolution};
@@ -1366,9 +1073,8 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let implementation = symbols
             .inherent_implementations()
@@ -1432,13 +1138,7 @@ mod tests {
 
         let implementation = source_implementation(&compilation);
 
-        assert_eq!(
-            compilation
-                .state
-                .trait_implementation_conformance
-                .is_published(&implementation),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.trait_implementation_conformance.is_published(&implementation), Ok(false));
 
         let first = compilation
             .trait_implementation_conformance(implementation)
@@ -1463,9 +1163,7 @@ mod tests {
         let dependencies = compilation
             .state
             .fact_runtime
-            .dependencies(&CompilationFactKey::TraitImplementationConformance(
-                implementation,
-            ))
+            .dependencies(&CompilationFactKey::TraitImplementationConformance(implementation))
             .unwrap_or_else(|error| panic!("dependencies must be readable: {error:?}"))
             .unwrap_or_else(|| panic!("conformance must be published"));
 
@@ -1476,23 +1174,11 @@ mod tests {
     fn trusted_trait_implementations_must_stay_within_the_capability_envelope() {
         for (required, provided, valid) in [
             ("uses(raw_memory, unchecked_init)", "", true),
-            (
-                "uses(raw_memory, unchecked_init)",
-                "uses(unchecked_init)",
-                true,
-            ),
-            (
-                "uses(raw_memory, unchecked_init)",
-                "uses(unchecked_init, raw_memory)",
-                true,
-            ),
+            ("uses(raw_memory, unchecked_init)", "uses(unchecked_init)", true),
+            ("uses(raw_memory, unchecked_init)", "uses(unchecked_init, raw_memory)", true),
             ("uses(raw_memory)", "uses(raw_memory)", true),
             ("uses(raw_memory)", "uses(unchecked_init)", false),
-            (
-                "uses(raw_memory)",
-                "uses(raw_memory, unchecked_init)",
-                false,
-            ),
+            ("uses(raw_memory)", "uses(raw_memory, unchecked_init)", false),
             ("", "uses(raw_memory)", false),
             ("uses(raw_memory)", "uses(intrinsic)", false),
             ("uses(raw_memory)", "uses(foreign_call)", false),
@@ -1599,12 +1285,7 @@ mod tests {
                 .trait_implementation_conformance(source_implementation(&compilation))
                 .expect("static Self conformance must publish");
 
-            assert_eq!(
-                result.value().is_valid(),
-                valid,
-                "{source}: {:?}",
-                result.diagnostics()
-            );
+            assert_eq!(result.value().is_valid(), valid, "{source}: {:?}", result.diagnostics());
 
             if valid {
                 let diagnostics = compilation.check_diagnostics();
@@ -1679,10 +1360,7 @@ mod tests {
             .trait_implementation_conformance(source_implementation(&compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingMissingTraitFulfillment,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingMissingTraitFulfillment);
 
         let diagnostics = result.diagnostics().iter().collect::<Vec<_>>();
 
@@ -1692,10 +1370,7 @@ mod tests {
 
         assert_eq!(diagnostic.related_locations().len(), 1);
 
-        assert_eq!(
-            diagnostic.related_locations()[0].kind(),
-            DiagnosticRelatedLocationKind::RequirementOrigin
-        );
+        assert_eq!(diagnostic.related_locations()[0].kind(), DiagnosticRelatedLocationKind::RequirementOrigin);
     }
 
     #[test]
@@ -1714,10 +1389,7 @@ mod tests {
             .trait_implementation_conformance(source_implementation(&compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingExtraTraitFulfillment,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingExtraTraitFulfillment);
 
         assert_eq!(
             crate::test_support::diagnostic_kinds(result.diagnostics()),
@@ -1828,10 +1500,7 @@ mod tests {
             [DiagnosticKind::CheckingIncompatibleTraitFulfillment]
         );
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingIncompatibleTraitFulfillment);
 
         let diagnostics = result.diagnostics().iter().collect::<Vec<_>>();
 
@@ -1850,9 +1519,12 @@ mod tests {
             )
         )));
 
-        assert!(diagnostic.related_locations().iter().any(|location| {
-            location.kind() == DiagnosticRelatedLocationKind::RequirementOrigin
-        }));
+        assert!(
+            diagnostic
+                .related_locations()
+                .iter()
+                .any(|location| { location.kind() == DiagnosticRelatedLocationKind::RequirementOrigin })
+        );
 
         assert_eq!(
             DiagnosticRenderer::english().render(diagnostic).message(),
@@ -1919,11 +1591,7 @@ mod tests {
 
         assert_valid_conformance(&compilation);
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
     }
 
     #[test]
@@ -1967,10 +1635,7 @@ mod tests {
         assert_eq!(result.value().duplicate_fulfillments().len(), 1);
         assert!(!result.value().is_valid());
 
-        assert_goal_state_diagnostic_kind(
-            result.diagnostics(),
-            DiagnosticKind::CheckingDuplicateTraitFulfillment,
-        );
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::CheckingDuplicateTraitFulfillment);
 
         let diagnostics = result.diagnostics().iter().collect::<Vec<_>>();
 
@@ -1980,10 +1645,7 @@ mod tests {
 
         assert_eq!(diagnostic.related_locations().len(), 1);
 
-        assert_eq!(
-            diagnostic.related_locations()[0].kind(),
-            DiagnosticRelatedLocationKind::FirstDeclaration
-        );
+        assert_eq!(diagnostic.related_locations()[0].kind(), DiagnosticRelatedLocationKind::FirstDeclaration);
     }
 
     #[test]
@@ -2017,18 +1679,17 @@ mod tests {
             .trait_implementation_conformance(source_implementation(&compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         assert!(result.value().is_valid());
 
-        assert!(result.value().requirements().iter().all(|entry| matches!(
-            entry.resolution(),
-            TraitRequirementResolution::SubjectLifecycle(_)
-        )));
+        assert!(
+            result
+                .value()
+                .requirements()
+                .iter()
+                .all(|entry| matches!(entry.resolution(), TraitRequirementResolution::SubjectLifecycle(_)))
+        );
     }
 
     /// Asserts that the only source implementation conforms without diagnostics.
@@ -2038,19 +1699,14 @@ mod tests {
             .trait_implementation_conformance(source_implementation(compilation))
             .unwrap_or_else(|error| panic!("conformance must publish: {error:?}"));
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         assert!(result.value().is_valid());
     }
 
     fn source_implementation(compilation: &crate::Compilation) -> ImplementationSymbolId {
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         symbols
             .unnamed_trait_implementations()

@@ -15,12 +15,7 @@ const TEXT_MEMBER: &str = "-text.o";
 const TIMEZONE_MEMBER: &str = "-timezone.o";
 const DATABASE_MEMBER: &str = "-tz.o";
 
-pub(super) fn audit(
-    root: &Path,
-    output: &Path,
-    toolchain: &Path,
-    target: NativeTarget,
-) -> Result<(), BuildError> {
+pub(super) fn audit(root: &Path, output: &Path, toolchain: &Path, target: NativeTarget) -> Result<(), BuildError> {
     let temporal = platform_archive(toolchain, target, PlatformServiceRole::TimeDateValidate)?;
     let temporal_include = root.join("crates/bray-platform-abi/native/temporal/include");
 
@@ -28,60 +23,20 @@ pub(super) fn audit(
 
     fs::create_dir(&output).map_err(|error| BuildError::write(&output, error))?;
 
-    let civil = link_fixture(
-        root,
-        &output,
-        &temporal_include,
-        &temporal,
-        target,
-        "provider-retention-civil",
-    )?;
+    let civil = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-civil")?;
 
-    require_members(
-        &civil,
-        &[CIVIL_MEMBER],
-        &[TEXT_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER],
-        "civil-date",
-    )?;
+    require_members(&civil, &[CIVIL_MEMBER], &[TEXT_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER], "civil-date")?;
 
-    let text = link_fixture(
-        root,
-        &output,
-        &temporal_include,
-        &temporal,
-        target,
-        "provider-retention-text",
-    )?;
+    let text = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-text")?;
 
-    require_members(
-        &text,
-        &[TEXT_MEMBER],
-        &[CIVIL_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER],
-        "parse-format",
-    )?;
+    require_members(&text, &[TEXT_MEMBER], &[CIVIL_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER], "parse-format")?;
 
-    let timezone = link_fixture(
-        root,
-        &output,
-        &temporal_include,
-        &temporal,
-        target,
-        "provider-retention-timezone",
-    )?;
+    let timezone = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-timezone")?;
 
-    require_members(
-        &timezone,
-        &[TIMEZONE_MEMBER, DATABASE_MEMBER],
-        &[CIVIL_MEMBER, TEXT_MEMBER],
-        "named-timezone",
-    )?;
+    require_members(&timezone, &[TIMEZONE_MEMBER, DATABASE_MEMBER], &[CIVIL_MEMBER, TEXT_MEMBER], "named-timezone")?;
 
     if target.object_format() == ObjectFormat::Coff {
-        let dynamic = platform_archive(
-            toolchain,
-            target,
-            PlatformServiceRole::DynamicLibraryOpenPath,
-        )?;
+        let dynamic = platform_archive(toolchain, target, PlatformServiceRole::DynamicLibraryOpenPath)?;
 
         let dynamic_include = root.join("crates/bray-platform-abi/native/dynamic/include");
         let contract = output.join("bray_dynamic_contract.h");
@@ -89,14 +44,7 @@ pub(super) fn audit(
         fs::copy(root.join("xtask/fixtures/dynamic-contract.h"), &contract)
             .map_err(|error| BuildError::write(&contract, error))?;
 
-        link_fixture(
-            root,
-            &output,
-            &dynamic_include,
-            &dynamic,
-            target,
-            "dynamic-unaligned-path",
-        )?;
+        link_fixture(root, &output, &dynamic_include, &dynamic, target, "dynamic-unaligned-path")?;
     }
 
     Ok(())
@@ -119,16 +67,11 @@ fn platform_archive(
     let artifacts = manifest
         .targets()
         .iter()
-        .find(|artifacts| {
-            artifacts.target() == &target.identity() && artifacts.runtime_abi() == abi
-        })
+        .find(|artifacts| artifacts.target() == &target.identity() && artifacts.runtime_abi() == abi)
         .ok_or_else(|| {
             BuildError::conformance(
                 "native provider retention",
-                format!(
-                    "standard-library artifacts are unavailable for {}",
-                    target.as_str()
-                ),
+                format!("standard-library artifacts are unavailable for {}", target.as_str()),
             )
         })?;
 
@@ -142,10 +85,7 @@ fn platform_archive(
         .ok_or_else(|| {
             BuildError::conformance(
                 "native provider retention",
-                format!(
-                    "platform provider archive is unavailable for {}",
-                    target.as_str()
-                ),
+                format!("platform provider archive is unavailable for {}", target.as_str()),
             )
         })?;
 
@@ -168,13 +108,9 @@ fn link_fixture(
     let map = output.join(format!("{name}.map"));
 
     let clang =
-        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-            .map_err(|error| {
-                BuildError::conformance(
-                    "native provider retention",
-                    format!("clang is unavailable: {error}"),
-                )
-            })?;
+        bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver).map_err(|error| {
+            BuildError::conformance("native provider retention", format!("clang is unavailable: {error}"))
+        })?;
 
     let mut command = Command::new(clang);
 
@@ -255,11 +191,7 @@ fn append_native_links(
     Ok(())
 }
 
-fn configure_link_map(
-    command: &mut Command,
-    format: ObjectFormat,
-    map: &Path,
-) -> Result<(), BuildError> {
+fn configure_link_map(command: &mut Command, format: ObjectFormat, map: &Path) -> Result<(), BuildError> {
     let family = match format {
         ObjectFormat::Coff => {
             command.arg("-Xlinker").arg("/OPT:REF");
@@ -292,12 +224,7 @@ fn configure_link_map(
     Ok(())
 }
 
-fn require_members(
-    map: &str,
-    required: &[&str],
-    forbidden: &[&str],
-    fixture: &str,
-) -> Result<(), BuildError> {
+fn require_members(map: &str, required: &[&str], forbidden: &[&str], fixture: &str) -> Result<(), BuildError> {
     let map = map.to_ascii_lowercase();
 
     for member in required {

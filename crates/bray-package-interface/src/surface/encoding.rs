@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, InterfaceSymbolId,
-    SymbolKey, SymbolKeyData, SymbolOrdinal,
+    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, InterfaceSymbolId, SymbolKey, SymbolKeyData,
+    SymbolOrdinal,
 };
 
 use super::{InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface};
@@ -67,11 +67,7 @@ impl StringEncoder {
         let values: Vec<_> = values.into_iter().collect();
 
         // Encoding owns this short-lived index. Cloned strings avoid self-referential storage.
-        let ids = values
-            .iter()
-            .enumerate()
-            .map(|(index, value)| (value.clone(), checked_u32(index)))
-            .collect();
+        let ids = values.iter().enumerate().map(|(index, value)| (value.clone(), checked_u32(index))).collect();
 
         Self { values, ids }
     }
@@ -119,9 +115,7 @@ fn collect_key_strings(key: &ExternalSymbolKey, values: &mut BTreeSet<String>) {
                 current = Some(package);
                 continue;
             }
-            ExternalSymbolKeyData::Declaration {
-                owner, identity, ..
-            } => {
+            ExternalSymbolKeyData::Declaration { owner, identity, .. } => {
                 if let ExternalDeclarationIdentity::Name(name) = identity {
                     values.insert(name.as_str().to_owned());
                 }
@@ -139,10 +133,7 @@ fn collect_key_strings(key: &ExternalSymbolKey, values: &mut BTreeSet<String>) {
     }
 }
 
-fn encode_metadata(
-    surface: &PackageInterfaceSurface,
-    strings: &StringEncoder,
-) -> EncodedSurfaceSection {
+fn encode_metadata(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
     let identity = surface.identity();
     let mut encoder = WireEncoder::new();
 
@@ -155,10 +146,7 @@ fn encode_metadata(
     encoded_section(InterfaceSectionTag::PackageMetadata, 1, encoder)
 }
 
-fn encode_dependencies(
-    surface: &PackageInterfaceSurface,
-    strings: &StringEncoder,
-) -> EncodedSurfaceSection {
+fn encode_dependencies(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
     for dependency in surface.dependencies() {
@@ -167,17 +155,10 @@ fn encode_dependencies(
         encoder.write_bytes(dependency.content_hash().as_bytes());
     }
 
-    encoded_section(
-        InterfaceSectionTag::Dependencies,
-        checked_u64(surface.dependencies().len()),
-        encoder,
-    )
+    encoded_section(InterfaceSectionTag::Dependencies, checked_u64(surface.dependencies().len()), encoder)
 }
 
-fn encode_symbols(
-    surface: &PackageInterfaceSurface,
-    strings: &StringEncoder,
-) -> EncodedSurfaceSection {
+fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
     for symbol in surface.symbols().symbols() {
@@ -187,18 +168,10 @@ fn encode_symbols(
         encode_local_key_component(&mut encoder, symbol.key(), strings);
     }
 
-    encoded_section(
-        InterfaceSectionTag::SymbolIdentities,
-        checked_u64(surface.symbols().symbols().len()),
-        encoder,
-    )
+    encoded_section(InterfaceSectionTag::SymbolIdentities, checked_u64(surface.symbols().symbols().len()), encoder)
 }
 
-fn encode_local_key_component(
-    encoder: &mut WireEncoder,
-    key: &ExternalSymbolKey,
-    strings: &StringEncoder,
-) {
+fn encode_local_key_component(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
     match key.data() {
         ExternalSymbolKeyData::Package(package) => {
             encoder.write_u32(1);
@@ -253,17 +226,10 @@ fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSect
         encoder.write_u32(u32::from(relationship.allows_mutation()));
     }
 
-    encoded_section(
-        InterfaceSectionTag::Relationships,
-        checked_u64(surface.relationships().len()),
-        encoder,
-    )
+    encoded_section(InterfaceSectionTag::Relationships, checked_u64(surface.relationships().len()), encoder)
 }
 
-fn encode_exports(
-    surface: &PackageInterfaceSurface,
-    strings: &StringEncoder,
-) -> EncodedSurfaceSection {
+fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
     for edge in surface.exports() {
@@ -289,11 +255,7 @@ fn encode_exports(
         }
     }
 
-    encoded_section(
-        InterfaceSectionTag::ExportedLookup,
-        checked_u64(surface.exports().len()),
-        encoder,
-    )
+    encoded_section(InterfaceSectionTag::ExportedLookup, checked_u64(surface.exports().len()), encoder)
 }
 
 fn collect_compiler_known_key_strings(key: &SymbolKey, values: &mut BTreeSet<String>) {
@@ -346,11 +308,7 @@ fn encode_compiler_known_key(encoder: &mut WireEncoder, key: &SymbolKey, strings
     }
 }
 
-fn encode_external_key(
-    encoder: &mut WireEncoder,
-    key: &ExternalSymbolKey,
-    strings: &StringEncoder,
-) {
+fn encode_external_key(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
     let mut components = Vec::new();
     let mut current = Some(key);
 
@@ -369,16 +327,8 @@ fn encode_external_key(
     }
 }
 
-fn encoded_section(
-    tag: InterfaceSectionTag,
-    record_count: u64,
-    encoder: WireEncoder,
-) -> EncodedSurfaceSection {
-    EncodedSurfaceSection {
-        tag,
-        record_count,
-        payload: encoder.into_bytes(),
-    }
+fn encoded_section(tag: InterfaceSectionTag, record_count: u64, encoder: WireEncoder) -> EncodedSurfaceSection {
+    EncodedSurfaceSection { tag, record_count, payload: encoder.into_bytes() }
 }
 
 fn write_optional_u32(encoder: &mut WireEncoder, value: Option<u32>) {
@@ -408,19 +358,18 @@ fn checked_u64(value: usize) -> u64 {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        ExternalSymbolKey, ImportedSymbolIdentityInput, InterfaceSymbolId, ModulePathKey,
-        PackageIdentity, SymbolKind, SymbolName,
+        ExternalSymbolKey, ImportedSymbolIdentityInput, InterfaceSymbolId, ModulePathKey, PackageIdentity, SymbolKind,
+        SymbolName,
     };
 
     use super::{EncodedSurfaceSection, encode_surface};
     use crate::surface::decoding::{IdentitySections, decode_sections};
     use crate::test_support::package_version;
     use crate::{
-        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash,
-        InterfaceDependency, InterfaceProductIdentity, InterfaceProductKind, InterfaceSectionTag,
-        InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
-        PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
-        SymbolRelationshipKind, ValidatedInterfaceSection,
+        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash, InterfaceDependency,
+        InterfaceProductIdentity, InterfaceProductKind, InterfaceSectionTag, InterfaceSymbolReference,
+        InterfaceValidationError, InterfaceValidationLimits, PackageInterfaceIdentity, PackageInterfaceSurface,
+        SymbolRelationship, SymbolRelationshipKind, ValidatedInterfaceSection,
     };
 
     #[test]
@@ -437,18 +386,15 @@ mod tests {
                 .ok()
                 .and_then(|surface| surface.exported_lookup(InterfaceSymbolId::new(1), "dep_run"))
                 .map(ExportedLookupEdge::target),
-            surface
-                .exported_lookup(InterfaceSymbolId::new(1), "dep_run")
-                .map(ExportedLookupEdge::target)
+            surface.exported_lookup(InterfaceSymbolId::new(1), "dep_run").map(ExportedLookupEdge::target)
         );
     }
 
     #[test]
     fn unknown_declaration_and_lookup_visibility_tags_are_rejected() {
-        for (tag, range) in [
-            (InterfaceSectionTag::SymbolIdentities, 4..8),
-            (InterfaceSectionTag::ExportedLookup, 12..16),
-        ] {
+        for (tag, range) in
+            [(InterfaceSectionTag::SymbolIdentities, 4..8), (InterfaceSectionTag::ExportedLookup, 12..16)]
+        {
             let mut sections = encode_surface(&surface(false));
 
             let section = sections
@@ -506,9 +452,7 @@ mod tests {
     fn malformed_export_references_and_string_limits_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
-        let Some(exports) = sections
-            .iter_mut()
-            .find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
+        let Some(exports) = sections.iter_mut().find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
         else {
             panic!("export section must be encoded");
         };
@@ -528,21 +472,12 @@ mod tests {
         let sections = encode_surface(&surface(false));
 
         assert!(matches!(
-            decode(
-                &sections,
-                InterfaceValidationLimits::default().with_string_length(3)
-            ),
-            Err(InterfaceValidationError::ResourceLimitExceeded {
-                limit: crate::InterfaceLimit::StringLength,
-                ..
-            })
+            decode(&sections, InterfaceValidationLimits::default().with_string_length(3)),
+            Err(InterfaceValidationError::ResourceLimitExceeded { limit: crate::InterfaceLimit::StringLength, .. })
         ));
 
         assert!(matches!(
-            decode(
-                &sections,
-                InterfaceValidationLimits::default().with_external_reference_count(2)
-            ),
+            decode(&sections, InterfaceValidationLimits::default().with_external_reference_count(2)),
             Err(InterfaceValidationError::ResourceLimitExceeded {
                 limit: crate::InterfaceLimit::ExternalReferenceCount,
                 ..
@@ -554,9 +489,7 @@ mod tests {
     fn typed_relationship_endpoint_mismatches_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
-        let Some(relationships) = sections
-            .iter_mut()
-            .find(|section| section.tag == InterfaceSectionTag::Relationships)
+        let Some(relationships) = sections.iter_mut().find(|section| section.tag == InterfaceSectionTag::Relationships)
         else {
             panic!("relationship section must be encoded");
         };
@@ -590,19 +523,14 @@ mod tests {
         let package_key = ExternalSymbolKey::package(package);
         let module_key = module_key(package_key.clone(), "api");
 
-        let Some(struct_key) = ExternalSymbolKey::named(
-            module_key.clone(),
-            SymbolKind::Struct,
-            symbol_name("Widget"),
-        ) else {
+        let Some(struct_key) = ExternalSymbolKey::named(module_key.clone(), SymbolKind::Struct, symbol_name("Widget"))
+        else {
             panic!("struct key must be valid");
         };
 
-        let Some(field_key) = ExternalSymbolKey::named(
-            struct_key.clone(),
-            SymbolKind::StructField,
-            symbol_name("value"),
-        ) else {
+        let Some(field_key) =
+            ExternalSymbolKey::named(struct_key.clone(), SymbolKind::StructField, symbol_name("value"))
+        else {
             panic!("field key must be valid");
         };
 
@@ -663,10 +591,7 @@ mod tests {
                 InterfaceSymbolId::new(1),
                 symbol_name("dep_run"),
                 ExportedLookupKind::ReExport,
-                InterfaceSymbolReference::Dependency {
-                    dependency,
-                    key: dependency_key,
-                },
+                InterfaceSymbolReference::Dependency { dependency, key: dependency_key },
                 bray_symbols::MemberVisibility::Internal,
             ),
             ExportedLookupEdge::new(
@@ -684,13 +609,7 @@ mod tests {
             exports.reverse();
         }
 
-        match PackageInterfaceSurface::try_new(
-            identity,
-            dependencies,
-            symbols,
-            relationships,
-            exports,
-        ) {
+        match PackageInterfaceSurface::try_new(identity, dependencies, symbols, relationships, exports) {
             Ok(surface) => surface,
             Err(error) => panic!("test surface must be valid: {error:?}"),
         }
@@ -779,9 +698,6 @@ mod tests {
     }
 
     fn section_bytes(sections: &[EncodedSurfaceSection]) -> Vec<(InterfaceSectionTag, Vec<u8>)> {
-        sections
-            .iter()
-            .map(|section| (section.tag, section.payload.clone()))
-            .collect()
+        sections.iter().map(|section| (section.tag, section.payload.clone())).collect()
     }
 }

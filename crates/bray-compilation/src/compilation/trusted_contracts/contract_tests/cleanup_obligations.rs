@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn scoped_exit_must_explicitly_transfer_trusted_authority() {
@@ -8,7 +8,11 @@ fn scoped_exit_must_explicitly_transfer_trusted_authority() {
         ("ensures(trusted live(lease.tag))", false, true),
         ("ensures(trusted live(&lease.tag))", true, false),
     ] {
-        let observation = if borrowed { "&" } else { "" };
+        let observation = if borrowed {
+            "&"
+        } else {
+            ""
+        };
 
         let compilation = compilation(&format!(
             r#"
@@ -69,19 +73,13 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
         ("if owner.epoch == 1 { panic(\"stopped\"); }", true),
         ("while owner.epoch == 1 { panic(\"stopped\"); }", true),
         ("{ let message = \"stopped\"; panic(message); }", true),
-        (
-            "{ let mut message = \"first\"; message = \"stopped\"; panic(message); }",
-            true,
-        ),
+        ("{ let mut message = \"first\"; message = \"stopped\"; panic(message); }", true),
         (
             "let pending: Cleanup = { tag = 0 }; let mut index: usize = 0; index = 1; index += 1; { let released: Owner = owner; };",
             true,
         ),
         ("observe(&owner); owner.epoch = 2;", false),
-        (
-            "let alias = &owner; observe(alias); owner.epoch = 2;",
-            false,
-        ),
+        ("let alias = &owner; observe(alias); owner.epoch = 2;", false),
         ("forget(&owner);", true),
         ("may_fail(&owner, fail);", true),
     ] {
@@ -140,19 +138,9 @@ fn borrowed_completion_preserves_the_reached_owner_for_cleanup() {
 #[test]
 fn cleanup_checks_destructor_against_finalizer_completion() {
     for (guarantee, execution, body, valid) in [
-        (
-            "ensures(trusted finished(&self))",
-            "executes(total)",
-            "",
-            true,
-        ),
+        ("ensures(trusted finished(&self))", "executes(total)", "", true),
         ("ensures(trusted finished(&self))", "", "", true),
-        (
-            "ensures(trusted finished(&self))",
-            "",
-            "if self.epoch == 2 { panic(\"stopped\"); }",
-            false,
-        ),
+        ("ensures(trusted finished(&self))", "", "if self.epoch == 2 { panic(\"stopped\"); }", false),
         ("", "executes(total)", "", false),
     ] {
         let source = format!(
@@ -194,10 +182,13 @@ fn assert_cleanup_outcome(diagnostics: &bray_diagnostics::DiagnosticBag, valid: 
     );
 
     if !valid {
-        assert!(diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
-            matches!(argument.value(), bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation)
+        assert!(
+            diagnostics.iter().any(|diagnostic| diagnostic.args().iter().any(|argument| {
+                matches!(argument.value(), bray_diagnostics::DiagnosticArgValue::ContractObligation(obligation)
                 if obligation.kind == bray_diagnostics::DiagnosticContractObligationKind::CleanupRequirement)
-        })), "{source}: expected a cleanup requirement failure, got {diagnostics:?}");
+            })),
+            "{source}: expected a cleanup requirement failure, got {diagnostics:?}"
+        );
     }
 }
 
@@ -252,11 +243,7 @@ fn recursive_owned_cleanup_does_not_require_infinite_type_expansion() {
     "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]

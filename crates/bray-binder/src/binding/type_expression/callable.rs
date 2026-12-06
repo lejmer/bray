@@ -2,15 +2,14 @@ use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    CallableConstness, CallableDependencyContracts, CallableExecution, CallableParameterData,
-    CallableParameterMode, CallableParameterName, CallableParameterSymbolId,
-    CallableParameterTypeTemplate, CallablePosition, CallableSignatureTemplate, CallableSymbolId,
-    CallableTrust, CallableTypeData, CallableTypeTemplate, ReceiverParameterSignature,
-    ReceiverParameterSymbolId, TypeData, TypeExpressionTemplate,
+    CallableConstness, CallableDependencyContracts, CallableExecution, CallableParameterData, CallableParameterMode,
+    CallableParameterName, CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition,
+    CallableSignatureTemplate, CallableSymbolId, CallableTrust, CallableTypeData, CallableTypeTemplate,
+    ReceiverParameterSignature, ReceiverParameterSymbolId, TypeData, TypeExpressionTemplate,
 };
 use bray_syntax::{
-    CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax,
-    ParameterSyntax, SourceSyntaxNode, TypeExpressionSyntax,
+    CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax, ParameterSyntax,
+    SourceSyntaxNode, TypeExpressionSyntax,
 };
 
 use super::contract::CallableTypeQualifiers;
@@ -70,9 +69,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<DiagnosticResult<TypeExpressionTemplate>, Upstream> {
         self.check_cancellation()?;
 
-        let result = syntax
-            .callable_result_clause()
-            .map(|result| result.type_expression());
+        let result = syntax.callable_result_clause().map(|result| result.type_expression());
 
         let ty = self.bind_callable_type_surface(
             Some(&syntax.parameter_list()),
@@ -109,51 +106,41 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let parameter_source = SyntaxAnchor::from_node(parameter_list);
 
         if parameters.len() != parameter_symbols.len() {
-            return Err(BindingQueryError::Binding(
-                BindingError::CallableParameterCountMismatch {
-                    source: parameter_source,
-                    callable,
-                    syntax_count: parameters.len(),
-                    symbol_count: parameter_symbols.len(),
-                },
-            ));
+            return Err(BindingQueryError::Binding(BindingError::CallableParameterCountMismatch {
+                source: parameter_source,
+                callable,
+                syntax_count: parameters.len(),
+                symbol_count: parameter_symbols.len(),
+            }));
         }
 
         for parameter in parameter_symbols {
-            let record =
-                self.symbols
-                    .callable_parameter(*parameter)
-                    .ok_or(BindingQueryError::Binding(
-                        BindingError::SymbolRecordUnavailable((*parameter).into()),
-                    ))?;
+            let record = self
+                .symbols
+                .callable_parameter(*parameter)
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
 
             if record.owner() != callable {
-                return Err(BindingQueryError::Binding(
-                    BindingError::CallableParameterOwnerMismatch {
-                        source: parameter_source,
-                        callable,
-                        parameter: *parameter,
-                    },
-                ));
+                return Err(BindingQueryError::Binding(BindingError::CallableParameterOwnerMismatch {
+                    source: parameter_source,
+                    callable,
+                    parameter: *parameter,
+                }));
             }
         }
 
         if let Some(receiver) = receiver {
-            let record =
-                self.symbols
-                    .receiver_parameter(receiver)
-                    .ok_or(BindingQueryError::Binding(
-                        BindingError::SymbolRecordUnavailable(receiver.into()),
-                    ))?;
+            let record = self
+                .symbols
+                .receiver_parameter(receiver)
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(receiver.into())))?;
 
             if record.owner() != callable {
-                return Err(BindingQueryError::Binding(
-                    BindingError::ReceiverParameterOwnerMismatch {
-                        source: parameter_source,
-                        callable,
-                        receiver,
-                    },
-                ));
+                return Err(BindingQueryError::Binding(BindingError::ReceiverParameterOwnerMismatch {
+                    source: parameter_source,
+                    callable,
+                    receiver,
+                }));
             }
         }
 
@@ -202,11 +189,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let dependency_contract = self.empty_dependency_contract()?;
 
-        let dependencies = CallableDependencyContracts::for_execution(
-            qualifiers.execution,
-            dependency_contract,
-            dependency_contract,
-        );
+        let dependencies =
+            CallableDependencyContracts::for_execution(qualifiers.execution, dependency_contract, dependency_contract);
 
         // The signature and callable identity share the same immutable result structure.
         let signature_result = result.clone();
@@ -225,13 +209,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         self.check_cancellation()?;
 
         Ok(DiagnosticResult::new(
-            CallableSignatureTemplate::new(
-                callable_type,
-                receiver,
-                signature_parameters,
-                signature_result,
-            )
-            .with_invocation(bray_symbols::CallableInvocation::for_abi(qualifiers.abi)),
+            CallableSignatureTemplate::new(callable_type, receiver, signature_parameters, signature_result)
+                .with_invocation(bray_symbols::CallableInvocation::for_abi(qualifiers.abi)),
             self.diagnostics,
         ))
     }
@@ -244,10 +223,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let modifiers = syntax.callable_modifiers().next();
         let directives = syntax.callable_directives().next();
 
-        let result = syntax
-            .callable_result_clauses()
-            .next()
-            .map(|result| result.type_expression());
+        let result = syntax.callable_result_clauses().next().map(|result| result.type_expression());
 
         let ty = self.bind_callable_type_surface(
             parameters.as_ref(),
@@ -257,27 +233,20 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             super::execution::callable_execution_properties(bray_syntax::syntax_node_view(syntax)),
         )?;
 
-        let variadic = parameters
-            .as_ref()
-            .is_some_and(|parameters| parameters.ellipsis_token().is_some());
+        let variadic = parameters.as_ref().is_some_and(|parameters| parameters.ellipsis_token().is_some());
 
-        let abi =
-            callable_template_abi(self.semantic_values, &ty, SyntaxAnchor::from_node(syntax))?;
+        let abi = callable_template_abi(self.semantic_values, &ty, SyntaxAnchor::from_node(syntax))?;
 
-        let fixed_parameters = parameters
-            .as_ref()
-            .map_or(0, |parameters| parameters.parameters().count());
+        let fixed_parameters = parameters.as_ref().map_or(0, |parameters| parameters.parameters().count());
 
         if variadic
             && (fixed_parameters == 0
                 || abi == bray_symbols::CallableAbi::Bray
-                || modifiers.as_ref().is_some_and(|value| {
-                    value.async_token().is_some() || value.const_token().is_some()
-                })
+                || modifiers
+                    .as_ref()
+                    .is_some_and(|value| value.async_token().is_some() || value.const_token().is_some())
                 || parameters.as_ref().is_some_and(|parameters| {
-                    parameters
-                        .parameters()
-                        .any(|parameter| parameter.equals_token().is_some())
+                    parameters.parameters().any(|parameter| parameter.equals_token().is_some())
                 }))
         {
             self.diagnostics.add(source_diagnostic(
@@ -310,18 +279,16 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         });
 
         if has_contracts {
-            let contracts = self
-                .imports
-                .callable_type_contracts(self.owner, syntax, &ty)?;
+            let contracts = self.imports.callable_type_contracts(self.owner, syntax, &ty)?;
 
             let (phases, diagnostics) = contracts.into_parts();
 
             self.diagnostics.add_range(diagnostics);
 
             return match ty {
-                TypeExpressionTemplate::Callable(callable) => Ok(TypeExpressionTemplate::Callable(
-                    callable.with_phase_behaviors(phases),
-                )),
+                TypeExpressionTemplate::Callable(callable) => {
+                    Ok(TypeExpressionTemplate::Callable(callable.with_phase_behaviors(phases)))
+                }
                 TypeExpressionTemplate::Resolved(ty) => {
                     let data = self.semantic_values.type_data(ty);
 
@@ -329,10 +296,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                         panic!("bound callable type must retain its shape");
                     };
 
-                    self.intern_type(TypeData::Callable(
-                        callable.clone().with_phase_behaviors(phases),
-                    ))
-                    .map(TypeExpressionTemplate::Resolved)
+                    self.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))
+                        .map(TypeExpressionTemplate::Resolved)
                 }
                 _ => panic!("bound callable type must have callable shape"),
             };
@@ -383,11 +348,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let abi = self.bind_optional_callable_abi(directives);
         let dependency_contract = self.empty_dependency_contract()?;
 
-        let dependencies = CallableDependencyContracts::for_execution(
-            execution,
-            dependency_contract,
-            dependency_contract,
-        );
+        let dependencies =
+            CallableDependencyContracts::for_execution(execution, dependency_contract, dependency_contract);
 
         self.make_callable_type_template(
             parameters,
@@ -416,16 +378,11 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         dependencies: CallableDependencyContracts,
         execution_properties: impl IntoIterator<Item = bray_symbols::ExecutionProperty>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let phase_behaviors = bray_symbols::CallablePhaseBehaviors::empty(dependencies)
-            .with_execution_properties(
-                execution_properties
-                    .into_iter()
-                    .chain(constness.execution_properties().iter().copied()),
-            );
+        let phase_behaviors = bray_symbols::CallablePhaseBehaviors::empty(dependencies).with_execution_properties(
+            execution_properties.into_iter().chain(constness.execution_properties().iter().copied()),
+        );
 
-        let parameters_are_resolved = parameters
-            .iter()
-            .all(|parameter| parameter.ty().resolved_type().is_some());
+        let parameters_are_resolved = parameters.iter().all(|parameter| parameter.ty().resolved_type().is_some());
 
         if parameters_are_resolved && result.resolved_type().is_some() {
             let parameters = parameters
@@ -441,14 +398,11 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
             let result = self.require_resolved_type(&result)?;
 
-            let callable =
-                CallableTypeData::new(parameters, result, constness, trust, abi, dependencies)
-                    .with_variadic(variadic)
-                    .with_phase_behaviors(phase_behaviors);
+            let callable = CallableTypeData::new(parameters, result, constness, trust, abi, dependencies)
+                .with_variadic(variadic)
+                .with_phase_behaviors(phase_behaviors);
 
-            return self
-                .intern_type(TypeData::Callable(callable))
-                .map(TypeExpressionTemplate::Resolved);
+            return self.intern_type(TypeData::Callable(callable)).map(TypeExpressionTemplate::Resolved);
         }
 
         Ok(TypeExpressionTemplate::Callable(
@@ -464,9 +418,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<CallableParameterTypeTemplate, Upstream> {
         let name = token_text(syntax.source(), &syntax.identifier_token())
             .and_then(CallableParameterName::try_new)
-            .ok_or(BindingQueryError::Binding(BindingError::SyntaxContract(
-                SyntaxAnchor::from_node(syntax),
-            )))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(syntax))))?;
 
         let modifiers = syntax.parameter_modifiers();
 
@@ -487,12 +439,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         Ok(CallableParameterTypeTemplate::new(name, position, mode, ty))
     }
 
-    fn empty_dependency_contract(
-        &self,
-    ) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId, Upstream> {
-        self.semantic_values
-            .empty_dependency_contract_template()
-            .map_err(BindingQueryError::SemanticValue)
+    fn empty_dependency_contract(&self) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId, Upstream> {
+        self.semantic_values.empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)
     }
 }
 
@@ -507,16 +455,12 @@ fn callable_template_abi<Upstream>(
             let data = values.type_data(*ty);
 
             let TypeData::Callable(callable) = data else {
-                return Err(BindingQueryError::Binding(
-                    BindingError::CallableTypeExpected { source, ty: *ty },
-                ));
+                return Err(BindingQueryError::Binding(BindingError::CallableTypeExpected { source, ty: *ty }));
             };
 
             Ok(callable.abi())
         }
-        _ => Err(BindingQueryError::Binding(
-            BindingError::CallableTypeTemplateExpected(source),
-        )),
+        _ => Err(BindingQueryError::Binding(BindingError::CallableTypeTemplateExpected(source))),
     }
 }
 

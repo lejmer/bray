@@ -1,7 +1,7 @@
 use bray_syntax::{
     CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax, CallableDirectivesSyntaxBuilder,
-    CallableModifiersSyntax, CallableResultClauseSyntax, ParameterListSyntax,
-    ParameterListSyntaxBuilder, ParameterModifiersSyntax, ParameterSyntax, SyntaxKind, SyntaxToken,
+    CallableModifiersSyntax, CallableResultClauseSyntax, ParameterListSyntax, ParameterListSyntaxBuilder,
+    ParameterModifiersSyntax, ParameterSyntax, SyntaxKind, SyntaxToken,
 };
 
 use super::directive::DirectiveScanKind;
@@ -16,11 +16,8 @@ pub(super) const CALLABLE_FORM_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const PARAMETER_START_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::PosKeyword,
-    SyntaxKind::MutKeyword,
-    SyntaxKind::IdentifierToken,
-];
+const PARAMETER_START_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::PosKeyword, SyntaxKind::MutKeyword, SyntaxKind::IdentifierToken];
 
 const PARAMETER_LIST_TERMINATORS: [SyntaxKind; 12] = [
     SyntaxKind::EllipsisToken,
@@ -140,10 +137,7 @@ impl Parser {
         self.consume_callable_directives_for_scan_until(&CALLABLE_FORM_START_KINDS);
     }
 
-    pub(super) fn consume_callable_directives_for_scan_until(
-        &mut self,
-        form_start_kinds: &[SyntaxKind],
-    ) {
+    pub(super) fn consume_callable_directives_for_scan_until(&mut self, form_start_kinds: &[SyntaxKind]) {
         self.consume_directives_for_scan(form_start_kinds, |directive_name| {
             match SyntaxKind::directive_from_name(directive_name) {
                 Some(SyntaxKind::AbiDirective) => DirectiveScanKind::ArgumentList,
@@ -159,19 +153,14 @@ impl Parser {
     }
 
     fn at_callable_modifier(&mut self) -> bool {
-        self.at(SyntaxKind::AsyncKeyword)
-            || self.at(SyntaxKind::TrustedKeyword)
-            || self.at(SyntaxKind::ConstKeyword)
+        self.at(SyntaxKind::AsyncKeyword) || self.at(SyntaxKind::TrustedKeyword) || self.at(SyntaxKind::ConstKeyword)
     }
 
     pub(super) fn parse_parameter_list(&mut self) -> ParameterListSyntax {
         let start = self.peek().full_range().start();
 
-        let recovery_kinds = separated_list_recovery_kinds(
-            &PARAMETER_START_KINDS,
-            SyntaxKind::CommaToken,
-            &PARAMETER_LIST_TERMINATORS,
-        );
+        let recovery_kinds =
+            separated_list_recovery_kinds(&PARAMETER_START_KINDS, SyntaxKind::CommaToken, &PARAMETER_LIST_TERMINATORS);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -247,10 +236,7 @@ impl Parser {
     fn at_probable_parameter_start(&mut self) -> bool {
         let mut distance = 0;
 
-        while matches!(
-            self.lookahead(distance).kind(),
-            SyntaxKind::PosKeyword | SyntaxKind::MutKeyword
-        ) {
+        while matches!(self.lookahead(distance).kind(), SyntaxKind::PosKeyword | SyntaxKind::MutKeyword) {
             distance += 1;
         }
 
@@ -271,8 +257,7 @@ impl Parser {
 
         builder.push_arrow_token(self.expect(SyntaxKind::ArrowToken));
 
-        builder
-            .push_type_expression(self.parse_type_expression_until(&mut at_result_type_boundary));
+        builder.push_type_expression(self.parse_type_expression_until(&mut at_result_type_boundary));
 
         builder.build()
     }
@@ -281,9 +266,7 @@ impl Parser {
         self.at_any(&CALLABLE_RESULT_TYPE_BOUNDARY_KINDS)
     }
 
-    pub(super) fn parse_callable_body_block_expression(
-        &mut self,
-    ) -> CallableBodyBlockExpressionSyntax {
+    pub(super) fn parse_callable_body_block_expression(&mut self) -> CallableBodyBlockExpressionSyntax {
         self.parse_callable_body_block_expression_until(|_| false)
     }
 
@@ -296,9 +279,7 @@ impl Parser {
         let mut builder = CallableBodyBlockExpressionSyntax::builder(self.syntax_source(), start);
         let mut at_missing_body_boundary = at_missing_body_boundary;
 
-        builder.push_block_expression(
-            self.parse_block_expression_until(&mut at_missing_body_boundary),
-        );
+        builder.push_block_expression(self.parse_block_expression_until(&mut at_missing_body_boundary));
 
         builder.build()
     }
@@ -342,29 +323,14 @@ mod tests {
         assert_eq!(list.full_text(), "(pos value: Int = 1, mut tail: Bool,)");
         assert_eq!(list.separator_tokens().count(), 2);
 
-        assert_eq!(
-            first
-                .parameter_modifiers()
-                .pos_token()
-                .map(|token| token.kind()),
-            Some(SyntaxKind::PosKeyword)
-        );
+        assert_eq!(first.parameter_modifiers().pos_token().map(|token| token.kind()), Some(SyntaxKind::PosKeyword));
 
         assert!(first.equals_token().is_some());
         assert_eq!(first.type_expression().full_text(), "Int ");
 
-        assert_eq!(
-            first.expression().map(|expression| expression.full_text()),
-            Some(String::from("1"))
-        );
+        assert_eq!(first.expression().map(|expression| expression.full_text()), Some(String::from("1")));
 
-        assert_eq!(
-            second
-                .parameter_modifiers()
-                .mut_token()
-                .map(|token| token.kind()),
-            Some(SyntaxKind::MutKeyword)
-        );
+        assert_eq!(second.parameter_modifiers().mut_token().map(|token| token.kind()), Some(SyntaxKind::MutKeyword));
 
         assert_eq!(second.type_expression().full_text(), "Bool");
 
@@ -383,10 +349,7 @@ mod tests {
         assert_eq!(list.full_text(), "(pos format: DataPointer<u8>, ...)");
         assert_eq!(list.parameters().count(), 1);
 
-        assert_eq!(
-            list.ellipsis_token().map(|token| token.kind()),
-            Some(SyntaxKind::EllipsisToken)
-        );
+        assert_eq!(list.ellipsis_token().map(|token| token.kind()), Some(SyntaxKind::EllipsisToken));
 
         assert!(diagnostics.is_empty());
     }
@@ -411,10 +374,7 @@ mod tests {
         assert!(separator.is_missing());
         assert_eq!(separator.kind(), SyntaxKind::CommaToken);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]

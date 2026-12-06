@@ -4,26 +4,25 @@ use std::sync::{
 };
 
 use crate::{
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, NamedTypeSymbolId,
-    SemanticReference, SemanticValue, SymbolGraph,
+    GenericArgument, GenericOwnerId, GenericParameterSymbolId, NamedTypeSymbolId, SemanticReference, SemanticValue,
+    SymbolGraph,
 };
 
 use super::{
     super::{
-        CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId,
-        ConstantValueData, ConstantValueId, ConstantValueKind, DependencyContractTemplateData,
-        DependencyContractTemplateId, GenericSubstitutionData, GenericSubstitutionId,
-        ImplementationInstanceData, ImplementationInstanceId, IntegerConstant,
-        SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId,
-        TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+        CallableInstanceData, CallableInstanceId, ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId,
+        ConstantValueKind, DependencyContractTemplateData, DependencyContractTemplateId, GenericSubstitutionData,
+        GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, IntegerConstant,
+        SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, TraitApplicationData,
+        TraitApplicationId, TypeData, TypeId,
     },
     table::SemanticTables,
 };
 
 #[cfg(test)]
 use super::validation::{
-    validate_application, validate_constant_term_data, validate_constant_value_data,
-    validate_dependency_template_data, validate_value,
+    validate_application, validate_constant_term_data, validate_constant_value_data, validate_dependency_template_data,
+    validate_value,
 };
 
 static NEXT_STORE_ID: AtomicU32 = AtomicU32::new(1);
@@ -65,20 +64,14 @@ impl SemanticValueStore {
                     return Ok(None);
                 };
 
-                (
-                    symbol.generic_type_parameters(),
-                    symbol.generic_const_parameters(),
-                )
+                (symbol.generic_type_parameters(), symbol.generic_const_parameters())
             }
             NamedTypeSymbolId::Union(id) => {
                 let Some(symbol) = symbols.union(id) else {
                     return Ok(None);
                 };
 
-                (
-                    symbol.generic_type_parameters(),
-                    symbol.generic_const_parameters(),
-                )
+                (symbol.generic_type_parameters(), symbol.generic_const_parameters())
             }
         };
 
@@ -86,21 +79,16 @@ impl SemanticValueStore {
             .iter()
             .copied()
             .map(GenericParameterSymbolId::Type)
-            .chain(
-                const_parameters
-                    .iter()
-                    .copied()
-                    .map(GenericParameterSymbolId::Const),
-            )
+            .chain(const_parameters.iter().copied().map(GenericParameterSymbolId::Const))
             .collect::<Vec<_>>();
 
         parameters.sort_by_key(|parameter| match parameter {
-            GenericParameterSymbolId::Type(parameter) => symbols
-                .generic_type_parameter(*parameter)
-                .map(|parameter| parameter.ordinal()),
-            GenericParameterSymbolId::Const(parameter) => symbols
-                .generic_const_parameter(*parameter)
-                .map(|parameter| parameter.ordinal()),
+            GenericParameterSymbolId::Type(parameter) => {
+                symbols.generic_type_parameter(*parameter).map(|parameter| parameter.ordinal())
+            }
+            GenericParameterSymbolId::Const(parameter) => {
+                symbols.generic_const_parameter(*parameter).map(|parameter| parameter.ordinal())
+            }
         });
 
         self.intern_open_named_type_from_parameters(definition, &parameters).map(Some)
@@ -114,7 +102,9 @@ impl SemanticValueStore {
     ) -> Result<TypeId, SemanticValueStoreError> {
         let owner = GenericOwnerId::try_new(definition.into_any()).expect("named type symbols are generic owners");
 
-        let arguments = parameters.iter().copied()
+        let arguments = parameters
+            .iter()
+            .copied()
             .map(|parameter| self.intern_generic_parameter_argument(parameter))
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -123,10 +113,7 @@ impl SemanticValueStore {
 
         let substitution = self.intern_generic_substitution(substitution)?;
 
-        self.intern_type(TypeData::Named {
-            definition,
-            substitution,
-        })
+        self.intern_type(TypeData::Named { definition, substitution })
     }
 
     /// Interns a named type whose declaration has no generic parameters.
@@ -147,10 +134,7 @@ impl SemanticValueStore {
 
     /// Creates an independent store that can read values inherited from this store.
     pub fn fork(&self) -> Result<Self, SemanticValueStoreCreateError> {
-        Ok(Self {
-            id: next_store_id()?,
-            tables: self.tables.fork(),
-        })
+        Ok(Self { id: next_store_id()?, tables: self.tables.fork() })
     }
 
     /// Returns the identity used for values first interned by this store.
@@ -172,12 +156,12 @@ impl SemanticValueStore {
         parameter: GenericParameterSymbolId,
     ) -> Result<GenericArgument, SemanticValueStoreError> {
         match parameter {
-            GenericParameterSymbolId::Type(parameter) => self
-                .intern_type(TypeData::TypeParameter(parameter))
-                .map(GenericArgument::Type),
-            GenericParameterSymbolId::Const(parameter) => self
-                .intern_constant_term(ConstantTermData::Parameter(parameter))
-                .map(GenericArgument::Constant),
+            GenericParameterSymbolId::Type(parameter) => {
+                self.intern_type(TypeData::TypeParameter(parameter)).map(GenericArgument::Type)
+            }
+            GenericParameterSymbolId::Const(parameter) => {
+                self.intern_constant_term(ConstantTermData::Parameter(parameter)).map(GenericArgument::Constant)
+            }
         }
     }
 
@@ -187,10 +171,7 @@ impl SemanticValueStore {
     }
 
     /// Interns one canonical fully evaluated constant value.
-    pub fn intern_constant_value(
-        &self,
-        data: ConstantValueData,
-    ) -> Result<ConstantValueId, SemanticValueStoreError> {
+    pub fn intern_constant_value(&self, data: ConstantValueData) -> Result<ConstantValueId, SemanticValueStoreError> {
         #[cfg(test)]
         validate_constant_value_data(&self.tables, self.id, &data);
 
@@ -198,10 +179,7 @@ impl SemanticValueStore {
     }
 
     /// Interns the recovery constant value for one semantic type.
-    pub fn intern_error_constant_value(
-        &self,
-        ty: TypeId,
-    ) -> Result<ConstantValueId, SemanticValueStoreError> {
+    pub fn intern_error_constant_value(&self, ty: TypeId) -> Result<ConstantValueId, SemanticValueStoreError> {
         self.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Error))
     }
 
@@ -225,10 +203,7 @@ impl SemanticValueStore {
     }
 
     /// Interns one canonical checked constant term.
-    pub fn intern_constant_term(
-        &self,
-        data: ConstantTermData,
-    ) -> Result<ConstantTermId, SemanticValueStoreError> {
+    pub fn intern_constant_term(&self, data: ConstantTermData) -> Result<ConstantTermId, SemanticValueStoreError> {
         #[cfg(test)]
         validate_constant_term_data(&self.tables, self.id, &data);
 
@@ -236,16 +211,14 @@ impl SemanticValueStore {
     }
 
     /// Interns a condition that holds when all of the given ones do, or none for no conditions.
-    pub fn intern_conjunction(
-        &self,
-        conditions: impl IntoIterator<Item = ConstantTermId>,
-    ) -> Option<ConstantTermId> {
+    pub fn intern_conjunction(&self, conditions: impl IntoIterator<Item = ConstantTermId>) -> Option<ConstantTermId> {
         conditions.into_iter().reduce(|left, right| {
             self.intern_constant_term(ConstantTermData::Binary {
                 operation: crate::ConstantBinaryOperation::LogicalAnd,
                 left,
                 right,
-            }).expect("joined conditions belong to this store")
+            })
+            .expect("joined conditions belong to this store")
         })
     }
 
@@ -283,7 +256,8 @@ impl SemanticValueStore {
 
     /// Interns the full specialization and target of one selected static.
     pub fn intern_static_reference(
-        &self, selection: crate::StaticReferenceSelection,
+        &self,
+        selection: crate::StaticReferenceSelection,
     ) -> Result<crate::StaticReferenceId, SemanticValueStoreError> {
         self.tables.statics.intern(self.id, selection)
     }
@@ -339,10 +313,7 @@ impl SemanticValueStore {
     }
 
     /// Returns immutable data for a generic substitution issued by this store.
-    pub fn generic_substitution_data(
-        &self,
-        id: GenericSubstitutionId,
-    ) -> &GenericSubstitutionData {
+    pub fn generic_substitution_data(&self, id: GenericSubstitutionId) -> &GenericSubstitutionData {
         self.tables.substitutions.get(self.id, id)
     }
 
@@ -411,13 +382,8 @@ impl SemanticValueStore {
     }
 
     /// Returns immutable data for an implementation instance issued by this store.
-    pub fn implementation_instance_data(
-        &self,
-        id: ImplementationInstanceId,
-    ) -> &ImplementationInstanceData {
-        self.tables
-            .implementation_instances
-            .get(self.id, id)
+    pub fn implementation_instance_data(&self, id: ImplementationInstanceId) -> &ImplementationInstanceData {
+        self.tables.implementation_instances.get(self.id, id)
     }
 
     /// Interns one normalized portable dependency-contract template.
@@ -432,9 +398,7 @@ impl SemanticValueStore {
     }
 
     /// Returns the dependency-contract template with no requirements.
-    pub fn empty_dependency_contract_template(
-        &self,
-    ) -> Result<DependencyContractTemplateId, SemanticValueStoreError> {
+    pub fn empty_dependency_contract_template(&self) -> Result<DependencyContractTemplateId, SemanticValueStoreError> {
         self.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
     }
 
@@ -458,9 +422,7 @@ impl SemanticValueStore {
 
 fn next_store_id() -> Result<SemanticValueStoreId, SemanticValueStoreCreateError> {
     let raw = NEXT_STORE_ID
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-            current.checked_add(1)
-        })
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
         .map_err(|_| SemanticValueStoreCreateError::IdentitySpaceExhausted)?;
 
     Ok(SemanticValueStoreId::new(raw))
@@ -473,15 +435,14 @@ mod tests {
     use super::SemanticValueStore;
     use crate::{
         AnySymbolId, CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts,
-        CallableExecution, CallableInstanceData, CallablePhaseBehaviors, CallableTrust,
-        CallableTypeData, ConstantBinaryOperation, ConstantTermData, ConstantValueData,
-        ConstantValueKind, DependencyContractTemplateData, DependencyRequirement,
-        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, FunctionSymbolId,
-        GenericArgument, GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
-        GenericSubstitutionData, GenericTypeParameterSymbolId, ImplementationInstanceData,
-        ImplementationSymbolId, InherentImplementationSymbolId, IntegerConstant, IntegerSign,
-        NamedTypeSymbolId, PredicateDomain, PredicateSemanticSummary, StructSymbolId, SymbolId,
-        SymbolOrdinal, TraitApplicationData, TraitSymbolId, TypeData,
+        CallableExecution, CallableInstanceData, CallablePhaseBehaviors, CallableTrust, CallableTypeData,
+        ConstantBinaryOperation, ConstantTermData, ConstantValueData, ConstantValueKind,
+        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, FunctionSymbolId, GenericArgument, GenericConstParameterSymbolId, GenericOwnerId,
+        GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId, ImplementationInstanceData,
+        ImplementationSymbolId, InherentImplementationSymbolId, IntegerConstant, IntegerSign, NamedTypeSymbolId,
+        PredicateDomain, PredicateSemanticSummary, StructSymbolId, SymbolId, SymbolOrdinal, TraitApplicationData,
+        TraitSymbolId, TypeData,
     };
 
     fn store() -> SemanticValueStore {
@@ -498,10 +459,7 @@ mod tests {
         }
     }
 
-    fn empty_substitution(
-        store: &SemanticValueStore,
-        symbol: AnySymbolId,
-    ) -> crate::GenericSubstitutionId {
+    fn empty_substitution(store: &SemanticValueStore, symbol: AnySymbolId) -> crate::GenericSubstitutionId {
         let data = GenericSubstitutionData::try_new(
             generic_owner(symbol),
             std::iter::empty::<GenericParameterSymbolId>(),
@@ -682,20 +640,14 @@ mod tests {
 
         let term = ConstantTermData::Value(value);
 
-        assert_eq!(
-            store.intern_constant_term(term.clone()),
-            store.intern_constant_term(term)
-        );
+        assert_eq!(store.intern_constant_term(term.clone()), store.intern_constant_term(term));
 
         let trait_definition = TraitSymbolId::from_symbol_id(SymbolId::new(11));
         let trait_substitution = empty_substitution(&store, trait_definition.into());
 
         let application = TraitApplicationData::new(trait_definition, trait_substitution);
 
-        assert_eq!(
-            store.intern_trait_application(application),
-            store.intern_trait_application(application)
-        );
+        assert_eq!(store.intern_trait_application(application), store.intern_trait_application(application));
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(12));
 
@@ -707,18 +659,13 @@ mod tests {
         let callable_substitution = empty_substitution(&store, function.into());
         let callable = CallableInstanceData::new(callable, callable_substitution);
 
-        assert_eq!(
-            store.intern_callable_instance(callable),
-            store.intern_callable_instance(callable)
-        );
+        assert_eq!(store.intern_callable_instance(callable), store.intern_callable_instance(callable));
 
         let implementation = InherentImplementationSymbolId::from_symbol_id(SymbolId::new(13));
         let implementation_substitution = empty_substitution(&store, implementation.into());
 
-        let implementation = ImplementationInstanceData::new(
-            ImplementationSymbolId::from(implementation),
-            implementation_substitution,
-        );
+        let implementation =
+            ImplementationInstanceData::new(ImplementationSymbolId::from(implementation), implementation_substitution);
 
         assert_eq!(
             store.intern_implementation_instance(implementation),
@@ -742,9 +689,7 @@ mod tests {
 
         let ty = concrete_named_type(&store, 23);
 
-        let value = match store
-            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(true)))
-        {
+        let value = match store.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(true))) {
             Ok(value) => value,
             Err(error) => panic!("constant value interning failed: {error:?}"),
         };
@@ -756,10 +701,7 @@ mod tests {
 
         let concrete_data = GenericSubstitutionData::try_new(
             owner,
-            [
-                GenericParameterSymbolId::from(type_parameter),
-                GenericParameterSymbolId::from(const_parameter),
-            ],
+            [GenericParameterSymbolId::from(type_parameter), GenericParameterSymbolId::from(const_parameter)],
             [GenericArgument::Type(ty), GenericArgument::Constant(term)],
         );
 
@@ -800,9 +742,7 @@ mod tests {
 
         // A surrounding concrete aggregate does not close an unresolved argument.
         for (element, expected) in [(ty, true), (open_type, false)] {
-            let nested = store
-                .intern_type(TypeData::tuple([element]))
-                .expect("fixture type must be interned");
+            let nested = store.intern_type(TypeData::tuple([element])).expect("fixture type must be interned");
 
             let data = GenericSubstitutionData::try_new(
                 owner,
@@ -811,9 +751,8 @@ mod tests {
             )
             .expect("fixture generic substitution data must be valid");
 
-            let substitution = store
-                .intern_generic_substitution(data)
-                .expect("fixture generic substitution must be interned");
+            let substitution =
+                store.intern_generic_substitution(data).expect("fixture generic substitution must be interned");
 
             assert_eq!(store.substitution_is_concrete(substitution), expected);
         }
@@ -824,30 +763,22 @@ mod tests {
         let store = store();
         let unit = concrete_named_type(&store, 91);
 
-        let dependency = store
-            .empty_dependency_contract_template()
-            .expect("fixture dependency contract must be interned");
+        let dependency =
+            store.empty_dependency_contract_template().expect("fixture dependency contract must be interned");
 
-        let parameter = ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(
-            SymbolId::new(92),
-        ));
+        let parameter = ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(92)));
 
         // A contract may refer to the arguments of the call it describes.
         let argument = ConstantTermData::CallableArgument(SymbolOrdinal::new(0));
 
         for (condition, concrete) in [(argument, true), (parameter, false)] {
-            let condition = store
-                .intern_constant_term(condition)
-                .expect("fixture constant term must be interned");
+            let condition = store.intern_constant_term(condition).expect("fixture constant term must be interned");
 
-            let predicate = PredicateSemanticSummary::new(dependency)
-                .with_condition(Some(condition), PredicateDomain::Value);
+            let predicate =
+                PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value);
 
-            let dependencies = CallableDependencyContracts::for_execution(
-                CallableExecution::Synchronous,
-                dependency,
-                dependency,
-            );
+            let dependencies =
+                CallableDependencyContracts::for_execution(CallableExecution::Synchronous, dependency, dependency);
 
             let callable = CallableTypeData::new(
                 [],
@@ -857,13 +788,9 @@ mod tests {
                 CallableAbi::Bray,
                 dependencies,
             )
-            .with_phase_behaviors(
-                CallablePhaseBehaviors::empty(dependencies).with_predicates([predicate], []),
-            );
+            .with_phase_behaviors(CallablePhaseBehaviors::empty(dependencies).with_predicates([predicate], []));
 
-            let ty = store
-                .intern_type(TypeData::Callable(callable))
-                .expect("fixture type must be interned");
+            let ty = store.intern_type(TypeData::Callable(callable)).expect("fixture type must be interned");
 
             assert_eq!(store.type_is_concrete(ty), concrete);
         }
@@ -875,20 +802,16 @@ mod tests {
         let ty = concrete_named_type(&store, 91);
 
         let value = store
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Integer(IntegerConstant::from_u64(1)),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(1))))
             .expect("fixture constant value must be interned");
 
-        let value = store
-            .intern_constant_term(ConstantTermData::Value(value))
-            .expect("fixture constant term must be interned");
+        let value =
+            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
 
         let parameter = store
-            .intern_constant_term(ConstantTermData::Parameter(
-                GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(92)),
-            ))
+            .intern_constant_term(ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(
+                SymbolId::new(92),
+            )))
             .expect("fixture constant term must be interned");
 
         for (operand, closed) in [(value, true), (parameter, false)] {
@@ -904,12 +827,10 @@ mod tests {
         }
 
         let projection = store
-            .intern_constant_term(ConstantTermData::Projection(
-                crate::ConstantProjection::new(
-                    parameter,
-                    crate::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)),
-                ),
-            ))
+            .intern_constant_term(ConstantTermData::Projection(crate::ConstantProjection::new(
+                parameter,
+                crate::ConstantProjectionKind::TupleElement(SymbolOrdinal::new(0)),
+            )))
             .expect("fixture constant term must be interned");
 
         assert!(!store.constant_term_is_closed(projection));
@@ -923,15 +844,11 @@ mod tests {
         let parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(95));
 
         let value = store
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Integer(IntegerConstant::from_u64(1)),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(1))))
             .expect("fixture constant value must be interned");
 
-        let value = store
-            .intern_constant_term(ConstantTermData::Value(value))
-            .expect("fixture constant term must be interned");
+        let value =
+            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
 
         let open = store
             .intern_constant_term(ConstantTermData::Parameter(parameter))
@@ -987,9 +904,7 @@ mod tests {
         let const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(72));
         let concrete = concrete_named_type(&store, 73);
 
-        let open = store
-            .intern_type(TypeData::TypeParameter(type_parameter))
-            .expect("fixture type must be interned");
+        let open = store.intern_type(TypeData::TypeParameter(type_parameter)).expect("fixture type must be interned");
 
         let literal = store
             .intern_constant_term(ConstantTermData::IntegerLiteral {
@@ -999,17 +914,11 @@ mod tests {
             .expect("fixture constant term must be interned");
 
         let typed = store
-            .intern_constant_term(ConstantTermData::Typed {
-                term: literal,
-                ty: concrete,
-            })
+            .intern_constant_term(ConstantTermData::Typed { term: literal, ty: concrete })
             .expect("fixture constant term must be interned");
 
         let open_typed = store
-            .intern_constant_term(ConstantTermData::Typed {
-                term: literal,
-                ty: open,
-            })
+            .intern_constant_term(ConstantTermData::Typed { term: literal, ty: open })
             .expect("fixture constant term must be interned");
 
         let parameter = store
@@ -1023,20 +932,15 @@ mod tests {
             ))
             .expect("fixture constant value must be interned");
 
-        let materialized = store
-            .intern_constant_term(ConstantTermData::Value(value))
-            .expect("fixture constant term must be interned");
+        let materialized =
+            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
 
         let typed_materialized = store
-            .intern_constant_term(ConstantTermData::Typed {
-                term: materialized,
-                ty: concrete,
-            })
+            .intern_constant_term(ConstantTermData::Typed { term: materialized, ty: concrete })
             .expect("fixture constant term must be interned");
 
-        let error_value = store
-            .intern_error_constant_value(concrete)
-            .expect("fixture error constant value must be interned");
+        let error_value =
+            store.intern_error_constant_value(concrete).expect("fixture error constant value must be interned");
 
         let error = store
             .intern_constant_term(ConstantTermData::Value(error_value))
@@ -1052,23 +956,12 @@ mod tests {
             (error, false, false),
         ] {
             let array = store
-                .intern_type(TypeData::Array {
-                    element: concrete,
-                    length: term,
-                })
+                .intern_type(TypeData::Array { element: concrete, length: term })
                 .expect("fixture type must be interned");
 
             for (parameter, argument, expected) in [
-                (
-                    GenericParameterSymbolId::from(type_parameter),
-                    GenericArgument::Type(array),
-                    array_concrete,
-                ),
-                (
-                    GenericParameterSymbolId::from(const_parameter),
-                    GenericArgument::Constant(term),
-                    const_concrete,
-                ),
+                (GenericParameterSymbolId::from(type_parameter), GenericArgument::Type(array), array_concrete),
+                (GenericParameterSymbolId::from(const_parameter), GenericArgument::Constant(term), const_concrete),
             ] {
                 let substitution = store
                     .intern_generic_substitution(
@@ -1115,9 +1008,7 @@ mod tests {
 
         let ty = concrete_named_type(&store, 41);
 
-        let value = match store
-            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(true)))
-        {
+        let value = match store.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(true))) {
             Ok(value) => value,
             Err(error) => panic!("constant value interning failed: {error:?}"),
         };
@@ -1146,28 +1037,19 @@ mod tests {
     fn equivalent_dependency_templates_ignore_input_order_and_duplicates() {
         let store = store();
 
-        let first_subject =
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        let first_subject = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
         let second_subject = DependencySubject::root(DependencySubjectRoot::Result);
 
-        let first =
-            DependencyRequirement::direct(first_subject, DependencyRequirementKind::StorageAlive);
+        let first = DependencyRequirement::direct(first_subject, DependencyRequirementKind::StorageAlive);
 
-        let second = DependencyRequirement::direct(
-            second_subject,
-            DependencyRequirementKind::StorageInitialized,
-        );
+        let second = DependencyRequirement::direct(second_subject, DependencyRequirementKind::StorageInitialized);
 
-        let left =
-            DependencyContractTemplateData::new([first.clone(), second.clone(), first.clone()]);
+        let left = DependencyContractTemplateData::new([first.clone(), second.clone(), first.clone()]);
 
         let right = DependencyContractTemplateData::new([second, first]);
 
-        assert_eq!(
-            store.intern_dependency_contract_template(left),
-            store.intern_dependency_contract_template(right)
-        );
+        assert_eq!(store.intern_dependency_contract_template(left), store.intern_dependency_contract_template(right));
     }
 
     #[test]
@@ -1212,27 +1094,17 @@ mod tests {
     fn unborrowed_types_remove_only_outer_borrow_layers() {
         let values = store();
 
-        let unit = values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let unit = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let shared = values
-            .intern_type(TypeData::Borrow {
-                kind: crate::BorrowKind::Shared,
-                target: unit,
-            })
+            .intern_type(TypeData::Borrow { kind: crate::BorrowKind::Shared, target: unit })
             .expect("fixture type must be interned");
 
         let mutable = values
-            .intern_type(TypeData::Borrow {
-                kind: crate::BorrowKind::Mutable,
-                target: shared,
-            })
+            .intern_type(TypeData::Borrow { kind: crate::BorrowKind::Mutable, target: shared })
             .expect("fixture type must be interned");
 
-        let nullable = values
-            .intern_type(TypeData::Nullable(shared))
-            .expect("fixture type must be interned");
+        let nullable = values.intern_type(TypeData::Nullable(shared)).expect("fixture type must be interned");
 
         for ty in [unit, shared, mutable] {
             assert_eq!(values.unborrowed_type(ty), unit);
@@ -1240,15 +1112,8 @@ mod tests {
 
         assert_eq!(values.unborrowed_type(nullable), nullable);
 
-        let foreign = store()
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let foreign = store().intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-                || values.unborrowed_type(foreign)
-            ))
-            .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| values.unborrowed_type(foreign))).is_err());
     }
 }

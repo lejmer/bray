@@ -3,9 +3,8 @@ use std::collections::BTreeSet;
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation,
-    DiagnosticContractObligationKind, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind,
+    DiagnosticArg, DiagnosticBag, DiagnosticCondition, DiagnosticContractObligation, DiagnosticContractObligationKind,
+    DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
 };
 use bray_symbols::{CallableDefinitionId, CallableExecutionRequirement, FunctionSymbolId};
 
@@ -25,8 +24,8 @@ pub(super) fn validate_async_root_lane(
     cancellation: &CancellationToken,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, FactQueryError> {
-    let definition = CallableDefinitionId::try_new(function.into())
-        .expect("a function symbol is a callable definition");
+    let definition =
+        CallableDefinitionId::try_new(function.into()).expect("a function symbol is a callable definition");
 
     let Some(body) = compilation.callable_body_key(definition)? else {
         return Ok(true);
@@ -48,14 +47,8 @@ pub(super) fn validate_async_root_lane(
         )
     };
 
-    let mut unexplained = behavior
-        .result()
-        .value()
-        .execution_requirements()
-        .iter()
-        .copied()
-        .filter(unavailable)
-        .collect::<BTreeSet<_>>();
+    let mut unexplained =
+        behavior.result().value().execution_requirements().iter().copied().filter(unavailable).collect::<BTreeSet<_>>();
 
     if unexplained.is_empty() {
         return Ok(true);
@@ -128,9 +121,7 @@ fn lane_diagnostic(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        DiagnosticArgValue, DiagnosticCondition, DiagnosticKind, DiagnosticNoteKind,
-    };
+    use bray_diagnostics::{DiagnosticArgValue, DiagnosticCondition, DiagnosticKind, DiagnosticNoteKind};
     use bray_symbols::ProductKind;
 
     use crate::test_support::compilation_with_product;
@@ -162,9 +153,9 @@ mod tests {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(
-            diagnostics.iter().all(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingExecutionRequirementNotProven
-            }),
+            diagnostics
+                .iter()
+                .all(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingExecutionRequirementNotProven }),
             "{root}: {diagnostics:#?}"
         );
 
@@ -191,26 +182,21 @@ mod tests {
                 };
 
                 assert_eq!(
-                    diagnostic
-                        .notes()
-                        .iter()
-                        .map(|note| note.kind())
-                        .collect::<Vec<_>>(),
+                    diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>(),
                     [DiagnosticNoteKind::StartOnCompatibleLane]
                 );
 
                 // Declaration spans begin with their leading trivia.
                 let start = range.end - source[range].trim_start().len();
 
-                let line_start = source[..start]
-                    .rfind('\n')
-                    .map_or(0, |index| index + 1);
+                let line_start = source[..start].rfind('\n').map_or(0, |index| index + 1);
 
-                let line_end = source[start..]
-                    .find('\n')
-                    .map_or(source.len(), |index| start + index);
+                let line_end = source[start..].find('\n').map_or(source.len(), |index| start + index);
 
-                (source[line_start..line_end].trim().to_owned(), bray_diagnostics::DiagnosticName::qualified(path).as_str().to_owned())
+                (
+                    source[line_start..line_end].trim().to_owned(),
+                    bray_diagnostics::DiagnosticName::qualified(path).as_str().to_owned(),
+                )
             })
             .collect()
     }
@@ -287,10 +273,7 @@ mod tests {
             }
         "#;
 
-        assert_eq!(
-            lane_rejections(root, ProductKind::Test),
-            [rejection("_ = await read();", "blocking_execution")]
-        );
+        assert_eq!(lane_rejections(root, ProductKind::Test), [rejection("_ = await read();", "blocking_execution")]);
     }
 
     #[test]
@@ -303,9 +286,6 @@ mod tests {
             }
         "#;
 
-        assert_eq!(
-            lane_rejections(root, ProductKind::Executable),
-            [rejection("@entrypoint", "blocking_execution")]
-        );
+        assert_eq!(lane_rejections(root, ProductKind::Executable), [rejection("@entrypoint", "blocking_execution")]);
     }
 }

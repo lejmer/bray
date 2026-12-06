@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    ExactSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId,
-    SelfTypeContext, SemanticValueStore, SymbolQueryRequest, TraitApplicationId, TraitSymbolId,
-    TypeId,
+    ExactSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, SelfTypeContext,
+    SemanticValueStore, SymbolQueryRequest, TraitApplicationId, TraitSymbolId, TypeId,
 };
 
 use super::super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -22,10 +21,7 @@ impl Compilation {
         instance: &ConcreteCodegenInstance,
         unit: &bray_ir::MirUnit,
         cancellation: &CancellationToken,
-    ) -> Result<
-        BTreeMap<bray_ir::MirCallableReference, bray_ir::MirCallableReference>,
-        CodegenPreparationError,
-    > {
+    ) -> Result<BTreeMap<bray_ir::MirCallableReference, bray_ir::MirCallableReference>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
         let binding = self.binding_context(cancellation)?;
         let contextual_self = codegen_instance_contextual_self(&binding, instance)?;
@@ -34,12 +30,8 @@ impl Compilation {
         for demand in bray_codegen::demanded_callable_instances_for_mir(unit) {
             let reference = demand.reference();
 
-            let callable = substitute_callable_instance(
-                values,
-                reference.instance(),
-                instance.substitution(),
-                contextual_self,
-            )?;
+            let callable =
+                substitute_callable_instance(values, reference.instance(), instance.substitution(), contextual_self)?;
 
             let concrete = bray_ir::MirCallableReference::new(callable, reference.abi());
 
@@ -61,9 +53,7 @@ pub(in crate::compilation::product) fn substitute_contextual_self(
         return Ok(ty);
     };
 
-    values
-        .substitute_contextual_self(ty, context, replacement)
-        .map_err(FactQueryError::SemanticValueStore)
+    values.substitute_contextual_self(ty, context, replacement).map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(in crate::compilation::product) fn substitute_contextual_self_in_application(
@@ -107,13 +97,9 @@ pub(in crate::compilation::product) fn substitute_callable_instance(
         None => callable.substitution(),
     };
 
-    let substitution =
-        substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
+    let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
 
-    Ok(bray_symbols::CallableInstanceData::new(
-        callable.definition(),
-        substitution,
-    ))
+    Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
 }
 
 pub(in crate::compilation::product) fn codegen_instance_contextual_self(
@@ -123,9 +109,7 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     if let Some(witness) = instance.contextual_self_witness() {
         let requirement = implementation_instance_requirement(binding_context, witness)?;
 
-        let application = binding_context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
+        let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
 
         if let Some(callable) = instance.callable_instance() {
             let container = binding_context
@@ -139,7 +123,12 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
                 })?;
 
             let trait_definition = TraitSymbolId::try_from_any(container).unwrap_or_else(|| {
-                panic!("product UnexpectedSymbolKind construction failed: symbol={:?}, expected={:?}, actual={:?}", container, bray_symbols::SymbolKind::Trait, container.kind())
+                panic!(
+                    "product UnexpectedSymbolKind construction failed: symbol={:?}, expected={:?}, actual={:?}",
+                    container,
+                    bray_symbols::SymbolKind::Trait,
+                    container.kind()
+                )
             });
 
             if trait_definition != application.definition() {
@@ -152,10 +141,7 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
             }
         }
 
-        return Ok(Some((
-            SelfTypeContext::Trait(application.definition()),
-            requirement.subject(),
-        )));
+        return Ok(Some((SelfTypeContext::Trait(application.definition()), requirement.subject())));
     }
 
     let values = binding_context.semantic_values();
@@ -167,18 +153,16 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
                 return Ok(None);
             };
 
-            values
-                .generic_substitution_data(substitution)
-                .owner()
-                .symbol()
+            values.generic_substitution_data(substitution).owner().symbol()
         }
     };
 
     let context = match SelfTypeContext::try_new(declaration) {
         Some(context) => context,
         None => {
-            let Some(context) = binding_context.enclosing_self_type_context(declaration)
-                .map_err(binding_query_error)? else {
+            let Some(context) =
+                binding_context.enclosing_self_type_context(declaration).map_err(binding_query_error)?
+            else {
                 return Ok(None);
             };
 
@@ -188,9 +172,7 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
 
     let subject = match context {
         SelfTypeContext::NamedType(definition) => open_named_type(binding_context, definition)?,
-        SelfTypeContext::Implementation(implementation) => {
-            implementation_subject(binding_context, implementation)?
-        }
+        SelfTypeContext::Implementation(implementation) => implementation_subject(binding_context, implementation)?,
         SelfTypeContext::Trait(_) => {
             return Err(ProductQueryFailure::missing(
                 ProductQueryContext::Instance(instance.key().clone()),
@@ -201,9 +183,9 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     };
 
     let subject = match instance.substitution() {
-        Some(substitution) => values
-            .substitute_type(subject, substitution)
-            .map_err(FactQueryError::SemanticValueStore)?,
+        Some(substitution) => {
+            values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?
+        }
         None => subject,
     };
 
@@ -215,9 +197,7 @@ pub(super) fn implementation_subject(
     implementation: ImplementationSymbolId,
 ) -> Result<TypeId, FactQueryError> {
     binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-            implementation,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
         .map(|coherence| coherence.value().subject())
         .map_err(binding_query_error)
 }
@@ -225,8 +205,7 @@ pub(super) fn implementation_subject(
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        ImplementationSymbolId, InherentImplementationSymbolId, SelfTypeContext,
-        SemanticValueStore, SymbolId, TypeData,
+        ImplementationSymbolId, InherentImplementationSymbolId, SelfTypeContext, SemanticValueStore, SymbolId, TypeData,
     };
 
     use super::substitute_contextual_self;
@@ -236,9 +215,8 @@ mod tests {
         let values = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("test semantic values must initialize: {error:?}"));
 
-        let implementation = ImplementationSymbolId::Inherent(
-            InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)),
-        );
+        let implementation =
+            ImplementationSymbolId::Inherent(InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)));
 
         let context = SelfTypeContext::Implementation(implementation);
 

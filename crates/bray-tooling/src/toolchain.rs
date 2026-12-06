@@ -24,21 +24,12 @@ pub fn llvm_tool_path(tool: DiagnosticLlvmToolRole) -> Result<PathBuf, LlvmToolP
         return Ok(path.to_path_buf());
     }
 
-    let executable = env::current_exe().map_err(|error| LlvmToolPathError::CurrentExecutable {
-        tool,
-        error: error.kind(),
-    })?;
+    let executable =
+        env::current_exe().map_err(|error| LlvmToolPathError::CurrentExecutable { tool, error: error.kind() })?;
 
     executable
         .ancestors()
-        .map(|ancestor| {
-            ancestor
-                .join("toolchains")
-                .join("llvm")
-                .join("active")
-                .join("bin")
-                .join(&executable_name)
-        })
+        .map(|ancestor| ancestor.join("toolchains").join("llvm").join("active").join("bin").join(&executable_name))
         .find_map(|path| match probe_tool_candidate(tool, &path) {
             Ok(true) => Some(Ok(path)),
             Ok(false) => None,
@@ -82,10 +73,7 @@ pub enum LlvmToolPathError {
     },
 }
 
-fn probe_tool_candidate(
-    tool: DiagnosticLlvmToolRole,
-    path: &Path,
-) -> Result<bool, LlvmToolPathError> {
+fn probe_tool_candidate(tool: DiagnosticLlvmToolRole, path: &Path) -> Result<bool, LlvmToolPathError> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -99,10 +87,7 @@ fn probe_tool_candidate(
     };
 
     if !metadata.is_file() || !host_file_is_executable(&metadata) {
-        return Err(LlvmToolPathError::InvalidCandidate {
-            tool,
-            path: path.to_path_buf(),
-        });
+        return Err(LlvmToolPathError::InvalidCandidate { tool, path: path.to_path_buf() });
     }
 
     Ok(true)
@@ -137,19 +122,12 @@ impl std::fmt::Display for LlvmToolPathError {
                         path.display()
                     )
                 } else {
-                    write!(
-                        formatter,
-                        "{} is absent from the bundled toolchain",
-                        tool.executable_name()
-                    )
+                    write!(formatter, "{} is absent from the bundled toolchain", tool.executable_name())
                 }
             }
-            Self::CandidateInspection { tool, path, error } => write!(
-                formatter,
-                "could not inspect {} candidate {}: {error}",
-                tool.executable_name(),
-                path.display()
-            ),
+            Self::CandidateInspection { tool, path, error } => {
+                write!(formatter, "could not inspect {} candidate {}: {error}", tool.executable_name(), path.display())
+            }
             Self::InvalidCandidate { tool, path } => write!(
                 formatter,
                 "{} candidate {} is not a regular executable file",

@@ -49,10 +49,7 @@ pub(super) fn audit_deterministic_test_product(
                     .map_err(|error| xtask::workspace::io_error("remove", &workspace, error))?;
             }
 
-            crate::native_toolchain::copy_directory(
-                &root.join("xtask/fixtures/native-determinism"),
-                &workspace,
-            )?;
+            crate::native_toolchain::copy_directory(&root.join("xtask/fixtures/native-determinism"), &workspace)?;
 
             runs.push((workers, run_product(&workspace, &toolchain, target, workers)?));
         }
@@ -73,12 +70,7 @@ pub(super) fn audit_deterministic_test_product(
     Ok(())
 }
 
-fn run_product(
-    workspace: &Path,
-    toolchain: &Path,
-    target: NativeTarget,
-    workers: &str,
-) -> Result<ProductRun, String> {
+fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers: &str) -> Result<ProductRun, String> {
     let operation = "running the determinism test product";
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
@@ -91,9 +83,7 @@ fn run_product(
         .args(["--cpu-count", workers, "--format", "json", "test"])
         .args(["--target", target.as_str(), "--product", "tests", "--jobs", workers]);
 
-    let output = command
-        .output()
-        .map_err(|error| format!("{operation}: could not launch: {error}"))?;
+    let output = command.output().map_err(|error| format!("{operation}: could not launch: {error}"))?;
 
     if !output.status.success() {
         return Err(xtask::command::failure(operation, &output));
@@ -126,13 +116,8 @@ fn remove_durations(value: &mut serde_json::Value) {
     }
 }
 
-fn collect_files(
-    directory: &Path,
-    prefix: &str,
-    files: &mut BTreeMap<String, Vec<u8>>,
-) -> Result<(), String> {
-    let entries = fs::read_dir(directory)
-        .map_err(|error| xtask::workspace::io_error("read", directory, error))?;
+fn collect_files(directory: &Path, prefix: &str, files: &mut BTreeMap<String, Vec<u8>>) -> Result<(), String> {
+    let entries = fs::read_dir(directory).map_err(|error| xtask::workspace::io_error("read", directory, error))?;
 
     for entry in entries {
         let entry = entry.map_err(|error| xtask::workspace::io_error("read", directory, error))?;
@@ -156,20 +141,12 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
     let passed = run.report["summary"]["passed"].as_u64();
 
     if passed != Some(8) || run.report["summary"]["failed"].as_u64() != Some(0) {
-        return Err(format!(
-            "determinism test product must pass its eight tests: {}",
-            run.report["summary"]
-        ));
+        return Err(format!("determinism test product must pass its eight tests: {}", run.report["summary"]));
     }
 
-    let unused_imports = run.report["diagnostics"]
-        .as_array()
-        .map_or(0, |diagnostics| {
-            diagnostics
-                .iter()
-                .filter(|diagnostic| diagnostic["kind"] == "binding_unused_using")
-                .count()
-        });
+    let unused_imports = run.report["diagnostics"].as_array().map_or(0, |diagnostics| {
+        diagnostics.iter().filter(|diagnostic| diagnostic["kind"] == "binding_unused_using").count()
+    });
 
     if unused_imports < 2 {
         return Err(format!(
@@ -194,10 +171,7 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
     }
 
     if expected.report != actual.report {
-        return Err(format!(
-            "test output differs:\n{}\n---\n{}",
-            expected.report, actual.report
-        ));
+        return Err(format!("test output differs:\n{}\n---\n{}", expected.report, actual.report));
     }
 
     if !expected.artifacts.keys().eq(actual.artifacts.keys()) {
@@ -210,10 +184,7 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
 
     for (path, bytes) in &expected.artifacts {
         if actual.artifacts.get(path) != Some(bytes) {
-            return Err(format!(
-                "artifact {path} differs{}",
-                first_text_difference(bytes, &actual.artifacts[path])
-            ));
+            return Err(format!("artifact {path} differs{}", first_text_difference(bytes, &actual.artifacts[path])));
         }
     }
 
@@ -230,9 +201,7 @@ fn first_text_difference(expected: &[u8], actual: &[u8]) -> String {
         .lines()
         .zip(actual.lines())
         .find(|(expected, actual)| expected != actual)
-        .map_or_else(String::new, |(expected, actual)| {
-            format!(": {expected:?} became {actual:?}")
-        })
+        .map_or_else(String::new, |(expected, actual)| format!(": {expected:?} became {actual:?}"))
 }
 
 #[cfg(test)]
@@ -267,10 +236,7 @@ mod tests {
 
         later.report["products"][0]["tests"][0] = serde_json::json!({ "identity": "first" });
 
-        assert_eq!(
-            require_same_run(&run(&["unused"], &["first", "second"], b"object"), &later),
-            Ok(())
-        );
+        assert_eq!(require_same_run(&run(&["unused"], &["first", "second"], b"object"), &later), Ok(()));
     }
 
     #[test]

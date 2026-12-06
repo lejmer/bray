@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticName, DiagnosticNameKind, DiagnosticSnippet, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNameKind, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_symbols::{MemberLookupResult, SymbolName};
@@ -21,7 +21,10 @@ pub(crate) struct NameReference {
 #[derive(Debug, Eq, PartialEq)]
 enum ReferenceSpelling {
     /// The reference text the user wrote in Bray source.
-    Source { snapshot: SourceSnapshot, range: TextRange },
+    Source {
+        snapshot: SourceSnapshot,
+        range: TextRange,
+    },
     /// The declared name of a symbol the reference reached.
     Declared(SymbolName),
 }
@@ -31,10 +34,7 @@ impl NameReference {
         Self {
             text: text.into(),
             span: SourceSpan::new(source.source_id(), range),
-            spelling: ReferenceSpelling::Source {
-                snapshot: source.clone(),
-                range,
-            },
+            spelling: ReferenceSpelling::Source { snapshot: source.clone(), range },
         }
     }
 
@@ -51,23 +51,12 @@ impl NameReference {
         let source = path.source();
         let tokens = path.identifier_tokens().collect::<Vec<_>>();
 
-        let spelling = tokens
-            .iter()
-            .map(SyntaxToken::range)
-            .reduce(TextRange::cover)
-            .unwrap_or(range);
+        let spelling = tokens.iter().map(SyntaxToken::range).reduce(TextRange::cover).unwrap_or(range);
 
         Self {
-            text: tokens
-                .iter()
-                .filter_map(|token| token.text(source.text()))
-                .collect::<Vec<_>>()
-                .join("."),
+            text: tokens.iter().filter_map(|token| token.text(source.text())).collect::<Vec<_>>().join("."),
             span: SourceSpan::new(source.source_id(), range),
-            spelling: ReferenceSpelling::Source {
-                snapshot: source.clone(),
-                range: spelling,
-            },
+            spelling: ReferenceSpelling::Source { snapshot: source.clone(), range: spelling },
         }
     }
 
@@ -77,22 +66,17 @@ impl NameReference {
         let last = references.last()?;
 
         let spelling = match (&first.spelling, &last.spelling) {
-            (
-                ReferenceSpelling::Source { snapshot, range },
-                ReferenceSpelling::Source { range: last, .. },
-            ) => ReferenceSpelling::Source {
-                snapshot: snapshot.clone(),
-                range: range.cover(*last),
-            },
+            (ReferenceSpelling::Source { snapshot, range }, ReferenceSpelling::Source { range: last, .. }) => {
+                ReferenceSpelling::Source {
+                    snapshot: snapshot.clone(),
+                    range: range.cover(*last),
+                }
+            }
             _ => panic!("path references always come from Bray source"),
         };
 
         Some(Self {
-            text: references
-                .iter()
-                .map(Self::text)
-                .collect::<Vec<_>>()
-                .join("."),
+            text: references.iter().map(Self::text).collect::<Vec<_>>().join("."),
             span: first.span,
             spelling,
         })
@@ -104,9 +88,7 @@ impl NameReference {
                 DiagnosticArgName::ReferencedName,
                 DiagnosticSnippet::from_source(snapshot, *range),
             ),
-            ReferenceSpelling::Declared(name) => {
-                DiagnosticArg::referenced_name(DiagnosticName::of(name))
-            }
+            ReferenceSpelling::Declared(name) => DiagnosticArg::referenced_name(DiagnosticName::of(name)),
         }
     }
 
@@ -148,17 +130,11 @@ pub(crate) fn lookup_diagnostic<T, C>(
         MemberLookupResult::Malformed(_) => DiagnosticKind::BindingMalformedName,
     };
 
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(reference.span().range().start().bytes()),
-        kind,
-        SeverityKind::Error,
-    )
-    .with_primary_span(reference.span())
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::NameReference,
-        reference.span(),
-    ))
-    .with_arg(reference.spelling_arg());
+    let mut diagnostic =
+        Diagnostic::new(DiagnosticId::new(reference.span().range().start().bytes()), kind, SeverityKind::Error)
+            .with_primary_span(reference.span())
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, reference.span()))
+            .with_arg(reference.spelling_arg());
 
     if kind == DiagnosticKind::BindingUndeclaredDependency {
         diagnostic = diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(

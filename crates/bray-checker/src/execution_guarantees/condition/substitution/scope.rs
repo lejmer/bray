@@ -36,7 +36,9 @@ pub(super) fn changes_any<'a>(
 /// The root bits of each changing entry, without sets that contain another one.
 /// A condition that contains a superset also contains the smaller set.
 fn changing_roots(maps: [&BTreeMap<ExecutionCondition, ExecutionCondition>; 2]) -> Vec<u64> {
-    let mut roots = maps.into_iter().flatten()
+    let mut roots = maps
+        .into_iter()
+        .flatten()
         .filter(|(before, after)| before != after)
         .map(|(before, _)| before.roots())
         .collect::<Vec<_>>();
@@ -69,7 +71,10 @@ pub(crate) struct ExecutionSubstitution<'a> {
 }
 
 impl<'a> ExecutionSubstitution<'a> {
-    pub(crate) fn new(values: &'a BTreeMap<ExecutionCondition, ExecutionCondition>, owners: &'a BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
+    pub(crate) fn new(
+        values: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
+        owners: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
+    ) -> Self {
         Self {
             values: RewriteMap::new(values),
             owners: RewriteMap::new(owners),
@@ -78,7 +83,10 @@ impl<'a> ExecutionSubstitution<'a> {
         }
     }
 
-    pub(crate) fn frame_inputs(values: &'a BTreeMap<ExecutionCondition, ExecutionCondition>, owners: &'a BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
+    pub(crate) fn frame_inputs(
+        values: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
+        owners: &'a BTreeMap<ExecutionCondition, ExecutionCondition>,
+    ) -> Self {
         let mut substitution = Self::new(values, owners);
 
         substitution.mapped.rebind_frames = true;
@@ -86,19 +94,28 @@ impl<'a> ExecutionSubstitution<'a> {
         substitution
     }
 
-    pub(crate) fn has_changes(&self) -> bool { self.values.changed || self.owners.changed }
+    pub(crate) fn has_changes(&self) -> bool {
+        self.values.changed || self.owners.changed
+    }
 
-    pub(crate) fn is_empty(&self) -> bool { self.values.entries.is_empty() && self.owners.entries.is_empty() }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.values.entries.is_empty() && self.owners.entries.is_empty()
+    }
 
     pub(crate) fn value(&self, value: &ExecutionCondition) -> ExecutionCondition {
         if self.preserves(value) {
-            debug_assert_eq!(&self.rewrite(&RewriteMemo::default()).value(value), value,
-                "a condition without a changing root rewrites to itself");
+            debug_assert_eq!(
+                &self.rewrite(&RewriteMemo::default()).value(value),
+                value,
+                "a condition without a changing root rewrites to itself"
+            );
 
             return value.clone();
         }
 
-        if !value.fits(ExecutionCondition::WORK_LIMIT) { return ExecutionCondition::unknown(); }
+        if !value.fits(ExecutionCondition::WORK_LIMIT) {
+            return ExecutionCondition::unknown();
+        }
 
         self.rewrite(&self.mapped).value(value)
     }
@@ -107,19 +124,28 @@ impl<'a> ExecutionSubstitution<'a> {
         let owner = value.owner_identity();
 
         if self.preserves(owner) && owner.owner_identity() == owner {
-            debug_assert_eq!(&self.rewrite(&RewriteMemo::default()).joined_owner(value), owner,
-                "an owner without a changing root rewrites to itself");
+            debug_assert_eq!(
+                &self.rewrite(&RewriteMemo::default()).joined_owner(value),
+                owner,
+                "an owner without a changing root rewrites to itself"
+            );
 
             return owner.clone();
         }
 
-        if !owner.fits(ExecutionCondition::WORK_LIMIT) { return ExecutionCondition::unknown(); }
+        if !owner.fits(ExecutionCondition::WORK_LIMIT) {
+            return ExecutionCondition::unknown();
+        }
 
         self.rewrite(&self.mapped).joined_owner(value)
     }
 
     fn rewrite<'b>(&'b self, memo: &'b RewriteMemo) -> EqualityRewrite<'b> {
-        EqualityRewrite { values: self.values, owners: Some(self.owners), memo }
+        EqualityRewrite {
+            values: self.values,
+            owners: Some(self.owners),
+            memo,
+        }
     }
 
     /// Whether the rewrite returns this condition unchanged. A changing entry can
@@ -138,11 +164,16 @@ pub(crate) struct SnapshotSubstitution<'a> {
 
 impl<'a> SnapshotSubstitution<'a> {
     pub(crate) fn new(snapshots: &'a BTreeMap<ExecutionCondition, ExecutionCondition>) -> Self {
-        Self { snapshots: RewriteMap::new(snapshots), mapped: ConditionMemo::default() }
+        Self {
+            snapshots: RewriteMap::new(snapshots),
+            mapped: ConditionMemo::default(),
+        }
     }
 
     pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
-        if !self.snapshots.changed { return condition.clone(); }
+        if !self.snapshots.changed {
+            return condition.clone();
+        }
 
         let replace = |value: &ExecutionCondition| super::rewriting::snapshot_value(value, self.snapshots.entries);
 
@@ -163,7 +194,9 @@ impl GuardSubstitution {
     ) -> Self {
         let mut facts = HashMap::new();
 
-        for (condition, replacement) in replacements { facts.insert(condition.clone(), replacement); }
+        for (condition, replacement) in replacements {
+            facts.insert(condition.clone(), replacement);
+        }
 
         let changed = changes_any(facts.iter());
 
@@ -171,7 +204,9 @@ impl GuardSubstitution {
     }
 
     pub(crate) fn apply(&self, condition: &ExecutionCondition) -> ExecutionCondition {
-        if !self.changed { return condition.clone(); }
+        if !self.changed {
+            return condition.clone();
+        }
 
         let replace = |value: &ExecutionCondition| match value.kind() {
             crate::ExecutionConditionKind::Trusted(_) => Some(value.clone()),
@@ -198,18 +233,19 @@ mod tests {
     fn predecessor_projection_reads_the_captured_payload() {
         let result = ExecutionCondition::new(crate::ExecutionConditionKind::Result);
 
-        let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::argument(SymbolOrdinal::new(0))));
+        let owner =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(0))));
 
-        let payload = ExecutionCondition::new(crate::ExecutionConditionKind::Input(
-            ValueName::argument(SymbolOrdinal::new(1))));
+        let payload =
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
         let nullable = result.clone().project(StorageProjection::NullableValue);
         let selected = nullable.clone().project(StorageProjection::NullableValue);
 
-        let source = ExecutionCondition::constructed(owner, [
-            (bray_bound_tree::StorageProjection::NullableValue, payload.clone()),
-        ].into());
+        let source = ExecutionCondition::constructed(
+            owner,
+            [(bray_bound_tree::StorageProjection::NullableValue, payload.clone())].into(),
+        );
 
         let snapshots = BTreeMap::from([(nullable, source)]);
 
@@ -221,12 +257,21 @@ mod tests {
 
     #[test]
     fn snapshots_preserve_capture_boundaries() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
+        let input = |index| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+                index,
+            ))))
+        };
+
         let owner = input(0);
         let inserted = ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(owner.clone())));
         let snapshots = BTreeMap::from([(owner.clone(), inserted.clone())]);
         let scope = super::SnapshotSubstitution::new(&snapshots);
-        let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry { condition: Arc::new(owner.clone()), captured: true });
+
+        let captured = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
+            condition: Arc::new(owner.clone()),
+            captured: true,
+        });
 
         for _ in 0..2 {
             assert_eq!(scope.apply(&owner), inserted, "inserted snapshots are not recursively expanded");
@@ -242,13 +287,25 @@ mod tests {
 
     #[test]
     fn guard_rewriting_does_not_rewrite_qualified_atoms() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
+        let input = |index| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+                index,
+            ))))
+        };
+
         let guard = input(0);
         let qualified = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(guard.clone())));
-        let mut condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalOr, vec![guard.clone(), qualified.clone()].into()));
+
+        let mut condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
+            LogicalOr,
+            vec![guard.clone(), qualified.clone()].into(),
+        ));
 
         for _ in 0..8 {
-            condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalAnd, vec![condition.clone(), condition].into()));
+            condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
+                LogicalAnd,
+                vec![condition.clone(), condition].into(),
+            ));
         }
 
         let scope = super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false))]);
@@ -260,14 +317,24 @@ mod tests {
         assert_eq!(scope.apply(&guard), ExecutionCondition::boolean(false));
         assert_eq!(replaced.apply(&guard), ExecutionCondition::boolean(true));
 
-        let identity = super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false)), (&guard, guard.clone())]);
+        let identity =
+            super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false)), (&guard, guard.clone())]);
 
-        assert_eq!(identity.apply(&condition), condition, "the final mapping determines whether rewriting is necessary");
+        assert_eq!(
+            identity.apply(&condition),
+            condition,
+            "the final mapping determines whether rewriting is necessary"
+        );
     }
 
     #[test]
     fn scoped_rewriting_reuses_roots_without_crossing_owner_or_map_boundaries() {
-        let input = |index| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(index))));
+        let input = |index| {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+                index,
+            ))))
+        };
+
         let values = BTreeMap::from([(input(0), input(4))]);
         let owners = BTreeMap::from([(input(0), input(2))]);
         let substitution = ExecutionSubstitution::new(&values, &owners);
@@ -280,7 +347,9 @@ mod tests {
         let first = substitution.value(&claim);
         let second = substitution.value(&claim);
 
-        let (crate::ExecutionConditionKind::Trusted(first), crate::ExecutionConditionKind::Trusted(second)) = (first.kind(), second.kind()) else {
+        let (crate::ExecutionConditionKind::Trusted(first), crate::ExecutionConditionKind::Trusted(second)) =
+            (first.kind(), second.kind())
+        else {
             panic!("value substitution retains the occurrence qualifier");
         };
 
@@ -297,7 +366,11 @@ mod tests {
 
         for index in 0..9 {
             repeated = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-                if index % 2 == 0 { LogicalAnd } else { LogicalOr },
+                if index % 2 == 0 {
+                    LogicalAnd
+                } else {
+                    LogicalOr
+                },
                 vec![repeated.clone(), repeated].into(),
             ));
         }
@@ -318,18 +391,30 @@ mod tests {
         let projection = bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let source_field = base.clone().project(projection);
         let reached_field = renamed.clone().project(projection);
-        let original = ExecutionCondition::constructed(base.clone(), [(projection, ExecutionCondition::boolean(true))].into());
-        let values = BTreeMap::from([(base, renamed.clone()), (reached_field.clone(), ExecutionCondition::boolean(false))]);
+
+        let original =
+            ExecutionCondition::constructed(base.clone(), [(projection, ExecutionCondition::boolean(true))].into());
+
+        let values =
+            BTreeMap::from([(base, renamed.clone()), (reached_field.clone(), ExecutionCondition::boolean(false))]);
+
         let owners = BTreeMap::new();
         let substitution = ExecutionSubstitution::new(&values, &owners);
         let rewritten = substitution.value(&original);
 
-        let (Constructed(_, original_fields), Constructed(actual, rewritten_fields)) = (original.kind(), rewritten.kind()) else {
+        let (Constructed(_, original_fields), Constructed(actual, rewritten_fields)) =
+            (original.kind(), rewritten.kind())
+        else {
             panic!("renaming the base preserves the explicit tuple field");
         };
 
         assert_eq!(actual.as_ref(), &renamed);
         assert!(Arc::ptr_eq(original_fields, rewritten_fields));
-        assert_eq!(substitution.value(&source_field), reached_field, "a reached field is not a second input to the join");
+
+        assert_eq!(
+            substitution.value(&source_field),
+            reached_field,
+            "a reached field is not a second input to the join"
+        );
     }
 }

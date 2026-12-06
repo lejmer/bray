@@ -1,8 +1,8 @@
 use super::WorkspaceError;
 use crate::model::{ContentChange, Position};
 use bray_source::{
-    LineIndex, LspPosition, SourceEdit, SourceId, SourceIdentity, SourceInput, SourceOrigin,
-    SourceSnapshot, SourceVersion,
+    LineIndex, LspPosition, SourceEdit, SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot,
+    SourceVersion,
 };
 use std::path::{Path, PathBuf};
 
@@ -20,18 +20,13 @@ pub(super) fn workspace_source(source: &SourceSnapshot) -> Result<WorkspaceSourc
     let uri = source
         .origin()
         .document_uri()
-        .map_err(|cause| WorkspaceError::InvalidSourceOrigin {
-            origin: source.origin().clone(),
-            cause,
-        })?
+        .map_err(|cause| WorkspaceError::InvalidSourceOrigin { origin: source.origin().clone(), cause })?
         .ok_or(WorkspaceError::MissingDocumentUri)?;
 
-    let path = source.origin().document_file_path().map_err(|cause| {
-        WorkspaceError::InvalidSourceOrigin {
-            origin: source.origin().clone(),
-            cause,
-        }
-    })?;
+    let path = source
+        .origin()
+        .document_file_path()
+        .map_err(|cause| WorkspaceError::InvalidSourceOrigin { origin: source.origin().clone(), cause })?;
 
     Ok(WorkspaceSource {
         identity: source.identity(),
@@ -55,10 +50,7 @@ pub(super) fn source_index_for_uri(sources: &[WorkspaceSource], uri: &str) -> Op
     })
 }
 
-pub(super) fn append_open_source(
-    sources: &mut Vec<WorkspaceSource>,
-    uri: &str,
-) -> Result<usize, WorkspaceError> {
+pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) -> Result<usize, WorkspaceError> {
     let next_identity = sources
         .iter()
         .map(|source| source.identity.raw())
@@ -68,9 +60,7 @@ pub(super) fn append_open_source(
         .ok_or(WorkspaceError::SourceIdentityExhausted { current: u32::MAX })?;
 
     if next_identity >= 1 << 31 {
-        return Err(WorkspaceError::SourceIdentityExhausted {
-            current: next_identity,
-        });
+        return Err(WorkspaceError::SourceIdentityExhausted { current: next_identity });
     }
 
     sources.push(WorkspaceSource {
@@ -82,12 +72,7 @@ pub(super) fn append_open_source(
         is_open: true,
     });
 
-    sources
-        .len()
-        .checked_sub(1)
-        .ok_or(WorkspaceError::SourceIdentityExhausted {
-            current: next_identity,
-        })
+    sources.len().checked_sub(1).ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
 }
 
 pub(super) fn apply_changes(
@@ -135,40 +120,24 @@ pub(super) fn apply_changes(
 }
 
 pub(super) fn source_version(version: i64) -> Result<SourceVersion, WorkspaceError> {
-    let version =
-        u64::try_from(version).map_err(|_| WorkspaceError::InvalidVersion { actual: version })?;
+    let version = u64::try_from(version).map_err(|_| WorkspaceError::InvalidVersion { actual: version })?;
 
     Ok(SourceVersion::new(version))
 }
 
 pub(super) fn absolute_path(path: &Path) -> Result<PathBuf, WorkspaceError> {
-    std::path::absolute(path).map_err(|cause| WorkspaceError::InvalidDocumentPath {
-        path: path.to_path_buf(),
-        cause,
-    })
+    std::path::absolute(path).map_err(|cause| WorkspaceError::InvalidDocumentPath { path: path.to_path_buf(), cause })
 }
 
 impl WorkspaceSource {
     pub(super) fn input(&self) -> SourceInput {
         if self.is_open {
-            return SourceInput::lsp_open_document(
-                self.identity,
-                self.uri.clone(),
-                self.version,
-                self.text.clone(),
-            );
+            return SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone());
         }
 
         match &self.path {
-            Some(path) => {
-                SourceInput::file(self.identity, path.clone(), self.version, self.text.clone())
-            }
-            None => SourceInput::lsp_open_document(
-                self.identity,
-                self.uri.clone(),
-                self.version,
-                self.text.clone(),
-            ),
+            Some(path) => SourceInput::file(self.identity, path.clone(), self.version, self.text.clone()),
+            None => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone()),
         }
     }
 }

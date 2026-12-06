@@ -183,10 +183,8 @@ mod tests {
         builder.push_ampersand_token(keyword(SyntaxKind::AmpersandToken, 0, 1, true));
         builder.push_mut_keyword(keyword(SyntaxKind::MutKeyword, 2, 5, true));
 
-        builder.push_expression(token_expression_from_token(
-            snapshot,
-            keyword(SyntaxKind::IdentifierToken, 6, 11, false),
-        ));
+        builder
+            .push_expression(token_expression_from_token(snapshot, keyword(SyntaxKind::IdentifierToken, 6, 11, false)));
 
         let expression = builder.build();
 

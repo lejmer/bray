@@ -1,17 +1,15 @@
 use bray_syntax::{
-    AsyncCapableLifecycleMemberModifiersSyntax, CallableBodyBlockExpressionSyntax,
-    CallableResultClauseSyntax, DestructorMemberDeclarationSyntax,
-    DestructorMemberDeclarationSyntaxBuilder, FinalizerMemberDeclarationSyntax,
+    AsyncCapableLifecycleMemberModifiersSyntax, CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax,
+    DestructorMemberDeclarationSyntax, DestructorMemberDeclarationSyntaxBuilder, FinalizerMemberDeclarationSyntax,
     FinalizerMemberDeclarationSyntaxBuilder, ImplementationBodySyntaxBuilder, ParameterListSyntax,
-    ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberDeclarationSyntaxBuilder,
-    ScopeEnterMemberModifiersSyntax, ScopeExitMemberDeclarationSyntax,
-    ScopeExitMemberDeclarationSyntaxBuilder, StructBodySyntaxBuilder,
+    ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberDeclarationSyntaxBuilder, ScopeEnterMemberModifiersSyntax,
+    ScopeExitMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntaxBuilder, StructBodySyntaxBuilder,
     SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxToken, TraitBodySyntaxBuilder,
-    TraitDestructorRequirementDeclarationSyntax,
-    TraitDestructorRequirementDeclarationSyntaxBuilder, TraitFinalizerRequirementDeclarationSyntax,
-    TraitFinalizerRequirementDeclarationSyntaxBuilder, TraitScopeEnterRequirementDeclarationSyntax,
-    TraitScopeEnterRequirementDeclarationSyntaxBuilder, TraitScopeExitRequirementDeclarationSyntax,
-    TraitScopeExitRequirementDeclarationSyntaxBuilder, UnionBodySyntaxBuilder,
+    TraitDestructorRequirementDeclarationSyntax, TraitDestructorRequirementDeclarationSyntaxBuilder,
+    TraitFinalizerRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntaxBuilder,
+    TraitScopeEnterRequirementDeclarationSyntax, TraitScopeEnterRequirementDeclarationSyntaxBuilder,
+    TraitScopeExitRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntaxBuilder,
+    UnionBodySyntaxBuilder,
 };
 
 use crate::parser::contract::CallableContractClauseSyntaxSink;
@@ -19,14 +17,10 @@ use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_REC
 use crate::parser::recovery::RecoverySyntaxSink;
 use crate::parser::state::Parser;
 
-const ASYNC_CAPABLE_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::AsyncKeyword,
-    SyntaxKind::TrustedKeyword,
-    SyntaxKind::FinalizeKeyword,
-];
+const ASYNC_CAPABLE_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword, SyntaxKind::FinalizeKeyword];
 
-const SYNC_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 2] =
-    [SyntaxKind::TrustedKeyword, SyntaxKind::DestructKeyword];
+const SYNC_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 2] = [SyntaxKind::TrustedKeyword, SyntaxKind::DestructKeyword];
 
 const SCOPE_ENTER_MEMBER_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::AsyncKeyword,
@@ -36,30 +30,17 @@ const SCOPE_ENTER_MEMBER_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EnterKeyword,
 ];
 
-const SCOPE_EXIT_MEMBER_START_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::AsyncKeyword,
-    SyntaxKind::TrustedKeyword,
-    SyntaxKind::ExitKeyword,
-];
+const SCOPE_EXIT_MEMBER_START_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword, SyntaxKind::ExitKeyword];
 
-const LIFECYCLE_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
-    SyntaxKind::OpenBraceToken,
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const LIFECYCLE_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
+    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
-const LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
-const LIFECYCLE_REQUIREMENT_END_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const LIFECYCLE_REQUIREMENT_END_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum LifecycleResultPolicy {
@@ -68,10 +49,7 @@ enum LifecycleResultPolicy {
 }
 
 impl Parser {
-    pub(super) fn parse_type_lifecycle_member_declaration(
-        &mut self,
-        builder: &mut impl TypeLifecycleMemberSyntaxSink,
-    ) {
+    pub(super) fn parse_type_lifecycle_member_declaration(&mut self, builder: &mut impl TypeLifecycleMemberSyntaxSink) {
         if self.should_parse_finalizer_member_declaration() {
             builder.push_finalizer_member_declaration(self.parse_finalizer_member_declaration());
             return;
@@ -83,8 +61,7 @@ impl Parser {
         }
 
         if self.should_parse_scope_enter_member_declaration() {
-            builder
-                .push_scope_enter_member_declaration(self.parse_scope_enter_member_declaration());
+            builder.push_scope_enter_member_declaration(self.parse_scope_enter_member_declaration());
 
             return;
         }
@@ -102,33 +79,28 @@ impl Parser {
         builder: &mut impl TraitLifecycleRequirementSyntaxSink,
     ) {
         if self.should_parse_trait_finalizer_requirement_declaration() {
-            builder.push_trait_finalizer_requirement_declaration(
-                self.parse_trait_finalizer_requirement_declaration(),
-            );
+            builder.push_trait_finalizer_requirement_declaration(self.parse_trait_finalizer_requirement_declaration());
 
             return;
         }
 
         if self.should_parse_trait_destructor_requirement_declaration() {
-            builder.push_trait_destructor_requirement_declaration(
-                self.parse_trait_destructor_requirement_declaration(),
-            );
+            builder
+                .push_trait_destructor_requirement_declaration(self.parse_trait_destructor_requirement_declaration());
 
             return;
         }
 
         if self.should_parse_trait_scope_enter_requirement_declaration() {
-            builder.push_trait_scope_enter_requirement_declaration(
-                self.parse_trait_scope_enter_requirement_declaration(),
-            );
+            builder
+                .push_trait_scope_enter_requirement_declaration(self.parse_trait_scope_enter_requirement_declaration());
 
             return;
         }
 
         if self.should_parse_trait_scope_exit_requirement_declaration() {
-            builder.push_trait_scope_exit_requirement_declaration(
-                self.parse_trait_scope_exit_requirement_declaration(),
-            );
+            builder
+                .push_trait_scope_exit_requirement_declaration(self.parse_trait_scope_exit_requirement_declaration());
 
             return;
         }
@@ -140,9 +112,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = FinalizerMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
-        builder.push_async_capable_lifecycle_member_modifiers(
-            self.parse_async_capable_lifecycle_member_modifiers(),
-        );
+        builder.push_async_capable_lifecycle_member_modifiers(self.parse_async_capable_lifecycle_member_modifiers());
 
         builder.push_finalize_keyword(self.expect(SyntaxKind::FinalizeKeyword));
         self.parse_lifecycle_body_tail(&mut builder, LifecycleResultPolicy::Optional);
@@ -177,9 +147,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = ScopeExitMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
-        builder.push_async_capable_lifecycle_member_modifiers(
-            self.parse_async_capable_lifecycle_member_modifiers(),
-        );
+        builder.push_async_capable_lifecycle_member_modifiers(self.parse_async_capable_lifecycle_member_modifiers());
 
         builder.push_exit_keyword(self.expect(SyntaxKind::ExitKeyword));
         self.parse_lifecycle_body_tail(&mut builder, LifecycleResultPolicy::Optional);
@@ -187,17 +155,12 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_trait_finalizer_requirement_declaration(
-        &mut self,
-    ) -> TraitFinalizerRequirementDeclarationSyntax {
+    fn parse_trait_finalizer_requirement_declaration(&mut self) -> TraitFinalizerRequirementDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitFinalizerRequirementDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitFinalizerRequirementDeclarationSyntax::builder(self.syntax_source(), start);
 
-        builder.push_async_capable_lifecycle_member_modifiers(
-            self.parse_async_capable_lifecycle_member_modifiers(),
-        );
+        builder.push_async_capable_lifecycle_member_modifiers(self.parse_async_capable_lifecycle_member_modifiers());
 
         builder.push_finalize_keyword(self.expect(SyntaxKind::FinalizeKeyword));
         self.parse_lifecycle_requirement_tail(&mut builder, LifecycleResultPolicy::Optional);
@@ -205,13 +168,10 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_trait_destructor_requirement_declaration(
-        &mut self,
-    ) -> TraitDestructorRequirementDeclarationSyntax {
+    fn parse_trait_destructor_requirement_declaration(&mut self) -> TraitDestructorRequirementDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitDestructorRequirementDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitDestructorRequirementDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_sync_lifecycle_member_modifiers(self.parse_sync_lifecycle_member_modifiers());
         builder.push_destruct_keyword(self.expect(SyntaxKind::DestructKeyword));
@@ -220,13 +180,10 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_trait_scope_enter_requirement_declaration(
-        &mut self,
-    ) -> TraitScopeEnterRequirementDeclarationSyntax {
+    fn parse_trait_scope_enter_requirement_declaration(&mut self) -> TraitScopeEnterRequirementDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitScopeEnterRequirementDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitScopeEnterRequirementDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_scope_enter_member_modifiers(self.parse_scope_enter_member_modifiers());
 
@@ -236,17 +193,12 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_trait_scope_exit_requirement_declaration(
-        &mut self,
-    ) -> TraitScopeExitRequirementDeclarationSyntax {
+    fn parse_trait_scope_exit_requirement_declaration(&mut self) -> TraitScopeExitRequirementDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            TraitScopeExitRequirementDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = TraitScopeExitRequirementDeclarationSyntax::builder(self.syntax_source(), start);
 
-        builder.push_async_capable_lifecycle_member_modifiers(
-            self.parse_async_capable_lifecycle_member_modifiers(),
-        );
+        builder.push_async_capable_lifecycle_member_modifiers(self.parse_async_capable_lifecycle_member_modifiers());
 
         builder.push_exit_keyword(self.expect(SyntaxKind::ExitKeyword));
         self.parse_lifecycle_requirement_tail(&mut builder, LifecycleResultPolicy::Optional);
@@ -254,13 +206,10 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_async_capable_lifecycle_member_modifiers(
-        &mut self,
-    ) -> AsyncCapableLifecycleMemberModifiersSyntax {
+    fn parse_async_capable_lifecycle_member_modifiers(&mut self) -> AsyncCapableLifecycleMemberModifiersSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            AsyncCapableLifecycleMemberModifiersSyntax::builder(self.syntax_source(), start);
+        let mut builder = AsyncCapableLifecycleMemberModifiersSyntax::builder(self.syntax_source(), start);
 
         while self.at_async_capable_lifecycle_member_modifier() {
             if self.at(SyntaxKind::AsyncKeyword) {
@@ -318,9 +267,7 @@ impl Parser {
         self.parse_lifecycle_signature(builder, result_policy);
 
         builder.push_callable_body_block_expression(
-            self.parse_callable_body_block_expression_until(
-                Parser::at_lifecycle_body_missing_boundary,
-            ),
+            self.parse_callable_body_block_expression_until(Parser::at_lifecycle_body_missing_boundary),
         );
     }
 
@@ -345,16 +292,14 @@ impl Parser {
         match result_policy {
             LifecycleResultPolicy::Required => {
                 builder.push_callable_result_clause(
-                    self.parse_callable_result_clause_until(
-                        Parser::at_lifecycle_result_type_boundary,
-                    ),
+                    self.parse_callable_result_clause_until(Parser::at_lifecycle_result_type_boundary),
                 );
             }
             LifecycleResultPolicy::Optional => {
                 if self.at(SyntaxKind::ArrowToken) {
-                    builder.push_callable_result_clause(self.parse_callable_result_clause_until(
-                        Parser::at_lifecycle_result_type_boundary,
-                    ));
+                    builder.push_callable_result_clause(
+                        self.parse_callable_result_clause_until(Parser::at_lifecycle_result_type_boundary),
+                    );
                 }
             }
         }
@@ -373,8 +318,7 @@ impl Parser {
     }
 
     fn at_lifecycle_body_missing_boundary(&mut self) -> bool {
-        self.at_any(&LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS)
-            || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
+        self.at_any(&LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS) || self.at_any(&MEMBER_ITEM_RECOVERY_KINDS)
     }
 
     fn at_lifecycle_requirement_end(&mut self) -> bool {
@@ -508,31 +452,18 @@ impl Parser {
     }
 }
 
-pub(in crate::parser) trait TypeLifecycleMemberSyntaxSink:
-    RecoverySyntaxSink
-{
+pub(in crate::parser) trait TypeLifecycleMemberSyntaxSink: RecoverySyntaxSink {
     fn push_finalizer_member_declaration(&mut self, declaration: FinalizerMemberDeclarationSyntax);
 
-    fn push_destructor_member_declaration(
-        &mut self,
-        declaration: DestructorMemberDeclarationSyntax,
-    );
+    fn push_destructor_member_declaration(&mut self, declaration: DestructorMemberDeclarationSyntax);
 
-    fn push_scope_enter_member_declaration(
-        &mut self,
-        declaration: ScopeEnterMemberDeclarationSyntax,
-    );
+    fn push_scope_enter_member_declaration(&mut self, declaration: ScopeEnterMemberDeclarationSyntax);
 
     fn push_scope_exit_member_declaration(&mut self, declaration: ScopeExitMemberDeclarationSyntax);
 }
 
-pub(in crate::parser) trait TraitLifecycleRequirementSyntaxSink:
-    RecoverySyntaxSink
-{
-    fn push_trait_finalizer_requirement_declaration(
-        &mut self,
-        declaration: TraitFinalizerRequirementDeclarationSyntax,
-    );
+pub(in crate::parser) trait TraitLifecycleRequirementSyntaxSink: RecoverySyntaxSink {
+    fn push_trait_finalizer_requirement_declaration(&mut self, declaration: TraitFinalizerRequirementDeclarationSyntax);
 
     fn push_trait_destructor_requirement_declaration(
         &mut self,
@@ -567,31 +498,19 @@ trait LifecycleRequirementSyntaxSink: LifecycleSignatureSyntaxSink {
 macro_rules! impl_type_lifecycle_member_sink {
     ($builder:ty) => {
         impl TypeLifecycleMemberSyntaxSink for $builder {
-            fn push_finalizer_member_declaration(
-                &mut self,
-                declaration: FinalizerMemberDeclarationSyntax,
-            ) {
+            fn push_finalizer_member_declaration(&mut self, declaration: FinalizerMemberDeclarationSyntax) {
                 <$builder>::push_finalizer_member_declaration(self, declaration);
             }
 
-            fn push_destructor_member_declaration(
-                &mut self,
-                declaration: DestructorMemberDeclarationSyntax,
-            ) {
+            fn push_destructor_member_declaration(&mut self, declaration: DestructorMemberDeclarationSyntax) {
                 <$builder>::push_destructor_member_declaration(self, declaration);
             }
 
-            fn push_scope_enter_member_declaration(
-                &mut self,
-                declaration: ScopeEnterMemberDeclarationSyntax,
-            ) {
+            fn push_scope_enter_member_declaration(&mut self, declaration: ScopeEnterMemberDeclarationSyntax) {
                 <$builder>::push_scope_enter_member_declaration(self, declaration);
             }
 
-            fn push_scope_exit_member_declaration(
-                &mut self,
-                declaration: ScopeExitMemberDeclarationSyntax,
-            ) {
+            fn push_scope_exit_member_declaration(&mut self, declaration: ScopeExitMemberDeclarationSyntax) {
                 <$builder>::push_scope_exit_member_declaration(self, declaration);
             }
         }
@@ -617,10 +536,7 @@ macro_rules! impl_lifecycle_body_sink {
         impl_lifecycle_signature_sink!($builder);
 
         impl LifecycleBodySyntaxSink for $builder {
-            fn push_callable_body_block_expression(
-                &mut self,
-                body: CallableBodyBlockExpressionSyntax,
-            ) {
+            fn push_callable_body_block_expression(&mut self, body: CallableBodyBlockExpressionSyntax) {
                 <$builder>::push_callable_body_block_expression(self, body);
             }
         }
@@ -715,9 +631,7 @@ mod tests {
             panic!("expected one struct declaration: {declarations:?}");
         };
 
-        let body = declaration
-            .struct_body()
-            .unwrap_or_else(|| panic!("test struct must have a body"));
+        let body = declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body"));
 
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(body.finalizer_member_declarations().count(), 1);
@@ -769,10 +683,7 @@ struct Resource
 
     #[test]
     fn parser_parses_trait_lifecycle_requirements() {
-        let source = concat!(
-            "module main; ",
-            "trait Scope { async enter() -> Guard; exit(scope: Guard); }"
-        );
+        let source = concat!("module main; ", "trait Scope { async enter() -> Guard; exit(scope: Guard); }");
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -807,10 +718,7 @@ struct Resource
             panic!("expected one trait declaration: {declarations:?}");
         };
 
-        let requirements = declaration
-            .trait_body()
-            .trait_scope_enter_requirement_declarations()
-            .collect::<Vec<_>>();
+        let requirements = declaration.trait_body().trait_scope_enter_requirement_declarations().collect::<Vec<_>>();
 
         let [requirement] = requirements.as_slice() else {
             panic!("expected one trait scope-enter requirement: {requirements:?}");
@@ -833,19 +741,14 @@ struct Resource
 
     #[test]
     fn parser_parses_trait_implementation_lifecycle_members() {
-        let source = concat!(
-            "module main; ",
-            "impl Resource(Scope) { enter() -> Guard {} exit(scope: Guard) {} }"
-        );
+        let source = concat!("module main; ", "impl Resource(Scope) { enter() -> Guard {} exit(scope: Guard) {} }");
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one trait implementation declaration: {declarations:?}");

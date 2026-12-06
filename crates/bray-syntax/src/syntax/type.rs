@@ -1,9 +1,8 @@
 use super::directive::{CopyDirectiveSyntax, LayoutDirectiveSyntax};
 use super::field::StructFieldDeclarationSyntax;
 use super::member::{
-    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax,
-    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax,
-    TypeCallableMemberDeclarationSyntax, TypeConstructorMemberDeclarationSyntax,
+    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax, ScopeEnterMemberDeclarationSyntax,
+    ScopeExitMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax, TypeConstructorMemberDeclarationSyntax,
 };
 use super::variant::UnionVariantDeclarationSyntax;
 use crate::node::{child_nodes, define_source_syntax_node};
@@ -54,16 +53,13 @@ mod tests {
     use crate::test_support::{directive_argument, keyword, snapshot as test_snapshot, token};
     use crate::{
         CopyDirectiveSyntax, DirectiveArgumentListSyntax, LayoutDirectiveSyntax, StructBodySyntax,
-        StructDeclarationSyntax, SyntaxKind, SyntaxText, TypeDirectivesSyntax, TypeModifiersSyntax,
-        UnionBodySyntax, UnionDeclarationSyntax,
+        StructDeclarationSyntax, SyntaxKind, SyntaxText, TypeDirectivesSyntax, TypeModifiersSyntax, UnionBodySyntax,
+        UnionDeclarationSyntax,
     };
 
     #[test]
     fn struct_declarations_store_directives_modifiers_name_and_body() {
-        let snapshot = test_snapshot(
-            "syntax-type-declaration-test",
-            "@copy public struct Point {}",
-        );
+        let snapshot = test_snapshot("syntax-type-declaration-test", "@copy public struct Point {}");
 
         let mut builder = StructDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
@@ -79,23 +75,14 @@ mod tests {
         assert_eq!(declaration.type_directives().copy_directives().count(), 1);
 
         assert_eq!(
-            declaration
-                .type_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.type_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(
-            declaration
-                .struct_body()
-                .unwrap_or_else(|| panic!("test struct must have a body"))
-                .full_text(),
+            declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body")).full_text(),
             "{}"
         );
     }
@@ -107,9 +94,7 @@ mod tests {
 
         builder.push_type_directives(layout_type_directives(snapshot.clone()));
 
-        builder.push_type_modifiers(
-            TypeModifiersSyntax::builder(snapshot.clone(), TextSize::new(11)).build(),
-        );
+        builder.push_type_modifiers(TypeModifiersSyntax::builder(snapshot.clone(), TextSize::new(11)).build());
 
         builder.push_union_keyword(keyword(SyntaxKind::UnionKeyword, 11, 16, true));
         builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 17, 22, true));
@@ -164,12 +149,7 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 7, 8));
 
-        builder.push_directive_argument(directive_argument(
-            snapshot,
-            SyntaxKind::IdentifierToken,
-            8,
-            9,
-        ));
+        builder.push_directive_argument(directive_argument(snapshot, SyntaxKind::IdentifierToken, 8, 9));
 
         builder.push_close_paren_token(keyword(SyntaxKind::CloseParenToken, 9, 10, true));
 
@@ -223,8 +203,7 @@ define_source_syntax_node! {
 impl TypeModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 

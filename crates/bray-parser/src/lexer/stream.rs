@@ -13,10 +13,7 @@ pub struct LexResult {
 
 impl LexResult {
     fn new(tokens: Vec<SyntaxToken>, diagnostics: DiagnosticBag) -> Self {
-        Self {
-            tokens,
-            diagnostics,
-        }
+        Self { tokens, diagnostics }
     }
 
     /// Returns lexed tokens in source order, including EOF.
@@ -72,33 +69,16 @@ mod tests {
     fn lex_source_unit_drains_tokens_through_eof() {
         let result = lex_source_unit(&snapshot("func main"));
 
-        let kinds = result
-            .tokens()
-            .iter()
-            .map(|token| token.kind())
-            .collect::<Vec<_>>();
+        let kinds = result.tokens().iter().map(|token| token.kind()).collect::<Vec<_>>();
 
-        assert_eq!(
-            kinds,
-            [
-                SyntaxKind::FuncKeyword,
-                SyntaxKind::IdentifierToken,
-                SyntaxKind::EndOfFileToken
-            ]
-        );
+        assert_eq!(kinds, [SyntaxKind::FuncKeyword, SyntaxKind::IdentifierToken, SyntaxKind::EndOfFileToken]);
     }
 
     #[test]
     fn lex_source_unit_returns_lexical_diagnostics() {
         let result = lex_source_unit(&snapshot("$"));
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .by_kind(DiagnosticKind::LexicalInvalidCharacter)
-                .count(),
-            1
-        );
+        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::LexicalInvalidCharacter).count(), 1);
     }
 
     fn snapshot(text: &str) -> SourceSnapshot {

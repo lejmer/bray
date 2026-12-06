@@ -56,34 +56,22 @@ impl ImplementationParticipationEvidence {
     }
 
     /// Creates evidence from one or more explicit `using` declarations.
-    pub fn explicit_using(
-        using_declarations: impl IntoIterator<Item = SyntaxAnchor>,
-    ) -> Option<Self> {
+    pub fn explicit_using(using_declarations: impl IntoIterator<Item = SyntaxAnchor>) -> Option<Self> {
         let using_declarations = shared_slice(using_declarations);
 
-        if using_declarations.is_empty()
-            || !using_declarations.windows(2).all(|pair| pair[0] < pair[1])
-        {
+        if using_declarations.is_empty() || !using_declarations.windows(2).all(|pair| pair[0] < pair[1]) {
             return None;
         }
 
-        Some(Self(
-            ImplementationParticipationEvidenceData::ExplicitUsing(using_declarations),
-        ))
+        Some(Self(ImplementationParticipationEvidenceData::ExplicitUsing(using_declarations)))
     }
 
     /// Returns how this implementation became visible.
     pub const fn kind(&self) -> ImplementationParticipationKind {
         match &self.0 {
-            ImplementationParticipationEvidenceData::Declared => {
-                ImplementationParticipationKind::Declared
-            }
-            ImplementationParticipationEvidenceData::CompilerKnown => {
-                ImplementationParticipationKind::CompilerKnown
-            }
-            ImplementationParticipationEvidenceData::ExplicitUsing(_) => {
-                ImplementationParticipationKind::ExplicitUsing
-            }
+            ImplementationParticipationEvidenceData::Declared => ImplementationParticipationKind::Declared,
+            ImplementationParticipationEvidenceData::CompilerKnown => ImplementationParticipationKind::CompilerKnown,
+            ImplementationParticipationEvidenceData::ExplicitUsing(_) => ImplementationParticipationKind::ExplicitUsing,
         }
     }
 
@@ -120,11 +108,7 @@ impl ParticipatingImplementation {
             return None;
         }
 
-        Some(Self {
-            key,
-            implementation,
-            evidence,
-        })
+        Some(Self { key, implementation, evidence })
     }
 
     /// Returns the implementation's stable semantic key.
@@ -169,19 +153,13 @@ impl ImplementationParticipationSet {
 
         implementations.sort_by(|left, right| left.key.cmp(&right.key));
 
-        if implementations
-            .windows(2)
-            .any(|pair| pair[0].key == pair[1].key)
-        {
+        if implementations.windows(2).any(|pair| pair[0].key == pair[1].key) {
             return Err(ImplementationParticipationSetError::DuplicateKey);
         }
 
         let mut identities = BTreeSet::new();
 
-        if implementations
-            .iter()
-            .any(|participant| !identities.insert(participant.implementation))
-        {
+        if implementations.iter().any(|participant| !identities.insert(participant.implementation)) {
             return Err(ImplementationParticipationSetError::DuplicateImplementation);
         }
 
@@ -208,13 +186,12 @@ mod tests {
     use bray_testing::{test_source_at, test_source_store};
 
     use super::{
-        ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
-        ImplementationParticipationKind, ImplementationParticipationSet,
-        ImplementationParticipationSetError, ParticipatingImplementation,
+        ImplementationCoherenceDomainKey, ImplementationParticipationEvidence, ImplementationParticipationKind,
+        ImplementationParticipationSet, ImplementationParticipationSetError, ParticipatingImplementation,
     };
     use crate::{
-        ImplementationSymbolId, ModulePathKey, NamedTraitImplementationSymbolId, PackageIdentity,
-        SymbolId, SymbolKey, SymbolKind, SymbolRootKey, UnnamedTraitImplementationSymbolId,
+        ImplementationSymbolId, ModulePathKey, NamedTraitImplementationSymbolId, PackageIdentity, SymbolId, SymbolKey,
+        SymbolKind, SymbolRootKey, UnnamedTraitImplementationSymbolId,
     };
 
     #[test]
@@ -229,29 +206,18 @@ mod tests {
         assert_eq!(set.domain(), &domain);
 
         assert_eq!(
-            set.implementations()
-                .iter()
-                .map(ParticipatingImplementation::implementation)
-                .collect::<Vec<_>>(),
+            set.implementations().iter().map(ParticipatingImplementation::implementation).collect::<Vec<_>>(),
             [
-                ImplementationSymbolId::UnnamedTrait(
-                    UnnamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(1))
-                ),
-                ImplementationSymbolId::NamedTrait(
-                    NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(2))
-                )
+                ImplementationSymbolId::UnnamedTrait(UnnamedTraitImplementationSymbolId::from_symbol_id(
+                    SymbolId::new(1)
+                )),
+                ImplementationSymbolId::NamedTrait(NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(2)))
             ]
         );
 
-        assert_eq!(
-            set.implementations()[0].evidence().kind(),
-            ImplementationParticipationKind::Declared
-        );
+        assert_eq!(set.implementations()[0].evidence().kind(), ImplementationParticipationKind::Declared);
 
-        assert_eq!(
-            set.implementations()[1].evidence().kind(),
-            ImplementationParticipationKind::CompilerKnown
-        );
+        assert_eq!(set.implementations()[1].evidence().kind(), ImplementationParticipationKind::CompilerKnown);
     }
 
     #[test]
@@ -260,9 +226,7 @@ mod tests {
 
         let duplicate_key = ParticipatingImplementation::try_new(
             first.key().clone(),
-            ImplementationSymbolId::NamedTrait(NamedTraitImplementationSymbolId::from_symbol_id(
-                SymbolId::new(2),
-            )),
+            ImplementationSymbolId::NamedTrait(NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(2))),
             ImplementationParticipationEvidence::declared(),
         )
         .unwrap_or_else(|| panic!("duplicate-key participant must be structurally valid"));
@@ -287,11 +251,8 @@ mod tests {
 
     #[test]
     fn explicit_using_evidence_retains_ordered_source_anchors() {
-        let sources = test_source_store([concat!(
-            "module app;\n",
-            "using dependency.First;\n",
-            "using dependency.Second;\n",
-        )]);
+        let sources =
+            test_source_store([concat!("module app;\n", "using dependency.First;\n", "using dependency.Second;\n",)]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
 
@@ -304,10 +265,7 @@ mod tests {
         let evidence = ImplementationParticipationEvidence::explicit_using(anchors.clone())
             .unwrap_or_else(|| panic!("ordered using declarations must produce evidence"));
 
-        assert_eq!(
-            evidence.kind(),
-            ImplementationParticipationKind::ExplicitUsing
-        );
+        assert_eq!(evidence.kind(), ImplementationParticipationKind::ExplicitUsing);
 
         assert_eq!(evidence.using_declarations(), anchors);
     }
@@ -316,8 +274,7 @@ mod tests {
         declaration: u32,
         evidence: ImplementationParticipationEvidence,
     ) -> ParticipatingImplementation {
-        let implementation =
-            NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(declaration));
+        let implementation = NamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(declaration));
 
         ParticipatingImplementation::try_new(
             implementation_key(SymbolKind::NamedTraitImplementation, declaration),
@@ -331,8 +288,7 @@ mod tests {
         declaration: u32,
         evidence: ImplementationParticipationEvidence,
     ) -> ParticipatingImplementation {
-        let implementation =
-            UnnamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(declaration));
+        let implementation = UnnamedTraitImplementationSymbolId::from_symbol_id(SymbolId::new(declaration));
 
         ParticipatingImplementation::try_new(
             implementation_key(SymbolKind::UnnamedTraitImplementation, declaration),
@@ -348,8 +304,7 @@ mod tests {
     }
 
     fn module_key() -> SymbolKey {
-        let path =
-            ModulePathKey::try_new(["app"]).unwrap_or_else(|| panic!("module path must be valid"));
+        let path = ModulePathKey::try_new(["app"]).unwrap_or_else(|| panic!("module path must be valid"));
 
         SymbolKey::module(SymbolRootKey::Package(package()), path)
     }
@@ -359,7 +314,6 @@ mod tests {
     }
 
     fn package() -> PackageIdentity {
-        PackageIdentity::try_new("example.package")
-            .unwrap_or_else(|| panic!("package identity must be valid"))
+        PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("package identity must be valid"))
     }
 }

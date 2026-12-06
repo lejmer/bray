@@ -7,10 +7,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use bray_base::write_file_durably;
-use bray_source::{
-    SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceVersion,
-    leading_utf8_bom_len,
-};
+use bray_source::{SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceVersion, leading_utf8_bom_len};
 
 use crate::format::format_snapshot;
 use crate::{FormattedSource, FormatterConfiguration, SourceSyntaxErrors};
@@ -19,9 +16,13 @@ use crate::{FormattedSource, FormatterConfiguration, SourceSyntaxErrors};
 #[derive(Debug)]
 pub enum FormatBytesError {
     /// Source bytes were not valid UTF-8 from the given byte offset.
-    InvalidUtf8 { valid_up_to: u32 },
+    InvalidUtf8 {
+        valid_up_to: u32,
+    },
     /// Source text exceeded the formatter's compact source range.
-    SourceTooLarge { byte_count: usize },
+    SourceTooLarge {
+        byte_count: usize,
+    },
     /// Source has syntax errors and was left unformatted.
     SyntaxErrors(SourceSyntaxErrors),
 }
@@ -88,10 +89,7 @@ impl FormatFileError {
     }
 
     fn new(path: &Path, failure: FormatFileFailure) -> Self {
-        Self {
-            path: path.to_path_buf(),
-            failure,
-        }
+        Self { path: path.to_path_buf(), failure }
     }
 }
 
@@ -112,25 +110,20 @@ pub fn format_bytes(
 
     let mut loader = SourceLoader::new();
 
-    let snapshot = loader
-        .load_bytes(
-            SourceIdentity::new(0),
-            origin,
-            SourceVersion::new(0),
-            bytes.to_vec(),
-        )
-        .map_err(|error| match error {
-            SourceLoadError::InvalidUtf8(error) => FormatBytesError::InvalidUtf8 {
-                valid_up_to: error.valid_up_to().bytes(),
-            },
-            SourceLoadError::TextTooLarge(_) => FormatBytesError::SourceTooLarge { byte_count },
-            SourceLoadError::TooManySources { .. } => {
-                unreachable!("a fresh formatter source loader must accept its first source")
+    let snapshot =
+        loader.load_bytes(SourceIdentity::new(0), origin, SourceVersion::new(0), bytes.to_vec()).map_err(|error| {
+            match error {
+                SourceLoadError::InvalidUtf8(error) => {
+                    FormatBytesError::InvalidUtf8 { valid_up_to: error.valid_up_to().bytes() }
+                }
+                SourceLoadError::TextTooLarge(_) => FormatBytesError::SourceTooLarge { byte_count },
+                SourceLoadError::TooManySources { .. } => {
+                    unreachable!("a fresh formatter source loader must accept its first source")
+                }
             }
         })?;
 
-    let formatted =
-        format_snapshot(&snapshot, configuration).map_err(FormatBytesError::SyntaxErrors)?;
+    let formatted = format_snapshot(&snapshot, configuration).map_err(FormatBytesError::SyntaxErrors)?;
 
     Ok(if has_byte_order_mark {
         formatted.with_leading_byte_order_mark()
@@ -150,8 +143,7 @@ pub fn format_file(
 ) -> Result<FormatFileOutcome, FormatFileError> {
     let path = path.as_ref();
 
-    let bytes = fs::read(path)
-        .map_err(|error| FormatFileError::new(path, FormatFileFailure::Read(error.kind())))?;
+    let bytes = fs::read(path).map_err(|error| FormatFileError::new(path, FormatFileFailure::Read(error.kind())))?;
 
     let formatted = format_bytes(&bytes, SourceOrigin::file(path), configuration)
         .map_err(|error| FormatFileError::new(path, FormatFileFailure::Source(error)))?;
@@ -178,10 +170,7 @@ pub fn format_files(
     worker_count: NonZeroUsize,
 ) -> Vec<Result<FormatFileOutcome, FormatFileError>> {
     if paths.len() < 2 || worker_count.get() == 1 {
-        return paths
-            .iter()
-            .map(|path| format_file(path, mode, configuration))
-            .collect();
+        return paths.iter().map(|path| format_file(path, mode, configuration)).collect();
     }
 
     let worker_count = worker_count.get().min(paths.len());
@@ -215,9 +204,7 @@ pub fn format_files(
 
         drop(sender);
 
-        let mut results = std::iter::repeat_with(|| None)
-            .take(paths.len())
-            .collect::<Vec<_>>();
+        let mut results = std::iter::repeat_with(|| None).take(paths.len()).collect::<Vec<_>>();
 
         for (index, result) in receiver {
             results[index] = Some(result);
@@ -231,9 +218,7 @@ pub fn format_files(
 
         results
             .into_iter()
-            .map(|result| {
-                result.unwrap_or_else(|| unreachable!("every claimed format operation must finish"))
-            })
+            .map(|result| result.unwrap_or_else(|| unreachable!("every claimed format operation must finish")))
             .collect()
     })
 }

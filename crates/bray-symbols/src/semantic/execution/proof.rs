@@ -28,10 +28,7 @@ pub fn check_execution_proof_dependencies<K: Copy + Ord, C: Copy + Ord>(
             reverse.entry(*dependency).or_default().insert(*key);
 
             if !graph.contains_key(dependency) {
-                failures.insert(
-                    *dependency,
-                    ExecutionProofFailure::MissingCandidate(dependency.0),
-                );
+                failures.insert(*dependency, ExecutionProofFailure::MissingCandidate(dependency.0));
             }
         }
     }
@@ -72,8 +69,7 @@ mod tests {
     use crate::{CallableExecutionObligation, ExecutionProperty};
     type ExecutionObligation = CallableExecutionObligation<u32>;
     const PURE: ExecutionObligation = ExecutionObligation::Property(ExecutionProperty::Pure, None);
-    const TOTAL: ExecutionObligation =
-        ExecutionObligation::Property(ExecutionProperty::Total, None);
+    const TOTAL: ExecutionObligation = ExecutionObligation::Property(ExecutionProperty::Total, None);
     use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
@@ -98,10 +94,8 @@ mod tests {
 
     #[test]
     fn missing_evidence_invalidates_transitive_consumers() {
-        let graph = BTreeMap::from([
-            ((0, PURE), BTreeSet::from([(1, PURE)])),
-            ((1, PURE), BTreeSet::from([(2, PURE)])),
-        ]);
+        let graph =
+            BTreeMap::from([((0, PURE), BTreeSet::from([(1, PURE)])), ((1, PURE), BTreeSet::from([(2, PURE)]))]);
 
         assert_eq!(
             check_execution_proof_dependencies(&graph),

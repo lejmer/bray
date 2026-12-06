@@ -8,21 +8,18 @@ use bray_symbols::InterfaceSymbolId;
 
 use super::tables::SelectedTables;
 use crate::semantic::codec::common::SemanticDecodeContext;
-use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::codec::decoding::selection::model::SelectedRecords;
-use crate::semantic::codec::decoding::selection::remap::{
-    remap_selected_records, remap_selected_template_values,
-};
+use crate::semantic::codec::decoding::selection::remap::{remap_selected_records, remap_selected_template_values};
 use crate::semantic::codec::decoding::{bundle, directory, surface};
+use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfaceTargetPropertyDependency, InterfaceSemanticRecord,
-    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceType,
+    InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
+    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceSemanticRecord,
+    InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceTargetPropertyDependency, InterfaceType,
 };
 use crate::{
-    InterfaceIds, InterfaceSectionTag, InterfaceSymbolReference, InterfaceValidationError,
-    PackageInterfaceSurface, ValidatedInterfaceSection,
+    InterfaceIds, InterfaceSectionTag, InterfaceSymbolReference, InterfaceValidationError, PackageInterfaceSurface,
+    ValidatedInterfaceSection,
 };
 
 pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
@@ -34,15 +31,15 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
 ) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
     let limits = context.limits();
 
-    let directory =
-        bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
+    let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
 
     let directory = directory::decode_semantic_directory(directory, limits, &mut context)?;
 
     if kind == InterfaceSemanticRecordKind::CallableParameterDefault {
         return crate::semantic::codec::decoding::selection::declaration::decode_callable_parameter_default(
             sections, surface, owner, limits, context, &directory,
-        ).map(Some);
+        )
+        .map(Some);
     }
 
     if kind == InterfaceSemanticRecordKind::PredicateDefinition {
@@ -57,7 +54,11 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
     builder.include_requested_semantics(&directory, kind)?;
 
     // Predicate templates pair with their definitions, which can reach the complete graph.
-    if builder.records.declaration_templates.values().values()
+    if builder
+        .records
+        .declaration_templates
+        .values()
+        .values()
         .any(|declaration| declaration.kind() == bray_bound_tree::CheckedTemplateKind::PredicateDefinition)
     {
         return Ok(None);
@@ -82,17 +83,12 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
 
     let limits = context.limits();
 
-    let directory =
-        bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
+    let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
 
     let directory = directory::decode_semantic_directory(directory, limits, &mut context)?;
 
     // Template values need only the value tables, which every selection reads.
-    let tables = SelectedTables::read(
-        sections,
-        InterfaceSemanticRecordKind::GenericConstraint,
-        &mut context,
-    )?;
+    let tables = SelectedTables::read(sections, InterfaceSemanticRecordKind::GenericConstraint, &mut context)?;
 
     let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
 
@@ -263,19 +259,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             )?;
 
             let [index] = indexes.as_slice() else {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
             };
 
             self.enqueue(PendingRecord::Implementation(*index));
         }
 
-        if matches!(
-            kind,
-            InterfaceSemanticRecordKind::Implementation
-                | InterfaceSemanticRecordKind::TargetProperty
-        ) {
+        if matches!(kind, InterfaceSemanticRecordKind::Implementation | InterfaceSemanticRecordKind::TargetProperty) {
             for index in self.record_indexes(
                 directory,
                 InterfaceSemanticRecordKind::TargetProperty,
@@ -300,8 +290,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         if !self.records.callable_signatures.values().is_empty()
             && self.records.dependency_contracts.values().values().any(|contract| {
-            contract.captured_values().iter().flat_map(|row| row.ownership.transfers()).any(|transfer| !transfer.preservation().children().is_empty())
-        }) {
+                contract
+                    .captured_values()
+                    .iter()
+                    .flat_map(|row| row.ownership.transfers())
+                    .any(|transfer| !transfer.preservation().children().is_empty())
+            })
+        {
             self.include_preservation_representations()?;
         }
 
@@ -312,17 +307,25 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     /// behavior with its owner's contract, which can reach further proof targets.
     fn include_execution_signature_contracts(&mut self) -> Result<(), InterfaceValidationError> {
         loop {
-            let owners = self.records.callable_signatures.values().values().filter_map(|signature| {
-                let InterfaceSymbolReference::Local(owner) = signature.owner else { return None; };
+            let owners = self
+                .records
+                .callable_signatures
+                .values()
+                .values()
+                .filter_map(|signature| {
+                    let InterfaceSymbolReference::Local(owner) = signature.owner else {
+                        return None;
+                    };
 
-                let Some(InterfaceType::Callable(callable)) =
-                    self.records.types.values().get(&signature.signature.callable_type().raw())
-                else {
-                    return None;
-                };
+                    let Some(InterfaceType::Callable(callable)) =
+                        self.records.types.values().get(&signature.signature.callable_type().raw())
+                    else {
+                        return None;
+                    };
 
-                callable.phase_behaviors().promises_execution().then_some(owner)
-            }).collect::<Vec<_>>();
+                    callable.phase_behaviors().promises_execution().then_some(owner)
+                })
+                .collect::<Vec<_>>();
 
             for owner in owners {
                 self.enqueue_owned_record(owner, InterfaceSemanticRecordKind::CallableContracts)?;
@@ -338,13 +341,25 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
     fn include_preservation_representations(&mut self) -> Result<(), InterfaceValidationError> {
         loop {
-            let representations = self.records.types.values().values().filter_map(|ty| {
-                let InterfaceType::Named { definition, .. } = ty else { return None; };
+            let representations = self
+                .records
+                .types
+                .values()
+                .values()
+                .filter_map(|ty| {
+                    let InterfaceType::Named { definition, .. } = ty else {
+                        return None;
+                    };
 
-                Some(directory::records_for_owner(
-                    self.directory, definition, InterfaceSemanticRecordKind::TypeRepresentation,
-                ))
-            }).flatten().cloned().collect::<Vec<_>>();
+                    Some(directory::records_for_owner(
+                        self.directory,
+                        definition,
+                        InterfaceSemanticRecordKind::TypeRepresentation,
+                    ))
+                })
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>();
 
             for record in representations {
                 if record.section() != InterfaceSectionTag::DeclarationSemantics {
@@ -419,9 +434,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         for entry in entries {
             if entry.section() != section {
-                return Err(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ));
+                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
             }
 
             indexes.push(entry.record());
@@ -439,9 +452,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         let indexes = self.record_indexes(directory, kind, section)?;
 
         let [index] = indexes.as_slice() else {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         };
 
         Ok(*index)
@@ -458,9 +469,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         match indexes.as_slice() {
             [] => Ok(None),
             [index] => Ok(Some(*index)),
-            _ => Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            )),
+            _ => Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)),
         }
     }
 
@@ -469,16 +478,11 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         index: u32,
         owner: InterfaceSymbolId,
     ) -> Result<(), InterfaceValidationError> {
-        let contract: InterfaceCallableContract = self.tables.contracts.callables.decode(
-            index,
-            &mut self.context,
-            decode_value,
-        )?;
+        let contract: InterfaceCallableContract =
+            self.tables.contracts.callables.decode(index, &mut self.context, decode_value)?;
 
         if contract.owner != InterfaceSymbolReference::Local(owner) {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&contract);
@@ -487,7 +491,9 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             // Execution validation reads the owner's signature.
             self.enqueue_owned_record(owner, InterfaceSemanticRecordKind::CallableSignature)?;
 
-            for (target, _) in contract.contract.execution_contract().evidence.iter().flat_map(|evidence| evidence.dependencies.iter()) {
+            for (target, _) in
+                contract.contract.execution_contract().evidence.iter().flat_map(|evidence| evidence.dependencies.iter())
+            {
                 if let CallableExecutionTarget::Callable(callable) = target {
                     self.enqueue(PendingRecord::ExecutionTarget(callable.raw()));
                 }
@@ -502,7 +508,8 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     fn include_execution_target(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
         self.include_callable_instance(index)?;
 
-        let InterfaceSymbolReference::Local(target) = self.records.callable_instances.values()[&index].definition() else {
+        let InterfaceSymbolReference::Local(target) = self.records.callable_instances.values()[&index].definition()
+        else {
             // The consumer validates provider evidence against its exact loaded dependency.
             return Ok(());
         };
@@ -526,7 +533,8 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             _ => unreachable!("only callable signatures and contracts join an execution proof graph"),
         };
 
-        let [entry] = directory::records_for_owner(self.directory, &InterfaceSymbolReference::Local(owner), kind) else {
+        let [entry] = directory::records_for_owner(self.directory, &InterfaceSymbolReference::Local(owner), kind)
+        else {
             return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         };
 
@@ -558,23 +566,17 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         index: u32,
         owner: InterfaceSymbolId,
     ) -> Result<(), InterfaceValidationError> {
-        let tables =
-            self.tables
-                .declarations
-                .as_ref()
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))?;
+        let tables = self
+            .tables
+            .declarations
+            .as_ref()
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
         let signature: InterfaceCallableSignature =
-            tables
-                .callable_signatures
-                .decode(index, &mut self.context, decode_value)?;
+            tables.callable_signatures.decode(index, &mut self.context, decode_value)?;
 
         if signature.owner != InterfaceSymbolReference::Local(owner) {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&signature);
@@ -584,23 +586,17 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_generic_declaration(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables =
-            self.tables
-                .declarations
-                .as_ref()
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))?;
+        let tables = self
+            .tables
+            .declarations
+            .as_ref()
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
         let declaration: InterfaceGenericDeclaration =
-            tables
-                .generic_declarations
-                .decode(index, &mut self.context, decode_value)?;
+            tables.generic_declarations.decode(index, &mut self.context, decode_value)?;
 
         if declaration.owner != self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.records.generic_declarations.insert(index, declaration);
@@ -609,24 +605,17 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_declared_type(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables =
-            self.tables
-                .declarations
-                .as_ref()
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))?;
+        let tables = self
+            .tables
+            .declarations
+            .as_ref()
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
-        let declared_type: InterfaceDeclaredType = tables.declared_types.decode(
-            index,
-            &mut self.context,
-            decode_value,
-        )?;
+        let declared_type: InterfaceDeclaredType =
+            tables.declared_types.decode(index, &mut self.context, decode_value)?;
 
         if declared_type.owner() != &self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&declared_type);
@@ -636,16 +625,11 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_constraint(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let constraint: InterfaceConstraint = self.tables.contracts.constraints.decode(
-            index,
-            &mut self.context,
-            decode_value,
-        )?;
+        let constraint: InterfaceConstraint =
+            self.tables.contracts.constraints.decode(index, &mut self.context, decode_value)?;
 
         if constraint.owner != self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&constraint);
@@ -655,25 +639,18 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_implementation(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables =
-            self.tables
-                .implementations
-                .as_ref()
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))?;
+        let tables = self
+            .tables
+            .implementations
+            .as_ref()
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
-        let decoded =
-            tables
-                .implementations
-                .decode(index, &mut self.context, |reader, context| {
-                    surface::decode_implementation_record(reader, context.limits(), context)
-                })?;
+        let decoded = tables.implementations.decode(index, &mut self.context, |reader, context| {
+            surface::decode_implementation_record(reader, context.limits(), context)
+        })?;
 
         if decoded.implementation.implementation != self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&decoded.implementation);
@@ -682,30 +659,22 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             self.enqueue(PendingRecord::Coherence(coherence));
         }
 
-        self.records
-            .implementations
-            .insert(index, decoded.implementation);
+        self.records.implementations.insert(index, decoded.implementation);
 
         Ok(())
     }
 
     fn include_coherence(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables =
-            self.tables
-                .implementations
-                .as_ref()
-                .ok_or(crate::semantic::codec::invalid_value(
-                    crate::InterfaceValidationField::Reference,
-                ))?;
+        let tables = self
+            .tables
+            .implementations
+            .as_ref()
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
-        let coherence: InterfaceCoherenceRecord = tables
-            .coherence
-            .decode(index, &mut self.context, decode_value)?;
+        let coherence: InterfaceCoherenceRecord = tables.coherence.decode(index, &mut self.context, decode_value)?;
 
         if !coherence.implementations.contains(&self.owner) {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&coherence);
@@ -719,19 +688,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             .tables
             .targets
             .as_ref()
-            .ok_or(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ))?;
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
         let target: InterfaceTargetPropertyDependency =
-            tables
-                .targets
-                .decode(index, &mut self.context, decode_value)?;
+            tables.targets.decode(index, &mut self.context, decode_value)?;
 
         if target.owner != self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.include_value(&target);
@@ -745,20 +708,14 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             .tables
             .targets
             .as_ref()
-            .ok_or(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ))?;
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))?;
 
-        let runtime = tables
-            .runtimes
-            .decode(index, &mut self.context, |reader, context| {
-                surface::decode_runtime_record(reader, context.limits(), context)
-            })?;
+        let runtime = tables.runtimes.decode(index, &mut self.context, |reader, context| {
+            surface::decode_runtime_record(reader, context.limits(), context)
+        })?;
 
         if runtime.owner != self.owner {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Reference,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
         }
 
         self.records.runtime_requirements.insert(index, runtime);
@@ -816,8 +773,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_type_representation(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables = self.tables.declarations.as_ref()
-            .expect("selected representation has declaration tables");
+        let tables = self.tables.declarations.as_ref().expect("selected representation has declaration tables");
 
         let representation = tables.type_representations.decode(index, &mut self.context, decode_value)?;
 
@@ -846,11 +802,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     }
 
     fn include_dependency_contract(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let contract = self.tables.contracts.dependencies.decode(
-            index,
-            &mut self.context,
-            decode_value,
-        )?;
+        let contract = self.tables.contracts.dependencies.decode(index, &mut self.context, decode_value)?;
 
         self.include_value(&contract);
 

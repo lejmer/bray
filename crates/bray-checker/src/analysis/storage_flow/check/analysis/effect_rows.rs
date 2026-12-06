@@ -44,7 +44,9 @@ impl<'a> SelectedEffectRows<'a> {
         mut admitted: impl FnMut(usize) -> bool,
         mut retain: impl FnMut(StorageEffectRow) -> bool,
     ) {
-        let Some(rows) = rows else { return; };
+        let Some(rows) = rows else {
+            return;
+        };
 
         self.has_failure_table = true;
 
@@ -76,12 +78,7 @@ impl<'a> SelectedEffectRows<'a> {
         }
     }
 
-    fn select(
-        &mut self,
-        row: StorageEffectRow,
-        effects: &'a [DependencyStorageEffect],
-        retain: bool,
-    ) {
+    fn select(&mut self, row: StorageEffectRow, effects: &'a [DependencyStorageEffect], retain: bool) {
         if retain {
             self.retained.insert(row, Vec::new());
         }
@@ -96,49 +93,66 @@ impl<'a> SelectedEffectRows<'a> {
         templates: &DependencyEffectOutcomes<DependencyStorageEffect>,
         mut resolve: impl FnMut(&DependencyStorageEffect) -> Vec<Effect>,
     ) -> (EffectOutcomes, EffectRows) {
-        let additional = self.sources.iter().filter_map(|(&effect, rows)| {
-            rows.iter().any(|row| !matches!(row, StorageEffectRow::Normal(_))).then_some(effect)
-        }).collect::<Vec<_>>();
+        let additional = self
+            .sources
+            .iter()
+            .filter_map(|(&effect, rows)| {
+                rows.iter().any(|row| !matches!(row, StorageEffectRow::Normal(_))).then_some(effect)
+            })
+            .collect::<Vec<_>>();
 
-        let outcomes = templates.try_flat_map_selected(self.has_failure_table, additional, |effect, in_envelope| {
-            let resolved = resolve(effect);
+        let outcomes = templates
+            .try_flat_map_selected(self.has_failure_table, additional, |effect, in_envelope| {
+                let resolved = resolve(effect);
 
-            let mut normal = !self.filter_normal
-                && !(self.bound_opaque_normal && effect.is_opaque_call_fallback());
+                let mut normal = !self.filter_normal && !(self.bound_opaque_normal && effect.is_opaque_call_fallback());
 
-            let mut failure = DependencyFailureKind::ALL.map(|kind| {
-                self.failure_fallback[kind.index()] && templates.failure(kind).binary_search(effect).is_ok()
-            });
+                let mut failure = DependencyFailureKind::ALL.map(|kind| {
+                    self.failure_fallback[kind.index()] && templates.failure(kind).binary_search(effect).is_ok()
+                });
 
-            let mut possible = in_envelope;
+                let mut possible = in_envelope;
 
-            for row in self.sources.remove(effect).into_iter().flatten() {
-                match row {
-                    StorageEffectRow::Normal(_) => normal = true,
-                    StorageEffectRow::Abnormal(kind, _) => {
-                        failure[kind.index()] = true;
-                        possible = true;
-                    }
-                    StorageEffectRow::NormalCells(_) | StorageEffectRow::AbnormalCells(..) => {
-                        if let [update] = resolved.as_slice() && update.cell_change().is_some() {
-                            self.retained.entry(row).or_default().push(update.clone());
+                for row in self.sources.remove(effect).into_iter().flatten() {
+                    match row {
+                        StorageEffectRow::Normal(_) => normal = true,
+                        StorageEffectRow::Abnormal(kind, _) => {
+                            failure[kind.index()] = true;
+                            possible = true;
                         }
+                        StorageEffectRow::NormalCells(_) | StorageEffectRow::AbnormalCells(..) => {
+                            if let [update] = resolved.as_slice()
+                                && update.cell_change().is_some()
+                            {
+                                self.retained.entry(row).or_default().push(update.clone());
+                            }
 
-                        continue;
+                            continue;
+                        }
+                    }
+
+                    if let Some(effects) = self.retained.get_mut(&row) {
+                        effects.extend(resolved.iter().cloned());
                     }
                 }
 
-                if let Some(effects) = self.retained.get_mut(&row) {
-                    effects.extend(resolved.iter().cloned());
-                }
-            }
+                Ok::<_, Infallible>((
+                    normal,
+                    failure,
+                    if possible {
+                        resolved
+                    } else {
+                        Vec::new()
+                    },
+                ))
+            })
+            .expect("binding retains an explicit conservative effect for unresolved storage");
 
-            Ok::<_, Infallible>((normal, failure, if possible { resolved } else { Vec::new() }))
-        }).expect("binding retains an explicit conservative effect for unresolved storage");
-
-        let rows = self.retained.into_iter().map(|(row, effects)| {
-            (row, bray_base::sorted_unique_shared_slice(effects))
-        }).collect();
+        let rows = self
+            .retained
+            .into_iter()
+            .map(|(row, effects)| (row, bray_base::sorted_unique_shared_slice(effects)))
+            .collect();
 
         (outcomes, rows)
     }

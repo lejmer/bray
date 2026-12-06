@@ -498,16 +498,12 @@ const DIRECTIVE_NAMES: &[(SyntaxKind, &str)] = &[
 impl SyntaxKind {
     /// Resolves a language-defined directive name to its syntax kind.
     pub fn directive_from_name(name: &str) -> Option<Self> {
-        DIRECTIVE_NAMES
-            .iter()
-            .find_map(|(kind, candidate)| (*candidate == name).then_some(*kind))
+        DIRECTIVE_NAMES.iter().find_map(|(kind, candidate)| (*candidate == name).then_some(*kind))
     }
 
     /// Returns the language-defined name for a directive syntax kind.
     pub fn directive_name(self) -> Option<&'static str> {
-        DIRECTIVE_NAMES
-            .iter()
-            .find_map(|(kind, name)| (*kind == self).then_some(*name))
+        DIRECTIVE_NAMES.iter().find_map(|(kind, name)| (*kind == self).then_some(*name))
     }
 
     /// Returns whether this directive selects a source contribution before validation.
@@ -951,15 +947,11 @@ impl SyntaxKind {
             Self::InherentImplementationDeclaration => "inherent_implementation_declaration",
             Self::ImplementationBody => "implementation_body",
             Self::ImplementationTypeMemberBinding => "implementation_type_member_binding",
-            Self::UnnamedTraitImplementationDeclaration => {
-                "unnamed_trait_implementation_declaration"
-            }
+            Self::UnnamedTraitImplementationDeclaration => "unnamed_trait_implementation_declaration",
             Self::NamedTraitImplementationDeclaration => "named_trait_implementation_declaration",
             Self::ConstructorMemberModifiers => "constructor_member_modifiers",
             Self::TypeConstructorMemberDeclaration => "type_constructor_member_declaration",
-            Self::AsyncCapableLifecycleMemberModifiers => {
-                "async_capable_lifecycle_member_modifiers"
-            }
+            Self::AsyncCapableLifecycleMemberModifiers => "async_capable_lifecycle_member_modifiers",
             Self::ScopeEnterMemberModifiers => "scope_enter_member_modifiers",
             Self::SyncLifecycleMemberModifiers => "sync_lifecycle_member_modifiers",
             Self::FinalizerMemberDeclaration => "finalizer_member_declaration",
@@ -967,15 +959,9 @@ impl SyntaxKind {
             Self::ScopeEnterMemberDeclaration => "scope_enter_member_declaration",
             Self::ScopeExitMemberDeclaration => "scope_exit_member_declaration",
             Self::TraitFinalizerRequirementDeclaration => "trait_finalizer_requirement_declaration",
-            Self::TraitDestructorRequirementDeclaration => {
-                "trait_destructor_requirement_declaration"
-            }
-            Self::TraitScopeEnterRequirementDeclaration => {
-                "trait_scope_enter_requirement_declaration"
-            }
-            Self::TraitScopeExitRequirementDeclaration => {
-                "trait_scope_exit_requirement_declaration"
-            }
+            Self::TraitDestructorRequirementDeclaration => "trait_destructor_requirement_declaration",
+            Self::TraitScopeEnterRequirementDeclaration => "trait_scope_enter_requirement_declaration",
+            Self::TraitScopeExitRequirementDeclaration => "trait_scope_exit_requirement_declaration",
             Self::TypeCallableMemberModifiers => "type_callable_member_modifiers",
             Self::TypeCallableMemberDeclaration => "type_callable_member_declaration",
             Self::CallableDirectives => "callable_directives",
@@ -1430,15 +1416,9 @@ mod tests {
     fn syntax_kinds_expose_stable_machine_keys() {
         assert_eq!(SyntaxKind::SourceUnit.as_str(), "source_unit");
 
-        assert_eq!(
-            SyntaxKind::SourceUnitModuleDeclaration.as_str(),
-            "source_unit_module_declaration"
-        );
+        assert_eq!(SyntaxKind::SourceUnitModuleDeclaration.as_str(), "source_unit_module_declaration");
 
-        assert_eq!(
-            SyntaxKind::BlockModuleDeclaration.as_str(),
-            "block_module_declaration"
-        );
+        assert_eq!(SyntaxKind::BlockModuleDeclaration.as_str(), "block_module_declaration");
 
         assert_eq!(SyntaxKind::ModuleDirectives.as_str(), "module_directives");
         assert_eq!(SyntaxKind::TargetDirective.as_str(), "target_directive");
@@ -1447,15 +1427,9 @@ mod tests {
         assert_eq!(SyntaxKind::AbiDirective.as_str(), "abi_directive");
         assert_eq!(SyntaxKind::SymbolDirective.as_str(), "symbol_directive");
 
-        assert_eq!(
-            SyntaxKind::EntrypointDirective.as_str(),
-            "entrypoint_directive"
-        );
+        assert_eq!(SyntaxKind::EntrypointDirective.as_str(), "entrypoint_directive");
 
-        assert_eq!(
-            SyntaxKind::DirectiveArgumentList.as_str(),
-            "directive_argument_list"
-        );
+        assert_eq!(SyntaxKind::DirectiveArgumentList.as_str(), "directive_argument_list");
 
         assert_eq!(SyntaxKind::DirectiveArgument.as_str(), "directive_argument");
 
@@ -1464,83 +1438,41 @@ mod tests {
         assert_eq!(SyntaxKind::UsingDeclaration.as_str(), "using_declaration");
         assert_eq!(SyntaxKind::ExportDeclaration.as_str(), "export_declaration");
 
-        assert_eq!(
-            SyntaxKind::ConstantDeclaration.as_str(),
-            "constant_declaration"
-        );
+        assert_eq!(SyntaxKind::ConstantDeclaration.as_str(), "constant_declaration");
 
         assert_eq!(SyntaxKind::ConstantModifiers.as_str(), "constant_modifiers");
 
-        assert_eq!(
-            SyntaxKind::FunctionDeclaration.as_str(),
-            "function_declaration"
-        );
+        assert_eq!(SyntaxKind::FunctionDeclaration.as_str(), "function_declaration");
 
-        assert_eq!(
-            SyntaxKind::FunctionDirectives.as_str(),
-            "function_directives"
-        );
+        assert_eq!(SyntaxKind::FunctionDirectives.as_str(), "function_directives");
 
         assert_eq!(SyntaxKind::FunctionModifiers.as_str(), "function_modifiers");
 
-        assert_eq!(
-            SyntaxKind::GenericParameterList.as_str(),
-            "generic_parameter_list"
-        );
+        assert_eq!(SyntaxKind::GenericParameterList.as_str(), "generic_parameter_list");
 
-        assert_eq!(
-            SyntaxKind::GenericTypeParameter.as_str(),
-            "generic_type_parameter"
-        );
+        assert_eq!(SyntaxKind::GenericTypeParameter.as_str(), "generic_type_parameter");
 
-        assert_eq!(
-            SyntaxKind::GenericConstParameter.as_str(),
-            "generic_const_parameter"
-        );
+        assert_eq!(SyntaxKind::GenericConstParameter.as_str(), "generic_const_parameter");
 
-        assert_eq!(
-            SyntaxKind::GenericArgumentList.as_str(),
-            "generic_argument_list"
-        );
+        assert_eq!(SyntaxKind::GenericArgumentList.as_str(), "generic_argument_list");
 
         assert_eq!(SyntaxKind::GenericArgument.as_str(), "generic_argument");
 
-        assert_eq!(
-            SyntaxKind::TypeFormArgumentList.as_str(),
-            "type_form_argument_list"
-        );
+        assert_eq!(SyntaxKind::TypeFormArgumentList.as_str(), "type_form_argument_list");
 
         assert_eq!(SyntaxKind::TypeFormArgument.as_str(), "type_form_argument");
 
-        assert_eq!(
-            SyntaxKind::PredicateDeclaration.as_str(),
-            "predicate_declaration"
-        );
+        assert_eq!(SyntaxKind::PredicateDeclaration.as_str(), "predicate_declaration");
 
-        assert_eq!(
-            SyntaxKind::PredicateModifiers.as_str(),
-            "predicate_modifiers"
-        );
+        assert_eq!(SyntaxKind::PredicateModifiers.as_str(), "predicate_modifiers");
 
-        assert_eq!(
-            SyntaxKind::PredicateParameterList.as_str(),
-            "predicate_parameter_list"
-        );
+        assert_eq!(SyntaxKind::PredicateParameterList.as_str(), "predicate_parameter_list");
 
-        assert_eq!(
-            SyntaxKind::PredicateParameter.as_str(),
-            "predicate_parameter"
-        );
+        assert_eq!(SyntaxKind::PredicateParameter.as_str(), "predicate_parameter");
 
-        assert_eq!(
-            SyntaxKind::CallableContractDeclaration.as_str(),
-            "callable_contract_declaration"
-        );
+        assert_eq!(SyntaxKind::CallableContractDeclaration.as_str(), "callable_contract_declaration");
 
-        assert_eq!(
-            SyntaxKind::CallableContractModifiers.as_str(),
-            "callable_contract_modifiers"
-        );
+        assert_eq!(SyntaxKind::CallableContractModifiers.as_str(), "callable_contract_modifiers");
 
         assert_eq!(SyntaxKind::RequiresClause.as_str(), "requires_clause");
         assert_eq!(SyntaxKind::EnsuresClause.as_str(), "ensures_clause");
@@ -1549,20 +1481,11 @@ mod tests {
 
         assert_eq!(SyntaxKind::OverloadModifiers.as_str(), "overload_modifiers");
 
-        assert_eq!(
-            SyntaxKind::CallableOverloadDeclaration.as_str(),
-            "callable_overload_declaration"
-        );
+        assert_eq!(SyntaxKind::CallableOverloadDeclaration.as_str(), "callable_overload_declaration");
 
-        assert_eq!(
-            SyntaxKind::ImplementationOverloadDeclaration.as_str(),
-            "implementation_overload_declaration"
-        );
+        assert_eq!(SyntaxKind::ImplementationOverloadDeclaration.as_str(), "implementation_overload_declaration");
 
-        assert_eq!(
-            SyntaxKind::ImplementationOverloadSubject.as_str(),
-            "implementation_overload_subject"
-        );
+        assert_eq!(SyntaxKind::ImplementationOverloadSubject.as_str(), "implementation_overload_subject");
 
         assert_eq!(SyntaxKind::OverloadArmList.as_str(), "overload_arm_list");
         assert_eq!(SyntaxKind::OverloadArm.as_str(), "overload_arm");
@@ -1577,141 +1500,72 @@ mod tests {
         assert_eq!(SyntaxKind::StructBody.as_str(), "struct_body");
         assert_eq!(SyntaxKind::FieldModifiers.as_str(), "field_modifiers");
 
-        assert_eq!(
-            SyntaxKind::StructFieldDeclaration.as_str(),
-            "struct_field_declaration"
-        );
+        assert_eq!(SyntaxKind::StructFieldDeclaration.as_str(), "struct_field_declaration");
 
         assert_eq!(SyntaxKind::UnionDeclaration.as_str(), "union_declaration");
         assert_eq!(SyntaxKind::UnionBody.as_str(), "union_body");
 
         assert_eq!(SyntaxKind::VariantDirectives.as_str(), "variant_directives");
 
-        assert_eq!(
-            SyntaxKind::UnionVariantDeclaration.as_str(),
-            "union_variant_declaration"
-        );
+        assert_eq!(SyntaxKind::UnionVariantDeclaration.as_str(), "union_variant_declaration");
 
-        assert_eq!(
-            SyntaxKind::UnionVariantPayload.as_str(),
-            "union_variant_payload"
-        );
+        assert_eq!(SyntaxKind::UnionVariantPayload.as_str(), "union_variant_payload");
 
-        assert_eq!(
-            SyntaxKind::UnionPayloadField.as_str(),
-            "union_payload_field"
-        );
+        assert_eq!(SyntaxKind::UnionPayloadField.as_str(), "union_payload_field");
 
-        assert_eq!(
-            SyntaxKind::PayloadFieldModifiers.as_str(),
-            "payload_field_modifiers"
-        );
+        assert_eq!(SyntaxKind::PayloadFieldModifiers.as_str(), "payload_field_modifiers");
 
         assert_eq!(SyntaxKind::TraitDeclaration.as_str(), "trait_declaration");
         assert_eq!(SyntaxKind::TraitModifiers.as_str(), "trait_modifiers");
         assert_eq!(SyntaxKind::TraitBody.as_str(), "trait_body");
 
-        assert_eq!(
-            SyntaxKind::TraitConstantMemberDeclaration.as_str(),
-            "trait_constant_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TraitConstantMemberDeclaration.as_str(), "trait_constant_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::TraitTypeMemberDeclaration.as_str(),
-            "trait_type_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TraitTypeMemberDeclaration.as_str(), "trait_type_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::TraitPredicateMemberModifiers.as_str(),
-            "trait_predicate_member_modifiers"
-        );
+        assert_eq!(SyntaxKind::TraitPredicateMemberModifiers.as_str(), "trait_predicate_member_modifiers");
 
-        assert_eq!(
-            SyntaxKind::TraitPredicateMemberDeclaration.as_str(),
-            "trait_predicate_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TraitPredicateMemberDeclaration.as_str(), "trait_predicate_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::TraitCallableMemberModifiers.as_str(),
-            "trait_callable_member_modifiers"
-        );
+        assert_eq!(SyntaxKind::TraitCallableMemberModifiers.as_str(), "trait_callable_member_modifiers");
 
-        assert_eq!(
-            SyntaxKind::TraitCallableMemberDeclaration.as_str(),
-            "trait_callable_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TraitCallableMemberDeclaration.as_str(), "trait_callable_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::ImplementationSubject.as_str(),
-            "implementation_subject"
-        );
+        assert_eq!(SyntaxKind::ImplementationSubject.as_str(), "implementation_subject");
 
         assert_eq!(SyntaxKind::TraitApplication.as_str(), "trait_application");
 
-        assert_eq!(
-            SyntaxKind::InherentImplementationDeclaration.as_str(),
-            "inherent_implementation_declaration"
-        );
+        assert_eq!(SyntaxKind::InherentImplementationDeclaration.as_str(), "inherent_implementation_declaration");
 
-        assert_eq!(
-            SyntaxKind::ImplementationBody.as_str(),
-            "implementation_body"
-        );
+        assert_eq!(SyntaxKind::ImplementationBody.as_str(), "implementation_body");
 
-        assert_eq!(
-            SyntaxKind::ImplementationTypeMemberBinding.as_str(),
-            "implementation_type_member_binding"
-        );
+        assert_eq!(SyntaxKind::ImplementationTypeMemberBinding.as_str(), "implementation_type_member_binding");
 
         assert_eq!(
             SyntaxKind::UnnamedTraitImplementationDeclaration.as_str(),
             "unnamed_trait_implementation_declaration"
         );
 
-        assert_eq!(
-            SyntaxKind::NamedTraitImplementationDeclaration.as_str(),
-            "named_trait_implementation_declaration"
-        );
+        assert_eq!(SyntaxKind::NamedTraitImplementationDeclaration.as_str(), "named_trait_implementation_declaration");
 
-        assert_eq!(
-            SyntaxKind::ConstructorMemberModifiers.as_str(),
-            "constructor_member_modifiers"
-        );
+        assert_eq!(SyntaxKind::ConstructorMemberModifiers.as_str(), "constructor_member_modifiers");
 
-        assert_eq!(
-            SyntaxKind::TypeConstructorMemberDeclaration.as_str(),
-            "type_constructor_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TypeConstructorMemberDeclaration.as_str(), "type_constructor_member_declaration");
 
         assert_eq!(
             SyntaxKind::AsyncCapableLifecycleMemberModifiers.as_str(),
             "async_capable_lifecycle_member_modifiers"
         );
 
-        assert_eq!(
-            SyntaxKind::SyncLifecycleMemberModifiers.as_str(),
-            "sync_lifecycle_member_modifiers"
-        );
+        assert_eq!(SyntaxKind::SyncLifecycleMemberModifiers.as_str(), "sync_lifecycle_member_modifiers");
 
-        assert_eq!(
-            SyntaxKind::FinalizerMemberDeclaration.as_str(),
-            "finalizer_member_declaration"
-        );
+        assert_eq!(SyntaxKind::FinalizerMemberDeclaration.as_str(), "finalizer_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::DestructorMemberDeclaration.as_str(),
-            "destructor_member_declaration"
-        );
+        assert_eq!(SyntaxKind::DestructorMemberDeclaration.as_str(), "destructor_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::ScopeEnterMemberDeclaration.as_str(),
-            "scope_enter_member_declaration"
-        );
+        assert_eq!(SyntaxKind::ScopeEnterMemberDeclaration.as_str(), "scope_enter_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::ScopeExitMemberDeclaration.as_str(),
-            "scope_exit_member_declaration"
-        );
+        assert_eq!(SyntaxKind::ScopeExitMemberDeclaration.as_str(), "scope_exit_member_declaration");
 
         assert_eq!(
             SyntaxKind::TraitFinalizerRequirementDeclaration.as_str(),
@@ -1733,83 +1587,44 @@ mod tests {
             "trait_scope_exit_requirement_declaration"
         );
 
-        assert_eq!(
-            SyntaxKind::TypeCallableMemberModifiers.as_str(),
-            "type_callable_member_modifiers"
-        );
+        assert_eq!(SyntaxKind::TypeCallableMemberModifiers.as_str(), "type_callable_member_modifiers");
 
-        assert_eq!(
-            SyntaxKind::TypeCallableMemberDeclaration.as_str(),
-            "type_callable_member_declaration"
-        );
+        assert_eq!(SyntaxKind::TypeCallableMemberDeclaration.as_str(), "type_callable_member_declaration");
 
-        assert_eq!(
-            SyntaxKind::CallableDirectives.as_str(),
-            "callable_directives"
-        );
+        assert_eq!(SyntaxKind::CallableDirectives.as_str(), "callable_directives");
 
         assert_eq!(SyntaxKind::CallableModifiers.as_str(), "callable_modifiers");
         assert_eq!(SyntaxKind::ParameterList.as_str(), "parameter_list");
         assert_eq!(SyntaxKind::Parameter.as_str(), "parameter");
 
-        assert_eq!(
-            SyntaxKind::ParameterModifiers.as_str(),
-            "parameter_modifiers"
-        );
+        assert_eq!(SyntaxKind::ParameterModifiers.as_str(), "parameter_modifiers");
 
-        assert_eq!(
-            SyntaxKind::CallableResultClause.as_str(),
-            "callable_result_clause"
-        );
+        assert_eq!(SyntaxKind::CallableResultClause.as_str(), "callable_result_clause");
 
-        assert_eq!(
-            SyntaxKind::CallableBodyBlockExpression.as_str(),
-            "callable_body_block_expression"
-        );
+        assert_eq!(SyntaxKind::CallableBodyBlockExpression.as_str(), "callable_body_block_expression");
 
         assert_eq!(SyntaxKind::Expression.as_str(), "expression");
         assert_eq!(SyntaxKind::PrimaryExpression.as_str(), "primary_expression");
         assert_eq!(SyntaxKind::AccessExpression.as_str(), "access_expression");
 
-        assert_eq!(
-            SyntaxKind::MemberAccessOperation.as_str(),
-            "member_access_operation"
-        );
+        assert_eq!(SyntaxKind::MemberAccessOperation.as_str(), "member_access_operation");
 
-        assert_eq!(
-            SyntaxKind::ElementIndexOperation.as_str(),
-            "element_index_operation"
-        );
+        assert_eq!(SyntaxKind::ElementIndexOperation.as_str(), "element_index_operation");
 
         assert_eq!(SyntaxKind::CallOperation.as_str(), "call_operation");
 
-        assert_eq!(
-            SyntaxKind::SliceIndexOperation.as_str(),
-            "slice_index_operation"
-        );
+        assert_eq!(SyntaxKind::SliceIndexOperation.as_str(), "slice_index_operation");
 
-        assert_eq!(
-            SyntaxKind::NullablePropagationOperation.as_str(),
-            "nullable_propagation_operation"
-        );
+        assert_eq!(SyntaxKind::NullablePropagationOperation.as_str(), "nullable_propagation_operation");
 
-        assert_eq!(
-            SyntaxKind::ConversionOperation.as_str(),
-            "conversion_operation"
-        );
+        assert_eq!(SyntaxKind::ConversionOperation.as_str(), "conversion_operation");
 
         assert_eq!(SyntaxKind::ArgumentList.as_str(), "argument_list");
         assert_eq!(SyntaxKind::Argument.as_str(), "argument");
 
-        assert_eq!(
-            SyntaxKind::StructConstructionBody.as_str(),
-            "struct_construction_body"
-        );
+        assert_eq!(SyntaxKind::StructConstructionBody.as_str(), "struct_construction_body");
 
-        assert_eq!(
-            SyntaxKind::StructFieldInitializer.as_str(),
-            "struct_field_initializer"
-        );
+        assert_eq!(SyntaxKind::StructFieldInitializer.as_str(), "struct_field_initializer");
 
         assert_eq!(SyntaxKind::LiteralExpression.as_str(), "literal_expression");
 
@@ -1821,38 +1636,20 @@ mod tests {
         assert_eq!(SyntaxKind::TupleExpression.as_str(), "tuple_expression");
         assert_eq!(SyntaxKind::ArrayExpression.as_str(), "array_expression");
 
-        assert_eq!(
-            SyntaxKind::GeneralGeneratorExpression.as_str(),
-            "general_generator_expression"
-        );
+        assert_eq!(SyntaxKind::GeneralGeneratorExpression.as_str(), "general_generator_expression");
 
-        assert_eq!(
-            SyntaxKind::GeneratorIterationExpression.as_str(),
-            "generator_iteration_expression"
-        );
+        assert_eq!(SyntaxKind::GeneratorIterationExpression.as_str(), "generator_iteration_expression");
 
-        assert_eq!(
-            SyntaxKind::LeadingDotVariantExpression.as_str(),
-            "leading_dot_variant_expression"
-        );
+        assert_eq!(SyntaxKind::LeadingDotVariantExpression.as_str(), "leading_dot_variant_expression");
 
         assert_eq!(SyntaxKind::BlockExpression.as_str(), "block_expression");
         assert_eq!(SyntaxKind::BlockItem.as_str(), "block_item");
 
-        assert_eq!(
-            SyntaxKind::LocalBindingDeclaration.as_str(),
-            "local_binding_declaration"
-        );
+        assert_eq!(SyntaxKind::LocalBindingDeclaration.as_str(), "local_binding_declaration");
 
-        assert_eq!(
-            SyntaxKind::SequencedExpression.as_str(),
-            "sequenced_expression"
-        );
+        assert_eq!(SyntaxKind::SequencedExpression.as_str(), "sequenced_expression");
 
-        assert_eq!(
-            SyntaxKind::ConditionalExpression.as_str(),
-            "conditional_expression"
-        );
+        assert_eq!(SyntaxKind::ConditionalExpression.as_str(), "conditional_expression");
 
         assert_eq!(SyntaxKind::ConditionalElse.as_str(), "conditional_else");
         assert_eq!(SyntaxKind::MatchExpression.as_str(), "match_expression");
@@ -1867,53 +1664,29 @@ mod tests {
         assert_eq!(SyntaxKind::LambdaExpression.as_str(), "lambda_expression");
         assert_eq!(SyntaxKind::BorrowExpression.as_str(), "borrow_expression");
 
-        assert_eq!(
-            SyntaxKind::TrustBoundaryExpression.as_str(),
-            "trust_boundary_expression"
-        );
+        assert_eq!(SyntaxKind::TrustBoundaryExpression.as_str(), "trust_boundary_expression");
 
-        assert_eq!(
-            SyntaxKind::AssertionExpression.as_str(),
-            "assertion_expression"
-        );
+        assert_eq!(SyntaxKind::AssertionExpression.as_str(), "assertion_expression");
 
-        assert_eq!(
-            SyntaxKind::ResultPropagationExpression.as_str(),
-            "result_propagation_expression"
-        );
+        assert_eq!(SyntaxKind::ResultPropagationExpression.as_str(), "result_propagation_expression");
 
         assert_eq!(SyntaxKind::CatchExpression.as_str(), "catch_expression");
         assert_eq!(SyntaxKind::AwaitExpression.as_str(), "await_expression");
 
-        assert_eq!(
-            SyntaxKind::TypeFormConstructionExpression.as_str(),
-            "type_form_construction_expression"
-        );
+        assert_eq!(SyntaxKind::TypeFormConstructionExpression.as_str(), "type_form_construction_expression");
 
-        assert_eq!(
-            SyntaxKind::BooleanFoldExpression.as_str(),
-            "boolean_fold_expression"
-        );
+        assert_eq!(SyntaxKind::BooleanFoldExpression.as_str(), "boolean_fold_expression");
 
         assert_eq!(SyntaxKind::YieldExpression.as_str(), "yield_expression");
         assert_eq!(SyntaxKind::ReturnExpression.as_str(), "return_expression");
         assert_eq!(SyntaxKind::PanicExpression.as_str(), "panic_expression");
         assert_eq!(SyntaxKind::BreakExpression.as_str(), "break_expression");
 
-        assert_eq!(
-            SyntaxKind::ContinueExpression.as_str(),
-            "continue_expression"
-        );
+        assert_eq!(SyntaxKind::ContinueExpression.as_str(), "continue_expression");
 
-        assert_eq!(
-            SyntaxKind::IrrefutablePattern.as_str(),
-            "irrefutable_pattern"
-        );
+        assert_eq!(SyntaxKind::IrrefutablePattern.as_str(), "irrefutable_pattern");
 
-        assert_eq!(
-            SyntaxKind::IrrefutablePatternEntry.as_str(),
-            "irrefutable_pattern_entry"
-        );
+        assert_eq!(SyntaxKind::IrrefutablePatternEntry.as_str(), "irrefutable_pattern_entry");
 
         assert_eq!(SyntaxKind::CasePattern.as_str(), "case_pattern");
         assert_eq!(SyntaxKind::CasePatternEntry.as_str(), "case_pattern_entry");
@@ -1923,19 +1696,13 @@ mod tests {
         assert_eq!(SyntaxKind::Path.as_str(), "path");
         assert_eq!(SyntaxKind::IdentifierList.as_str(), "identifier_list");
 
-        assert_eq!(
-            SyntaxKind::IdentifierListItem.as_str(),
-            "identifier_list_item"
-        );
+        assert_eq!(SyntaxKind::IdentifierListItem.as_str(), "identifier_list_item");
 
         assert_eq!(SyntaxKind::SkippedSyntax.as_str(), "skipped_syntax");
         assert_eq!(SyntaxKind::EndOfFileToken.as_str(), "end_of_file_token");
         assert_eq!(SyntaxKind::SelfTypeKeyword.as_str(), "self_type_keyword");
         assert_eq!(SyntaxKind::ArrowToken.as_str(), "arrow_token");
 
-        assert_eq!(
-            SyntaxKind::DocumentationBlockCommentTrivia.as_str(),
-            "documentation_block_comment_trivia"
-        );
+        assert_eq!(SyntaxKind::DocumentationBlockCommentTrivia.as_str(), "documentation_block_comment_trivia");
     }
 }

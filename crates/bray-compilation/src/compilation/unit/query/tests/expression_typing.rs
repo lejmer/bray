@@ -8,11 +8,7 @@ use bray_symbols::ConstantValueKind;
 
 #[test]
 fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order() {
-    for equality in [
-        "Self(Cursor).Element == Element",
-        "Self(Operations).Element == Self(Cursor).Element",
-        "",
-    ] {
+    for equality in ["Self(Cursor).Element == Element", "Self(Operations).Element == Self(Cursor).Element", ""] {
         for header_first in [false, true] {
             let constraints = if equality.is_empty() {
                 "Self: Cursor".to_owned()
@@ -51,17 +47,13 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                 compilation.syntax_tree_result().diagnostics()
             );
 
-            let key =
-                crate::test_support::source_trait_callable_member_body_key(&compilation, "first");
+            let key = crate::test_support::source_trait_callable_member_body_key(&compilation, "first");
 
             if header_first {
-                let symbols = compilation
-                    .symbol_graph()
-                    .expect("fixture compilation must build its symbol graph");
+                let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
 
-                let owner = symbols
-                    .symbol_for_key(key.declared_owner())
-                    .expect("fixture `symbol_for_key` call must succeed");
+                let owner =
+                    symbols.symbol_for_key(key.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
 
                 let cancellation = crate::fact::CancellationToken::new();
 
@@ -74,14 +66,14 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                     bray_symbols::SymbolQueryRequest::<bray_symbols::GenericTypeConstraintsQuery>::new(
                         bray_symbols::GenericOwnerId::try_new(owner).expect("fixture generic owner id must be valid"),
                     ),
-                ).expect("fixture symbol query must resolve");
+                )
+                .expect("fixture symbol query must resolve");
 
                 assert!(constraints.diagnostics().is_empty());
             }
 
-            let types = compilation
-                .expression_types(key.clone())
-                .expect("fixture callable must complete expression typing");
+            let types =
+                compilation.expression_types(key.clone()).expect("fixture callable must complete expression typing");
 
             if equality.is_empty() {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -95,18 +87,10 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                     types.diagnostics()
                 );
 
-                assert!(
-                    compilation.check_diagnostics().is_empty(),
-                    "{:#?}",
-                    compilation.check_diagnostics()
-                );
+                assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
                 assert!(
-                    compilation
-                        .lowered_unit(key)
-                        .expect("fixture callable must lower successfully")
-                        .value()
-                        .is_some()
+                    compilation.lowered_unit(key).expect("fixture callable must lower successfully").value().is_some()
                 );
             }
         }
@@ -126,27 +110,18 @@ fn literal_values_are_adapted_once_to_final_types_and_selected_target() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let values = match compilation.literal_values(key.clone()) {
         Ok(values) => values,
         Err(error) => panic!("literal values must publish: {error:?}"),
     };
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(true));
 
     assert_eq!(values.value().entries().len(), 2);
 
-    assert_eq!(
-        values.value().target_integer_width_bits(),
-        compilation.selected_target().target().integer_width_bits()
-    );
+    assert_eq!(values.value().target_integer_width_bits(), compilation.selected_target().target().integer_width_bits());
 
     let semantic_values = match compilation.semantic_value_store() {
         Ok(values) => values,
@@ -178,20 +153,11 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let types = match compilation.expression_types(key.clone()) {
         Ok(types) => types,
@@ -203,11 +169,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         Err(error) => panic!("semantic selections must publish: {error:?}"),
     };
 
-    assert!(
-        types.diagnostics().is_empty(),
-        "expression typing must be diagnostic-free: {:?}",
-        types.diagnostics()
-    );
+    assert!(types.diagnostics().is_empty(), "expression typing must be diagnostic-free: {:?}", types.diagnostics());
 
     assert!(
         selections.diagnostics().is_empty(),
@@ -221,13 +183,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         panic!("direct call must publish a callable selection");
     };
 
-    let [
-        SelectedArgument::Explicit {
-            expression: argument,
-            ..
-        },
-    ] = call.arguments()
-    else {
+    let [SelectedArgument::Explicit { expression: argument, .. }] = call.arguments() else {
         panic!("direct call must retain one explicit argument");
     };
 
@@ -249,10 +205,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         RepresentationRole::ScalarI64,
     );
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(true)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(true));
 
     let repeated_types = match compilation.expression_types(key.clone()) {
         Ok(types) => types,
@@ -270,10 +223,7 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
 
     assert_eq!(types.snapshot_address(), repeated_types.snapshot_address());
 
-    assert_eq!(
-        selections.snapshot_address(),
-        repeated_selections.snapshot_address()
-    );
+    assert_eq!(selections.snapshot_address(), repeated_selections.snapshot_address());
 
     assert_eq!(types.snapshot_address(), selections.snapshot_address());
     assert_eq!(types.snapshot_address(), literals.snapshot_address());

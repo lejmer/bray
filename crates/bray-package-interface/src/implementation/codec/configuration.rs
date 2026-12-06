@@ -1,32 +1,25 @@
 use bray_base::StableDigestHasher;
 use bray_runtime_interface::{
-    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation,
-    ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability,
-    RuntimeIdentity, RuntimeRequirements,
+    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeAbiRole,
+    RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
 };
 use bray_target::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties,
-    TargetPropertyKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetIdentity, TargetMachineProperties, TargetPropertyKind,
 };
 use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
-use crate::{
-    InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-};
+use crate::{InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
 
 use super::super::{
-    PackageImplementationConfiguration, PackageImplementationTargetProperties,
-    PackageImplementationTargetProperty, PackageImplementationTargetPropertyValue,
+    PackageImplementationConfiguration, PackageImplementationTargetProperties, PackageImplementationTargetProperty,
+    PackageImplementationTargetPropertyValue,
 };
 use super::wire::{checked_u32, invalid_discriminant, read_string, wire_error, write_string};
 
-pub(super) fn write_configuration(
-    encoder: &mut WireEncoder,
-    configuration: &PackageImplementationConfiguration,
-) {
+pub(super) fn write_configuration(encoder: &mut WireEncoder, configuration: &PackageImplementationConfiguration) {
     write_target_properties(encoder, configuration.target_properties());
 
     match configuration.runtime() {
@@ -63,49 +56,29 @@ pub(super) fn read_configuration(
 ) -> Result<PackageImplementationConfiguration, InterfaceValidationError> {
     let target = read_target_properties(reader, budget)?;
 
-    let runtime = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+    let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-                crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-            )?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
+                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
         ),
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
     let runtime_abi = RuntimeAbiVersion::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
+        reader.read_u16().map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
+        reader.read_u16().map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
     );
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-    )?;
+    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
-    Ok(PackageImplementationConfiguration::new(
-        target,
-        runtime,
-        runtime_abi,
-        panic_abi,
-    ))
+    Ok(PackageImplementationConfiguration::new(target, runtime, runtime_abi, panic_abi))
 }
 
-fn write_target_properties(
-    encoder: &mut WireEncoder,
-    target: &PackageImplementationTargetProperties,
-) {
+fn write_target_properties(encoder: &mut WireEncoder, target: &PackageImplementationTargetProperties) {
     write_string(encoder, target.identity().as_str());
     write_machine(encoder, target.machine());
     encoder.write_u16(u16::try_from(target.properties().len()).unwrap_or(u16::MAX));
@@ -140,22 +113,15 @@ fn read_target_properties(
     reader: &mut WireReader<'_>,
     budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationTargetProperties, InterfaceValidationError> {
-    let identity = TargetIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-    )?;
+    let identity = TargetIdentity::try_new(read_string(reader, budget.limits())?)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
     let machine = read_machine(reader)?;
 
-    let count = usize::from(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::RecordCount))?,
-    );
+    let count = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::RecordCount))?);
 
     if count != TargetPropertyKind::ALL.len() {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::RecordCount,
-        ));
+        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount));
     }
 
     let mut properties = budget.allocate_items_with_minimum(
@@ -167,66 +133,44 @@ fn read_target_properties(
     )?;
 
     for expected in TargetPropertyKind::ALL {
-        let ordinal = usize::from(
-            reader
-                .read_u16()
-                .map_err(wire_error(InterfaceValidationField::Ordinal))?,
-        );
+        let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
-        let kind = TargetPropertyKind::ALL.get(ordinal).copied().ok_or(
-            crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal),
-        )?;
+        let kind = TargetPropertyKind::ALL
+            .get(ordinal)
+            .copied()
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
 
         if kind != *expected {
-            return Err(crate::implementation::invalid_value(
-                crate::InterfaceValidationField::Ordering,
-            ));
+            return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
         }
 
-        let value = match reader
-            .read_u8()
-            .map_err(wire_error(InterfaceValidationField::Discriminant))?
-        {
+        let value = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
             0 => PackageImplementationTargetPropertyValue::String(
                 bray_base::NonEmptySharedStr::try_new(read_string(reader, budget.limits())?)
-                    .ok_or(crate::implementation::invalid_value(
-                        crate::InterfaceValidationField::String,
-                    ))?,
+                    .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::String))?,
             ),
             1 => PackageImplementationTargetPropertyValue::Usize(
-                reader
-                    .read_u64()
-                    .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
+                reader.read_u64().map_err(wire_error(InterfaceValidationField::TargetProperty))?,
             ),
             2 => PackageImplementationTargetPropertyValue::Boolean(
-                match reader
-                    .read_u8()
-                    .map_err(wire_error(InterfaceValidationField::Discriminant))?
-                {
+                match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
                     0 => false,
                     1 => true,
                     actual => {
-                        return Err(invalid_discriminant(
-                            InterfaceValidationField::Discriminant,
-                            u64::from(actual),
-                        ));
+                        return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
                     }
                 },
             ),
             actual => {
-                return Err(invalid_discriminant(
-                    InterfaceValidationField::Discriminant,
-                    u64::from(actual),
-                ));
+                return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
             }
         };
 
         properties.push(PackageImplementationTargetProperty::new(kind, value));
     }
 
-    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty),
-    )
+    PackageImplementationTargetProperties::try_from_parts(identity, machine, properties)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))
 }
 
 fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {
@@ -260,13 +204,8 @@ fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {
     encoder.write_u32(machine.stack_alignment_bytes().get());
 }
 
-fn read_machine(
-    reader: &mut WireReader<'_>,
-) -> Result<TargetMachineProperties, InterfaceValidationError> {
-    let architecture = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, InterfaceValidationError> {
+    let architecture = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => TargetArchitecture::X86,
         1 => TargetArchitecture::X86_64,
         2 => TargetArchitecture::Arm,
@@ -277,70 +216,40 @@ fn read_machine(
         7 => TargetArchitecture::Wasm32,
         8 => TargetArchitecture::Wasm64,
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
-    let object_format = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+    let object_format = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => ObjectFormat::Coff,
         1 => ObjectFormat::Elf,
         2 => ObjectFormat::MachO,
         3 => ObjectFormat::WebAssembly,
         4 => ObjectFormat::Xcoff,
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
-    let endianness = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+    let endianness = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => Endianness::Little,
         1 => Endianness::Big,
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
-    let pointer_width = NonZeroU16::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let pointer_width =
+        NonZeroU16::new(reader.read_u16().map_err(wire_error(InterfaceValidationField::TargetProperty))?)
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))?;
 
-    let pointer_alignment = NonZeroU32::new(
-        reader
-            .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let pointer_alignment =
+        NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::TargetProperty))?)
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))?;
 
-    let stack_alignment = NonZeroU32::new(
-        reader
-            .read_u32()
-            .map_err(wire_error(InterfaceValidationField::TargetProperty))?,
-    )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))?;
+    let stack_alignment =
+        NonZeroU32::new(reader.read_u32().map_err(wire_error(InterfaceValidationField::TargetProperty))?)
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))?;
 
     TargetMachineProperties::try_new(
         architecture,
@@ -350,15 +259,10 @@ fn read_machine(
         pointer_alignment,
         stack_alignment,
     )
-    .ok_or(crate::implementation::invalid_value(
-        crate::InterfaceValidationField::TargetProperty,
-    ))
+    .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))
 }
 
-pub(super) fn write_runtime_requirements(
-    encoder: &mut WireEncoder,
-    requirements: &RuntimeRequirements,
-) {
+pub(super) fn write_runtime_requirements(encoder: &mut WireEncoder, requirements: &RuntimeRequirements) {
     match requirements.runtime() {
         Some(runtime) => {
             encoder.write_u8(1);
@@ -387,11 +291,7 @@ pub(super) fn write_runtime_requirements(
 
     write_ordinals(
         encoder,
-        [
-            ExecutionLaneRequirement::Blocking,
-            ExecutionLaneRequirement::Compute,
-            ExecutionLaneRequirement::MainThread,
-        ],
+        [ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute, ExecutionLaneRequirement::MainThread],
         requirements.lanes(),
     );
 }
@@ -423,30 +323,20 @@ pub(super) fn read_runtime_requirements(
     reader: &mut WireReader<'_>,
     budget: &mut DecodeBudget,
 ) -> Result<RuntimeRequirements, InterfaceValidationError> {
-    let runtime = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+    let runtime = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => None,
         1 => Some(
-            RuntimeIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-                crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-            )?,
+            RuntimeIdentity::try_new(read_string(reader, budget.limits())?)
+                .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?,
         ),
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
     let abi_version = read_version(reader)?;
 
-    let frame_abi = match reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::Discriminant))?
-    {
+    let frame_abi = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Discriminant))? {
         0 => None,
         1 => Some(ProtectedFrameAbiVersions::new(
             read_version(reader)?,
@@ -456,20 +346,15 @@ pub(super) fn read_runtime_requirements(
             read_version(reader)?,
         )),
         actual => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::Discriminant,
-                u64::from(actual),
-            ));
+            return Err(invalid_discriminant(InterfaceValidationField::Discriminant, u64::from(actual)));
         }
     };
 
-    let target = TargetIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-    )?;
+    let target = TargetIdentity::try_new(read_string(reader, budget.limits())?)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?).ok_or(
-        crate::implementation::invalid_value(crate::InterfaceValidationField::Identity),
-    )?;
+    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, budget.limits())?)
+        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
     let roles = read_ordinals(reader, budget, RuntimeAbiRole::ALL)?;
     let capabilities = read_ordinals(reader, budget, RuntimeCapability::ALL)?;
@@ -477,23 +362,10 @@ pub(super) fn read_runtime_requirements(
     let lanes = read_ordinals(
         reader,
         budget,
-        [
-            ExecutionLaneRequirement::Blocking,
-            ExecutionLaneRequirement::Compute,
-            ExecutionLaneRequirement::MainThread,
-        ],
+        [ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute, ExecutionLaneRequirement::MainThread],
     )?;
 
-    Ok(RuntimeRequirements::new(
-        runtime,
-        abi_version,
-        frame_abi,
-        target,
-        panic_abi,
-        roles,
-        capabilities,
-        lanes,
-    ))
+    Ok(RuntimeRequirements::new(runtime, abi_version, frame_abi, target, panic_abi, roles, capabilities, lanes))
 }
 
 fn write_version(encoder: &mut WireEncoder, version: RuntimeAbiVersion) {
@@ -501,24 +373,14 @@ fn write_version(encoder: &mut WireEncoder, version: RuntimeAbiVersion) {
     encoder.write_u16(version.minor());
 }
 
-fn read_version(
-    reader: &mut WireReader<'_>,
-) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
+fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
     Ok(RuntimeAbiVersion::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
+        reader.read_u16().map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
+        reader.read_u16().map_err(wire_error(InterfaceValidationField::RuntimeRequirements))?,
     ))
 }
 
-fn write_ordinals<T: Copy + Eq, const N: usize>(
-    encoder: &mut WireEncoder,
-    universe: [T; N],
-    values: &[T],
-) {
+fn write_ordinals<T: Copy + Eq, const N: usize>(encoder: &mut WireEncoder, universe: [T; N], values: &[T]) {
     encoder.write_u32(checked_u32(values.len()));
 
     for value in values {
@@ -537,17 +399,12 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     budget: &mut DecodeBudget,
     universe: [T; N],
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    let count = reader
-        .read_u32()
-        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
-    budget
-        .limits()
-        .check(InterfaceLimit::RecordCount, u64::from(count))?;
+    budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
-    let count = usize::try_from(count).map_err(|_| {
-        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount)
-    })?;
+    let count = usize::try_from(count)
+        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::RecordCount))?;
 
     let mut values = budget.allocate_items_with_minimum(
         reader,
@@ -558,26 +415,18 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     )?;
 
     for _ in 0..count {
-        let ordinal = usize::from(
-            reader
-                .read_u16()
-                .map_err(wire_error(InterfaceValidationField::Ordinal))?,
-        );
+        let ordinal = usize::from(reader.read_u16().map_err(wire_error(InterfaceValidationField::Ordinal))?);
 
         let value = universe
             .get(ordinal)
             .copied()
-            .ok_or(crate::implementation::invalid_value(
-                crate::InterfaceValidationField::Ordinal,
-            ))?;
+            .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordinal))?;
 
         values.push(value);
     }
 
     if values.windows(2).any(|pair| pair[0] >= pair[1]) {
-        return Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Ordering,
-        ));
+        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Ordering));
     }
 
     Ok(values)

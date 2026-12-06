@@ -1,6 +1,6 @@
 use bray_linker::{
-    LinkFailure, LinkOutcome, LinkPlan, Linker, LinkerDriver, LinkerDriverCapabilities,
-    LinkerDriverIdentity, LinkerDriverKind,
+    LinkFailure, LinkOutcome, LinkPlan, Linker, LinkerDriver, LinkerDriverCapabilities, LinkerDriverIdentity,
+    LinkerDriverKind,
 };
 use bray_symbols::ProductKind;
 use std::sync::Arc;
@@ -21,13 +21,11 @@ struct TestLinkerDriver;
 
 impl LinkerDriver for TestLinkerDriver {
     fn capabilities(&self) -> &LinkerDriverCapabilities {
-        static CAPABILITIES: std::sync::OnceLock<LinkerDriverCapabilities> =
-            std::sync::OnceLock::new();
+        static CAPABILITIES: std::sync::OnceLock<LinkerDriverCapabilities> = std::sync::OnceLock::new();
 
         CAPABILITIES.get_or_init(|| {
-            let identity =
-                LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "test-lld", "1", "22")
-                    .unwrap_or_else(|| panic!("test linker identity must be valid"));
+            let identity = LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "test-lld", "1", "22")
+                .unwrap_or_else(|| panic!("test linker identity must be valid"));
 
             LinkerDriverCapabilities::try_for_lld(identity)
                 .unwrap_or_else(|error| panic!("test capabilities must be valid: {error:?}"))
@@ -35,11 +33,7 @@ impl LinkerDriver for TestLinkerDriver {
     }
 
     fn link(&self, plan: &LinkPlan, _cancellation: &dyn bray_base::Cancellation) -> LinkOutcome {
-        LinkOutcome::failed(
-            plan,
-            LinkFailure::Invocation,
-            bray_diagnostics::DiagnosticBag::new(),
-        )
+        LinkOutcome::failed(plan, LinkFailure::Invocation, bray_diagnostics::DiagnosticBag::new())
     }
 }
 
@@ -52,10 +46,7 @@ pub(in super::super) fn run_native_caller(
     let directory = bray_testing::temporary_directory();
     let mut objects = Vec::new();
 
-    for (index, bytes) in super::artifacts::generated_artifacts(backend, plan)
-        .into_iter()
-        .enumerate()
-    {
+    for (index, bytes) in super::artifacts::generated_artifacts(backend, plan).into_iter().enumerate() {
         let path = directory.path().join(format!("unit-{index}.obj"));
 
         std::fs::write(&path, bytes).expect("fixture contents must be written");
@@ -68,8 +59,7 @@ pub(in super::super) fn run_native_caller(
     std::fs::write(&source, caller).expect("fixture contents must be written");
 
     let compiler = std::path::Path::new(
-        bray_codegen_llvm::COMPILED_LLVM_PREFIX
-            .expect("native fixture requires the configured LLVM toolchain prefix"),
+        bray_codegen_llvm::COMPILED_LLVM_PREFIX.expect("native fixture requires the configured LLVM toolchain prefix"),
     )
     .join("bin/clang.exe");
 
@@ -82,17 +72,7 @@ pub(in super::super) fn run_native_caller(
         .output()
         .expect("fixture command must execute");
 
-    assert!(
-        linked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&linked.stderr)
-    );
+    assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
 
-    assert_eq!(
-        std::process::Command::new(executable)
-            .status()
-            .expect("fixture command must execute")
-            .code(),
-        Some(0)
-    );
+    assert_eq!(std::process::Command::new(executable).status().expect("fixture command must execute").code(), Some(0));
 }

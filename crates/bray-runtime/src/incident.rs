@@ -13,23 +13,17 @@ impl OwnedCleanupIncident {
     pub(crate) fn outcome(mut outcome: bray_runtime_abi::NativeRunOutcome) -> Option<Self> {
         match outcome.state() {
             bray_runtime_abi::NativeRunState::COMPLETED => None,
-            bray_runtime_abi::NativeRunState::PANICKED => {
-                Some(Self::report_owner(outcome.take_report()))
-            }
+            bray_runtime_abi::NativeRunState::PANICKED => Some(Self::report_owner(outcome.take_report())),
             _ => Some(Self::runtime_failure()),
         }
     }
 
     pub(crate) fn native(incident: NativeCleanupIncident) -> Option<Self> {
-        incident.is_valid().then(|| Self {
-            kind: Some(IncidentKind::Native(incident)),
-        })
+        incident.is_valid().then(|| Self { kind: Some(IncidentKind::Native(incident)) })
     }
 
     pub(crate) fn report_owner(report: bray_runtime_abi::NativePanicReport) -> Self {
-        Self {
-            kind: Some(IncidentKind::Report(report)),
-        }
+        Self { kind: Some(IncidentKind::Report(report)) }
     }
 
     pub(crate) const fn runtime_failure() -> Self {
@@ -49,10 +43,7 @@ impl OwnedCleanupIncident {
 
         let _provider = incident.provider_reference().retain();
 
-        crate::report_provider::bray_runtime_cleanup_incident_consumer(
-            &mut incident,
-            u32::from(report),
-        )
+        crate::report_provider::bray_runtime_cleanup_incident_consumer(&mut incident, u32::from(report))
     }
 }
 
@@ -68,9 +59,7 @@ mod tests {
     use std::panic::panic_any;
     use std::sync::{Arc, Mutex};
 
-    use bray_runtime_abi::{
-        NativeCleanupIncident, NativeRuntimeStatus, NativeSourceAnchor, NativeTypeIdentity,
-    };
+    use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus, NativeSourceAnchor, NativeTypeIdentity};
 
     use super::OwnedCleanupIncident;
     use crate::{CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink, RuntimePanic};
@@ -93,10 +82,7 @@ mod tests {
         EVENTS.with_borrow_mut(std::mem::take)
     }
 
-    extern "C" fn report(
-        payload: usize,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeRuntimeStatus {
+    extern "C" fn report(payload: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
         record("report", payload);
 
         NativeRuntimeStatus::SUCCESS
@@ -136,12 +122,7 @@ mod tests {
         ) {
             record("release", incident.payload());
 
-            assert_eq!(
-                crate::report_provider::bray_runtime_cleanup_storage_release(
-                    incident.backing_mut()
-                ),
-                0
-            );
+            assert_eq!(crate::report_provider::bray_runtime_cleanup_storage_release(incident.backing_mut()), 0);
         }
 
         let backing = crate::backing::Backing::admit(65537, 256)
@@ -197,37 +178,22 @@ mod tests {
             assert!(incident.report().is_success());
         }
 
-        assert_eq!(
-            events(),
-            [("report", 17), ("release", 17), ("native release", 18)]
-        );
+        assert_eq!(events(), [("report", 17), ("release", 17), ("native release", 18)]);
     }
 
-    extern "C" fn release_published_panic(
-        payload: usize,
-        _: usize,
-        _: &mut bray_runtime_abi::NativeRunOutcome,
-    ) {
+    extern "C" fn release_published_panic(payload: usize, _: usize, _: &mut bray_runtime_abi::NativeRunOutcome) {
         record("native release", payload);
     }
 
     fn published_panic(payload: usize) -> bray_runtime_abi::NativeRunOutcome {
         let mut reserved = bray_runtime_abi::NativeReportRecords::default();
 
-        assert_eq!(
-            crate::report_provider::bray_runtime_report_records_admit(1, &mut reserved),
-            0
-        );
+        assert_eq!(crate::report_provider::bray_runtime_report_records_admit(1, &mut reserved), 0);
 
         let mut report = crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
             bray_runtime_abi::NativePanicCause::MESSAGE,
             NativeSourceAnchor::unavailable(),
-            bray_runtime_abi::NativePanicMessage::new(
-                payload,
-                0,
-                None,
-                Some(release_published_panic),
-            ),
+            bray_runtime_abi::NativePanicMessage::new(payload, 0, None, Some(release_published_panic)),
         ));
 
         report.set_reserved(reserved.head);
@@ -250,19 +216,9 @@ mod tests {
     fn typed_error_destruction_retains_distinct_destroy_and_release_failures() {
         let _failure = crate::outgoing::tests::reject_admission();
 
-        assert_eq!(
-            native(21, report, published_destroy_and_release).report(),
-            NativeRuntimeStatus::PANICKED
-        );
+        assert_eq!(native(21, report, published_destroy_and_release).report(), NativeRuntimeStatus::PANICKED);
 
-        assert_eq!(
-            events(),
-            [
-                ("report", 21),
-                ("native release", 21),
-                ("native release", 22),
-            ]
-        );
+        assert_eq!(events(), [("report", 21), ("native release", 21), ("native release", 22),]);
     }
 
     #[test]
@@ -293,22 +249,13 @@ mod tests {
 
         assert_eq!(incident.report(), NativeRuntimeStatus::PANICKED);
 
-        assert_eq!(
-            events(),
-            [
-                ("report", 21),
-                ("native release", 1),
-                ("native release", 21),
-                ("native release", 22),
-            ]
-        );
+        assert_eq!(events(), [("report", 21), ("native release", 1), ("native release", 21), ("native release", 22),]);
     }
 
     #[test]
     fn typed_owner_outlives_its_producer_thread() {
-        let incident = std::thread::spawn(|| native(73, report, destroy))
-            .join()
-            .expect("fixture worker must join successfully");
+        let incident =
+            std::thread::spawn(|| native(73, report, destroy)).join().expect("fixture worker must join successfully");
 
         let _failure = crate::outgoing::tests::reject_admission();
 
@@ -361,10 +308,7 @@ mod tests {
             self.0.execution_state(state)
         }
 
-        fn resume(
-            self: std::pin::Pin<&mut Self>,
-            _: crate::FrameContext,
-        ) -> crate::FrameProgress<Self::Output> {
+        fn resume(self: std::pin::Pin<&mut Self>, _: crate::FrameContext) -> crate::FrameProgress<Self::Output> {
             crate::FrameProgress::Completed(FailingCompletion)
         }
 
@@ -392,21 +336,12 @@ mod tests {
 
         let _failure = crate::outgoing::tests::reject_admission();
 
-        assert!(matches!(
-            crate::TaskAdmission::new(),
-            Err(crate::TaskStartError::OutgoingStorageUnavailable)
-        ));
+        assert!(matches!(crate::TaskAdmission::new(), Err(crate::TaskStartError::OutgoingStorageUnavailable)));
 
-        assert!(matches!(
-            task.resume(),
-            Ok(crate::TaskResumeStatus::Terminal(
-                crate::RunOutcomeKind::Panicked
-            ))
-        ));
+        assert!(matches!(task.resume(), Ok(crate::TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked))));
 
-        let crate::RunOutcome::Panicked(report) = task
-            .take_outcome()
-            .expect("fixture `take_outcome` call must succeed")
+        let crate::RunOutcome::Panicked(report) =
+            task.take_outcome().expect("fixture `take_outcome` call must succeed")
         else {
             panic!("cleanup failures must retain a panic outcome");
         };
@@ -419,15 +354,7 @@ mod tests {
 
         drop(report);
 
-        assert_eq!(
-            events(),
-            [
-                ("panic release", 1),
-                ("panic release", 2),
-                ("panic release", 3),
-                ("panic release", 4)
-            ]
-        );
+        assert_eq!(events(), [("panic release", 1), ("panic release", 2), ("panic release", 3), ("panic release", 4)]);
     }
 
     extern "C" fn failing_report(
@@ -451,10 +378,7 @@ mod tests {
 
     #[test]
     fn report_and_release_failures_keep_payload_order_and_continue() {
-        assert_eq!(
-            native(7, failing_report, failing_destroy).report(),
-            NativeRuntimeStatus::PANICKED
-        );
+        assert_eq!(native(7, failing_report, failing_destroy).report(), NativeRuntimeStatus::PANICKED);
 
         assert!(native(8, report, destroy).report().is_success());
 
@@ -477,17 +401,11 @@ mod tests {
 
     #[test]
     fn reporting_status_keeps_its_cause_when_release_also_panics() {
-        extern "C" fn rejected(
-            _: usize,
-            _: &mut bray_runtime_abi::NativeRunOutcome,
-        ) -> NativeRuntimeStatus {
+        extern "C" fn rejected(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
             NativeRuntimeStatus::INVALID_ARGUMENT
         }
 
-        assert_eq!(
-            native(1, rejected, failing_destroy).report(),
-            NativeRuntimeStatus::INVALID_ARGUMENT
-        );
+        assert_eq!(native(1, rejected, failing_destroy).report(), NativeRuntimeStatus::INVALID_ARGUMENT);
 
         assert_eq!(events(), [("release", 1), ("native release", 2)]);
     }
@@ -500,11 +418,7 @@ mod tests {
             fn drop(&mut self) {
                 record("release", 1);
 
-                panic_any(
-                    self.0
-                        .take()
-                        .expect("fixture owner must contain the value being taken"),
-                );
+                panic_any(self.0.take().expect("fixture owner must contain the value being taken"));
             }
         }
 
@@ -522,10 +436,7 @@ mod tests {
 
         drop(panic);
 
-        assert_eq!(
-            events(),
-            [("release", 1), ("panic release", 2), ("panic release", 3)]
-        );
+        assert_eq!(events(), [("release", 1), ("panic release", 2), ("panic release", 3)]);
     }
 
     fn transfer(sink: &CleanupReportSink, payload: Box<dyn std::any::Any + Send>) {
@@ -550,9 +461,7 @@ mod tests {
         outcome: &mut bray_runtime_abi::NativeRunOutcome,
     ) -> NativeRuntimeStatus {
         REENTRANT.with_borrow(|sink| {
-            let sink = sink
-                .as_ref()
-                .expect("fixture optional value must be present");
+            let sink = sink.as_ref().expect("fixture optional value must be present");
 
             transfer(sink, Box::new(Release(3)));
             sink.drain(|_| panic!("nested reporting must defer to the active drain"));
@@ -567,9 +476,7 @@ mod tests {
         release: &mut bray_runtime_abi::NativeRunOutcome,
     ) {
         REENTRANT.with_borrow(|sink| {
-            let sink = sink
-                .as_ref()
-                .expect("fixture optional value must be present");
+            let sink = sink.as_ref().expect("fixture optional value must be present");
 
             transfer(sink, Box::new(Release(4)));
             sink.drain(|_| panic!("nested release must defer to the active drain"));
@@ -593,11 +500,7 @@ mod tests {
             ordinals.push(incident.ordinal());
 
             match incident.ordinal() {
-                0 => assert!(
-                    native(1, reentrant_report, reentrant_destroy)
-                        .report()
-                        .is_success()
-                ),
+                0 => assert!(native(1, reentrant_report, reentrant_destroy).report().is_success()),
                 1 => assert!(native(2, report, destroy).report().is_success()),
                 _ => {}
             }
@@ -609,14 +512,7 @@ mod tests {
 
         assert_eq!(
             events(),
-            [
-                ("report", 1),
-                ("release", 1),
-                ("report", 2),
-                ("release", 2),
-                ("panic release", 3),
-                ("panic release", 4),
-            ]
+            [("report", 1), ("release", 1), ("report", 2), ("release", 2), ("panic release", 3), ("panic release", 4),]
         );
 
         REENTRANT.with_borrow_mut(|slot| *slot = None);
@@ -637,14 +533,7 @@ mod tests {
         assert!(failure.is_err());
         assert_eq!(sink.pending_count(), 0);
 
-        assert_eq!(
-            events(),
-            [
-                ("panic release", 1),
-                ("panic release", 2),
-                ("panic release", 3)
-            ]
-        );
+        assert_eq!(events(), [("panic release", 1), ("panic release", 2), ("panic release", 3)]);
 
         drop(failure);
 
@@ -704,15 +593,7 @@ mod tests {
 
         drop(primary);
 
-        assert_eq!(
-            events(),
-            [
-                ("panic release", 1),
-                ("panic release", 2),
-                ("panic release", 3),
-                ("panic release", 4),
-            ]
-        );
+        assert_eq!(events(), [("panic release", 1), ("panic release", 2), ("panic release", 3), ("panic release", 4),]);
     }
 
     #[test]
@@ -745,12 +626,7 @@ mod tests {
 
                 assert_eq!(released.len(), 20_000);
 
-                assert!(
-                    released
-                        .iter()
-                        .map(|(_, index)| *index)
-                        .eq((0..20_000).rev())
-                );
+                assert!(released.iter().map(|(_, index)| *index).eq((0..20_000).rev()));
             })
             .expect("fixture worker must start")
             .join()
@@ -800,10 +676,7 @@ mod tests {
 
         impl Drop for Payload {
             fn drop(&mut self) {
-                self.0
-                    .lock()
-                    .expect("fixture mutex must not be poisoned")
-                    .push(std::ptr::from_ref(self).addr());
+                self.0.lock().expect("fixture mutex must not be poisoned").push(std::ptr::from_ref(self).addr());
             }
         }
 
@@ -819,11 +692,6 @@ mod tests {
             assert!(incident.dispose().is_success());
         });
 
-        assert_eq!(
-            *released
-                .lock()
-                .expect("fixture release counter mutex must not be poisoned"),
-            [address]
-        );
+        assert_eq!(*released.lock().expect("fixture release counter mutex must not be poisoned"), [address]);
     }
 }

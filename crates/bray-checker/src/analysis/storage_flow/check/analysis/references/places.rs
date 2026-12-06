@@ -33,7 +33,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let captured = self.captured_memory_operand(execution, operation, argument);
 
         let address = if matches!(values.type_data(input.ty(values)), bray_symbols::TypeData::Borrow { .. }) {
-            captured.and_then(bray_bound_tree::StorageCapturedValue::binding)
+            captured
+                .and_then(bray_bound_tree::StorageCapturedValue::binding)
                 .and_then(bray_bound_tree::StorageValueBinding::captured_reference)
                 .unwrap_or_else(StorageAddressValue::unknown)
         } else {
@@ -51,10 +52,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         expression: BoundExpressionId,
         ty: bray_symbols::TypeId,
     ) -> bool {
-        matches!(
-            self.request.semantic_values().type_data(ty),
-            bray_symbols::TypeData::Nullable(_)
-        ) && matches!((self.execution.operand_value(execution, expression)).kind(), crate::ExecutionConditionKind::Literal(value)
+        matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Nullable(_))
+            && matches!((self.execution.operand_value(execution, expression)).kind(), crate::ExecutionConditionKind::Literal(value)
                 if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent))
     }
 
@@ -65,7 +64,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         access: bray_bound_tree::StorageAccessId,
     ) -> Option<Cow<'memory, ReachedAccess>> {
         if let Some(target) = self.input.direct_reference_target(self.storage, access) {
-            return Some(Cow::Owned(ReachedAccess { address: bray_bound_tree::StorageAddressValue::one(target), loan: None }));
+            return Some(Cow::Owned(ReachedAccess {
+                address: bray_bound_tree::StorageAddressValue::one(target),
+                loan: None,
+            }));
         }
 
         let address = memory.assignment_destination(expression)?;
@@ -77,25 +79,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         expression: BoundExpressionId,
     ) -> bool {
-        self.execution
-            .semantics
-            .types()
-            .expression(expression)
-            .is_some_and(|ty| {
-                matches!(
-                    self.request.semantic_values().type_data(ty.ty()),
-                    bray_symbols::TypeData::Borrow { .. }
-                )
-            })
+        self.execution.semantics.types().expression(expression).is_some_and(|ty| {
+            matches!(self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Borrow { .. })
+        })
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn argument_storage(
         &self,
         expression: BoundExpressionId,
     ) -> Option<Place> {
-        self.expression_result_storage(expression).or_else(|| {
-            self.input.expression_places(expression).first().cloned()
-        })
+        self.expression_result_storage(expression).or_else(|| self.input.expression_places(expression).first().cloned())
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn expression_result_storage(
@@ -112,8 +105,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<Source> {
         if let Some(slot) = self.expression_result_storage(expression) {
             // Completed evaluated operands use their produced slot, never the consumed source.
-            return state.memory.has_stored_value(&slot)
-                .then(|| Source::Value(Target::storage(slot)));
+            return state.memory.has_stored_value(&slot).then(|| Source::Value(Target::storage(slot)));
         }
 
         let borrowed = self.expression_is_borrowed(expression);
@@ -130,19 +122,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         if let Some(target) = self.storage.node_plans(expression.into()).find_map(|plan| {
-            let target = self
-                .input
-                .reference_target(self.request.semantic_values(), &state.memory, self.storage, plan.access())?;
+            let target = self.input.reference_target(
+                self.request.semantic_values(),
+                &state.memory,
+                self.storage,
+                plan.access(),
+            )?;
 
             state.memory.has_value(&target).then_some(target)
         }) {
             return Some(Source::Value(target));
         }
 
-        if let Some(slot) = self
-            .argument_storage(expression)
-            .filter(|storage| state.memory.has_stored_value(storage))
-        {
+        if let Some(slot) = self.argument_storage(expression).filter(|storage| state.memory.has_stored_value(storage)) {
             return Some(Source::Value(Target::storage(slot)));
         }
 
@@ -152,12 +144,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.storage
             .node_plans(expression.into())
-            .filter_map(|plan| {
-                self.storage
-                    .access(plan.access())?
-                    .root()
-                    .borrow_capability()
-            })
+            .filter_map(|plan| self.storage.access(plan.access())?.root().borrow_capability())
             .find(|capability| state.memory.has_borrow(*capability))
             .map(Source::Borrow)
     }

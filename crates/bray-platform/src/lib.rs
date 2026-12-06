@@ -23,9 +23,7 @@ mod process;
 mod thread;
 
 #[cfg(feature = "clock")]
-pub use clock::{
-    MonotonicClock, MonotonicDeadline, MonotonicInstant, WallClock, WallClockTimestamp,
-};
+pub use clock::{MonotonicClock, MonotonicDeadline, MonotonicInstant, WallClock, WallClockTimestamp};
 #[cfg(feature = "contract")]
 pub use contract::{HostPlatform, PlatformCapability, PlatformContract};
 #[cfg(feature = "entropy")]
@@ -33,21 +31,21 @@ pub use entropy::{SystemEntropy, SystemEntropyError};
 pub use error::{PlatformError, PlatformErrorKind, PlatformOperation};
 #[cfg(feature = "event")]
 pub use event::{
-    NativeEvent, NativeEventPoller, NativeEventRegistration, NativeEventWakeHandle,
-    NativePollEvent, NativePollInterest, NativePollReady, NativeWaitOutcome, WakeObservation,
+    NativeEvent, NativeEventPoller, NativeEventRegistration, NativeEventWakeHandle, NativePollEvent,
+    NativePollInterest, NativePollReady, NativeWaitOutcome, WakeObservation,
 };
 #[cfg(feature = "memory")]
 pub use memory::{NativeMemoryKind, NativeMemoryRegion, NativeReadOnlyMemory};
 #[cfg(feature = "network")]
 pub use network::{
-    NativeTcpListener, NativeTcpStream, NativeUdpSocket, bind_tcp_listener, bind_udp_socket,
-    connect_tcp, resolve_socket_addresses,
+    NativeTcpListener, NativeTcpStream, NativeUdpSocket, bind_tcp_listener, bind_udp_socket, connect_tcp,
+    resolve_socket_addresses,
 };
 #[cfg(feature = "test-output")]
 pub use output::{
-    CapturedRunStream, RunOutputContext, RunOutputOperation, RunOutputOperationError,
-    RunOutputStream, begin_current_run_output_operation, current_run_output_context,
-    with_optional_run_output_context, with_run_output_context,
+    CapturedRunStream, RunOutputContext, RunOutputOperation, RunOutputOperationError, RunOutputStream,
+    begin_current_run_output_operation, current_run_output_context, with_optional_run_output_context,
+    with_run_output_context,
 };
 #[cfg(feature = "process")]
 pub use process::{
@@ -55,6 +53,4 @@ pub use process::{
     NativeProcessOutput, NativeStdio,
 };
 #[cfg(feature = "thread")]
-pub use thread::{
-    NativeThread, NativeThreadName, NativeThreadOutcome, RuntimeThread, RuntimeThreadId,
-};
+pub use thread::{NativeThread, NativeThreadName, NativeThreadOutcome, RuntimeThread, RuntimeThreadId};

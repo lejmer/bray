@@ -10,8 +10,8 @@ use bray_symbols::{TypeData, TypeId};
 use super::template::{TemplateResolution, resolve_type_template};
 use crate::type_check::SessionProgress;
 use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence,
-    ExpressionTypeExpectation, ExpressionTypeInput,
+    CheckerQueryError, CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence, ExpressionTypeExpectation,
+    ExpressionTypeInput,
 };
 
 pub(super) struct PreparedDeclaredTypes {
@@ -115,10 +115,7 @@ where
 
         match resolve_type_template(request, evidence.template(), &mut diagnostics)? {
             TemplateResolution::Resolved(ty) => {
-                component_types
-                    .entry(representative)
-                    .or_default()
-                    .insert(ty);
+                component_types.entry(representative).or_default().insert(ty);
             }
             TemplateResolution::Unsupported => {
                 unsupported.insert(representative);
@@ -161,12 +158,7 @@ where
                         if matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
             })
         {
-            expectations.extend(
-                types
-                    .iter()
-                    .copied()
-                    .map(|ty| ExpressionTypeExpectation::new(expression, ty)),
-            );
+            expectations.extend(types.iter().copied().map(|ty| ExpressionTypeExpectation::new(expression, ty)));
         } else {
             inferred_initializers.push((constraint.left(), constraint.right()));
         }
@@ -180,18 +172,12 @@ where
     let mut inferred_types = BTreeMap::<DeclaredValueTypeTerm, BTreeSet<TypeId>>::new();
 
     for (term, types) in component_types {
-        inferred_types
-            .entry(components.representative(term))
-            .or_default()
-            .extend(types);
+        inferred_types.entry(components.representative(term)).or_default().extend(types);
     }
 
     let component_types = inferred_types;
 
-    let unsupported = unsupported
-        .into_iter()
-        .map(|term| components.representative(term))
-        .collect::<BTreeSet<_>>();
+    let unsupported = unsupported.into_iter().map(|term| components.representative(term)).collect::<BTreeSet<_>>();
 
     let mut deferred = BTreeSet::new();
     let mut evidence = Vec::new();
@@ -203,8 +189,9 @@ where
         }
 
         let expression = match term {
-            DeclaredValueTypeTerm::Expression(expression)
-            | DeclaredValueTypeTerm::BoxStoragePolicy(expression) => expression,
+            DeclaredValueTypeTerm::Expression(expression) | DeclaredValueTypeTerm::BoxStoragePolicy(expression) => {
+                expression
+            }
             _ => continue,
         };
 
@@ -269,9 +256,7 @@ pub(super) fn defer_return_operands<C>(
     C: CheckerRequestContext + ?Sized,
 {
     for &expression in expressions {
-        let Some(BoundExpression::ControlTransfer(transfer)) =
-            request.view().expression(expression)
-        else {
+        let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(expression) else {
             continue;
         };
 

@@ -38,11 +38,7 @@ impl NativePlatformText {
 impl NativePlatformPath {
     /// Creates one native path view.
     pub const fn new(address: *const u8, length: u64) -> Self {
-        Self {
-            address,
-            length,
-            terminated: 0,
-        }
+        Self { address, length, terminated: 0 }
     }
 
     /// Creates a native path whose logical bytes are followed by a native NUL unit.
@@ -52,11 +48,7 @@ impl NativePlatformPath {
     /// be aligned to the target's native character width, and the complete range must fit
     /// in the target address space.
     pub const fn new_terminated(address: *const u8, length: u64) -> Self {
-        Self {
-            address,
-            length,
-            terminated: 1,
-        }
+        Self { address, length, terminated: 1 }
     }
 
     /// Returns the first native path byte.
@@ -87,11 +79,7 @@ pub struct NativePlatformFileOptions {
 impl NativePlatformFileOptions {
     /// Creates one file-open policy record.
     pub const fn new(access: u32, creation: u32) -> Self {
-        Self {
-            access,
-            creation,
-            reserved: 0,
-        }
+        Self { access, creation, reserved: 0 }
     }
 
     /// Returns the encoded file access policy.
@@ -207,13 +195,7 @@ impl NativePlatformFileMetadata {
     ///
     /// Callers must supply the kind, timestamp-presence, and nanosecond values
     /// described by [`NativePlatformFileMetadata`]. This constructor does not validate them.
-    pub const fn new(
-        kind: u32,
-        present: u32,
-        bytes: u64,
-        modified_seconds: i64,
-        modified_nanoseconds: u32,
-    ) -> Self {
+    pub const fn new(kind: u32, present: u32, bytes: u64, modified_seconds: i64, modified_nanoseconds: u32) -> Self {
         Self {
             kind,
             present,
@@ -284,11 +266,7 @@ impl NativePlatformStatus {
 
     /// Creates one stable category with optional target-native inspection data.
     pub const fn new(category: u32, native_code: i64) -> Self {
-        Self {
-            category,
-            reserved: 0,
-            native_code,
-        }
+        Self { category, reserved: 0, native_code }
     }
 
     /// Returns the stable status category.
@@ -306,8 +284,8 @@ impl NativePlatformStatus {
 mod tests {
     use super::{
         NativePlatformEnvironmentEntry, NativePlatformEnvironmentList, NativePlatformFileMetadata,
-        NativePlatformFileOptions, NativePlatformPath, NativePlatformSpanList,
-        NativePlatformStatus, NativePlatformText,
+        NativePlatformFileOptions, NativePlatformPath, NativePlatformSpanList, NativePlatformStatus,
+        NativePlatformText,
     };
 
     #[test]
@@ -363,7 +341,13 @@ mod tests {
     #[test]
     fn native_path_construction_distinguishes_terminated_storage() {
         let path = [u16::from_ne_bytes([b'a', 0]), 0];
-        let length = if cfg!(windows) { 2 } else { 1 };
+
+        let length = if cfg!(windows) {
+            2
+        } else {
+            1
+        };
+
         let address = path.as_ptr().cast::<u8>();
         let borrowed = NativePlatformPath::new(address, length);
 

@@ -1,16 +1,13 @@
 use std::collections::BTreeMap;
 
 use bray_codegen::{
-    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance,
-    CodegenTarget, CodegenTerminatorMapping, CodegenUnit, child_constants,
-    demanded_callable_instances, demanded_constants,
+    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance, CodegenTarget,
+    CodegenTerminatorMapping, CodegenUnit, child_constants, demanded_callable_instances, demanded_constants,
 };
 use bray_symbols::{ConstantTermData, ConstantValueKind};
 
 use super::super::super::{CodegenPreparationError, Compilation};
-use super::super::specialization::{
-    ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability,
-};
+use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability};
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 
@@ -32,25 +29,16 @@ impl Compilation {
                 )
             })?;
 
-            let mapping = match self.concrete_codegen_callee(
-                owner_realization,
-                &demand,
-                None,
-                target,
-                cancellation,
-            )? {
+            let mapping = match self.concrete_codegen_callee(owner_realization, &demand, None, target, cancellation)? {
                 ConcreteCodegenCallee::Instance(instance) => CodegenCallableMapping::new(
                     owner.clone(),
                     demand.site(),
                     demand.reference(),
                     instance.key().clone(),
                 ),
-                ConcreteCodegenCallee::Intrinsic(intrinsic) => CodegenCallableMapping::intrinsic(
-                    owner.clone(),
-                    demand.site(),
-                    demand.reference(),
-                    intrinsic,
-                ),
+                ConcreteCodegenCallee::Intrinsic(intrinsic) => {
+                    CodegenCallableMapping::intrinsic(owner.clone(), demand.site(), demand.reference(), intrinsic)
+                }
             };
 
             mappings.push(mapping);
@@ -70,19 +58,12 @@ impl Compilation {
         let mut pending = demands.values().iter().copied().collect::<Vec<_>>();
 
         for template_term in instance.mir().referenced_constant_terms() {
-            let term = self.substitute_codegen_constant_term(
-                template_term,
-                Some(realization),
-                cancellation,
-            )?;
+            let term = self.substitute_codegen_constant_term(template_term, Some(realization), cancellation)?;
 
             let data = values.constant_term_data(term);
 
             let ConstantTermData::Value(value) = data else {
-                panic!(
-                    "checked native OpenConstantTerm contract failed: {:?}",
-                    term
-                );
+                panic!("checked native OpenConstantTerm contract failed: {:?}", term);
             };
 
             pending.push(*value);
@@ -142,14 +123,7 @@ impl Compilation {
 
             // Code generation mappings outlive this shared semantic-store read and therefore
             // take independent ownership of the immutable payload at this boundary.
-            mapped.insert(
-                key,
-                CodegenConstantMapping::with_representation(
-                    value,
-                    data.clone(),
-                    representation,
-                ),
-            );
+            mapped.insert(key, CodegenConstantMapping::with_representation(value, data.clone(), representation));
         }
 
         Ok(mapped.into_values().collect())
@@ -160,13 +134,7 @@ impl Compilation {
         unit: &CodegenUnit,
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            Vec<CodegenConstantTermMapping>,
-            Vec<CodegenTerminatorMapping>,
-        ),
-        CodegenPreparationError,
-    > {
+    ) -> Result<(Vec<CodegenConstantTermMapping>, Vec<CodegenTerminatorMapping>), CodegenPreparationError> {
         let values = self.semantic_value_store()?;
         let mut terms = Vec::new();
         let mut resolved = BTreeMap::new();
@@ -180,28 +148,17 @@ impl Compilation {
             })?;
 
             for template_term in instance.mir().referenced_constant_terms() {
-                let term = self.substitute_codegen_constant_term(
-                    template_term,
-                    Some(realization),
-                    cancellation,
-                )?;
+                let term = self.substitute_codegen_constant_term(template_term, Some(realization), cancellation)?;
 
                 let data = values.constant_term_data(term);
 
                 let ConstantTermData::Value(value) = data else {
-                    panic!(
-                        "checked native OpenConstantTerm contract failed: {:?}",
-                        term
-                    );
+                    panic!("checked native OpenConstantTerm contract failed: {:?}", term);
                 };
 
                 resolved.insert((instance.key().clone(), template_term), *value);
 
-                terms.push(CodegenConstantTermMapping::new(
-                    instance.key().clone(),
-                    template_term,
-                    *value,
-                ));
+                terms.push(CodegenConstantTermMapping::new(instance.key().clone(), template_term, *value));
             }
         }
 
@@ -210,11 +167,7 @@ impl Compilation {
         for instance in unit.instances() {
             for (block, data) in instance.mir().blocks_with_ids() {
                 if let Some(value) = data.terminator().kind().pattern_literal_value() {
-                    terminators.push(CodegenTerminatorMapping::new(
-                        instance.key().clone(),
-                        block,
-                        [value],
-                    ));
+                    terminators.push(CodegenTerminatorMapping::new(instance.key().clone(), block, [value]));
 
                     continue;
                 }
@@ -224,17 +177,10 @@ impl Compilation {
                 };
 
                 let Some(value) = resolved.get(&(instance.key().clone(), term)) else {
-                    panic!(
-                        "checked native OpenConstantTerm contract failed: {:?}",
-                        term
-                    );
+                    panic!("checked native OpenConstantTerm contract failed: {:?}", term);
                 };
 
-                terminators.push(CodegenTerminatorMapping::new(
-                    instance.key().clone(),
-                    block,
-                    [*value],
-                ));
+                terminators.push(CodegenTerminatorMapping::new(instance.key().clone(), block, [*value]));
             }
         }
 

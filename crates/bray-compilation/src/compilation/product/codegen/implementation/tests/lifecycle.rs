@@ -1,6 +1,5 @@
 use super::support::artifacts::{
-    assert_source_emits_valid_native_units, generated_artifacts,
-    generated_artifacts_of_kind_with_options,
+    assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind_with_options,
 };
 use super::support::compilation::{codegen_compilation, source_request_with_runtime};
 use super::support::runtime::{
@@ -17,12 +16,7 @@ use bray_symbols::ProductKind;
 #[ignore = "tier:native"]
 fn scoped_selected_calls_emit_native_artifacts() {
     for (enter, exit, result, returned) in [
-        (
-            "enter() -> bool { return true; }",
-            "exit(pos lease: bool) {}",
-            "bool",
-            "value",
-        ),
+        ("enter() -> bool { return true; }", "exit(pos lease: bool) {}", "bool", "value"),
         (
             "enter() -> Result<bool, i32> { return Ok(true); }",
             "exit(pos lease: bool) -> Result<unit, i32> { return Ok(unit); }",
@@ -163,44 +157,19 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
     let (backend, codegen) = super::support::compilation::codegen_configuration();
 
-    let package = bray_symbols::PackageIdentity::try_new("std")
-        .expect("fixture package identity must be valid");
+    let package = bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid");
 
     let request = crate::CompilationRequest::with_options(
         package.clone(),
         [
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/std.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/pointer.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/storage.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/allocation.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/numeric/policy.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/numeric/limits.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/buffer.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/function.bray"
-            )),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/std.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/pointer.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/storage.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/allocation.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/numeric/policy.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/numeric/limits.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/buffer.bray")),
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/function.bray")),
             crate::test_support::RUNTIME_MEMORY_SOURCE,
             crate::test_support::RUNTIME_TEXT_SOURCE,
             source,
@@ -214,52 +183,32 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
             )
         })
         .collect(),
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        crate::CompilationOptions::new(crate::WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_standard_library_source_authority();
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 
     let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
     let runtime = super::support::runtime::runtime_artifact(&compilation, archive.path());
 
-    let product = bray_symbols::ProductIdentity::try_new(package, "buffer")
-        .expect("fixture product identity must be valid");
+    let product =
+        bray_symbols::ProductIdentity::try_new(package, "buffer").expect("fixture product identity must be valid");
 
     let plan = compilation
-        .native_product_plan(
-            product,
-            crate::BuildConfiguration::Development,
-            Some(runtime),
-            [],
-            None,
-        )
+        .native_product_plan(product, crate::BuildConfiguration::Development, Some(runtime), [], None)
         .expect("fixture product must reach native planning");
 
     let mut observed = std::collections::BTreeSet::new();
     let mut retained_array_prefix = false;
 
-    for mir in plan
-        .units()
-        .iter()
-        .flat_map(bray_codegen::CodegenUnit::mir_units)
-    {
+    for mir in plan.units().iter().flat_map(bray_codegen::CodegenUnit::mir_units) {
         if let Some(frame) = mir.frame_descriptor() {
-            retained_array_prefix |= frame
-                .states()
-                .iter()
-                .any(|state| broadcast_retains_nested_prefix(mir, state.retention().broadcast()));
+            retained_array_prefix |=
+                frame.states().iter().any(|state| broadcast_retains_nested_prefix(mir, state.retention().broadcast()));
         }
 
         for operation in mir.operations() {
@@ -267,26 +216,18 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
                 continue;
             };
 
-            let bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { element } =
-                memory.kind()
-            else {
+            let bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { element } = memory.kind() else {
                 continue;
             };
 
             assert_eq!(
                 operation.kind().helper_references(),
-                [bray_ir::MirHelperReference::StandardLibrary(
-                    bray_ir::MirStandardLibraryHelper::MemoryDeallocate,
-                ),]
+                [bray_ir::MirHelperReference::StandardLibrary(bray_ir::MirStandardLibraryHelper::MemoryDeallocate,),]
             );
 
-            assert!(
-                mir.operations()
-                    .iter()
-                    .any(|operation| matches!(operation.kind(),
+            assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
                 MirOperationKind::Memory(memory) if matches!(memory.kind(),
-                    bray_bound_tree::CheckedMemoryOperationKind::RawBufferSetInitializedCount)))
-            );
+                    bray_bound_tree::CheckedMemoryOperationKind::RawBufferSetInitializedCount))));
 
             observed.insert(element);
         }
@@ -294,10 +235,7 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
     assert_eq!(observed.len(), 7);
 
-    assert!(
-        retained_array_prefix,
-        "waiting for a nested finalizer keeps the unconsumed array prefix broadcastable"
-    );
+    assert!(retained_array_prefix, "waiting for a nested finalizer keeps the unconsumed array prefix broadcastable");
 
     assert!(!generated_artifacts(&backend, &plan).is_empty());
 }
@@ -313,10 +251,9 @@ fn broadcast_retains_nested_prefix(mir: &bray_ir::MirUnit, entry: bray_ir::MirBl
 
         let block = mir.block(id).expect("fixture MIR block must exist");
 
-        for operation in block.operations().iter().map(|id| {
-            mir.operation(*id)
-                .expect("fixture MIR operation must exist")
-        }) {
+        for operation in
+            block.operations().iter().map(|id| mir.operation(*id).expect("fixture MIR operation must exist"))
+        {
             if let MirOperationKind::Cleanup {
                 phase: bray_ir::MirCleanupPhase::TaskCancellation,
                 place,
@@ -325,9 +262,7 @@ fn broadcast_retains_nested_prefix(mir: &bray_ir::MirUnit, entry: bray_ir::MirBl
                 && place
                     .projections()
                     .iter()
-                    .filter(|projection| {
-                        matches!(projection.kind(), bray_ir::MirProjectionKind::Index(_))
-                    })
+                    .filter(|projection| matches!(projection.kind(), bray_ir::MirProjectionKind::Index(_)))
                     .count()
                     == 2
             {
@@ -335,10 +270,7 @@ fn broadcast_retains_nested_prefix(mir: &bray_ir::MirUnit, entry: bray_ir::MirBl
             }
         }
 
-        block
-            .terminator()
-            .kind()
-            .for_each_successor(|next| pending.push(next));
+        block.terminator().kind().for_each_successor(|next| pending.push(next));
     }
 
     false
@@ -356,36 +288,23 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
 
         let (backend, plan) = runtime_native_plan(&source);
 
-        for mir in plan
-            .units()
-            .iter()
-            .flat_map(bray_codegen::CodegenUnit::mir_units)
-        {
+        for mir in plan.units().iter().flat_map(bray_codegen::CodegenUnit::mir_units) {
             if !matches!(mir.key(), MirUnitKey::GeneratedLifecycle(_)) {
                 continue;
             }
 
             for block in mir.blocks() {
-                let Some(operation) = block.operations().last().and_then(|id| mir.operation(*id))
-                else {
+                let Some(operation) = block.operations().last().and_then(|id| mir.operation(*id)) else {
                     continue;
                 };
 
-                if matches!(operation.kind(), MirOperationKind::Call(call) if call.may_propagate_panic())
-                {
-                    assert!(matches!(
-                        block.terminator().kind(),
-                        MirTerminatorKind::CheckCallOutcome { .. }
-                    ));
+                if matches!(operation.kind(), MirOperationKind::Call(call) if call.may_propagate_panic()) {
+                    assert!(matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
                 }
             }
         }
 
-        for symbol in plan
-            .mappings()
-            .iter()
-            .flat_map(bray_codegen::CodegenMappings::symbols)
-        {
+        for symbol in plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::symbols) {
             let bray_codegen::CodegenSymbolKey::Instance(instance) = symbol.key() else {
                 continue;
             };
@@ -402,9 +321,7 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
                 signature.parameters().len(),
                 if matches!(
                     lifecycle.role(),
-                    bray_ir::MirGeneratedLifecycleRole::Destroy(
-                        bray_ir::MirDestructionDisposition::Dynamic
-                    )
+                    bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
                 ) {
                     4
                 } else {
@@ -449,10 +366,7 @@ fn synchronous_finalizer_can_propagate_run_result_cancellation() {
             }
         "#;
 
-    for configuration in [
-        crate::BuildConfiguration::Development,
-        crate::BuildConfiguration::Release,
-    ] {
+    for configuration in [crate::BuildConfiguration::Development, crate::BuildConfiguration::Release] {
         let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_overrides(
             &[source],
             ProductKind::Executable,
@@ -606,10 +520,7 @@ fn retained_finalizer_errors_with_inactive_futures_emit_native_artifacts() {
 #[test]
 #[ignore = "tier:native"]
 fn source_destructor_parts_reuse_the_owner_cleanup_continuation() {
-    for (execution, finalizer) in [
-        ("", "finalize() {}"),
-        ("async ", "async finalize() { await pause(); }"),
-    ] {
+    for (execution, finalizer) in [("", "finalize() {}"), ("async ", "async finalize() { await pause(); }")] {
         let source = format!(
             r#"
             module app;
@@ -703,10 +614,9 @@ fn awaited_owners_retain_cleanup_before_the_enclosing_expression_accepts_them() 
 fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
     for execution in ["", "async "] {
         for entry_execution in ["", "async "] {
-            for (entry_type, entry_value) in [
-                ("Capability", "capability"),
-                ("Result<Capability, Failure>", "Ok(capability)"),
-            ] {
+            for (entry_type, entry_value) in
+                [("Capability", "capability"), ("Result<Capability, Failure>", "Ok(capability)")]
+            {
                 for body in ["panic(\"\");", "yield unit;"] {
                     let entry_await = if entry_execution.is_empty() {
                         ""
@@ -776,12 +686,10 @@ fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
                         for operation in instance.mir().operations() {
                             let call = match operation.kind() {
                                 MirOperationKind::Call(call)
-                                | MirOperationKind::Async(
-                                    bray_ir::MirAsyncOperation::CreateFrame {
-                                        initializer: bray_ir::MirFrameInitializer::Callable(call),
-                                        ..
-                                    },
-                                ) => call,
+                                | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
+                                    initializer: bray_ir::MirFrameInitializer::Callable(call),
+                                    ..
+                                }) => call,
                                 _ => continue,
                             };
 
@@ -795,19 +703,19 @@ fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
                                 continue;
                             }
 
-                            assert!(instance.mir().operations().iter().any(|operation| matches!(
-                                operation.kind(),
-                                MirOperationKind::AdmitOutgoing {
-                                    owner: bray_ir::MirOutgoingOwner::Invocation { selection, result }, ..
-                                } if selection.reference() == *reference && *result == call.result()
-                            )), "selected exit owns admission before it can run");
+                            assert!(
+                                instance.mir().operations().iter().any(|operation| matches!(
+                                    operation.kind(),
+                                    MirOperationKind::AdmitOutgoing {
+                                        owner: bray_ir::MirOutgoingOwner::Invocation { selection, result }, ..
+                                    } if selection.reference() == *reference && *result == call.result()
+                                )),
+                                "selected exit owns admission before it can run"
+                            );
                         }
                     }
 
-                    assert!(
-                        !plan.units().is_empty(),
-                        "{execution}, {entry_execution}, {entry_type}, {body}"
-                    );
+                    assert!(!plan.units().is_empty(), "{execution}, {entry_execution}, {entry_type}, {body}");
                 }
             }
         }
@@ -835,25 +743,17 @@ fn moving_aligned_union_values_does_not_clear_dead_payload_bytes() {
 
     let options = plan.options().with_optimization(OptimizationLevel::None);
 
-    let artifacts = generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        &options,
-    );
+    let artifacts = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options);
 
-    let text = artifacts
-        .iter()
-        .map(|bytes| String::from_utf8_lossy(bytes))
-        .collect::<String>();
+    let text = artifacts.iter().map(|bytes| String::from_utf8_lossy(bytes)).collect::<String>();
 
     assert!(text.contains("@llvm.memmove"), "{text}");
     assert!(!text.contains("load %bray.union."), "{text}");
 
     assert!(
-        !text.lines().any(|line| {
-            line.trim_start().starts_with("store %bray.union.") && line.contains("zeroinitializer")
-        }),
+        !text
+            .lines()
+            .any(|line| { line.trim_start().starts_with("store %bray.union.") && line.contains("zeroinitializer") }),
         "{text}"
     );
 }
@@ -951,26 +851,15 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
 
     let request = crate::CompilationRequest::with_options(
         crate::test_support::package_identity(),
-        vec![crate::test_support::source_input(
-            FORWARDING_CONSUMER,
-            0,
-        )],
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        vec![crate::test_support::source_input(FORWARDING_CONSUMER, 0)],
+        crate::CompilationOptions::new(crate::WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_dependency_interfaces([dependency]);
 
     let consumer = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
     let plan = consumer
         .native_product_plan(
@@ -982,11 +871,7 @@ fn admitted_synchronous_generic_cleanup_emits_native_units() {
         )
         .expect("fixture product must reach native planning");
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 }
 
 #[test]
@@ -1017,11 +902,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
 
     let source = codegen_compilation(source_request_with_runtime(
         &[SOURCE],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let dependency = super::support::dependencies::generic_dependency_from_fixture(
@@ -1049,11 +930,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
             "#,
             0,
         )],
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        crate::CompilationOptions::new(crate::WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     )
     .with_dependency_interfaces([dependency]);
 
@@ -1061,15 +938,8 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
         .expect("fixture compilation must load for code generation");
 
     for (backend, compilation) in [source, (backend, consumer)] {
-        for configuration in [
-            crate::BuildConfiguration::Development,
-            crate::BuildConfiguration::Release,
-        ] {
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{:?}",
-                compilation.check_diagnostics()
-            );
+        for configuration in [crate::BuildConfiguration::Development, crate::BuildConfiguration::Release] {
+            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
             let plan = compilation
                 .native_product_plan(
@@ -1088,9 +958,7 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
                     .flat_map(|instance| instance.mir().operations())
                     .any(|operation| matches!(
                         operation.kind(),
-                        MirOperationKind::Async(
-                            bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. }
-                        )
+                        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
                     ))
             );
 
@@ -1100,34 +968,27 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
                 for block in mir.blocks() {
                     if block.operations().iter().any(|id| {
                         matches!(
-                            mir.operation(*id)
-                                .expect("fixture `iter` call must succeed")
-                                .kind(),
-                            MirOperationKind::Async(
-                                bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. }
-                            )
+                            mir.operation(*id).expect("fixture `iter` call must succeed").kind(),
+                            MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
                         )
                     }) {
                         assert!(matches!(
                             block.terminator().kind(),
-                            MirTerminatorKind::CheckCallOutcome {
-                                completed_report: Some(_),
-                                ..
-                            }
+                            MirTerminatorKind::CheckCallOutcome { completed_report: Some(_), .. }
                         ));
                     }
                 }
             }
 
-            assert!(plan.mappings().iter().flat_map(|mapping| mapping.symbols())
-                .all(|symbol| !matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
-                    if runtime.role().service_class() == Some(bray_runtime_interface::RuntimeServiceClass::Execution))));
-
             assert!(
-                generated_artifacts(&backend, &plan)
+                plan.mappings()
                     .iter()
-                    .all(|artifact| !artifact.is_empty())
+                    .flat_map(|mapping| mapping.symbols())
+                    .all(|symbol| !matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
+                    if runtime.role().service_class() == Some(bray_runtime_interface::RuntimeServiceClass::Execution)))
             );
+
+            assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
         }
     }
 }
@@ -1192,10 +1053,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
 
         let request = crate::CompilationRequest::with_options(
             crate::test_support::package_identity(),
-            vec![crate::test_support::source_input(
-                FORWARDING_CONSUMER,
-                0,
-            )],
+            vec![crate::test_support::source_input(FORWARDING_CONSUMER, 0)],
             crate::CompilationOptions::new(
                 crate::WorkerBudget::serial(),
                 ProductKind::Library,
@@ -1207,11 +1065,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
         let consumer = crate::Compilation::load_with_codegen(request, codegen)
             .expect("fixture compilation must load for code generation");
 
-        assert!(
-            consumer.check_diagnostics().is_empty(),
-            "{:?}",
-            consumer.check_diagnostics()
-        );
+        assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 
         let plan = consumer
             .native_product_plan(
@@ -1223,11 +1077,7 @@ fn selected_associated_runtime_default_emits_source_and_imported_native_units() 
             )
             .expect("fixture product must reach native planning");
 
-        assert!(
-            generated_artifacts(&backend, &plan)
-                .iter()
-                .all(|artifact| !artifact.is_empty())
-        );
+        assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
     }
 }
 
@@ -1262,15 +1112,10 @@ fn overaligned_frame_contexts_are_zeroed_without_aggregate_stores() {
 
     let (backend, plan) = runtime_native_plan(source);
 
-    let ir = generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        plan.options(),
-    )
-    .into_iter()
-    .map(|artifact| String::from_utf8(artifact).expect("LLVM IR is text"))
-    .collect::<String>();
+    let ir = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, plan.options())
+        .into_iter()
+        .map(|artifact| String::from_utf8(artifact).expect("LLVM IR is text"))
+        .collect::<String>();
 
     assert!(
         !ir.lines()

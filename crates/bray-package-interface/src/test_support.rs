@@ -1,35 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    CheckedTemplateExecution, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind,
-    CheckedTemplateNodeId,
+    CheckedTemplateExecution, CheckedTemplateInput, CheckedTemplateInputId, CheckedTemplateKind, CheckedTemplateNodeId,
 };
 use bray_runtime_interface::{PanicAbiIdentity, RuntimeAbiVersion};
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallablePhaseBehavior, CallablePhaseBehaviors,
     CallableSignatureTemplate, CheckedConstraint, DeclaredCopyContract, DeclaredStorageShape,
-    DeclaredStructStorageMember, PredicateDefinitionState, PredicateSemanticSummary,
-    PredicateSignatureTemplate, TargetPropertyDependency,
+    DeclaredStructStorageMember, PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate,
+    TargetPropertyDependency,
 };
 use bray_symbols::{
-    ExternalSymbolKey, InterfaceSymbolId, ModulePathKey, PackageIdentity, PackageVersion,
-    SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
+    ExternalSymbolKey, InterfaceSymbolId, ModulePathKey, PackageIdentity, PackageVersion, SymbolKind, SymbolName,
+    SymbolOrdinal, SynthesizedSymbolRole,
 };
 
 use crate::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-    ExportedLookupKind, InterfaceCallableParameterDefault, InterfaceCallableSignature,
-    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
-    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
-    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
-    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
+    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
+    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
+    InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
     InterfaceDependencyContract, InterfaceGenericSubstitution, InterfaceGenericSubstitutionId,
-    InterfaceImplementationRecord, InterfaceLanguageRevision, InterfacePredicateDefinition,
-    InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics, InterfaceSymbolReference,
-    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitApplicationId,
-    InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation, PackageInterfaceExportBundle,
-    PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationshipKind,
-    build_package_interface_surface, encode_package_interface,
+    InterfaceImplementationRecord, InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity,
+    InterfaceProductKind, InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency,
+    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId,
+    InterfaceTypeRepresentation, PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface,
+    SymbolRelationshipKind, build_package_interface_surface, encode_package_interface,
 };
 
 /// One valid encoded interface used by cross-crate compilation tests.
@@ -58,16 +55,14 @@ pub fn encoded_semantic_test_interface() -> EncodedSemanticTestInterface {
 
     let template_owner = symbol_id_by_kind(bundle.surface(), SymbolKind::Function);
 
-    let implementation_owner =
-        symbol_id_by_kind(bundle.surface(), SymbolKind::NamedTraitImplementation);
+    let implementation_owner = symbol_id_by_kind(bundle.surface(), SymbolKind::NamedTraitImplementation);
 
     let opaque_predicate_owner = symbol_id_by_kind(bundle.surface(), SymbolKind::Predicate);
 
-    let defined_predicate_owner =
-        symbol_id_by_kind(bundle.surface(), SymbolKind::TraitPredicateFulfillment);
+    let defined_predicate_owner = symbol_id_by_kind(bundle.surface(), SymbolKind::TraitPredicateFulfillment);
 
-    let encoded = encode_package_interface(&bundle)
-        .unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
+    let encoded =
+        encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test interface must encode: {error:?}"));
 
     EncodedSemanticTestInterface {
         package,
@@ -87,10 +82,7 @@ pub fn interface_artifact() -> crate::InterfaceArtifact {
 }
 
 /// Builds one complete test artifact for the supplied package-local product identity.
-pub fn interface_artifact_for(
-    package: PackageIdentity,
-    product_name: &str,
-) -> crate::InterfaceArtifact {
+pub fn interface_artifact_for(package: PackageIdentity, product_name: &str) -> crate::InterfaceArtifact {
     let product = product(product_name);
 
     encode_package_interface(&package_interface_export_bundle_for(package, product))
@@ -119,61 +111,32 @@ fn package_interface_export_bundle_for(
 
     let trait_definition = named_key(module.clone(), SymbolKind::Trait, "Contract");
 
-    let implementation = named_key(
-        module.clone(),
-        SymbolKind::NamedTraitImplementation,
-        "RecordContract",
-    );
+    let implementation = named_key(module.clone(), SymbolKind::NamedTraitImplementation, "RecordContract");
 
-    let inherent_implementation = ExternalSymbolKey::ordinal(
-        module.clone(),
-        SymbolKind::InherentImplementation,
-        SymbolOrdinal::new(0),
-    )
-    .unwrap_or_else(|| panic!("test inherent implementation key must be valid"));
+    let inherent_implementation =
+        ExternalSymbolKey::ordinal(module.clone(), SymbolKind::InherentImplementation, SymbolOrdinal::new(0))
+            .unwrap_or_else(|| panic!("test inherent implementation key must be valid"));
 
-    let inherent_callable = named_key(
-        inherent_implementation.clone(),
-        SymbolKind::TypeCallableMember,
-        "extension",
-    );
+    let inherent_callable = named_key(inherent_implementation.clone(), SymbolKind::TypeCallableMember, "extension");
 
     let target_record = named_key(module.clone(), SymbolKind::Constant, "pointer_width");
 
     let opaque_predicate = named_key(module.clone(), SymbolKind::Predicate, "trusted_boundary");
 
-    let required_predicate = named_key(
-        trait_definition.clone(),
-        SymbolKind::TraitPredicateMember,
-        "valid",
-    );
+    let required_predicate = named_key(trait_definition.clone(), SymbolKind::TraitPredicateMember, "valid");
 
-    let defined_predicate = named_key(
-        implementation.clone(),
-        SymbolKind::TraitPredicateFulfillment,
-        "valid",
-    );
+    let defined_predicate = named_key(implementation.clone(), SymbolKind::TraitPredicateFulfillment, "valid");
 
-    let generic_type = ExternalSymbolKey::ordinal(
-        function.clone(),
-        SymbolKind::GenericTypeParameter,
-        SymbolOrdinal::new(0),
-    )
-    .unwrap_or_else(|| panic!("test generic type parameter key must be valid"));
+    let generic_type =
+        ExternalSymbolKey::ordinal(function.clone(), SymbolKind::GenericTypeParameter, SymbolOrdinal::new(0))
+            .unwrap_or_else(|| panic!("test generic type parameter key must be valid"));
 
-    let generic_constant = ExternalSymbolKey::ordinal(
-        function.clone(),
-        SymbolKind::GenericConstParameter,
-        SymbolOrdinal::new(1),
-    )
-    .unwrap_or_else(|| panic!("test generic constant parameter key must be valid"));
+    let generic_constant =
+        ExternalSymbolKey::ordinal(function.clone(), SymbolKind::GenericConstParameter, SymbolOrdinal::new(1))
+            .unwrap_or_else(|| panic!("test generic constant parameter key must be valid"));
 
-    let parameter = ExternalSymbolKey::ordinal(
-        function.clone(),
-        SymbolKind::CallableParameter,
-        SymbolOrdinal::new(0),
-    )
-    .unwrap_or_else(|| panic!("test callable parameter key must be valid"));
+    let parameter = ExternalSymbolKey::ordinal(function.clone(), SymbolKind::CallableParameter, SymbolOrdinal::new(0))
+        .unwrap_or_else(|| panic!("test callable parameter key must be valid"));
 
     let default_provider = ExternalSymbolKey::synthesized(
         parameter.clone(),
@@ -234,21 +197,15 @@ fn package_interface_export_bundle_for(
         ],
     );
 
-    let template_owner = surface
-        .symbol_by_external_key(&function)
-        .unwrap_or_else(|| panic!("test template owner must be present"));
+    let template_owner =
+        surface.symbol_by_external_key(&function).unwrap_or_else(|| panic!("test template owner must be present"));
 
     let direct_callable = local_by_key(&surface, &direct_callable);
     let inherent_implementation = local_by_key(&surface, &inherent_implementation);
     let inherent_callable = local_by_key(&surface, &inherent_callable);
 
-    let semantics = template_semantics(
-        &surface,
-        template_owner,
-        direct_callable,
-        inherent_implementation,
-        inherent_callable,
-    );
+    let semantics =
+        template_semantics(&surface, template_owner, direct_callable, inherent_implementation, inherent_callable);
 
     PackageInterfaceExportBundle::try_new(
         surface,
@@ -304,9 +261,7 @@ pub(crate) fn identity_surface(
             {
                 SymbolRelationshipKind::TypeMember
             }
-            (SymbolKind::Trait, member)
-                if SymbolRelationshipKind::TraitMember.supports(owner.kind(), member) =>
-            {
+            (SymbolKind::Trait, member) if SymbolRelationshipKind::TraitMember.supports(owner.kind(), member) => {
                 SymbolRelationshipKind::TraitMember
             }
             (SymbolKind::InherentImplementation, member)
@@ -317,36 +272,24 @@ pub(crate) fn identity_surface(
             (SymbolKind::NamedTraitImplementation, SymbolKind::TraitPredicateFulfillment) => {
                 SymbolRelationshipKind::ImplementationFulfillment
             }
-            (declaration, parameter)
-                if SymbolRelationshipKind::GenericParameter.supports(declaration, parameter) =>
-            {
+            (declaration, parameter) if SymbolRelationshipKind::GenericParameter.supports(declaration, parameter) => {
                 SymbolRelationshipKind::GenericParameter
             }
-            (SymbolKind::Function, SymbolKind::CallableParameter) => {
-                SymbolRelationshipKind::CallableParameter
-            }
+            (SymbolKind::Function, SymbolKind::CallableParameter) => SymbolRelationshipKind::CallableParameter,
             (SymbolKind::CallableParameter, SymbolKind::CallableParameterDefaultProvider) => {
                 SymbolRelationshipKind::DefaultProvider
             }
             pair => panic!("unsupported test symbol relationship: {pair:?}"),
         };
 
-        let next_ordinal = relationship_ordinals
-            .entry((owner.clone(), kind))
-            .or_insert(0_u32);
+        let next_ordinal = relationship_ordinals.entry((owner.clone(), kind)).or_insert(0_u32);
 
         let ordinal = *next_ordinal;
 
-        *next_ordinal = next_ordinal
-            .checked_add(1)
-            .unwrap_or_else(|| panic!("test relationship ordinal must fit the wire format"));
+        *next_ordinal =
+            next_ordinal.checked_add(1).unwrap_or_else(|| panic!("test relationship ordinal must fit the wire format"));
 
-        Some(ExportRelationshipInput::new(
-            kind,
-            owner.clone(),
-            key.clone(),
-            ordinal,
-        ))
+        Some(ExportRelationshipInput::new(kind, owner.clone(), key.clone(), ordinal))
     });
 
     let identity = PackageInterfaceIdentity::try_new(
@@ -396,10 +339,7 @@ fn template_semantics(
                 InterfaceGenericSubstitution::new(structure.clone(), []),
                 InterfaceGenericSubstitution::new(trait_definition.clone(), []),
             ],
-            [InterfaceTraitApplication::new(
-                trait_definition.clone(),
-                InterfaceGenericSubstitutionId::new(1),
-            )],
+            [InterfaceTraitApplication::new(trait_definition.clone(), InterfaceGenericSubstitutionId::new(1))],
             [],
             [],
         )
@@ -415,13 +355,18 @@ fn template_semantics(
                     element: InterfaceTypeId::new(0),
                     length: InterfaceConstantTermId::new(0),
                 },
-                callable_type([("value", InterfaceTypeId::new(2))], InterfaceTypeId::new(0), CallablePhaseBehaviors::synchronous(invocation_behavior.clone())),
-                callable_type([], InterfaceTypeId::new(1), CallablePhaseBehaviors::synchronous(invocation_behavior.clone())),
+                callable_type(
+                    [("value", InterfaceTypeId::new(2))],
+                    InterfaceTypeId::new(0),
+                    CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
+                ),
+                callable_type(
+                    [],
+                    InterfaceTypeId::new(1),
+                    CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
+                ),
             ],
-            [InterfaceConstantValue::new(
-                InterfaceTypeId::new(1),
-                InterfaceConstantValueKind::Boolean(true),
-            )],
+            [InterfaceConstantValue::new(InterfaceTypeId::new(1), InterfaceConstantValueKind::Boolean(true))],
             [InterfaceConstantTerm::Parameter(generic_constant.clone())],
         )
         .with_contracts(
@@ -467,31 +412,18 @@ fn template_semantics(
                 ),
                 InterfaceCallableSignature::new(
                     direct_callable,
-                    CallableSignatureTemplate::new(
-                        InterfaceTypeId::new(4),
-                        None,
-                        [],
-                        InterfaceTypeId::new(1),
-                    )
-                    .with_body(true),
+                    CallableSignatureTemplate::new(InterfaceTypeId::new(4), None, [], InterfaceTypeId::new(1))
+                        .with_body(true),
                     crate::InterfaceDependencyContractId::new(0),
                 ),
                 InterfaceCallableSignature::new(
                     inherent_callable,
-                    CallableSignatureTemplate::new(
-                        InterfaceTypeId::new(4),
-                        None,
-                        [],
-                        InterfaceTypeId::new(1),
-                    )
-                    .with_body(true),
+                    CallableSignatureTemplate::new(InterfaceTypeId::new(4), None, [], InterfaceTypeId::new(1))
+                        .with_body(true),
                     crate::InterfaceDependencyContractId::new(0),
                 ),
             ],
-            [crate::InterfaceGenericDeclaration::new(
-                owner.clone(),
-                [generic_type, generic_constant],
-            )],
+            [crate::InterfaceGenericDeclaration::new(owner.clone(), [generic_type, generic_constant])],
             [InterfaceCallableParameterDefault::new(parameter, true)],
             [
                 InterfacePredicateDefinition::new(
@@ -517,11 +449,7 @@ fn template_semantics(
                     InterfaceTypeId::new(1),
                     Some(InterfaceTraitApplicationId::new(0)),
                 ),
-                InterfaceImplementationRecord::new(
-                    inherent_implementation,
-                    InterfaceTypeId::new(1),
-                    None,
-                ),
+                InterfaceImplementationRecord::new(inherent_implementation, InterfaceTypeId::new(1), None),
             ],
             [InterfaceCoherenceRecord::new(
                 InterfaceTypeId::new(1),
@@ -533,19 +461,31 @@ fn template_semantics(
             [
                 InterfaceTargetPropertyDependency::new(
                     structure,
-                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(
+                        target_record.clone(),
+                        InterfaceConstantValueId::new(0),
+                    )),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     trait_definition,
-                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(
+                        target_record.clone(),
+                        InterfaceConstantValueId::new(0),
+                    )),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     implementation,
-                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record.clone(), InterfaceConstantValueId::new(0))),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(
+                        target_record.clone(),
+                        InterfaceConstantValueId::new(0),
+                    )),
                 ),
                 InterfaceTargetPropertyDependency::new(
                     target_record.clone(),
-                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(target_record, InterfaceConstantValueId::new(0))),
+                    bray_symbols::TargetDependency::Property(TargetPropertyDependency::new(
+                        target_record,
+                        InterfaceConstantValueId::new(0),
+                    )),
                 ),
             ],
             [],
@@ -573,11 +513,7 @@ fn declaration_templates(
     .to_vec();
 
     declaration_templates.sort_by(|left, right| {
-        (left.owner(), left.kind(), left.ordinal()).cmp(&(
-            right.owner(),
-            right.kind(),
-            right.ordinal(),
-        ))
+        (left.owner(), left.kind(), left.ordinal()).cmp(&(right.owner(), right.kind(), right.ordinal()))
     });
 
     declaration_templates
@@ -630,10 +566,7 @@ pub(crate) fn callable_phase_behavior() -> CallablePhaseBehavior<crate::Interfac
     .with_may_unwind(false)
 }
 
-fn checked_template(
-    kind: CheckedTemplateKind,
-    generic_type: InterfaceSymbolReference,
-) -> InterfaceCheckedTemplate {
+fn checked_template(kind: CheckedTemplateKind, generic_type: InterfaceSymbolReference) -> InterfaceCheckedTemplate {
     InterfaceCheckedTemplate::from_checked_parts(
         kind,
         [CheckedTemplateInput::new(
@@ -650,10 +583,7 @@ fn checked_template(
             [],
             [],
             [],
-            CheckedTemplateExecution::new(
-                [],
-                bray_symbols::CurrentRunCancellation::NotEntered,
-            ),
+            CheckedTemplateExecution::new([], bray_symbols::CurrentRunCancellation::NotEntered),
             [],
             crate::InterfaceDependencyContractId::new(0),
             crate::InterfaceDependencyContractId::new(0),
@@ -662,10 +592,7 @@ fn checked_template(
     )
 }
 
-pub(crate) fn local_by_kind(
-    surface: &PackageInterfaceSurface,
-    kind: SymbolKind,
-) -> InterfaceSymbolReference {
+pub(crate) fn local_by_kind(surface: &PackageInterfaceSurface, kind: SymbolKind) -> InterfaceSymbolReference {
     InterfaceSymbolReference::Local(symbol_id_by_kind(surface, kind))
 }
 
@@ -680,9 +607,7 @@ fn symbol_id_by_kind(surface: &PackageInterfaceSurface, kind: SymbolKind) -> Int
 }
 
 /// Builds the constant callable body used by implementation import fixtures.
-pub fn constant_callable_body(
-    bundle: &PackageInterfaceExportBundle,
-) -> crate::InterfaceConstantCallableBody {
+pub fn constant_callable_body(bundle: &PackageInterfaceExportBundle) -> crate::InterfaceConstantCallableBody {
     let owner = symbol_id_by_kind(bundle.surface(), SymbolKind::Function);
 
     let template = bundle
@@ -705,10 +630,7 @@ pub fn constant_callable_body(
     crate::InterfaceConstantCallableBody::new(owner, template)
 }
 
-fn local_by_key(
-    surface: &PackageInterfaceSurface,
-    key: &ExternalSymbolKey,
-) -> InterfaceSymbolReference {
+fn local_by_key(surface: &PackageInterfaceSurface, key: &ExternalSymbolKey) -> InterfaceSymbolReference {
     surface
         .symbol_by_external_key(key)
         .map(InterfaceSymbolReference::Local)
@@ -729,22 +651,13 @@ pub(crate) fn public_symbol_records(
 
     let records = keys
         .iter()
-        .map(|key| {
-            ExportSymbolInput::new(
-                key.clone(),
-                key.owner().cloned(),
-                bray_symbols::MemberVisibility::Public,
-            )
-        })
+        .map(|key| ExportSymbolInput::new(key.clone(), key.owner().cloned(), bray_symbols::MemberVisibility::Public))
         .collect();
 
     (keys, records)
 }
 
-pub(crate) fn insert_key_and_owners(
-    keys: &mut BTreeSet<ExternalSymbolKey>,
-    key: ExternalSymbolKey,
-) {
+pub(crate) fn insert_key_and_owners(keys: &mut BTreeSet<ExternalSymbolKey>, key: ExternalSymbolKey) {
     let mut current = Some(key);
 
     while let Some(key) = current {
@@ -754,22 +667,16 @@ pub(crate) fn insert_key_and_owners(
 }
 
 pub(crate) fn module_key(package: PackageIdentity, segment: &str) -> ExternalSymbolKey {
-    let path = ModulePathKey::try_new([segment])
-        .unwrap_or_else(|| panic!("test module path must be valid"));
+    let path = ModulePathKey::try_new([segment]).unwrap_or_else(|| panic!("test module path must be valid"));
 
     ExternalSymbolKey::module(ExternalSymbolKey::package(package), path)
         .unwrap_or_else(|| panic!("test module key must be valid"))
 }
 
-pub(crate) fn named_key(
-    owner: ExternalSymbolKey,
-    kind: SymbolKind,
-    name: &str,
-) -> ExternalSymbolKey {
+pub(crate) fn named_key(owner: ExternalSymbolKey, kind: SymbolKind, name: &str) -> ExternalSymbolKey {
     let name = symbol_name(name);
 
-    ExternalSymbolKey::named(owner, kind, name)
-        .unwrap_or_else(|| panic!("test symbol key must be valid"))
+    ExternalSymbolKey::named(owner, kind, name).unwrap_or_else(|| panic!("test symbol key must be valid"))
 }
 
 fn symbol_name(value: &str) -> SymbolName {
@@ -781,6 +688,5 @@ fn package(value: &str) -> PackageIdentity {
 }
 
 fn product(value: &str) -> InterfaceProductIdentity {
-    InterfaceProductIdentity::try_new(value)
-        .unwrap_or_else(|| panic!("test product identity must be valid"))
+    InterfaceProductIdentity::try_new(value).unwrap_or_else(|| panic!("test product identity must be valid"))
 }

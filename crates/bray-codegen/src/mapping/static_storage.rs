@@ -23,16 +23,8 @@ pub struct CodegenStaticRelocation {
 
 impl CodegenStaticRelocation {
     /// Creates one initializer value to static-storage relocation.
-    pub fn new(
-        value: ConstantValueId,
-        instance: CodegenStaticInstanceKey,
-        symbol: BinarySymbolName,
-    ) -> Self {
-        Self {
-            value,
-            instance,
-            symbol,
-        }
+    pub fn new(value: ConstantValueId, instance: CodegenStaticInstanceKey, symbol: BinarySymbolName) -> Self {
+        Self { value, instance, symbol }
     }
 
     /// Returns the initializer leaf represented by this relocation.
@@ -53,16 +45,8 @@ impl CodegenStaticRelocation {
 
 impl CodegenStaticInstanceKey {
     /// Creates one canonical target realization identity.
-    pub fn new(
-        structural_key: Arc<[u8]>,
-        target: bray_ir::MirTargetContract,
-        duration: StaticStorageDuration,
-    ) -> Self {
-        Self {
-            structural_key,
-            target,
-            duration,
-        }
+    pub fn new(structural_key: Arc<[u8]>, target: bray_ir::MirTargetContract, duration: StaticStorageDuration) -> Self {
+        Self { structural_key, target, duration }
     }
 
     /// Returns the stable structural identity and cleanup ordering key.

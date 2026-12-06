@@ -1,14 +1,9 @@
 use super::modifiers::{
-    AsyncCapableLifecycleMemberModifiersSyntax, ScopeEnterMemberModifiersSyntax,
-    SyncLifecycleMemberModifiersSyntax,
+    AsyncCapableLifecycleMemberModifiersSyntax, ScopeEnterMemberModifiersSyntax, SyncLifecycleMemberModifiersSyntax,
 };
 use crate::node::{child_nodes, define_source_syntax_node};
-use crate::syntax::callable::{
-    CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax,
-};
-use crate::{
-    EnsuresClauseSyntax, RequiresClauseSyntax, SyntaxKind, UsesClauseSyntax, WithClauseSyntax,
-};
+use crate::syntax::callable::{CallableBodyBlockExpressionSyntax, CallableResultClauseSyntax, ParameterListSyntax};
+use crate::{EnsuresClauseSyntax, RequiresClauseSyntax, SyntaxKind, UsesClauseSyntax, WithClauseSyntax};
 
 define_lifecycle_body_node_with_optional_result! {
     /// Finalizer lifecycle member declaration.

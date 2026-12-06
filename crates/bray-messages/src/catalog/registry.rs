@@ -1,26 +1,24 @@
 use std::time::Duration;
 
 use bray_diagnostics::{
-    DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle, DiagnosticNoteKind,
-    DiagnosticRelatedLocationKind, DiagnosticSuggestionKind, SeverityKind,
+    DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle, DiagnosticNoteKind, DiagnosticRelatedLocationKind,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 
 use crate::locale::DiagnosticLocale;
 use crate::rendered_diagnostic::RenderedDiagnosticNoteKind;
 use crate::{
     BuildProgressAction, BuildProgressConfiguration, BuildProgressLineKind, BuildProgressOperation,
-    LanguageServerMessage, ProgressField, TestReportActivity, TestReportLineKind,
-    TestReportOutcome, TestReportSummaryStatus,
+    LanguageServerMessage, ProgressField, TestReportActivity, TestReportLineKind, TestReportOutcome,
+    TestReportSummaryStatus,
 };
 
 use super::english::{
-    diagnostic_template as english_diagnostic_template,
-    label_style as english_label_style, label_template as english_label_template,
-    note_heading as english_note_heading, note_kind as english_note_kind,
-    note_template as english_note_template,
-    related_location_heading as english_related_location_heading,
-    related_location_template as english_related_location_template,
-    severity_label as english_severity_label, suggestion_template as english_suggestion_template,
+    diagnostic_template as english_diagnostic_template, label_style as english_label_style,
+    label_template as english_label_template, note_heading as english_note_heading, note_kind as english_note_kind,
+    note_template as english_note_template, related_location_heading as english_related_location_heading,
+    related_location_template as english_related_location_template, severity_label as english_severity_label,
+    suggestion_template as english_suggestion_template,
 };
 use super::template::MessageTemplate;
 
@@ -34,49 +32,31 @@ impl MessageCatalog {
         Self { locale }
     }
 
-    pub(crate) const fn storage_report_message(
-        self,
-        message: crate::StorageReportMessage,
-    ) -> &'static str {
+    pub(crate) const fn storage_report_message(self, message: crate::StorageReportMessage) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::storage_report_message(message),
         }
     }
 
-    pub(crate) const fn language_server_message(
-        self,
-        message: LanguageServerMessage,
-    ) -> &'static str {
+    pub(crate) const fn language_server_message(self, message: LanguageServerMessage) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::language_server_message(message),
         }
     }
 
-    pub(crate) fn build_progress_fields(
-        self,
-        kind: BuildProgressLineKind,
-    ) -> &'static [ProgressField] {
+    pub(crate) fn build_progress_fields(self, kind: BuildProgressLineKind) -> &'static [ProgressField] {
         match self.locale {
             DiagnosticLocale::English => super::english::build_progress_fields(kind),
         }
     }
 
-    pub(crate) fn build_progress_heading(
-        self,
-        product: &str,
-        configuration: BuildProgressConfiguration,
-    ) -> String {
+    pub(crate) fn build_progress_heading(self, product: &str, configuration: BuildProgressConfiguration) -> String {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::build_progress_heading(product, configuration)
-            }
+            DiagnosticLocale::English => super::english::build_progress_heading(product, configuration),
         }
     }
 
-    pub(crate) const fn build_progress_operation(
-        self,
-        operation: BuildProgressOperation,
-    ) -> &'static str {
+    pub(crate) const fn build_progress_operation(self, operation: BuildProgressOperation) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::build_progress_operation(operation),
         }
@@ -88,10 +68,7 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) const fn build_progress_artifact(
-        self,
-        kind: bray_diagnostics::DiagnosticArtifactKind,
-    ) -> &'static str {
+    pub(crate) const fn build_progress_artifact(self, kind: bray_diagnostics::DiagnosticArtifactKind) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::build_progress_artifact(kind),
         }
@@ -99,9 +76,7 @@ impl MessageCatalog {
 
     pub(crate) fn build_progress_unit_count(self, completed: u64, total: u64) -> String {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::build_progress_unit_count(completed, total)
-            }
+            DiagnosticLocale::English => super::english::build_progress_unit_count(completed, total),
         }
     }
 
@@ -111,10 +86,7 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) fn compiler_profile_summary(
-        self,
-        report: &bray_profile::CompilationProfileReport,
-    ) -> String {
+    pub(crate) fn compiler_profile_summary(self, report: &bray_profile::CompilationProfileReport) -> String {
         match self.locale {
             DiagnosticLocale::English => super::english::compiler_profile_summary(report),
         }
@@ -135,10 +107,7 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) const fn test_report_result_operation(
-        self,
-        outcome: TestReportOutcome,
-    ) -> &'static str {
+    pub(crate) const fn test_report_result_operation(self, outcome: TestReportOutcome) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::test_report_result_operation(outcome),
         }
@@ -150,42 +119,27 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) const fn test_report_activity_operation(
-        self,
-        activity: TestReportActivity,
-    ) -> &'static str {
+    pub(crate) const fn test_report_activity_operation(self, activity: TestReportActivity) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::test_report_activity_operation(activity),
         }
     }
 
-    pub(crate) const fn test_report_summary_operation(
-        self,
-        status: TestReportSummaryStatus,
-    ) -> &'static str {
+    pub(crate) const fn test_report_summary_operation(self, status: TestReportSummaryStatus) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::test_report_summary_operation(status),
         }
     }
 
-    pub(crate) fn test_report_summary_counts(
-        self,
-        passed: usize,
-        failed: usize,
-        filtered: usize,
-    ) -> String {
+    pub(crate) fn test_report_summary_counts(self, passed: usize, failed: usize, filtered: usize) -> String {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::test_report_summary_counts(passed, failed, filtered)
-            }
+            DiagnosticLocale::English => super::english::test_report_summary_counts(passed, failed, filtered),
         }
     }
 
     pub(crate) const fn test_report_captured_stream(self, standard_error: bool) -> &'static str {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::test_report_captured_stream(standard_error)
-            }
+            DiagnosticLocale::English => super::english::test_report_captured_stream(standard_error),
         }
     }
 
@@ -207,9 +161,7 @@ impl MessageCatalog {
         report: &bray_test_protocol::TestPanicReport,
     ) -> Option<String> {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::test_report_worker_failure(identity, report)
-            }
+            DiagnosticLocale::English => super::english::test_report_worker_failure(identity, report),
         }
     }
 
@@ -219,9 +171,7 @@ impl MessageCatalog {
         failure: bray_test_protocol::TestInfrastructureFailure,
     ) -> Option<String> {
         match self.locale {
-            DiagnosticLocale::English => {
-                super::english::test_report_timeout_admission_failure(identity, failure)
-            }
+            DiagnosticLocale::English => super::english::test_report_timeout_admission_failure(identity, failure),
         }
     }
 
@@ -273,19 +223,13 @@ impl MessageCatalog {
         }
     }
 
-    pub(crate) const fn related_location_template(
-        self,
-        kind: DiagnosticRelatedLocationKind,
-    ) -> MessageTemplate {
+    pub(crate) const fn related_location_template(self, kind: DiagnosticRelatedLocationKind) -> MessageTemplate {
         match self.locale {
             DiagnosticLocale::English => english_related_location_template(kind),
         }
     }
 
-    pub(crate) const fn suggestion_template(
-        self,
-        kind: DiagnosticSuggestionKind,
-    ) -> MessageTemplate {
+    pub(crate) const fn suggestion_template(self, kind: DiagnosticSuggestionKind) -> MessageTemplate {
         match self.locale {
             DiagnosticLocale::English => english_suggestion_template(kind),
         }

@@ -2,9 +2,8 @@ use bray_diagnostics::{DiagnosticArgName, DiagnosticKind};
 
 use crate::catalog::{MessageTemplate, MessageTemplatePart};
 
-const VALIDATION_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
-    DiagnosticArgName::InterfaceValidationFailure,
-)];
+const VALIDATION_FAILED: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Arg(DiagnosticArgName::InterfaceValidationFailure)];
 const PACKAGE_IDENTITY_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("package interface encodes package "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualPackageIdentity),
@@ -52,9 +51,7 @@ const DEPENDENCY_SYMBOL_MISSING: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
 ];
 const COMPILER_DECLARATION_EXPORTED: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text(
-        "package interface attempts to export compiler-provided declaration ",
-    ),
+    MessageTemplatePart::Text("package interface attempts to export compiler-provided declaration "),
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
 ];
 const SYMBOL_GRAPH_INVALID: &[MessageTemplatePart] = &[
@@ -75,12 +72,10 @@ const SEMANTIC_CONTENT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("package-interface semantic content is invalid: "),
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSemanticProblem),
 ];
-const CONSTANT_CALLABLE_BODY_UNAVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "selected imported const callable has no compatible implementation body",
-)];
-const EXECUTABLE_TEMPLATE_UNAVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "selected imported generic callable has no compatible executable template",
-)];
+const CONSTANT_CALLABLE_BODY_UNAVAILABLE: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("selected imported const callable has no compatible implementation body")];
+const EXECUTABLE_TEMPLATE_UNAVAILABLE: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("selected imported generic callable has no compatible executable template")];
 
 pub(super) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate {
     let parts = match kind {
@@ -108,9 +103,7 @@ pub(super) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         | DiagnosticKind::InterfaceSemanticSymbolKindInvalid
         | DiagnosticKind::InterfaceSemanticValueGraphInvalid
         | DiagnosticKind::InterfaceSemanticValueInvalid => SEMANTIC_CONTENT_INVALID,
-        DiagnosticKind::InterfaceConstantCallableBodyUnavailable => {
-            CONSTANT_CALLABLE_BODY_UNAVAILABLE
-        }
+        DiagnosticKind::InterfaceConstantCallableBodyUnavailable => CONSTANT_CALLABLE_BODY_UNAVAILABLE,
         DiagnosticKind::InterfaceExecutableTemplateUnavailable => EXECUTABLE_TEMPLATE_UNAVAILABLE,
         _ => unreachable!(),
     };

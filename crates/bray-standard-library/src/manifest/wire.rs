@@ -8,8 +8,7 @@ use crate::{
 };
 
 use super::model::{
-    StandardLibraryArtifact, StandardLibraryBundleDigest, StandardLibraryManifestError,
-    StandardLibraryTargetArtifacts,
+    StandardLibraryArtifact, StandardLibraryBundleDigest, StandardLibraryManifestError, StandardLibraryTargetArtifacts,
 };
 
 pub(super) const MANIFEST_FORMAT_REVISION: u32 = 1;
@@ -144,24 +143,19 @@ pub(super) fn encode_published(
     serde_json::to_vec(&published).map_err(|_| StandardLibraryManifestError::Malformed)
 }
 
-pub(super) fn decode_digest(
-    digest: OwnedDigestWire,
-) -> Result<[u8; 32], StandardLibraryManifestError> {
+pub(super) fn decode_digest(digest: OwnedDigestWire) -> Result<[u8; 32], StandardLibraryManifestError> {
     if digest.algorithm != DIGEST_ALGORITHM || digest.bytes.len() != 64 {
         return Err(StandardLibraryManifestError::InvalidDigest);
     }
 
-    bray_base::decode_lowercase_hex(&digest.bytes)
-        .ok_or(StandardLibraryManifestError::InvalidDigest)
+    bray_base::decode_lowercase_hex(&digest.bytes).ok_or(StandardLibraryManifestError::InvalidDigest)
 }
 
 pub(super) const fn runtime_abi(wire: RuntimeAbiWire) -> RuntimeAbiVersion {
     RuntimeAbiVersion::new(wire.major, wire.minor)
 }
 
-fn payload_wire<'manifest>(
-    targets: &'manifest [StandardLibraryTargetArtifacts],
-) -> PayloadWire<'manifest> {
+fn payload_wire<'manifest>(targets: &'manifest [StandardLibraryTargetArtifacts]) -> PayloadWire<'manifest> {
     PayloadWire {
         format: MANIFEST_FORMAT_REVISION,
         package: PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY,
@@ -178,19 +172,9 @@ fn artifact_wire(artifact: &StandardLibraryArtifact) -> ArtifactWire<'_> {
         path: artifact.path(),
         byte_len: artifact.byte_len(),
         digest: digest_wire(artifact.digest().bytes()),
-        metadata_digest: artifact
-            .metadata_digest()
-            .map(|digest| digest_wire(digest.bytes())),
-        platform_services: artifact
-            .platform_services()
-            .iter()
-            .map(|role| role.as_str())
-            .collect(),
-        native_links: artifact
-            .native_links()
-            .iter()
-            .map(native_link_wire)
-            .collect(),
+        metadata_digest: artifact.metadata_digest().map(|digest| digest_wire(digest.bytes())),
+        platform_services: artifact.platform_services().iter().map(|role| role.as_str()).collect(),
+        native_links: artifact.native_links().iter().map(native_link_wire).collect(),
     }
 }
 
@@ -223,8 +207,5 @@ fn digest_wire(bytes: [u8; 32]) -> DigestWire {
         let _ = write!(encoded, "{byte:02x}");
     }
 
-    DigestWire {
-        algorithm: DIGEST_ALGORITHM,
-        bytes: encoded,
-    }
+    DigestWire { algorithm: DIGEST_ALGORITHM, bytes: encoded }
 }

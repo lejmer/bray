@@ -17,9 +17,7 @@ pub(in crate::compilation) fn dispatch_requirement(
         bray_symbols::TraitConstraintDispatch::TraitDefault(requirement) => Ok(requirement),
         bray_symbols::TraitConstraintDispatch::Constraint { owner, ordinal } => {
             let constraints = binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(owner),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(owner))
                 .map_err(checker_binder_error)?;
 
             Ok(constraints
@@ -27,17 +25,14 @@ pub(in crate::compilation) fn dispatch_requirement(
                 .constraints()
                 .iter()
                 .find_map(|constraint| match constraint.kind() {
-                    bray_symbols::CheckedConstraintKind::TraitSatisfaction {
-                        subject,
-                        application,
-                    } if constraint.ordinal() == ordinal => {
+                    bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application }
+                        if constraint.ordinal() == ordinal =>
+                    {
                         Some(ImplementationRequirementKey::new(subject, application))
                     }
                     _ => None,
                 })
-                .unwrap_or_else(|| {
-                    panic!("dispatch_requirement must satisfy its checked construction contract")
-                }))
+                .unwrap_or_else(|| panic!("dispatch_requirement must satisfy its checked construction contract")))
         }
     }
 }
@@ -48,11 +43,7 @@ pub(in crate::compilation) fn witness_callable(
     requirement: ImplementationRequirementKey,
     witness: bray_symbols::ImplementationInstanceId,
 ) -> CheckerQueryResult<
-    Option<(
-        bray_symbols::CallableInstanceData,
-        bray_symbols::SelfTypeContext,
-        bray_symbols::ImplementationInstanceId,
-    )>,
+    Option<(bray_symbols::CallableInstanceData, bray_symbols::SelfTypeContext, bray_symbols::ImplementationInstanceId)>,
 > {
     let values = binding_context.semantic_values();
 
@@ -64,8 +55,8 @@ pub(in crate::compilation) fn witness_callable(
         abstract_callable.definition().symbol(),
     ).unwrap_or_else(|| panic!("witness_callable requires retained checked input: bray_symbols::TraitCallableMemberSymbolId::try_from_any( abstract_callable.definition().symbol(), ), callable: {callable:?}"));
 
-    let fulfillments = implementation_fulfillments(binding_context, instance.definition())
-        .map_err(checker_query_error)?;
+    let fulfillments =
+        implementation_fulfillments(binding_context, instance.definition()).map_err(checker_query_error)?;
 
     let application = values.trait_application_data(requirement.trait_application());
 

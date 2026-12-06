@@ -1,14 +1,12 @@
-use bray_bound_tree::{
-    BoundCallableTarget, BoundExpressionId, PatternOperation, PatternProjection, SelectedCall,
-};
+use bray_bound_tree::{BoundCallableTarget, BoundExpressionId, PatternOperation, PatternProjection, SelectedCall};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCallTarget, MirCallableReference, MirCallableSelection, MirOperand,
-    MirOperationKind, MirSourceAnchor,
+    MirBlockId, MirCallTarget, MirCallableReference, MirCallableSelection, MirOperand, MirOperationKind,
+    MirSourceAnchor,
 };
 use bray_symbols::{
-    BorrowKind, CallableParameterData, CallableParameterMode, CallableParameterName,
-    CallablePosition, CallableTypeData, SymbolOrdinal, TypeData,
+    BorrowKind, CallableParameterData, CallableParameterMode, CallableParameterName, CallablePosition,
+    CallableTypeData, SymbolOrdinal, TypeData,
 };
 
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
@@ -26,17 +24,11 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
         requirement: bray_symbols::ImplementationRequirementKey,
         methods: &[Option<bray_bound_tree::MemberTarget>],
-        defaults: &[Option<(
-            bray_bound_tree::MemberTarget,
-            bray_symbols::CallableParameterDefaultProviderSymbolId,
-        )>],
+        defaults: &[Option<(bray_bound_tree::MemberTarget, bray_symbols::CallableParameterDefaultProviderSymbolId)>],
     ) -> Result<LoweredExpression, LoweringError> {
         let values = self.input.semantic_values();
 
-        let borrow_type = values.intern_type(TypeData::Borrow {
-            kind,
-            target: requirement.subject(),
-        })?;
+        let borrow_type = values.intern_type(TypeData::Borrow { kind, target: requirement.subject() })?;
 
         let borrowed = self.lower_storage_borrow(
             id,
@@ -52,14 +44,10 @@ impl Lowerer<'_> {
             return Ok(borrowed);
         };
 
-        let operand = borrowed
-            .value
-            .expect("view formation retains its concrete storage borrow");
+        let operand = borrowed.value.expect("view formation retains its concrete storage borrow");
 
         let selection = |method: &bray_bound_tree::MemberTarget| {
-            let signature = method
-                .callable_signature()
-                .expect("view entries retain checked callable signatures");
+            let signature = method.callable_signature().expect("view entries retain checked callable signatures");
 
             let data = values.type_data(signature.callable_type());
 
@@ -69,9 +57,7 @@ impl Lowerer<'_> {
 
             MirCallableSelection::new(
                 MirCallableReference::new(
-                    method
-                        .callable_instance()
-                        .expect("view entry retains its selected implementation"),
+                    method.callable_instance().expect("view entry retains its selected implementation"),
                     callable.abi(),
                 ),
                 method.trait_dispatch(),
@@ -82,18 +68,12 @@ impl Lowerer<'_> {
 
         let entries = methods
             .iter()
-            .map(|method| {
-                method
-                    .as_ref()
-                    .map(|method| bray_ir::MirTraitViewEntry::Callable(selection(method)))
-            })
+            .map(|method| method.as_ref().map(|method| bray_ir::MirTraitViewEntry::Callable(selection(method))))
             .chain(defaults.iter().map(|entry| {
-                entry.as_ref().map(
-                    |(method, provider)| bray_ir::MirTraitViewEntry::DefaultValue {
-                        callable: selection(method),
-                        provider: *provider,
-                    },
-                )
+                entry.as_ref().map(|(method, provider)| bray_ir::MirTraitViewEntry::DefaultValue {
+                    callable: selection(method),
+                    provider: *provider,
+                })
             }))
             .collect::<Vec<_>>();
 
@@ -103,10 +83,7 @@ impl Lowerer<'_> {
             id,
             current,
             Self::retained_source(&source),
-            MirOperationKind::TraitView {
-                operand,
-                entries: entries.into(),
-            },
+            MirOperationKind::TraitView { operand, entries: entries.into() },
             result_type,
         )?;
 
@@ -140,10 +117,7 @@ impl Lowerer<'_> {
         // This internal pointer carries the address only. Source authority remains on the checked receiver.
         let byte = self.representation_type(RepresentationRole::ScalarU8)?;
 
-        let pointer = values.intern_type(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: byte,
-        })?;
+        let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
 
         let callable = values.type_data(self.expression_type(callee));
 
@@ -172,36 +146,22 @@ impl Lowerer<'_> {
 
         let callable = values.intern_type(TypeData::Callable(callable))?;
 
+        let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
+
         let (function, receiver) =
-            self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
+            if matches!(selection.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+                let function =
+                    self.materialize_synthetic_place(current, Self::retained_source(source), function, callable)?;
 
-        let (function, receiver) = if matches!(
-            selection.resolution().result(),
-            bray_bound_tree::BoundCallResult::LazyFuture(_)
-        ) {
-            let function = self.materialize_synthetic_place(
-                current,
-                Self::retained_source(source),
-                function,
-                callable,
-            )?;
+                let receiver =
+                    self.materialize_synthetic_place(current, Self::retained_source(source), receiver, pointer)?;
 
-            let receiver = self.materialize_synthetic_place(
-                current,
-                Self::retained_source(source),
-                receiver,
-                pointer,
-            )?;
+                (MirOperand::Copy(function), MirOperand::Copy(receiver))
+            } else {
+                (function, receiver)
+            };
 
-            (MirOperand::Copy(function), MirOperand::Copy(receiver))
-        } else {
-            (function, receiver)
-        };
-
-        let target = MirCallTarget::Indirect {
-            callee: function,
-            abi: selection.abi(),
-        };
+        let target = MirCallTarget::Indirect { callee: function, abi: selection.abi() };
 
         *value = receiver;
 
@@ -228,10 +188,7 @@ impl Lowerer<'_> {
             id,
             current,
             Self::retained_source(source),
-            MirOperationKind::TraitViewMethod {
-                operand: view,
-                slot,
-            },
+            MirOperationKind::TraitViewMethod { operand: view, slot },
             pair,
         )?;
 
@@ -281,30 +238,19 @@ impl Lowerer<'_> {
             panic!("view default retains its table slot")
         };
 
-        let slot = SymbolOrdinal::new(
-            defaults
-                .raw()
-                .checked_add(ordinal)
-                .expect("view default slot fits its checked table"),
-        );
+        let slot =
+            SymbolOrdinal::new(defaults.raw().checked_add(ordinal).expect("view default slot fits its checked table"));
 
         let values = self.input.semantic_values();
         let byte = self.representation_type(RepresentationRole::ScalarU8)?;
 
-        let pointer = values.intern_type(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: byte,
-        })?;
+        let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
 
-        let observed_pointer = values.intern_type(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: pointer,
-        })?;
+        let observed_pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer })?;
 
         let parameters = arguments.iter().enumerate().map(|(index, argument)| {
             CallableParameterData::new(
-                CallableParameterName::try_new(format!("input{index}"))
-                    .expect("provider parameter name is nonempty"),
+                CallableParameterName::try_new(format!("input{index}")).expect("provider parameter name is nonempty"),
                 CallablePosition::PositionalOrNamed,
                 CallableParameterMode::Immutable,
                 if index == 0 {
@@ -326,30 +272,19 @@ impl Lowerer<'_> {
             bray_symbols::CallableDependencyContracts::synchronous(dependencies),
         )))?;
 
-        let (function, receiver) =
-            self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
+        let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
 
-        let receiver = self.materialize_synthetic_place(
-            current,
-            Self::retained_source(source),
-            receiver,
-            pointer,
-        )?;
+        let receiver = self.materialize_synthetic_place(current, Self::retained_source(source), receiver, pointer)?;
 
         let receiver = self.push_typed_value_operation(
             id,
             current,
             Self::retained_source(source),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                place: receiver,
-            },
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place: receiver },
             observed_pointer,
         )?;
 
-        *arguments
-            .first_mut()
-            .expect("view provider retains its receiver-first observed input") = receiver;
+        *arguments.first_mut().expect("view provider retains its receiver-first observed input") = receiver;
 
         Ok(MirCallTarget::Indirect {
             callee: function,

@@ -1,7 +1,5 @@
 use bray_base::NonEmptySharedStr;
-use bray_compilation::{
-    Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductKind};
 
@@ -48,27 +46,18 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
     .map(|(index, text)| {
         let identity = u32::try_from(index).expect("fixture source index fits its identity");
 
-        SourceInput::virtual_text(
-            SourceIdentity::new(identity),
-            format!("memory-{index}"),
-            SourceVersion::new(0),
-            text,
-        )
+        SourceInput::virtual_text(SourceIdentity::new(identity), format!("memory-{index}"), SourceVersion::new(0), text)
     })
     .collect();
 
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std").expect("standard library package identity is valid"),
         sources,
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        )
-        .with_native_link_inputs([NativeLinkRequirement::new(
-            NonEmptySharedStr::try_new("native").expect("fixture native link name is valid"),
-            NativeLinkKind::Dynamic,
-        )]),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline())
+            .with_native_link_inputs([NativeLinkRequirement::new(
+                NonEmptySharedStr::try_new("native").expect("fixture native link name is valid"),
+                NativeLinkKind::Dynamic,
+            )]),
     )
     .with_standard_library_source_authority();
 

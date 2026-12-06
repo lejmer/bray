@@ -4,16 +4,12 @@ use std::time::Instant;
 use subprocess::Exec;
 
 use bray_base::NonEmptySharedStr;
-use bray_compilation::{
-    BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_diagnostics::DiagnosticLlvmToolRole;
 use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_linker::{LinkSearchPath, LinkSearchPathKind};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind,
-};
+use bray_symbols::{NativeLinkKind, NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 
@@ -22,56 +18,20 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code.
 const EXECUTION_FIXTURES: [(&str, &str, i32); 16] = [
-    (
-        "ownership-transitions",
-        include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
-        0,
-    ),
-    (
-        "async-direct",
-        include_str!("../../../fixtures/native-execution/async-direct.bray"),
-        0,
-    ),
-    (
-        "async-values",
-        include_str!("../../../fixtures/native-execution/async-i32.bray"),
-        42,
-    ),
+    ("ownership-transitions", include_str!("../../../fixtures/native-execution/ownership-transitions.bray"), 0),
+    ("async-direct", include_str!("../../../fixtures/native-execution/async-direct.bray"), 0),
+    ("async-values", include_str!("../../../fixtures/native-execution/async-i32.bray"), 42),
     (
         "async-ownership-composition",
         include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
         0,
     ),
-    (
-        "ordinary-finalization",
-        include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
-        0,
-    ),
-    (
-        "scoped-cleanup",
-        include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
-        0,
-    ),
-    (
-        "operation-cleanup",
-        include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
-        0,
-    ),
-    (
-        "channel-release",
-        include_str!("../../../fixtures/native-execution/channel-release.bray"),
-        0,
-    ),
-    (
-        "task-start-rejection",
-        include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
-        0,
-    ),
-    (
-        "worker-continuations",
-        include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
-        0,
-    ),
+    ("ordinary-finalization", include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"), 0),
+    ("scoped-cleanup", include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"), 0),
+    ("operation-cleanup", include_str!("../../../fixtures/native-execution/operation-cleanup.bray"), 0),
+    ("channel-release", include_str!("../../../fixtures/native-execution/channel-release.bray"), 0),
+    ("task-start-rejection", include_str!("../../../fixtures/native-execution/task-start-rejection.bray"), 0),
+    ("worker-continuations", include_str!("../../../fixtures/native-execution/worker-continuations.bray"), 0),
     (
         "task-observation-retained-error",
         include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
@@ -87,28 +47,16 @@ const EXECUTION_FIXTURES: [(&str, &str, i32); 16] = [
         include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
         0,
     ),
-    (
-        "sync-input-future-cleanup",
-        include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"),
-        0,
-    ),
+    ("sync-input-future-cleanup", include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"), 0),
     (
         "task-observation-async-capture",
         include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
         0,
     ),
-    (
-        "async-tasks",
-        include_str!("../../../fixtures/native-execution/async-tasks.bray"),
-        0,
-    ),
+    ("async-tasks", include_str!("../../../fixtures/native-execution/async-tasks.bray"), 0),
 ];
 
-pub(super) fn smoke_test(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let probe = allocation_probe(target, directory)?;
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
@@ -116,20 +64,14 @@ pub(super) fn smoke_test(
     for (name, source, expected) in EXECUTION_FIXTURES {
         let preparing = Instant::now();
 
-        let package = PackageIdentity::try_new("bray.runtime.execution.smoke")
-            .expect("fixture package identity is valid");
+        let package =
+            PackageIdentity::try_new("bray.runtime.execution.smoke").expect("fixture package identity is valid");
 
-        let product = ProductIdentity::try_new(package.clone(), name)
-            .expect("fixture product identity is valid");
+        let product = ProductIdentity::try_new(package.clone(), name).expect("fixture product identity is valid");
 
         let request = CompilationRequest::with_options(
             package,
-            vec![SourceInput::virtual_text(
-                SourceIdentity::new(0),
-                name,
-                SourceVersion::new(0),
-                source,
-            )],
+            vec![SourceInput::virtual_text(SourceIdentity::new(0), name, SourceVersion::new(0), source)],
             CompilationOptions::new(
                 WorkerBudget::default(),
                 ProductKind::Executable,
@@ -151,26 +93,22 @@ pub(super) fn smoke_test(
         )
         .with_standard_library_root(standard_library(target)?);
 
-        let compilation = load_llvm_compilation(request).map_err(|error| {
-            CommandError::EntrySmoke(format!("could not load {name}: {error:?}"))
-        })?;
+        let compilation = load_llvm_compilation(request)
+            .map_err(|error| CommandError::EntrySmoke(format!("could not load {name}: {error:?}")))?;
 
         let diagnostics = compilation.check_diagnostics();
 
         if !diagnostics.is_empty() {
-            return Err(CommandError::EntrySmoke(format!(
-                "{name} did not pass compilation checks: {diagnostics:?}"
-            )));
+            return Err(CommandError::EntrySmoke(format!("{name} did not pass compilation checks: {diagnostics:?}")));
         }
 
         let preparation_seconds = preparing.elapsed().as_secs_f64();
 
         // Development instantiates imported MIR. Release reuses the standard
         // library's native constructors and must retain their companion backing.
-        for (mode, configuration) in [
-            ("development", BuildConfiguration::Development),
-            ("release", BuildConfiguration::Release),
-        ] {
+        for (mode, configuration) in
+            [("development", BuildConfiguration::Development), ("release", BuildConfiguration::Release)]
+        {
             let output = directory.join(format!("{name}-{mode}"));
             let map = output.with_extension("map");
 
@@ -182,10 +120,8 @@ pub(super) fn smoke_test(
                 target,
                 &runtime.metadata,
                 &output,
-                [
-                    LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
-                        .expect("native smoke directory is a valid link search path"),
-                ],
+                [LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
+                    .expect("native smoke directory is a valid link search path")],
                 bray_linker::SystemLinkerMapOutput::try_new(&map),
                 configuration,
             )
@@ -193,11 +129,8 @@ pub(super) fn smoke_test(
 
             let build_seconds = building.elapsed().as_secs_f64();
 
-            super::provenance::audit_product_runtime(
-                &native,
-                &bray_units,
-                &output,
-            ).map_err(CommandError::EntrySmoke)?;
+            super::provenance::audit_product_runtime(&native, &bray_units, &output)
+                .map_err(CommandError::EntrySmoke)?;
 
             super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
 
@@ -208,15 +141,17 @@ pub(super) fn smoke_test(
                     bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup,
                     bray_runtime_interface::RuntimeAbiRole::ExecutionDeadlinesStartup,
                 ] {
-                    assert!(!host.requirements().requires_role(role), "minimal async root demanded optional service {role:?}");
+                    assert!(
+                        !host.requirements().requires_role(role),
+                        "minimal async root demanded optional service {role:?}"
+                    );
                 }
             }
 
             // Development deliberately preserves unused linked content. Optional
             // service omission is a property of the final release executable.
             if configuration == BuildConfiguration::Release {
-                let symbols =
-                    fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
+                let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
                 super::smoke::audit_link_symbols(
                     &symbols,
@@ -224,32 +159,33 @@ pub(super) fn smoke_test(
                     &[
                         bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
                         bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
-                        bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow
-                            .native_symbol(),
+                        bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
                     ],
                 )
                 .map_err(CommandError::EntrySmoke)?;
 
                 if name == "async-direct" || name == "async-values" {
-                    super::smoke::audit_link_symbols(&symbols, &[], &[
-                        bray_runtime_abi::symbols::EXECUTION_WORKERS_STARTUP_SYMBOL,
-                        bray_runtime_abi::symbols::WORKER_CREATION_SYMBOL,
-                        bray_runtime_abi::symbols::WORKER_POINTER_ENTRY_SYMBOL,
-                        bray_runtime_abi::symbols::WORKER_WORD_ENTRY_SYMBOL,
-                        bray_runtime_interface::PlatformServiceRole::ThreadCreate.native_symbol(),
-                        "pthread_create", "_beginthreadex",
-                    ]).map_err(CommandError::EntrySmoke)?;
+                    super::smoke::audit_link_symbols(
+                        &symbols,
+                        &[],
+                        &[
+                            bray_runtime_abi::symbols::EXECUTION_WORKERS_STARTUP_SYMBOL,
+                            bray_runtime_abi::symbols::WORKER_CREATION_SYMBOL,
+                            bray_runtime_abi::symbols::WORKER_POINTER_ENTRY_SYMBOL,
+                            bray_runtime_abi::symbols::WORKER_WORD_ENTRY_SYMBOL,
+                            bray_runtime_interface::PlatformServiceRole::ThreadCreate.native_symbol(),
+                            "pthread_create",
+                            "_beginthreadex",
+                        ],
+                    )
+                    .map_err(CommandError::EntrySmoke)?;
                 }
             }
 
-            let destination = crate::native_product::managed_destination(&output)
-                .map_err(CommandError::EntrySmoke)?;
+            let destination = crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
 
-            let executable =
-                resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
-                    .map_err(|error| {
-                        CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}"))
-                    })?;
+            let executable = resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
+                .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}")))?;
 
             let starting = Instant::now();
             let result = command_output(Exec::cmd(executable.path()), "generated async execution")?;
@@ -271,30 +207,26 @@ pub(super) fn smoke_test(
 
             if result.status.code() != Some(expected) || !expected_stderr {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(
-                    &format!(
-                        "{name} ({}, {mode}, expected exit {expected})",
-                        executable.path().display()
-                    ),
+                    &format!("{name} ({}, {mode}, expected exit {expected})", executable.path().display()),
                     &result,
                 )));
             }
 
-            let bytes = fs::metadata(executable.path())
-                .map_err(|error| CommandError::read(executable.path(), error))?.len();
+            let bytes =
+                fs::metadata(executable.path()).map_err(|error| CommandError::read(executable.path(), error))?.len();
 
             let whole_build_seconds = preparation_seconds + build_seconds;
 
-            println!("asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={expected}");
+            println!(
+                "asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={expected}"
+            );
         }
     }
 
     Ok(())
 }
 
-pub(super) fn allocation_probe(
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<NativeLinkRequirement, CommandError> {
+pub(super) fn allocation_probe(target: NativeTarget, directory: &Path) -> Result<NativeLinkRequirement, CommandError> {
     c_fixture_library(
         "bray_allocation_probe",
         include_str!("../../../fixtures/runtime-allocation-probe.c"),
@@ -321,19 +253,18 @@ pub(super) fn c_fixture_library(
 
     fs::write(&source, contents).map_err(|error| CommandError::write(&source, error))?;
 
-    let compiler = llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
-        .map_err(CommandError::NativeCompilerToolUnavailable)?;
+    let compiler =
+        llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
-    crate::native_product::compile_c_fixture(&compiler, &source, &object, &[])
-        .map_err(CommandError::EntrySmoke)?;
+    crate::native_product::compile_c_fixture(&compiler, &source, &object, &[]).map_err(CommandError::EntrySmoke)?;
 
     let bytes = fs::read(&object).map_err(|error| CommandError::read(&object, error))?;
 
-    let archiver = llvm_tool_path(DiagnosticLlvmToolRole::Archiver)
-        .map_err(CommandError::NativeCompilerToolUnavailable)?;
+    let archiver =
+        llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
-    let bytes = crate::native_archive::archive_bytes(&archiver, &[bytes], "o")
-        .map_err(CommandError::RuntimePartitionTool)?;
+    let bytes =
+        crate::native_archive::archive_bytes(&archiver, &[bytes], "o").map_err(CommandError::RuntimePartitionTool)?;
 
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 

@@ -110,10 +110,7 @@ impl RuntimeNativeSignature {
 
         while index < parameters.len() {
             assert!(
-                !matches!(
-                    parameters[index],
-                    RuntimeAbiType::Void | RuntimeAbiType::Never
-                ),
+                !matches!(parameters[index], RuntimeAbiType::Void | RuntimeAbiType::Never),
                 "runtime parameter must have a value type"
             );
 

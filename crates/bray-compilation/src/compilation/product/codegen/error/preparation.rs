@@ -15,20 +15,14 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
     Some(match error {
         CodegenPreparationError::CodegenUnavailable => Kind::CodegenBackendUnavailable,
         CodegenPreparationError::MissingStandardLibrary => Kind::MissingStandardLibrary,
-        CodegenPreparationError::ExactIntegerCapacity { minimum_bits } => {
-            Kind::CodegenExactIntegerCapacity {
-                minimum_bits: *minimum_bits,
-                maximum_bits: u16::MAX,
-            }
-        }
+        CodegenPreparationError::ExactIntegerCapacity { minimum_bits } => Kind::CodegenExactIntegerCapacity {
+            minimum_bits: *minimum_bits,
+            maximum_bits: u16::MAX,
+        },
         CodegenPreparationError::MirCapacity(_) => Kind::CodegenMirCapacityExceeded,
-        CodegenPreparationError::InvalidRuntimeRoleSourceBinding {
-            role,
-            expected,
-            actual,
-        } => Kind::CodegenInvalidAbiMapping(Some(runtime_role_signature_failure_detail(
-            *role, expected, actual,
-        ))),
+        CodegenPreparationError::InvalidRuntimeRoleSourceBinding { role, expected, actual } => {
+            Kind::CodegenInvalidAbiMapping(Some(runtime_role_signature_failure_detail(*role, expected, actual)))
+        }
         CodegenPreparationError::InvalidRuntimeRoleSourceContract { role, instance } => {
             Kind::CodegenInvalidAbiMapping(Some(failure_detail(
                 "codegen_invalid_runtime_role_source_contract",
@@ -38,13 +32,13 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
                 ],
             )))
         }
-        CodegenPreparationError::UnsupportedType(ty) => Kind::CodegenUnsupportedType(
-            identity_failure_detail("codegen_unsupported_type", "semantic_type", ty),
-        ),
+        CodegenPreparationError::UnsupportedType(ty) => {
+            Kind::CodegenUnsupportedType(identity_failure_detail("codegen_unsupported_type", "semantic_type", ty))
+        }
         CodegenPreparationError::Diagnostics(_) => return None,
-        CodegenPreparationError::LayoutOverflow(ty) => Kind::CodegenLayoutOverflow(
-            identity_failure_detail("codegen_layout_overflow", "semantic_type", ty),
-        ),
+        CodegenPreparationError::LayoutOverflow(ty) => {
+            Kind::CodegenLayoutOverflow(identity_failure_detail("codegen_layout_overflow", "semantic_type", ty))
+        }
         CodegenPreparationError::Query(error) => fact_query_failure_kind(error)?,
     })
 }
@@ -72,22 +66,10 @@ fn runtime_role_signature_failure_detail(
         "codegen_invalid_runtime_role_source_binding",
         [
             key_failure_field("role", role.as_str()),
-            key_failure_field(
-                "expected_abi",
-                bray_symbols::diagnostic_callable_abi(expected.abi()).as_str(),
-            ),
-            key_failure_field(
-                "actual_abi",
-                bray_symbols::diagnostic_callable_abi(actual.abi()).as_str(),
-            ),
-            DiagnosticFailureField::new(
-                "expected_variadic",
-                DiagnosticFailureValue::Boolean(expected.is_variadic()),
-            ),
-            DiagnosticFailureField::new(
-                "actual_variadic",
-                DiagnosticFailureValue::Boolean(actual.is_variadic()),
-            ),
+            key_failure_field("expected_abi", bray_symbols::diagnostic_callable_abi(expected.abi()).as_str()),
+            key_failure_field("actual_abi", bray_symbols::diagnostic_callable_abi(actual.abi()).as_str()),
+            DiagnosticFailureField::new("expected_variadic", DiagnosticFailureValue::Boolean(expected.is_variadic())),
+            DiagnosticFailureField::new("actual_variadic", DiagnosticFailureValue::Boolean(actual.is_variadic())),
             DiagnosticFailureField::new(
                 "expected_panic_report_context",
                 DiagnosticFailureValue::Boolean(expected.has_panic_report_context()),
@@ -100,10 +82,7 @@ fn runtime_role_signature_failure_detail(
                 "expected_parameters",
                 DiagnosticFailureValue::IdentityList(expected_parameters),
             ),
-            DiagnosticFailureField::new(
-                "actual_parameters",
-                DiagnosticFailureValue::IdentityList(actual_parameters),
-            ),
+            DiagnosticFailureField::new("actual_parameters", DiagnosticFailureValue::IdentityList(actual_parameters)),
             crate::fact::diagnostic_context::identity_field("expected_result", expected.result()),
             crate::fact::diagnostic_context::identity_field("actual_result", actual.result()),
         ],

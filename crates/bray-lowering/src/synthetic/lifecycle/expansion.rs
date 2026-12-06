@@ -2,9 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCleanupCollection, MirFrameDescriptor, MirGeneratedLifecycleRole, MirOperand,
-    MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirValueId,
+    MirBlockId, MirCleanupCollection, MirFrameDescriptor, MirGeneratedLifecycleRole, MirOperand, MirOperationKind,
+    MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
 use super::super::{SyntheticLowerer, SyntheticLoweringContext, SyntheticLoweringError};
@@ -21,11 +20,7 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
         return Ok(None);
     };
 
-    if !unit
-        .operations()
-        .iter()
-        .any(|operation| selected_cleanup(operation.kind()).is_some())
-    {
+    if !unit.operations().iter().any(|operation| selected_cleanup(operation.kind()).is_some()) {
         return Ok(None);
     }
 
@@ -41,23 +36,15 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
         owner_retirement: None,
     };
 
-    let mut builder = MirUnitBuilder::for_expansion(
-        bray_mir_construction::MirConstructionCapability::obtain(),
-        unit,
-    );
+    let mut builder = MirUnitBuilder::for_expansion(bray_mir_construction::MirConstructionCapability::obtain(), unit);
 
     let mut index = 0;
 
     while index < builder.block_count() {
-        let block = MirBlockId::from_slot(
-            unit.unit(),
-            u32::try_from(index).expect("allocated MIR block identity fits u32"),
-        );
+        let block =
+            MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated MIR block identity fits u32"));
 
-        while builder
-            .last_operation(block)
-            .is_some_and(|operation| selected_cleanup(operation.kind()).is_some())
-        {
+        while builder.last_operation(block).is_some_and(|operation| selected_cleanup(operation.kind()).is_some()) {
             if !lowerer.expand_cleanup_tail(&mut builder, block)? {
                 break;
             }
@@ -88,32 +75,17 @@ fn selected_cleanup(
         // Cancellation broadcast cannot suspend. Keep its shared synchronous helper
         // instead of copying the structural traversal into every retained frame state.
         MirOperationKind::Cleanup {
-            phase: bray_ir::MirCleanupPhase::TaskCancellation,
-            ..
+            phase: bray_ir::MirCleanupPhase::TaskCancellation, ..
         } => return None,
-        MirOperationKind::Cleanup {
-            phase,
-            place,
-            collection,
-        } => (
-            MirGeneratedLifecycleRole::Cleanup(*phase),
-            place,
-            collection,
-        ),
-        MirOperationKind::Quiesce { place, collection } => {
-            (MirGeneratedLifecycleRole::Quiesce, place, collection)
+        MirOperationKind::Cleanup { phase, place, collection } => {
+            (MirGeneratedLifecycleRole::Cleanup(*phase), place, collection)
         }
+        MirOperationKind::Quiesce { place, collection } => (MirGeneratedLifecycleRole::Quiesce, place, collection),
         MirOperationKind::ReleaseBuffer { place, collection } => {
             (MirGeneratedLifecycleRole::ReleaseBuffer, place, collection)
         }
-        MirOperationKind::Destroy {
-            place,
-            collection,
-            abandoned,
-        } => (
-            MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::from_argument(
-                abandoned.as_ref(),
-            )),
+        MirOperationKind::Destroy { place, collection, abandoned } => (
+            MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::from_argument(abandoned.as_ref())),
             place,
             collection,
         ),
@@ -127,18 +99,10 @@ fn selected_cleanup(
 }
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
-    fn expand_cleanup_tail(
-        &mut self,
-        builder: &mut MirUnitBuilder,
-        block: MirBlockId,
-    ) -> Result<bool, C::Error> {
-        let (role, place, _) = selected_cleanup(
-            builder
-                .last_operation(block)
-                .expect("selected cleanup has a final operation")
-                .kind(),
-        )
-        .expect("selected cleanup retains its operation contract");
+    fn expand_cleanup_tail(&mut self, builder: &mut MirUnitBuilder, block: MirBlockId) -> Result<bool, C::Error> {
+        let (role, place, _) =
+            selected_cleanup(builder.last_operation(block).expect("selected cleanup has a final operation").kind())
+                .expect("selected cleanup retains its operation contract");
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
 
@@ -155,12 +119,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let buffer = matches!(
             action,
-            bray_bound_tree::LifecycleAction::RawBuffer(_)
-                | bray_bound_tree::LifecycleAction::Generator(_)
+            bray_bound_tree::LifecycleAction::RawBuffer(_) | bray_bound_tree::LifecycleAction::Generator(_)
         );
 
-        let discharge =
-            matches!(role, MirGeneratedLifecycleRole::Destroy(_)) && (!indirect || buffer);
+        let discharge = matches!(role, MirGeneratedLifecycleRole::Destroy(_)) && (!indirect || buffer);
 
         let (operation, terminal) = builder.take_last_effect(block);
 
@@ -174,10 +136,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             panic!("structural cleanup must end at its established continuation");
         };
 
-        assert!(
-            continuation.arguments().is_empty(),
-            "cleanup carries pending owners in established storage"
-        );
+        assert!(continuation.arguments().is_empty(), "cleanup carries pending owners in established storage");
 
         let continuation = continuation.target();
 
@@ -188,18 +147,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             selected_cleanup(&kind).expect("selected structural cleanup retains its collection");
 
         let finish = if discharge {
-            builder
-                .push_block(source.clone(), builder.block_kind(block))
-                .map_err(|cause| self.capacity_error(cause))?
+            builder.push_block(source.clone(), builder.block_kind(block)).map_err(|cause| self.capacity_error(cause))?
         } else {
             continuation
         };
 
         self.continuation = Some(finish);
 
-        let state = self
-            .context
-            .representation_type(RepresentationRole::ScalarU32)?;
+        let state = self.context.representation_type(RepresentationRole::ScalarU32)?;
 
         let states = CleanupOutcome::state_constants(self.context.semantic_values(), state)
             .map_err(SyntheticLoweringError::SemanticValue)?;
@@ -207,27 +162,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         self.collection = Some(CleanupOutcome::from_collection(
             collection.clone(),
             states.1,
-            self.context
-                .representation_type(RepresentationRole::ScalarBool)?,
+            self.context.representation_type(RepresentationRole::ScalarBool)?,
             self.context.representation_type(RepresentationRole::Unit)?,
             builder.target().runtime_abi(),
         ));
 
         self.abandoned = match &kind {
             MirOperationKind::ReleaseBuffer { .. } => Some(MirOperand::Immediate {
-                ty: self
-                    .context
-                    .representation_type(RepresentationRole::ScalarBool)?,
+                ty: self.context.representation_type(RepresentationRole::ScalarBool)?,
                 value: bray_ir::MirImmediateValue::Boolean(false),
             }),
-            MirOperationKind::Destroy { abandoned, .. } => Some(
-                abandoned.clone().unwrap_or(MirOperand::Immediate {
-                    ty: self
-                        .context
-                        .representation_type(RepresentationRole::ScalarBool)?,
-                    value: bray_ir::MirImmediateValue::Boolean(false),
-                }),
-            ),
+            MirOperationKind::Destroy { abandoned, .. } => Some(abandoned.clone().unwrap_or(MirOperand::Immediate {
+                ty: self.context.representation_type(RepresentationRole::ScalarBool)?,
+                value: bray_ir::MirImmediateValue::Boolean(false),
+            })),
             _ => None,
         };
 
@@ -246,24 +194,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 place.clone(),
             )?
         } else {
-            self.expand_lifecycle_action(
-                builder,
-                block,
-                source,
-                role,
-                place.clone(),
-                abi,
-                action,
-                None,
-            )?
+            self.expand_lifecycle_action(builder, block, source, role, place.clone(), abi, action, None)?
         };
 
         if discharge {
-            builder.set_terminator(
-                end,
-                source.clone(),
-                MirTerminatorKind::Goto(bray_ir::MirEdge::new(finish, [])),
-            );
+            builder.set_terminator(end, source.clone(), MirTerminatorKind::Goto(bray_ir::MirEdge::new(finish, [])));
 
             builder
                 .push_operation(
@@ -281,7 +216,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 .map_err(|cause| self.capacity_error(cause))?;
         }
 
-        let completed = if discharge { finish } else { end };
+        let completed = if discharge {
+            finish
+        } else {
+            end
+        };
 
         builder.set_terminator(completed, source.clone(), terminal);
 

@@ -23,8 +23,8 @@ pub(crate) use error::diagnostic_context;
 pub use error::{FactCycle, FactQueryError, diagnostic_semantic_value_failure};
 pub(crate) use error::{
     diagnostic_binding_failure, diagnostic_cycle_failure, diagnostic_fact_runtime_failure,
-    diagnostic_semantic_query_failure, diagnostic_symbol_capacity_failure,
-    generic_substitution_reason, push_generic_substitution_failure, push_semantic_value_failure,
+    diagnostic_semantic_query_failure, diagnostic_symbol_capacity_failure, generic_substitution_reason,
+    push_generic_substitution_failure, push_semantic_value_failure,
 };
 pub use key::ImportedSemanticRecordKey;
 pub use priority::QueryPriority;
@@ -37,25 +37,22 @@ pub(crate) use cache::{FactCellTestEvent, FactCellTestObserver};
 pub(crate) use cancellation::{CancellationWaker, SharedCancellation};
 pub(crate) use cell_map::FactCellMap;
 pub(crate) use completion::complete_symbol;
-pub(crate) use diagnostic::{
-    DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics,
-};
+pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
 pub(crate) use fingerprint::{
     CompilationInputKey, CompilationInputs, FactDependencyRecord, FactFingerprint, fact_fingerprint,
 };
 pub(crate) use key::{
     CodegenArtifactQueryKey, CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
-    ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey,
-    OptimizedMirQueryKey, RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
+    ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, OptimizedMirQueryKey,
+    RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
 #[cfg(test)]
 pub(crate) use runtime::FactEvaluationTestObserver;
 pub(crate) use runtime::{EvaluationCommit, FactRuntime};
 pub(crate) use runtime_error::{
-    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase,
-    LocalStateFailure, SchedulerCounter, SchedulerLocalOperation, SynchronizationComponent,
-    TaskLocalOperation, TaskOperation,
+    CancellationStateKind, CapacityResource, FactRuntimeFailure, FactTaskPhase, LocalStateFailure, SchedulerCounter,
+    SchedulerLocalOperation, SynchronizationComponent, TaskLocalOperation, TaskOperation,
 };
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;

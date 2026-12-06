@@ -26,25 +26,17 @@ pub(super) fn render(report: &GateReport) -> Result<String, String> {
 
     html.push_str("<p>Review-required timings need human assessment. A single timing miss cannot block automatically. Waivers preserve the observed regression state.</p><section><h2>Absolute health and competitive targets</h2><p>This gate assesses merge-base deltas only. It does not grant acceptance for BRA-540, BRA-541, BRA-542, or BRA-428. Keep their matched peer comparisons and resource evidence visible in the retained candidate report. A regression waiver cannot turn a failed absolute gate into a pass.</p><p><a href=\"candidate.html\">Absolute candidate and peer measurements</a>. <a href=\"baseline.html\">Absolute merge-base measurements</a>. <a href=\"comparison.html\">Cost attribution and peer deltas</a>.</p></section>");
 
-    super::super::presentation::conformance(
-        &mut html,
-        "Baseline",
-        &report.comparison.baseline_conformance_failures,
-    );
+    super::super::presentation::conformance(&mut html, "Baseline", &report.comparison.baseline_conformance_failures);
 
-    super::super::presentation::conformance(
-        &mut html,
-        "Candidate",
-        &report.comparison.candidate_conformance_failures,
-    );
+    super::super::presentation::conformance(&mut html, "Candidate", &report.comparison.candidate_conformance_failures);
 
     html.push_str("<section><h2>Workload decisions</h2><table><thead><tr><th>Workload</th><th>Metric</th><th>Baseline</th><th>Candidate</th><th>State</th><th>Evidence</th><th>Waiver</th></tr></thead><tbody>");
 
     for decision in &report.decisions {
-        let waiver = decision.waiver.as_ref().map_or_else(
-            || "None".to_owned(),
-            |waiver| format!("{} until {}", waiver.issue, waiver.expires_on),
-        );
+        let waiver = decision
+            .waiver
+            .as_ref()
+            .map_or_else(|| "None".to_owned(), |waiver| format!("{} until {}", waiver.issue, waiver.expires_on));
 
         let _ = write!(
             html,
@@ -85,28 +77,17 @@ pub(super) fn render(report: &GateReport) -> Result<String, String> {
     html.push_str("</ul></section>");
 
     if let Some(confirmation) = &report.confirmation_identity {
-        super::super::presentation::identity(
-            &mut html,
-            "Confirmation baseline",
-            &confirmation.baseline,
-        );
+        super::super::presentation::identity(&mut html, "Confirmation baseline", &confirmation.baseline);
 
-        super::super::presentation::identity(
-            &mut html,
-            "Confirmation candidate",
-            &confirmation.candidate,
-        );
+        super::super::presentation::identity(&mut html, "Confirmation candidate", &confirmation.candidate);
     }
 
     if let Some(checkpoint) = &report.checkpoint {
         let json = serde_json::to_string_pretty(checkpoint)
             .map_err(|error| format!("could not render consumer checkpoint: {error}"))?;
 
-        let _ = write!(
-            html,
-            "<section><h2>Early complete-consumer checkpoint</h2><pre>{}</pre></section>",
-            escape(&json)
-        );
+        let _ =
+            write!(html, "<section><h2>Early complete-consumer checkpoint</h2><pre>{}</pre></section>", escape(&json));
     }
 
     finish(html)

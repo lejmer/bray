@@ -1,28 +1,27 @@
-use bray_diagnostics::{DiagnosticRetainedGenerationProblem as RetainedProblem, DiagnosticNativeProductFailureKind as NativeFailureKind};
 use bray_diagnostics::DiagnosticArgValue;
+use bray_diagnostics::{
+    DiagnosticNativeProductFailureKind as NativeFailureKind, DiagnosticRetainedGenerationProblem as RetainedProblem,
+};
 use serde::Serialize;
 
 use super::emission::{
     DiagnosticEmissionFieldJson, diagnostic_failure_context, fact_runtime_failure_context,
-    foreign_query_failure_context, native_link_input_failure_context,
-    product_query_failure_context, semantic_value_failure_context, text_field,
+    foreign_query_failure_context, native_link_input_failure_context, product_query_failure_context,
+    semantic_value_failure_context, text_field,
 };
 use super::{
-    DiagnosticArtifactDigestJson, DiagnosticCallableOverloadProblemJson,
-    DiagnosticEmissionFailureJson, DiagnosticExternalToolExitJson,
-    DiagnosticImplementationOverloadProblemJson, DiagnosticInterfaceSymbolIdentityJson,
+    DiagnosticArtifactDigestJson, DiagnosticCallableOverloadProblemJson, DiagnosticEmissionFailureJson,
+    DiagnosticExternalToolExitJson, DiagnosticImplementationOverloadProblemJson, DiagnosticInterfaceSymbolIdentityJson,
     DiagnosticLinkRequirementJson, DiagnosticLinkerDriverIdentityJson, DiagnosticOutputSinkJson,
     DiagnosticPatternCoverageJson, DiagnosticProblemJson, DiagnosticProjectCommandFailureJson,
-    DiagnosticProjectDependencyCycleMemberJson, DiagnosticProjectSelectionJson,
-    DiagnosticRuntimeAbiVersionJson, DiagnosticRuntimeArtifactProblemJson,
-    DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson,
-    DiagnosticSourceInputJson, DiagnosticStorageAccessJson, DiagnosticTraitFulfillmentMismatchJson,
-    DiagnosticTypeJson, DiagnosticUnsupportedEmissionReasonJson, SourceSpanJson,
-    array_generator_problem_json, callback_state_problem_json, copy_contract_problem_json,
-    interface_semantic_problem_json, interface_symbol_graph_problem_json,
+    DiagnosticProjectDependencyCycleMemberJson, DiagnosticProjectSelectionJson, DiagnosticRuntimeAbiVersionJson,
+    DiagnosticRuntimeArtifactProblemJson, DiagnosticSelectionCandidatesJson, DiagnosticSelectionRejectionsJson,
+    DiagnosticSourceInputJson, DiagnosticStorageAccessJson, DiagnosticTraitFulfillmentMismatchJson, DiagnosticTypeJson,
+    DiagnosticUnsupportedEmissionReasonJson, SourceSpanJson, array_generator_problem_json, callback_state_problem_json,
+    copy_contract_problem_json, interface_semantic_problem_json, interface_symbol_graph_problem_json,
     interface_validation_failure_json, layout_problem_json, native_link_directive_problem_json,
-    native_symbol_directive_problem_json, platform_service_signature_problem_json,
-    propagation_problem_json, refinement_capacity_json, union_tag_problem_json,
+    native_symbol_directive_problem_json, platform_service_signature_problem_json, propagation_problem_json,
+    refinement_capacity_json, union_tag_problem_json,
 };
 use crate::output::diagnostic::source_map::DiagnosticSourceMap;
 use crate::output::path_to_output_string;
@@ -151,12 +150,20 @@ impl DiagnosticArgValueJson {
         source_map: &DiagnosticSourceMap<'_>,
     ) -> Self {
         match value {
-            DiagnosticArgValue::ContractObligation(value) => Self::ContractObligation(super::contract::ContractObligationJson::from_obligation(value)),
-            DiagnosticArgValue::WitnessTransfer(value) => Self::WitnessTransfer(super::contract::WitnessTransferJson::from_failure(value)),
+            DiagnosticArgValue::ContractObligation(value) => {
+                Self::ContractObligation(super::contract::ContractObligationJson::from_obligation(value))
+            }
+            DiagnosticArgValue::WitnessTransfer(value) => {
+                Self::WitnessTransfer(super::contract::WitnessTransferJson::from_failure(value))
+            }
             DiagnosticArgValue::OwnedInputChange(change) => Self::OwnedInputChange((*change).as_str()),
             DiagnosticArgValue::UncheckableCondition(condition) => Self::UncheckableCondition((*condition).as_str()),
-            DiagnosticArgValue::AssertedCondition(condition) => Self::AssertedCondition(super::contract::ConditionJson::from_condition(condition)),
-            DiagnosticArgValue::ExecutionProofFailure(value) => Self::ExecutionProofFailure(super::contract::ExecutionProofFailureJson::from_failure(*value)),
+            DiagnosticArgValue::AssertedCondition(condition) => {
+                Self::AssertedCondition(super::contract::ConditionJson::from_condition(condition))
+            }
+            DiagnosticArgValue::ExecutionProofFailure(value) => {
+                Self::ExecutionProofFailure(super::contract::ExecutionProofFailureJson::from_failure(*value))
+            }
             DiagnosticArgValue::Count(count) => Self::Count(*count),
             DiagnosticArgValue::Byte(byte) => Self::Byte(*byte),
             DiagnosticArgValue::ByteCount(byte_count) => Self::ByteCount(*byte_count),
@@ -165,9 +172,7 @@ impl DiagnosticArgValueJson {
             }
             DiagnosticArgValue::ArtifactKind(kind) => Self::ArtifactKind((*kind).as_str()),
             DiagnosticArgValue::ArtifactOrdinal(ordinal) => Self::ArtifactOrdinal(*ordinal),
-            DiagnosticArgValue::TargetRepresentation(kind) => {
-                Self::TargetRepresentation((*kind).as_str())
-            }
+            DiagnosticArgValue::TargetRepresentation(kind) => Self::TargetRepresentation((*kind).as_str()),
             DiagnosticArgValue::CallableAbi(abi) => Self::CallableAbi((*abi).as_str()),
             DiagnosticArgValue::AlignmentKind(kind) => Self::AlignmentKind((*kind).as_str()),
             DiagnosticArgValue::Character(character) => Self::Character(*character),
@@ -181,12 +186,8 @@ impl DiagnosticArgValueJson {
                 Self::CodegenFailureDetail(diagnostic_failure_context(fields))
             }
             DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
-            DiagnosticArgValue::PackageIdentity(identity) => {
-                Self::PackageIdentity(identity.as_str().to_owned())
-            }
-            DiagnosticArgValue::ProductIdentity(identity) => {
-                Self::ProductIdentity(identity.as_str().to_owned())
-            }
+            DiagnosticArgValue::PackageIdentity(identity) => Self::PackageIdentity(identity.as_str().to_owned()),
+            DiagnosticArgValue::ProductIdentity(identity) => Self::ProductIdentity(identity.as_str().to_owned()),
             DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.as_str().to_owned()),
             DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.as_str().to_owned()),
             DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
@@ -197,41 +198,25 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::EmissionFailure(failure) => {
                 Self::EmissionFailure(DiagnosticEmissionFailureJson::from_failure(failure))
             }
-            DiagnosticArgValue::RetainedGenerationProblem(problem) => {
-                retained_generation_problem_json(problem)
-            }
-            DiagnosticArgValue::StorageOperation(operation) => {
-                Self::StorageOperation(operation.as_str())
-            }
-            DiagnosticArgValue::EmissionArtifactOperation(kind) => {
-                Self::EmissionArtifactOperation((*kind).as_str())
-            }
+            DiagnosticArgValue::RetainedGenerationProblem(problem) => retained_generation_problem_json(problem),
+            DiagnosticArgValue::StorageOperation(operation) => Self::StorageOperation(operation.as_str()),
+            DiagnosticArgValue::EmissionArtifactOperation(kind) => Self::EmissionArtifactOperation((*kind).as_str()),
             DiagnosticArgValue::LinkInputKind(kind) => Self::LinkInputKind((*kind).as_str()),
-            DiagnosticArgValue::LinkedArtifactKind(kind) => {
-                Self::LinkedArtifactKind((*kind).as_str())
-            }
-            DiagnosticArgValue::LinkedProductKind(kind) => {
-                Self::LinkedProductKind((*kind).as_str())
-            }
+            DiagnosticArgValue::LinkedArtifactKind(kind) => Self::LinkedArtifactKind((*kind).as_str()),
+            DiagnosticArgValue::LinkedProductKind(kind) => Self::LinkedProductKind((*kind).as_str()),
             DiagnosticArgValue::ProductKind(kind) => Self::ProductKind((*kind).as_str()),
-            DiagnosticArgValue::DebugInformationMode(kind) => {
-                Self::DebugInformationMode((*kind).as_str())
-            }
+            DiagnosticArgValue::DebugInformationMode(kind) => Self::DebugInformationMode((*kind).as_str()),
             DiagnosticArgValue::DebugOutputMode(kind) => Self::DebugOutputMode((*kind).as_str()),
             DiagnosticArgValue::AssemblySyntax(kind) => Self::AssemblySyntax((*kind).as_str()),
-            DiagnosticArgValue::ArtifactRequirement(kind) => {
-                Self::ArtifactRequirement((*kind).as_str())
-            }
+            DiagnosticArgValue::ArtifactRequirement(kind) => Self::ArtifactRequirement((*kind).as_str()),
             DiagnosticArgValue::NameKind(kind) => Self::NameKind((*kind).as_str()),
             DiagnosticArgValue::FilePath(path) => Self::FilePath(path_to_output_string(path)),
             DiagnosticArgValue::InputIndex(input_index) => Self::InputIndex(*input_index),
             DiagnosticArgValue::InterfaceLimit(limit) => Self::InterfaceLimit((*limit).as_str()),
-            DiagnosticArgValue::InterfaceSection(section) => {
-                Self::InterfaceSection((*section).as_str())
+            DiagnosticArgValue::InterfaceSection(section) => Self::InterfaceSection((*section).as_str()),
+            DiagnosticArgValue::InterfaceSymbolIdentity(identity) => {
+                Self::InterfaceSymbolIdentity(DiagnosticInterfaceSymbolIdentityJson::from_identity(identity))
             }
-            DiagnosticArgValue::InterfaceSymbolIdentity(identity) => Self::InterfaceSymbolIdentity(
-                DiagnosticInterfaceSymbolIdentityJson::from_identity(identity),
-            ),
             DiagnosticArgValue::InterfaceSymbolGraphProblem(problem) => {
                 Self::InterfaceSymbolGraphProblem(interface_symbol_graph_problem_json(problem))
             }
@@ -244,35 +229,23 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::ProjectSelectionProblem(problem) => {
                 Self::ProjectSelectionProblem(DiagnosticProjectSelectionJson::from_problem(problem))
             }
-            DiagnosticArgValue::ProjectGeneratorFailure(failure) => Self::ProjectGeneratorFailure(
-                super::DiagnosticProjectGeneratorFailureJson::from(failure),
-            ),
-            DiagnosticArgValue::ProjectCommandFailure(failure) => Self::ProjectCommandFailure(
-                DiagnosticProjectCommandFailureJson::from_failure(failure),
-            ),
-            DiagnosticArgValue::ProjectManifestField(field) => {
-                Self::ProjectManifestField((*field).as_str())
+            DiagnosticArgValue::ProjectGeneratorFailure(failure) => {
+                Self::ProjectGeneratorFailure(super::DiagnosticProjectGeneratorFailureJson::from(failure))
             }
+            DiagnosticArgValue::ProjectCommandFailure(failure) => {
+                Self::ProjectCommandFailure(DiagnosticProjectCommandFailureJson::from_failure(failure))
+            }
+            DiagnosticArgValue::ProjectManifestField(field) => Self::ProjectManifestField((*field).as_str()),
             DiagnosticArgValue::ProjectDependencyCycleMember(member) => {
-                Self::ProjectDependencyCycleMember(
-                    DiagnosticProjectDependencyCycleMemberJson::from_member(member),
-                )
+                Self::ProjectDependencyCycleMember(DiagnosticProjectDependencyCycleMemberJson::from_member(member))
             }
-            DiagnosticArgValue::TargetPredicateValueKind(kind) => {
-                Self::TargetPredicateValueKind((*kind).as_str())
-            }
+            DiagnosticArgValue::TargetPredicateValueKind(kind) => Self::TargetPredicateValueKind((*kind).as_str()),
             DiagnosticArgValue::UnsupportedEmissionReason(reason) => {
-                Self::UnsupportedEmissionReason(
-                    DiagnosticUnsupportedEmissionReasonJson::from_reason(reason),
-                )
+                Self::UnsupportedEmissionReason(DiagnosticUnsupportedEmissionReasonJson::from_reason(reason))
             }
             DiagnosticArgValue::IoErrorKind(kind) => Self::IoErrorKind((*kind).as_str()),
-            DiagnosticArgValue::ExternalToolOperation(kind) => {
-                Self::ExternalToolOperation((*kind).as_str())
-            }
-            DiagnosticArgValue::ExternalToolFailureKind(kind) => {
-                Self::ExternalToolFailureKind((*kind).as_str())
-            }
+            DiagnosticArgValue::ExternalToolOperation(kind) => Self::ExternalToolOperation((*kind).as_str()),
+            DiagnosticArgValue::ExternalToolFailureKind(kind) => Self::ExternalToolFailureKind((*kind).as_str()),
             DiagnosticArgValue::ExternalToolExit(exit) => {
                 Self::ExternalToolExit(DiagnosticExternalToolExitJson::from_exit(exit))
             }
@@ -282,50 +255,38 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::LinkOptimizationReportProblem(problem) => {
                 Self::LinkOptimizationReportProblem((*problem).as_str())
             }
-            DiagnosticArgValue::DocumentParseKind(kind) => {
-                Self::DocumentParseKind((*kind).as_str())
-            }
+            DiagnosticArgValue::DocumentParseKind(kind) => Self::DocumentParseKind((*kind).as_str()),
             DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
                 Self::StandardLibraryManifestProblem((*problem).as_str())
             }
-            DiagnosticArgValue::DependencySubjectKind(kind) => {
-                Self::DependencySubjectKind((*kind).as_str())
-            }
-            DiagnosticArgValue::DependencyRequirementKind(kind) => {
-                Self::DependencyRequirementKind((*kind).as_str())
-            }
-            DiagnosticArgValue::OutputSink(sink) => {
-                Self::OutputSink(DiagnosticOutputSinkJson::from_sink(sink))
-            }
+            DiagnosticArgValue::DependencySubjectKind(kind) => Self::DependencySubjectKind((*kind).as_str()),
+            DiagnosticArgValue::DependencyRequirementKind(kind) => Self::DependencyRequirementKind((*kind).as_str()),
+            DiagnosticArgValue::OutputSink(sink) => Self::OutputSink(DiagnosticOutputSinkJson::from_sink(sink)),
             DiagnosticArgValue::Visibility(visibility) => Self::Visibility((*visibility).as_str()),
             DiagnosticArgValue::ModuleTrust(trust) => Self::ModuleTrust((*trust).as_str()),
             DiagnosticArgValue::SourceCount(source_count) => Self::SourceCount(*source_count),
             DiagnosticArgValue::SourceInputKind(kind) => Self::SourceInputKind((*kind).as_str()),
-            DiagnosticArgValue::SourceInput(input) => {
-                Self::SourceInput(DiagnosticSourceInputJson::from_input(input))
-            }
+            DiagnosticArgValue::SourceInput(input) => Self::SourceInput(DiagnosticSourceInputJson::from_input(input)),
             DiagnosticArgValue::SyntaxKind(kind) => Self::SyntaxKind((*kind).as_str()),
             DiagnosticArgValue::TextOffset(offset) => Self::TextOffset(offset.bytes()),
             DiagnosticArgValue::TokenText(text) => Self::TokenText(text.structured_output_source().to_owned()),
-            DiagnosticArgValue::SourceSpan(span) => {
-                Self::SourceSpan(SourceSpanJson::from_span(*span, source_map))
-            }
+            DiagnosticArgValue::SourceSpan(span) => Self::SourceSpan(SourceSpanJson::from_span(*span, source_map)),
             DiagnosticArgValue::WorkerCount(worker_count) => Self::WorkerCount(*worker_count),
             DiagnosticArgValue::Revision(revision) => Self::Revision(*revision),
             DiagnosticArgValue::RuntimeAbi(version) => {
                 Self::RuntimeAbi(DiagnosticRuntimeAbiVersionJson::from_version(version))
             }
-            DiagnosticArgValue::RuntimeArtifactProblem(problem) => Self::RuntimeArtifactProblem(
-                DiagnosticRuntimeArtifactProblemJson::from_problem(problem),
-            ),
+            DiagnosticArgValue::RuntimeArtifactProblem(problem) => {
+                Self::RuntimeArtifactProblem(DiagnosticRuntimeArtifactProblemJson::from_problem(problem))
+            }
             DiagnosticArgValue::Type(ty) => Self::Type(DiagnosticTypeJson::from_type(ty)),
             DiagnosticArgValue::SelectionKind(kind) => Self::SelectionKind((*kind).as_str()),
-            DiagnosticArgValue::SelectionCandidates(candidates) => Self::SelectionCandidates(
-                DiagnosticSelectionCandidatesJson::from_candidates(candidates),
-            ),
-            DiagnosticArgValue::SelectionRejections(rejections) => Self::SelectionRejections(
-                DiagnosticSelectionRejectionsJson::from_rejections(rejections),
-            ),
+            DiagnosticArgValue::SelectionCandidates(candidates) => {
+                Self::SelectionCandidates(DiagnosticSelectionCandidatesJson::from_candidates(candidates))
+            }
+            DiagnosticArgValue::SelectionRejections(rejections) => {
+                Self::SelectionRejections(DiagnosticSelectionRejectionsJson::from_rejections(rejections))
+            }
             DiagnosticArgValue::NativeLinkDirectiveProblem(problem) => {
                 Self::NativeLinkDirectiveProblem(native_link_directive_problem_json(problem))
             }
@@ -333,35 +294,21 @@ impl DiagnosticArgValueJson {
                 Self::NativeSymbolDirectiveProblem(native_symbol_directive_problem_json(problem))
             }
             DiagnosticArgValue::PlatformServiceSignatureProblem(problem) => {
-                Self::PlatformServiceSignatureProblem(platform_service_signature_problem_json(
-                    problem,
-                ))
+                Self::PlatformServiceSignatureProblem(platform_service_signature_problem_json(problem))
             }
             DiagnosticArgValue::TraitFulfillmentMismatch(mismatch) => {
-                Self::TraitFulfillmentMismatch(
-                    DiagnosticTraitFulfillmentMismatchJson::from_mismatch(mismatch),
-                )
+                Self::TraitFulfillmentMismatch(DiagnosticTraitFulfillmentMismatchJson::from_mismatch(mismatch))
             }
             DiagnosticArgValue::ImplementationOverloadProblem(problem) => {
-                Self::ImplementationOverloadProblem(
-                    DiagnosticImplementationOverloadProblemJson::from_problem(problem),
-                )
+                Self::ImplementationOverloadProblem(DiagnosticImplementationOverloadProblemJson::from_problem(problem))
             }
-            DiagnosticArgValue::CallableOverloadProblem(problem) => Self::CallableOverloadProblem(
-                DiagnosticCallableOverloadProblemJson::from_problem(problem),
-            ),
-            DiagnosticArgValue::ExpressionCategory(kind) => {
-                Self::ExpressionCategory((*kind).as_str())
+            DiagnosticArgValue::CallableOverloadProblem(problem) => {
+                Self::CallableOverloadProblem(DiagnosticCallableOverloadProblemJson::from_problem(problem))
             }
-            DiagnosticArgValue::ConstantOperation(operation) => {
-                Self::ConstantOperation((*operation).as_str())
-            }
-            DiagnosticArgValue::LayoutProblem(problem) => {
-                Self::LayoutProblem(layout_problem_json(problem))
-            }
-            DiagnosticArgValue::UnionTagProblem(problem) => {
-                Self::UnionTagProblem(union_tag_problem_json(problem))
-            }
+            DiagnosticArgValue::ExpressionCategory(kind) => Self::ExpressionCategory((*kind).as_str()),
+            DiagnosticArgValue::ConstantOperation(operation) => Self::ConstantOperation((*operation).as_str()),
+            DiagnosticArgValue::LayoutProblem(problem) => Self::LayoutProblem(layout_problem_json(problem)),
+            DiagnosticArgValue::UnionTagProblem(problem) => Self::UnionTagProblem(union_tag_problem_json(problem)),
             DiagnosticArgValue::CopyContractProblem(problem) => {
                 Self::CopyContractProblem(copy_contract_problem_json(*problem))
             }
@@ -377,9 +324,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::RefinementCapacity(capacity) => {
                 Self::RefinementCapacity(refinement_capacity_json(*capacity))
             }
-            DiagnosticArgValue::MemoryOperation(operation) => {
-                Self::MemoryOperation(operation.as_str())
-            }
+            DiagnosticArgValue::MemoryOperation(operation) => Self::MemoryOperation(operation.as_str()),
             DiagnosticArgValue::CallbackStateProblem(problem) => {
                 Self::CallbackStateProblem(callback_state_problem_json(*problem))
             }
@@ -389,9 +334,7 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::PatternCoverage(coverage) => {
                 Self::PatternCoverage(DiagnosticPatternCoverageJson::from_coverage(coverage))
             }
-            DiagnosticArgValue::PatternUnreachability(reason) => {
-                Self::PatternUnreachability(reason.as_str())
-            }
+            DiagnosticArgValue::PatternUnreachability(reason) => Self::PatternUnreachability(reason.as_str()),
         }
     }
 }
@@ -460,22 +403,19 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
             | NativeFailureKind::CodegenLayoutOverflow(detail)
-            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => {
-                diagnostic_failure_context(detail.context())
+            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => diagnostic_failure_context(detail.context()),
+            NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
+                diagnostic_failure_context(&[
+                    bray_diagnostics::DiagnosticFailureField::new(
+                        "minimum_bits",
+                        bray_diagnostics::DiagnosticFailureValue::Count(*minimum_bits),
+                    ),
+                    bray_diagnostics::DiagnosticFailureField::new(
+                        "maximum_bits",
+                        bray_diagnostics::DiagnosticFailureValue::Count(u64::from(*maximum_bits)),
+                    ),
+                ])
             }
-            NativeFailureKind::CodegenExactIntegerCapacity {
-                minimum_bits,
-                maximum_bits,
-            } => diagnostic_failure_context(&[
-                bray_diagnostics::DiagnosticFailureField::new(
-                    "minimum_bits",
-                    bray_diagnostics::DiagnosticFailureValue::Count(*minimum_bits),
-                ),
-                bray_diagnostics::DiagnosticFailureField::new(
-                    "maximum_bits",
-                    bray_diagnostics::DiagnosticFailureValue::Count(u64::from(*maximum_bits)),
-                ),
-            ]),
             NativeFailureKind::CodegenBackendNotSelected
             | NativeFailureKind::MissingRuntime
             | NativeFailureKind::MissingStandardLibrary
@@ -490,18 +430,20 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenInvalidAbiMapping(None) => Vec::new(),
         };
 
-        Self {
-            reason: kind.as_str(),
-            context,
-        }
+        Self { reason: kind.as_str(), context }
     }
 }
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(in crate::output::diagnostic::json) enum DiagnosticTargetFactJson {
-    Property { path: String },
-    Layout { r#type: DiagnosticTypeJson, measure: &'static str },
+    Property {
+        path: String,
+    },
+    Layout {
+        r#type: DiagnosticTypeJson,
+        measure: &'static str,
+    },
 }
 
 #[derive(Serialize)]
@@ -527,7 +469,9 @@ impl From<&bray_diagnostics::DiagnosticTargetFact> for DiagnosticTargetFactJson 
 impl From<&bray_diagnostics::DiagnosticTargetValue> for DiagnosticTargetValueJson {
     fn from(value: &bray_diagnostics::DiagnosticTargetValue) -> Self {
         match value {
-            bray_diagnostics::DiagnosticTargetValue::String(value) => Self::String(value.structured_output_source().to_owned()),
+            bray_diagnostics::DiagnosticTargetValue::String(value) => {
+                Self::String(value.structured_output_source().to_owned())
+            }
             bray_diagnostics::DiagnosticTargetValue::Integer(value) => Self::Integer(*value),
             bray_diagnostics::DiagnosticTargetValue::Boolean(value) => Self::Boolean(*value),
         }

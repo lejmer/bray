@@ -2,13 +2,17 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator::{
-    self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot, LogicalOr,
-    Multiply, NotEqual, Remainder, Subtract,
+    self as Operator, Add, BitwiseNot, Divide, Equal, Greater, GreaterEqual, Less, LessEqual, LogicalAnd, LogicalNot,
+    LogicalOr, Multiply, NotEqual, Remainder, Subtract,
 };
-use bray_symbols::{ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionVariantSymbolId};
+use bray_symbols::{
+    ConstantValueData, ConstantValueKind, PredicateSymbolId, RealConstantBits, SymbolId, UnionVariantSymbolId,
+};
 use num_bigint::BigInt;
 
-use super::super::{ExecutionAssumptions, ExecutionCondition as Condition, ExecutionConditionKind as K, ExecutionProofCache, ValueName};
+use super::super::{
+    ExecutionAssumptions, ExecutionCondition as Condition, ExecutionConditionKind as K, ExecutionProofCache, ValueName,
+};
 use super::types::ScalarType;
 use super::{Range, ValueTypes};
 use crate::test_support::{empty_substitution, error_type, nullable_type, tuple_type};
@@ -22,7 +26,9 @@ const BOOLEAN: u32 = 20;
 const OTHER: u32 = 30;
 const REAL: u32 = 40;
 
-fn value(slot: u32) -> Condition { Condition::new(K::Input(ValueName::slot(slot))) }
+fn value(slot: u32) -> Condition {
+    Condition::new(K::Input(ValueName::slot(slot)))
+}
 
 fn integer(value: i64) -> Condition {
     literal(ConstantValueKind::Integer(crate::constant::from_big_integer(BigInt::from(value))))
@@ -32,7 +38,9 @@ fn literal(value: ConstantValueKind) -> Condition {
     Condition::new(K::Literal(Arc::new(ConstantValueData::new(error_type(), value))))
 }
 
-fn trusted(condition: Condition) -> Condition { Condition::new(K::Trusted(Arc::new(condition))) }
+fn trusted(condition: Condition) -> Condition {
+    Condition::new(K::Trusted(Arc::new(condition)))
+}
 
 fn is(operator: Operator, left: &Condition, right: &Condition) -> Condition {
     Condition::operation(operator, vec![left.clone(), right.clone()])
@@ -45,7 +53,9 @@ fn holds_for(value: &Condition) -> Condition {
     Condition::predicate(predicate.into(), empty_substitution(predicate.into()), vec![value.clone()])
 }
 
-fn not(condition: Condition) -> Condition { Condition::operation(LogicalNot, vec![condition]) }
+fn not(condition: Condition) -> Condition {
+    Condition::operation(LogicalNot, vec![condition])
+}
 
 fn or(conditions: impl IntoIterator<Item = Condition>) -> Condition {
     Condition::operation(LogicalOr, conditions.into_iter().collect())
@@ -55,18 +65,26 @@ fn types() -> Arc<ValueTypes> {
     let types = [error_type(), tuple_type([]), nullable_type(error_type())];
 
     Arc::new(ValueTypes {
-        names: [SMALL, LARGE, BOOLEAN].into_iter().zip(types)
-            .flat_map(|(first, ty)| (first..first + 10).map(move |slot| (ValueName::slot(slot), ty))).collect(),
-        scalars: types.into_iter().zip([
-            ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(4))),
-            ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))),
-            ScalarType::Boolean,
-        ]).collect(),
+        names: [SMALL, LARGE, BOOLEAN]
+            .into_iter()
+            .zip(types)
+            .flat_map(|(first, ty)| (first..first + 10).map(move |slot| (ValueName::slot(slot), ty)))
+            .collect(),
+        scalars: types
+            .into_iter()
+            .zip([
+                ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(4))),
+                ScalarType::Integer(Range::new(BigInt::ZERO, BigInt::from(1023))),
+                ScalarType::Boolean,
+            ])
+            .collect(),
         ..ValueTypes::default()
     })
 }
 
-fn cache() -> ExecutionProofCache { ExecutionProofCache::new(types()) }
+fn cache() -> ExecutionProofCache {
+    ExecutionProofCache::new(types())
+}
 
 fn decide(facts: &[Condition], goal: &Condition) -> Option<bool> {
     let facts = facts.iter().map(|fact| (fact.clone(), true)).collect::<ExecutionAssumptions>();
@@ -99,8 +117,10 @@ fn conditions_follow_from_and_or_and_not() {
 
 #[test]
 fn long_chains_of_alternatives_have_no_limit() {
-    let facts = (0..500).map(|index| or([value(100 + index), not(value(101 + index))]))
-        .chain([not(value(100))]).collect::<Vec<_>>();
+    let facts = (0..500)
+        .map(|index| or([value(100 + index), not(value(101 + index))]))
+        .chain([not(value(100))])
+        .collect::<Vec<_>>();
 
     assert_eq!(decide(&facts, &value(600)), Some(false));
 }
@@ -128,12 +148,19 @@ fn equal_values_replace_each_other_unless_they_are_real_numbers() {
 fn values_that_equal_the_same_constant_replace_each_other() {
     let text = |value: &str| literal(ConstantValueKind::String(value.into()));
 
-    for (first, constant) in [(SMALL, integer(3)), (LARGE, integer(3)), (OTHER, text("x")), (BOOLEAN, Condition::boolean(true))] {
+    for (first, constant) in
+        [(SMALL, integer(3)), (LARGE, integer(3)), (OTHER, text("x")), (BOOLEAN, Condition::boolean(true))]
+    {
         let [a, b] = [first, first + 1].map(value);
 
         let [a_is_constant, b_is_constant] = [&a, &b].map(|value| is(Equal, value, &constant));
 
-        assert_eq!(decide(&[a_is_constant.clone(), b_is_constant, holds_for(&a)], &holds_for(&b)), Some(true), "{constant:?}");
+        assert_eq!(
+            decide(&[a_is_constant.clone(), b_is_constant, holds_for(&a)], &holds_for(&b)),
+            Some(true),
+            "{constant:?}"
+        );
+
         assert_eq!(decide(&[a_is_constant.clone(), holds_for(&a)], &holds_for(&constant)), Some(true), "{constant:?}");
         assert_eq!(decide(&[a_is_constant, holds_for(&constant)], &holds_for(&a)), Some(true), "{constant:?}");
         assert_eq!(decide(&[holds_for(&a)], &holds_for(&b)), None, "{constant:?}");
@@ -150,8 +177,10 @@ fn values_that_equal_the_same_constant_replace_each_other() {
     for (facts, goal) in [
         (between(&a).into_iter().chain(between(&b)).chain([holds_for(&a)]).collect(), holds_for(&b)),
         (vec![flag.clone(), other.clone(), holds_for(&flag)], holds_for(&other)),
-        (vec![is(Equal, &quotient, &integer(7)), is(Equal, &a, &integer(3)), is(Equal, &b, &integer(3))],
-            is(Equal, &other_quotient, &integer(7))),
+        (
+            vec![is(Equal, &quotient, &integer(7)), is(Equal, &a, &integer(3)), is(Equal, &b, &integer(3))],
+            is(Equal, &other_quotient, &integer(7)),
+        ),
     ] {
         assert_eq!(decide(&facts, &goal), Some(true), "{facts:?} {goal:?}");
     }
@@ -164,7 +193,11 @@ fn a_union_has_only_one_variant() {
     let (first, second, third) = (variant(900), variant(901), variant(902));
 
     assert_eq!(decide(&[first.clone()], &second), Some(false));
-    assert_eq!(decide(&[or([first.clone(), second.clone(), third.clone()]), not(first), not(second)], &third), Some(true));
+
+    assert_eq!(
+        decide(&[or([first.clone(), second.clone(), third.clone()]), not(first), not(second)], &third),
+        Some(true)
+    );
 }
 
 #[test]
@@ -186,7 +219,12 @@ fn real_numbers_are_not_always_ordered() {
     assert_eq!(decide(&[below(1.0)], &is(Less, &number(2.0), &a)), Some(false));
     assert_eq!(decide(&[is(LessEqual, &a, &number(-0.0))], &is(LessEqual, &a, &number(0.0))), Some(true));
     assert_eq!(decide(&[is(LessEqual, &a, &number(0.0))], &is(LessEqual, &a, &number(-0.0))), Some(true));
-    assert_eq!(decide(&[below(-2.0), is(Less, &b, &number(-1.0)), is(Less, &c, &number(0.5))], &below(1.0)), Some(true));
+
+    assert_eq!(
+        decide(&[below(-2.0), is(Less, &b, &number(-1.0)), is(Less, &c, &number(0.5))], &below(1.0)),
+        Some(true)
+    );
+
     assert_eq!(decide(&[below(-1.0)], &below(-2.0)), None);
     assert_eq!(decide(&[below(f64::NAN)], &below(1.0)), None);
 }
@@ -233,19 +271,37 @@ fn arithmetic_goes_level_by_level() {
         (vec![small_a.clone(), up_to(&b, 5)], up_to(&sum, 15), true),
         // Levels.
         (vec![small_a.clone(), small_b.clone(), small_c.clone()], up_to(&is(Multiply, &product, &c), 1000), true),
-        (vec![small_a.clone(), small_b.clone(), small_c.clone()], up_to(&halved(&is(Multiply, &product, &c)), 500), true),
+        (
+            vec![small_a.clone(), small_b.clone(), small_c.clone()],
+            up_to(&halved(&is(Multiply, &product, &c)), 500),
+            true,
+        ),
         (vec![is(Equal, &x, &product), small_a.clone(), small_b.clone()], up_to(&x, 100), true),
-        (vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
-            up_to(&is(Multiply, &x, &c), 1000), true),
-        (vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
-            up_to(&halved(&is(Multiply, &x, &c)), 500), false),
+        (
+            vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
+            up_to(&is(Multiply, &x, &c), 1000),
+            true,
+        ),
+        (
+            vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
+            up_to(&halved(&is(Multiply, &x, &c)), 500),
+            false,
+        ),
         // Products.
         (vec![is(LessEqual, &a, &is(Divide, &c, &b)), is(Less, &integer(0), &b)], is(LessEqual, &product, &c), true),
-        (vec![or([is(Equal, &b, &integer(0)), is(LessEqual, &a, &is(Divide, &c, &b))])], is(LessEqual, &product, &c), true),
+        (
+            vec![or([is(Equal, &b, &integer(0)), is(LessEqual, &a, &is(Divide, &c, &b))])],
+            is(LessEqual, &product, &c),
+            true,
+        ),
         (vec![is(LessEqual, &product, &c), is(Less, &integer(0), &b)], is(LessEqual, &a, &is(Divide, &c, &b)), true),
         // Conditions that other rules establish.
         (vec![or([is(Less, &a, &integer(0)), small_a.clone()]), small_b.clone()], up_to(&product, 100), true),
-        (vec![small_a, small_b, or([is(Less, &integer(100), &product), up_to(&c, 3)])], up_to(&is(Multiply, &c, &c), 9), true),
+        (
+            vec![small_a, small_b, or([is(Less, &integer(100), &product), up_to(&c, 3)])],
+            up_to(&is(Multiply, &c, &c), 9),
+            true,
+        ),
     ] {
         assert_eq!(decide(&facts, &goal) == Some(true), expected, "{facts:?} {goal:?}");
     }
@@ -268,7 +324,9 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
     // Equal values replace each other in a trusted condition, but its other parts still need trusted evidence.
     let [a, b] = [OTHER, OTHER + 1].map(value);
 
-    let guarded = |guard: &Condition, value| trusted(Condition::operation(LogicalAnd, vec![guard.clone(), holds_for(value)]));
+    let guarded =
+        |guard: &Condition, value| trusted(Condition::operation(LogicalAnd, vec![guard.clone(), holds_for(value)]));
+
     let facts = [guard.clone(), other.clone(), holds_for(&guard), holds_for(&other), is(Equal, &a, &b)];
 
     assert_eq!(decide_trusted(&[trusted(holds_for(&a))], &facts, &trusted(holds_for(&b))), Some(true));
@@ -346,11 +404,16 @@ impl Choices {
     }
 
     fn number(&mut self, depth: u32) -> Condition {
-        match self.next(if depth == 0 { 4 } else { 10 }) {
+        match self.next(if depth == 0 {
+            4
+        } else {
+            10
+        }) {
             0 => integer(i64::try_from(self.next(5)).expect("the choice is small")),
             choice @ 1..4 => value(SMALL + u32::try_from(choice).expect("the choice is small") - 1),
             choice => {
-                let operator = [Add, Add, Subtract, Multiply, Divide, Remainder][usize::try_from(choice - 4).expect("the choice is small")];
+                let operator = [Add, Add, Subtract, Multiply, Divide, Remainder]
+                    [usize::try_from(choice - 4).expect("the choice is small")];
 
                 is(operator, &self.number(depth - 1), &self.number(depth - 1))
             }
@@ -375,7 +438,8 @@ fn calculate(condition: &Condition, values: [i64; 3]) -> Option<i64> {
             ConstantValueKind::Integer(value) => i64::try_from(crate::constant::to_big_integer(value)).ok(),
             kind => unreachable!("the test only uses integers, found {kind:?}"),
         },
-        K::Input(name) => (0..3).find(|slot| *name == ValueName::slot(SMALL + slot))
+        K::Input(name) => (0..3)
+            .find(|slot| *name == ValueName::slot(SMALL + slot))
             .map(|slot| values[usize::try_from(slot).expect("the slot is small")]),
         K::Operation(operator, operands) => {
             let operands = operands.iter().map(|operand| calculate(operand, values)).collect::<Option<Vec<_>>>()?;
@@ -408,12 +472,16 @@ fn every_proven_condition_holds_for_every_value() {
         let facts = (0..=choices.next(4)).map(|_| choices.condition()).collect::<Vec<_>>();
         let goal = choices.condition();
 
-        let Some(answer) = decide(&facts, &goal) else { continue; };
+        let Some(answer) = decide(&facts, &goal) else {
+            continue;
+        };
 
         proven += 1;
 
         for values in (0..125).map(|index| [index / 25, index / 5 % 5, index % 5]) {
-            if facts.iter().any(|fact| calculate(fact, values) != Some(1)) { continue; }
+            if facts.iter().any(|fact| calculate(fact, values) != Some(1)) {
+                continue;
+            }
 
             if let Some(actual) = calculate(&goal, values) {
                 assert_eq!(answer, actual == 1, "{facts:?} {goal:?} {values:?}");
@@ -434,8 +502,8 @@ fn the_order_of_facts_does_not_matter() {
         let forward = facts.iter().map(|fact| (fact.clone(), true)).collect::<Vec<_>>();
         let backward = forward.iter().rev().cloned().collect();
 
-        let [forward, backward] = [forward, backward]
-            .map(|facts| super::graph::Graph::new(facts, types()).decide(&goal));
+        let [forward, backward] =
+            [forward, backward].map(|facts| super::graph::Graph::new(facts, types()).decide(&goal));
 
         assert_eq!(forward, backward, "{facts:?} {goal:?}");
     }

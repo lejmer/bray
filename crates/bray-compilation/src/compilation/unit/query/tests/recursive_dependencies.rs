@@ -5,8 +5,7 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 #[test]
 fn recursive_reference_summaries_require_a_normal_base_and_agreeing_targets() {
     let application = crate::test_support::compilation_with_sources_and_worker_budget(
-        &[
-        r#"
+        &[r#"
         module app;
         func left(pos value: &bool) -> &bool { return value; }
         func right(pos value: &bool) -> &bool { return value; }
@@ -26,32 +25,21 @@ fn recursive_reference_summaries_require_a_normal_base_and_agreeing_targets() {
             return value;
         }
         func forever(pos value: &bool) -> &bool { return forever(value); }
-        "#,
-        ],
+        "#],
         crate::WorkerBudget::new(4).expect("fixture has a positive worker budget"),
     );
 
     for name in ["direct", "first", "second", "different", "forever"] {
-        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            name,
-        );
+        let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
 
-        assert_eq!(
-            dependencies.normal_completion(),
-            name != "forever",
-            "{name}: {dependencies:#?}"
-        );
+        assert_eq!(dependencies.normal_completion(), name != "forever", "{name}: {dependencies:#?}");
 
-        let borrows = dependencies
-            .borrows();
+        let borrows = dependencies.borrows();
 
         let origins = borrows
             .iter()
             .filter(|relation| relation.is_exact())
-            .filter(|relation| {
-                relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-            })
+            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
             .collect::<Vec<_>>();
 
         if matches!(name, "direct" | "first" | "second") {
@@ -93,19 +81,13 @@ fn deferred_results_keep_exact_borrow_origins_and_defaults_execute_at_creation()
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for name in ["wrapper", "anonymous_wrapper"] {
-        let result = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            name,
-        );
+        let result = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
 
-        let borrows = result
-            .borrows();
+        let borrows = result.borrows();
 
         let origins = borrows
             .iter()
-            .filter(|relation| {
-                relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-            })
+            .filter(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
             .collect::<Vec<_>>();
 
         assert_eq!(origins.len(), 1, "{result:#?}");
@@ -116,10 +98,7 @@ fn deferred_results_keep_exact_borrow_origins_and_defaults_execute_at_creation()
         );
     }
 
-    let creation = crate::compilation::result_dependencies::source_function_dependencies(
-        &application,
-        "create",
-    );
+    let creation = crate::compilation::result_dependencies::source_function_dependencies(&application, "create");
 
     assert!(!creation.normal_completion(), "{creation:#?}");
 }
@@ -156,10 +135,7 @@ fn deferred_and_scoped_calls_without_normal_returns_do_not_create_result_origins
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 
     for name in ["delayed", "awaiting", "entering", "exiting"] {
-        let result = crate::compilation::result_dependencies::source_function_dependencies(
-            &application,
-            name,
-        );
+        let result = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
 
         assert!(!result.normal_completion(), "{name}: {result:#?}");
         assert!(result.borrows().is_empty(), "{name}: {result:#?}");
@@ -201,28 +177,18 @@ fn returned_dependencies_do_not_expand_unneeded_recursive_type_arguments() {
         let cancellation_ref = &cancellation;
 
         scope.spawn(move || {
-            if completion
-                .recv_timeout(std::time::Duration::from_secs(3))
-                .is_err()
-            {
+            if completion.recv_timeout(std::time::Duration::from_secs(3)).is_err() {
                 cancellation_ref.cancel();
             }
         });
 
         let result = compilation.storage_flow(source_function_body_key(&compilation, "caller"));
 
-        assert!(
-            result.is_ok(),
-            "ordinary returned dependencies must not expand recursive type arguments: {result:?}"
-        );
+        assert!(result.is_ok(), "ordinary returned dependencies must not expand recursive type arguments: {result:?}");
 
         let result = result.expect("fixture `result` call must succeed");
 
-        assert!(
-            !result.diagnostics().has_errors(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
 
         let _ = finished.send(());
     });
@@ -328,21 +294,14 @@ fn abstract_dependencies_do_not_expand_unneeded_recursive_arguments() {
                 let cancellation_ref = &cancellation;
 
                 scope.spawn(move || {
-                    if completion
-                        .recv_timeout(std::time::Duration::from_secs(3))
-                        .is_err()
-                    {
+                    if completion.recv_timeout(std::time::Duration::from_secs(3)).is_err() {
                         cancellation_ref.cancel();
                     }
                 });
 
                 let result = crate::test_support::source_function_storage_flow(&compilation, "caller");
 
-                assert!(
-                    !result.diagnostics().has_errors(),
-                    "{source}: {:?}",
-                    result.diagnostics()
-                );
+                assert!(!result.diagnostics().has_errors(), "{source}: {:?}", result.diagnostics());
 
                 let result = crate::test_support::source_function_storage_flow(&compilation, "bad");
 

@@ -2,11 +2,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use bray_codegen::{
-    ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind, BackendArtifactId,
-    BackendArtifactKind, BackendArtifactRequest, BackendArtifactRequestEntry,
-    BackendArtifactRequirement, BackendCapabilities, BackendIdentity, BackendSerializationOptions,
-    CodegenPartitionPolicy, CodegenUnit, DebugInformationOutputMode, LinkableArtifactKind,
-    LinkableArtifactRequirement,
+    ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind, BackendArtifactId, BackendArtifactKind,
+    BackendArtifactRequest, BackendArtifactRequestEntry, BackendArtifactRequirement, BackendCapabilities,
+    BackendIdentity, BackendSerializationOptions, CodegenPartitionPolicy, CodegenUnit, DebugInformationOutputMode,
+    LinkableArtifactKind, LinkableArtifactRequirement,
 };
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::PackageIdentity;
@@ -16,10 +15,9 @@ use bray_testing::test_mir_unit;
 
 use crate::storage::StorageLease;
 use crate::{
-    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole, EmissionPlan,
-    EmissionRequest, EmittedArtifact, OutputSink, PlannedArtifact, PlannedArtifactDestination,
-    ProductIdentity, ProductKind, ReplacementPolicy, RequestedArtifact,
-    RequestedArtifactDestination,
+    ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, ArtifactRole, EmissionPlan, EmissionRequest,
+    EmittedArtifact, OutputSink, PlannedArtifact, PlannedArtifactDestination, ProductIdentity, ProductKind,
+    ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
 
 pub(crate) fn wait_for_lease_release(path: &Path) {
@@ -27,19 +25,13 @@ pub(crate) fn wait_for_lease_release(path: &Path) {
     let deadline = Instant::now() + Duration::from_secs(10);
 
     loop {
-        if let Some(lease) =
-            StorageLease::try_exclusive(path).expect("fixture lease must be readable")
-        {
+        if let Some(lease) = StorageLease::try_exclusive(path).expect("fixture lease must be readable") {
             // Release copies inherited while this probe held the exclusive lock as well.
             lease.unlock().expect("fixture lease probe must unlock");
             return;
         }
 
-        assert!(
-            Instant::now() < deadline,
-            "fixture lease did not release: {}",
-            path.display()
-        );
+        assert!(Instant::now() < deadline, "fixture lease did not release: {}", path.display());
 
         std::thread::sleep(Duration::from_millis(1));
     }
@@ -64,10 +56,7 @@ pub(crate) fn executable_host_contract() -> ExecutableHostContract {
 pub(crate) fn interface_artifact() -> bray_package_interface::InterfaceArtifact {
     let product = product_identity();
 
-    bray_package_interface::test_support::interface_artifact_for(
-        product.package().clone(),
-        product.name(),
-    )
+    bray_package_interface::test_support::interface_artifact_for(product.package().clone(), product.name())
 }
 
 pub(crate) fn target_identity() -> TargetIdentity {
@@ -87,11 +76,7 @@ pub(crate) fn target_output_description() -> TargetOutputDescription {
         output_name(TargetOutputKind::ExecutableModule, "", ".wasm"),
         output_name(TargetOutputKind::DebugCompanion, "", ".debug"),
         output_name(TargetOutputKind::PackageInterface, "", ".brayi"),
-        output_name(
-            TargetOutputKind::PackageNativeImplementation,
-            "",
-            "-native.brayimpl",
-        ),
+        output_name(TargetOutputKind::PackageNativeImplementation, "", "-native.brayimpl"),
         output_name(TargetOutputKind::DependencyMetadata, "", ".brayd"),
         output_name(TargetOutputKind::Executable, "", ""),
         output_name(TargetOutputKind::StaticLibrary, "lib", ".a"),
@@ -141,9 +126,7 @@ pub(crate) fn codegen_unit_key(seed: u32) -> bray_codegen::CodegenUnitKey {
     unit.key().clone()
 }
 
-pub(crate) fn emission_request(
-    artifacts: impl IntoIterator<Item = RequestedArtifact>,
-) -> EmissionRequest {
+pub(crate) fn emission_request(artifacts: impl IntoIterator<Item = RequestedArtifact>) -> EmissionRequest {
     emission_request_for(
         ProductKind::Executable,
         RequestedArtifactDestination::FilesystemDirectory("out".into()),
@@ -159,8 +142,7 @@ pub(crate) fn emission_request_for(
     let Ok(request) = EmissionRequest::try_new(
         product_identity(),
         product_kind,
-        matches!(product_kind, ProductKind::Executable | ProductKind::Test)
-            .then(executable_host_contract),
+        matches!(product_kind, ProductKind::Executable | ProductKind::Test).then(executable_host_contract),
         target_identity(),
         destination,
         artifacts,
@@ -176,10 +158,7 @@ pub(crate) fn emission_plan() -> EmissionPlan {
     let request = emission_request_for(
         ProductKind::Library,
         RequestedArtifactDestination::FilesystemDirectory("out".into()),
-        [RequestedArtifact::new(
-            ArtifactKind::PackageInterface,
-            ArtifactRequirement::Required,
-        )],
+        [RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required)],
     );
 
     let artifact = PlannedArtifact::new(
@@ -195,39 +174,20 @@ pub(crate) fn emission_plan() -> EmissionPlan {
         }),
     );
 
-    EmissionPlan::new(
-        request,
-        None,
-        None,
-        [artifact],
-        [],
-        Some(interface_artifact()),
-    )
+    EmissionPlan::new(request, None, None, [artifact], [], Some(interface_artifact()))
 }
 
-pub(crate) fn backend_artifact_plan_parts() -> (
-    EmissionRequest,
-    BackendIdentity,
-    PlannedArtifact,
-    BackendArtifactRequest,
-) {
-    let request = emission_request([RequestedArtifact::new(
-        ArtifactKind::RelocatableObject,
-        ArtifactRequirement::Required,
-    )]);
+pub(crate) fn backend_artifact_plan_parts()
+-> (EmissionRequest, BackendIdentity, PlannedArtifact, BackendArtifactRequest) {
+    let request =
+        emission_request([RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required)]);
 
     let backend = backend_identity();
 
-    let backend_artifact = BackendArtifactId::new(
-        codegen_unit_key(1),
-        BackendArtifactKind::RelocatableObject,
-        0,
-    );
+    let backend_artifact = BackendArtifactId::new(codegen_unit_key(1), BackendArtifactKind::RelocatableObject, 0);
 
-    let backend_entry = BackendArtifactRequestEntry::new(
-        backend_artifact.clone(),
-        BackendArtifactRequirement::Required,
-    );
+    let backend_entry =
+        BackendArtifactRequestEntry::new(backend_artifact.clone(), BackendArtifactRequirement::Required);
 
     let serialization = BackendSerializationOptions::new(AssemblySyntaxKind::TargetDefault);
 
@@ -243,11 +203,7 @@ pub(crate) fn backend_artifact_plan_parts() -> (
     );
 
     let artifact = PlannedArtifact::new(
-        ArtifactId::new(
-            request.product().clone(),
-            ArtifactKind::RelocatableObject,
-            0,
-        ),
+        ArtifactId::new(request.product().clone(), ArtifactKind::RelocatableObject, 0),
         ArtifactRequirement::Required,
         ArtifactRole::Inspection,
         ArtifactProducer::Backend {

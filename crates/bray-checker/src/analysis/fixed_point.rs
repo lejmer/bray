@@ -29,21 +29,11 @@ pub(crate) trait FixedPointDomain {
 
     fn boundary(&self) -> Self::State;
 
-    fn merge(
-        &self,
-        block: Option<AnalysisBlockId>,
-        target: &mut Self::State,
-        boundary: &Self::State,
-    ) -> bool;
+    fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool;
 
     fn transfer(&self, block: &AnalysisBlock, source: &Self::State) -> Self::State;
 
-    fn propagate(
-        &self,
-        source: &Self::State,
-        edge: &AnalysisEdge,
-        target: &mut Self::State,
-    ) -> bool;
+    fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool;
 
     /// Whether this successor is the last reader of a published acyclic output.
     fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
@@ -59,11 +49,7 @@ pub(crate) trait FixedPointDomain {
         edge: &AnalysisEdge,
         target: &mut Self::State,
     ) -> bool {
-        self.propagate(
-            source.as_ref().expect("settled predecessor has an output"),
-            edge,
-            target,
-        )
+        self.propagate(source.as_ref().expect("settled predecessor has an output"), edge, target)
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize;
@@ -83,10 +69,7 @@ impl<State> FixedPointResult<State> {
             return None;
         }
 
-        block
-            .to_index()
-            .and_then(|index| self.outputs.get(index))?
-            .as_ref()
+        block.to_index().and_then(|index| self.outputs.get(index))?.as_ref()
     }
 
     pub(crate) fn state(&self, block: AnalysisBlockId) -> Option<&State> {
@@ -110,12 +93,7 @@ pub(crate) fn solve_fixed_point<D: FixedPointDomain>(
     domain: &D,
     cancellation: &dyn Cancellation,
 ) -> FixedPointOutcome<FixedPointResult<D::State>> {
-    solve_fixed_point_with(
-        graph,
-        domain,
-        cancellation,
-        None::<fn(&AnalysisBlock, D::State) -> D::State>,
-    )
+    solve_fixed_point_with(graph, domain, cancellation, None::<fn(&AnalysisBlock, D::State) -> D::State>)
 }
 
 /// A settled-input consumer owns inputs to blocks visited once. Cyclic inputs
@@ -126,15 +104,9 @@ pub(super) fn solve_fixed_point_with<D: FixedPointDomain>(
     cancellation: &dyn Cancellation,
     mut transfer_settled: Option<impl FnMut(&AnalysisBlock, D::State) -> D::State>,
 ) -> FixedPointOutcome<FixedPointResult<D::State>> {
-    let mut states = graph
-        .blocks()
-        .iter()
-        .map(|block| Some(domain.initial(block)))
-        .collect::<Vec<_>>();
+    let mut states = graph.blocks().iter().map(|block| Some(domain.initial(block))).collect::<Vec<_>>();
 
-    let mut outputs = std::iter::repeat_with(|| None)
-        .take(graph.blocks().len())
-        .collect::<Vec<_>>();
+    let mut outputs = std::iter::repeat_with(|| None).take(graph.blocks().len()).collect::<Vec<_>>();
 
     let boundaries = boundary_blocks(graph, domain.direction()).collect::<BTreeSet<_>>();
     let mut worklist = BTreeSet::new();
@@ -155,13 +127,9 @@ pub(super) fn solve_fixed_point_with<D: FixedPointDomain>(
 
         let block_index = block_id.to_index().expect("scheduled block has an index");
 
-        let block = graph
-            .block(block_id)
-            .expect("scheduled block belongs to its graph");
+        let block = graph.block(block_id).expect("scheduled block belongs to its graph");
 
-        let previous = states[block_index]
-            .as_ref()
-            .expect("a settled block cannot be scheduled again");
+        let previous = states[block_index].as_ref().expect("a settled block cannot be scheduled again");
 
         let settled = transfer_settled.is_some() && !graph.has_cyclic_input(block);
 
@@ -208,16 +176,9 @@ pub(super) fn solve_fixed_point_with<D: FixedPointDomain>(
         }
 
         for edge_id in traversal_edges(block, domain.direction()) {
-            let edge = graph
-                .edge(*edge_id)
-                .expect("scheduled successor edge belongs to its graph");
+            let edge = graph.edge(*edge_id).expect("scheduled successor edge belongs to its graph");
 
-            enqueue(
-                traversal_target(edge, domain.direction()),
-                &mut worklist,
-                graph,
-                domain.direction(),
-            );
+            enqueue(traversal_target(edge, domain.direction()), &mut worklist, graph, domain.direction());
         }
     }
 
@@ -266,9 +227,7 @@ fn incoming_state<D: FixedPointDomain>(
             return None;
         }
 
-        let edge = graph
-            .edge(*edge_id)
-            .expect("incoming edge belongs to its graph");
+        let edge = graph.edge(*edge_id).expect("incoming edge belongs to its graph");
 
         cyclic |= matches!(
             edge.kind(),
@@ -309,10 +268,7 @@ fn boundary_blocks(
     }
 }
 
-fn traversal_edges(
-    block: &AnalysisBlock,
-    direction: FlowDirection,
-) -> &[super::id::AnalysisEdgeId] {
+fn traversal_edges(block: &AnalysisBlock, direction: FlowDirection) -> &[super::id::AnalysisEdgeId] {
     match direction {
         FlowDirection::Forward => block.successors(),
         FlowDirection::Backward => block.predecessors(),
@@ -346,14 +302,10 @@ fn enqueue(
 mod tests {
     use bray_bound_tree::BoundUnitId;
 
-    use super::{
-        FixedPointDomain, FixedPointOutcome, FlowDirection, solve_fixed_point,
-        solve_fixed_point_with,
-    };
+    use super::{FixedPointDomain, FixedPointOutcome, FlowDirection, solve_fixed_point, solve_fixed_point_with};
     use crate::analysis::id::{AnalysisBlockId, AnalysisEdgeId};
     use crate::analysis::model::{
-        AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExit, AnalysisExitKind,
-        ControlFlowGraph,
+        AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExit, AnalysisExitKind, ControlFlowGraph,
     };
 
     #[test]
@@ -362,8 +314,7 @@ mod tests {
 
         let forward = solve_fixed_point(&graph, &CounterDomain(FlowDirection::Forward), &|| false);
 
-        let backward =
-            solve_fixed_point(&graph, &CounterDomain(FlowDirection::Backward), &|| false);
+        let backward = solve_fixed_point(&graph, &CounterDomain(FlowDirection::Backward), &|| false);
 
         let FixedPointOutcome::Complete(forward) = forward else {
             panic!("forward analysis must complete");
@@ -373,17 +324,9 @@ mod tests {
             panic!("backward analysis must complete");
         };
 
-        assert!(
-            forward
-                .state(graph.entry())
-                .is_some_and(|state| *state == 1)
-        );
+        assert!(forward.state(graph.entry()).is_some_and(|state| *state == 1));
 
-        assert!(
-            backward
-                .state(graph.entry())
-                .is_some_and(|state| *state == 1)
-        );
+        assert!(backward.state(graph.entry()).is_some_and(|state| *state == 1));
     }
 
     #[test]
@@ -417,9 +360,7 @@ mod tests {
             &graph,
             &CounterDomain(FlowDirection::Forward),
             &|| false,
-            Some(|_: &AnalysisBlock, _: u8| {
-                panic!("a cyclic block cannot transfer its input to the publisher")
-            }),
+            Some(|_: &AnalysisBlock, _: u8| panic!("a cyclic block cannot transfer its input to the publisher")),
         );
 
         let FixedPointOutcome::Complete(result) = outcome else {
@@ -462,12 +403,7 @@ mod tests {
                 BTreeSet::new()
             }
 
-            fn merge(
-                &self,
-                _: Option<AnalysisBlockId>,
-                target: &mut Self::State,
-                source: &Self::State,
-            ) -> bool {
+            fn merge(&self, _: Option<AnalysisBlockId>, target: &mut Self::State, source: &Self::State) -> bool {
                 let before = target.len();
 
                 target.extend(source.iter().copied());
@@ -481,24 +417,13 @@ mod tests {
                 source.iter().copied().chain([block.id()]).collect()
             }
 
-            fn propagate(
-                &self,
-                source: &Self::State,
-                edge: &AnalysisEdge,
-                target: &mut Self::State,
-            ) -> bool {
+            fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
                 edge.id() != self.disabled && self.merge(Some(edge.target()), target, source)
             }
 
-            fn can_consume_settled_output(
-                &self,
-                source: &AnalysisBlock,
-                edge: &AnalysisEdge,
-            ) -> bool {
+            fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
                 edge.id() != self.disabled
-                    && self
-                        .graph
-                        .is_last_successor(source, edge, |successor| successor != self.disabled)
+                    && self.graph.is_last_successor(source, edge, |successor| successor != self.disabled)
             }
 
             fn propagate_settled_output(
@@ -533,8 +458,7 @@ mod tests {
                 AnalysisEdge::new(
                     AnalysisEdgeId::from_slot(
                         unit,
-                        u32::try_from(index)
-                            .expect("fixture value must fit the requested representation"),
+                        u32::try_from(index).expect("fixture value must fit the requested representation"),
                     ),
                     block(*source),
                     block(*target),
@@ -553,16 +477,8 @@ mod tests {
                 AnalysisBlock::new(
                     block(slot),
                     [],
-                    edges
-                        .iter()
-                        .filter(|edge| edge.target() == block(slot))
-                        .map(|edge| edge.id())
-                        .collect::<Vec<_>>(),
-                    edges
-                        .iter()
-                        .filter(|edge| edge.source() == block(slot))
-                        .map(|edge| edge.id())
-                        .collect::<Vec<_>>(),
+                    edges.iter().filter(|edge| edge.target() == block(slot)).map(|edge| edge.id()).collect::<Vec<_>>(),
+                    edges.iter().filter(|edge| edge.source() == block(slot)).map(|edge| edge.id()).collect::<Vec<_>>(),
                 )
             })
             .collect::<Vec<_>>();
@@ -573,11 +489,7 @@ mod tests {
             blocks,
             edges,
             [],
-            [AnalysisExit::new(
-                block(4),
-                AnalysisExitKind::NormalFallthrough,
-                exit_source(unit).into(),
-            )],
+            [AnalysisExit::new(block(4), AnalysisExitKind::NormalFallthrough, exit_source(unit).into())],
             Default::default(),
         );
 
@@ -590,33 +502,20 @@ mod tests {
                 disabled,
             };
 
-            let FixedPointOutcome::Complete(result) = solve_fixed_point(&graph, &domain, &|| false)
-            else {
+            let FixedPointOutcome::Complete(result) = solve_fixed_point(&graph, &domain, &|| false) else {
                 panic!("finite diamond must converge")
             };
 
             let (target, expected) = match direction {
-                FlowDirection::Forward => (
-                    block(4),
-                    BTreeSet::from([block(0), block(1), block(2), block(3)]),
-                ),
-                FlowDirection::Backward => (
-                    block(0),
-                    BTreeSet::from([block(1), block(2), block(3), block(4)]),
-                ),
+                FlowDirection::Forward => (block(4), BTreeSet::from([block(0), block(1), block(2), block(3)])),
+                FlowDirection::Backward => (block(0), BTreeSet::from([block(1), block(2), block(3), block(4)])),
             };
 
             assert_eq!(result.state(target), Some(&expected));
 
             assert_eq!(
                 result.output(target),
-                Some(&BTreeSet::from([
-                    block(0),
-                    block(1),
-                    block(2),
-                    block(3),
-                    block(4)
-                ]))
+                Some(&BTreeSet::from([block(0), block(1), block(2), block(3), block(4)]))
             );
 
             assert_eq!(domain.transfers.get(), 5);
@@ -624,10 +523,7 @@ mod tests {
             let mut consumed = BTreeSet::new();
 
             let owned_transfer = |block: &AnalysisBlock, mut input: BTreeSet<AnalysisBlockId>| {
-                assert!(
-                    consumed.insert(block.id()),
-                    "each settled input has one consumer"
-                );
+                assert!(consumed.insert(block.id()), "each settled input has one consumer");
 
                 assert_eq!(result.state(block.id()), Some(&input));
 
@@ -684,12 +580,7 @@ mod tests {
             1
         }
 
-        fn merge(
-            &self,
-            _: Option<AnalysisBlockId>,
-            target: &mut Self::State,
-            boundary: &Self::State,
-        ) -> bool {
+        fn merge(&self, _: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
             let changed = *target < *boundary;
 
             *target = (*target).max(*boundary);
@@ -701,12 +592,7 @@ mod tests {
             (*source).min(3)
         }
 
-        fn propagate(
-            &self,
-            source: &Self::State,
-            edge: &AnalysisEdge,
-            target: &mut Self::State,
-        ) -> bool {
+        fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
             let incoming = if edge.source() == edge.target() {
                 source.saturating_add(1).min(3)
             } else {
@@ -730,23 +616,10 @@ mod tests {
         ControlFlowGraph::new(
             unit,
             first,
-            [
-                AnalysisBlock::new(first, [], [], [edge]),
-                AnalysisBlock::new(second, [], [edge], []),
-            ],
-            [AnalysisEdge::new(
-                edge,
-                first,
-                second,
-                AnalysisEdgeKind::Sequential,
-                None,
-            )],
+            [AnalysisBlock::new(first, [], [], [edge]), AnalysisBlock::new(second, [], [edge], [])],
+            [AnalysisEdge::new(edge, first, second, AnalysisEdgeKind::Sequential, None)],
             [],
-            [AnalysisExit::new(
-                second,
-                AnalysisExitKind::NormalFallthrough,
-                exit_source(unit).into(),
-            )],
+            [AnalysisExit::new(second, AnalysisExitKind::NormalFallthrough, exit_source(unit).into())],
             Default::default(),
         )
     }
@@ -766,19 +639,9 @@ mod tests {
             unit,
             block,
             [AnalysisBlock::new(block, [], [edge], [edge])],
-            [AnalysisEdge::new(
-                edge,
-                block,
-                block,
-                AnalysisEdgeKind::LoopBack,
-                None,
-            )],
+            [AnalysisEdge::new(edge, block, block, AnalysisEdgeKind::LoopBack, None)],
             [],
-            [AnalysisExit::new(
-                block,
-                AnalysisExitKind::Divergence,
-                exit_source(unit).into(),
-            )],
+            [AnalysisExit::new(block, AnalysisExitKind::Divergence, exit_source(unit).into())],
             [(block, exit_source(unit))].into(),
         )
     }

@@ -1,9 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, AsyncStorageExitDecision, AsyncStorageExitDisposition,
-    AsyncStorageExitRecoveryCause, StorageAccessId, StorageCleanupAction, StorageCleanupEntry,
-    StorageExitPoint, StorageMutation,
+    AnyBoundNodeId, AsyncStorageExitDecision, AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause,
+    StorageAccessId, StorageCleanupAction, StorageCleanupEntry, StorageExitPoint, StorageMutation,
 };
 use bray_symbols::TypeAssociatedLifecycleSlot;
 
@@ -49,8 +48,13 @@ pub(in crate::analysis) struct LifecycleInvocation<'a> {
 }
 
 impl<'a> LifecycleInvocation<'a> {
-    pub(in crate::analysis) fn normal_outcomes(&self, selected: Option<usize>) -> impl Iterator<Item = &'a bray_symbols::CapturedValueOutcome> + Clone + '_ {
-        self.outcomes.iter().filter_map(move |(index, row, _)| selected.is_none_or(|selected| *index == selected).then_some(*row))
+    pub(in crate::analysis) fn normal_outcomes(
+        &self,
+        selected: Option<usize>,
+    ) -> impl Iterator<Item = &'a bray_symbols::CapturedValueOutcome> + Clone + '_ {
+        self.outcomes
+            .iter()
+            .filter_map(move |(index, row, _)| selected.is_none_or(|selected| *index == selected).then_some(*row))
     }
 
     pub(in crate::analysis) fn failure_outcomes(
@@ -58,19 +62,11 @@ impl<'a> LifecycleInvocation<'a> {
         kind: bray_symbols::DependencyFailureKind,
         selected: Option<usize>,
     ) -> impl Iterator<Item = &'a bray_symbols::CapturedFailureOutcome> + Clone + '_ {
-        self.contract
-            .failure_outcomes()
-            .into_iter()
-            .flatten()
-            .enumerate()
-            .filter_map(move |(index, outcome)| {
-                (outcome.covers(kind)
-                    && selected.map_or_else(
-                        || self.entry.admits_failure(index),
-                        |selected| selected == index,
-                    ))
-                .then_some(outcome)
-            })
+        self.contract.failure_outcomes().into_iter().flatten().enumerate().filter_map(move |(index, outcome)| {
+            (outcome.covers(kind)
+                && selected.map_or_else(|| self.entry.admits_failure(index), |selected| selected == index))
+            .then_some(outcome)
+        })
     }
 }
 
@@ -91,7 +87,9 @@ pub(in crate::analysis) enum CleanupMutation<'a> {
 
 pub(in crate::analysis) enum CleanupTransition<'a> {
     PartAbsent {
-        access: StorageAccessId, part: usize, phase: bray_bound_tree::AsyncCleanupPhases,
+        access: StorageAccessId,
+        part: usize,
+        phase: bray_bound_tree::AsyncCleanupPhases,
         owner: Option<&'a bray_bound_tree::StoragePath>,
     },
     BeginConditional(Vec<bray_bound_tree::StoragePath>),
@@ -101,13 +99,14 @@ pub(in crate::analysis) enum CleanupTransition<'a> {
         CleanupMutation<'a>,
         &'a mut Option<bray_bound_tree::StorageCompletion>,
     ),
-    EndConditional { completes: bool },
+    EndConditional {
+        completes: bool,
+    },
     /// Stops this run and resumes the remainder later in the same operation, after reached states join there.
     Defer(&'a ExecutionState, bray_bound_tree::StorageCleanupRemainder),
 }
 
-pub(in crate::analysis) type Mutation<'a> =
-    dyn FnMut(CleanupTransition<'_>) -> bool + 'a;
+pub(in crate::analysis) type Mutation<'a> = dyn FnMut(CleanupTransition<'_>) -> bool + 'a;
 
 pub(in crate::analysis) struct CleanupSelection {
     pub(in crate::analysis) accesses: Option<Arc<[StorageAccessId]>>,
@@ -125,21 +124,31 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         use bray_symbols::DependencySubjectRoot;
 
         match mutation {
-            StorageMutation::CleanupOutcome { row, .. } =>
-                call.contract.captured_values()[row].bindings.iter()
-                    .filter(|(subject, _)| subject.subject_root() == DependencySubjectRoot::Receiver)
-                    .map(|(subject, value)| (subject, value)).collect(),
+            StorageMutation::CleanupOutcome { row, .. } => call.contract.captured_values()[row]
+                .bindings
+                .iter()
+                .filter(|(subject, _)| subject.subject_root() == DependencySubjectRoot::Receiver)
+                .map(|(subject, value)| (subject, value))
+                .collect(),
             StorageMutation::CleanupFailure { kind, row, .. } => {
                 let mut candidates = call.failure_outcomes(kind, row).map(|outcome| &outcome.writes);
 
-                let Some(first) = candidates.next() else { return Vec::new(); };
+                let Some(first) = candidates.next() else {
+                    return Vec::new();
+                };
 
-                first.iter().filter(|(subject, value)| {
-                    subject.subject_root() == DependencySubjectRoot::Receiver && candidates.clone().all(|candidate| {
-                        candidate.binary_search_by(|(other, _)| other.cmp(subject))
-                            .is_ok_and(|index| candidate[index].1 == *value)
+                first
+                    .iter()
+                    .filter(|(subject, value)| {
+                        subject.subject_root() == DependencySubjectRoot::Receiver
+                            && candidates.clone().all(|candidate| {
+                                candidate
+                                    .binary_search_by(|(other, _)| other.cmp(subject))
+                                    .is_ok_and(|index| candidate[index].1 == *value)
+                            })
                     })
-                }).map(|(subject, value)| (subject, value)).collect()
+                    .map(|(subject, value)| (subject, value))
+                    .collect()
             }
             _ => Vec::new(),
         }
@@ -151,13 +160,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &ExecutionCallEvidence,
         row: &bray_symbols::CapturedValueOutcome,
     ) -> Option<crate::ExecutionCondition> {
-        let guard = row.guard.map_or_else(|| crate::ExecutionCondition::boolean(true), |guard| {
-            let result = row.result_variant().map_or_else(crate::ExecutionCondition::unknown, |tag| {
-                crate::ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(tag, Arc::new(crate::ExecutionCondition::unknown())))
-            });
+        let guard = row.guard.map_or_else(
+            || crate::ExecutionCondition::boolean(true),
+            |guard| {
+                let result = row.result_variant().map_or_else(crate::ExecutionCondition::unknown, |tag| {
+                    crate::ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
+                        tag,
+                        Arc::new(crate::ExecutionCondition::unknown()),
+                    ))
+                });
 
-            entry.bind_term(self.request.semantic_values(), guard, &result)
-        });
+                entry.bind_term(self.request.semantic_values(), guard, &result)
+            },
+        );
 
         state.ordinary_proof().can_assume(&guard, true).then_some(guard)
     }
@@ -204,40 +219,53 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let flow = self.checked_body.expect("cleanup replay retains its reached storage flow").storage_flow();
 
         match operation {
-            AnalysisOperationKind::ScopeExit {
-                scope, exit, phase, ..
-            } => {
+            AnalysisOperationKind::ScopeExit { scope, exit, phase, .. } => {
                 let exit_point = StorageExitPoint::new(scope, exit);
 
                 if phase == AnalysisScopeExitPhase::LifecycleResolution
-                    && let Some(remainder) = crate::analysis::outcomes::CleanupProgress::resume(&mut state.cleanup, Some(exit_point), point.id())
+                    && let Some(remainder) = crate::analysis::outcomes::CleanupProgress::resume(
+                        &mut state.cleanup,
+                        Some(exit_point),
+                        point.id(),
+                    )
                 {
-                    let Some(entry) = flow.cleanup_entry(point.id(), Some(remainder.after)) else { return false; };
+                    let Some(entry) = flow.cleanup_entry(point.id(), Some(remainder.after)) else {
+                        return false;
+                    };
 
-                    return self.execute_scope_cleanup(state, point, Some(&remainder.accesses),
-                        Some(remainder.after), Some(entry), &mut observe, &mut None);
+                    return self.execute_scope_cleanup(
+                        state,
+                        point,
+                        Some(&remainder.accesses),
+                        Some(remainder.after),
+                        Some(entry),
+                        &mut observe,
+                        &mut None,
+                    );
                 }
 
-                let Some(entry) = flow.cleanup_entry(point.id(), None) else { return false; };
-
-                let order_failure = StorageMutation::ScopeCleanupOrder {
-                    operation: point.id(),
-                    point: exit_point,
+                let Some(entry) = flow.cleanup_entry(point.id(), None) else {
+                    return false;
                 };
 
+                let order_failure = StorageMutation::ScopeCleanupOrder { operation: point.id(), point: exit_point };
+
                 if flow.outcome_mutation(order_failure).is_some() {
-                    return self.execute_scope_cleanup(state, point, None,
-                        None, None, &mut observe, &mut None);
+                    return self.execute_scope_cleanup(state, point, None, None, None, &mut observe, &mut None);
                 }
 
                 self.replay_cleanup_orders(state, point, entry, &mut observe)
             }
             AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(_))
             | AnalysisOperationKind::AssignmentInstall(_) => {
-                let remainder = crate::analysis::outcomes::CleanupProgress::resume(&mut state.cleanup, None, point.id());
+                let remainder =
+                    crate::analysis::outcomes::CleanupProgress::resume(&mut state.cleanup, None, point.id());
+
                 let after = remainder.as_ref().map(|remainder| remainder.after);
 
-                let Some(entry) = flow.cleanup_entry(point.id(), after) else { return remainder.is_none(); };
+                let Some(entry) = flow.cleanup_entry(point.id(), after) else {
+                    return remainder.is_none();
+                };
 
                 let remaining = if let Some(remainder) = &remainder {
                     remainder.accesses.as_ref()
@@ -252,7 +280,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 };
 
                 self.execute_replacement_cleanup(
-                    state, remaining, Some(entry), &mut observe, point, after, entry.replacement(), &mut None,
+                    state,
+                    remaining,
+                    Some(entry),
+                    &mut observe,
+                    point,
+                    after,
+                    entry.replacement(),
+                    &mut None,
                 )
             }
             // These operations do not dispose storage. Their explicit invocation
@@ -290,19 +325,35 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &StorageCleanupEntry,
         observe: &mut Option<&mut Observer<'_>>,
     ) -> bool {
-        let required = entry.orders().iter().flat_map(|order| order.iter().copied()).collect::<std::collections::BTreeSet<_>>()
-            .into_iter().filter(|access| self.disposal.steps[access].iter().enumerate().any(|(part, step)| {
-                step.phases().includes_lifecycle()
-                    && self.cleanup_part_condition(state, step.selection(), |_| {
-                        entry.part_absent(*access, part, bray_bound_tree::AsyncCleanupPhases::Lifecycle)
-                    }, None)
-                        .active
-                        .prove_ordinary(&state.assumptions, Some(&state.proofs)) == Some(true)
-            })).collect::<Vec<_>>();
+        let required = entry
+            .orders()
+            .iter()
+            .flat_map(|order| order.iter().copied())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .filter(|access| {
+                self.disposal.steps[access].iter().enumerate().any(|(part, step)| {
+                    step.phases().includes_lifecycle()
+                        && self
+                            .cleanup_part_condition(
+                                state,
+                                step.selection(),
+                                |_| entry.part_absent(*access, part, bray_bound_tree::AsyncCleanupPhases::Lifecycle),
+                                None,
+                            )
+                            .active
+                            .prove_ordinary(&state.assumptions, Some(&state.proofs))
+                            == Some(true)
+                })
+            })
+            .collect::<Vec<_>>();
 
-        let mut viable = entry.orders().iter().filter(|order| required.iter().all(|access| order.contains(access))).peekable();
+        let mut viable =
+            entry.orders().iter().filter(|order| required.iter().all(|access| order.contains(access))).peekable();
 
-        let Some(first) = viable.next() else { return false; };
+        let Some(first) = viable.next() else {
+            return false;
+        };
 
         if viable.peek().is_none() {
             return self.execute_scope_cleanup(state, point, Some(first), None, Some(entry), observe, &mut None);
@@ -314,11 +365,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let mut branch = state.clone();
 
             if self.execute_scope_cleanup(&mut branch, point, Some(order), None, Some(entry), observe, &mut None) {
-                super::super::flow::merge_execution(&mut completed, &Some(branch), super::super::flow::ExecutionJoin::Boundary);
+                super::super::flow::merge_execution(
+                    &mut completed,
+                    &Some(branch),
+                    super::super::flow::ExecutionJoin::Boundary,
+                );
             }
         }
 
-        let Some(completed) = completed else { return false; };
+        let Some(completed) = completed else {
+            return false;
+        };
 
         *state = completed;
 
@@ -326,7 +383,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(in crate::analysis) fn replacement_cleanup_required(&self, access: StorageAccessId) -> bool {
-        matches!(self.disposal.requirements.replacement(access), bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_))
+        matches!(
+            self.disposal.requirements.replacement(access),
+            bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_)
+        )
     }
 
     pub(in crate::analysis) fn select_scope_cleanup(
@@ -341,7 +401,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let requirements = &self.disposal.requirements;
 
-        for identity in requirements.scope_candidates(scope).rev().filter(|identity| state.initialization.is_live(*identity)) {
+        for identity in
+            requirements.scope_candidates(scope).rev().filter(|identity| state.initialization.is_live(*identity))
+        {
             let requirement = requirements.get(identity).expect("scope candidate has a checked requirement");
 
             let disposition = requirement.exit_disposition(
@@ -396,7 +458,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         };
 
-        CleanupSelection { accesses, recoveries, after: None, replacement: None }
+        CleanupSelection {
+            accesses,
+            recoveries,
+            after: None,
+            replacement: None,
+        }
     }
 
     pub(in crate::analysis) fn transition_storage_cleanup(
@@ -412,8 +479,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if matches!(point.kind(), AnalysisOperationKind::ScopeExit { .. }) {
             self.execute_scope_cleanup(state, point, schedule, selected.after, None, &mut observe, &mut Some(mutate))
         } else {
-            self.execute_replacement_cleanup(state, schedule.expect("replacement uses a checked cleanup order"),
-                None, &mut observe, point, selected.after, selected.replacement.as_ref(), &mut Some(mutate))
+            self.execute_replacement_cleanup(
+                state,
+                schedule.expect("replacement uses a checked cleanup order"),
+                None,
+                &mut observe,
+                point,
+                selected.after,
+                selected.replacement.as_ref(),
+                &mut Some(mutate),
+            )
         }
     }
 
@@ -429,7 +504,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         replacement: Option<&bray_bound_tree::StorageTarget>,
         mutate: &mut Option<&mut Mutation<'_>>,
     ) -> bool {
-        let reached = replacement.filter(|target| target.is_exact())
+        let reached = replacement
+            .filter(|target| target.is_exact())
             .and_then(bray_bound_tree::StorageTarget::value_observation_path);
 
         let path = |access| self.storage.logical_path(access).map(|source| (source, reached.as_ref()));
@@ -441,7 +517,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         for index in 0..schedule.len() {
-            if !self.dispose(state, &schedule[index..], entry, observe, point, after.take(), path(schedule[index]), mutate) {
+            if !self.dispose(
+                state,
+                &schedule[index..],
+                entry,
+                observe,
+                point,
+                after.take(),
+                path(schedule[index]),
+                mutate,
+            ) {
                 return false;
             }
         }
@@ -471,11 +556,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let previous = after.take();
 
                     let selected_part = previous.is_some_and(|action| {
-                        action.kind == bray_bound_tree::StorageCleanupActionKind::Lifecycle(TypeAssociatedLifecycleSlot::Finalizer)
+                        action.kind
+                            == bray_bound_tree::StorageCleanupActionKind::Lifecycle(
+                                TypeAssociatedLifecycleSlot::Finalizer,
+                            )
                     });
 
-                    if !selected_part && ExecutionPlace::storage(self.storage, access)
-                        .is_some_and(|place| state.current.is_subtree_absent(&place))
+                    if !selected_part
+                        && ExecutionPlace::storage(self.storage, access)
+                            .is_some_and(|place| state.current.is_subtree_absent(&place))
                     {
                         continue;
                     }
@@ -493,8 +582,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 }
             }
             None => {
-                assert_eq!(phase, AnalysisScopeExitPhase::LifecycleResolution,
-                    "cancel broadcast keeps its scheduled accesses: {operation:?}");
+                assert_eq!(
+                    phase,
+                    AnalysisScopeExitPhase::LifecycleResolution,
+                    "cancel broadcast keeps its scheduled accesses: {operation:?}"
+                );
 
                 let mutation = StorageMutation::ScopeCleanupOrder {
                     operation: point.id(),
@@ -504,13 +596,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if let Some(mutate) = mutate {
                     let mut completion = None;
 
-                    assert!(mutate(CleanupTransition::Action(
-                        state,
-                        mutation,
-                        CleanupMutation::Recovery,
-                        &mut completion,
-                    )),
-                        "a recovered order has no admitted action");
+                    assert!(
+                        mutate(CleanupTransition::Action(state, mutation, CleanupMutation::Recovery, &mut completion,)),
+                        "a recovered order has no admitted action"
+                    );
                 } else {
                     self.apply_published_cleanup(state, mutation);
                 }

@@ -1,21 +1,20 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId,
-    GenericSubstitutionId, ImplementationCoherenceEvidence, ImplementationCoherenceParticipant,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSubject,
-    ImplementationSymbolId, SemanticValue, SymbolIds, TraitApplicationId, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
+    ImplementationCoherenceEvidence, ImplementationCoherenceParticipant, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId, SemanticValue, SymbolIds,
+    TraitApplicationId, TypeId,
 };
 
 use crate::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId,
-    InterfaceDependencyContractId, InterfaceGenericSubstitutionId, InterfaceIds,
-    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplicationId,
-    InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceDependencyContractId,
+    InterfaceGenericSubstitutionId, InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics,
+    InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
 use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol, resolve_symbol_key};
 use super::{
-    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics,
-    ImportedSourceProvenance, InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
+    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics, ImportedSourceProvenance,
+    InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
 };
 use crate::semantic::model::{ImportedConstraint, ImportedTargetProperty};
 
@@ -28,11 +27,9 @@ impl InternState<'_> {
         let constraints = self.convert_records(&semantics.constraints, symbols)?;
         let callable_signatures = self.convert_records(&semantics.callable_signatures, symbols)?;
 
-        let generic_declarations =
-            self.convert_generic_declarations(semantics, symbols, &constraints)?;
+        let generic_declarations = self.convert_generic_declarations(semantics, symbols, &constraints)?;
 
-        let callable_parameter_defaults =
-            self.convert_records(&semantics.callable_parameter_defaults, symbols)?;
+        let callable_parameter_defaults = self.convert_records(&semantics.callable_parameter_defaults, symbols)?;
 
         let predicate_definitions = self.convert_records(&semantics.predicate_definitions, symbols)?;
         let declared_types = self.convert_records(&semantics.declared_types, symbols)?;
@@ -42,13 +39,8 @@ impl InternState<'_> {
         let coherence = self.convert_coherence(semantics, symbols)?;
         let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
-        let implementations = self.convert_implementations(
-            semantics,
-            symbols,
-            &coherence,
-            &constraints,
-            &target_dependencies,
-        )?;
+        let implementations =
+            self.convert_implementations(semantics, symbols, &coherence, &constraints, &target_dependencies)?;
 
         let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
         let runtime_requirements = self.convert_runtime_requirements(semantics, symbols)?;
@@ -116,9 +108,7 @@ impl InternState<'_> {
 
                 let (implementation, trait_application) = (record.implementation, record.trait_application);
 
-                if matches!(implementation, ImplementationSymbolId::Inherent(_))
-                    != trait_application.is_none()
-                {
+                if matches!(implementation, ImplementationSymbolId::Inherent(_)) != trait_application.is_none() {
                     return Err(invalid_symbol(&input.implementation));
                 }
 
@@ -128,11 +118,7 @@ impl InternState<'_> {
                 let coherence = trait_application
                     .and_then(|trait_application| {
                         coherence.iter().find(|evidence| {
-                            evidence.key()
-                                == ImplementationRequirementKey::new(
-                                    subject.ty(),
-                                    trait_application,
-                                )
+                            evidence.key() == ImplementationRequirementKey::new(subject.ty(), trait_application)
                                 && evidence
                                     .participants()
                                     .iter()
@@ -255,10 +241,7 @@ impl InternState<'_> {
         lookup(&self.types, id.to_index())
     }
 
-    pub(super) fn constant_value_id(
-        &self,
-        id: InterfaceConstantValueId,
-    ) -> Option<ConstantValueId> {
+    pub(super) fn constant_value_id(&self, id: InterfaceConstantValueId) -> Option<ConstantValueId> {
         lookup(&self.constant_values, id.to_index())
     }
 
@@ -273,24 +256,15 @@ impl InternState<'_> {
         lookup(&self.dependency_contracts, id.to_index())
     }
 
-    pub(super) fn substitution_id(
-        &self,
-        id: InterfaceGenericSubstitutionId,
-    ) -> Option<GenericSubstitutionId> {
+    pub(super) fn substitution_id(&self, id: InterfaceGenericSubstitutionId) -> Option<GenericSubstitutionId> {
         lookup(&self.substitutions, id.to_index())
     }
 
-    pub(super) fn trait_application_id(
-        &self,
-        id: InterfaceTraitApplicationId,
-    ) -> Option<TraitApplicationId> {
+    pub(super) fn trait_application_id(&self, id: InterfaceTraitApplicationId) -> Option<TraitApplicationId> {
         lookup(&self.trait_applications, id.to_index())
     }
 
-    pub(super) fn callable_instance_id(
-        &self,
-        id: InterfaceCallableInstanceId,
-    ) -> Option<CallableInstanceId> {
+    pub(super) fn callable_instance_id(&self, id: InterfaceCallableInstanceId) -> Option<CallableInstanceId> {
         lookup(&self.callable_instances, id.to_index())
     }
 

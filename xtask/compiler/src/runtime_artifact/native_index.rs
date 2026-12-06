@@ -11,9 +11,7 @@ use bray_symbols::{NativeLinkKind, NativeLinkRequirement};
 use bray_target::{NativeTarget, TargetOutputKind};
 use sha2::{Digest, Sha256};
 
-use super::command::{
-    BuiltComponent, BuiltSupportComponent, CommandError, RuntimeArchiveKind, runtime_role_archive,
-};
+use super::command::{BuiltComponent, BuiltSupportComponent, CommandError, RuntimeArchiveKind, runtime_role_archive};
 
 #[derive(Debug)]
 pub(super) struct PublishedNativeIndex {
@@ -42,8 +40,7 @@ pub(super) fn publish(
             let components = components
                 .iter()
                 .filter(|component| {
-                    component.kind != RuntimeArchiveKind::TestHost
-                        || purpose == RuntimeArtifactPurpose::TestRunner
+                    component.kind != RuntimeArchiveKind::TestHost || purpose == RuntimeArtifactPurpose::TestRunner
                 })
                 .filter(|component| {
                     purpose != RuntimeArtifactPurpose::TestRunner
@@ -60,20 +57,14 @@ pub(super) fn publish(
                 .iter()
                 .flat_map(|component| {
                     // A combined component supplies every archive owner advertised by its roles.
-                    component
-                        .kind
-                        .runtime_roles()
-                        .filter_map(runtime_role_archive)
-                        .chain([component.kind])
+                    component.kind.runtime_roles().filter_map(runtime_role_archive).chain([component.kind])
                 })
                 .map(RuntimeArchiveKind::archive_stem)
                 .collect::<BTreeSet<_>>();
 
             for component in components {
-                let native_links = super::native_link::runtime_native_link_requirements(
-                    target,
-                    &component.native_links,
-                );
+                let native_links =
+                    super::native_link::runtime_native_link_requirements(target, &component.native_links);
 
                 if let Some(owner) = super::bootstrap::BrayRuntimeComponent::ALL
                     .into_iter()
@@ -89,13 +80,7 @@ pub(super) fn publish(
                         &mut groups,
                     )?;
                 } else {
-                    collect_archive(
-                        target,
-                        &component.archive,
-                        &native_links,
-                        &payloads,
-                        &mut units,
-                    )?;
+                    collect_archive(target, &component.archive, &native_links, &payloads, &mut units)?;
                 }
             }
 
@@ -107,13 +92,9 @@ pub(super) fn publish(
             }
 
             let index = NativeArtifactIndex::try_new(target, producer, units.into_values(), groups)
-                .expect(
-                    "runtime publication must preserve valid package unit and retention contracts",
-                );
+                .expect("runtime publication must preserve valid package unit and retention contracts");
 
-            let bytes = index
-                .encode()
-                .map_err(CommandError::RuntimePartitionIndex)?;
+            let bytes = index.encode().map_err(CommandError::RuntimePartitionIndex)?;
 
             let file_name = format!("runtime-{}-native-index.json", purpose.as_str());
             let path = output.join(&file_name);
@@ -128,9 +109,7 @@ pub(super) fn publish(
         })
         .collect::<Result<Vec<_>, CommandError>>()?;
 
-    Ok(published
-        .try_into()
-        .expect("one native index per runtime purpose"))
+    Ok(published.try_into().expect("one native index per runtime purpose"))
 }
 
 fn collect_package(
@@ -155,11 +134,7 @@ fn collect_package(
         .expect("runtime producer native package must authenticate")
         .expect("runtime producer must publish native units");
 
-    assert_eq!(
-        index.target(),
-        target,
-        "runtime package must use its requested target"
-    );
+    assert_eq!(index.target(), target, "runtime package must use its requested target");
 
     // Retention groups share their immutable digest arrays with the original package.
     groups.extend(index.co_retention_groups().iter().cloned());
@@ -225,12 +200,7 @@ fn insert_unit(
 
     fs::write(&path, bytes).map_err(|error| CommandError::write(&path, error))?;
 
-    let links = units
-        .get(&digest)
-        .into_iter()
-        .flat_map(|unit| unit.native_links())
-        .chain(unit.native_links())
-        .cloned();
+    let links = units.get(&digest).into_iter().flat_map(|unit| unit.native_links()).chain(unit.native_links()).cloned();
 
     // Index metadata is immutable and shared across publication purposes.
     let contribution = NativeUnit::new(digest, unit.kind(), unit.summary().clone(), links)

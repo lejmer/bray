@@ -1,14 +1,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_bound_tree::{
-    CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation,
-};
+use bray_bound_tree::{CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirHelperReference, MirOperand, MirOperationKind, MirPlace,
-    MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind,
-    MirUnit, MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
+    MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
 };
 use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, TypeId};
 
@@ -17,10 +15,7 @@ use crate::{SyntheticLoweringContext, SyntheticLoweringError};
 /// Resolves established checked semantics for generated observational predicate bodies.
 pub trait PredicateLoweringContext: SyntheticLoweringContext {
     /// Returns the complete source or imported checked expression graph.
-    fn predicate_template(
-        &self,
-        reference: &MirPredicateReference,
-    ) -> Result<Arc<CheckedTemplate>, Self::Error>;
+    fn predicate_template(&self, reference: &MirPredicateReference) -> Result<Arc<CheckedTemplate>, Self::Error>;
     /// Substitutes a type in the selected concrete predicate specialization.
     fn predicate_type(&self, ty: TypeId) -> Result<TypeId, Self::Error>;
     /// Materializes one compile-time-only term in the selected specialization.
@@ -44,10 +39,7 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         callable: bray_symbols::CallableInstanceData,
     ) -> Result<Option<bray_compiler_known::ImplementationHook>, Self::Error>;
     /// Returns a selected field's established declaration ordinal.
-    fn predicate_input_ordinal(
-        &self,
-        field: bray_bound_tree::ConstructionInputId,
-    ) -> Result<u32, Self::Error>;
+    fn predicate_input_ordinal(&self, field: bray_bound_tree::ConstructionInputId) -> Result<u32, Self::Error>;
     /// Reuses a term's selected callable and implementation.
     fn predicate_instance_call(
         &self,
@@ -62,11 +54,7 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         selected: &bray_bound_tree::CheckedTemplateIndexCall,
     ) -> Result<TypeId, Self::Error>;
     /// Resolves a declared projection after substituting its subject type.
-    fn predicate_field_type(
-        &self,
-        subject: TypeId,
-        field: bray_ir::MirFieldReference,
-    ) -> Result<TypeId, Self::Error>;
+    fn predicate_field_type(&self, subject: TypeId, field: bray_ir::MirFieldReference) -> Result<TypeId, Self::Error>;
     /// Concretizes the already-selected callable or predicate and optional implementation.
     fn predicate_call(
         &self,
@@ -107,14 +95,9 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
     let reference = key.reference();
 
     let template = match reference {
-        MirPredicateReference::Condition {
-            condition,
-            input_types,
-        } => Arc::new(super::terms::condition_template(
-            context,
-            *condition,
-            input_types,
-        )?),
+        MirPredicateReference::Condition { condition, input_types } => {
+            Arc::new(super::terms::condition_template(context, *condition, input_types)?)
+        }
         _ => context.predicate_template(reference)?,
     };
 
@@ -131,9 +114,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
         target.clone(),
     );
 
-    let entry = builder
-        .push_block(source.clone(), MirBlockKind::Ordinary)
-        .map_err(capacity)?;
+    let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
     let boolean = context.representation_type(RepresentationRole::ScalarBool)?;
     let mut inputs = Vec::new();
@@ -168,11 +149,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
             | CheckedTemplateInputKind::Parameter(_)
             | CheckedTemplateInputKind::PostconditionResult => {
                 let storage = builder
-                    .push_storage(
-                        source.clone(),
-                        MirStorageKind::BorrowedParameter(ordinal),
-                        ty,
-                    )
+                    .push_storage(source.clone(), MirStorageKind::BorrowedParameter(ordinal), ty)
                     .map_err(capacity)?;
 
                 ordinal += 1;
@@ -197,9 +174,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
     for (ordinal, node) in template.nodes().iter().enumerate() {
         if let CheckedTemplateOperation::Temporary(temporary) = node.operation() {
             temporary_nodes[usize::try_from(temporary.raw()).expect("checked temporary fits host")]
-                .get_or_insert(CheckedTemplateNodeId::new(
-                    u32::try_from(ordinal).expect("checked node fits its ID"),
-                ));
+                .get_or_insert(CheckedTemplateNodeId::new(u32::try_from(ordinal).expect("checked node fits its ID")));
         }
     }
 
@@ -224,19 +199,9 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 
     let (block, value) = lowerer.node(entry, result)?;
 
-    assert_eq!(
-        lowerer.builder.operand_type(&value),
-        boolean,
-        "checked runtime predicate returns Boolean"
-    );
+    assert_eq!(lowerer.builder.operand_type(&value), boolean, "checked runtime predicate returns Boolean");
 
-    lowerer.terminate(
-        block,
-        MirTerminatorKind::Return {
-            value: Some(value),
-            report: None,
-        },
-    )?;
+    lowerer.terminate(block, MirTerminatorKind::Return { value: Some(value), report: None })?;
 
     lowerer.finish_edges();
 
@@ -248,11 +213,7 @@ pub(super) fn capacity<E: From<SyntheticLoweringError>>(cause: bray_ir::MirCapac
 }
 
 impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
-    pub(in crate::predicate) fn integer(
-        &self,
-        ty: TypeId,
-        value: u64,
-    ) -> Result<MirOperand, C::Error> {
+    pub(in crate::predicate) fn integer(&self, ty: TypeId, value: u64) -> Result<MirOperand, C::Error> {
         crate::operand::integer_constant(self.context.semantic_values(), ty, value)
             .map_err(|cause| crate::SyntheticLoweringError::SemanticValue(cause).into())
     }
@@ -265,15 +226,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         right: MirOperand,
         ty: TypeId,
     ) -> Result<MirOperand, C::Error> {
-        self.value(
-            block,
-            MirOperationKind::Binary {
-                operator,
-                left,
-                right,
-            },
-            ty,
-        )
+        self.value(block, MirOperationKind::Binary { operator, left, right }, ty)
     }
 
     pub(super) fn value(
@@ -284,14 +237,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     ) -> Result<MirOperand, C::Error> {
         let operation = self.local_operation(block, operation)?;
 
-        let result = self
-            .builder
-            .push_operation(block, self.source.clone(), operation, Some(ty))
-            .map_err(capacity)?;
+        let result = self.builder.push_operation(block, self.source.clone(), operation, Some(ty)).map_err(capacity)?;
 
-        let value = result
-            .result()
-            .expect("value-producing predicate operation retains its SSA result");
+        let value = result.result().expect("value-producing predicate operation retains its SSA result");
 
         self.value_blocks.insert(value, block);
 
@@ -310,9 +258,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         // Retain the small operation and shared child lists across recursive MIR construction.
-        let node = self.template.nodes()
-            [usize::try_from(id.raw()).expect("checked template index fits the host")]
-        .clone();
+        let node =
+            self.template.nodes()[usize::try_from(id.raw()).expect("checked template index fits the host")].clone();
 
         let ty = self.context.predicate_type(node.ty())?;
 
@@ -320,39 +267,31 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             CheckedTemplateOperation::LoopValue { .. } => {
                 panic!("loop state is lowered only under its owning kernel")
             }
-            operation @ CheckedTemplateOperation::Loop { .. } => {
-                self.loop_value(block, id, operation, ty)?
-            }
+            operation @ CheckedTemplateOperation::Loop { .. } => self.loop_value(block, id, operation, ty)?,
             CheckedTemplateOperation::ArrayElement { .. } => {
                 panic!("checked array element is lowered only under its transform binding")
             }
-            CheckedTemplateOperation::ArrayTransform {
-                subject,
-                element,
-                value,
-            } => self.array_transform(block, *subject, *element, *value, ty)?,
-            CheckedTemplateOperation::Unreachable => panic!(
-                "excluded template value is lowered only as a terminating conditional alternative"
-            ),
+            CheckedTemplateOperation::ArrayTransform { subject, element, value } => {
+                self.array_transform(block, *subject, *element, *value, ty)?
+            }
+            CheckedTemplateOperation::Unreachable => {
+                panic!("excluded template value is lowered only as a terminating conditional alternative")
+            }
             CheckedTemplateOperation::Input(input) => (
                 block,
-                self.inputs
-                    [usize::try_from(input.raw()).expect("checked input index fits the host")]
-                .as_ref()
-                .expect("runtime expression cannot read a type-only input")
-                .clone(),
+                self.inputs[usize::try_from(input.raw()).expect("checked input index fits the host")]
+                    .as_ref()
+                    .expect("runtime expression cannot read a type-only input")
+                    .clone(),
             ),
             CheckedTemplateOperation::Sequence { before, value } => {
                 let (continued, _) = self.node(block, *before)?;
 
                 self.node(continued, *value)?
             }
-            CheckedTemplateOperation::Update {
-                subject,
-                base,
-                component,
-                value,
-            } => self.update(block, *subject, *base, *component, *value)?,
+            CheckedTemplateOperation::Update { subject, base, component, value } => {
+                self.update(block, *subject, *base, *component, *value)?
+            }
             CheckedTemplateOperation::StateAfter { operation, ordinal } => {
                 let (block, _) = self.node(block, *operation)?;
 
@@ -396,20 +335,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             CheckedTemplateOperation::MachineUnary { operation, operand } => {
                 let (continued, operand) = self.node(block, *operand)?;
 
-                (
-                    continued,
-                    self.machine_unary(continued, *operation, operand, ty)?,
-                )
+                (continued, self.machine_unary(continued, *operation, operand, ty)?)
             }
-            CheckedTemplateOperation::MachineBinary {
-                operation,
-                left,
-                right,
-            } => {
+            CheckedTemplateOperation::MachineBinary { operation, left, right } => {
                 let operand_type = self.context.predicate_type(
-                    self.template.nodes()
-                        [usize::try_from(left.raw()).expect("checked operand fits host")]
-                    .ty(),
+                    self.template.nodes()[usize::try_from(left.raw()).expect("checked operand fits host")].ty(),
                 )?;
 
                 let operand_type = self.context.semantic_values().unborrowed_type(operand_type);
@@ -424,47 +354,22 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 operation: bray_symbols::ConstantBinaryOperation::LogicalAnd,
                 left,
                 right,
-            } => self.short_circuit(
-                block,
-                bray_bound_tree::CheckedTemplateShortCircuitKind::And,
-                *left,
-                *right,
-            )?,
+            } => self.short_circuit(block, bray_bound_tree::CheckedTemplateShortCircuitKind::And, *left, *right)?,
             CheckedTemplateOperation::Binary {
                 operation: bray_symbols::ConstantBinaryOperation::LogicalOr,
                 left,
                 right,
-            } => self.short_circuit(
-                block,
-                bray_bound_tree::CheckedTemplateShortCircuitKind::Or,
-                *left,
-                *right,
-            )?,
-            CheckedTemplateOperation::Binary {
-                operation,
-                left,
-                right,
-            } => {
+            } => self.short_circuit(block, bray_bound_tree::CheckedTemplateShortCircuitKind::Or, *left, *right)?,
+            CheckedTemplateOperation::Binary { operation, left, right } => {
                 let (continued, left) = self.node(block, *left)?;
 
                 let (continued, right) = self.node(continued, *right)?;
 
                 self.binary(continued, *operation, left, right, ty)?
             }
-            CheckedTemplateOperation::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs,
-            } => self.conditional(
-                block,
-                id,
-                *condition,
-                *when_true,
-                *when_false,
-                state_outputs,
-                ty,
-            )?,
+            CheckedTemplateOperation::Conditional { condition, when_true, when_false, state_outputs } => {
+                self.conditional(block, id, *condition, *when_true, *when_false, state_outputs, ty)?
+            }
             CheckedTemplateOperation::ShortCircuit { kind, left, right } => {
                 self.short_circuit(block, *kind, *left, *right)?
             }
@@ -490,10 +395,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 ordered.sort_by_key(|(ordinal, _)| *ordinal);
 
-                let inputs = ordered
-                    .into_iter()
-                    .map(|(_, value)| value)
-                    .collect::<Vec<_>>();
+                let inputs = ordered.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
 
                 let states = state_inputs.as_ref().map(|ordinals| {
                     let mut states = vec![None; inputs.len()];
@@ -506,7 +408,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                             panic!("mutable observation input retains its private owner place: {value:?}");
                         };
 
-                        assert!(self.private_homes.contains(&place.storage()), "observation mutates only its private owner storage");
+                        assert!(
+                            self.private_homes.contains(&place.storage()),
+                            "observation mutates only its private owner storage"
+                        );
+
                         states[index] = Some(value.clone());
                     }
 
@@ -529,14 +435,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 result
             }
-            CheckedTemplateOperation::Declaration {
-                declaration,
-                substitution,
-            } => (
-                block,
-                self.context
-                    .predicate_declaration(*declaration, *substitution, ty)?,
-            ),
+            CheckedTemplateOperation::Declaration { declaration, substitution } => {
+                (block, self.context.predicate_declaration(*declaration, *substitution, ty)?)
+            }
             CheckedTemplateOperation::Convert { value, target } => {
                 let (continued, value) = self.node(block, *value)?;
 
@@ -544,9 +445,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 (continued, self.convert(continued, value, target)?)
             }
-            CheckedTemplateOperation::Temporary(temporary) => {
-                self.materialized(block, id, *temporary)?
-            }
+            CheckedTemplateOperation::Temporary(temporary) => self.materialized(block, id, *temporary)?,
             operation => self.structural(block, operation, ty)?,
         };
 
@@ -555,8 +454,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 .context
                 .semantic_values()
                 .intern_type(bray_symbols::TypeData::ExactInteger {
-                    bits: std::num::NonZeroU16::new(u16::from(bits.get()))
-                        .expect("checked width is nonzero"),
+                    bits: std::num::NonZeroU16::new(u16::from(bits.get())).expect("checked width is nonzero"),
                     signed: false,
                 })
                 .map_err(crate::SyntheticLoweringError::SemanticValue)?;

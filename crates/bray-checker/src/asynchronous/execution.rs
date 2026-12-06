@@ -4,8 +4,7 @@ use bray_bound_tree::{AnyBoundNodeId, BoundCallableTarget};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    CallableExecution, DeclaredStorageShape, GenericArgument, TypeAssociatedLifecycleSlot,
-    TypeData, TypeId,
+    CallableExecution, DeclaredStorageShape, GenericArgument, TypeAssociatedLifecycleSlot, TypeData, TypeId,
 };
 
 use super::cleanup::CleanupShapeResolver;
@@ -57,8 +56,7 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
     property: ExecutionProperty,
     mode: ExecutionCleanupMode,
     node: AnyBoundNodeId,
-) -> Result<DiagnosticResult<Option<Vec<ExecutionDependency>>>, CheckerQueryError<C::UpstreamError>>
-{
+) -> Result<DiagnosticResult<Option<Vec<ExecutionDependency>>>, CheckerQueryError<C::UpstreamError>> {
     let mut resolver = CleanupShapeResolver::new(request);
     let mut pending = vec![ty];
     let mut visited = BTreeSet::new();
@@ -98,17 +96,13 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
                     pending.push(*element);
                 }
             }
-            TypeData::Named {
-                definition,
-                substitution,
-            } => {
+            TypeData::Named { definition, substitution } => {
                 let role = crate::representation::type_representation(request, ty);
 
                 match role {
                     Some(RepresentationRole::Future | RepresentationRole::Task) => valid = false,
                     Some(RepresentationRole::String | RepresentationRole::PanicReport) => {
-                        valid &= mode == ExecutionCleanupMode::Admission
-                            || property == ExecutionProperty::Total
+                        valid &= mode == ExecutionCleanupMode::Admission || property == ExecutionProperty::Total
                     }
                     Some(
                         RepresentationRole::Result
@@ -119,46 +113,38 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
                             continue;
                         }
 
-                        let substitution = request
-                            .semantic_values()
-                            .generic_substitution_data(*substitution);
+                        let substitution = request.semantic_values().generic_substitution_data(*substitution);
 
-                        pending.extend(substitution.bindings().iter().filter_map(|binding| {
-                            match binding.argument() {
-                                GenericArgument::Type(ty) => Some(ty),
-                                GenericArgument::Constant(_) => None,
-                            }
+                        pending.extend(substitution.bindings().iter().filter_map(|binding| match binding.argument() {
+                            GenericArgument::Type(ty) => Some(ty),
+                            GenericArgument::Constant(_) => None,
                         }));
                     }
                     Some(_) => {}
                     None => {
-                        for slot in [
-                            TypeAssociatedLifecycleSlot::Finalizer,
-                            TypeAssociatedLifecycleSlot::Destructor,
-                        ] {
+                        for slot in [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor] {
                             let selected = request.context().lifecycle_callable(ty, slot)?;
 
                             // The aggregate owns diagnostics beyond the selected query result.
-                            resolver
-                                .diagnostics
-                                .add_range(selected.diagnostics().clone());
+                            resolver.diagnostics.add_range(selected.diagnostics().clone());
 
                             valid &= !selected.diagnostics().has_errors();
 
                             if let Some((callable, signature)) = selected.value() {
-                                let callable_type = request
-                                    .semantic_values()
-                                    .type_data(signature.callable_type());
+                                let callable_type = request.semantic_values().type_data(signature.callable_type());
 
-                                let TypeData::Callable(callable_type) = callable_type
-                                else {
+                                let TypeData::Callable(callable_type) = callable_type else {
                                     valid = false;
                                     continue;
                                 };
 
                                 let dependency = lifecycle_execution_dependency(
-                                    request, (*callable, signature.result(), callable_type.execution()), slot,
-                                    mode, property, node,
+                                    request,
+                                    (*callable, signature.result(), callable_type.execution()),
+                                    slot,
+                                    mode,
+                                    property,
+                                    node,
                                 );
 
                                 if let Some(dependency) = dependency {
@@ -177,9 +163,7 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
                         let representation = request.declared_type_representation(*definition)?;
 
                         // Retain representation diagnostics after this type has been traversed.
-                        resolver
-                            .diagnostics
-                            .add_range(representation.diagnostics().clone());
+                        resolver.diagnostics.add_range(representation.diagnostics().clone());
 
                         valid &= !representation.value().is_recovered();
 
@@ -212,8 +196,5 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    Ok(DiagnosticResult::new(
-        valid.then_some(dependencies),
-        resolver.diagnostics,
-    ))
+    Ok(DiagnosticResult::new(valid.then_some(dependencies), resolver.diagnostics))
 }

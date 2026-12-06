@@ -1,14 +1,11 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{source_function_dependencies};
+use crate::compilation::result_dependencies::source_function_dependencies;
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn nullable_acquisition_contract_follows_the_present_owner() {
     for (body, valid) in [
-        (
-            "let value = acquire(); match consume value { case ?guard { observe(guard); } case none {} }",
-            true,
-        ),
+        ("let value = acquire(); match consume value { case ?guard { observe(guard); } case none {} }", true),
         (
             "let value = acquire(); match consume value { case ?guard { let mut changed = guard; changed.active = false; observe(changed); } case none {} }",
             false,
@@ -22,10 +19,7 @@ fn nullable_acquisition_contract_follows_the_present_owner() {
             "let value = acquire(); match consume value { case ?guard { observe(guard); observe(guard); } case none {} }",
             false,
         ),
-        (
-            "let guard: Guard = { active = true }; observe(guard);",
-            false,
-        ),
+        ("let guard: Guard = { active = true }; observe(guard);", false),
     ] {
         let source = format!(
             r#"
@@ -121,33 +115,50 @@ fn nullable_borrowed_witnesses_preserve_their_portable_guards() {
 
         let checked = crate::test_support::source_function_lowering(&application, "forward");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:#?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:#?}");
     }
 }
 
 #[test]
 fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
     for (deferred, promise, source_owner, route, valid) in [
-        (false, true, "owner", "direct", true), (false, false, "owner", "direct", false),
-        (false, true, "other", "direct", false), (true, true, "owner", "direct", true),
-        (true, false, "owner", "direct", false), (true, true, "other", "direct", false),
-        (false, true, "owner", "await", true), (false, false, "owner", "await", false),
-        (false, true, "other", "await", false), (false, true, "owner", "inactive_drop", true),
+        (false, true, "owner", "direct", true),
+        (false, false, "owner", "direct", false),
+        (false, true, "other", "direct", false),
+        (true, true, "owner", "direct", true),
+        (true, false, "owner", "direct", false),
+        (true, true, "other", "direct", false),
+        (false, true, "owner", "await", true),
+        (false, false, "owner", "await", false),
+        (false, true, "other", "await", false),
+        (false, true, "owner", "inactive_drop", true),
         (false, false, "owner", "inactive_drop", false),
     ] {
-        let asynchronous = if deferred { "async " } else { "" };
-        let caller_async = if deferred || route != "direct" { "async " } else { "" };
+        let asynchronous = if deferred {
+            "async "
+        } else {
+            ""
+        };
 
-        let execute = if deferred { "let mutation = trusted mutate(owner);\n                await mutation;" }
-            else { "trusted mutate(owner);" };
+        let caller_async = if deferred || route != "direct" {
+            "async "
+        } else {
+            ""
+        };
+
+        let execute = if deferred {
+            "let mutation = trusted mutate(owner);\n                await mutation;"
+        } else {
+            "trusted mutate(owner);"
+        };
 
         let extraction = match route {
-            "direct" => format!("let outgoing = std.memory.replace_value<(Owner?)>({source_owner}, none);\n                consume_optional(outgoing);"),
-            "await" => format!("let extraction = forward_owner({source_owner});\n                let outgoing = await extraction;\n                consume_optional(outgoing);"),
+            "direct" => format!(
+                "let outgoing = std.memory.replace_value<(Owner?)>({source_owner}, none);\n                consume_optional(outgoing);"
+            ),
+            "await" => format!(
+                "let extraction = forward_owner({source_owner});\n                let outgoing = await extraction;\n                consume_optional(outgoing);"
+            ),
             "inactive_drop" => r#"
                 {
                     let extraction = forward_owner(owner);
@@ -155,15 +166,19 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 }
 
                 observe_optional(&owner);
-            "#.to_owned(),
+            "#
+            .to_owned(),
             _ => unreachable!(),
         };
 
         let postcondition = if promise {
             "ensures(owner matches none || trusted optional_owner(owner = &owner))"
-        } else { "" };
+        } else {
+            ""
+        };
 
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
             using std.memory;
 
@@ -229,18 +244,22 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
                 {execute}
                 {extraction}
             }}
-        "#);
+        "#
+        );
 
-        let application = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &source);
+        let application =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
         if route == "await" {
             let published = source_function_dependencies(&application, "forward_owner");
 
-            assert!(published.owned_result().transfers().any(|transfer| {
-                transfer.output().is_empty()
-                    && transfer.preservation() == &bray_symbols::DependencyValuePreservation::all()
-            }), "checked extraction preserves the complete inline value, including its nullable tag: {published:?}");
+            assert!(
+                published.owned_result().transfers().any(|transfer| {
+                    transfer.output().is_empty()
+                        && transfer.preservation() == &bray_symbols::DependencyValuePreservation::all()
+                }),
+                "checked extraction preserves the complete inline value, including its nullable tag: {published:?}"
+            );
         }
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
@@ -248,13 +267,17 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
         let diagnostics = checked.diagnostics();
 
         assert_eq!(
-            !diagnostics.has_errors(), valid,
+            !diagnostics.has_errors(),
+            valid,
             "deferred={deferred} promise={promise} source={source_owner} route={route}: {diagnostics:#?}; forward ownership: {:?}",
             source_function_dependencies(&application, "forward_owner").owned_result(),
         );
 
         if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingTrustedObligationNotProven);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                diagnostics,
+                DiagnosticKind::CheckingTrustedObligationNotProven,
+            );
         }
     }
 }
@@ -324,9 +347,8 @@ fn nested_nullable_extraction_preserves_selected_entry_carrier() {
         }
     "#;
 
-    let application = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), source,
-    );
+    let application =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
 
     let checked = |name| crate::test_support::source_function_lowering(&application, name);
 
@@ -405,10 +427,7 @@ fn nullable_aggregate_elements_keep_their_outer_discriminant() {
         ("let values: [(u32?)?; 1] = [outer];", "values[0]"),
         ("let values: [(u32?)?; 1] = [outer; 1];", "values[0]"),
     ] {
-        for (condition, valid) in [
-            ("result matches none", false),
-            ("!(result matches none)", true),
-        ] {
+        for (condition, valid) in [("result matches none", false), ("!(result matches none)", true)] {
             let source = format!(
                 r#"
                 module app;
@@ -479,11 +498,7 @@ fn union_variant_contracts_share_checked_branch_evidence() {
             .execution_properties(source_function_body_key(&application, name))
             .expect("fixture callable must resolve its execution properties");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{name}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
     }
 }
 
@@ -491,16 +506,8 @@ fn union_variant_contracts_share_checked_branch_evidence() {
 fn union_variant_contracts_do_not_survive_replacement_or_prove_payload_tests() {
     for (action, pattern, valid) in [
         ("", "Ok(_)", true),
-        (
-            "let replacement: Result<u32, u32> = Error(9); holder.value = replacement;",
-            "Ok(_)",
-            false,
-        ),
-        (
-            "let replacement: Result<u32, u32> = Ok(9); holder.value = replacement;",
-            "Ok(_)",
-            true,
-        ),
+        ("let replacement: Result<u32, u32> = Error(9); holder.value = replacement;", "Ok(_)", false),
+        ("let replacement: Result<u32, u32> = Ok(9); holder.value = replacement;", "Ok(_)", true),
         ("change(holder);", "Ok(_)", false),
         ("", "Ok(0)", false),
     ] {
@@ -766,10 +773,14 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
         bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
-            assert!(diagnostics.iter().any(|diagnostic| matches!(diagnostic.kind(),
-                DiagnosticKind::CheckingTrustedObligationNotProven
-                    | DiagnosticKind::CheckingTrustedWitnessTransferNotProven
-            )), "{diagnostics:#?}");
+            assert!(
+                diagnostics.iter().any(|diagnostic| matches!(
+                    diagnostic.kind(),
+                    DiagnosticKind::CheckingTrustedObligationNotProven
+                        | DiagnosticKind::CheckingTrustedWitnessTransferNotProven
+                )),
+                "{diagnostics:#?}"
+            );
         }
     }
 }
@@ -817,7 +828,11 @@ fn pattern_tests_state_facts_about_nullable_payloads() {
 
         let application = compilation(&source);
 
-        let functions: &[_] = if caller { &["produce", "caller"] } else { &["produce"] };
+        let functions: &[_] = if caller {
+            &["produce", "caller"]
+        } else {
+            &["produce"]
+        };
 
         for function in functions {
             let checked = application
@@ -839,7 +854,11 @@ fn pattern_test_alternatives_state_tuple_and_union_payload_literals() {
         ("Result<u32, u32>", "Error(4)", true),
         ("Result<u32, u32>", "Ok(2)", false),
     ] {
-        let pattern = if result.starts_with('(') { "(1, _) | (_, 2)" } else { "Ok(1) | Error(_)" };
+        let pattern = if result.starts_with('(') {
+            "(1, _) | (_, 2)"
+        } else {
+            "Ok(1) | Error(_)"
+        };
 
         let source = format!(
             r#"

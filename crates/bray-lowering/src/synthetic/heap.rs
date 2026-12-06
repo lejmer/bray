@@ -1,11 +1,10 @@
 use bray_bound_tree::{BoundCallResult, CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallFailureEdge, MirCallTarget, MirCallableReference,
-    MirCapacityError, MirCleanupEdge, MirCleanupPhase, MirEdge, MirMemoryOperation, MirOperand,
-    MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor,
-    MirStandardLibraryHelper, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    MirUnitId,
+    MirBlockId, MirBlockKind, MirCall, MirCallFailureEdge, MirCallTarget, MirCallableReference, MirCapacityError,
+    MirCleanupEdge, MirCleanupPhase, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
+    MirProjection, MirProjectionKind, MirSourceAnchor, MirStandardLibraryHelper, MirStorageKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitId,
 };
 use bray_symbols::{CallableAbi, CallableDefinitionId, TypeData, TypeId};
 
@@ -88,39 +87,30 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             target,
         } = input;
 
-        let missing =
-            || panic!("synthetic lowering callable {definition:?} must have a result type");
+        let missing = || panic!("synthetic lowering callable {definition:?} must have a result type");
 
         let source = MirSourceAnchor::CompilerProvidedCallable(definition);
 
-        let mut builder =
-            MirUnitBuilder::for_compiler_provided_callable(
-                bray_mir_construction::MirConstructionCapability::obtain(),
-                unit,
-                definition,
-                target.clone(),
-            );
+        let mut builder = MirUnitBuilder::for_compiler_provided_callable(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            unit,
+            definition,
+            target.clone(),
+        );
 
         let invalid = |cause| self.capacity_error(cause);
 
-        let entry = builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .map_err(invalid)?;
+        let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(invalid)?;
 
-        let storage = builder
-            .push_storage(source.clone(), MirStorageKind::Parameter(0), parameter_type)
-            .map_err(invalid)?;
+        let storage =
+            builder.push_storage(source.clone(), MirStorageKind::Parameter(0), parameter_type).map_err(invalid)?;
 
         let parameter = MirPlace::new(storage, [], parameter_type);
 
         let (end, returned) = match method {
-            HeapStorageMethod::Create => self.push_heap_construction(
-                &mut builder,
-                entry,
-                &source,
-                parameter,
-                result.unwrap_or_else(missing),
-            )?,
+            HeapStorageMethod::Create => {
+                self.push_heap_construction(&mut builder, entry, &source, parameter, result.unwrap_or_else(missing))?
+            }
             HeapStorageMethod::Borrow | HeapStorageMethod::BorrowMut => {
                 let pointer = self.heap_stored_pointer(parameter)?;
                 let result = result.unwrap_or_else(missing);
@@ -129,10 +119,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     &mut builder,
                     entry,
                     &source,
-                    CheckedMemoryOperationKind::Reinterpret {
-                        source: element,
-                        target: element,
-                    },
+                    CheckedMemoryOperationKind::Reinterpret { source: element, target: element },
                     [pointer],
                     Some(result),
                 )
@@ -148,11 +135,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     entry,
                     &source,
                     CheckedMemoryOperationKind::RawDeallocate,
-                    [
-                        MirOperand::Move(parameter),
-                        layout[0].clone(),
-                        layout[1].clone(),
-                    ],
+                    [MirOperand::Move(parameter), layout[0].clone(), layout[1].clone()],
                     None,
                 )
                 .map_err(invalid)?;
@@ -161,14 +144,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             }
         };
 
-        builder.set_terminator(
-            end,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: returned,
-                report: None,
-            },
-        );
+        builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: returned, report: None });
 
         Ok(builder.finish(entry))
     }
@@ -177,19 +153,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let data = self.context.semantic_values().type_data(parameter.ty());
 
         let TypeData::Borrow { target, .. } = data else {
-            panic!(
-                "synthetic heap storage parameter must be a borrow, got {:?}",
-                parameter.ty()
-            );
+            panic!("synthetic heap storage parameter must be a borrow, got {:?}", parameter.ty());
         };
 
         Ok(MirOperand::Copy(MirPlace::new(
             parameter.storage(),
-            [MirProjection::new(
-                MirProjectionKind::Dereference,
-                parameter.ty(),
-                *target,
-            )],
+            [MirProjection::new(MirProjectionKind::Dereference, parameter.ty(), *target)],
             *target,
         )))
     }
@@ -201,9 +170,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         element: TypeId,
     ) -> Result<[MirOperand; 2], C::Error> {
-        let usize_type = self
-            .context
-            .representation_type(RepresentationRole::ScalarUsize)?;
+        let usize_type = self.context.representation_type(RepresentationRole::ScalarUsize)?;
 
         let query = |builder: &mut MirUnitBuilder, kind| -> Result<MirOperand, C::Error> {
             push_heap_memory(
@@ -215,16 +182,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 Some(usize_type),
             )
             .map_err(|cause| self.capacity_error(cause))?
-            .map_or_else(
-                || panic!("synthetic heap layout query for {element:?} must produce a value"),
-                Ok,
-            )
+            .map_or_else(|| panic!("synthetic heap layout query for {element:?} must produce a value"), Ok)
         };
 
-        Ok([
-            query(builder, MemoryLayoutQueryKind::Size)?,
-            query(builder, MemoryLayoutQueryKind::Alignment)?,
-        ])
+        Ok([query(builder, MemoryLayoutQueryKind::Size)?, query(builder, MemoryLayoutQueryKind::Alignment)?])
     }
 
     fn push_heap_construction(
@@ -238,28 +199,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let element = parameter.ty();
         let layout = self.push_heap_layout(builder, entry, source, element)?;
 
-        let allocator = self
-            .context
-            .standard_library_callable(MirStandardLibraryHelper::MemoryAllocate)?;
+        let allocator = self.context.standard_library_callable(MirStandardLibraryHelper::MemoryAllocate)?;
 
-        let byte_type = self
-            .context
-            .representation_type(RepresentationRole::ScalarU8)?;
+        let byte_type = self.context.representation_type(RepresentationRole::ScalarU8)?;
 
         let pointer_type = self
             .context
             .compiler_known_symbols()
-            .unary_representation_type(
-                self.context.semantic_values(),
-                RepresentationRole::RawPointer,
-                byte_type,
-            )
+            .unary_representation_type(self.context.semantic_values(), RepresentationRole::RawPointer, byte_type)
             .map_err(SyntheticLoweringError::SemanticValue)?
             .unwrap_or_else(|| {
-                panic!(
-                    "synthetic lowering contract violation: UnresolvedType {value:?}",
-                    value = byte_type
-                )
+                panic!("synthetic lowering contract violation: UnresolvedType {value:?}", value = byte_type)
             });
 
         let invalid = |cause| self.capacity_error(cause);
@@ -279,27 +229,18 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(invalid)?
             .result()
             .unwrap_or_else(|| {
-                panic!(
-                    "synthetic lowering contract violation: UnresolvedType {value:?}",
-                    value = pointer_type
-                )
+                panic!("synthetic lowering contract violation: UnresolvedType {value:?}", value = pointer_type)
             });
 
-        let completed = builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .map_err(invalid)?;
+        let completed = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(invalid)?;
 
-        let completed_allocation = builder
-            .push_block_parameter(completed, source.clone(), pointer_type)
-            .map_err(invalid)?;
+        let completed_allocation =
+            builder.push_block_parameter(completed, source.clone(), pointer_type).map_err(invalid)?;
 
-        let report_type = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
-        let report_storage = builder
-            .push_storage(source.clone(), MirStorageKind::Temporary, report_type)
-            .map_err(invalid)?;
+        let report_storage =
+            builder.push_storage(source.clone(), MirStorageKind::Temporary, report_type).map_err(invalid)?;
 
         let report = MirPlace::new(report_storage, [], report_type);
 
@@ -314,9 +255,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder,
             source,
             parameter.clone(),
-            crate::cleanup_outcome::CleanupFailure::Cancellation(Some(MirOperand::Move(
-                report.clone(),
-            ))),
+            crate::cleanup_outcome::CleanupFailure::Cancellation(Some(MirOperand::Move(report.clone()))),
         )?;
 
         builder.set_terminator(
@@ -335,10 +274,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             completed,
             source,
             CheckedMemoryOperationKind::Write { pointee: element },
-            [
-                MirOperand::Value(completed_allocation),
-                MirOperand::Move(parameter),
-            ],
+            [MirOperand::Value(completed_allocation), MirOperand::Move(parameter)],
             None,
         )
         .map_err(invalid)?;
@@ -347,10 +283,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder,
             completed,
             source,
-            CheckedMemoryOperationKind::Reinterpret {
-                source: byte_type,
-                target: element,
-            },
+            CheckedMemoryOperationKind::Reinterpret { source: byte_type, target: element },
             [MirOperand::Value(completed_allocation)],
             Some(result),
         )
@@ -368,9 +301,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<MirBlockId, C::Error> {
         let invalid = |cause| self.capacity_error(cause);
 
-        let failed = builder
-            .push_block(source.clone(), MirBlockKind::Ordinary)
-            .map_err(invalid)?;
+        let failed = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(invalid)?;
 
         let outcome = self.cleanup_outcome(builder, failed, source)?;
 
@@ -384,13 +315,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         }
         .map_err(invalid)?;
 
-        let broadcast = builder
-            .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
-            .map_err(invalid)?;
+        let broadcast = builder.push_block(source.clone(), MirBlockKind::CleanupBroadcast).map_err(invalid)?;
 
-        let resolution = builder
-            .push_block(source.clone(), MirBlockKind::LifecycleResolution)
-            .map_err(invalid)?;
+        let resolution = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution).map_err(invalid)?;
 
         builder.set_terminator(
             failed,
@@ -414,9 +341,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(invalid)?;
 
-        let broadcast = outcome
-            .check(builder, broadcast, source, false)
-            .map_err(invalid)?;
+        let broadcast = outcome.check(builder, broadcast, source, false).map_err(invalid)?;
 
         builder.set_terminator(
             broadcast,
@@ -440,12 +365,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(invalid)?;
 
-        let resolution = outcome
-            .check(builder, resolution, source, false)
-            .map_err(invalid)?;
+        let resolution = outcome.check(builder, resolution, source, false).map_err(invalid)?;
 
-        let completed =
-            self.finish_cleanup_outcome(builder, resolution, source, &outcome, &mut None)?;
+        let completed = self.finish_cleanup_outcome(builder, resolution, source, &outcome, &mut None)?;
 
         builder.set_terminator(completed, source.clone(), MirTerminatorKind::Unreachable);
 
@@ -463,20 +385,12 @@ fn push_heap_memory(
 ) -> Result<Option<MirOperand>, MirCapacityError> {
     let operands: Vec<_> = operands.into_iter().collect();
 
-    let types = operands
-        .iter()
-        .map(|operand| builder.operand_type(operand))
-        .collect::<Vec<_>>();
+    let types = operands.iter().map(|operand| builder.operand_type(operand)).collect::<Vec<_>>();
 
     let operation = MirMemoryOperation::new(kind, operands, types, result);
 
     Ok(builder
-        .push_operation(
-            block,
-            source.clone(),
-            MirOperationKind::Memory(Box::new(operation)),
-            result,
-        )?
+        .push_operation(block, source.clone(), MirOperationKind::Memory(Box::new(operation)), result)?
         .result()
         .map(MirOperand::Value))
 }

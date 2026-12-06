@@ -7,25 +7,18 @@ use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(super) fn operand(
-        &mut self,
-        operand: &MirOperand,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    pub(super) fn operand(&mut self, operand: &MirOperand) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         match operand {
-            MirOperand::Value(value) => Ok(self
-                .values
-                .get(value)
-                .copied()
-                .expect("translated MIR values must be available before use")),
+            MirOperand::Value(value) => {
+                Ok(self.values.get(value).copied().expect("translated MIR values must be available before use"))
+            }
             MirOperand::Immediate { value, ty } => {
                 let semantic = *ty;
                 let ty = self.types.map(semantic)?;
 
                 let value = match value {
                     MirImmediateValue::Boolean(value) => match ty {
-                        BasicTypeEnum::IntType(ty) => {
-                            Ok(ty.const_int(u64::from(*value), false).into())
-                        }
+                        BasicTypeEnum::IntType(ty) => Ok(ty.const_int(u64::from(*value), false).into()),
                         unexpected => panic!(
                             "checked MIR value translation violated an established compiler contract: {unexpected:?}"
                         ),
@@ -47,9 +40,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperand::Move(place) => {
                 let pointer = self.place(place)?;
 
-                if self.type_mapping(place.ty()).is_some_and(|mapping| {
-                    mapping.behavior() == Some(CodegenTypeBehavior::PanicReport)
-                }) && !self.moved_reports.contains(place)
+                if self
+                    .type_mapping(place.ty())
+                    .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
+                    && !self.moved_reports.contains(place)
                 {
                     // Native report slots use an empty value after ownership transfer.
                     self.moved_reports.push(place.clone());
@@ -81,10 +75,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.observed_place(place)
     }
 
-    pub(super) fn observed_place(
-        &mut self,
-        place: &MirPlace,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    pub(super) fn observed_place(&mut self, place: &MirPlace) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let pointer = self.place(place)?;
 
         self.place_value(pointer, place.ty(), "load")
@@ -112,11 +103,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         for place in moved {
             let pointer = self.place(&place)?;
 
-            crate::translation::panic::clear_report_slot(
-                self.types.context(),
-                &self.builder,
-                pointer,
-            )?;
+            crate::translation::panic::clear_report_slot(self.types.context(), &self.builder, pointer)?;
         }
 
         Ok(())
@@ -127,9 +114,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<(), CodegenFailure> {
-        let mapping = self
-            .type_mapping(ty)
-            .expect("checked MIR value translation requires an established mapping or value");
+        let mapping =
+            self.type_mapping(ty).expect("checked MIR value translation requires an established mapping or value");
 
         match mapping.behavior() {
             Some(CodegenTypeBehavior::String) => return self.retain_string(value, ty),
@@ -197,13 +183,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR value translation violated an established compiler contract");
         };
 
-        let tag =
-            llvm(self.builder.build_load(tag_type, storage, "copy.union.tag"))?.into_int_value();
+        let tag = llvm(self.builder.build_load(tag_type, storage, "copy.union.tag"))?.into_int_value();
 
-        let done = self
-            .types
-            .context()
-            .append_basic_block(self.function, "copy.union.retained");
+        let done = self.types.context().append_basic_block(self.function, "copy.union.retained");
 
         let cases = variants
             .iter()
@@ -212,13 +194,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 (
                     integer_constant(
                         tag_type,
-                        variant
-                            .tag()
-                            .expect("checked MIR value translation requires an established mapping or value"),
+                        variant.tag().expect("checked MIR value translation requires an established mapping or value"),
                     ),
-                    self.types
-                        .context()
-                        .append_basic_block(self.function, &format!("copy.union.variant.{index}")),
+                    self.types.context().append_basic_block(self.function, &format!("copy.union.variant.{index}")),
                 )
             })
             .collect::<Vec<_>>();
@@ -229,11 +207,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder.position_at_end(*block);
 
             for field in variant.fields() {
-                let field_pointer =
-                    self.representation_offset_pointer(storage, field.offset_bytes())?;
+                let field_pointer = self.representation_offset_pointer(storage, field.offset_bytes())?;
 
-                let field_value =
-                    self.place_value(field_pointer, field.ty(), "copy.union.field")?;
+                let field_value = self.place_value(field_pointer, field.ty(), "copy.union.field")?;
 
                 self.retain_copied_value(field_value, field.ty())?;
             }
@@ -246,10 +222,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn constant(
-        &mut self,
-        value: ConstantValueId,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    pub(super) fn constant(&mut self, value: ConstantValueId) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let mapping = self
             .request
             .mappings()
@@ -270,25 +243,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = representation;
 
         match kind {
-            ConstantValueKind::Error
-            | ConstantValueKind::Borrowed(_)
-            | ConstantValueKind::StaticAddress(_) => {
+            ConstantValueKind::Error | ConstantValueKind::Borrowed(_) | ConstantValueKind::StaticAddress(_) => {
                 panic!("checked MIR value translation violated an established compiler contract")
             }
             ConstantValueKind::Boolean(value) => {
                 let BasicTypeEnum::IntType(ty) = self.types.map(ty)? else {
-                    panic!(
-                        "checked MIR value translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR value translation violated an established compiler contract");
                 };
 
                 Ok(ty.const_int(u64::from(value), false).into())
             }
             ConstantValueKind::Character(value) => {
                 let BasicTypeEnum::IntType(ty) = self.types.map(ty)? else {
-                    panic!(
-                        "checked MIR value translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR value translation violated an established compiler contract");
                 };
 
                 Ok(ty.const_int(u64::from(u32::from(value)), false).into())
@@ -306,9 +273,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.initialize_value(value, ty, "constant.complex")
             }
-            ConstantValueKind::String(text) => {
-                self.string_constant(semantic_type, representation, &text)
-            }
+            ConstantValueKind::String(text) => self.string_constant(semantic_type, representation, &text),
             ConstantValueKind::Unit | ConstantValueKind::NullableAbsent => {
                 let zero = self.types.map(ty)?.const_zero();
 
@@ -332,10 +297,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                     let index = layout
                         .iter()
-                        .position(|layout| {
-                            layout.reference()
-                                == Some(bray_ir::MirFieldReference::Struct(field.0))
-                        })
+                        .position(|layout| layout.reference() == Some(bray_ir::MirFieldReference::Struct(field.0)))
                         .expect("constant product field has its checked layout");
 
                     value = self.insert_aggregate_field(value, &layout, index, field_value)?;
@@ -343,9 +305,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(value)
             }
-            ConstantValueKind::Union { variant, fields } => {
-                self.union_constant(ty, variant, &fields)
-            }
+            ConstantValueKind::Union { variant, fields } => self.union_constant(ty, variant, &fields),
         }
     }
 
@@ -382,9 +342,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             32 => self.types.context().f32_type().into(),
             64 => self.types.context().f64_type().into(),
             128 => self.types.context().f128_type().into(),
-            unexpected => panic!(
-                "checked MIR value translation violated an established compiler contract: {unexpected:?}"
-            ),
+            unexpected => {
+                panic!("checked MIR value translation violated an established compiler contract: {unexpected:?}")
+            }
         };
 
         self.real_bits(target, bits)
@@ -405,9 +365,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let integer_type = self
             .types
             .context()
-            .custom_width_int_type(
-                std::num::NonZeroU32::new(width).unwrap_or(std::num::NonZeroU32::MIN),
-            )
+            .custom_width_int_type(std::num::NonZeroU32::new(width).unwrap_or(std::num::NonZeroU32::MIN))
             .map_err(CodegenFailure::backend_library)?;
 
         let integer = integer_type.const_int_arbitrary_precision(&words);
@@ -420,14 +378,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         children: impl IntoIterator<Item = ConstantValueId>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let fields = self
-            .type_mapping(ty)
-            .and_then(|mapping| match mapping.kind() {
-                // Constant materialization mutates the value cache after this lookup.
-                CodegenTypeKind::Aggregate(fields) => Some(fields.clone()),
-                CodegenTypeKind::Array { .. } => None,
-                _ => None,
-            });
+        let fields = self.type_mapping(ty).and_then(|mapping| match mapping.kind() {
+            // Constant materialization mutates the value cache after this lookup.
+            CodegenTypeKind::Aggregate(fields) => Some(fields.clone()),
+            CodegenTypeKind::Array { .. } => None,
+            _ => None,
+        });
 
         let zero = self.types.map(ty)?.const_zero();
         let mut value = self.initialize_value(zero, ty, "constant.aggregate")?;
@@ -457,10 +413,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let fields = self.aggregate_fields(ty);
 
-        let payload = fields
-            .len()
-            .checked_sub(1)
-            .expect("nullable has its payload field");
+        let payload = fields.len().checked_sub(1).expect("nullable has its payload field");
 
         if self.types.map(fields[payload].ty())? == mapped {
             return Ok(child);
@@ -468,9 +421,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mut value = self.initialize_value(mapped.const_zero(), ty, "nullable.value")?;
 
-        let storage = self.types.is_address_value(ty)?.then(|| {
-            super::support::pointer_value(value).expect("nullable value retains its storage")
-        });
+        let storage = self
+            .types
+            .is_address_value(ty)?
+            .then(|| super::support::pointer_value(value).expect("nullable value retains its storage"));
 
         if fields.len() > 1 {
             let BasicTypeEnum::IntType(tag_type) = self.types.map(fields[0].ty())? else {
@@ -480,34 +434,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let tag = tag_type.const_int(1, false).into();
 
             if let Some(storage) = storage {
-                let destination =
-                    self.representation_offset_pointer(storage, fields[0].offset_bytes())?;
+                let destination = self.representation_offset_pointer(storage, fields[0].offset_bytes())?;
 
                 self.store_value(destination, tag, fields[0].ty())?;
             } else {
-                value = insert_value(
-                    &self.builder,
-                    value,
-                    tag,
-                    self.aggregate_value_element(&fields, 0)?,
-                )?;
+                value = insert_value(&self.builder, value, tag, self.aggregate_value_element(&fields, 0)?)?;
             }
         }
 
         if let Some(storage) = storage {
-            let destination =
-                self.representation_offset_pointer(storage, fields[payload].offset_bytes())?;
+            let destination = self.representation_offset_pointer(storage, fields[payload].offset_bytes())?;
 
             self.store_value(destination, child, fields[payload].ty())?;
 
             Ok(value)
         } else {
-            insert_value(
-                &self.builder,
-                value,
-                child,
-                self.aggregate_value_element(&fields, payload)?,
-            )
+            insert_value(&self.builder, value, child, self.aggregate_value_element(&fields, payload)?)
         }
     }
 
@@ -517,21 +459,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         representation: bray_symbols::TypeId,
         text: &str,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let bytes = self
-            .types
-            .context()
-            .const_string(text.as_bytes(), false)
-            .into();
+        let bytes = self.types.context().const_string(text.as_bytes(), false).into();
 
         let identity = crate::translation::string_constant_name(text);
         let name = format!("{identity}.data");
 
-        let global = crate::translation::publish_string_global(
-            self.module,
-            self.request.target(),
-            &name,
-            bytes,
-        );
+        let global = crate::translation::publish_string_global(self.module, self.request.target(), &name, bytes);
 
         let mapping = self
             .type_mapping(representation)
@@ -539,26 +472,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         match mapping.kind() {
             CodegenTypeKind::Pointer { .. } => {
-                let value = self
-                    .string_value_constant(semantic_type, global.as_pointer_value(), text.len())?
-                    .into();
+                let value = self.string_value_constant(semantic_type, global.as_pointer_value(), text.len())?.into();
 
                 let name = format!("{identity}.value");
 
-                let global = crate::translation::publish_string_global(
-                    self.module,
-                    self.request.target(),
-                    &name,
-                    value,
-                );
+                let global =
+                    crate::translation::publish_string_global(self.module, self.request.target(), &name, value);
 
                 Ok(global.as_pointer_value().into())
             }
             CodegenTypeKind::Aggregate(fields)
                 if fields.len() == 3 && mapping.behavior() == Some(CodegenTypeBehavior::String) =>
             {
-                self.string_value_constant(representation, global.as_pointer_value(), text.len())
-                    .map(Into::into)
+                self.string_value_constant(representation, global.as_pointer_value(), text.len()).map(Into::into)
             }
             CodegenTypeKind::Unit
             | CodegenTypeKind::Boolean
@@ -583,9 +509,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         data: PointerValue<'context>,
         length: usize,
     ) -> Result<inkwell::values::StructValue<'context>, CodegenFailure> {
-        let mapping = self
-            .type_mapping(ty)
-            .expect("checked MIR value translation requires an established mapping or value");
+        let mapping =
+            self.type_mapping(ty).expect("checked MIR value translation requires an established mapping or value");
 
         let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
             panic!("checked MIR value translation violated an established compiler contract");
@@ -599,11 +524,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR value translation violated an established compiler contract");
         };
 
-        let mut values = value_type
-            .get_field_types()
-            .into_iter()
-            .map(BasicTypeEnum::const_zero)
-            .collect::<Vec<_>>();
+        let mut values = value_type.get_field_types().into_iter().map(BasicTypeEnum::const_zero).collect::<Vec<_>>();
 
         let pointer_index = self.aggregate_value_element(fields, 0)?;
         let length_index = self.aggregate_value_element(fields, 2)?;
@@ -622,12 +543,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .get_mut(length_index)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        *length_value = length_type
-            .const_int(
-                crate::conversion::resource_limit(length, "constant_array_length")?,
-                false,
-            )
-            .into();
+        *length_value =
+            length_type.const_int(crate::conversion::resource_limit(length, "constant_array_length")?, false).into();
 
         Ok(value_type.const_named_struct(&values))
     }
@@ -638,9 +555,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         variant: bray_symbols::UnionVariantSymbolId,
         fields: &[(bray_symbols::UnionPayloadFieldSymbolId, ConstantValueId)],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self
-            .type_mapping(ty)
-            .expect("checked MIR value translation requires an established mapping or value");
+        let mapping =
+            self.type_mapping(ty).expect("checked MIR value translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
             panic!("checked MIR value translation violated an established compiler contract");
@@ -686,39 +602,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         if let Ok(bytes) = u32::try_from(offset) {
             let byte = self.types.context().i8_type();
 
-            let layout = self
-                .types
-                .context()
-                .struct_type(&[byte.array_type(bytes).into(), byte.into()], true);
+            let layout = self.types.context().struct_type(&[byte.array_type(bytes).into(), byte.into()], true);
 
-            return llvm(
-                self.builder
-                    .build_struct_gep(layout, pointer, 1, "representation.field"),
-            );
+            return llvm(self.builder.build_struct_gep(layout, pointer, 1, "representation.field"));
         }
 
         // LLVM's safe array construction API has u32 extents; larger layouts retain
         // the same numerical address without imposing another source layout limit.
-        let integer_type = self
-            .types
-            .context()
-            .ptr_sized_int_type(self.types.target_data(), None);
+        let integer_type = self.types.context().ptr_sized_int_type(self.types.target_data(), None);
 
-        let address = llvm(
-            self.builder
-                .build_ptr_to_int(pointer, integer_type, "address"),
-        )?;
+        let address = llvm(self.builder.build_ptr_to_int(pointer, integer_type, "address"))?;
 
-        let address = llvm(self.builder.build_int_add(
-            address,
-            integer_type.const_int(offset, false),
-            "address.offset",
-        ))?;
+        let address =
+            llvm(self.builder.build_int_add(address, integer_type.const_int(offset, false), "address.offset"))?;
 
-        llvm(
-            self.builder
-                .build_int_to_ptr(address, pointer.get_type(), "address.pointer"),
-        )
+        llvm(self.builder.build_int_to_ptr(address, pointer.get_type(), "address.pointer"))
     }
 
     pub(super) fn operand_type(&self, operand: &MirOperand) -> bray_symbols::TypeId {
@@ -738,18 +636,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
 fn owned_constant_parts(
     mapping: &CodegenConstantMapping,
-) -> (
-    bray_symbols::TypeId,
-    bray_symbols::TypeId,
-    ConstantValueKind,
-) {
+) -> (bray_symbols::TypeId, bray_symbols::TypeId, ConstantValueKind) {
     // Recursive materialization mutably borrows the translator, so release its request mapping
     // borrow by taking one owned payload at this narrow code generation boundary.
-    (
-        mapping.semantic_type(),
-        mapping.representation(),
-        mapping.data().kind().clone(),
-    )
+    (mapping.semantic_type(), mapping.representation(), mapping.data().kind().clone())
 }
 
 #[cfg(test)]
@@ -760,22 +650,21 @@ mod tests {
         codegen_request_for_unit, codegen_request_for_unit_with_debug_information, codegen_target,
     };
     use bray_codegen::{
-        CodeGenerator, CodegenCallableSignature, CodegenConstantMapping, CodegenDebugLocation,
-        CodegenFieldLayout, CodegenLinkage, CodegenMappings, CodegenResultMapping, CodegenSourceFile,
-        CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenTypeBehavior, CodegenTypeKind,
-        CodegenTypeMapping, CodegenUnionVariantLayout, CodegenUnit, DebugInformationMode,
-        TargetAddressSpaceKind,
+        CodeGenerator, CodegenCallableSignature, CodegenConstantMapping, CodegenDebugLocation, CodegenFieldLayout,
+        CodegenLinkage, CodegenMappings, CodegenResultMapping, CodegenSourceFile, CodegenSymbolKey,
+        CodegenSymbolMapping, CodegenTarget, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping,
+        CodegenUnionVariantLayout, CodegenUnit, DebugInformationMode, TargetAddressSpaceKind,
     };
     use bray_ir::{
-        MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand,
-        MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract,
-        MirTerminatorKind, MirUnitBuilder, MirUnitKind, reconstruct_reachable,
+        MirBlockKind, MirImmediateValue, MirNullableQuery, MirNullableQueryKind, MirOperand, MirOperationKind,
+        MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTargetContract, MirTerminatorKind, MirUnitBuilder,
+        MirUnitKind, reconstruct_reachable,
     };
     use bray_runtime_interface::{BinarySymbolName, RuntimeAbiVersion};
     use bray_symbols::testing::intern_type;
     use bray_symbols::{
-        CallableAbi, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore,
-        SymbolId, TypeData, TypeId, UnionVariantSymbolId,
+        CallableAbi, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
+        TypeId, UnionVariantSymbolId,
     };
     use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
     use inkwell::context::Context;
@@ -800,8 +689,8 @@ mod tests {
 
     #[test]
     fn copied_composites_recursively_retain_only_active_string_payloads() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
         let fixture = copied_composite_fixture(&backend, false);
         let context = Context::create();
@@ -822,8 +711,7 @@ mod tests {
 
     #[test]
     fn structural_pattern_tests_do_not_retain_observed_payloads() {
-        let backend =
-            LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid");
+        let backend = LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid");
 
         let fixture = copied_composite_fixture(&backend, true);
         let context = Context::create();
@@ -842,8 +730,8 @@ mod tests {
 
     #[test]
     fn borrowed_nullable_queries_load_only_the_state_field() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
         let fixture = borrowed_nullable_query_fixture(&backend);
         let context = Context::create();
@@ -863,8 +751,8 @@ mod tests {
 
     #[test]
     fn same_immutable_text_content_has_one_identity_across_modules() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
         let first = immutable_text_literal_ir(&backend, "canonical text", false);
         let second = immutable_text_literal_ir(&backend, "canonical text", false);
@@ -873,10 +761,7 @@ mod tests {
         assert_eq!(first.matches(&name).count(), 4, "{first}");
         assert_eq!(second.matches(&name).count(), 4, "{second}");
 
-        assert!(
-            first.contains("linkonce_odr unnamed_addr constant [14 x i8] c\"canonical text\""),
-            "{first}"
-        );
+        assert!(first.contains("linkonce_odr unnamed_addr constant [14 x i8] c\"canonical text\""), "{first}");
 
         assert!(first.contains("comdat any"), "{first}");
 
@@ -886,8 +771,8 @@ mod tests {
 
     #[test]
     fn different_immutable_text_content_stays_distinct_across_modules() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
         let first = immutable_text_literal_ir(&backend, "canonical text", false);
         let second = immutable_text_literal_ir(&backend, "different text", false);
@@ -903,25 +788,15 @@ mod tests {
 
     #[test]
     fn borrowed_immutable_text_points_to_a_static_read_only_value() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
         let ir = immutable_text_literal_ir(&backend, "borrowed text", true);
         let name = string_constant_name("borrowed text");
 
-        assert!(
-            ir.contains(&format!(
-                "@{name}.data = linkonce_odr unnamed_addr constant"
-            )),
-            "{ir}"
-        );
+        assert!(ir.contains(&format!("@{name}.data = linkonce_odr unnamed_addr constant")), "{ir}");
 
-        assert!(
-            ir.contains(&format!(
-                "@{name}.value = linkonce_odr unnamed_addr constant %bray.type."
-            )),
-            "{ir}"
-        );
+        assert!(ir.contains(&format!("@{name}.value = linkonce_odr unnamed_addr constant %bray.type.")), "{ir}");
 
         assert!(ir.contains("ptr null, i64 13"), "{ir}");
         assert!(ir.contains(&format!("store ptr @{name}.value")), "{ir}");
@@ -929,15 +804,11 @@ mod tests {
 
     #[test]
     fn immutable_text_comdat_selection_matches_the_object_format() {
-        let backend = LlvmCodeGenerator::try_new()
-            .unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
+        let backend =
+            LlvmCodeGenerator::try_new().unwrap_or_else(|error| panic!("LLVM backend must initialize: {error:?}"));
 
-        let elf = immutable_text_literal_ir_for_target(
-            &backend,
-            "format-specific text",
-            true,
-            NativeTarget::X86_64LinuxGnu,
-        );
+        let elf =
+            immutable_text_literal_ir_for_target(&backend, "format-specific text", true, NativeTarget::X86_64LinuxGnu);
 
         let coff = immutable_text_literal_ir_for_target(
             &backend,
@@ -946,23 +817,15 @@ mod tests {
             NativeTarget::X86_64WindowsMsvc,
         );
 
-        let mach_o = immutable_text_literal_ir_for_target(
-            &backend,
-            "format-specific text",
-            true,
-            NativeTarget::X86_64MacOs,
-        );
+        let mach_o =
+            immutable_text_literal_ir_for_target(&backend, "format-specific text", true, NativeTarget::X86_64MacOs);
 
         assert!(elf.contains("comdat any"), "{elf}");
         assert!(coff.contains("comdat exactmatch"), "{coff}");
         assert!(!mach_o.contains("comdat"), "{mach_o}");
     }
 
-    fn immutable_text_literal_ir(
-        backend: &LlvmCodeGenerator,
-        text: &'static str,
-        borrowed: bool,
-    ) -> String {
+    fn immutable_text_literal_ir(backend: &LlvmCodeGenerator, text: &'static str, borrowed: bool) -> String {
         immutable_text_literal_ir_with_target(backend, text, borrowed, codegen_target())
     }
 
@@ -972,12 +835,7 @@ mod tests {
         borrowed: bool,
         target: NativeTarget,
     ) -> String {
-        immutable_text_literal_ir_with_target(
-            backend,
-            text,
-            borrowed,
-            CodegenTarget::for_native(target),
-        )
+        immutable_text_literal_ir_with_target(backend, text, borrowed, CodegenTarget::for_native(target))
     }
 
     fn immutable_text_literal_ir_with_target(
@@ -1009,8 +867,8 @@ mod tests {
         borrowed: bool,
         target: CodegenTarget,
     ) -> bray_codegen::test_support::CodegenRequestFixture {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store must initialize: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must initialize: {error:?}"));
 
         let types = composite_types_in(&store);
         let data = ConstantValueData::new(types.string, ConstantValueKind::string(text));
@@ -1051,30 +909,18 @@ mod tests {
                     MirOperationKind::Store {
                         kind: MirStoreKind::Initialize,
                         destination: MirPlace::new(storage, [], literal_type),
-                        value: MirOperand::Constant {
-                            value: literal,
-                            ty: literal_type,
-                        },
+                        value: MirOperand::Constant { value: literal, ty: literal_type },
                     },
                     None,
                 )
                 .unwrap_or_else(|error| panic!("literal store must build: {error:?}"));
         }
 
-        builder.set_terminator(
-            entry,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
 
-        let (mir, _) = reconstruct_reachable(
-            bray_mir_construction::MirConstructionCapability::obtain(),
-            &builder.finish(entry),
-        )
-            .unwrap_or_else(|error| panic!("literal test MIR must reconstruct: {error:?}"));
+        let (mir, _) =
+            reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &builder.finish(entry))
+                .unwrap_or_else(|error| panic!("literal test MIR must reconstruct: {error:?}"));
 
         let unit = CodegenUnit::try_new(
             bray_codegen::CodegenPartitionPolicy::NATIVE_BALANCED,
@@ -1142,10 +988,7 @@ mod tests {
                     MirOperationKind::Store {
                         kind: MirStoreKind::Initialize,
                         destination: MirPlace::new(source_storage, [], ty),
-                        value: MirOperand::Immediate {
-                            value: MirImmediateValue::NullableAbsent,
-                            ty,
-                        },
+                        value: MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, ty },
                     },
                     None,
                 )
@@ -1172,9 +1015,9 @@ mod tests {
                 let predicate = if ty == types.nullable {
                     bray_ir::MirPatternPredicate::NullablePresent
                 } else {
-                    bray_ir::MirPatternPredicate::ActiveUnionVariant(
-                        UnionVariantSymbolId::from_symbol_id(SymbolId::new(1)),
-                    )
+                    bray_ir::MirPatternPredicate::ActiveUnionVariant(UnionVariantSymbolId::from_symbol_id(
+                        SymbolId::new(1),
+                    ))
                 };
 
                 builder.set_terminator(
@@ -1192,14 +1035,7 @@ mod tests {
             }
         }
 
-        builder.set_terminator(
-            current,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(current, source.clone(), MirTerminatorKind::Return { value: None, report: None });
 
         let mir = builder.finish(entry);
 
@@ -1261,10 +1097,7 @@ mod tests {
             .push_operation(
                 entry,
                 source.clone(),
-                MirOperationKind::Borrow {
-                    kind: bray_symbols::BorrowKind::Shared,
-                    place,
-                },
+                MirOperationKind::Borrow { kind: bray_symbols::BorrowKind::Shared, place },
                 Some(types.nullable_borrow),
             )
             .unwrap_or_else(|error| panic!("nullable query borrow must build: {error:?}"))
@@ -1286,14 +1119,7 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("nullable query must build: {error:?}"));
 
-        builder.set_terminator(
-            entry,
-            source.clone(),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
 
         let mir = builder.finish(entry);
 
@@ -1311,8 +1137,8 @@ mod tests {
     }
 
     fn composite_types() -> CompositeTypes {
-        let store = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic store must initialize: {error:?}"));
+        let store =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must initialize: {error:?}"));
 
         composite_types_in(&store)
     }
@@ -1373,19 +1199,13 @@ mod tests {
         let width8 = NonZeroU16::new(8).unwrap_or(NonZeroU16::MIN);
         let width64 = NonZeroU16::new(64).unwrap_or(NonZeroU16::MIN);
 
-        let layout = |size, alignment| {
-            TargetValueLayout::new(size, alignment, TargetLayoutContract::Default)
-        };
+        let layout = |size, alignment| TargetValueLayout::new(size, alignment, TargetLayoutContract::Default);
 
         let present = UnionVariantSymbolId::from_symbol_id(SymbolId::new(1));
         let absent = UnionVariantSymbolId::from_symbol_id(SymbolId::new(2));
 
         let type_mappings = [
-            CodegenTypeMapping::new(
-                types.byte,
-                layout(1, align1),
-                CodegenTypeKind::UnsignedInteger(width8),
-            ),
+            CodegenTypeMapping::new(types.byte, layout(1, align1), CodegenTypeKind::UnsignedInteger(width8)),
             CodegenTypeMapping::new(
                 types.pointer,
                 layout(8, align8),
@@ -1394,17 +1214,9 @@ mod tests {
                     address_space: TargetAddressSpaceKind::Default,
                 },
             ),
-            CodegenTypeMapping::new(
-                types.usize,
-                layout(8, align8),
-                CodegenTypeKind::UnsignedInteger(width64),
-            ),
+            CodegenTypeMapping::new(types.usize, layout(8, align8), CodegenTypeKind::UnsignedInteger(width64)),
             CodegenTypeMapping::new(types.boolean, layout(1, align1), CodegenTypeKind::Boolean),
-            CodegenTypeMapping::new(
-                types.tag,
-                layout(1, align1),
-                CodegenTypeKind::UnsignedInteger(width8),
-            ),
+            CodegenTypeMapping::new(types.tag, layout(1, align1), CodegenTypeKind::UnsignedInteger(width8)),
             CodegenTypeMapping::new(
                 types.string,
                 layout(24, align8),
@@ -1464,10 +1276,7 @@ mod tests {
             ),
         ];
 
-        let instance = unit
-            .instances()
-            .first()
-            .unwrap_or_else(|| panic!("copy test unit must contain one instance"));
+        let instance = unit.instances().first().unwrap_or_else(|| panic!("copy test unit must contain one instance"));
 
         let name = BinarySymbolName::try_new("bray_composite_copy_test")
             .unwrap_or_else(|| panic!("copy test symbol must be valid"));
@@ -1484,20 +1293,6 @@ mod tests {
 
         let debug = CodegenDebugLocation::new(source, file, NonZeroU32::MIN, NonZeroU32::MIN);
 
-        CodegenMappings::new(
-            unit,
-            target,
-            type_mappings,
-            [],
-            [symbol],
-            constants,
-            [],
-            [],
-            [],
-            [],
-            [],
-            [],
-            [debug],
-        )
+        CodegenMappings::new(unit, target, type_mappings, [], [symbol], constants, [], [], [], [], [], [], [debug])
     }
 }

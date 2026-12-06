@@ -119,11 +119,7 @@ impl DiagnosticSelectionCandidatesJson {
         candidates: &bray_diagnostics::DiagnosticSelectionCandidates,
     ) -> Self {
         Self {
-            candidates: candidates
-                .candidates()
-                .iter()
-                .map(DiagnosticSelectionCandidateJson::from_candidate)
-                .collect(),
+            candidates: candidates.candidates().iter().map(DiagnosticSelectionCandidateJson::from_candidate).collect(),
             omitted_count: candidates.omitted_count(),
         }
     }
@@ -134,11 +130,7 @@ impl DiagnosticSelectionRejectionsJson {
         rejections: &bray_diagnostics::DiagnosticSelectionRejections,
     ) -> Self {
         Self {
-            rejections: rejections
-                .rejections()
-                .iter()
-                .map(DiagnosticSelectionRejectionJson::from_rejection)
-                .collect(),
+            rejections: rejections.rejections().iter().map(DiagnosticSelectionRejectionJson::from_rejection).collect(),
             omitted_count: rejections.omitted_count(),
         }
     }
@@ -158,14 +150,12 @@ impl DiagnosticSelectionRejectionReasonJson {
         use bray_diagnostics::DiagnosticSelectionRejectionReason as Reason;
 
         match reason {
-            Reason::GenericArgumentCount { provided, maximum } => Self::GenericArgumentCount {
-                provided: *provided,
-                maximum: *maximum,
-            },
-            Reason::ReceiverPresence { provided, required } => Self::ReceiverPresence {
-                provided: *provided,
-                required: *required,
-            },
+            Reason::GenericArgumentCount { provided, maximum } => {
+                Self::GenericArgumentCount { provided: *provided, maximum: *maximum }
+            }
+            Reason::ReceiverPresence { provided, required } => {
+                Self::ReceiverPresence { provided: *provided, required: *required }
+            }
             Reason::ReceiverType { provided, required } => Self::ReceiverType {
                 provided: DiagnosticTypeJson::from_type(provided),
                 required: DiagnosticTypeJson::from_type(required),
@@ -201,36 +191,23 @@ impl DiagnosticCallableArgumentRejectionJson {
         use bray_diagnostics::DiagnosticCallableArgumentRejection as Reason;
 
         match reason {
-            Reason::PositionalAfterNamed { ordinal } => {
-                Self::PositionalAfterNamed { ordinal: *ordinal }
-            }
+            Reason::PositionalAfterNamed { ordinal } => Self::PositionalAfterNamed { ordinal: *ordinal },
             Reason::UnknownName { provided, accepted } => Self::UnknownName {
                 provided: provided.as_str().to_owned(),
                 accepted: accepted.iter().map(String::from).collect(),
             },
-            Reason::PositionalUnavailable { ordinal } => {
-                Self::PositionalUnavailable { ordinal: *ordinal }
-            }
+            Reason::PositionalUnavailable { ordinal } => Self::PositionalUnavailable { ordinal: *ordinal },
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
             },
-            Reason::Type {
-                name,
-                ordinal,
-                expected,
-                actual,
-            } => Self::Type {
+            Reason::Type { name, ordinal, expected, actual } => Self::Type {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
                 actual: DiagnosticTypeJson::from_type(actual),
             },
-            Reason::Missing {
-                name,
-                ordinal,
-                expected,
-            } => Self::Missing {
+            Reason::Missing { name, ordinal, expected } => Self::Missing {
                 name: name.as_str().to_owned(),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
@@ -249,29 +226,18 @@ impl DiagnosticConstructionInputRejectionJson {
                 provided: provided.as_str().to_owned(),
                 accepted: accepted.iter().map(String::from).collect(),
             },
-            Reason::PositionalUnavailable { ordinal } => {
-                Self::PositionalUnavailable { ordinal: *ordinal }
-            }
+            Reason::PositionalUnavailable { ordinal } => Self::PositionalUnavailable { ordinal: *ordinal },
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
             },
-            Reason::Type {
-                name,
-                ordinal,
-                expected,
-                actual,
-            } => Self::Type {
+            Reason::Type { name, ordinal, expected, actual } => Self::Type {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),
                 actual: DiagnosticTypeJson::from_type(actual),
             },
-            Reason::Missing {
-                name,
-                ordinal,
-                expected,
-            } => Self::Missing {
+            Reason::Missing { name, ordinal, expected } => Self::Missing {
                 name: name.as_str().to_owned(),
                 ordinal: *ordinal,
                 expected: DiagnosticTypeJson::from_type(expected),

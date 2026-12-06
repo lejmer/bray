@@ -6,37 +6,33 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 
 use bray_bound_tree::{
-    BoundCallResult, BoundUnitKey, CheckedMemoryOperationKind, ConstructionInputId,
-    ConstructionTarget, ConversionTarget, InlineAssemblyContract, InlineAssemblyOperandKind,
-    PatternOperation, PatternProjection, SelectedConversion,
+    BoundCallResult, BoundUnitKey, CheckedMemoryOperationKind, ConstructionInputId, ConstructionTarget,
+    ConversionTarget, InlineAssemblyContract, InlineAssemblyOperandKind, PatternOperation, PatternProjection,
+    SelectedConversion,
 };
 use bray_ir::{
-    MirAggregateKind, MirBinaryOperator, MirBlockKind, MirCall, MirCallArgument, MirCallTarget,
-    MirCleanupEdge, MirCleanupPhase, MirConstructionInput, MirEdge, MirHostOperation,
-    MirImmediateValue, MirMemoryOperation, MirNumericConversionKind, MirOperand, MirOperationKind,
-    MirPanicCause, MirPatternPredicate, MirPlace, MirProjectionKind, MirRuntimeReference,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSwitchCase, MirTerminatorKind,
-    MirTextOperation, MirTextOperationKind, MirUnaryOperator, MirUnit, MirUnitKind, MirValueOrigin,
+    MirAggregateKind, MirBinaryOperator, MirBlockKind, MirCall, MirCallArgument, MirCallTarget, MirCleanupEdge,
+    MirCleanupPhase, MirConstructionInput, MirEdge, MirHostOperation, MirImmediateValue, MirMemoryOperation,
+    MirNumericConversionKind, MirOperand, MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace,
+    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirSwitchCase,
+    MirTerminatorKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator, MirUnit, MirUnitKind, MirValueOrigin,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors, ConstantTermId,
-    ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticSymbol, SemanticValue, SemanticVisitor,
-    StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors, ConstantTermId, ConstantValueId,
+    DependencyContractTemplateId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
+    SemanticSymbol, SemanticValue, SemanticVisitor, StaticReferenceId, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::semantic::write_symbol_reference;
 use crate::wire::WireEncoder;
 use crate::{
     InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
-    InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId,
-    InterfaceTypeId,
+    InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
 use super::support::{
-    ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, write_bool, write_count,
-    write_optional,
+    ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, write_bool, write_count, write_optional,
 };
 
 /// Maps compilation-local semantic identities into one package interface's tables.
@@ -48,28 +44,16 @@ pub trait ExecutableTemplateEncodeContext {
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error>;
 
     /// Maps one canonical constant value.
-    fn constant_value_id(
-        &mut self,
-        id: ConstantValueId,
-    ) -> Result<InterfaceConstantValueId, Self::Error>;
+    fn constant_value_id(&mut self, id: ConstantValueId) -> Result<InterfaceConstantValueId, Self::Error>;
 
     /// Maps one open or closed constant term.
-    fn constant_term_id(
-        &mut self,
-        id: ConstantTermId,
-    ) -> Result<InterfaceConstantTermId, Self::Error>;
+    fn constant_term_id(&mut self, id: ConstantTermId) -> Result<InterfaceConstantTermId, Self::Error>;
 
     /// Maps one generic substitution.
-    fn substitution_id(
-        &mut self,
-        id: GenericSubstitutionId,
-    ) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
+    fn substitution_id(&mut self, id: GenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error>;
 
     /// Maps one applied trait.
-    fn trait_application_id(
-        &mut self,
-        id: TraitApplicationId,
-    ) -> Result<InterfaceTraitApplicationId, Self::Error>;
+    fn trait_application_id(&mut self, id: TraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error>;
 
     /// Maps one selected implementation instance.
     fn implementation_instance_id(
@@ -84,16 +68,10 @@ pub trait ExecutableTemplateEncodeContext {
     ) -> Result<crate::InterfaceDependencyContractId, Self::Error>;
 
     /// Maps one declaration identity.
-    fn symbol_reference(
-        &mut self,
-        id: AnySymbolId,
-    ) -> Result<InterfaceSymbolReference, Self::Error>;
+    fn symbol_reference(&mut self, id: AnySymbolId) -> Result<InterfaceSymbolReference, Self::Error>;
 
     /// Maps one source-owned nested executable unit into its artifact-local identity.
-    fn nested_executable_id(
-        &mut self,
-        key: &BoundUnitKey,
-    ) -> Result<bray_ir::MirExecutableTemplateId, Self::Error>;
+    fn nested_executable_id(&mut self, key: &BoundUnitKey) -> Result<bray_ir::MirExecutableTemplateId, Self::Error>;
 }
 
 /// Failure while encoding one checked executable template.
@@ -111,12 +89,7 @@ pub fn encode_executable_template<C: ExecutableTemplateEncodeContext>(
     source_namespace: [u8; 32],
     context: &mut C,
 ) -> Result<Arc<[u8]>, ExecutableTemplateEncodeError<C::Error>> {
-    encode_unit(
-        unit,
-        source_namespace,
-        context,
-        EncodingPurpose::InterfaceTemplate,
-    )
+    encode_unit(unit, source_namespace, context, EncodingPurpose::InterfaceTemplate)
 }
 
 /// Encodes complete MIR structure using caller-supplied semantic reference identities.
@@ -218,26 +191,17 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
                         anchor.source_version(),
                     ))
                 }
-                MirSourceAnchor::ImportedSource {
-                    namespace,
-                    span,
-                    version,
-                    ..
-                } => Some((*namespace, *span, *version)),
+                MirSourceAnchor::ImportedSource { namespace, span, version, .. } => Some((*namespace, *span, *version)),
                 _ => None,
             };
 
-            write_optional(
-                &mut encoder.wire,
-                source,
-                |wire, (namespace, span, version)| {
-                    wire.write_bytes(&namespace);
-                    wire.write_u32(span.source_id().raw());
-                    wire.write_u32(span.start().bytes());
-                    wire.write_u32(span.end().bytes());
-                    wire.write_u64(version.raw());
-                },
-            );
+            write_optional(&mut encoder.wire, source, |wire, (namespace, span, version)| {
+                wire.write_bytes(&namespace);
+                wire.write_u32(span.source_id().raw());
+                wire.write_u32(span.start().bytes());
+                wire.write_u32(span.end().bytes());
+                wire.write_u64(version.raw());
+            });
         }
     }
 
@@ -310,10 +274,8 @@ pub fn encode_pre_specialized_mir<C: ExecutableTemplateEncodeContext>(
 ) -> Result<crate::InterfacePreSpecializedMir, ExecutableTemplateEncodeError<C::Error>> {
     let payload = encode_executable_template(unit, source_namespace, context)?;
 
-    Ok(
-        crate::InterfacePreSpecializedMir::new(key, crate::CURRENT_MIR_SCHEMA_REVISION, payload)
-            .unwrap_or_else(|| unreachable!("the executable MIR codec always emits a header")),
-    )
+    Ok(crate::InterfacePreSpecializedMir::new(key, crate::CURRENT_MIR_SCHEMA_REVISION, payload)
+        .unwrap_or_else(|| unreachable!("the executable MIR codec always emits a header")))
 }
 
 struct Encoder<'context, C> {
@@ -401,9 +363,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.wire.write_bytes(&target.compatibility_digest());
     }
 
-    fn semantic<T>(
-        result: Result<T, C::Error>,
-    ) -> Result<T, ExecutableTemplateEncodeError<C::Error>> {
+    fn semantic<T>(result: Result<T, C::Error>) -> Result<T, ExecutableTemplateEncodeError<C::Error>> {
         result.map_err(ExecutableTemplateEncodeError::Semantic)
     }
 
@@ -416,10 +376,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn constant_value(
-        &mut self,
-        id: ConstantValueId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn constant_value(&mut self, id: ConstantValueId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let id = Self::semantic(self.context.constant_value_id(id))?;
 
         self.references[TemplateTable::ConstantValue.index()].insert(id.raw());
@@ -428,10 +385,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn constant_term(
-        &mut self,
-        id: ConstantTermId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn constant_term(&mut self, id: ConstantTermId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let id = Self::semantic(self.context.constant_term_id(id))?;
 
         self.references[TemplateTable::ConstantTerm.index()].insert(id.raw());
@@ -440,10 +394,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn substitution(
-        &mut self,
-        id: GenericSubstitutionId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn substitution(&mut self, id: GenericSubstitutionId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let id = Self::semantic(self.context.substitution_id(id))?;
 
         self.references[TemplateTable::Substitution.index()].insert(id.raw());
@@ -452,10 +403,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn trait_application(
-        &mut self,
-        id: TraitApplicationId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn trait_application(&mut self, id: TraitApplicationId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let id = Self::semantic(self.context.trait_application_id(id))?;
 
         self.references[TemplateTable::TraitApplication.index()].insert(id.raw());
@@ -483,10 +431,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn implementation(
-        &mut self,
-        id: ImplementationInstanceId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn implementation(&mut self, id: ImplementationInstanceId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let id = Self::semantic(self.context.implementation_instance_id(id))?;
 
         self.references[TemplateTable::ImplementationInstance.index()].insert(id.raw());
@@ -503,10 +448,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn unit_kind(
-        &mut self,
-        kind: &MirUnitKind,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn unit_kind(&mut self, kind: &MirUnitKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match kind {
             MirUnitKind::Synchronous => self.wire.write_u32(0),
             MirUnitKind::ProtectedAsyncFrame(frame) => {
@@ -532,10 +474,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         });
     }
 
-    fn storage_kind(
-        &mut self,
-        kind: &MirStorageKind,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn storage_kind(&mut self, kind: &MirStorageKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let (tag, ordinal) = match kind {
             MirStorageKind::Parameter(ordinal) => (0, Some(*ordinal)),
             MirStorageKind::BorrowedParameter(ordinal) => (10, Some(*ordinal)),
@@ -582,15 +521,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn operation(
-        &mut self,
-        operation: &MirOperationKind,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn operation(&mut self, operation: &MirOperationKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match operation {
-            MirOperationKind::TakeIncomingReport {
-                destination,
-                normal_report,
-            } if self.purpose == EncodingPurpose::CodegenContent => {
+            MirOperationKind::TakeIncomingReport { destination, normal_report }
+                if self.purpose == EncodingPurpose::CodegenContent =>
+            {
                 self.wire.write_u32(31);
                 self.place(destination)?;
                 self.optional_operand(normal_report.as_ref())?;
@@ -598,11 +533,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::TakeIncomingReport { .. } => {
                 return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
             }
-            MirOperationKind::SuppressReport {
-                report,
-                incident,
-                runtime,
-            } => {
+            MirOperationKind::SuppressReport { report, incident, runtime } => {
                 self.wire.write_u32(32);
                 self.place(report)?;
                 self.place(incident)?;
@@ -643,11 +574,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.callable_instance(callable.instance())?;
                 callable.abi().visit(self)?;
             }
-            MirOperationKind::Store {
-                kind,
-                destination,
-                value,
-            } => {
+            MirOperationKind::Store { kind, destination, value } => {
                 self.wire.write_u32(1);
                 self.store_kind(*kind);
                 self.place(destination)?;
@@ -662,8 +589,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     write_bool(&mut self.wire, entry.is_some());
 
                     if let Some(entry) = entry {
-                        self.wire
-                            .write_u32(u32::from(entry.default_provider().is_some()));
+                        self.wire.write_u32(u32::from(entry.default_provider().is_some()));
 
                         self.callable_selection(entry.callable())?;
 
@@ -688,11 +614,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.unary_operator(*operator);
                 self.operand(operand)?;
             }
-            MirOperationKind::Binary {
-                operator,
-                left,
-                right,
-            } => {
+            MirOperationKind::Binary { operator, left, right } => {
                 self.wire.write_u32(4);
                 self.binary_operator(*operator);
                 self.operand(left)?;
@@ -712,10 +634,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     self.construction_input(input)?;
                 }
             }
-            MirOperationKind::Convert {
-                operand,
-                conversion,
-            } => {
+            MirOperationKind::Convert { operand, conversion } => {
                 self.wire.write_u32(7);
                 self.operand(operand)?;
                 self.conversion(conversion)?;
@@ -725,11 +644,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.numeric_conversion_kind(*kind);
                 self.operand(operand)?;
             }
-            MirOperationKind::PatternProjection {
-                subject,
-                projection,
-                operation,
-            } => {
+            MirOperationKind::PatternProjection { subject, projection, operation } => {
                 self.wire.write_u32(9);
                 self.operand(subject)?;
                 self.pattern_projection(*projection)?;
@@ -761,9 +676,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
-            MirOperationKind::Destroy {
-                place, abandoned, ..
-            } => {
+            MirOperationKind::Destroy { place, abandoned, .. } => {
                 self.wire.write_u32(16);
                 self.place(place)?;
                 self.optional_operand(abandoned.as_ref())?;
@@ -794,20 +707,16 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
-                self.wire.write_u32(
-                    if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
-                        22
-                    } else {
-                        23
-                    },
-                );
+                self.wire.write_u32(if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
+                    22
+                } else {
+                    23
+                });
 
                 self.outgoing_owner(owner)?;
                 self.runtime_reference(*runtime);
             }
-            MirOperationKind::Host(operation)
-                if self.purpose == EncodingPurpose::CodegenContent =>
-            {
+            MirOperationKind::Host(operation) if self.purpose == EncodingPurpose::CodegenContent => {
                 self.wire.write_u32(24);
                 self.host_operation(operation)?;
             }
@@ -819,10 +728,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn host_operation(
-        &mut self,
-        operation: &MirHostOperation,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn host_operation(&mut self, operation: &MirHostOperation) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match operation {
             MirHostOperation::InitializeRuntime { runtime } => {
                 self.wire.write_u32(8);
@@ -837,12 +743,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(entry.slot());
                 self.runtime_reference(*runtime);
             }
-            MirHostOperation::ExecuteRoot {
-                entry,
-                root,
-                execution,
-                runtime,
-            } => {
+            MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
                 self.wire.write_u32(2);
                 self.wire.write_u32(entry.slot());
 
@@ -858,13 +759,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(entry.slot());
                 self.runtime_reference(*runtime);
             }
-            MirHostOperation::ResolveRootTerminal {
-                entry,
-                error,
-                completion,
-                panic,
-                entry_failure,
-            } => {
+            MirHostOperation::ResolveRootTerminal { entry, error, completion, panic, entry_failure } => {
                 self.wire.write_u32(4);
                 self.wire.write_u32(entry.slot());
                 write_bool(&mut self.wire, error.is_some());
@@ -898,10 +793,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn operand(
-        &mut self,
-        operand: &MirOperand,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn operand(&mut self, operand: &MirOperand) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match operand {
             MirOperand::Value(value) => {
                 self.wire.write_u32(0);
@@ -935,10 +827,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn operands(
-        &mut self,
-        operands: &[MirOperand],
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn operands(&mut self, operands: &[MirOperand]) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         write_count(&mut self.wire, operands.len());
 
         for operand in operands {
@@ -1089,12 +978,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(match role {
                     bray_ir::MirGeneratedLifecycleRole::Quiesce => 0,
                     bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => 2,
-                    bray_ir::MirGeneratedLifecycleRole::Destroy(
-                        bray_ir::MirDestructionDisposition::Dynamic,
-                    ) => 1,
-                    _ => panic!(
-                        "admitted cleanup factories select quiescence or dynamic destruction"
-                    ),
+                    bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic) => 1,
+                    _ => panic!("admitted cleanup factories select quiescence or dynamic destruction"),
                 });
 
                 self.ty(*ty)?;
@@ -1128,10 +1013,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                         self.symbol(predicate.definition().into_any())?;
                         self.substitution(predicate.substitution())?;
                     }
-                    bray_ir::MirPredicateReference::Condition {
-                        condition,
-                        input_types,
-                    } => {
+                    bray_ir::MirPredicateReference::Condition { condition, input_types } => {
                         self.wire.write_u32(2);
                         self.constant_term(*condition)?;
                         write_count(&mut self.wire, input_types.len());
@@ -1209,11 +1091,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(2);
                 self.binary_operator(operator);
             }
-            Some(bray_ir::MirCallIntrinsic::Comparison {
-                less,
-                equal,
-                greater,
-            }) => {
+            Some(bray_ir::MirCallIntrinsic::Comparison { less, equal, greater }) => {
                 self.wire.write_u32(4);
                 self.symbol(less.into())?;
                 self.symbol(equal.into())?;
@@ -1278,10 +1156,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.substitution(instance.substitution())
     }
 
-    fn call_result(
-        &mut self,
-        result: BoundCallResult,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn call_result(&mut self, result: BoundCallResult) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match result {
             BoundCallResult::Immediate(ty) => {
                 self.wire.write_u32(0);
@@ -1297,21 +1172,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn call_argument(
-        &mut self,
-        argument: &MirCallArgument,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn call_argument(&mut self, argument: &MirCallArgument) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match argument {
             MirCallArgument::Receiver { parameter, value } => {
                 self.wire.write_u32(0);
                 self.symbol((*parameter).into())?;
                 self.operand(value)?;
             }
-            MirCallArgument::Explicit {
-                parameter,
-                ordinal,
-                value,
-            } => {
+            MirCallArgument::Explicit { parameter, ordinal, value } => {
                 self.wire.write_u32(1);
 
                 match parameter {
@@ -1339,42 +1207,26 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.trait_application(requirement.trait_application())
     }
 
-    fn terminator(
-        &mut self,
-        terminator: &MirTerminatorKind,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn terminator(&mut self, terminator: &MirTerminatorKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match terminator {
             MirTerminatorKind::Goto(edge) => {
                 self.wire.write_u32(0);
                 self.edge(edge)?;
             }
-            MirTerminatorKind::Branch {
-                condition,
-                then_edge,
-                else_edge,
-            } => {
+            MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
                 self.wire.write_u32(1);
                 self.operand(condition)?;
                 self.edge(then_edge)?;
                 self.edge(else_edge)?;
             }
-            MirTerminatorKind::PatternBranch {
-                subject,
-                predicate,
-                matched,
-                unmatched,
-            } => {
+            MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
                 self.wire.write_u32(2);
                 self.operand(subject)?;
                 self.pattern_predicate(*predicate)?;
                 self.edge(matched)?;
                 self.edge(unmatched)?;
             }
-            MirTerminatorKind::Switch {
-                discriminant,
-                cases,
-                otherwise,
-            } => {
+            MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
                 self.wire.write_u32(4);
                 self.operand(discriminant)?;
                 write_count(&mut self.wire, cases.len());
@@ -1467,12 +1319,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
                 self.callable_references(assembly.symbols())?;
             }
-            MirTerminatorKind::RangeIterate {
-                cursor,
-                element_type,
-                item,
-                exhausted,
-            } => {
+            MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted } => {
                 self.wire.write_u32(16);
                 self.place(cursor)?;
                 self.ty(*element_type)?;
@@ -1484,12 +1331,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.edge(completed)?;
                 self.place(report)?;
             }
-            MirTerminatorKind::CheckCallOutcome {
-                completed,
-                panicked,
-                cancelled,
-                completed_report,
-            } => {
+            MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
                 self.wire.write_u32(17);
                 self.edge(completed)?;
                 self.wire.write_u32(panicked.target().slot());
@@ -1513,28 +1355,19 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.operands(edge.arguments())
     }
 
-    fn cleanup_edge(
-        &mut self,
-        edge: &MirCleanupEdge,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn cleanup_edge(&mut self, edge: &MirCleanupEdge) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.cleanup_phase(edge.phase());
 
         self.edge(edge.edge())
     }
 
-    fn switch_case(
-        &mut self,
-        case: &MirSwitchCase,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn switch_case(&mut self, case: &MirSwitchCase) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.constant_value(case.value())?;
 
         self.edge(case.edge())
     }
 
-    fn cleanup_continuation(
-        &mut self,
-        unit: &MirUnit,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn cleanup_continuation(&mut self, unit: &MirUnit) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let Some(continuation) = unit.cleanup_continuation() else {
             self.wire.write_u32(0);
 
@@ -1556,10 +1389,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn frame_descriptor(
-        &mut self,
-        unit: &MirUnit,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn frame_descriptor(&mut self, unit: &MirUnit) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let Some(frame) = unit.frame_descriptor() else {
             self.wire.write_u32(0);
 
@@ -1613,8 +1443,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         self.wire.write_u32(retention.affinity().code());
 
-        self.wire
-            .write_u32(u32::from(retention.is_completion_cleanup()));
+        self.wire.write_u32(u32::from(retention.is_completion_cleanup()));
 
         for requirements in retention.operation_requirements() {
             write_count(&mut self.wire, requirements.len());
@@ -1782,11 +1611,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(1);
                 self.symbol(variant.into())?;
             }
-            ConstructionTarget::TypeForm {
-                callable,
-                requirement,
-                witness,
-            } => {
+            ConstructionTarget::TypeForm { callable, requirement, witness } => {
                 self.wire.write_u32(2);
                 self.callable_instance(callable)?;
                 self.implementation_requirement(requirement)?;
@@ -1830,10 +1655,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn conversion(
-        &mut self,
-        conversion: &SelectedConversion,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn conversion(&mut self, conversion: &SelectedConversion) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.ty(conversion.source_type())?;
         self.ty(conversion.target_type())?;
 
@@ -1851,23 +1673,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     self.conversion(conversion)?;
                 }
             }
-            ConversionTarget::Trait {
-                member,
-                fulfillment,
-                requirement,
-                witness,
-            } => {
+            ConversionTarget::Trait { member, fulfillment, requirement, witness } => {
                 self.wire.write_u32(3);
                 self.callable_instance(*member)?;
                 self.callable_instance(*fulfillment)?;
                 self.implementation_requirement(*requirement)?;
                 self.implementation(*witness)?;
             }
-            ConversionTarget::TraitConstraint {
-                member,
-                requirement,
-                dispatch,
-            } => {
+            ConversionTarget::TraitConstraint { member, requirement, dispatch } => {
                 self.wire.write_u32(4);
                 self.callable_instance(*member)?;
                 self.implementation_requirement(*requirement)?;
@@ -2102,11 +1915,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(26);
                 self.ty(state)?;
             }
-            Kind::VolatileRead {
-                pointee,
-                address_space,
-                kind,
-            } => {
+            Kind::VolatileRead { pointee, address_space, kind } => {
                 self.wire.write_u32(28);
                 self.ty(pointee)?;
 
@@ -2120,10 +1929,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_bound_tree::MemoryReadKind::Move => 1,
                 });
             }
-            Kind::VolatileWrite {
-                pointee,
-                address_space,
-            } => {
+            Kind::VolatileWrite { pointee, address_space } => {
                 self.wire.write_u32(29);
                 self.ty(pointee)?;
 
@@ -2140,10 +1946,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(31);
                 self.ty(pointee)?;
             }
-            Kind::CompareAddress {
-                pointee,
-                comparison,
-            } => {
+            Kind::CompareAddress { pointee, comparison } => {
                 self.wire.write_u32(32);
                 self.ty(pointee)?;
 
@@ -2152,10 +1955,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_bound_tree::PointerAddressComparison::Less => 1,
                 });
             }
-            Kind::Fence {
-                compiler_only,
-                order,
-            } => {
+            Kind::Fence { compiler_only, order } => {
                 self.wire.write_u32(33);
                 write_bool(&mut self.wire, compiler_only);
                 self.wire.write_u32(order.to_u32());
@@ -2168,28 +1968,20 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(38);
                 self.constant_value(feature)?;
             }
-            Kind::InlineAssembly {
-                inputs,
-                output,
-                labels,
-                ref contract,
-            } => self.inline_assembly_kind(inputs, output, labels, **contract)?,
-            Kind::AtomicInitialize { value } => self.atomic_value_kind(40, value)?,
-            Kind::AtomicLoad { value, order } => {
-                self.atomic_ordered_value_kind(41, value, order)?
+            Kind::InlineAssembly { inputs, output, labels, ref contract } => {
+                self.inline_assembly_kind(inputs, output, labels, **contract)?
             }
+            Kind::AtomicInitialize { value } => self.atomic_value_kind(40, value)?,
+            Kind::AtomicLoad { value, order } => self.atomic_ordered_value_kind(41, value, order)?,
             Kind::AtomicStore { value, order } => {
                 self.atomic_ordered_value_kind(42, value, order)?;
             }
             Kind::AtomicExchange { value, order } => {
                 self.atomic_ordered_value_kind(43, value, order)?;
             }
-            Kind::AtomicCompareExchange {
-                value,
-                weak,
-                success,
-                failure,
-            } => self.atomic_compare_exchange_kind(value, weak, success, failure)?,
+            Kind::AtomicCompareExchange { value, weak, success, failure } => {
+                self.atomic_compare_exchange_kind(value, weak, success, failure)?
+            }
             Kind::AtomicFetch { value, kind, order } => {
                 self.atomic_fetch_kind(value, kind, order)?;
             }
@@ -2231,11 +2023,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.inline_assembly_contract(contract)
     }
 
-    fn atomic_value_kind(
-        &mut self,
-        tag: u32,
-        value: TypeId,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn atomic_value_kind(&mut self, tag: u32, value: TypeId) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.wire.write_u32(tag);
 
         self.ty(value)
@@ -2289,11 +2077,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         Ok(())
     }
 
-    fn atomic_notify_kind(
-        &mut self,
-        value: TypeId,
-        all: bool,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn atomic_notify_kind(&mut self, value: TypeId, all: bool) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.atomic_value_kind(47, value)?;
         write_bool(&mut self.wire, all);
 
@@ -2328,11 +2112,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             self.ty(operand.ty())?;
             write_optional(&mut self.wire, operand.input(), WireEncoder::write_u16);
 
-            write_optional(
-                &mut self.wire,
-                operand.runtime_input(),
-                WireEncoder::write_u16,
-            );
+            write_optional(&mut self.wire, operand.runtime_input(), WireEncoder::write_u16);
 
             write_optional(&mut self.wire, operand.output(), WireEncoder::write_u16);
 
@@ -2378,10 +2158,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         });
     }
 
-    fn text_operation(
-        &mut self,
-        operation: &MirTextOperation,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn text_operation(&mut self, operation: &MirTextOperation) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.text_kind(operation.kind());
         self.operands(operation.operands())?;
         write_count(&mut self.wire, operation.operand_types().len());
@@ -2421,10 +2198,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         });
     }
 
-    fn panic_cause(
-        &mut self,
-        cause: &MirPanicCause,
-    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+    fn panic_cause(&mut self, cause: &MirPanicCause) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match cause {
             MirPanicCause::Message(message) => {
                 self.wire.write_u32(0);
@@ -2478,35 +2252,20 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     }
                 }
             }
-            Operation::MoveInactiveFrame {
-                frame,
-                source,
-                destination,
-            } => {
+            Operation::MoveInactiveFrame { frame, source, destination } => {
                 self.wire.write_u32(1);
                 self.frame_reference(*frame);
                 self.place(source)?;
                 self.place(destination)?;
             }
-            Operation::ResumeFrame {
-                frame,
-                state,
-                storage,
-                runtime,
-            } => {
+            Operation::ResumeFrame { frame, state, storage, runtime } => {
                 self.wire.write_u32(2);
                 self.wire.write_bytes(&frame.digest());
                 self.wire.write_u32(state.raw());
                 self.wire.write_u32(storage.slot());
                 self.runtime_reference(*runtime);
             }
-            Operation::ComposeAwaitedFrame {
-                parent,
-                child,
-                resume_state,
-                frame,
-                composition,
-            } => {
+            Operation::ComposeAwaitedFrame { parent, child, resume_state, frame, composition } => {
                 self.wire.write_u32(3);
                 self.wire.write_bytes(&parent.digest());
                 self.frame_reference(*child);
@@ -2526,16 +2285,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(4);
                 self.frame_reference(*child);
 
-                write_optional(&mut self.wire, *completion, |wire, storage| {
-                    wire.write_u32(storage.slot())
-                });
+                write_optional(&mut self.wire, *completion, |wire, storage| wire.write_u32(storage.slot()));
             }
-            Operation::StartTask {
-                frame,
-                value,
-                allocation,
-                start,
-            } => {
+            Operation::StartTask { frame, value, allocation, start } => {
                 self.wire.write_u32(5);
                 self.frame_reference(*frame);
                 self.operand(value)?;
@@ -2552,11 +2304,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(7);
                 self.runtime_reference(*runtime);
             }
-            Operation::ResolveTask {
-                task,
-                variants,
-                runtime,
-            } => {
+            Operation::ResolveTask { task, variants, runtime } => {
                 self.wire.write_u32(8);
                 self.place(task)?;
                 self.run_result_variants(*variants)?;
@@ -2603,13 +2351,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::TransferCleanupIncident {
-                incident,
-                report,
-                producer,
-                invocation,
-                runtime,
-            } => {
+            Operation::TransferCleanupIncident { incident, report, producer, invocation, runtime } => {
                 self.wire.write_u32(12);
                 self.place(incident)?;
                 self.place(report)?;

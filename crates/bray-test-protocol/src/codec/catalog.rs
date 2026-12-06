@@ -3,15 +3,14 @@ use std::hash::Hasher;
 use bray_base::StableDigestHasher;
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_symbols::{
-    CallableExecution, ModulePathKey, PackageIdentity, ProductIdentity, SymbolName,
-    TestExecutionConstraint, TestResultShape,
+    CallableExecution, ModulePathKey, PackageIdentity, ProductIdentity, SymbolName, TestExecutionConstraint,
+    TestResultShape,
 };
 
 use crate::{TestCatalog, TestDeclarationPath, TestEntryMetadata, TestIdentity, TestSourceAnchor};
 
 use super::support::{
-    Decoder, Encoder, MAX_COLLECTION_ITEMS, TestProtocolError, decode_optional_error_type,
-    encode_optional_error_type,
+    Decoder, Encoder, MAX_COLLECTION_ITEMS, TestProtocolError, decode_optional_error_type, encode_optional_error_type,
 };
 
 const CATALOG_MAGIC: &[u8; 8] = b"BRAYTSTC";
@@ -48,9 +47,7 @@ impl TestCatalogDigest {
 }
 
 /// Encodes one validated product catalog in canonical entry order.
-pub fn encode_test_catalog(
-    catalog: &TestCatalog,
-) -> Result<(Vec<u8>, TestCatalogDigest), TestProtocolError> {
+pub fn encode_test_catalog(catalog: &TestCatalog) -> Result<(Vec<u8>, TestCatalogDigest), TestProtocolError> {
     let mut encoder = Encoder::new(CATALOG_MAGIC);
 
     encode_product(&mut encoder, catalog.product())?;
@@ -69,9 +66,7 @@ pub fn encode_test_catalog(
 }
 
 /// Decodes and validates one bounded canonical product catalog.
-pub fn decode_test_catalog(
-    bytes: &[u8],
-) -> Result<(TestCatalog, TestCatalogDigest), TestCatalogDecodeError> {
+pub fn decode_test_catalog(bytes: &[u8]) -> Result<(TestCatalog, TestCatalogDigest), TestCatalogDecodeError> {
     let mut decoder = Decoder::new(bytes, CATALOG_MAGIC)?;
     let product = decode_product(&mut decoder)?;
     let entry_count = decoder.length()?;
@@ -80,9 +75,7 @@ pub fn decode_test_catalog(
         return Err(TestProtocolError::ResourceLimit.into());
     }
 
-    let entries = (0..entry_count)
-        .map(|_| decode_entry(&mut decoder, &product))
-        .collect::<Result<Vec<_>, _>>()?;
+    let entries = (0..entry_count).map(|_| decode_entry(&mut decoder, &product)).collect::<Result<Vec<_>, _>>()?;
 
     decoder.finish()?;
 
@@ -141,27 +134,19 @@ fn encode_entry(encoder: &mut Encoder, entry: &TestEntryMetadata) -> Result<(), 
     Ok(())
 }
 
-fn decode_entry(
-    decoder: &mut Decoder<'_>,
-    product: &ProductIdentity,
-) -> Result<TestEntryMetadata, TestProtocolError> {
+fn decode_entry(decoder: &mut Decoder<'_>, product: &ProductIdentity) -> Result<TestEntryMetadata, TestProtocolError> {
     let segment_count = decoder.length()?;
 
     if segment_count == 0 {
         return Err(TestProtocolError::Malformed);
     }
 
-    let segments = (0..segment_count)
-        .map(|_| decoder.string().map(str::to_owned))
-        .collect::<Result<Vec<_>, _>>()?;
+    let segments = (0..segment_count).map(|_| decoder.string().map(str::to_owned)).collect::<Result<Vec<_>, _>>()?;
 
     let module = ModulePathKey::try_new(segments).ok_or(TestProtocolError::Malformed)?;
     let name = SymbolName::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
 
-    let package: [u8; 32] = decoder
-        .bytes()?
-        .try_into()
-        .map_err(|_| TestProtocolError::Malformed)?;
+    let package: [u8; 32] = decoder.bytes()?.try_into().map_err(|_| TestProtocolError::Malformed)?;
 
     let source = SourceId::stored(decoder.u32()?).ok_or(TestProtocolError::Malformed)?;
     let start = TextSize::new(decoder.u32()?);
@@ -196,29 +181,19 @@ fn decode_entry(
     let declaration = TestDeclarationPath::new(module, name);
     let identity = TestIdentity::new(product.clone(), declaration);
 
-    let source = TestSourceAnchor::new(
-        package,
-        SourceSpan::new(source, TextRange::new(start, end)),
-        version,
-    );
+    let source = TestSourceAnchor::new(package, SourceSpan::new(source, TextRange::new(start, end)), version);
 
-    Ok(TestEntryMetadata::new(
-        identity, source, execution, constraint, result, error_type,
-    ))
+    Ok(TestEntryMetadata::new(identity, source, execution, constraint, result, error_type))
 }
 
-fn encode_product(
-    encoder: &mut Encoder,
-    product: &ProductIdentity,
-) -> Result<(), TestProtocolError> {
+fn encode_product(encoder: &mut Encoder, product: &ProductIdentity) -> Result<(), TestProtocolError> {
     encoder.string(product.package().as_str())?;
 
     encoder.string(product.name())
 }
 
 fn decode_product(decoder: &mut Decoder<'_>) -> Result<ProductIdentity, TestProtocolError> {
-    let package =
-        PackageIdentity::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
+    let package = PackageIdentity::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
 
     ProductIdentity::try_new(package, decoder.string()?).ok_or(TestProtocolError::Malformed)
 }
@@ -227,14 +202,12 @@ fn decode_product(decoder: &mut Decoder<'_>) -> Result<ProductIdentity, TestProt
 mod tests {
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
     use bray_symbols::{
-        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint,
-        TestResultShape,
+        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
 
     use crate::test_support::product;
     use crate::{
-        TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity,
-        TestSourceAnchor,
+        TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity, TestSourceAnchor,
     };
 
     #[test]
@@ -244,31 +217,27 @@ mod tests {
         let catalog = TestCatalog::try_new(product.clone(), [entry(product)])
             .unwrap_or_else(|error| panic!("test catalog must be valid: {error:?}"));
 
-        let (bytes, digest) = super::encode_test_catalog(&catalog)
-            .unwrap_or_else(|error| panic!("test catalog must encode: {error:?}"));
+        let (bytes, digest) =
+            super::encode_test_catalog(&catalog).unwrap_or_else(|error| panic!("test catalog must encode: {error:?}"));
 
-        let (decoded, decoded_digest) = super::decode_test_catalog(&bytes)
-            .unwrap_or_else(|error| panic!("test catalog must decode: {error:?}"));
+        let (decoded, decoded_digest) =
+            super::decode_test_catalog(&bytes).unwrap_or_else(|error| panic!("test catalog must decode: {error:?}"));
 
         assert_eq!(decoded, catalog);
         assert_eq!(decoded_digest, digest);
     }
 
     fn entry(product: ProductIdentity) -> TestEntryMetadata {
-        let module = ModulePathKey::try_new(["example", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(["example", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
-        let name = SymbolName::try_new("runs")
-            .unwrap_or_else(|| panic!("test function name must be valid"));
+        let name = SymbolName::try_new("runs").unwrap_or_else(|| panic!("test function name must be valid"));
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
 
         let source = TestSourceAnchor::new(
             [7; 32],
-            SourceSpan::new(
-                SourceId::new(2),
-                TextRange::new(TextSize::new(3), TextSize::new(9)),
-            ),
+            SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(9))),
             SourceVersion::new(4),
         );
 
@@ -293,9 +262,9 @@ mod tests {
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
-            Err(crate::TestCatalogDecodeError::Entries(
-                crate::TestCatalogBuildError::DuplicateIdentity(entry.identity().clone())
-            ))
+            Err(crate::TestCatalogDecodeError::Entries(crate::TestCatalogBuildError::DuplicateIdentity(
+                entry.identity().clone()
+            )))
         );
     }
 
@@ -320,9 +289,9 @@ mod tests {
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
-            Err(crate::TestCatalogDecodeError::Entries(
-                crate::TestCatalogBuildError::InvalidResultMetadata(entry.identity().clone())
-            ))
+            Err(crate::TestCatalogDecodeError::Entries(crate::TestCatalogBuildError::InvalidResultMetadata(
+                entry.identity().clone()
+            )))
         );
     }
 }

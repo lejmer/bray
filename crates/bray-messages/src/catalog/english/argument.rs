@@ -1,7 +1,7 @@
 mod callable;
-mod condition;
 #[cfg(test)]
 mod catalog;
+mod condition;
 mod emission;
 mod inspection;
 mod interface;

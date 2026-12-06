@@ -1,6 +1,5 @@
 use bray_syntax::{
-    FieldModifiersSyntax, StructFieldDeclarationSyntax, StructFieldDeclarationSyntaxBuilder,
-    SyntaxKind,
+    FieldModifiersSyntax, StructFieldDeclarationSyntax, StructFieldDeclarationSyntaxBuilder, SyntaxKind,
 };
 
 use crate::parser::state::Parser;
@@ -13,12 +12,8 @@ const STRUCT_FIELD_TYPE_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const STRUCT_FIELD_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 4] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-    SyntaxKind::FuncKeyword,
-];
+const STRUCT_FIELD_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 4] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken, SyntaxKind::FuncKeyword];
 
 impl Parser {
     pub(super) fn parse_struct_field_declaration(&mut self) -> StructFieldDeclarationSyntax {
@@ -60,10 +55,7 @@ impl Parser {
         builder.build()
     }
 
-    fn recover_until_struct_field_declaration_end(
-        &mut self,
-        builder: &mut StructFieldDeclarationSyntaxBuilder,
-    ) {
+    fn recover_until_struct_field_declaration_end(&mut self, builder: &mut StructFieldDeclarationSyntaxBuilder) {
         self.recover_until_predicate(builder, Parser::at_struct_field_declaration_end);
     }
 
@@ -107,8 +99,7 @@ impl Parser {
         self.scan_ahead(|scan| {
             scan.consume_field_modifiers_for_scan();
 
-            scan.at(SyntaxKind::IdentifierToken)
-                && scan.lookahead(1).kind() == SyntaxKind::ColonToken
+            scan.at(SyntaxKind::IdentifierToken) && scan.lookahead(1).kind() == SyntaxKind::ColonToken
         })
     }
 

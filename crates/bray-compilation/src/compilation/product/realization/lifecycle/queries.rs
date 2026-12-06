@@ -25,25 +25,18 @@ impl Compilation {
 
         if selected.diagnostics().has_errors() {
             // The failure retains selected lifecycle diagnostics after the query result drops.
-            return Err(CodegenPreparationError::Diagnostics(
-                selected.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(selected.diagnostics().clone()));
         }
 
         let Some((callable, signature)) = selected.value() else {
             return Ok(None);
         };
 
-        let mut selected = LifecycleCallable::from_signature(
-            values,
-            self.available_compiler_known_symbols(),
-            *callable,
-            signature,
-        )
-        .map_err(crate::fact::FactQueryError::SemanticValueStore)?;
+        let mut selected =
+            LifecycleCallable::from_signature(values, self.available_compiler_known_symbols(), *callable, signature)
+                .map_err(crate::fact::FactQueryError::SemanticValueStore)?;
 
-        selected.receiver =
-            self.concrete_codegen_type(selected.receiver, Some(*substitution), None, cancellation)?;
+        selected.receiver = self.concrete_codegen_type(selected.receiver, Some(*substitution), None, cancellation)?;
 
         let concrete = |ty| self.concrete_codegen_type(ty, Some(*substitution), None, cancellation);
 
@@ -52,12 +45,10 @@ impl Compilation {
                 bray_bound_tree::BoundCallResult::Immediate(concrete(ty)?)
             }
             bray_bound_tree::BoundCallResult::LazyFuture(future) => {
-                bray_bound_tree::BoundCallResult::LazyFuture(
-                    bray_bound_tree::BoundFutureConstruction::new(
-                        concrete(future.completion_type())?,
-                        concrete(future.future_type())?,
-                    ),
-                )
+                bray_bound_tree::BoundCallResult::LazyFuture(bray_bound_tree::BoundFutureConstruction::new(
+                    concrete(future.completion_type())?,
+                    concrete(future.future_type())?,
+                ))
             }
         };
 
@@ -74,11 +65,7 @@ impl Compilation {
             return Ok(selected);
         };
 
-        let checked = self
-            .unwind_behavior(body, cancellation)?
-            .result()
-            .value()
-            .current_run_cancellation();
+        let checked = self.unwind_behavior(body, cancellation)?.result().value().current_run_cancellation();
 
         Ok(selected.with_checked_cancellation(checked))
     }
@@ -103,15 +90,11 @@ impl Compilation {
 
         if selected.diagnostics().has_errors() {
             // Preserve the selected implementation's diagnostics beyond this query result.
-            return Err(CodegenPreparationError::Diagnostics(
-                selected.diagnostics().clone(),
-            ));
+            return Err(CodegenPreparationError::Diagnostics(selected.diagnostics().clone()));
         }
 
         let (_, _, callable, signature) = selected.value().as_ref().unwrap_or_else(|| {
-            panic!(
-                "checked storage {storage:?} for {target:?} retains selected operation {member:?}"
-            )
+            panic!("checked storage {storage:?} for {target:?} retains selected operation {member:?}")
         });
 
         let values = self.semantic_value_store()?;
@@ -126,20 +109,14 @@ impl Compilation {
         };
 
         let [parameter] = signature.parameters() else {
-            panic!(
-                "checked storage operation {member:?} retains one parameter, got {:?}",
-                signature.parameters()
-            );
+            panic!("checked storage operation {member:?} retains one parameter, got {:?}", signature.parameters());
         };
 
         let selected = LifecycleCallable {
             callable: *callable,
             abi: callable_type.abi(),
             phase_behaviors: std::sync::Arc::new(
-                callable_type
-                    .phase_behaviors()
-                    .clone()
-                    .with_signature_cancellation(callable_type.abi()),
+                callable_type.phase_behaviors().clone().with_signature_cancellation(callable_type.abi()),
             ),
             receiver: parameter.ty(),
             result: bray_bound_tree::BoundCallResult::Immediate(signature.result()),

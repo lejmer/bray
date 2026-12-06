@@ -4,57 +4,51 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, bind_member_callable_template};
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundStructuredExpressionKind,
-    IndexTarget, MemberTarget, SelectedImplementationWitness, SelectedOperation,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundStructuredExpressionKind, IndexTarget, MemberTarget,
+    SelectedImplementationWitness, SelectedOperation,
 };
 use bray_checker::{
-    ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState,
-    resolve_type_expression_template,
+    ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState, resolve_type_expression_template,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableDefinitionId, CallableInstanceData,
-    CallableParameterDefaultProviderSymbolId, CallableParameterDefaultTemplateQuery,
-    CallableParameterSymbolId, CallableSignature, CheckedConstraintKind, ExactSymbolId,
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationSelection, MemberLookupResult,
-    NamedTypeSymbolId, SelfTypeContext, StructFieldTypeQuery, SymbolQueryContract,
-    SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitConstraintDispatch,
-    TypeAssociatedMemberOrigin, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, BorrowKind, CallableDefinitionId, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
+    CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSignature, CheckedConstraintKind,
+    ExactSymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationSelection, MemberLookupResult,
+    NamedTypeSymbolId, SelfTypeContext, StructFieldTypeQuery, SymbolQueryContract, SymbolQueryRequest,
+    TraitApplicationId, TraitCallableMemberSymbolId, TraitConstraintDispatch, TypeAssociatedMemberOrigin, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
 use super::super::Compilation;
 use super::super::binder::{
-    CompilationBindingContext, binding_query_error, type_binder, type_scope,
-    visible_generic_parameters,
+    CompilationBindingContext, binding_query_error, type_binder, type_scope, visible_generic_parameters,
 };
 use super::super::checker::CompilationCheckerContext;
 use super::super::implementation::{
-    implementation_callable_instance, implementation_fulfillments,
-    implementation_match_query_error, match_implementation_subject,
+    implementation_callable_instance, implementation_fulfillments, implementation_match_query_error,
+    match_implementation_subject,
 };
-use super::super::substitution::{
-    contextual_self_type, identity_substitution, substitution_for_owner,
-};
+use super::super::substitution::{contextual_self_type, identity_substitution, substitution_for_owner};
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-    SemanticSymbolCategory,
+    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::model::{SemanticResolution, TraitOperation};
 use super::query::{
-    expression_contract_failure, expression_type, operation_contract_failure,
-    symbol_contract_failure, unit_contract_failure,
+    expression_contract_failure, expression_type, operation_contract_failure, symbol_contract_failure,
+    unit_contract_failure,
 };
 use super::signature::{
-    member_callable_signature, normalize_callable_type_equalities,
-    normalize_callable_type_valued_members, substitute_callable_self,
+    member_callable_signature, normalize_callable_type_equalities, normalize_callable_type_valued_members,
+    substitute_callable_self,
 };
 
 pub(super) struct ResolvedCallableMember {
@@ -83,16 +77,13 @@ fn member_call_generic_arguments(
     call.generic_arguments()
         .iter()
         .map(|argument| {
-            argument
-                .syntax()
-                .find_descendant::<GenericArgumentSyntax>(compilation.syntax_tree())
-                .ok_or_else(|| {
-                    expression_contract_failure(
-                        unit.key(),
-                        expression,
-                        SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                    )
-                })
+            argument.syntax().find_descendant::<GenericArgumentSyntax>(compilation.syntax_tree()).ok_or_else(|| {
+                expression_contract_failure(
+                    unit.key(),
+                    expression,
+                    SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                )
+            })
         })
         .collect()
 }
@@ -103,17 +94,14 @@ fn payload_fields(
     union: bray_symbols::UnionSymbolId,
     name: &str,
 ) -> Result<Vec<(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)>, FactQueryError> {
-    let record = context
-        .union(union)
-        .map_err(binding_query_error)?
-        .expect("checked union type retains its declaration");
+    let record =
+        context.union(union).map_err(binding_query_error)?.expect("checked union type retains its declaration");
 
     let mut fields = Vec::new();
 
     for variant in record.variants() {
-        if let MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) = context
-            .lookup_member((*variant).into(), name)
-            .map_err(binding_query_error)?
+        if let MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) =
+            context.lookup_member((*variant).into(), name).map_err(binding_query_error)?
         {
             fields.push((*variant, field));
         }
@@ -133,9 +121,7 @@ impl Compilation {
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let types = semantics.types();
 
-        if let Some(BoundExpression::TraitQualifiedMember(member)) =
-            unit.view().expression(expression)
-        {
+        if let Some(BoundExpression::TraitQualifiedMember(member)) = unit.view().expression(expression) {
             return self.resolve_trait_qualified_member_operation(
                 binding_context,
                 unit,
@@ -157,14 +143,12 @@ impl Compilation {
             }
         };
 
-        let Some(raw_receiver_type) =
-            self.member_receiver_type(binding_context, unit, types, receiver, diagnostics)?
+        let Some(raw_receiver_type) = self.member_receiver_type(binding_context, unit, types, receiver, diagnostics)?
         else {
             return Ok(None);
         };
 
-        let receiver_type =
-            self.resolve_access_subject_type(binding_context, raw_receiver_type, diagnostics)?;
+        let receiver_type = self.resolve_access_subject_type(binding_context, raw_receiver_type, diagnostics)?;
 
         let data = binding_context.semantic_values().type_data(receiver_type);
 
@@ -180,29 +164,19 @@ impl Compilation {
             );
         }
 
-        if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) =
-            (data, selector)
-        {
+        if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) = (data, selector) {
             let Some(result_type) = elements.get(*index as usize).copied() else {
                 return Ok(None);
             };
 
-            return Ok(Some(SemanticResolution::new(
-                expression,
-                result_type,
-                [],
-                None,
-            )));
+            return Ok(Some(SemanticResolution::new(expression, result_type, [], None)));
         }
 
         let Some(BoundMemberSelector::Name(name)) = selector else {
             return Ok(None);
         };
 
-        if matches!(
-            data,
-            TypeData::TypeParameter(_) | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-        ) {
+        if matches!(data, TypeData::TypeParameter(_) | TypeData::ContextualSelf(SelfTypeContext::Trait(_))) {
             let previous_diagnostics = diagnostics.len();
 
             let resolution = match data {
@@ -240,22 +214,15 @@ impl Compilation {
         }
 
         let (definition, substitution) = match data {
-            TypeData::Named {
-                definition,
-                substitution,
-            } => (*definition, *substitution),
+            TypeData::Named { definition, substitution } => (*definition, *substitution),
             TypeData::Array { .. } | TypeData::Slice(_) => {
                 self.compiler_provided_surface(binding_context, "SequenceSurface")?
             }
-            TypeData::Nullable(_) => {
-                self.compiler_provided_surface(binding_context, "NullableSurface")?
-            }
+            TypeData::Nullable(_) => self.compiler_provided_surface(binding_context, "NullableSurface")?,
             _ => return Ok(None),
         };
 
-        let surface = binding_context
-            .type_associated_surface(definition)
-            .map_err(binding_query_error)?;
+        let surface = binding_context.type_associated_surface(definition).map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(surface.diagnostics());
 
@@ -310,10 +277,7 @@ impl Compilation {
             .value()
             .member(member)
             .ok_or_else(|| {
-                symbol_contract_failure(
-                    member,
-                    SemanticQueryViolation::Missing(SemanticDataKind::TypeSurface),
-                )
+                symbol_contract_failure(member, SemanticQueryViolation::Missing(SemanticDataKind::TypeSurface))
             })?
             .origin();
 
@@ -339,32 +303,20 @@ impl Compilation {
                 member,
                 member_substitution,
                 receiver_type,
-                unit.view()
-                    .is_compile_time_qualifier(receiver, Some(semantics.selections())),
+                unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
                 diagnostics,
             )?
             else {
                 return Ok(None);
             };
 
-            (
-                target.result_type(),
-                Some(SelectedOperation::Member(target)),
-            )
+            (target.result_type(), Some(SelectedOperation::Member(target)))
         };
 
-        Ok(Some(SemanticResolution::new(
-            expression,
-            result_type,
-            [],
-            operation,
-        )))
+        Ok(Some(SemanticResolution::new(expression, result_type, [], operation)))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "payload selection retains source, qualifier kind and substitution"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "payload selection retains source, qualifier kind and substitution")]
     fn resolve_payload_field(
         &self,
         context: &CompilationBindingContext<'_>,
@@ -498,14 +450,8 @@ impl Compilation {
             return Ok(None);
         }
 
-        let Some(callable) = self.resolve_callable_member_signature(
-            context,
-            unit,
-            expression,
-            member,
-            substitution,
-            diagnostics,
-        )?
+        let Some(callable) =
+            self.resolve_callable_member_signature(context, unit, expression, member, substitution, diagnostics)?
         else {
             return Ok(None);
         };
@@ -514,8 +460,7 @@ impl Compilation {
         let defaults = self.resolve_callable_defaults(context, &callable.signature, diagnostics)?;
         let signature = member_callable_signature(callable.signature, receiver);
 
-        let mut target =
-            MemberTarget::new(member, ty, []).with_callable(callable.instance, signature, defaults);
+        let mut target = MemberTarget::new(member, ty, []).with_callable(callable.instance, signature, defaults);
 
         if let Some(template) = callable.template {
             target = target.with_callable_template(template);
@@ -546,15 +491,9 @@ impl Compilation {
             .implementations()
             .iter()
             .find(|candidate| candidate.implementation() == implementation)
-            .unwrap_or_else(|| {
-                panic!("type-associated member references absent implementation {implementation:?}")
-            });
+            .unwrap_or_else(|| panic!("type-associated member references absent implementation {implementation:?}"));
 
-        let pattern = self.resolve_implementation_self_type(
-            binding_context,
-            implementation.into(),
-            diagnostics,
-        )?;
+        let pattern = self.resolve_implementation_self_type(binding_context, implementation.into(), diagnostics)?;
 
         match_implementation_subject(
             implementation.into(),
@@ -571,13 +510,12 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         key: &'static str,
     ) -> Result<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId), FactQueryError> {
-        let key =
-            bray_compiler_known::CompilerKnownDeclarationKey::try_new(key).ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::CompilerKnownDeclarationName(key),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new(key).ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::CompilerKnownDeclarationName(key),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
 
         let definition = self
             .available_compiler_known_symbols()
@@ -589,10 +527,8 @@ impl Compilation {
                 )
             })?;
 
-        let substitution = super::super::substitution::empty_substitution(
-            binding_context.semantic_values(),
-            definition.into(),
-        )?;
+        let substitution =
+            super::super::substitution::empty_substitution(binding_context.semantic_values(), definition.into())?;
 
         Ok((NamedTypeSymbolId::Struct(definition), substitution))
     }
@@ -630,9 +566,8 @@ impl Compilation {
                 let application = values.trait_application_data(header.trait_application());
                 let definition = application.definition();
 
-                let MemberLookupResult::Found(member) = binding_context
-                    .lookup_member(definition.into(), name)
-                    .map_err(binding_query_error)?
+                let MemberLookupResult::Found(member) =
+                    binding_context.lookup_member(definition.into(), name).map_err(binding_query_error)?
                 else {
                     continue;
                 };
@@ -651,10 +586,7 @@ impl Compilation {
                     Ok(Some(substitution)) => substitution,
                     Ok(None) => continue,
                     Err(error) => {
-                        return Err(implementation_match_query_error(
-                            header.implementation(),
-                            error,
-                        ));
+                        return Err(implementation_match_query_error(header.implementation(), error));
                     }
                 };
 
@@ -662,13 +594,10 @@ impl Compilation {
                     .substitute_trait_application(header.trait_application(), substitution)
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                let requirement =
-                    bray_symbols::ImplementationRequirementKey::new(subject_type, application);
+                let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
 
-                let selected = self.implementation_selection_result_with_cancellation(
-                    requirement,
-                    binding_context.cancellation(),
-                )?;
+                let selected = self
+                    .implementation_selection_result_with_cancellation(requirement, binding_context.cancellation())?;
 
                 *diagnostics = diagnostics.merged(selected.diagnostics());
 
@@ -711,8 +640,7 @@ impl Compilation {
                     expression,
                     (*union, &fields),
                     *substitution,
-                    unit.view()
-                        .is_compile_time_qualifier(receiver, Some(semantics.selections())),
+                    unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
                     diagnostics,
                 );
             }
@@ -755,9 +683,7 @@ impl Compilation {
                 continue;
             };
 
-            let implementation = binding_context
-                .semantic_values()
-                .implementation_instance_data(witness);
+            let implementation = binding_context.semantic_values().implementation_instance_data(witness);
 
             let key = binding_context
                 .symbol_key(implementation.definition().into_any())
@@ -819,8 +745,7 @@ impl Compilation {
 
         let implementation = values.implementation_instance_data(witness);
 
-        let fulfillments =
-            implementation_fulfillments(binding_context, implementation.definition())?;
+        let fulfillments = implementation_fulfillments(binding_context, implementation.definition())?;
 
         let Some(selected) = implementation_callable_instance(
             binding_context,
@@ -836,8 +761,7 @@ impl Compilation {
         let uses_trait_default = selected.uses_trait_default();
         let selected = selected.instance();
 
-        let callable =
-            self.resolved_callable_instance_member(binding_context, selected, diagnostics)?;
+        let callable = self.resolved_callable_instance_member(binding_context, selected, diagnostics)?;
 
         let Some(mut callable) = callable else {
             return Ok(None);
@@ -875,12 +799,7 @@ impl Compilation {
         };
 
         let signature = if uses_trait_default {
-            normalize_callable_type_valued_members(
-                binding_context,
-                signature,
-                witness,
-                diagnostics,
-            )?
+            normalize_callable_type_valued_members(binding_context, signature, witness, diagnostics)?
         } else {
             signature
         };
@@ -901,16 +820,10 @@ impl Compilation {
         }
 
         if uses_trait_default {
-            target =
-                target.with_trait_dispatch(TraitConstraintDispatch::trait_default(requirement));
+            target = target.with_trait_dispatch(TraitConstraintDispatch::trait_default(requirement));
         }
 
-        Ok(Some(SemanticResolution::new(
-            expression,
-            result_type,
-            [],
-            Some(SelectedOperation::Member(target)),
-        )))
+        Ok(Some(SemanticResolution::new(expression, result_type, [], Some(SelectedOperation::Member(target)))))
     }
 
     #[expect(
@@ -927,9 +840,8 @@ impl Compilation {
         name: &str,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let MemberLookupResult::Found(member) = binding_context
-            .lookup_member(trait_definition.into(), name)
-            .map_err(binding_query_error)?
+        let MemberLookupResult::Found(member) =
+            binding_context.lookup_member(trait_definition.into(), name).map_err(binding_query_error)?
         else {
             return Ok(None);
         };
@@ -957,39 +869,26 @@ impl Compilation {
             )
         })?;
 
-        let parameters =
-            visible_generic_parameters(binding_context.symbols(), trait_definition.into());
+        let parameters = visible_generic_parameters(binding_context.symbols(), trait_definition.into());
 
-        let substitution =
-            identity_substitution(binding_context.semantic_values(), owner, &parameters)?;
+        let substitution = identity_substitution(binding_context.semantic_values(), owner, &parameters)?;
 
         let application = binding_context
             .semantic_values()
-            .intern_trait_application(bray_symbols::TraitApplicationData::new(
-                trait_definition,
-                substitution,
-            ))
+            .intern_trait_application(bray_symbols::TraitApplicationData::new(trait_definition, substitution))
             .map_err(FactQueryError::SemanticValueStore)?;
 
         if let AnySymbolId::TraitConstantMember(member) = member {
-            let Some(BoundExpression::MemberAccess(access)) = unit.view().expression(expression)
-            else {
+            let Some(BoundExpression::MemberAccess(access)) = unit.view().expression(expression) else {
                 unreachable!("default member lookup receives a member access");
             };
 
-            if !unit
-                .view()
-                .is_compile_time_qualifier(access.receiver(), None)
-            {
+            if !unit.view().is_compile_time_qualifier(access.receiver(), None) {
                 return Ok(None);
             }
 
-            let Some(target) = self.resolve_constant_member(
-                binding_context,
-                member.into(),
-                substitution,
-                diagnostics,
-            )?
+            let Some(target) =
+                self.resolve_constant_member(binding_context, member.into(), substitution, diagnostics)?
             else {
                 return Ok(None);
             };
@@ -997,10 +896,7 @@ impl Compilation {
             let term = binding_context
                 .semantic_values()
                 .intern_constant_term(bray_symbols::ConstantTermData::TraitConstant {
-                    requirement: bray_symbols::ImplementationRequirementKey::new(
-                        receiver_type,
-                        application,
-                    ),
+                    requirement: bray_symbols::ImplementationRequirementKey::new(receiver_type, application),
                     member,
                 })
                 .map_err(FactQueryError::SemanticValueStore)?;
@@ -1008,12 +904,7 @@ impl Compilation {
             let ty = target.result_type();
             let target = MemberTarget::new(member.into(), ty, []).with_constant_reference(term);
 
-            return Ok(Some(SemanticResolution::new(
-                expression,
-                ty,
-                [],
-                Some(SelectedOperation::Member(target)),
-            )));
+            return Ok(Some(SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))));
         }
 
         let Some(member) = TraitCallableMemberSymbolId::try_from_any(member) else {
@@ -1026,9 +917,10 @@ impl Compilation {
             expression,
             receiver_type,
             application,
-            TraitConstraintDispatch::trait_default(
-                bray_symbols::ImplementationRequirementKey::new(receiver_type, application),
-            ),
+            TraitConstraintDispatch::trait_default(bray_symbols::ImplementationRequirementKey::new(
+                receiver_type,
+                application,
+            )),
             member,
             &[],
             diagnostics,
@@ -1050,33 +942,22 @@ impl Compilation {
         name: &str,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(
-                    unit.key(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let owner = binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+            unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
-        let constraints =
-            super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
 
         let requirements = Self::trait_constraint_requirements(&constraints, receiver_type);
 
         // A constant belongs to the type, so a value can't select it.
-        let selects_constants = unit
-            .view()
-            .is_compile_time_qualifier(receiver, Some(semantics.selections()));
+        let selects_constants = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
 
         let mut matches = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
 
         for (application, dispatch) in requirements {
-            let application_data = binding_context
-                .semantic_values()
-                .trait_application_data(application);
+            let application_data = binding_context.semantic_values().trait_application_data(application);
 
             let MemberLookupResult::Found(member) = binding_context
                 .lookup_member(application_data.definition().into(), name)
@@ -1160,16 +1041,10 @@ impl Compilation {
         constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let application = binding_context
-            .semantic_values()
-            .trait_application_data(application);
+        let application = binding_context.semantic_values().trait_application_data(application);
 
-        let callable = self.resolve_callable_signature(
-            binding_context,
-            member.into(),
-            [application.substitution()],
-            diagnostics,
-        )?;
+        let callable =
+            self.resolve_callable_signature(binding_context, member.into(), [application.substitution()], diagnostics)?;
 
         let Some(mut callable) = callable else {
             return Ok(None);
@@ -1186,19 +1061,9 @@ impl Compilation {
 
         let trait_context = SelfTypeContext::Trait(application.definition());
 
-        let signature = substitute_callable_self(
-            binding_context,
-            callable.signature,
-            trait_context,
-            subject_type,
-        )?;
+        let signature = substitute_callable_self(binding_context, callable.signature, trait_context, subject_type)?;
 
-        let signature = normalize_callable_type_equalities(
-            binding_context,
-            signature,
-            constraints,
-            diagnostics,
-        )?;
+        let signature = normalize_callable_type_equalities(binding_context, signature, constraints, diagnostics)?;
 
         let result_type = signature.callable_type();
         let defaults = self.resolve_callable_defaults(binding_context, &signature, diagnostics)?;
@@ -1213,12 +1078,7 @@ impl Compilation {
             target = target.with_callable_template(template);
         }
 
-        Ok(Some(SemanticResolution::new(
-            expression,
-            result_type,
-            [],
-            Some(SelectedOperation::Member(target)),
-        )))
+        Ok(Some(SemanticResolution::new(expression, result_type, [], Some(SelectedOperation::Member(target)))))
     }
 
     pub(super) fn trait_constraint_requirements(
@@ -1228,18 +1088,14 @@ impl Compilation {
         let mut requirements = BTreeMap::new();
 
         for (generic_owner, constraint) in constraints {
-            let CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } = constraint.kind()
-            else {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
                 continue;
             };
 
             if subject == receiver_type {
-                requirements.entry(application).or_insert_with(|| {
-                    TraitConstraintDispatch::new(*generic_owner, constraint.ordinal())
-                });
+                requirements
+                    .entry(application)
+                    .or_insert_with(|| TraitConstraintDispatch::new(*generic_owner, constraint.ordinal()));
             }
         }
 
@@ -1255,27 +1111,19 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TypeId>, FactQueryError> {
         let Some(BoundExpression::Name(name)) = unit.view().expression(expression) else {
-            return Ok(types
-                .expression(expression)
-                .filter(|ty| !ty.is_recovered())
-                .map(|ty| ty.ty()));
+            return Ok(types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()));
         };
 
         if !name.target().is_compile_time_qualifier() {
-            return Ok(types
-                .expression(expression)
-                .filter(|ty| !ty.is_recovered())
-                .map(|ty| ty.ty()));
+            return Ok(types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()));
         }
 
         let bray_bound_tree::BoundReferenceTarget::Surface(symbol) = name.target() else {
             unreachable!("type qualifier retains a surface declaration");
         };
 
-        let owner = context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .expect("member unit retains its owner");
+        let owner =
+            context.symbols().symbol_for_key(unit.key().declared_owner()).expect("member unit retains its owner");
 
         if matches!(
             symbol,
@@ -1284,10 +1132,8 @@ impl Compilation {
                 | AnySymbolId::NamedTraitImplementation(_)
                 | AnySymbolId::UnnamedTraitImplementation(_)
         ) {
-            let Some(self_context) =
-                bray_symbols::SelfTypeContext::try_new(symbol).filter(|self_context| {
-                    context.symbols().enclosing_self_type_context(owner) == Some(*self_context)
-                })
+            let Some(self_context) = bray_symbols::SelfTypeContext::try_new(symbol)
+                .filter(|self_context| context.symbols().enclosing_self_type_context(owner) == Some(*self_context))
             else {
                 return Ok(None);
             };
@@ -1301,9 +1147,7 @@ impl Compilation {
 
         let anchor = name.origin().source_anchor().syntax();
 
-        let source = self
-            .source(anchor.source_id())
-            .expect("bound type qualifier belongs to a compilation source");
+        let source = self.source(anchor.source_id()).expect("bound type qualifier belongs to a compilation source");
 
         let arguments = name.generic_argument_list().map(|anchor| {
             anchor
@@ -1322,21 +1166,14 @@ impl Compilation {
 
         *diagnostics = diagnostics.merged(checked.diagnostics());
 
-        let Some(ty) = resolve_type_expression_template(
-            context.semantic_values(),
-            bound.value(),
-            checked.value(),
-        ) else {
+        let Some(ty) = resolve_type_expression_template(context.semantic_values(), bound.value(), checked.value())
+        else {
             return Ok(None);
         };
 
-        bray_checker::normalize_type_valued_members(
-            &CompilationCheckerContext::new(*context),
-            ty,
-            diagnostics,
-        )
-        .map(Some)
-        .map_err(FactQueryError::from)
+        bray_checker::normalize_type_valued_members(&CompilationCheckerContext::new(*context), ty, diagnostics)
+            .map(Some)
+            .map_err(FactQueryError::from)
     }
 
     pub(super) fn resolve_access_subject_type(
@@ -1351,11 +1188,7 @@ impl Compilation {
             match data {
                 TypeData::Borrow { target, .. } => ty = *target,
                 TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) => {
-                    ty = self.resolve_implementation_self_type(
-                        binding_context,
-                        *implementation,
-                        diagnostics,
-                    )?;
+                    ty = self.resolve_implementation_self_type(binding_context, *implementation, diagnostics)?;
                 }
                 TypeData::ContextualSelf(SelfTypeContext::Trait(_)) => return Ok(ty),
                 TypeData::ContextualSelf(context) => {
@@ -1374,16 +1207,13 @@ impl Compilation {
         owner: AnySymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitApplicationId>, FactQueryError> {
-        let reference = unit
-            .view()
-            .expression(member.trait_reference())
-            .ok_or_else(|| {
-                expression_contract_failure(
-                    unit.key(),
-                    member.trait_reference(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                )
-            })?;
+        let reference = unit.view().expression(member.trait_reference()).ok_or_else(|| {
+            expression_contract_failure(
+                unit.key(),
+                member.trait_reference(),
+                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
+            )
+        })?;
 
         let BoundExpression::Name(reference) = reference else {
             return Err(expression_contract_failure(
@@ -1393,9 +1223,7 @@ impl Compilation {
             ));
         };
 
-        let bray_bound_tree::BoundReferenceTarget::Surface(AnySymbolId::Trait(definition)) =
-            reference.target()
-        else {
+        let bray_bound_tree::BoundReferenceTarget::Surface(AnySymbolId::Trait(definition)) = reference.target() else {
             return Err(expression_contract_failure(
                 unit.key(),
                 member.trait_reference(),
@@ -1405,22 +1233,18 @@ impl Compilation {
 
         let anchor = reference.origin().source_anchor().syntax();
 
-        let source = self
-            .source(anchor.source_id())
-            .expect("bound trait qualifier belongs to a compilation source");
+        let source = self.source(anchor.source_id()).expect("bound trait qualifier belongs to a compilation source");
 
         let arguments = reference
             .generic_argument_list()
             .map(|anchor| {
-                anchor
-                    .find_descendant::<GenericArgumentListSyntax>(binding_context.syntax())
-                    .ok_or_else(|| {
-                        expression_contract_failure(
-                            unit.key(),
-                            member.trait_reference(),
-                            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                        )
-                    })
+                anchor.find_descendant::<GenericArgumentListSyntax>(binding_context.syntax()).ok_or_else(|| {
+                    expression_contract_failure(
+                        unit.key(),
+                        member.trait_reference(),
+                        SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                    )
+                })
             })
             .transpose()?;
 
@@ -1435,10 +1259,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        let constants = self.checked_constant_terms_for_occurrences(
-            bound.constant_expressions(),
-            binding_context.cancellation(),
-        )?;
+        let constants =
+            self.checked_constant_terms_for_occurrences(bound.constant_expressions(), binding_context.cancellation())?;
 
         *diagnostics = diagnostics.merged(constants.diagnostics());
 
@@ -1452,9 +1274,7 @@ impl Compilation {
         let checker = CompilationCheckerContext::new(*binding_context);
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
-        let application = normalizer
-            .normalize_trait_application(application)
-            .map_err(FactQueryError::from)?;
+        let application = normalizer.normalize_trait_application(application).map_err(FactQueryError::from)?;
 
         diagnostics.extend(normalizer.take_diagnostics());
 
@@ -1474,41 +1294,23 @@ impl Compilation {
             return Ok(None);
         };
 
-        let Some(receiver_type) = self.member_receiver_type(
-            binding_context,
-            unit,
-            semantics.types(),
-            member.receiver(),
-            diagnostics,
-        )?
+        let Some(receiver_type) =
+            self.member_receiver_type(binding_context, unit, semantics.types(), member.receiver(), diagnostics)?
         else {
             return Ok(None);
         };
 
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(
-                    unit.key(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let owner = binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+            unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
-        let Some(application) = self.qualified_member_trait_application(
-            binding_context,
-            unit,
-            member,
-            owner,
-            diagnostics,
-        )?
+        let Some(application) =
+            self.qualified_member_trait_application(binding_context, unit, member, owner, diagnostics)?
         else {
             return Ok(None);
         };
 
-        let application_data = binding_context
-            .semantic_values()
-            .trait_application_data(application);
+        let application_data = binding_context.semantic_values().trait_application_data(application);
 
         let lookup = binding_context
             .lookup_member(application_data.definition().into(), name.as_str())
@@ -1529,10 +1331,7 @@ impl Compilation {
         let member_receiver = member.receiver();
 
         if let AnySymbolId::TraitConstantMember(member) = trait_member {
-            if !unit
-                .view()
-                .is_compile_time_qualifier(member_receiver, Some(semantics.selections()))
-            {
+            if !unit.view().is_compile_time_qualifier(member_receiver, Some(semantics.selections())) {
                 diagnostics.add(super::query::member_selection_diagnostic(
                     unit,
                     expression,
@@ -1554,9 +1353,7 @@ impl Compilation {
         }
 
         if let AnySymbolId::TraitTypeMember(type_member) = trait_member {
-            if !unit
-                .view()
-                .is_compile_time_qualifier(member_receiver, Some(semantics.selections()))
+            if !unit.view().is_compile_time_qualifier(member_receiver, Some(semantics.selections()))
                 || !member_is_type_qualifier_use(unit, expression)
             {
                 diagnostics.add(super::query::member_selection_diagnostic(
@@ -1601,11 +1398,7 @@ impl Compilation {
                 expression,
                 ty,
                 [],
-                Some(SelectedOperation::Member(MemberTarget::new(
-                    type_member.into(),
-                    ty,
-                    [],
-                ))),
+                Some(SelectedOperation::Member(MemberTarget::new(type_member.into(), ty, []))),
             )));
         }
 
@@ -1626,11 +1419,9 @@ impl Compilation {
             return Ok(None);
         }
 
-        let constraints =
-            super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
 
-        let dereferenced_type =
-            self.resolve_access_subject_type(binding_context, receiver_type, diagnostics)?;
+        let dereferenced_type = self.resolve_access_subject_type(binding_context, receiver_type, diagnostics)?;
 
         let mut selected_implementation = None;
 
@@ -1655,13 +1446,10 @@ impl Compilation {
                 );
             }
 
-            let requirement =
-                bray_symbols::ImplementationRequirementKey::new(subject_type, application);
+            let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
 
-            let selected = self.implementation_selection_result_with_cancellation(
-                requirement,
-                binding_context.cancellation(),
-            )?;
+            let selected =
+                self.implementation_selection_result_with_cancellation(requirement, binding_context.cancellation())?;
 
             *diagnostics = diagnostics.merged(selected.diagnostics());
 
@@ -1698,12 +1486,8 @@ impl Compilation {
         receiver_substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
-        let callable = self.resolve_callable_signature(
-            binding_context,
-            member,
-            [receiver_substitution],
-            diagnostics,
-        )?;
+        let callable =
+            self.resolve_callable_signature(binding_context, member, [receiver_substitution], diagnostics)?;
 
         let Some(mut callable) = callable else {
             return Ok(None);
@@ -1764,9 +1548,7 @@ impl Compilation {
         })?;
 
         let direct_generic = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-                member_owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(member_owner))
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(direct_generic.diagnostics());
@@ -1794,26 +1576,15 @@ impl Compilation {
         arguments: &[GenericArgumentSyntax],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<bray_bound_tree::CallableDeclarationTemplate>, FactQueryError> {
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(
-                    unit.key(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let owner = binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+            unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
         let scope = type_scope(binding_context, owner).map_err(binding_query_error)?;
 
-        let template = bind_member_callable_template(
-            binding_context,
-            member,
-            inherited_substitution,
-            arguments,
-            &scope,
-        )
-        .map_err(binding_query_error)?;
+        let template =
+            bind_member_callable_template(binding_context, member, inherited_substitution, arguments, &scope)
+                .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(template.diagnostics());
 
@@ -1825,22 +1596,14 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         signature: &CallableSignature,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<
-        Vec<(
-            CallableParameterSymbolId,
-            CallableParameterDefaultProviderSymbolId,
-        )>,
-        FactQueryError,
-    > {
+    ) -> Result<Vec<(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)>, FactQueryError> {
         let mut defaults = Vec::new();
 
         for parameter in signature.parameters() {
             let parameter = parameter.parameter();
 
             let result = binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(parameter),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(parameter))
                 .map_err(binding_query_error)?;
 
             *diagnostics = diagnostics.merged(result.diagnostics());
@@ -1882,8 +1645,7 @@ impl Compilation {
             )
         })?;
 
-        let substitution =
-            substitution_for_owner(binding_context.semantic_values(), member, substitutions)?;
+        let substitution = substitution_for_owner(binding_context.semantic_values(), member, substitutions)?;
 
         self.resolved_callable_instance_member(
             binding_context,
@@ -1900,11 +1662,7 @@ impl Compilation {
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
         Ok(self
             .resolve_callable_instance_signature(binding_context, instance, diagnostics)?
-            .map(|signature| ResolvedCallableMember {
-                signature,
-                instance,
-                template: None,
-            }))
+            .map(|signature| ResolvedCallableMember { signature, instance, template: None }))
     }
     pub(super) fn resolve_member_type<'binding_context, F>(
         &self,
@@ -1915,12 +1673,10 @@ impl Compilation {
     ) -> Result<Option<TypeId>, FactQueryError>
     where
         F: SymbolQueryContract<Value = TypeExpressionTemplate>,
-        CompilationBindingContext<'binding_context>: bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError>
-            + SymbolQueryProvider<F>,
+        CompilationBindingContext<'binding_context>:
+            bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<F>,
     {
-        let result = binding_context
-            .resolve_symbol_query(request)
-            .map_err(binding_query_error)?;
+        let result = binding_context.resolve_symbol_query(request).map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(result.diagnostics());
 
@@ -1928,11 +1684,9 @@ impl Compilation {
 
         *diagnostics = diagnostics.merged(checked.diagnostics());
 
-        let Some(ty) = resolve_type_expression_template(
-            binding_context.semantic_values(),
-            result.value(),
-            checked.value(),
-        ) else {
+        let Some(ty) =
+            resolve_type_expression_template(binding_context.semantic_values(), result.value(), checked.value())
+        else {
             return Ok(None);
         };
 
@@ -1941,13 +1695,9 @@ impl Compilation {
             .substitute_type(ty, substitution)
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        bray_checker::normalize_type_valued_members(
-            &CompilationCheckerContext::new(*binding_context),
-            ty,
-            diagnostics,
-        )
-        .map(Some)
-        .map_err(FactQueryError::from)
+        bray_checker::normalize_type_valued_members(&CompilationCheckerContext::new(*binding_context), ty, diagnostics)
+            .map(Some)
+            .map_err(FactQueryError::from)
     }
 
     pub(super) fn resolve_index_operation(
@@ -1970,11 +1720,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        let receiver_type = self.resolve_access_subject_type(
-            binding_context,
-            expression_type(types, receiver)?,
-            diagnostics,
-        )?;
+        let receiver_type =
+            self.resolve_access_subject_type(binding_context, expression_type(types, receiver)?, diagnostics)?;
 
         let data = binding_context.semantic_values().type_data(receiver_type);
 
@@ -2015,10 +1762,8 @@ impl Compilation {
                     )
                 })?;
 
-            let substitution = super::super::substitution::empty_substitution(
-                binding_context.semantic_values(),
-                usize_type.into(),
-            )?;
+            let substitution =
+                super::super::substitution::empty_substitution(binding_context.semantic_values(), usize_type.into())?;
 
             let usize_type = binding_context
                 .semantic_values()
@@ -2028,24 +1773,11 @@ impl Compilation {
                 })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let expectations = index
-                .operands()
-                .iter()
-                .copied()
-                .skip(1)
-                .map(|operand| (operand, usize_type));
+            let expectations = index.operands().iter().copied().skip(1).map(|operand| (operand, usize_type));
 
-            let operation = SelectedOperation::Index {
-                target,
-                result_type,
-            };
+            let operation = SelectedOperation::Index { target, result_type };
 
-            return Ok(Some(SemanticResolution::new(
-                expression,
-                result_type,
-                expectations,
-                Some(operation),
-            )));
+            return Ok(Some(SemanticResolution::new(expression, result_type, expectations, Some(operation))));
         }
 
         Ok(None)
@@ -2060,8 +1792,7 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let Some(BoundExpression::Structured(index)) = unit.view().expression(key.expression())
-        else {
+        let Some(BoundExpression::Structured(index)) = unit.view().expression(key.expression()) else {
             return Err(operation_contract_failure(
                 key,
                 SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
@@ -2075,9 +1806,7 @@ impl Compilation {
             .map(|operand| expression_type(types, operand))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let Some((subject, selectors)) = operand_types
-            .split_first()
-            .map(|(subject, selectors)| (*subject, selectors))
+        let Some((subject, selectors)) = operand_types.split_first().map(|(subject, selectors)| (*subject, selectors))
         else {
             return Err(operation_contract_failure(
                 key,
@@ -2097,12 +1826,8 @@ impl Compilation {
         let (role, trait_arguments, callable_parameters, operand_types) = match index.kind() {
             BoundStructuredExpressionKind::ElementIndex => (
                 match borrow_kind {
-                    BorrowKind::Shared => {
-                        bray_compiler_known::CompilerKnownOperationRole::ElementIndex
-                    }
-                    BorrowKind::Mutable => {
-                        bray_compiler_known::CompilerKnownOperationRole::MutableElementIndex
-                    }
+                    BorrowKind::Shared => bray_compiler_known::CompilerKnownOperationRole::ElementIndex,
+                    BorrowKind::Mutable => bray_compiler_known::CompilerKnownOperationRole::MutableElementIndex,
                 },
                 selectors.to_vec(),
                 selectors.to_vec(),
@@ -2131,12 +1856,8 @@ impl Compilation {
 
                 (
                     match borrow_kind {
-                        BorrowKind::Shared => {
-                            bray_compiler_known::CompilerKnownOperationRole::SliceIndex
-                        }
-                        BorrowKind::Mutable => {
-                            bray_compiler_known::CompilerKnownOperationRole::MutableSliceIndex
-                        }
+                        BorrowKind::Shared => bray_compiler_known::CompilerKnownOperationRole::SliceIndex,
+                        BorrowKind::Mutable => bray_compiler_known::CompilerKnownOperationRole::MutableSliceIndex,
                     },
                     vec![bound],
                     vec![nullable_bound, nullable_bound],
@@ -2151,15 +1872,9 @@ impl Compilation {
             }
         };
 
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.key().declared_owner())
-            .ok_or_else(|| {
-                unit_contract_failure(
-                    unit.key(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let owner = binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+            unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
         let candidate = self.trait_operation_candidate_data(
             binding_context,
@@ -2215,30 +1930,21 @@ impl Compilation {
                         SeverityKind::Error,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::SelectionFailure,
-                        span,
-                    ))
-                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
-                        // Mutable index roles are spelled like the trait each one requires.
-                        &bray_symbols::SymbolName::try_new(role.as_str())
-                            .expect("index operation roles are valid trait names"),
-                    ))),
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                    .with_arg(DiagnosticArg::referenced_name(
+                        bray_diagnostics::DiagnosticName::of(
+                            // Mutable index roles are spelled like the trait each one requires.
+                            &bray_symbols::SymbolName::try_new(role.as_str())
+                                .expect("index operation roles are valid trait names"),
+                        ),
+                    )),
                 );
 
                 let result_type = shared.operation.result_type().ok_or_else(|| {
-                    operation_contract_failure(
-                        key,
-                        SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    )
+                    operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::Type))
                 })?;
 
-                return Ok(Some(SemanticResolution::new(
-                    key.expression(),
-                    result_type,
-                    [],
-                    None,
-                )));
+                return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
             }
         }
 
@@ -2281,9 +1987,7 @@ fn custom_index_borrow_kind(
         })?;
 
         match parent_expression {
-            BoundExpression::Assignment(assignment)
-                if assignment.operands().first() == Some(&child) =>
-            {
+            BoundExpression::Assignment(assignment) if assignment.operands().first() == Some(&child) => {
                 return Ok(BorrowKind::Mutable);
             }
             BoundExpression::Structured(structured)
@@ -2309,9 +2013,7 @@ fn custom_index_borrow_kind(
             {
                 child = parent;
             }
-            BoundExpression::MemberAccess(_)
-                if parent_expression.child_expressions().next() == Some(child) =>
-            {
+            BoundExpression::MemberAccess(_) if parent_expression.child_expressions().next() == Some(child) => {
                 child = parent;
             }
             _ => return Ok(BorrowKind::Shared),
@@ -2321,22 +2023,13 @@ fn custom_index_borrow_kind(
     Ok(BorrowKind::Shared)
 }
 
-fn member_is_type_qualifier_use(
-    unit: &bray_bound_tree::BoundUnit,
-    expression: BoundExpressionId,
-) -> bool {
-    match unit
-        .view()
-        .expression_parent(expression)
-        .and_then(|parent| unit.view().expression(parent))
-    {
+fn member_is_type_qualifier_use(unit: &bray_bound_tree::BoundUnit, expression: BoundExpressionId) -> bool {
+    match unit.view().expression_parent(expression).and_then(|parent| unit.view().expression(parent)) {
         Some(BoundExpression::MemberAccess(member)) => member.receiver() == expression,
         Some(BoundExpression::TraitQualifiedMember(member)) => {
             member.receiver() == expression || member.trait_reference() == expression
         }
-        Some(BoundExpression::StructConstruction(construction)) => {
-            construction.head() == Some(expression)
-        }
+        Some(BoundExpression::StructConstruction(construction)) => construction.head() == Some(expression),
         Some(BoundExpression::Call(call)) => call.callee() == expression,
         _ => false,
     }

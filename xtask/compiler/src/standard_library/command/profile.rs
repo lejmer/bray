@@ -10,15 +10,11 @@ pub(super) fn write_compiler_profiles(
     output: &Path,
     profiles: &[(TargetIdentity, CompilationProfileReport)],
 ) -> Result<(), BuildError> {
-    fs::create_dir_all(output).map_err(|error| {
-        BuildError::CompilerProfile(format!("could not create {}: {error}", output.display()))
-    })?;
+    fs::create_dir_all(output)
+        .map_err(|error| BuildError::CompilerProfile(format!("could not create {}: {error}", output.display())))?;
 
     for (target, profile) in profiles {
-        let path = output.join(format!(
-            "std-library-{}-standard-library-build.json",
-            target.as_str()
-        ));
+        let path = output.join(format!("std-library-{}-standard-library-build.json", target.as_str()));
 
         xtask::json::write_compact(&path, profile).map_err(BuildError::CompilerProfile)?;
     }

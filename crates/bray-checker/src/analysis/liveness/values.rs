@@ -3,9 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::domain::{SetLiveness, SetTransfer};
 use crate::analysis::fixed_point::{FixedPointDomain, FixedPointOutcome, solve_fixed_point};
 use crate::analysis::id::AnalysisBlockId;
-use crate::analysis::model::{
-    AnalysisCallPhase, AnalysisOperationKind, AnalysisRefinement, ControlFlowGraph,
-};
+use crate::analysis::model::{AnalysisCallPhase, AnalysisOperationKind, AnalysisRefinement, ControlFlowGraph};
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnit, CheckedExpressionSemantics, StoragePlan};
 
 /// Evaluated values have compiler-cache lifetimes, independently of storage ownership.
@@ -25,11 +23,7 @@ impl ValueRetention {
     ) -> Option<Self> {
         let transfers = transfers(graph, unit, storage, expressions);
 
-        let domain = SetLiveness::new(
-            None,
-            transfers.into(),
-            unit.tree().expressions().map(|(id, _)| id).collect(),
-        );
+        let domain = SetLiveness::new(None, transfers.into(), unit.tree().expressions().map(|(id, _)| id).collect());
 
         let solved = match solve_fixed_point(graph, &domain, cancellation) {
             FixedPointOutcome::Complete(result) => result,
@@ -43,14 +37,9 @@ impl ValueRetention {
             .blocks()
             .iter()
             .map(|block| {
-                let state = solved
-                    .state(block.id())
-                    .expect("solved block has a live output set");
+                let state = solved.state(block.id()).expect("solved block has a live output set");
 
-                (
-                    block.id(),
-                    FixedPointDomain::transfer(&domain, block, state),
-                )
+                (block.id(), FixedPointDomain::transfer(&domain, block, state))
             })
             .collect();
 
@@ -60,33 +49,20 @@ impl ValueRetention {
             if block
                 .successors()
                 .iter()
-                .map(|edge| {
-                    graph
-                        .edge(*edge)
-                        .expect("value liveness successor belongs to its graph")
-                })
-                .any(|edge| {
-                    graph.component_order(edge.target()) == graph.component_order(block.id())
-                })
+                .map(|edge| graph.edge(*edge).expect("value liveness successor belongs to its graph"))
+                .any(|edge| graph.component_order(edge.target()) == graph.component_order(block.id()))
             {
                 repeatable.extend(
                     block
                         .operations()
                         .iter()
-                        .map(|id| {
-                            graph
-                                .operation(*id)
-                                .expect("value liveness block retains its operation")
-                        })
+                        .map(|id| graph.operation(*id).expect("value liveness block retains its operation"))
                         .map(|operation| operation.kind().occurrence()),
                 );
             }
         }
 
-        Some(Self {
-            incoming,
-            repeatable,
-        })
+        Some(Self { incoming, repeatable })
     }
 
     pub(crate) fn incoming(&self, block: AnalysisBlockId) -> &BTreeSet<BoundExpressionId> {
@@ -104,30 +80,23 @@ fn transfers(
     storage: &StoragePlan,
     expressions: &CheckedExpressionSemantics,
 ) -> Vec<SetTransfer<BoundExpressionId>> {
-    let mut transfers = graph
-        .blocks()
-        .iter()
-        .map(|_| SetTransfer::default())
-        .collect::<Vec<_>>();
+    let mut transfers = graph.blocks().iter().map(|_| SetTransfer::default()).collect::<Vec<_>>();
 
     for block in graph.blocks() {
         let transfer = &mut transfers[block.id().to_index().expect("flow block has an index")];
 
         if let bray_bound_tree::BoundUnitRoot::Expression(root) = unit.root()
             && graph.exits().iter().any(|exit| {
-                exit.block() == block.id()
-                    && exit.kind() == crate::analysis::model::AnalysisExitKind::NormalFallthrough
+                exit.block() == block.id() && exit.kind() == crate::analysis::model::AnalysisExitKind::NormalFallthrough
             })
         {
             // Expression units publish this value and its witnesses at normal completion.
             transfer.generated.insert(root);
         }
 
-        for edge in block.successors().iter().map(|id| {
-            graph
-                .edge(*id)
-                .expect("value liveness successor belongs to its graph")
-        }) {
+        for edge in
+            block.successors().iter().map(|id| graph.edge(*id).expect("value liveness successor belongs to its graph"))
+        {
             match edge.refinement() {
                 Some(
                     AnalysisRefinement::Condition { expression, .. }
@@ -138,10 +107,7 @@ fn transfers(
                 Some(AnalysisRefinement::PatternOutcome { subject, .. }) => {
                     transfer.generated.insert(subject);
                 }
-                Some(AnalysisRefinement::CaughtResult {
-                    outcome,
-                    ..
-                }) => {
+                Some(AnalysisRefinement::CaughtResult { outcome, .. }) => {
                     if let crate::analysis::model::AnalysisCaughtResult::Completed(operand) = outcome {
                         transfer.generated.extend(operand);
                     }
@@ -168,15 +134,17 @@ fn transfers(
             }
         }
 
-        for operation in block.operations().iter().rev().map(|id| {
-            graph
-                .operation(*id)
-                .expect("value liveness block retains its operation")
-        }) {
+        for operation in block
+            .operations()
+            .iter()
+            .rev()
+            .map(|id| graph.operation(*id).expect("value liveness block retains its operation"))
+        {
             match operation.kind() {
                 AnalysisOperationKind::Result {
                     expression,
-                    phase: crate::analysis::model::AnalysisResultPhase::Begin
+                    phase:
+                        crate::analysis::model::AnalysisResultPhase::Begin
                         | crate::analysis::model::AnalysisResultPhase::Completion,
                 } => {
                     transfer.generated.remove(&expression);
@@ -195,9 +163,7 @@ fn transfers(
                     transfer.generated.extend(
                         storage
                             .occurrence_plans(occurrence)
-                            .filter(|plan| {
-                                plan.purpose() != bray_bound_tree::StorageAccessPurpose::Initialize
-                            })
+                            .filter(|plan| plan.purpose() != bray_bound_tree::StorageAccessPurpose::Initialize)
                             .map(|plan| plan.expression())
                             .filter(|expression| Some(*expression) != occurrence.expression()),
                     );
@@ -230,8 +196,7 @@ fn transfers(
 
                             while let Some(bray_bound_tree::BoundExpression::Structured(slice)) =
                                 receiver.and_then(|receiver| unit.view().expression(receiver))
-                                && slice.kind()
-                                    == bray_bound_tree::BoundStructuredExpressionKind::SliceIndex
+                                && slice.kind() == bray_bound_tree::BoundStructuredExpressionKind::SliceIndex
                             {
                                 // Bounds proofs observe the coordinates captured by the inner slice.
                                 transfer.generated.extend(slice.operands());
@@ -239,23 +204,13 @@ fn transfers(
                             }
                         }
 
-                        if matches!(
-                            kind,
-                            AnalysisOperationKind::Call {
-                                phase: AnalysisCallPhase::Completion,
-                                ..
-                            }
-                        ) {
+                        if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }) {
                             transfer.generated.insert(expression);
                         }
                     }
 
                     if let AnyBoundNodeId::Pattern(pattern) = kind.node() {
-                        transfer.generated.extend(
-                            storage
-                                .node_plans(pattern.into())
-                                .map(|plan| plan.expression()),
-                        );
+                        transfer.generated.extend(storage.node_plans(pattern.into()).map(|plan| plan.expression()));
                     }
                 }
             }
@@ -269,9 +224,15 @@ fn transfers(
 mod tests {
     use super::ValueRetention;
     use crate::analysis::assembly::ControlFlowGraphAssembler;
-    use crate::analysis::model::{AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase};
+    use crate::analysis::model::{
+        AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, AnalysisRefinement, AnalysisResultPhase,
+    };
     use crate::test_support::{error_type, expression_unit, push_expression, semantic_values};
-    use bray_bound_tree::{BoundBinaryExpression, BoundErrorExpression, BoundExpression, BoundOperator, BoundUnitId, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues, CheckedSemanticSelections, StoragePlanBuilder};
+    use bray_bound_tree::{
+        BoundBinaryExpression, BoundErrorExpression, BoundExpression, BoundOperator, BoundUnitId,
+        CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues, CheckedSemanticSelections,
+        StoragePlanBuilder,
+    };
 
     #[test]
     fn private_production_retains_inputs_until_their_value_is_captured() {
@@ -281,20 +242,35 @@ mod tests {
             let left = push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
             let right = push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
 
-            let result = push_expression(tree, BoundExpression::Binary(BoundBinaryExpression::new(
-                origin, BoundOperator::LogicalAnd, [left, right], Some(error_type()), false,
-            )));
+            let result = push_expression(
+                tree,
+                BoundExpression::Binary(BoundBinaryExpression::new(
+                    origin,
+                    BoundOperator::LogicalAnd,
+                    [left, right],
+                    Some(error_type()),
+                    false,
+                )),
+            );
 
             vec![left, right, result]
         });
 
-        let [left, right, result] = values.as_slice() else { panic!("fixture has two operands and a result"); };
+        let [left, right, result] = values.as_slice() else {
+            panic!("fixture has two operands and a result");
+        };
 
         let types = CheckedExpressionTypes::new(unit, bound.key().kind(), []);
         let selections = CheckedSemanticSelections::try_new(&bound, &types, []).expect("empty fixture selections");
 
-        let literals = CheckedLiteralValues::try_new(&bound, &types, semantic_values(),
-            std::num::NonZeroU16::new(64).expect("fixture width is nonzero"), []).expect("fixture has no literals");
+        let literals = CheckedLiteralValues::try_new(
+            &bound,
+            &types,
+            semantic_values(),
+            std::num::NonZeroU16::new(64).expect("fixture width is nonzero"),
+            [],
+        )
+        .expect("fixture has no literals");
 
         let semantics = CheckedExpressionSemantics::try_new(types, selections, literals).expect("one fixture unit");
         let storage = StoragePlanBuilder::new(unit, bound.key().kind()).finish();
@@ -305,13 +281,33 @@ mod tests {
 
         graph.push_bound(entry, (*left).into());
 
-        graph.push_edge(entry, selected, AnalysisEdgeKind::ConditionalTrue,
-            Some(AnalysisRefinement::Condition { expression: *left, value: true }));
+        graph.push_edge(
+            entry,
+            selected,
+            AnalysisEdgeKind::ConditionalTrue,
+            Some(AnalysisRefinement::Condition { expression: *left, value: true }),
+        );
 
         graph.push_bound(selected, (*right).into());
-        graph.push_operation(selected, AnalysisOperationKind::Result { expression: *result, phase: AnalysisResultPhase::Production });
+
+        graph.push_operation(
+            selected,
+            AnalysisOperationKind::Result {
+                expression: *result,
+                phase: AnalysisResultPhase::Production,
+            },
+        );
+
         graph.push_edge(selected, publication, AnalysisEdgeKind::Sequential, None);
-        graph.push_operation(publication, AnalysisOperationKind::Result { expression: *result, phase: AnalysisResultPhase::Completion });
+
+        graph.push_operation(
+            publication,
+            AnalysisOperationKind::Result {
+                expression: *result,
+                phase: AnalysisResultPhase::Completion,
+            },
+        );
+
         graph.push_exit(publication, AnalysisExitKind::NormalFallthrough, (*result).into());
 
         let graph = graph.finish(entry);
@@ -320,6 +316,10 @@ mod tests {
             .expect("finite fixture retention converges");
 
         assert!(retention.incoming(selected).contains(left), "the selected producer reads the captured left value");
-        assert!(!retention.incoming(publication).contains(left), "the pending result carries its inputs after production");
+
+        assert!(
+            !retention.incoming(publication).contains(left),
+            "the pending result carries its inputs after production"
+        );
     }
 }

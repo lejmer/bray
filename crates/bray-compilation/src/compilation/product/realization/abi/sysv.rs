@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use bray_codegen::{
-    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenFieldLayout,
-    CodegenParameterMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+    CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenFieldLayout, CodegenParameterMapping,
+    CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
 };
 use bray_symbols::{CallableAbi, TypeId};
 use bray_target::{ObjectFormat, TargetArchitecture};
@@ -27,9 +27,7 @@ pub(super) fn coercion(
     ty: TypeId,
     mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
 ) -> Result<Option<CodegenAggregateCoercion>, CodegenPreparationError> {
-    let layout = mappings[&ty]
-        .layout()
-        .expect("ABI values have sized layouts");
+    let layout = mappings[&ty].layout().expect("ABI values have sized layouts");
 
     if layout.size() == 0 || layout.size() > 16 {
         return Ok(None);
@@ -48,9 +46,7 @@ pub(super) fn coercion(
             let scalar = if class.occupied == 0 {
                 return None;
             } else if class.integer {
-                CodegenAbiScalar::Integer(
-                    NonZeroU16::new(class.occupied * 8).expect("occupied integer class"),
-                )
+                CodegenAbiScalar::Integer(NonZeroU16::new(class.occupied * 8).expect("occupied integer class"))
             } else if class.double {
                 CodegenAbiScalar::Float64
             } else if class.occupied > 4 {
@@ -59,10 +55,7 @@ pub(super) fn coercion(
                 CodegenAbiScalar::Float32
             };
 
-            Some(CodegenAbiPiece {
-                offset_bytes: index as u64 * 8,
-                scalar,
-            })
+            Some(CodegenAbiPiece { offset_bytes: index as u64 * 8, scalar })
         })
         .collect::<Vec<_>>();
 
@@ -92,10 +85,7 @@ fn classify(
             classify_fields(fields, offset, mappings, classes)
         }
         CodegenTypeKind::Array { element, length } => {
-            let stride = mappings[element]
-                .layout()
-                .expect("array element layout")
-                .size();
+            let stride = mappings[element].layout().expect("array element layout").size();
 
             if stride != 0 {
                 for index in 0..*length {
@@ -138,9 +128,7 @@ fn classify(
             for byte in offset..offset + layout.size() {
                 let index = usize::try_from(byte / 8).expect("eightbyte index");
 
-                let class = classes
-                    .get_mut(index)
-                    .expect("classified aggregate fits two eightbytes");
+                let class = classes.get_mut(index).expect("classified aggregate fits two eightbytes");
 
                 class.integer |= !float;
                 class.double |= float && layout.size() == 8;
@@ -149,9 +137,7 @@ fn classify(
 
             Ok(true)
         }
-        CodegenTypeKind::Opaque
-        | CodegenTypeKind::UnsizedSlice { .. }
-        | CodegenTypeKind::UnsizedTraitView => {
+        CodegenTypeKind::Opaque | CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView => {
             panic!("foreign ABI classification requires a concrete C value: {ty:?}")
         }
     }
@@ -191,10 +177,7 @@ impl Registers {
         mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
     ) -> bool {
         let (integers, vectors) = match parameter {
-            CodegenParameterMapping::Direct {
-                coercion: Some(coercion),
-                ..
-            } => {
+            CodegenParameterMapping::Direct { coercion: Some(coercion), .. } => {
                 let integers = coercion
                     .pieces()
                     .iter()
@@ -209,14 +192,7 @@ impl Registers {
                 if matches!(mapping.kind(), CodegenTypeKind::Float(_)) {
                     (0, 1)
                 } else {
-                    (
-                        mapping
-                            .layout()
-                            .expect("direct parameter layout")
-                            .size()
-                            .div_ceil(8) as usize,
-                        0,
-                    )
+                    (mapping.layout().expect("direct parameter layout").size().div_ceil(8) as usize, 0)
                 }
             }
             CodegenParameterMapping::Ignore | CodegenParameterMapping::Indirect { .. } => {

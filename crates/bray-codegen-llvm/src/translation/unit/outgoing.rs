@@ -1,16 +1,11 @@
 use super::core::UnitTranslator;
 use bray_codegen::{CodegenCleanupRequirement, CodegenFailure};
-use bray_ir::{
-    MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirPlace, MirRuntimeReference,
-};
+use bray_ir::{MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirPlace, MirRuntimeReference};
 use bray_runtime_interface::RuntimeAbiRole;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    fn outgoing_requirements(
-        &self,
-        operation: MirOperationId,
-    ) -> &'request [CodegenCleanupRequirement] {
+    fn outgoing_requirements(&self, operation: MirOperationId) -> &'request [CodegenCleanupRequirement] {
         self.request
             .mappings()
             .operation(self.instance.key(), operation)
@@ -31,18 +26,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let count = self.pointer_integer_type().const_int(1, false);
 
-        let bundle = crate::mapping::cleanup::bundle(
-            &self.builder,
-            descriptor.as_pointer_value(),
-            count,
-            self.types,
-        )?;
+        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, self.types)?;
 
         self.invoke_native_runtime(
-            MirRuntimeReference::new(
-                RuntimeAbiRole::OutgoingAdmission,
-                self.unit.target().runtime_abi(),
-            ),
+            MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),
             &[bundle.into(), outcome.into()],
         )?;
 
@@ -50,11 +37,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn outgoing_capacity(&self, operation: MirOperationId) -> u32 {
-        let kind = self
-            .unit
-            .operation(operation)
-            .expect("outgoing operation belongs to the translated unit")
-            .kind();
+        let kind = self.unit.operation(operation).expect("outgoing operation belongs to the translated unit").kind();
 
         if matches!(
             kind,
@@ -73,10 +56,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("outgoing requirement count must fit native ABI")
     }
 
-    fn outgoing_descriptors(
-        &mut self,
-        operation: MirOperationId,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    fn outgoing_descriptors(&mut self, operation: MirOperationId) -> Result<PointerValue<'context>, CodegenFailure> {
         crate::mapping::cleanup::descriptors(
             self.module,
             &self.builder,
@@ -97,29 +77,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        let count = self
-            .pointer_integer_type()
-            .const_int(u64::from(capacity), false);
+        let count = self.pointer_integer_type().const_int(u64::from(capacity), false);
 
         let descriptors = match owner {
             bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
                 let factory = super::support::pointer_value(self.operand(callee)?)
                     .expect("asynchronous callable values retain their immutable factory record");
 
-                crate::mapping::frame::factory_field(
-                    self.types.context(),
-                    &self.builder,
-                    factory,
-                    1,
-                )?
+                crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?
             }
             bray_ir::MirOutgoingOwner::Value(_) | bray_ir::MirOutgoingOwner::Invocation { .. } => {
                 self.outgoing_descriptors(operation)?
             }
         };
 
-        let bundle =
-            crate::mapping::cleanup::bundle(&self.builder, descriptors, count, self.types)?;
+        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, self.types)?;
 
         if runtime.role() == RuntimeAbiRole::OutgoingAdmission {
             let context = self.checked_call_panic_report_context()?;
@@ -147,16 +119,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let lease_type = crate::mapping::cleanup::lease_type(context, self.types.target());
         let lease = self.allocate_temporary(lease_type, "cleanup.lease")?;
 
-        self.builder
-            .build_store(lease, lease_type.const_zero())
-            .map_err(CodegenFailure::backend_library)?;
+        self.builder.build_store(lease, lease_type.const_zero()).map_err(CodegenFailure::backend_library)?;
 
         Ok(self
             .invoke_runtime(
-                MirRuntimeReference::new(
-                    RuntimeAbiRole::OutgoingActivation,
-                    self.unit.target().runtime_abi(),
-                ),
+                MirRuntimeReference::new(RuntimeAbiRole::OutgoingActivation, self.unit.target().runtime_abi()),
                 &[descriptors.into(), lease.into()],
             )?
             .map(|record| Some((record, lease)))
@@ -173,10 +140,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR translation requires an established mapping or value");
 
         self.invoke_runtime(
-            MirRuntimeReference::new(
-                RuntimeAbiRole::OutgoingRetirement,
-                self.unit.target().runtime_abi(),
-            ),
+            MirRuntimeReference::new(RuntimeAbiRole::OutgoingRetirement, self.unit.target().runtime_abi()),
             &[record, lease.into(), context.into()],
         )?;
 
@@ -202,20 +166,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .operation(self.instance.key(), operation)
             .expect("typed incident transfer has its concrete operation mapping");
 
-        let identity = mapping
-            .incident_type_identity()
-            .expect("typed incident transfer has its concrete payload identity");
+        let identity =
+            mapping.incident_type_identity().expect("typed incident transfer has its concrete payload identity");
 
         let [requirement] = self.outgoing_requirements(operation) else {
             panic!("typed incident transfer must retain one selected producer requirement");
         };
 
-        let storage = crate::mapping::incident::claim_storage(
-            self.module,
-            &self.builder,
-            requirement,
-            self.types,
-        )?;
+        let storage = crate::mapping::incident::claim_storage(self.module, &self.builder, requirement, self.types)?;
 
         // The operation and move bookkeeping share the immutable storage path.
         let payload = self.operand(&MirOperand::Move(incident.clone()))?;
@@ -228,17 +186,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let cleanup = helper.symbol().map(|key| {
             (
-                self.request
-                    .mappings()
-                    .symbol(key)
-                    .expect("typed incident destruction has its concrete symbol"),
+                self.request.mappings().symbol(key).expect("typed incident destruction has its concrete symbol"),
                 MirGeneratedLifecycleRole::from_reference(helper.reference())
                     .expect("incident destruction has a selected lifecycle role"),
             )
         });
 
-        let destroy =
-            crate::mapping::incident::declare_destroyer(self.module, cleanup, self.types)?;
+        let destroy = crate::mapping::incident::declare_destroyer(self.module, cleanup, self.types)?;
 
         let reporter = crate::mapping::incident::declare_reporter(self.module, self.types)?;
         let source = self.native_source_anchor(operation)?.into_struct_value();
@@ -256,28 +210,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let address = self.allocate_temporary(record.get_type(), "incident.transfer")?;
 
-        self.builder
-            .build_store(address, record)
-            .map_err(CodegenFailure::backend_library)?;
+        self.builder.build_store(address, record).map_err(CodegenFailure::backend_library)?;
 
         let destination = self.place(destination)?;
 
         let current = self
             .builder
-            .build_load(
-                crate::native::panic_report_type(self.types.context()),
-                destination,
-                "incident.collection",
-            )
+            .build_load(crate::native::panic_report_type(self.types.context()), destination, "incident.collection")
             .map_err(CodegenFailure::backend_library)?;
 
         let report = self
             .invoke_native_runtime(runtime, &[address.into(), current])?
             .expect("incident retention returns the owned report");
 
-        self.builder
-            .build_store(destination, report)
-            .map_err(CodegenFailure::backend_library)?;
+        self.builder.build_store(destination, report).map_err(CodegenFailure::backend_library)?;
 
         Ok(())
     }

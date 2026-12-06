@@ -4,8 +4,8 @@ use super::core::UnitTranslator;
 use super::support::{llvm, next_helper};
 use bray_codegen::{CodegenFailure, CodegenTypeKind};
 use bray_ir::{
-    ConstructionInputId, ConstructionTarget, ConversionTarget, MirAggregate, MirAggregateKind,
-    MirConstruction, MirHelperReference, MirOperation, SelectedConversion,
+    ConstructionInputId, ConstructionTarget, ConversionTarget, MirAggregate, MirAggregateKind, MirConstruction,
+    MirHelperReference, MirOperation, SelectedConversion,
 };
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::BasicValueEnum;
@@ -22,9 +22,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let kind = self
             .type_mapping(result)
             .map(|mapping| mapping.kind().clone())
-            .expect(
-                "checked MIR construction translation requires an established mapping or value",
-            );
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let mapped = self.types.map(result)?;
 
@@ -52,9 +50,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match aggregate.kind() {
             MirAggregateKind::Tuple | MirAggregateKind::Range => {
                 let CodegenTypeKind::Aggregate(fields) = &kind else {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
                 for (index, operand) in aggregate.operands().iter().enumerate() {
@@ -72,15 +68,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirAggregateKind::RepeatedArray => {
                 let [element] = aggregate.operands() else {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
                 let CodegenTypeKind::Array { length, .. } = kind else {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
                 let element = self.operand(element)?;
@@ -93,9 +85,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirAggregateKind::NullablePresent => {
                 let [operand] = aggregate.operands() else {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
                 let operand = self.operand(operand)?;
@@ -122,18 +112,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match construction.target() {
             ConstructionTarget::Struct(_) => {
                 if helpers.next().is_some() {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 }
 
                 self.construct_product(result, construction, &inputs)
             }
             ConstructionTarget::UnionVariant(variant) => {
                 if helpers.next().is_some() {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 }
 
                 self.construct_union(result, variant, construction, &inputs)
@@ -144,9 +130,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let value = self.materialize_call_result(value, result)?;
 
                 if helpers.next().is_some() {
-                    panic!(
-                        "checked MIR construction translation violated an established compiler contract"
-                    );
+                    panic!("checked MIR construction translation violated an established compiler contract");
                 }
 
                 Ok(value)
@@ -164,21 +148,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let value = self.operand(input.value())?;
 
             if values.insert(input.ordinal(), value).is_some() {
-                panic!(
-                    "checked MIR construction translation violated an established compiler contract"
-                );
+                panic!("checked MIR construction translation violated an established compiler contract");
             }
         }
 
         (0..construction.inputs().len())
             .map(|ordinal| {
-                let ordinal =
-                    crate::conversion::resource_limit(ordinal, "construction_field_ordinal")?;
+                let ordinal = crate::conversion::resource_limit(ordinal, "construction_field_ordinal")?;
 
-                Ok(values
-                    .get(&ordinal)
-                    .copied()
-                    .expect("construction inputs must cover every ordinal"))
+                Ok(values.get(&ordinal).copied().expect("construction inputs must cover every ordinal"))
             })
             .collect()
     }
@@ -189,22 +167,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         construction: &MirConstruction,
         inputs: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self.type_mapping(result).expect(
-            "checked MIR construction translation requires an established mapping or value",
-        );
+        let mapping = self
+            .type_mapping(result)
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
-            panic!(
-                "checked MIR construction translation violated an established compiler contract"
-            );
+            panic!("checked MIR construction translation violated an established compiler contract");
         };
 
         // Field layout is shared and must outlive the mapping borrow during operand translation.
         let fields = fields.clone();
         let mapped = self.types.map(result)?;
 
-        let mut value =
-            self.initialize_value(mapped.const_zero(), result, "construction.product")?;
+        let mut value = self.initialize_value(mapped.const_zero(), result, "construction.product")?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -214,24 +189,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     construction_input.ordinal(),
                     "construction_input_ordinal",
                 )?)
-                .expect(
-                    "checked MIR construction translation requires an established mapping or value",
-                );
+                .expect("checked MIR construction translation requires an established mapping or value");
 
             let ConstructionInputId::StructField(field) = input else {
-                panic!(
-                    "checked MIR construction translation violated an established compiler contract"
-                );
+                panic!("checked MIR construction translation violated an established compiler contract");
             };
 
             let index = fields
                 .iter()
-                .position(|layout| {
-                    layout.reference() == Some(bray_ir::MirFieldReference::Struct(field))
-                })
-                .expect(
-                    "checked MIR construction translation requires an established mapping or value",
-                );
+                .position(|layout| layout.reference() == Some(bray_ir::MirFieldReference::Struct(field)))
+                .expect("checked MIR construction translation requires an established mapping or value");
 
             value = self.insert_aggregate_field(value, &fields, index, *input_value)?;
         }
@@ -246,19 +213,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         construction: &MirConstruction,
         inputs: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self.type_mapping(result).expect(
-            "checked MIR construction translation requires an established mapping or value",
-        );
+        let mapping = self
+            .type_mapping(result)
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
-            panic!(
-                "checked MIR construction translation violated an established compiler contract"
-            );
+            panic!("checked MIR construction translation violated an established compiler contract");
         };
 
-        let variant = mapping.kind().union_variant(variant).cloned().expect(
-            "checked MIR construction translation requires an established mapping or value",
-        );
+        let variant = mapping
+            .kind()
+            .union_variant(variant)
+            .cloned()
+            .expect("checked MIR construction translation requires an established mapping or value");
 
         let llvm_type = self.types.map(result)?;
         let storage = self.allocate_temporary(llvm_type, "construction.union")?;
@@ -275,19 +242,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     construction_input.ordinal(),
                     "construction_input_ordinal",
                 )?)
-                .expect(
-                    "checked MIR construction translation requires an established mapping or value",
-                );
+                .expect("checked MIR construction translation requires an established mapping or value");
 
             let ConstructionInputId::UnionPayloadField(field) = input else {
-                panic!(
-                    "checked MIR construction translation violated an established compiler contract"
-                );
+                panic!("checked MIR construction translation violated an established compiler contract");
             };
 
-            let layout = variant.payload_field(field).expect(
-                "checked MIR construction translation requires an established mapping or value",
-            );
+            let layout = variant
+                .payload_field(field)
+                .expect("checked MIR construction translation requires an established mapping or value");
 
             let destination = self.representation_offset_pointer(storage, layout.offset_bytes())?;
 
@@ -304,37 +267,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         match conversion.target() {
             ConversionTarget::CallableContract => Ok(value),
-            ConversionTarget::Identity
-            | ConversionTarget::BuiltInScalar
-            | ConversionTarget::CVariadicPromotion => {
+            ConversionTarget::Identity | ConversionTarget::BuiltInScalar | ConversionTarget::CVariadicPromotion => {
                 self.convert(value, conversion.source_type(), conversion.target_type())
             }
-            ConversionTarget::NullablePresent => {
-                self.construct_nullable_present(conversion.target_type(), value)
-            }
+            ConversionTarget::NullablePresent => self.construct_nullable_present(conversion.target_type(), value),
             ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. } => {
-                panic!(
-                    "source conversion calls must be lowered through checked MIR outcomes before LLVM translation"
-                )
+                panic!("source conversion calls must be lowered through checked MIR outcomes before LLVM translation")
             }
             ConversionTarget::Composite(children) => {
                 let target_fields = self.aggregate_fields(conversion.target_type());
                 let mapped = self.types.map(conversion.target_type())?;
 
-                let mut result = self.initialize_value(
-                    mapped.const_zero(),
-                    conversion.target_type(),
-                    "conversion.value",
-                )?;
+                let mut result =
+                    self.initialize_value(mapped.const_zero(), conversion.target_type(), "conversion.value")?;
 
                 for (index, child) in children.iter().enumerate() {
-                    let child_value =
-                        self.aggregate_field_value(value, conversion.source_type(), index)?;
+                    let child_value = self.aggregate_field_value(value, conversion.source_type(), index)?;
 
                     let child_value = self.translate_conversion_plan(child_value, child)?;
 
-                    result =
-                        self.insert_aggregate_field(result, &target_fields, index, child_value)?;
+                    result = self.insert_aggregate_field(result, &target_fields, index, child_value)?;
                 }
 
                 Ok(result)

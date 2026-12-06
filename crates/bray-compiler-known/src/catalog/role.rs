@@ -2,9 +2,7 @@ use std::borrow::Cow;
 #[cfg(any(test, feature = "generation"))]
 use std::collections::BTreeMap;
 
-use crate::{
-    CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole,
-};
+use crate::{CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole};
 
 #[cfg(any(test, feature = "generation"))]
 use super::operation::CompilerKnownOperationComponents;
@@ -130,15 +128,9 @@ impl CompilerKnownCatalogRoleRegistry {
     pub(super) fn from_descriptors(
         declarations: &[CompilerKnownDeclarationDescriptor],
         values: &[CompilerKnownValueDescriptor],
-        iteration_declarations: impl IntoIterator<
-            Item = (CompilerKnownIterationRole, CompilerKnownDeclarationId),
-        >,
+        iteration_declarations: impl IntoIterator<Item = (CompilerKnownIterationRole, CompilerKnownDeclarationId)>,
         operation_declarations: impl IntoIterator<
-            Item = (
-                CompilerKnownOperationRole,
-                CompilerKnownDeclarationId,
-                super::CatalogDeclarationKind,
-            ),
+            Item = (CompilerKnownOperationRole, CompilerKnownDeclarationId, super::CatalogDeclarationKind),
         >,
     ) -> Self {
         let mut representations = declarations
@@ -149,14 +141,10 @@ impl CompilerKnownCatalogRoleRegistry {
                     target: CompilerKnownRepresentationTarget::Declaration(declaration.id()),
                 })
             })
-            .chain(
-                values
-                    .iter()
-                    .map(|value| CompilerKnownRepresentationBinding {
-                        role: value.representation_role(),
-                        target: CompilerKnownRepresentationTarget::Value(value.id()),
-                    }),
-            )
+            .chain(values.iter().map(|value| CompilerKnownRepresentationBinding {
+                role: value.representation_role(),
+                target: CompilerKnownRepresentationTarget::Value(value.id()),
+            }))
             .collect::<Vec<_>>();
 
         representations.sort_unstable_by_key(|binding| binding.role);
@@ -183,16 +171,11 @@ impl CompilerKnownCatalogRoleRegistry {
         let mut operation_components = BTreeMap::new();
 
         for (role, declaration, kind) in operation_declarations {
-            let components = operation_components
-                .entry(role)
-                .or_insert_with(CompilerKnownOperationComponents::new);
+            let components = operation_components.entry(role).or_insert_with(CompilerKnownOperationComponents::new);
 
             let insert_result = components.insert(role, kind, declaration);
 
-            debug_assert!(
-                insert_result.is_ok(),
-                "operation role registry input must already be validated"
-            );
+            debug_assert!(insert_result.is_ok(), "operation role registry input must already be validated");
         }
 
         let operations = CompilerKnownOperationRole::ALL
@@ -238,10 +221,7 @@ impl CompilerKnownCatalogRoleRegistry {
     }
 
     /// Resolves the exact declaration carrying one iteration protocol role.
-    pub fn iteration_declaration(
-        &self,
-        role: CompilerKnownIterationRole,
-    ) -> Option<CompilerKnownDeclarationId> {
+    pub fn iteration_declaration(&self, role: CompilerKnownIterationRole) -> Option<CompilerKnownDeclarationId> {
         self.iterations
             .binary_search_by_key(&role, |binding| binding.role)
             .ok()
@@ -255,10 +235,7 @@ impl CompilerKnownCatalogRoleRegistry {
     }
 
     /// Resolves the unique declaration or special value carrying a representation role.
-    pub fn representation_target(
-        &self,
-        role: RepresentationRole,
-    ) -> Option<CompilerKnownRepresentationTarget> {
+    pub fn representation_target(&self, role: RepresentationRole) -> Option<CompilerKnownRepresentationTarget> {
         self.representations
             .binary_search_by_key(&role, |binding| binding.role)
             .ok()
@@ -271,24 +248,15 @@ impl CompilerKnownCatalogRoleRegistry {
         &self,
         hook: ImplementationHook,
     ) -> impl Iterator<Item = CompilerKnownDeclarationId> + '_ {
-        let start = self
-            .implementations
-            .partition_point(|binding| binding.hook < hook);
+        let start = self.implementations.partition_point(|binding| binding.hook < hook);
 
-        let end = self
-            .implementations
-            .partition_point(|binding| binding.hook <= hook);
+        let end = self.implementations.partition_point(|binding| binding.hook <= hook);
 
-        self.implementations[start..end]
-            .iter()
-            .map(|binding| binding.declaration)
+        self.implementations[start..end].iter().map(|binding| binding.declaration)
     }
 
     /// Resolves the exact declarations assigned to one expression operation role.
-    pub fn operation_contract(
-        &self,
-        role: CompilerKnownOperationRole,
-    ) -> Option<CompilerKnownOperationBinding> {
+    pub fn operation_contract(&self, role: CompilerKnownOperationRole) -> Option<CompilerKnownOperationBinding> {
         self.operations
             .binary_search_by_key(&role, |binding| binding.role)
             .ok()
@@ -300,9 +268,8 @@ impl CompilerKnownCatalogRoleRegistry {
 #[cfg(test)]
 mod tests {
     use crate::{
-        COMPILER_KNOWN_CATALOG, CatalogDeclarationKind, CompilerKnownDeclarationId,
-        CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook,
-        RepresentationRole, catalog::CompilerKnownRepresentationTarget,
+        COMPILER_KNOWN_CATALOG, CatalogDeclarationKind, CompilerKnownDeclarationId, CompilerKnownIterationRole,
+        CompilerKnownOperationRole, ImplementationHook, RepresentationRole, catalog::CompilerKnownRepresentationTarget,
     };
 
     #[test]
@@ -312,28 +279,18 @@ mod tests {
         let bool_target = roles.representation_target(RepresentationRole::ScalarBool);
         let true_target = roles.representation_target(RepresentationRole::BooleanTrue);
 
-        let memory_copy = roles
-            .implementation_declarations(ImplementationHook::MemoryCopy)
-            .collect::<Vec<_>>();
+        let memory_copy = roles.implementation_declarations(ImplementationHook::MemoryCopy).collect::<Vec<_>>();
 
-        assert!(matches!(
-            bool_target,
-            Some(CompilerKnownRepresentationTarget::Declaration(_))
-        ));
+        assert!(matches!(bool_target, Some(CompilerKnownRepresentationTarget::Declaration(_))));
 
-        assert!(matches!(
-            true_target,
-            Some(CompilerKnownRepresentationTarget::Value(_))
-        ));
+        assert!(matches!(true_target, Some(CompilerKnownRepresentationTarget::Value(_))));
 
         assert_eq!(memory_copy.len(), 1);
 
         assert_eq!(
             memory_copy
                 .first()
-                .and_then(
-                    |declaration| COMPILER_KNOWN_CATALOG.compiler_known_declaration(*declaration)
-                )
+                .and_then(|declaration| COMPILER_KNOWN_CATALOG.compiler_known_declaration(*declaration))
                 .and_then(|declaration| declaration.implementation_hook()),
             Some(ImplementationHook::MemoryCopy)
         );
@@ -342,48 +299,13 @@ mod tests {
     #[test]
     fn generated_operation_contracts_cover_the_complete_expression_surface() {
         let expected = [
-            (
-                CompilerKnownOperationRole::UnaryNegate,
-                "Negate",
-                Some("NegateOutput"),
-                Some("NegateCall"),
-            ),
-            (
-                CompilerKnownOperationRole::UnaryBitNot,
-                "BitNot",
-                Some("BitNotOutput"),
-                Some("BitNotCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryAdd,
-                "Add",
-                Some("AddOutput"),
-                Some("AddCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinarySubtract,
-                "Subtract",
-                Some("SubtractOutput"),
-                Some("SubtractCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryMultiply,
-                "Multiply",
-                Some("MultiplyOutput"),
-                Some("MultiplyCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryDivide,
-                "Divide",
-                Some("DivideOutput"),
-                Some("DivideCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryRemainder,
-                "Remainder",
-                Some("RemainderOutput"),
-                Some("RemainderCall"),
-            ),
+            (CompilerKnownOperationRole::UnaryNegate, "Negate", Some("NegateOutput"), Some("NegateCall")),
+            (CompilerKnownOperationRole::UnaryBitNot, "BitNot", Some("BitNotOutput"), Some("BitNotCall")),
+            (CompilerKnownOperationRole::BinaryAdd, "Add", Some("AddOutput"), Some("AddCall")),
+            (CompilerKnownOperationRole::BinarySubtract, "Subtract", Some("SubtractOutput"), Some("SubtractCall")),
+            (CompilerKnownOperationRole::BinaryMultiply, "Multiply", Some("MultiplyOutput"), Some("MultiplyCall")),
+            (CompilerKnownOperationRole::BinaryDivide, "Divide", Some("DivideOutput"), Some("DivideCall")),
+            (CompilerKnownOperationRole::BinaryRemainder, "Remainder", Some("RemainderOutput"), Some("RemainderCall")),
             (
                 CompilerKnownOperationRole::BinaryExponentiate,
                 "Exponentiate",
@@ -396,54 +318,19 @@ mod tests {
                 Some("MatrixMultiplyOutput"),
                 Some("MatrixMultiplyCall"),
             ),
-            (
-                CompilerKnownOperationRole::BinaryBitAnd,
-                "BitAnd",
-                Some("BitAndOutput"),
-                Some("BitAndCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryBitOr,
-                "BitOr",
-                Some("BitOrOutput"),
-                Some("BitOrCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryBitXor,
-                "BitXor",
-                Some("BitXorOutput"),
-                Some("BitXorCall"),
-            ),
-            (
-                CompilerKnownOperationRole::BinaryShiftLeft,
-                "ShiftLeft",
-                Some("ShiftLeftOutput"),
-                Some("ShiftLeftCall"),
-            ),
+            (CompilerKnownOperationRole::BinaryBitAnd, "BitAnd", Some("BitAndOutput"), Some("BitAndCall")),
+            (CompilerKnownOperationRole::BinaryBitOr, "BitOr", Some("BitOrOutput"), Some("BitOrCall")),
+            (CompilerKnownOperationRole::BinaryBitXor, "BitXor", Some("BitXorOutput"), Some("BitXorCall")),
+            (CompilerKnownOperationRole::BinaryShiftLeft, "ShiftLeft", Some("ShiftLeftOutput"), Some("ShiftLeftCall")),
             (
                 CompilerKnownOperationRole::BinaryShiftRight,
                 "ShiftRight",
                 Some("ShiftRightOutput"),
                 Some("ShiftRightCall"),
             ),
-            (
-                CompilerKnownOperationRole::Equality,
-                "Equatable",
-                None,
-                Some("EquatableCall"),
-            ),
-            (
-                CompilerKnownOperationRole::Comparison,
-                "Comparable",
-                None,
-                Some("ComparableCall"),
-            ),
-            (
-                CompilerKnownOperationRole::PlainConversion,
-                "ConvertTo",
-                None,
-                Some("ConvertToCall"),
-            ),
+            (CompilerKnownOperationRole::Equality, "Equatable", None, Some("EquatableCall")),
+            (CompilerKnownOperationRole::Comparison, "Comparable", None, Some("ComparableCall")),
+            (CompilerKnownOperationRole::PlainConversion, "ConvertTo", None, Some("ConvertToCall")),
             (
                 CompilerKnownOperationRole::ElementIndex,
                 "ElementIndex",
@@ -456,32 +343,19 @@ mod tests {
                 Some("MutableElementIndexOutput"),
                 Some("MutableElementIndexCall"),
             ),
-            (
-                CompilerKnownOperationRole::SliceIndex,
-                "SliceIndex",
-                Some("SliceIndexOutput"),
-                Some("SliceIndexCall"),
-            ),
+            (CompilerKnownOperationRole::SliceIndex, "SliceIndex", Some("SliceIndexOutput"), Some("SliceIndexCall")),
             (
                 CompilerKnownOperationRole::MutableSliceIndex,
                 "MutableSliceIndex",
                 Some("MutableSliceIndexOutput"),
                 Some("MutableSliceIndexCall"),
             ),
-            (
-                CompilerKnownOperationRole::BoxConstruction,
-                "Storage",
-                None,
-                None,
-            ),
+            (CompilerKnownOperationRole::BoxConstruction, "Storage", None, None),
         ];
 
         let roles = COMPILER_KNOWN_CATALOG.role_registry();
 
-        assert_eq!(
-            roles.operations().len(),
-            CompilerKnownOperationRole::ALL.len()
-        );
+        assert_eq!(roles.operations().len(), CompilerKnownOperationRole::ALL.len());
 
         for (role, trait_key, result_key, callable_key) in expected {
             let Some(contract) = roles.operation_contract(role) else {
@@ -490,18 +364,11 @@ mod tests {
 
             assert_eq!(declaration_key(contract.trait_definition()), trait_key);
 
-            assert_eq!(
-                contract.result_type_member().map(declaration_key),
-                result_key
-            );
+            assert_eq!(contract.result_type_member().map(declaration_key), result_key);
 
-            let fixed_callable_result_key =
-                (role == CompilerKnownOperationRole::Comparison).then_some("Ordering");
+            let fixed_callable_result_key = (role == CompilerKnownOperationRole::Comparison).then_some("Ordering");
 
-            assert_eq!(
-                contract.fixed_callable_result_type().map(declaration_key),
-                fixed_callable_result_key
-            );
+            assert_eq!(contract.fixed_callable_result_type().map(declaration_key), fixed_callable_result_key);
 
             assert_eq!(contract.callable().map(declaration_key), callable_key);
         }
@@ -513,20 +380,11 @@ mod tests {
 
         let expected = [
             (CompilerKnownIterationRole::IterableTrait, "Iterable"),
-            (
-                CompilerKnownIterationRole::IterableElement,
-                "IterableElement",
-            ),
+            (CompilerKnownIterationRole::IterableElement, "IterableElement"),
             (CompilerKnownIterationRole::IterableCursor, "IterableCursor"),
-            (
-                CompilerKnownIterationRole::IterableIterate,
-                "IterableIterate",
-            ),
+            (CompilerKnownIterationRole::IterableIterate, "IterableIterate"),
             (CompilerKnownIterationRole::IteratorTrait, "Iterator"),
-            (
-                CompilerKnownIterationRole::IteratorElement,
-                "IteratorElement",
-            ),
+            (CompilerKnownIterationRole::IteratorElement, "IteratorElement"),
             (CompilerKnownIterationRole::IteratorNext, "IteratorNext"),
         ];
 
@@ -549,11 +407,7 @@ mod tests {
                 CompilerKnownDeclarationId::new(2),
                 CatalogDeclarationKind::TraitCallableMember,
             ),
-            (
-                CompilerKnownOperationRole::BinaryAdd,
-                CompilerKnownDeclarationId::new(0),
-                CatalogDeclarationKind::Trait,
-            ),
+            (CompilerKnownOperationRole::BinaryAdd, CompilerKnownDeclarationId::new(0), CatalogDeclarationKind::Trait),
             (
                 CompilerKnownOperationRole::BinaryAdd,
                 CompilerKnownDeclarationId::new(1),
@@ -564,27 +418,14 @@ mod tests {
                 CompilerKnownDeclarationId::new(5),
                 CatalogDeclarationKind::TraitCallableMember,
             ),
-            (
-                CompilerKnownOperationRole::Comparison,
-                CompilerKnownDeclarationId::new(3),
-                CatalogDeclarationKind::Trait,
-            ),
-            (
-                CompilerKnownOperationRole::Comparison,
-                CompilerKnownDeclarationId::new(4),
-                CatalogDeclarationKind::Union,
-            ),
+            (CompilerKnownOperationRole::Comparison, CompilerKnownDeclarationId::new(3), CatalogDeclarationKind::Trait),
+            (CompilerKnownOperationRole::Comparison, CompilerKnownDeclarationId::new(4), CatalogDeclarationKind::Union),
         ];
 
-        let forward =
-            super::CompilerKnownCatalogRoleRegistry::from_descriptors(&[], &[], [], components);
+        let forward = super::CompilerKnownCatalogRoleRegistry::from_descriptors(&[], &[], [], components);
 
-        let reversed = super::CompilerKnownCatalogRoleRegistry::from_descriptors(
-            &[],
-            &[],
-            [],
-            components.into_iter().rev(),
-        );
+        let reversed =
+            super::CompilerKnownCatalogRoleRegistry::from_descriptors(&[], &[], [], components.into_iter().rev());
 
         assert_eq!(forward, reversed);
     }
@@ -599,8 +440,7 @@ mod tests {
             (RepresentationRole::RunResult, "RunResult"),
             (RepresentationRole::PanicReport, "PanicReport"),
         ] {
-            let Some(CompilerKnownRepresentationTarget::Declaration(declaration)) =
-                roles.representation_target(role)
+            let Some(CompilerKnownRepresentationTarget::Declaration(declaration)) = roles.representation_target(role)
             else {
                 panic!("execution representation role must resolve to a declaration");
             };
@@ -619,16 +459,11 @@ mod tests {
             (ImplementationHook::TaskCancel, "TaskCancel"),
             (ImplementationHook::BlockingExecution, "BlockingExecution"),
             (ImplementationHook::ComputeExecution, "ComputeExecution"),
-            (
-                ImplementationHook::MainThreadExecution,
-                "MainThreadExecution",
-            ),
+            (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
         ] {
             let declarations = roles
                 .implementation_declarations(hook)
-                .filter_map(|declaration| {
-                    COMPILER_KNOWN_CATALOG.compiler_known_declaration(declaration)
-                })
+                .filter_map(|declaration| COMPILER_KNOWN_CATALOG.compiler_known_declaration(declaration))
                 .map(|descriptor| descriptor.key().as_str())
                 .collect::<Vec<_>>();
 

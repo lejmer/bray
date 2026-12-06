@@ -1,24 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage,
-    CheckedTemplateExecution, CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId,
-    CheckedTemplateOperation,
+    CheckedTemplate, CheckedTemplateBehavior, CheckedTemplateConstantUsage, CheckedTemplateExecution,
+    CheckedTemplateKind, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
 };
 use bray_checker::resolve_type_expression_template;
 use bray_package_interface::{
-    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
-    InterfaceCheckedTemplate, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstraint,
-    InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
-    InterfaceGenericSubstitutionId, InterfaceImplementationInstance,
-    InterfaceImplementationInstanceId, InterfaceTraitApplication, InterfaceTraitApplicationId,
-    InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
+    InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId, InterfaceCheckedTemplate,
+    InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue, InterfaceConstantValueId,
+    InterfaceConstraint, InterfaceDependencyContract, InterfaceDependencyContractId, InterfaceGenericSubstitution,
+    InterfaceGenericSubstitutionId, InterfaceImplementationInstance, InterfaceImplementationInstanceId,
+    InterfaceTraitApplication, InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, CurrentRunCancellation,
-    ExternalSymbolKey, GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore,
-    TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, CurrentRunCancellation, ExternalSymbolKey,
+    GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -63,8 +60,7 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) substitution_ids: BTreeMap<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
     pub(super) trait_application_ids: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
     pub(super) callable_instance_ids: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
-    pub(super) implementation_instance_ids:
-        BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
+    pub(super) implementation_instance_ids: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
     pub(super) dependency_contract_ids:
         BTreeMap<bray_symbols::DependencyContractTemplateId, InterfaceDependencyContractId>,
     pub(super) constant_term_ids: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
@@ -135,11 +131,7 @@ impl<'a> SemanticExporter<'a> {
         let declaration = self
             .declaration
             .map(|declaration| {
-                crate::compilation::diagnostics::symbol_diagnostic_identity(
-                    self.graph,
-                    None,
-                    declaration,
-                )
+                crate::compilation::diagnostics::symbol_diagnostic_identity(self.graph, None, declaration)
             })
             .transpose()?;
 
@@ -154,17 +146,14 @@ impl<'a> SemanticExporter<'a> {
         owner: AnySymbolId,
         template: &TypeExpressionTemplate,
     ) -> Result<TypeId, PackageInterfaceExportError> {
-        let constants = self
-            .compilation
-            .checked_constant_terms(template)
-            .map_err(super::super::fact_query_export_error)?;
+        let constants =
+            self.compilation.checked_constant_terms(template).map_err(super::super::fact_query_export_error)?;
 
         if constants.diagnostics().has_errors() {
             return Err(incomplete(owner));
         }
 
-        resolve_type_expression_template(self.values, template, constants.value())
-            .ok_or_else(|| incomplete(owner))
+        resolve_type_expression_template(self.values, template, constants.value()).ok_or_else(|| incomplete(owner))
     }
 
     pub(super) fn generic_constraints(
@@ -191,11 +180,7 @@ impl<'a> SemanticExporter<'a> {
 
         let promises = self
             .compilation
-            .callable_declared_execution_promises(
-                owner,
-                &mut diagnostics,
-                &self.compilation.state.cancellation,
-            )
+            .callable_declared_execution_promises(owner, &mut diagnostics, &self.compilation.state.cancellation)
             .map_err(super::super::fact_query_export_error)?;
 
         if diagnostics.has_errors() {
@@ -208,10 +193,7 @@ impl<'a> SemanticExporter<'a> {
             .with_execution_promises(promises)
             .with_execution_contract(execution.cloned().unwrap_or_default());
 
-        Ok(InterfaceCallableContract::new(
-            self.symbol_reference(owner)?,
-            self.value(&contract)?,
-        ))
+        Ok(InterfaceCallableContract::new(self.symbol_reference(owner)?, self.value(&contract)?))
     }
 
     pub(super) fn checked_constant_template(
@@ -223,9 +205,7 @@ impl<'a> SemanticExporter<'a> {
         let result_dependencies = self
             .values
             .empty_dependency_contract_template()
-            .unwrap_or_else(|error| {
-                panic!("constant templates need an empty dependency contract: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("constant templates need an empty dependency contract: {error:?}"));
 
         self.value(&CheckedTemplate::from_checked_parts(
             kind,

@@ -54,11 +54,7 @@ pub struct BackendArtifactId {
 impl BackendArtifactId {
     /// Creates a logical artifact identity from structural unit, kind, and plan ordinal.
     pub const fn new(unit: CodegenUnitKey, kind: BackendArtifactKind, ordinal: u32) -> Self {
-        Self {
-            unit,
-            kind,
-            ordinal,
-        }
+        Self { unit, kind, ordinal }
     }
 
     /// Returns the codegen unit expected to produce this contribution.
@@ -207,10 +203,7 @@ impl BackendSerializationOptions {
     }
 
     /// Returns this policy with the selected backend-bitcode contract.
-    pub const fn with_bitcode_semantics(
-        mut self,
-        bitcode_semantics: BackendBitcodeSemantics,
-    ) -> Self {
+    pub const fn with_bitcode_semantics(mut self, bitcode_semantics: BackendBitcodeSemantics) -> Self {
         self.bitcode_semantics = bitcode_semantics;
 
         self

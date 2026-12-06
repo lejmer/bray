@@ -1,18 +1,18 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundOperator, CheckedExpressionTypes,
-    CheckedLiteralValueEntry, CheckedLiteralValues,
+    BoundExpression, BoundExpressionId, BoundOperator, CheckedExpressionTypes, CheckedLiteralValueEntry,
+    CheckedLiteralValues,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind};
 
 use crate::constant::{
-    ConstantEvaluationLimits, ConstantLiteralError, check_byte_string_literal,
-    check_constant_literal, check_negated_integer_operand_literal, literal_diagnostic_kind,
+    ConstantEvaluationLimits, ConstantLiteralError, check_byte_string_literal, check_constant_literal,
+    check_negated_integer_operand_literal, literal_diagnostic_kind,
 };
 use crate::diagnostic::{diagnostic_id, diagnostic_type, expression_span};
 use crate::representation::type_representation;
@@ -26,10 +26,7 @@ pub(crate) fn check_literal_values<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    assert_unit_inputs(
-        request,
-        [("expression types", (types.unit(), types.kind()))],
-    );
+    assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
     let target_width = request.selected_target().machine().pointer_width_bits();
     let mut remaining_bytes = ConstantEvaluationLimits::default().literal_bytes();
@@ -47,10 +44,7 @@ where
         };
 
         let Some(result) = types.expression(expression) else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         let mut diagnostic = None;
@@ -63,10 +57,7 @@ where
             let Some(spelling) = source.text_for_range(literal.spelling_range()) else {
                 panic!(
                     "A bound anchor does not cover a valid UTF-8 range in its source revision. in check_literal_values, span: {:?}",
-                    bray_source::SourceSpan::new(
-                        source.span().source_id(),
-                        literal.spelling_range(),
-                    )
+                    bray_source::SourceSpan::new(source.span().source_id(), literal.spelling_range(),)
                 );
             };
 
@@ -105,38 +96,27 @@ where
                         SeverityKind::Error,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::InvalidConstantExpression,
-                        span,
-                    ));
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
 
                     produced = match error {
                         ConstantLiteralError::Invalid => produced
-                            .with_arg(DiagnosticArg::expression_category(
-                                DiagnosticExpressionCategory::Literal,
-                            ))
-                            .with_note(DiagnosticNote::new(
-                                DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
-                            )),
-                        ConstantLiteralError::NotRepresentable => {
-                            produced.with_arg(DiagnosticArg::actual_type(
-                                match diagnostic_type(request.context(), result.ty()) {
-                                    Ok(ty) => ty,
-                                    Err(CheckerQueryError::Cancelled) => {
-                                        return CheckerOutcome::Cancelled;
-                                    }
-                                    Err(CheckerQueryError::Upstream(error)) => {
-                                        return CheckerOutcome::UpstreamFailure(error);
-                                    }
-                                },
-                            ))
-                        }
+                            .with_arg(DiagnosticArg::expression_category(DiagnosticExpressionCategory::Literal))
+                            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantExpressionMustBeEvaluable)),
+                        ConstantLiteralError::NotRepresentable => produced.with_arg(DiagnosticArg::actual_type(
+                            match diagnostic_type(request.context(), result.ty()) {
+                                Ok(ty) => ty,
+                                Err(CheckerQueryError::Cancelled) => {
+                                    return CheckerOutcome::Cancelled;
+                                }
+                                Err(CheckerQueryError::Upstream(error)) => {
+                                    return CheckerOutcome::UpstreamFailure(error);
+                                }
+                            },
+                        )),
                         ConstantLiteralError::SizeLimitExceeded { actual, maximum } => produced
                             .with_arg(DiagnosticArg::actual_count(actual))
                             .with_arg(DiagnosticArg::maximum_count(maximum))
-                            .with_note(DiagnosticNote::new(
-                                DiagnosticNoteKind::ConstantEvaluationMustFitLimits,
-                            )),
+                            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantEvaluationMustFitLimits)),
                     };
 
                     diagnostic = Some(produced);
@@ -146,10 +126,7 @@ where
             }
         };
 
-        let value = match request
-            .semantic_values()
-            .intern_constant_value(ConstantValueData::new(result.ty(), kind))
-        {
+        let value = match request.semantic_values().intern_constant_value(ConstantValueData::new(result.ty(), kind)) {
             Ok(value) => value,
             Err(error) => {
                 panic!(
@@ -166,19 +143,10 @@ where
         }
     }
 
-    let values = CheckedLiteralValues::try_new(
-        request.unit(),
-        types,
-        request.semantic_values(),
-        target_width,
-        entries,
-    )
-    .unwrap_or_else(|error| {
-        panic!(
-            "literal values must agree with checked types for {:?}: {error:?}",
-            request.unit().unit()
-        )
-    });
+    let values = CheckedLiteralValues::try_new(request.unit(), types, request.semantic_values(), target_width, entries)
+        .unwrap_or_else(|error| {
+            panic!("literal values must agree with checked types for {:?}: {error:?}", request.unit().unit())
+        });
 
     CheckerOutcome::complete(values, DiagnosticBag::from(diagnostics))
 }
@@ -195,11 +163,8 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     if literal.kind() == bray_bound_tree::BoundLiteralKind::ByteString {
-        return check_byte_string_literal(request.semantic_values(), ty, spelling).unwrap_or_else(
-            |error| {
-                panic!("check_literal must satisfy its checked construction contract: {error:?}")
-            },
-        );
+        return check_byte_string_literal(request.semantic_values(), ty, spelling)
+            .unwrap_or_else(|error| panic!("check_literal must satisfy its checked construction contract: {error:?}"));
     }
 
     let representation = type_representation(request, ty);

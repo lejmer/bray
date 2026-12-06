@@ -1,7 +1,6 @@
 use bray_source::{SourceId, TextRange};
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_syntax_node,
+    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -42,10 +41,7 @@ impl SyntaxAnchor {
     /// The anchor still names `operation`. Its range starts at the first significant token of
     /// `expression`, the syntax that holds the postfix chain, and ends with `operation`, so a call
     /// covers its callee and a member access covers its qualifier.
-    pub fn from_postfix_operation(
-        expression: &impl SourceSyntaxNode,
-        operation: &impl SourceSyntaxNode,
-    ) -> Self {
+    pub fn from_postfix_operation(expression: &impl SourceSyntaxNode, operation: &impl SourceSyntaxNode) -> Self {
         let operation = Self::from_node(operation);
         let start = expression.range().start();
 
@@ -116,12 +112,7 @@ impl SyntaxAnchor {
 
     /// Resolves the first descendant of `T` within this exact anchored syntax node.
     pub fn find_descendant<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
-        let root = syntax.find_node(
-            self.source_id,
-            self.syntax_kind,
-            self.full_range,
-            self.is_recovered,
-        )?;
+        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
 
         let mut result = None;
 
@@ -185,10 +176,7 @@ impl DeclarationSurface {
         self
     }
 
-    pub(crate) fn with_overload_arms(
-        mut self,
-        overload_arms: impl IntoIterator<Item = SyntaxAnchor>,
-    ) -> Self {
+    pub(crate) fn with_overload_arms(mut self, overload_arms: impl IntoIterator<Item = SyntaxAnchor>) -> Self {
         self.overload_arms = overload_arms.into_iter().collect();
 
         self
@@ -278,13 +266,8 @@ mod tests {
 
     #[test]
     fn syntax_anchors_resolve_typed_descendants_only_within_their_node() {
-        let sources = test_source_store([concat!(
-            "module app;\n",
-            "func first()\n",
-            "{\n",
-            "}\n",
-            "extern func second();\n",
-        )]);
+        let sources =
+            test_source_store([concat!("module app;\n", "func first()\n", "{\n", "}\n", "extern func second();\n",)]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
         let source_unit = parsed.source_unit().clone();
@@ -298,17 +281,9 @@ mod tests {
         let second = SyntaxAnchor::from_node(second);
         let syntax = SyntaxTree::compilation_unit([source_unit]);
 
-        assert!(
-            first
-                .find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax)
-                .is_some()
-        );
+        assert!(first.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_some());
 
-        assert!(
-            second
-                .find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax)
-                .is_none()
-        );
+        assert!(second.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_none());
     }
 
     #[test]
@@ -332,16 +307,11 @@ mod tests {
         let anchor = SyntaxAnchor::from_node(&function);
 
         let slice = |range: bray_source::TextRange| {
-            range
-                .slice_str(text)
-                .unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
+            range.slice_str(text).unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
         };
 
         assert_eq!(slice(anchor.range()), "func main() {}");
 
-        assert_eq!(
-            slice(anchor.full_range()),
-            "\n// documents the function\nfunc main() {} // trailing note\n"
-        );
+        assert_eq!(slice(anchor.full_range()), "\n// documents the function\nfunc main() {} // trailing note\n");
     }
 }

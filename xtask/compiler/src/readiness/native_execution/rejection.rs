@@ -4,18 +4,11 @@ use std::process::Command;
 use bray_diagnostics::DiagnosticKind;
 use bray_target::NativeTarget;
 
-const INVALID_MEMORY_FIXTURE: &str =
-    "xtask/fixtures/native-execution/memory-invalid-obligation.bray";
-const THREAD_BORROW_CONFLICT_FIXTURE: &str =
-    "xtask/fixtures/native-execution/native-thread-borrow-conflict.bray";
-const THREAD_BORROW_ESCAPE_FIXTURE: &str =
-    "xtask/fixtures/native-execution/native-thread-borrow-escape.bray";
+const INVALID_MEMORY_FIXTURE: &str = "xtask/fixtures/native-execution/memory-invalid-obligation.bray";
+const THREAD_BORROW_CONFLICT_FIXTURE: &str = "xtask/fixtures/native-execution/native-thread-borrow-conflict.bray";
+const THREAD_BORROW_ESCAPE_FIXTURE: &str = "xtask/fixtures/native-execution/native-thread-borrow-escape.bray";
 
-pub(super) fn audit_rejections(
-    root: &Path,
-    target: NativeTarget,
-    standard_library: &Path,
-) -> Result<(), String> {
+pub(super) fn audit_rejections(root: &Path, target: NativeTarget, standard_library: &Path) -> Result<(), String> {
     expect_rejection(
         root,
         target,
@@ -84,10 +77,7 @@ fn expect_rejection(
         command.arg("--standard-library-root").arg(standard_library);
     }
 
-    let output = command
-        .arg(&fixture)
-        .output()
-        .map_err(|error| format!("could not check {description}: {error}"))?;
+    let output = command.arg(&fixture).output().map_err(|error| format!("could not check {description}: {error}"))?;
 
     if output.status.success() {
         return Err(format!("{description} unexpectedly passed checking"));
@@ -96,23 +86,27 @@ fn expect_rejection(
     let report: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| xtask::command::failure(&format!("reading diagnostics for {description}"), &output))?;
 
-    let mut errors = report["diagnostics"].as_array().into_iter().flatten()
-        .filter(|reported| reported["severity"] == "error").peekable();
+    let mut errors = report["diagnostics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|reported| reported["severity"] == "error")
+        .peekable();
 
-    if errors.peek().is_some() && errors.all(|reported| {
-        let span = &reported["primary_span"];
+    if errors.peek().is_some()
+        && errors.all(|reported| {
+            let span = &reported["primary_span"];
 
-        reported["code"].as_u64() == Some(u64::from(diagnostic.code().raw()))
-            && span["source_origin"]["file_path"].as_str()
-                .is_some_and(|path| Path::new(path).file_name() == fixture.file_name())
-            && span["start"].as_u64().is_some_and(|byte| byte < (start + site.len()) as u64)
-            && span["end"].as_u64().is_some_and(|byte| byte > start as u64)
-    }) {
+            reported["code"].as_u64() == Some(u64::from(diagnostic.code().raw()))
+                && span["source_origin"]["file_path"]
+                    .as_str()
+                    .is_some_and(|path| Path::new(path).file_name() == fixture.file_name())
+                && span["start"].as_u64().is_some_and(|byte| byte < (start + site.len()) as u64)
+                && span["end"].as_u64().is_some_and(|byte| byte > start as u64)
+        })
+    {
         Ok(())
     } else {
-        Err(xtask::command::failure(
-            &format!("checking {description}"),
-            &output,
-        ))
+        Err(xtask::command::failure(&format!("checking {description}"), &output))
     }
 }

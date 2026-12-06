@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an I/O error-kind argument.
     pub const fn io_error_kind(kind: DiagnosticIoErrorKind) -> Self {
-        Self::new(
-            DiagnosticArgName::IoErrorKind,
-            DiagnosticArgValue::IoErrorKind(kind),
-        )
+        Self::new(DiagnosticArgName::IoErrorKind, DiagnosticArgValue::IoErrorKind(kind))
     }
 }
 

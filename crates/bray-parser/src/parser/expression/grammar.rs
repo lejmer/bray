@@ -76,28 +76,18 @@ pub(in crate::parser::expression) const ARRAY_EXPRESSION_TERMINATORS: [SyntaxKin
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(in crate::parser::expression) const SLICE_SELECTOR_TERMINATORS: [SyntaxKind; 4] = [
-    SyntaxKind::DotDotToken,
-    SyntaxKind::CloseBracketToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+pub(in crate::parser::expression) const SLICE_SELECTOR_TERMINATORS: [SyntaxKind; 4] =
+    [SyntaxKind::DotDotToken, SyntaxKind::CloseBracketToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
-pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 3] = [
-    SyntaxKind::CloseBracketToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 3] =
+    [SyntaxKind::CloseBracketToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 pub(in crate::parser::expression) fn at_literal_expression_start(kind: SyntaxKind) -> bool {
     kind.is_literal() || matches!(kind, SyntaxKind::FalseKeyword | SyntaxKind::TrueKeyword)
 }
 
 pub(in crate::parser::expression) fn at_access_expression_start(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::IdentifierToken | SyntaxKind::InternalKeyword | SyntaxKind::SelfValueKeyword
-    )
+    matches!(kind, SyntaxKind::IdentifierToken | SyntaxKind::InternalKeyword | SyntaxKind::SelfValueKeyword)
 }
 
 pub(in crate::parser::expression) fn at_primary_hard_boundary(kind: SyntaxKind) -> bool {

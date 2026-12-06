@@ -4,9 +4,8 @@ use bray_bound_tree::{CheckedMemoryOperationKind, ConversionTarget, SelectedConv
 use bray_symbols::{ConstantTermId, TypeId};
 
 use crate::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer,
-    MirHostOperation, MirOperand, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind,
-    MirTerminatorKind, MirUnit,
+    MirAsyncOperation, MirCall, MirCallTarget, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation,
+    MirOperand, MirOperationKind, MirPanicCause, MirPlace, MirProjectionKind, MirTerminatorKind, MirUnit,
 };
 
 impl MirUnit {
@@ -23,10 +22,7 @@ impl MirUnit {
 
         if let crate::MirUnitKind::ExecutableHost(host) = self.kind() {
             for entry in host.entries() {
-                if let bray_runtime_interface::ExecutableEntryResult::Fallible {
-                    ty, error, ..
-                } = entry.result()
-                {
+                if let bray_runtime_interface::ExecutableEntryResult::Fallible { ty, error, .. } = entry.result() {
                     types.extend([ty, error]);
                 }
             }
@@ -64,17 +60,8 @@ impl MirUnit {
                 }
             });
 
-            if let MirTerminatorKind::CheckCallOutcome {
-                panicked,
-                cancelled,
-                completed_report,
-                ..
-            } = &terminator
-            {
-                for report in [panicked.report(), cancelled.report()]
-                    .into_iter()
-                    .chain(completed_report)
-                {
+            if let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, completed_report, .. } = &terminator {
+                for report in [panicked.report(), cancelled.report()].into_iter().chain(completed_report) {
                     report.for_each_operand(|operand| {
                         if let MirOperand::ConstantTerm { term, .. } = operand {
                             terms.insert(*term);
@@ -112,36 +99,30 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
     }
 
     match operation {
-        MirOperationKind::AdmitOutgoing { owner, .. }
-        | MirOperationKind::DischargeOutgoing { owner, .. } => match owner {
-            crate::MirOutgoingOwner::FrameFactory(callee) => collect_operand_types(callee, types),
-            crate::MirOutgoingOwner::Value(ty) => {
-                types.insert(*ty);
+        MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
+            match owner {
+                crate::MirOutgoingOwner::FrameFactory(callee) => collect_operand_types(callee, types),
+                crate::MirOutgoingOwner::Value(ty) => {
+                    types.insert(*ty);
+                }
+                crate::MirOutgoingOwner::Invocation { result, .. } => {
+                    collect_call_result_types(*result, types);
+                }
             }
-            crate::MirOutgoingOwner::Invocation { result, .. } => {
-                collect_call_result_types(*result, types);
-            }
-        },
+        }
         MirOperationKind::AnonymousCallable(_) | MirOperationKind::DeclaredCallable(_) => {}
-        MirOperationKind::Store {
-            destination, value, ..
-        } => {
+        MirOperationKind::Store { destination, value, .. } => {
             collect_place_types(destination, types);
             collect_operand_types(value, types);
         }
-        MirOperationKind::TakeIncomingReport {
-            destination,
-            normal_report,
-        } => {
+        MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             collect_place_types(destination, types);
 
             if let Some(report) = normal_report {
                 collect_operand_types(report, types);
             }
         }
-        MirOperationKind::SuppressReport {
-            report, incident, ..
-        } => {
+        MirOperationKind::SuppressReport { report, incident, .. } => {
             collect_place_types(report, types);
             collect_place_types(incident, types);
         }
@@ -149,9 +130,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::Cleanup { place, .. } => collect_place_types(place, types),
-        MirOperationKind::Destroy {
-            place, abandoned, ..
-        } => {
+        MirOperationKind::Destroy { place, abandoned, .. } => {
             collect_place_types(place, types);
 
             if let Some(abandoned) = abandoned {
@@ -173,10 +152,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
                 collect_operand_types(input.value(), types);
             }
         }
-        MirOperationKind::Convert {
-            operand,
-            conversion,
-        } => {
+        MirOperationKind::Convert { operand, conversion } => {
             collect_operand_types(operand, types);
             collect_conversion_types(conversion, types);
         }
@@ -186,11 +162,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         MirOperationKind::NullableQuery(query) => {
             collect_operand_types(query.operand(), types);
 
-            types.extend([
-                query.operand_type(),
-                query.nullable_type(),
-                query.result_type(),
-            ]);
+            types.extend([query.operand_type(), query.nullable_type(), query.result_type()]);
         }
         MirOperationKind::PatternProjection { subject, .. } => {
             collect_operand_types(subject, types);
@@ -211,16 +183,11 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
     }
 }
 
-pub(crate) fn collect_memory_types(
-    kind: &CheckedMemoryOperationKind,
-    types: &mut BTreeSet<TypeId>,
-) {
+pub(crate) fn collect_memory_types(kind: &CheckedMemoryOperationKind, types: &mut BTreeSet<TypeId>) {
     match *kind {
         CheckedMemoryOperationKind::UninitFrom { element: pointee }
         | CheckedMemoryOperationKind::UninitNew { element: pointee }
-        | CheckedMemoryOperationKind::UninitPointer {
-            element: pointee, ..
-        }
+        | CheckedMemoryOperationKind::UninitPointer { element: pointee, .. }
         | CheckedMemoryOperationKind::UninitWrite { element: pointee }
         | CheckedMemoryOperationKind::UninitAssumeInitialized { element: pointee }
         | CheckedMemoryOperationKind::UninitMove { element: pointee }
@@ -253,12 +220,7 @@ pub(crate) fn collect_memory_types(
         CheckedMemoryOperationKind::CallbackState { state } => {
             types.insert(state);
         }
-        CheckedMemoryOperationKind::InlineAssembly {
-            inputs,
-            output,
-            labels,
-            ref contract,
-        } => {
+        CheckedMemoryOperationKind::InlineAssembly { inputs, output, labels, ref contract } => {
             types.insert(inputs);
 
             if let Some(output) = output {
@@ -269,11 +231,7 @@ pub(crate) fn collect_memory_types(
                 types.insert(labels);
             }
 
-            types.extend(
-                contract
-                    .operands()
-                    .map(bray_bound_tree::InlineAssemblyOperand::ty),
-            );
+            types.extend(contract.operands().map(bray_bound_tree::InlineAssemblyOperand::ty));
         }
         CheckedMemoryOperationKind::AtomicInitialize { value }
         | CheckedMemoryOperationKind::AtomicLoad { value, .. }
@@ -319,40 +277,22 @@ pub(crate) fn collect_memory_types(
 fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet<TypeId>) {
     match terminator {
         MirTerminatorKind::Goto(edge) => collect_edge_types(edge, types),
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             collect_operand_types(condition, types);
             collect_edge_types(then_edge, types);
             collect_edge_types(else_edge, types);
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            matched,
-            unmatched,
-            ..
-        } => {
+        MirTerminatorKind::PatternBranch { subject, matched, unmatched, .. } => {
             collect_operand_types(subject, types);
             collect_edge_types(matched, types);
             collect_edge_types(unmatched, types);
         }
-        MirTerminatorKind::RangeIterate {
-            cursor,
-            element_type,
-            exhausted,
-            ..
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, element_type, exhausted, .. } => {
             collect_place_types(cursor, types);
             types.insert(*element_type);
             collect_edge_types(exhausted, types);
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             collect_operand_types(discriminant, types);
 
             for case in cases.iter() {
@@ -376,12 +316,7 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             }
         }
         MirTerminatorKind::Unreachable => {}
-        MirTerminatorKind::Suspend {
-            payload,
-            resume,
-            cancellation,
-            ..
-        } => {
+        MirTerminatorKind::Suspend { payload, resume, cancellation, .. } => {
             if let Some(payload) = payload {
                 collect_operand_types(payload, types);
             }
@@ -399,12 +334,7 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_edge_types(completed, types);
             collect_place_types(report, types);
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             collect_edge_types(completed, types);
 
             if let Some(report) = completed_report {
@@ -421,8 +351,7 @@ fn collect_terminator_types(terminator: &MirTerminatorKind, types: &mut BTreeSet
             collect_operand_types(report, types);
             collect_cleanup_edge_types(cleanup, types);
         }
-        MirTerminatorKind::PropagatePanic { report, .. }
-        | MirTerminatorKind::PropagateCancellation { report, .. } => {
+        MirTerminatorKind::PropagatePanic { report, .. } | MirTerminatorKind::PropagateCancellation { report, .. } => {
             collect_operand_types(report, types);
         }
         MirTerminatorKind::CancelCurrentRun { cleanup } => {
@@ -440,11 +369,7 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
                 types.extend([result.future_type(), result.completion_type()]);
             }
         },
-        MirAsyncOperation::MoveInactiveFrame {
-            source,
-            destination,
-            ..
-        } => {
+        MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             collect_place_types(source, types);
             collect_place_types(destination, types);
         }
@@ -458,26 +383,21 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             collect_operand_types(frame, types);
         }
-        MirAsyncOperation::ComposeAwaitedFrame { frame, .. }
-        | MirAsyncOperation::StartTask { value: frame, .. } => {
+        MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {
             collect_operand_types(frame, types);
         }
         MirAsyncOperation::DestroyTerminalTask { task } => {
             collect_operand_types(task, types);
         }
-        MirAsyncOperation::RequestTaskCancellation { task, .. }
-        | MirAsyncOperation::ResolveTask { task, .. } => collect_place_types(task, types),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
+            collect_place_types(task, types)
+        }
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands() {
                 collect_operand_types(operand, types);
             }
         }
-        MirAsyncOperation::TransferCleanupIncident {
-            incident,
-            report,
-            invocation,
-            ..
-        } => {
+        MirAsyncOperation::TransferCleanupIncident { incident, report, invocation, .. } => {
             collect_place_types(incident, types);
             collect_place_types(report, types);
             collect_call_result_types(*invocation, types);
@@ -487,9 +407,7 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
 
 fn collect_host_types(operation: &MirHostOperation, types: &mut BTreeSet<TypeId>) {
     match operation {
-        MirHostOperation::ResolveRootTerminal {
-            error: Some(error), ..
-        } => {
+        MirHostOperation::ResolveRootTerminal { error: Some(error), .. } => {
             types.insert(*error);
         }
         MirHostOperation::MaterializeStatic { place } => {
@@ -507,10 +425,7 @@ fn collect_host_types(operation: &MirHostOperation, types: &mut BTreeSet<TypeId>
     }
 }
 
-fn collect_call_result_types(
-    result: bray_bound_tree::BoundCallResult,
-    types: &mut BTreeSet<TypeId>,
-) {
+fn collect_call_result_types(result: bray_bound_tree::BoundCallResult, types: &mut BTreeSet<TypeId>) {
     types.insert(result.ty());
 
     if let bray_bound_tree::BoundCallResult::LazyFuture(future) = result {
@@ -523,18 +438,11 @@ fn collect_call_types(call: &MirCall, types: &mut BTreeSet<TypeId>) {
         types.insert(*ty);
     }
 
-    if let MirCallTarget::Predicate(crate::MirPredicateReference::Condition {
-        input_types, ..
-    }) = call.target()
-    {
+    if let MirCallTarget::Predicate(crate::MirPredicateReference::Condition { input_types, .. }) = call.target() {
         types.extend(input_types.iter().copied());
     }
 
-    if let MirCallTarget::DefaultValue {
-        owner: crate::MirDefaultOwner::Type { ty, .. },
-        ..
-    } = call.target()
-    {
+    if let MirCallTarget::DefaultValue { owner: crate::MirDefaultOwner::Type { ty, .. }, .. } = call.target() {
         types.insert(*ty);
     }
 
@@ -568,8 +476,7 @@ fn collect_panic_types(cause: &MirPanicCause, types: &mut BTreeSet<TypeId>) {
                 collect_operand_types(message, types);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow
-        | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
+        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 
@@ -621,9 +528,7 @@ fn collect_operands_types(operands: &[MirOperand], types: &mut BTreeSet<TypeId>)
 
 fn collect_operand_types(operand: &MirOperand, types: &mut BTreeSet<TypeId>) {
     match operand {
-        MirOperand::Constant { ty, .. }
-        | MirOperand::ConstantTerm { ty, .. }
-        | MirOperand::Immediate { ty, .. } => {
+        MirOperand::Constant { ty, .. } | MirOperand::ConstantTerm { ty, .. } | MirOperand::Immediate { ty, .. } => {
             types.insert(*ty);
         }
         MirOperand::Copy(place) | MirOperand::Move(place) => collect_place_types(place, types),
@@ -636,8 +541,8 @@ mod tests {
     use bray_testing::test_bound_unit;
 
     use crate::{
-        MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirSourceAnchor, MirTerminatorKind,
-        MirUnitBuilder, MirUnitKind,
+        MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+        MirUnitKind,
     };
 
     #[test]
@@ -665,10 +570,7 @@ mod tests {
             panic!("test else block must be valid");
         };
 
-        let condition = MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(true),
-            ty,
-        };
+        let condition = MirOperand::Immediate { value: MirImmediateValue::Boolean(true), ty };
 
         let branch = MirTerminatorKind::Branch {
             condition,
@@ -679,14 +581,7 @@ mod tests {
         builder.set_terminator(entry, source.clone(), branch);
 
         for block in [then_block, else_block] {
-            builder.set_terminator(
-                block,
-                source.clone(),
-                MirTerminatorKind::Return {
-                    value: None,
-                    report: None,
-                },
-            );
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: None, report: None });
         }
 
         let unit = builder.finish(entry);

@@ -97,11 +97,7 @@ pub(crate) fn write_error_with_data(
     )
 }
 
-pub(crate) fn write_notification(
-    output: &mut dyn Write,
-    method: &'static str,
-    params: Value,
-) -> io::Result<()> {
+pub(crate) fn write_notification(output: &mut dyn Write, method: &'static str, params: Value) -> io::Result<()> {
     write_value(
         output,
         &json!({
@@ -122,10 +118,7 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value
 
         if bytes == 0 {
             return if saw_header {
-                Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "language_server_incomplete_header",
-                ))
+                Err(io::Error::new(io::ErrorKind::UnexpectedEof, "language_server_incomplete_header"))
             } else {
                 Ok(None)
             };
@@ -147,25 +140,18 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value
     }
 
     let Some(content_length) = content_length else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "language_server_missing_content_length",
-        ));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "language_server_missing_content_length"));
     };
 
     let mut content = Vec::new();
 
-    content
-        .try_reserve_exact(content_length)
-        .map_err(|cause| io::Error::new(io::ErrorKind::OutOfMemory, cause))?;
+    content.try_reserve_exact(content_length).map_err(|cause| io::Error::new(io::ErrorKind::OutOfMemory, cause))?;
 
     content.resize(content_length, 0);
 
     reader.read_exact(&mut content)?;
 
-    serde_json::from_slice(&content)
-        .map(Some)
-        .map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, cause))
+    serde_json::from_slice(&content).map(Some).map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, cause))
 }
 
 fn write_value(output: &mut dyn Write, value: &Value) -> io::Result<()> {
@@ -189,15 +175,8 @@ fn classify(value: Value) -> IncomingMessage {
     let params = object.get("params").cloned().unwrap_or(Value::Null);
 
     match object.get("id") {
-        Some(id) => IncomingMessage::Request {
-            id: id.clone(),
-            method: method.to_owned(),
-            params,
-        },
-        None => IncomingMessage::Notification {
-            method: method.to_owned(),
-            params,
-        },
+        Some(id) => IncomingMessage::Request { id: id.clone(), method: method.to_owned(), params },
+        None => IncomingMessage::Notification { method: method.to_owned(), params },
     }
 }
 
@@ -209,10 +188,7 @@ mod tests {
 
     use bray_messages::{LanguageServerMessage, LanguageServerMessageRenderer};
 
-    use super::{
-        INVALID_PARAMS, IncomingMessage, read_messages, write_error, write_error_with_data,
-        write_result,
-    };
+    use super::{INVALID_PARAMS, IncomingMessage, read_messages, write_error, write_error_with_data, write_result};
 
     #[test]
     fn reads_consecutive_framed_messages() {
@@ -229,8 +205,9 @@ mod tests {
 
         read_messages(&mut Cursor::new(bytes), |message| {
             match message {
-                IncomingMessage::Request { method, .. }
-                | IncomingMessage::Notification { method, .. } => methods.push(method),
+                IncomingMessage::Request { method, .. } | IncomingMessage::Notification { method, .. } => {
+                    methods.push(method)
+                }
                 IncomingMessage::Response => {}
             }
 
@@ -248,8 +225,8 @@ mod tests {
         write_result(&mut output, json!(7), json!({"capabilities": {}}))
             .unwrap_or_else(|error| panic!("result should write: {error}"));
 
-        let output = String::from_utf8(output)
-            .unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
+        let output =
+            String::from_utf8(output).unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
 
         assert!(output.starts_with("Content-Length: "));
         assert!(output.contains(r#""id":7"#));
@@ -269,8 +246,8 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("protocol error should write: {error}"));
 
-        let output = String::from_utf8(output)
-            .unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
+        let output =
+            String::from_utf8(output).unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
 
         assert!(output.contains(r#""message":"Invalid request parameters.""#));
         assert!(!output.contains("language_server_invalid_params"));
@@ -293,8 +270,8 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("protocol error should write: {error}"));
 
-        let output = String::from_utf8(output)
-            .unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
+        let output =
+            String::from_utf8(output).unwrap_or_else(|error| panic!("protocol output should be UTF-8: {error}"));
 
         assert!(output.contains(r#""reason":"invalid_params""#));
         assert!(output.contains(r#""cause":"missing field `textDocument`""#));

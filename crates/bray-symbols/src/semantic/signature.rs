@@ -3,9 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId,
-    SemanticIds, SemanticValue, SemanticValueStore, SymbolIds, TypeData, TypeExpressionTemplate,
-    TypeId,
+    CallableConstness, CallableExecution, CallableParameterSymbolId, ReceiverParameterSymbolId, SemanticIds,
+    SemanticValue, SemanticValueStore, SymbolIds, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 /// The ownership and mutation authority carried by an implicit receiver.
@@ -79,11 +78,7 @@ impl Copy for ReceiverParameterSignature {}
 impl<I: SemanticIds> ReceiverParameterSignature<I> {
     /// Creates one checked receiver signature entry.
     pub const fn new(parameter: I::Symbol<ReceiverParameterSymbolId>, ty: I::Ty, mode: ReceiverMode) -> Self {
-        Self {
-            parameter,
-            ty,
-            mode,
-        }
+        Self { parameter, ty, mode }
     }
 
     /// Returns the exact receiver parameter symbol.
@@ -270,11 +265,9 @@ impl CallableSignatureTemplate {
     ) -> Result<Vec<TypeExpressionTemplate>, CallableSignatureTemplateError> {
         // Callers own the returned templates. Recursive template storage remains Arc-shared.
         let types = match self.callable_type() {
-            TypeExpressionTemplate::Callable(callable) => callable
-                .parameters()
-                .iter()
-                .map(|parameter| parameter.ty().clone())
-                .collect::<Vec<_>>(),
+            TypeExpressionTemplate::Callable(callable) => {
+                callable.parameters().iter().map(|parameter| parameter.ty().clone()).collect::<Vec<_>>()
+            }
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
@@ -282,11 +275,7 @@ impl CallableSignatureTemplate {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
-                callable
-                    .parameters()
-                    .iter()
-                    .map(|parameter| TypeExpressionTemplate::Resolved(parameter.ty()))
-                    .collect()
+                callable.parameters().iter().map(|parameter| TypeExpressionTemplate::Resolved(parameter.ty())).collect()
             }
             _ => return Err(CallableSignatureTemplateError::InvalidCallableType),
         };
@@ -305,11 +294,9 @@ impl CallableSignatureTemplate {
     ) -> Result<Vec<crate::CallableParameterName>, CallableSignatureTemplateError> {
         // Callers own the returned names. Canonical spellings remain Arc-shared.
         let names = match self.callable_type() {
-            TypeExpressionTemplate::Callable(callable) => callable
-                .parameters()
-                .iter()
-                .map(|parameter| parameter.name().clone())
-                .collect::<Vec<_>>(),
+            TypeExpressionTemplate::Callable(callable) => {
+                callable.parameters().iter().map(|parameter| parameter.name().clone()).collect::<Vec<_>>()
+            }
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
@@ -317,11 +304,7 @@ impl CallableSignatureTemplate {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
-                callable
-                    .parameters()
-                    .iter()
-                    .map(|parameter| parameter.name().clone())
-                    .collect()
+                callable.parameters().iter().map(|parameter| parameter.name().clone()).collect()
             }
             _ => return Err(CallableSignatureTemplateError::InvalidCallableType),
         };
@@ -340,8 +323,8 @@ impl CallableSignatureTemplate {
         ordinal: u32,
         semantic_values: &SemanticValueStore,
     ) -> Result<TypeExpressionTemplate, CallableSignatureTemplateError> {
-        let ordinal = usize::try_from(ordinal)
-            .map_err(|_| CallableSignatureTemplateError::ParameterIdentityMismatch)?;
+        let ordinal =
+            usize::try_from(ordinal).map_err(|_| CallableSignatureTemplateError::ParameterIdentityMismatch)?;
 
         if self.parameters().get(ordinal).copied() != Some(parameter) {
             return Err(CallableSignatureTemplateError::ParameterIdentityMismatch);
@@ -388,15 +371,9 @@ impl CallableSignature {
         &self,
         values: &crate::SemanticValueStore,
     ) -> Result<Vec<TypeId>, crate::SemanticValueStoreError> {
-        let receiver = self
-            .receiver
-            .map(|receiver| receiver.mode().input_type(values, receiver.ty()))
-            .transpose()?;
+        let receiver = self.receiver.map(|receiver| receiver.mode().input_type(values, receiver.ty())).transpose()?;
 
-        Ok(receiver
-            .into_iter()
-            .chain(self.parameters.iter().map(|parameter| parameter.ty()))
-            .collect())
+        Ok(receiver.into_iter().chain(self.parameters.iter().map(|parameter| parameter.ty())).collect())
     }
 
     /// Retains the declaration's selected body or native invocation mechanism.
@@ -453,11 +430,10 @@ impl CallableSignature {
                 .map(|condition| values.substitute_constant_term(condition, substitution))
                 .transpose()?;
 
-            let dependency = values
-                .substitute_dependency_contract(predicate.dependency_contract(), substitution)?;
+            let dependency = values.substitute_dependency_contract(predicate.dependency_contract(), substitution)?;
 
-            let predicate = crate::PredicateSemanticSummary::new(dependency)
-                .with_condition(condition, predicate.domain());
+            let predicate =
+                crate::PredicateSemanticSummary::new(dependency).with_condition(condition, predicate.domain());
 
             match clause.kind() {
                 crate::CallableContractClauseKind::Requires => requirements.push(predicate),
@@ -467,14 +443,10 @@ impl CallableSignature {
         }
 
         if !requirements.is_empty() || !guarantees.is_empty() {
-            let phases = callable
-                .phase_behaviors()
-                .clone()
-                .with_predicates(requirements, guarantees);
+            let phases = callable.phase_behaviors().clone().with_predicates(requirements, guarantees);
 
-            self.callable_type = values.intern_type(TypeData::Callable(
-                callable.clone().with_phase_behaviors(phases),
-            ))?;
+            self.callable_type =
+                values.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))?;
         }
 
         Ok(self)
@@ -502,31 +474,22 @@ impl CallableSignature {
             .map(|promise| values.substitute_value(promise, substitution))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let phases = callable
-            .phase_behaviors()
-            .clone()
-            .with_execution_promises(promises);
+        let phases = callable.phase_behaviors().clone().with_execution_promises(promises);
 
-        self.callable_type = values.intern_type(TypeData::Callable(
-            callable.clone().with_phase_behaviors(phases),
-        ))?;
+        self.callable_type = values.intern_type(TypeData::Callable(callable.clone().with_phase_behaviors(phases)))?;
 
         Ok(self)
     }
 
     /// Transforms every type in the signature while preserving declaration identities and modes.
-    pub fn try_map_types<E>(
-        self,
-        mut transform: impl FnMut(TypeId) -> Result<TypeId, E>,
-    ) -> Result<Self, E> {
+    pub fn try_map_types<E>(self, mut transform: impl FnMut(TypeId) -> Result<TypeId, E>) -> Result<Self, E> {
         let callable_type = transform(self.callable_type)?;
 
         let receiver = self
             .receiver
             .map(|receiver| {
-                transform(receiver.ty()).map(|ty| {
-                    ReceiverParameterSignature::new(receiver.parameter(), ty, receiver.mode())
-                })
+                transform(receiver.ty())
+                    .map(|ty| ReceiverParameterSignature::new(receiver.parameter(), ty, receiver.mode()))
             })
             .transpose()?;
 
@@ -534,8 +497,7 @@ impl CallableSignature {
             .parameters
             .iter()
             .map(|parameter| {
-                transform(parameter.ty())
-                    .map(|ty| CallableParameterSignature::new(parameter.parameter(), ty))
+                transform(parameter.ty()).map(|ty| CallableParameterSignature::new(parameter.parameter(), ty))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -570,12 +532,12 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        CallableAbi, CallableConstness, CallableDependencyContracts, CallableParameterData,
-        CallableParameterMode, CallableParameterName, CallableParameterSignature,
-        CallableParameterSymbolId, CallableParameterTypeTemplate, CallablePosition, CallableSignature,
-        CallableSignatureTemplate, CallableSignatureTemplateError, CallableTrust, CallableTypeData,
-        CallableTypeTemplate, DependencyContractTemplateData, ReceiverMode, ReceiverParameterSignature,
-        ReceiverParameterSymbolId, SemanticValueStore, SymbolId, TypeData, TypeExpressionTemplate,
+        CallableAbi, CallableConstness, CallableDependencyContracts, CallableParameterData, CallableParameterMode,
+        CallableParameterName, CallableParameterSignature, CallableParameterSymbolId, CallableParameterTypeTemplate,
+        CallablePosition, CallableSignature, CallableSignatureTemplate, CallableSignatureTemplateError, CallableTrust,
+        CallableTypeData, CallableTypeTemplate, DependencyContractTemplateData, ReceiverMode,
+        ReceiverParameterSignature, ReceiverParameterSymbolId, SemanticValueStore, SymbolId, TypeData,
+        TypeExpressionTemplate,
     };
 
     #[test]
@@ -594,19 +556,13 @@ mod tests {
         let signature = CallableSignature::new(
             ty,
             None,
-            [
-                CallableParameterSignature::new(first, ty),
-                CallableParameterSignature::new(second, ty),
-            ],
+            [CallableParameterSignature::new(first, ty), CallableParameterSignature::new(second, ty)],
             ty,
         );
 
         assert_eq!(
             signature.parameters(),
-            &[
-                CallableParameterSignature::new(first, ty),
-                CallableParameterSignature::new(second, ty),
-            ]
+            &[CallableParameterSignature::new(first, ty), CallableParameterSignature::new(second, ty),]
         );
 
         assert_eq!(signature.callable_type(), ty);
@@ -632,11 +588,7 @@ mod tests {
 
         let signature = CallableSignature::new(
             source,
-            Some(ReceiverParameterSignature::new(
-                receiver,
-                source,
-                ReceiverMode::ConsumingMutable,
-            )),
+            Some(ReceiverParameterSignature::new(receiver, source, ReceiverMode::ConsumingMutable)),
             [CallableParameterSignature::new(parameter, source)],
             source,
         );
@@ -654,17 +606,10 @@ mod tests {
 
         assert_eq!(
             transformed.receiver(),
-            Some(ReceiverParameterSignature::new(
-                receiver,
-                mapped,
-                ReceiverMode::ConsumingMutable,
-            ))
+            Some(ReceiverParameterSignature::new(receiver, mapped, ReceiverMode::ConsumingMutable,))
         );
 
-        assert_eq!(
-            transformed.parameters(),
-            &[CallableParameterSignature::new(parameter, mapped)]
-        );
+        assert_eq!(transformed.parameters(), &[CallableParameterSignature::new(parameter, mapped)]);
     }
 
     #[test]
@@ -677,9 +622,7 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependency) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
+        let Ok(dependency) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([])) else {
             panic!("empty dependency contract must be valid");
         };
 
@@ -688,12 +631,7 @@ mod tests {
         };
 
         let callable = CallableTypeData::new(
-            [CallableParameterData::new(
-                name,
-                CallablePosition::NamedOnly,
-                CallableParameterMode::Immutable,
-                ty,
-            )],
+            [CallableParameterData::new(name, CallablePosition::NamedOnly, CallableParameterMode::Immutable, ty)],
             ty,
             CallableConstness::Runtime,
             CallableTrust::Safe,
@@ -714,15 +652,9 @@ mod tests {
             TypeExpressionTemplate::Resolved(ty),
         );
 
-        assert_eq!(
-            signature.parameter_type_templates(&store),
-            Ok(vec![TypeExpressionTemplate::Resolved(ty)])
-        );
+        assert_eq!(signature.parameter_type_templates(&store), Ok(vec![TypeExpressionTemplate::Resolved(ty)]));
 
-        assert_eq!(
-            signature.parameter_type_template(parameter, 0, &store),
-            Ok(TypeExpressionTemplate::Resolved(ty))
-        );
+        assert_eq!(signature.parameter_type_template(parameter, 0, &store), Ok(TypeExpressionTemplate::Resolved(ty)));
     }
 
     #[test]
@@ -735,9 +667,7 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependency) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
-        else {
+        let Ok(dependency) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([])) else {
             panic!("empty dependency contract must be valid");
         };
 
@@ -783,10 +713,7 @@ mod tests {
             TypeExpressionTemplate::Resolved(ty),
         );
 
-        assert_eq!(
-            signature.parameter_type_template(second, 1, &store),
-            Ok(second_type)
-        );
+        assert_eq!(signature.parameter_type_template(second, 1, &store), Ok(second_type));
 
         assert_eq!(
             signature.parameter_type_template(first, 1, &store),

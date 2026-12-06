@@ -5,8 +5,8 @@ use bray_symbols::{PredicateDefinitionState, SymbolKind, SymbolOrdinal};
 
 use super::surface::{local_symbol, validate_symbol_kind};
 use crate::{
-    InterfaceDeclarationTemplate, InterfacePredicateDefinition, InterfaceSemantics,
-    InterfaceValidationError, PackageInterfaceSurface,
+    InterfaceDeclarationTemplate, InterfacePredicateDefinition, InterfaceSemantics, InterfaceValidationError,
+    PackageInterfaceSurface,
 };
 
 pub(crate) fn validate_predicate_definition(
@@ -23,9 +23,7 @@ pub(crate) fn validate_predicate_definition(
             !signature.is_trusted()
                 && matches!(
                     owner_kind,
-                    SymbolKind::Predicate
-                        | SymbolKind::TraitPredicateMember
-                        | SymbolKind::TraitPredicateFulfillment
+                    SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
                 )
         }
         PredicateDefinitionState::Required => owner_kind == SymbolKind::TraitPredicateMember,
@@ -41,9 +39,7 @@ pub(crate) fn validate_predicate_definition(
     );
 
     if !is_valid || !signature.parameters().iter().map(|parameter| parameter.parameter()).eq(expected) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
     }
 
     for parameter in signature.parameters() {
@@ -66,9 +62,7 @@ pub(crate) fn validate_predicate_template(
     }
 
     if template.ordinal() != SymbolOrdinal::new(0) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
     }
 
     Ok(true)
@@ -81,17 +75,13 @@ pub(crate) fn validate_predicate_template_count(
     let expected = usize::from(matches!(definition.state(), PredicateDefinitionState::Defined(_)));
 
     if actual != expected {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
     }
 
     Ok(())
 }
 
-pub(super) fn validate_predicate_templates(
-    semantics: &InterfaceSemantics,
-) -> Result<(), InterfaceValidationError> {
+pub(super) fn validate_predicate_templates(semantics: &InterfaceSemantics) -> Result<(), InterfaceValidationError> {
     let mut template_counts = BTreeMap::new();
 
     for template in &*semantics.declaration_templates {
@@ -107,9 +97,7 @@ pub(super) fn validate_predicate_templates(
     }
 
     if !template_counts.is_empty() {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Declaration,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
     }
 
     Ok(())

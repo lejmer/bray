@@ -8,18 +8,16 @@ impl Compilation {
     pub(in crate::compilation) fn execution_guarantee_diagnostics(
         &self,
     ) -> Result<&DiagnosticBag, crate::fact::FactQueryError> {
-        self.state
-            .execution_guarantee_diagnostics
-            .get_or_compute_requested(
-                &self.state.fact_runtime,
-                crate::fact::CompilationFactKey::ExecutionGuaranteeDiagnostics,
-                &self.state.cancellation,
-                |cancellation| {
-                    let source_graph = self.product_source_graph()?;
+        self.state.execution_guarantee_diagnostics.get_or_compute_requested(
+            &self.state.fact_runtime,
+            crate::fact::CompilationFactKey::ExecutionGuaranteeDiagnostics,
+            &self.state.cancellation,
+            |cancellation| {
+                let source_graph = self.product_source_graph()?;
 
-                    self.compute_execution_guarantee_diagnostics(source_graph, cancellation)
-                },
-            )
+                self.compute_execution_guarantee_diagnostics(source_graph, cancellation)
+            },
+        )
     }
 
     fn compute_execution_guarantee_diagnostics(
@@ -35,22 +33,18 @@ impl Compilation {
 
         let roots = self.declared_unit_keys()?;
 
-        let root_diagnostics = self.state.fact_runtime.map_indexed(roots.len(), |index| {
-            self.execution_root_diagnostics(&roots[index], cancellation)
-        })?;
+        let root_diagnostics = self
+            .state
+            .fact_runtime
+            .map_indexed(roots.len(), |index| self.execution_root_diagnostics(&roots[index], cancellation))?;
 
         for root in root_diagnostics {
             diagnostics.add_range(root?);
         }
 
         for declaration in source_graph.declarations().declarations() {
-            if let Some(symbol) = self
-                .symbol_graph()?
-                .symbol_for_declaration(declaration.id())
-                && matches!(
-                    self.symbol_graph()?.containing_symbol(symbol),
-                    Some(bray_symbols::AnySymbolId::Trait(_))
-                )
+            if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())
+                && matches!(self.symbol_graph()?.containing_symbol(symbol), Some(bray_symbols::AnySymbolId::Trait(_)))
                 && let Some(owner) = self.execution_contract_owner(symbol)?
             {
                 let declared = self.execution_declaration(declaration.syntax_anchor())?;
@@ -64,23 +58,17 @@ impl Compilation {
                 )?);
             }
 
-            let Some(bray_symbols::AnySymbolId::Function(function)) = self
-                .symbol_graph()?
-                .symbol_for_declaration(declaration.id())
+            let Some(bray_symbols::AnySymbolId::Function(function)) =
+                self.symbol_graph()?.symbol_for_declaration(declaration.id())
             else {
                 continue;
             };
 
-            let foreign =
-                self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+            let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
             let declared = self.execution_declaration(declaration.syntax_anchor())?;
 
-            if self.intrinsic_projection_declaration(
-                function.into(),
-                declared.value(),
-                cancellation,
-            )? {
+            if self.intrinsic_projection_declaration(function.into(), declared.value(), cancellation)? {
                 diagnostics.add_range(declared.into_parts().1);
                 continue;
             }
@@ -98,25 +86,33 @@ impl Compilation {
 
                 diagnostics.add_range(declared.into_parts().1);
             } else if !foreign.diagnostics().has_errors()
-                && self.callable_body_key(bray_symbols::CallableDefinitionId::try_new(function.into())
-                    .expect("function has a callable definition"))?.is_none()
+                && self
+                    .callable_body_key(
+                        bray_symbols::CallableDefinitionId::try_new(function.into())
+                            .expect("function has a callable definition"),
+                    )?
+                    .is_none()
             {
                 for domain in declared.value().domains() {
                     for property in &domain.properties {
                         diagnostics.add(super::failure::guarantee_diagnostic(
-                            bray_checker::ExecutionObligation::Property(property.property,
-                                (!domain.guards.is_empty()).then_some(property.source.into())),
+                            bray_checker::ExecutionObligation::Property(
+                                property.property,
+                                (!domain.guards.is_empty()).then_some(property.source.into()),
+                            ),
                             property.source,
-                            bray_checker::ExecutionVerificationFailure { condition: None, source: property.source,
-                                cause: bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence },
+                            bray_checker::ExecutionVerificationFailure {
+                                condition: None,
+                                source: property.source,
+                                cause: bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence,
+                            },
                         ));
                     }
                 }
             }
         }
 
-        diagnostics
-            .add_range(self.callable_type_guarantee_diagnostics(source_graph, cancellation)?);
+        diagnostics.add_range(self.callable_type_guarantee_diagnostics(source_graph, cancellation)?);
 
         Ok(diagnostics)
     }
@@ -131,7 +127,10 @@ impl Compilation {
         cancellation.check()?;
 
         if root.is_static_initializer()
-            || matches!(root.kind(), BoundUnitKind::PredicateDefinition | BoundUnitKind::ContractClause | BoundUnitKind::Constraint)
+            || matches!(
+                root.kind(),
+                BoundUnitKind::PredicateDefinition | BoundUnitKind::ContractClause | BoundUnitKind::Constraint
+            )
         {
             let checked = self.certified_execution_with_cancellation(root.clone(), cancellation)?;
 
@@ -170,7 +169,8 @@ impl Compilation {
 
             let declared_const = self.unit_requires_constant_evaluation(&key, cancellation)?;
 
-            if !declared.clauses().is_empty() || declared_const
+            if !declared.clauses().is_empty()
+                || declared_const
                 || declared.domains().iter().any(|domain| !domain.postconditions.is_empty())
             {
                 diagnostics.add_range(self.execution_properties(key)?.diagnostics().clone());
@@ -202,11 +202,7 @@ impl Compilation {
             .into_iter()
             .collect::<Vec<_>>();
 
-        diagnostics.add_range(
-            self.execution_condition_inputs(owner, &anchors, cancellation)?
-                .into_parts()
-                .1,
-        );
+        diagnostics.add_range(self.execution_condition_inputs(owner, &anchors, cancellation)?.into_parts().1);
 
         for anchor in anchors {
             let key = bray_bound_tree::BoundUnitKey::contract_clause(
@@ -254,9 +250,7 @@ impl Compilation {
                 declaration.kind(),
                 DeclarationKind::CallableParameter | DeclarationKind::PredicateParameter
             ) {
-                symbols
-                    .containing_symbol(owner)
-                    .expect("signature parameter retains its callable owner")
+                symbols.containing_symbol(owner).expect("signature parameter retains its callable owner")
             } else {
                 owner
             };
@@ -277,13 +271,10 @@ impl Compilation {
                 }
 
                 if node.kind() == bray_syntax::SyntaxKind::TypeExpression
-                    && node
-                        .tokens()
-                        .any(|token| token.kind() == bray_syntax::SyntaxKind::FuncKeyword)
+                    && node.tokens().any(|token| token.kind() == bray_syntax::SyntaxKind::FuncKeyword)
                 {
-                    let syntax = node
-                        .cast::<bray_syntax::TypeExpressionSyntax>()
-                        .expect("callable type has its typed syntax");
+                    let syntax =
+                        node.cast::<bray_syntax::TypeExpressionSyntax>().expect("callable type has its typed syntax");
 
                     let result = crate::compilation::binder::type_binder(&context, owner)
                         .and_then(|binder| binder.bind_type_expression(&syntax));
@@ -317,14 +308,18 @@ mod tests {
 
     use crate::WorkerBudget;
     use crate::test_support::{
-        compilation, compilation_with_sources_and_worker_budget,
-        compilation_with_sources_product_and_worker_budget, source_function_body_key,
+        compilation, compilation_with_sources_and_worker_budget, compilation_with_sources_product_and_worker_budget,
+        source_function_body_key,
     };
 
     #[test]
     fn conditional_guarantees_never_gain_trust_from_declaration_modifiers() {
         for modifier in ["", "const ", "trusted ", "async "] {
-            let module_modifier = if modifier == "trusted " { modifier } else { "" };
+            let module_modifier = if modifier == "trusted " {
+                modifier
+            } else {
+                ""
+            };
 
             let source = format!(
                 r#"
@@ -376,8 +371,7 @@ mod tests {
             "#,
         ];
 
-        let compilation =
-            compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
+        let compilation = compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
 
         let diagnostics = compilation.check_diagnostics();
 
@@ -393,10 +387,13 @@ mod tests {
         let source_id = test.source().syntax().source_id();
         let diagnostics = tests.check_diagnostics();
 
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven
-                && diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id)
-        }), "{diagnostics:?}");
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven
+                    && diagnostic.primary_span().is_some_and(|span| span.source_id() == source_id)
+            }),
+            "{diagnostics:?}"
+        );
     }
 
     #[test]
@@ -449,11 +446,7 @@ mod tests {
         "#,
         );
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
@@ -480,11 +473,7 @@ mod tests {
             let source = format!("module app; {declarations}");
             let checked = compilation(&source);
 
-            assert!(
-                !checked.check_diagnostics().has_errors(),
-                "{source}: {:?}",
-                checked.check_diagnostics()
-            );
+            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:?}", checked.check_diagnostics());
         }
 
         let checked = compilation(
@@ -540,24 +529,14 @@ mod tests {
         "#,
         );
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:?}", checked.check_diagnostics());
     }
 
     #[test]
     fn callable_guards_reject_invalid_names_and_property_names_even_when_unused() {
         for (clause, kind) in [
-            (
-                "when(missing) { executes(pure) }",
-                DiagnosticKind::BindingUnresolvedName,
-            ),
-            (
-                "executes(magic)",
-                DiagnosticKind::CheckingUnknownExecutionProperty,
-            ),
+            ("when(missing) { executes(pure) }", DiagnosticKind::BindingUnresolvedName),
+            ("executes(magic)", DiagnosticKind::CheckingUnknownExecutionProperty),
         ] {
             for declaration in [
                 "callable Action = func(pos flag: bool) -> bool CLAUSE;",
@@ -583,10 +562,7 @@ mod tests {
             "#
             );
 
-            assert!(
-                compilation(&callable).check_diagnostics().has_errors(),
-                "{callable}"
-            );
+            assert!(compilation(&callable).check_diagnostics().has_errors(), "{callable}");
 
             let foreign = format!(
                 r#"
@@ -598,12 +574,7 @@ mod tests {
             "#
             );
 
-            assert!(
-                foreign_compilation(&foreign)
-                    .check_diagnostics()
-                    .has_errors(),
-                "{foreign}"
-            );
+            assert!(foreign_compilation(&foreign).check_diagnostics().has_errors(), "{foreign}");
         }
     }
 
@@ -613,12 +584,7 @@ mod tests {
             ("", "true", "executes(pure)", true),
             ("", "false", "executes(pure)", false),
             ("<const enabled: bool>", "enabled", "executes(pure)", false),
-            (
-                "<const enabled: bool>",
-                "enabled",
-                "when(enabled) { executes(pure) }",
-                true,
-            ),
+            ("<const enabled: bool>", "enabled", "when(enabled) { executes(pure) }", true),
         ] {
             let source = format!(
                 r#"
@@ -634,12 +600,9 @@ mod tests {
 
     #[test]
     fn indirect_purity_requires_a_proven_callable_guard() {
-        for (entry, argument, valid) in [
-            ("", "true", true),
-            ("", "false", false),
-            ("", "flag", false),
-            ("requires(flag)", "flag", true),
-        ] {
+        for (entry, argument, valid) in
+            [("", "true", true), ("", "false", false), ("", "flag", false), ("requires(flag)", "flag", true)]
+        {
             let source = r#"
                 module app;
                 callable Action = func(pos flag: bool) -> bool
@@ -685,40 +648,16 @@ mod tests {
     fn guarded_callable_conversions_forget_but_cannot_invent_promises() {
         for (source_contract, target_contract, valid) in [
             ("executes(pure)", "when(flag) { executes(pure) }", true),
-            (
-                "executes(pure) ensures(result)",
-                "when(flag) { executes(pure) ensures(result) }",
-                true,
-            ),
-            (
-                "when(flag) { executes(pure) ensures(result) }",
-                "executes(pure) ensures(result)",
-                false,
-            ),
-            (
-                "when(flag) { executes(pure) ensures(result) }",
-                "when(flag) { executes(pure) ensures(result) }",
-                true,
-            ),
+            ("executes(pure) ensures(result)", "when(flag) { executes(pure) ensures(result) }", true),
+            ("when(flag) { executes(pure) ensures(result) }", "executes(pure) ensures(result)", false),
+            ("when(flag) { executes(pure) ensures(result) }", "when(flag) { executes(pure) ensures(result) }", true),
             ("ensures(result && flag)", "ensures(result)", true),
             ("ensures(result)", "ensures(result && flag)", false),
             ("when(flag) { executes(pure) }", "", true),
-            (
-                "when(flag) { executes(pure) }",
-                "when(flag && other) { executes(pure) }",
-                true,
-            ),
-            (
-                "when(flag) { executes(pure) }",
-                "requires(flag) executes(pure)",
-                true,
-            ),
+            ("when(flag) { executes(pure) }", "when(flag && other) { executes(pure) }", true),
+            ("when(flag) { executes(pure) }", "requires(flag) executes(pure)", true),
             ("when(true) { executes(pure) }", "executes(pure)", true),
-            (
-                "when(flag && other) { executes(pure) }",
-                "when(flag) { executes(pure) }",
-                false,
-            ),
+            ("when(flag && other) { executes(pure) }", "when(flag) { executes(pure) }", false),
             ("when(flag) { executes(pure) }", "executes(pure)", false),
             ("", "when(flag) { executes(pure) }", false),
             ("requires(flag) executes(pure)", "executes(pure)", false),
@@ -768,11 +707,7 @@ mod tests {
 
             let provider = compilation(&source);
 
-            assert!(
-                !provider.check_diagnostics().has_errors(),
-                "{source}: {:?}",
-                provider.check_diagnostics()
-            );
+            assert!(!provider.check_diagnostics().has_errors(), "{source}: {:?}", provider.check_diagnostics());
 
             let source = format!(
                 r#"{source}
@@ -862,9 +797,7 @@ mod tests {
             if valid {
                 let key = crate::test_support::source_function_body_key(&checked, "root");
 
-                let evidence = checked
-                    .execution_properties(key)
-                    .expect("root execution evidence is available");
+                let evidence = checked.execution_properties(key).expect("root execution evidence is available");
 
                 assert_eq!(evidence.value().foreign_assertions.len(), 1);
             } else {
@@ -891,9 +824,6 @@ mod tests {
         "#,
         );
 
-        assert_goal_state_diagnostic_kind(
-            checked.check_diagnostics(),
-            DiagnosticKind::BindingUnresolvedName,
-        );
+        assert_goal_state_diagnostic_kind(checked.check_diagnostics(), DiagnosticKind::BindingUnresolvedName);
     }
 }

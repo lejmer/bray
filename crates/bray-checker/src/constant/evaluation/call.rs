@@ -1,16 +1,12 @@
 use bray_bound_tree::{
-    BoundCallResult, BoundCallableTarget, BoundExpressionId, ConversionTarget, SelectedArgument,
-    SelectedConversion, SemanticSelection,
+    BoundCallResult, BoundCallableTarget, BoundExpressionId, ConversionTarget, SelectedArgument, SelectedConversion,
+    SemanticSelection,
 };
-use bray_symbols::{
-    CallableInstanceData, ConstantTermData, ConstantTermId, ImplementationInstanceId, TypeId,
-};
+use bray_symbols::{CallableInstanceData, ConstantTermData, ConstantTermId, ImplementationInstanceId, TypeId};
 
 use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
 
-use crate::{
-    CheckerQueryError, CheckerRequestContext, ConstantCallRequest, ConstantCallResolution,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, ConstantCallRequest, ConstantCallResolution};
 
 use super::engine::Evaluator;
 use super::support::EvaluationFailure;
@@ -24,9 +20,7 @@ where
         expression: BoundExpressionId,
         ty: TypeId,
     ) -> Result<ConstantTermId, EvaluationFailure> {
-        let Some(SemanticSelection::Call(call)) =
-            self.input.semantic_selections().expression(expression)
-        else {
+        let Some(SemanticSelection::Call(call)) = self.input.semantic_selections().expression(expression) else {
             return Err(EvaluationFailure::invalid_expression(expression));
         };
 
@@ -50,8 +44,7 @@ where
                 let values = self.request.semantic_values();
 
                 if let Some(mut value) = self.term_value(term) {
-                    let bray_symbols::TypeData::Borrow { target, .. } = *values.type_data(ty)
-                    else {
+                    let bray_symbols::TypeData::Borrow { target, .. } = *values.type_data(ty) else {
                         panic!("shared receiver input is a borrow");
                     };
 
@@ -73,8 +66,7 @@ where
                             break;
                         }
 
-                        let bray_symbols::ConstantValueKind::Borrowed(referent) = data.kind()
-                        else {
+                        let bray_symbols::ConstantValueKind::Borrowed(referent) = data.kind() else {
                             panic!("checked receiver adjustment retains its observed target");
                         };
 
@@ -89,28 +81,16 @@ where
         }
 
         for argument in call.arguments() {
-            if let SelectedArgument::Explicit {
-                expression,
-                ordinal,
-                conversion,
-                ..
-            } = argument
-            {
+            if let SelectedArgument::Explicit { expression, ordinal, conversion, .. } = argument {
                 let value = self.evaluate_selected_conversion(*expression, conversion)?;
 
-                supplied[usize::try_from(*ordinal).expect("selected argument ordinal fits host")
-                    + offset] = Some((value, conversion.target_type()));
+                supplied[usize::try_from(*ordinal).expect("selected argument ordinal fits host") + offset] =
+                    Some((value, conversion.target_type()));
             }
         }
 
         for argument in call.arguments() {
-            let SelectedArgument::Default {
-                provider,
-                ordinal,
-                ty,
-                ..
-            } = argument
-            else {
+            let SelectedArgument::Default { provider, ordinal, ty, .. } = argument else {
                 continue;
             };
 
@@ -142,8 +122,7 @@ where
 
             let term = self.intern_term(ConstantTermData::Value(value));
 
-            supplied[usize::try_from(*ordinal).expect("default ordinal fits host") + offset] =
-                Some((term, *ty));
+            supplied[usize::try_from(*ordinal).expect("default ordinal fits host") + offset] = Some((term, *ty));
         }
 
         let arguments = supplied
@@ -152,13 +131,9 @@ where
             .collect::<Vec<_>>();
 
         if let BoundCallableTarget::Predicate(predicate) = call.target() {
-            let arguments = arguments
-                .into_iter()
-                .map(|(argument, _)| argument)
-                .collect::<Vec<_>>();
+            let arguments = arguments.into_iter().map(|(argument, _)| argument).collect::<Vec<_>>();
 
-            return self
-                .intern_typed_term(ty, ConstantTermData::predicate_call(predicate, arguments));
+            return self.intern_typed_term(ty, ConstantTermData::predicate_call(predicate, arguments));
         }
 
         if let Some((body, _)) = call.resolution().anonymous_body() {
@@ -183,14 +158,7 @@ where
             return Err(EvaluationFailure::invalid_expression(expression));
         };
 
-        self.evaluate_call_terms(
-            expression,
-            callable,
-            selected_implementation,
-            witnesses,
-            arguments,
-            ty,
-        )
+        self.evaluate_call_terms(expression, callable, selected_implementation, witnesses, arguments, ty)
     }
 
     fn evaluate_selected_conversion(
@@ -198,12 +166,7 @@ where
         expression: BoundExpressionId,
         conversion: &SelectedConversion,
     ) -> Result<ConstantTermId, EvaluationFailure> {
-        if let ConversionTarget::Trait {
-            fulfillment,
-            witness,
-            ..
-        } = conversion.target()
-        {
+        if let ConversionTarget::Trait { fulfillment, witness, .. } = conversion.target() {
             return self.evaluate_call(
                 expression,
                 *fulfillment,
@@ -233,27 +196,14 @@ where
         let Some(operand) = self.term_value(operand) else {
             return match conversion.target() {
                 ConversionTarget::Identity => Ok(operand),
-                ConversionTarget::CallableContract => {
-                    Err(EvaluationFailure::invalid_expression(expression))
-                }
+                ConversionTarget::CallableContract => Err(EvaluationFailure::invalid_expression(expression)),
                 ConversionTarget::NullablePresent => {
                     self.intern_typed_term(ty, ConstantTermData::NullablePresent(operand))
                 }
                 ConversionTarget::BuiltInScalar | ConversionTarget::CVariadicPromotion => self
-                    .intern_typed_term(
-                        ty,
-                        ConstantTermData::Conversion {
-                            operand,
-                            target: conversion.target_type(),
-                        },
-                    ),
-                ConversionTarget::Composite(_) => self.intern_typed_term(
-                    ty,
-                    ConstantTermData::Conversion {
-                        operand,
-                        target: conversion.target_type(),
-                    },
-                ),
+                    .intern_typed_term(ty, ConstantTermData::Conversion { operand, target: conversion.target_type() }),
+                ConversionTarget::Composite(_) => self
+                    .intern_typed_term(ty, ConstantTermData::Conversion { operand, target: conversion.target_type() }),
                 ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. } => {
                     Err(EvaluationFailure::invalid_expression(expression))
                 }
@@ -264,9 +214,7 @@ where
         let data = self.request.semantic_values().constant_value_data(value);
 
         if data.ty() != ty {
-            panic!(
-                "selected conversion at {expression:?} must produce type {ty:?}, actual: {data:?}"
-            );
+            panic!("selected conversion at {expression:?} must produce type {ty:?}, actual: {data:?}");
         }
 
         Ok(self.intern_term(ConstantTermData::Value(value)))
@@ -337,10 +285,9 @@ where
                 }
             }
 
-            let callable = self
-                .request
-                .semantic_values()
-                .intern_callable_instance(callable).unwrap_or_else(|error| panic!("evaluate_call_terms must satisfy its checked construction contract: {error:?}"));
+            let callable = self.request.semantic_values().intern_callable_instance(callable).unwrap_or_else(|error| {
+                panic!("evaluate_call_terms must satisfy its checked construction contract: {error:?}")
+            });
 
             return self.intern_typed_term(
                 result_type,
@@ -371,11 +318,7 @@ where
         Ok(self.intern_term(ConstantTermData::Value(value)))
     }
 
-    fn merge_call_diagnostics(
-        &mut self,
-        expression: BoundExpressionId,
-        diagnostics: &bray_diagnostics::DiagnosticBag,
-    ) {
+    fn merge_call_diagnostics(&mut self, expression: BoundExpressionId, diagnostics: &bray_diagnostics::DiagnosticBag) {
         // Preserve the published diagnostics while attaching this caller's source context.
         let mut anchored = diagnostics.clone();
 
@@ -427,23 +370,15 @@ where
         arguments: impl IntoIterator<Item = bray_symbols::ConstantValueId>,
         result_type: TypeId,
     ) -> Result<bray_symbols::ConstantValueId, EvaluationFailure> {
-        let limits = self
-            .budget
-            .remaining_limits(self.input.limits())
-            .nested_call()
-            .ok_or_else(|| EvaluationFailure::Source {
+        let limits = self.budget.remaining_limits(self.input.limits()).nested_call().ok_or_else(|| {
+            EvaluationFailure::Source {
                 expression,
                 diagnostic: ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0),
-            })?;
+            }
+        })?;
 
-        let request = ConstantCallRequest::new(
-            target,
-            selected_implementation,
-            arguments,
-            result_type,
-            limits,
-        )
-        .with_implementation_witnesses(implementation_witnesses.iter().copied());
+        let request = ConstantCallRequest::new(target, selected_implementation, arguments, result_type, limits)
+            .with_implementation_witnesses(implementation_witnesses.iter().copied());
 
         self.resolve_constant_request(expression, &request)
     }
@@ -461,16 +396,13 @@ where
 
         match resolver.resolve(request) {
             Ok(ConstantCallResolution::Evaluated(result)) => {
-                self.budget
-                    .charge_usage(expression, result.value().usage())?;
+                self.budget.charge_usage(expression, result.value().usage())?;
 
                 let value = result.value().value();
                 let value_data = self.request.semantic_values().constant_value_data(value);
 
                 if value_data.ty() != result_type {
-                    panic!(
-                        "constant call at {expression:?} must produce type {result_type:?}, actual: {value_data:?}"
-                    );
+                    panic!("constant call at {expression:?} must produce type {result_type:?}, actual: {value_data:?}");
                 }
 
                 self.merge_call_diagnostics(expression, result.diagnostics());

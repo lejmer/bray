@@ -1,8 +1,6 @@
 use bray_diagnostics::{DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation};
 
-pub(crate) const fn format_english_external_tool_operation(
-    operation: DiagnosticExternalToolOperation,
-) -> &'static str {
+pub(crate) const fn format_english_external_tool_operation(operation: DiagnosticExternalToolOperation) -> &'static str {
     match operation {
         DiagnosticExternalToolOperation::ResponseFileWrite => "write the response file",
         DiagnosticExternalToolOperation::ResponseFileRemove => "remove the response file",
@@ -11,9 +9,7 @@ pub(crate) const fn format_english_external_tool_operation(
         DiagnosticExternalToolOperation::ProcessWait => "wait for the linker process",
         DiagnosticExternalToolOperation::ThreadSpawn => "start a host thread",
         DiagnosticExternalToolOperation::ThreadJoin => "join a host thread",
-        DiagnosticExternalToolOperation::ThreadRuntimeInitialization => {
-            "initialize host thread runtime state"
-        }
+        DiagnosticExternalToolOperation::ThreadRuntimeInitialization => "initialize host thread runtime state",
         DiagnosticExternalToolOperation::Event => "wait for or wake a host event",
         DiagnosticExternalToolOperation::EventPoll => "poll host events",
         DiagnosticExternalToolOperation::EventRegistration => "register a host event",
@@ -36,37 +32,25 @@ pub(crate) const fn format_english_external_tool_operation(
     }
 }
 
-pub(crate) const fn format_english_external_tool_failure(
-    kind: DiagnosticExternalToolFailureKind,
-) -> &'static str {
+pub(crate) const fn format_english_external_tool_failure(kind: DiagnosticExternalToolFailureKind) -> &'static str {
     match kind {
         DiagnosticExternalToolFailureKind::Io => "host I/O failure",
         DiagnosticExternalToolFailureKind::InvalidSize => "invalid host size",
-        DiagnosticExternalToolFailureKind::ThreadIdentityExhausted => {
-            "host thread identities are exhausted"
-        }
-        DiagnosticExternalToolFailureKind::EventGenerationExhausted => {
-            "host event generations are exhausted"
-        }
+        DiagnosticExternalToolFailureKind::ThreadIdentityExhausted => "host thread identities are exhausted",
+        DiagnosticExternalToolFailureKind::EventGenerationExhausted => "host event generations are exhausted",
         DiagnosticExternalToolFailureKind::InvalidEventIdentity => "invalid host event identity",
         DiagnosticExternalToolFailureKind::RuntimeThreadAlreadyInitialized => {
             "host runtime thread is already initialized"
         }
-        DiagnosticExternalToolFailureKind::SynchronizationPoisoned => {
-            "host synchronization state is unavailable"
-        }
+        DiagnosticExternalToolFailureKind::SynchronizationPoisoned => "host synchronization state is unavailable",
         DiagnosticExternalToolFailureKind::Unsupported => "operation is unsupported on this host",
         DiagnosticExternalToolFailureKind::OutputCapture => "output capture failed",
     }
 }
 
-pub(crate) fn format_english_external_tool_exit(
-    exit: &bray_diagnostics::DiagnosticExternalToolExit,
-) -> String {
-    let mut rendered = exit.code().map_or_else(
-        || "without a portable exit code".to_owned(),
-        |code| format!("with exit code {code}"),
-    );
+pub(crate) fn format_english_external_tool_exit(exit: &bray_diagnostics::DiagnosticExternalToolExit) -> String {
+    let mut rendered =
+        exit.code().map_or_else(|| "without a portable exit code".to_owned(), |code| format!("with exit code {code}"));
 
     append_external_tool_stream(&mut rendered, "standard error", exit.standard_error());
     append_external_tool_stream(&mut rendered, "standard output", exit.standard_output());

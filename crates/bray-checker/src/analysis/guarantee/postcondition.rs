@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundReferenceTarget, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageIdentity, StorageIdentityId,
-    StoragePlan,
+    BoundReferenceTarget, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
+    StorageIdentityId, StoragePlan,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -32,14 +32,21 @@ pub(super) fn report_changed_owned_inputs<C: CheckerRequestContext + ?Sized>(
     let changes = completion_changes(flow, &inputs);
 
     for reference in references {
-        let Some(change) = changes.get(&reference.input) else { continue; };
+        let Some(change) = changes.get(&reference.input) else {
+            continue;
+        };
 
-        diagnostics.add(Diagnostic::new(crate::diagnostic::diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+        diagnostics.add(
+            Diagnostic::new(
+                crate::diagnostic::diagnostic_id(diagnostics.len()),
+                DiagnosticKind::CheckingPostconditionChangedOwnedInput,
+                SeverityKind::Error,
+            )
             .with_primary_span(reference.source)
             .with_arg(DiagnosticArg::referenced_name(super::diagnostic::input_name(&flow.domain, reference.input)?))
             .with_arg(DiagnosticArg::owned_input_change(*change))
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, reference.source)));
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, reference.source)),
+        );
     }
 
     Ok(!changes.is_empty())
@@ -52,24 +59,35 @@ fn owned_input_identity<C: CheckerRequestContext + ?Sized>(
 ) -> Option<StorageIdentityId> {
     let place = ExecutionPlace::from(input);
 
-    let (identity, _) = domain.storage.identity_entries()
-        .filter(|(_, identity)| matches!(identity,
-            StorageIdentity::Parameter(_) | StorageIdentity::Receiver(_) | StorageIdentity::AnonymousParameter(_)))
+    let (identity, _) = domain
+        .storage
+        .identity_entries()
+        .filter(|(_, identity)| {
+            matches!(
+                identity,
+                StorageIdentity::Parameter(_) | StorageIdentity::Receiver(_) | StorageIdentity::AnonymousParameter(_)
+            )
+        })
         .find(|(identity, _)| ExecutionPlace::storage_identity(domain.storage, *identity).as_ref() == Some(&place))?;
 
     let ty = domain.storage.storage_type(identity)?;
 
-    (!matches!(domain.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. })).then_some(identity)
+    (!matches!(domain.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }))
+        .then_some(identity)
 }
 
 /// How one access changes an owned input's storage. An access that follows a reference or address
 /// the input holds reaches other storage and does not count.
-fn input_change(storage: &StoragePlan, plan: StorageAccessPlan, identity: StorageIdentityId) -> Option<DiagnosticOwnedInputChange> {
+fn input_change(
+    storage: &StoragePlan,
+    plan: StorageAccessPlan,
+    identity: StorageIdentityId,
+) -> Option<DiagnosticOwnedInputChange> {
     let access = storage.access(plan.access()).expect("a planned access retains its storage access");
 
-    let indirect = storage.reference_route(plan.access()).is_some_and(|(_, route)| {
-        route.reads().any(|(_, index, _, _)| index < access.projections().len())
-    });
+    let indirect = storage
+        .reference_route(plan.access())
+        .is_some_and(|(_, route)| route.reads().any(|(_, index, _, _)| index < access.projections().len()));
 
     if access.root() != StorageAccessRoot::Storage(identity) || indirect {
         return None;
@@ -77,7 +95,9 @@ fn input_change(storage: &StoragePlan, plan: StorageAccessPlan, identity: Storag
 
     match storage.effective_purpose(plan) {
         StorageAccessPurpose::Move => Some(DiagnosticOwnedInputChange::Moved),
-        StorageAccessPurpose::Assignment | StorageAccessPurpose::Initialize | StorageAccessPurpose::Write
+        StorageAccessPurpose::Assignment
+        | StorageAccessPurpose::Initialize
+        | StorageAccessPurpose::Write
         | StorageAccessPurpose::Borrow(bray_symbols::BorrowKind::Mutable) => Some(DiagnosticOwnedInputChange::Changed),
         _ => None,
     }
@@ -93,8 +113,11 @@ fn completion_changes<C: CheckerRequestContext + ?Sized>(
     let storage = flow.domain.storage;
 
     // Most bodies never change an owned input that a postcondition reads, so skip the path search.
-    let changes_any = !inputs.is_empty() && storage.access_plans().iter()
-        .any(|plan| inputs.iter().any(|(_, identity)| input_change(storage, *plan, *identity).is_some()));
+    let changes_any = !inputs.is_empty()
+        && storage
+            .access_plans()
+            .iter()
+            .any(|plan| inputs.iter().any(|(_, identity)| input_change(storage, *plan, *identity).is_some()));
 
     if !changes_any {
         return BTreeMap::new();
@@ -113,10 +136,13 @@ fn completion_changes<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    let plans = completing.into_iter()
+    let plans = completing
+        .into_iter()
         .filter(|block| flow.output_states(*block).next().is_some())
         .flat_map(|block| graph.block(block).expect("a reached block belongs to its graph").operations())
-        .flat_map(|operation| graph.operation(*operation).expect("a block operation belongs to its graph").kind().storage_plans(storage));
+        .flat_map(|operation| {
+            graph.operation(*operation).expect("a block operation belongs to its graph").kind().storage_plans(storage)
+        });
 
     let mut changes = BTreeMap::<_, DiagnosticOwnedInputChange>::new();
 
@@ -149,10 +175,7 @@ pub(super) fn unproven_postcondition<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    postconditions
-        .iter()
-        .zip(failed)
-        .find_map(|((_, span), failed)| failed.map(|failed| (*span, failed)))
+    postconditions.iter().zip(failed).find_map(|((_, span), failed)| failed.map(|failed| (*span, failed)))
 }
 
 pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestContext + ?Sized>(
@@ -168,11 +191,7 @@ pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestCont
             continue;
         }
 
-        let condition = domain.completion_condition(
-            state,
-            required,
-            &domain.returned_value(state),
-        );
+        let condition = domain.completion_condition(state, required, &domain.returned_value(state));
 
         if !proof.satisfies(&condition) {
             let result = domain.returned_value(state);

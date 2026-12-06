@@ -5,17 +5,15 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfacePredicateDefinition, InterfaceTypeRepresentation,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTypeRepresentation,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery,
-    CallableContractsQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind,
-    DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldDefaultValue,
-    SymbolQueryRequest, UnionPayloadDefaultValue,
+    AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
+    CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue, CallableSignatureQuery, CallableSymbolId,
+    CheckedConstraintKind, DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
+    GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, StructFieldDefaultValue, SymbolQueryRequest,
+    UnionPayloadDefaultValue,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -61,19 +59,12 @@ pub(super) fn export_callable_semantics(
         return Err(incomplete(symbol));
     }
 
-    let output = compilation
-        .published_body_output(symbol)
-        .map_err(super::super::fact_query_export_error)?;
+    let output = compilation.published_body_output(symbol).map_err(super::super::fact_query_export_error)?;
 
-    let result_dependencies = match output
-        .as_ref()
-        .and_then(|output| output.result_dependencies.as_ref())
-    {
+    let result_dependencies = match output.as_ref().and_then(|output| output.result_dependencies.as_ref()) {
         Some(dependencies) => Arc::clone(dependencies),
         None => binder
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::CallableResultDependenciesQuery,
-            >::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable))
             .map_err(super::super::binding_query_export_error)?,
     };
 
@@ -87,10 +78,7 @@ pub(super) fn export_callable_semantics(
         export.dependency_contract_id(*result_dependencies.value())?,
     ));
 
-    let completed_contract = output
-        .as_ref()
-        .and_then(|output| output.callable_contract.as_ref())
-        .map(Arc::clone);
+    let completed_contract = output.as_ref().and_then(|output| output.callable_contract.as_ref()).map(Arc::clone);
 
     let contracts = match completed_contract.or(compilation
         .published_callable_contract(callable, &compilation.state.cancellation)
@@ -109,9 +97,7 @@ pub(super) fn export_callable_semantics(
     semantics.callable_contract = Some(Arc::clone(&contracts));
 
     let template = binder
-        .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(
-            callable,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(callable))
         .map_err(super::super::binding_query_export_error)?;
 
     if template.diagnostics().has_errors() {
@@ -124,10 +110,7 @@ pub(super) fn export_callable_semantics(
 
     // Only the callable's own body evaluates the guards of its `when` groups.
     for expression in template.expressions() {
-        if matches!(
-            expression.kind(),
-            DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard
-        ) {
+        if matches!(expression.kind(), DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard) {
             continue;
         }
 
@@ -145,24 +128,16 @@ pub(super) fn export_callable_semantics(
 
         let predicate = predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
 
-        let source = compilation
-            .bound_source(expression.unit_syntax())
-            .map_err(super::super::fact_query_export_error)?;
+        let source =
+            compilation.bound_source(expression.unit_syntax()).map_err(super::super::fact_query_export_error)?;
 
         // The unit key must own its Arc-backed symbol identity beyond this graph borrow.
-        let owner = graph
-            .symbol_key(symbol)
-            .cloned()
-            .ok_or_else(|| incomplete(symbol))?;
+        let owner = graph.symbol_key(symbol).cloned().ok_or_else(|| incomplete(symbol))?;
 
         let key = BoundUnitKey::contract_clause(owner, source).ok_or_else(|| incomplete(symbol))?;
 
-        let inputs = callable_template_inputs(
-            compilation,
-            signature.value(),
-            generic_parameters(binder, symbol)?,
-        )
-        .map_err(super::super::fact_query_export_error)?;
+        let inputs = callable_template_inputs(compilation, signature.value(), generic_parameters(binder, symbol)?)
+            .map_err(super::super::fact_query_export_error)?;
 
         let checked = export_checked_source_template(
             compilation,
@@ -192,9 +167,7 @@ pub(super) fn export_generic_semantics(
     };
 
     let generic = binder
-        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-            owner,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
         .map_err(super::super::binding_query_export_error)?;
 
     if generic.diagnostics().has_errors() {
@@ -208,12 +181,7 @@ pub(super) fn export_generic_semantics(
         .map(|parameter| export.symbol_reference(parameter.into_any()))
         .collect::<Result<Vec<_>, _>>()?;
 
-    semantics
-        .generic_declarations
-        .push(InterfaceGenericDeclaration::new(
-            export.symbol_reference(symbol)?,
-            parameters,
-        ));
+    semantics.generic_declarations.push(InterfaceGenericDeclaration::new(export.symbol_reference(symbol)?, parameters));
 
     let checked = binder
         .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
@@ -223,9 +191,7 @@ pub(super) fn export_generic_semantics(
         return Err(incomplete(symbol));
     }
 
-    semantics
-        .constraints
-        .extend(export.generic_constraints(symbol, checked.value())?);
+    semantics.constraints.extend(export.generic_constraints(symbol, checked.value())?);
 
     for constraint in checked.value().constraints() {
         let CheckedConstraintKind::Predicate(predicate) = constraint.kind() else {
@@ -242,8 +208,7 @@ pub(super) fn export_generic_semantics(
         let unit = source.unit_syntax().ok_or_else(|| incomplete(symbol))?;
         let expression = source.expression().ok_or_else(|| incomplete(symbol))?;
 
-        let checked_expression =
-            checked_constraint_expression(compilation, generic.value(), unit, expression)?;
+        let checked_expression = checked_constraint_expression(compilation, generic.value(), unit, expression)?;
 
         let template = export.checked_constant_template(
             CheckedTemplateKind::GenericConstraint,
@@ -268,26 +233,21 @@ pub(super) fn export_default_semantics(
     match symbol {
         AnySymbolId::CallableParameter(parameter) => {
             let default = binder
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(parameter),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(parameter))
                 .map_err(super::super::binding_query_export_error)?;
 
             if default.diagnostics().has_errors() {
                 return Err(incomplete(symbol));
             }
 
-            semantics
-                .parameter_defaults
-                .push(InterfaceCallableParameterDefault::new(
-                    export.symbol_reference(symbol)?,
-                    default.value().is_present(),
-                ));
+            semantics.parameter_defaults.push(InterfaceCallableParameterDefault::new(
+                export.symbol_reference(symbol)?,
+                default.value().is_present(),
+            ));
 
             if default.value().is_present() {
-                let checked = compilation
-                    .callable_parameter_default(parameter)
-                    .map_err(super::super::fact_query_export_error)?;
+                let checked =
+                    compilation.callable_parameter_default(parameter).map_err(super::super::fact_query_export_error)?;
 
                 if checked.diagnostics().has_errors() {
                     return Err(incomplete(symbol));
@@ -297,12 +257,7 @@ pub(super) fn export_default_semantics(
                     return Err(incomplete(symbol));
                 };
 
-                export_runtime_default(
-                    compilation,
-                    export,
-                    checked.value().provider().into(),
-                    semantics,
-                )?;
+                export_runtime_default(compilation, export, checked.value().provider().into(), semantics)?;
             }
         }
         AnySymbolId::StructField(field) => {
@@ -311,9 +266,8 @@ pub(super) fn export_default_semantics(
             };
 
             if field.default_presence() != RuntimeDefaultPresence::Absent {
-                let checked = compilation
-                    .struct_field_default(field.id())
-                    .map_err(super::super::fact_query_export_error)?;
+                let checked =
+                    compilation.struct_field_default(field.id()).map_err(super::super::fact_query_export_error)?;
 
                 if checked.diagnostics().has_errors() {
                     return Err(incomplete(symbol));
@@ -323,12 +277,7 @@ pub(super) fn export_default_semantics(
                     return Err(incomplete(symbol));
                 };
 
-                export_runtime_default(
-                    compilation,
-                    export,
-                    checked.value().provider().into(),
-                    semantics,
-                )?;
+                export_runtime_default(compilation, export, checked.value().provider().into(), semantics)?;
             }
         }
         AnySymbolId::UnionPayloadField(field) => {
@@ -349,12 +298,7 @@ pub(super) fn export_default_semantics(
                     return Err(incomplete(symbol));
                 };
 
-                export_runtime_default(
-                    compilation,
-                    export,
-                    checked.value().provider().into(),
-                    semantics,
-                )?;
+                export_runtime_default(compilation, export, checked.value().provider().into(), semantics)?;
             }
         }
         _ => {}
@@ -369,38 +313,30 @@ pub(super) fn export_type_semantics(
     export: &mut SemanticExporter<'_>,
     semantics: &mut ExportedDeclarations,
 ) -> Result<(), PackageInterfaceExportError> {
-    if let Some(template) = compilation
-        .symbol_type_template(symbol)
-        .map_err(super::super::fact_query_export_error)?
-    {
+    if let Some(template) = compilation.symbol_type_template(symbol).map_err(super::super::fact_query_export_error)? {
         if template.diagnostics().has_errors() {
             return Err(incomplete(symbol));
         }
 
         let ty = export.resolve_type_template(symbol, template.value())?;
 
-        semantics.declared_types.push(InterfaceDeclaredType::new(
-            export.symbol_reference(symbol)?,
-            export.type_id(ty)?,
-        ));
+        semantics
+            .declared_types
+            .push(InterfaceDeclaredType::new(export.symbol_reference(symbol)?, export.type_id(ty)?));
     }
 
     let Some(named_type) = NamedTypeSymbolId::try_from_any(symbol) else {
         return Ok(());
     };
 
-    let representation = compilation
-        .declared_type_representation(named_type)
-        .map_err(super::super::fact_query_export_error)?;
+    let representation =
+        compilation.declared_type_representation(named_type).map_err(super::super::fact_query_export_error)?;
 
     if representation.diagnostics().has_errors() || representation.value().is_recovered() {
         return Err(incomplete(symbol));
     }
 
-    let visible = representation
-        .value()
-        .clone()
-        .with_visible_fields(|field| export.keys.contains_key(&field));
+    let visible = representation.value().clone().with_visible_fields(|field| export.keys.contains_key(&field));
 
     semantics.type_representations.push(export.value(&visible)?);
 

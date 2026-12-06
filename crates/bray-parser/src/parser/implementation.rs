@@ -17,11 +17,8 @@ const IMPLEMENTATION_AFTER_SUBJECT_BOUNDARY_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BorrowPrefixPolicy {
@@ -30,19 +27,14 @@ enum BorrowPrefixPolicy {
 }
 
 impl Parser {
-    pub(super) fn parse_inherent_implementation_declaration(
-        &mut self,
-    ) -> InherentImplementationDeclarationSyntax {
+    pub(super) fn parse_inherent_implementation_declaration(&mut self) -> InherentImplementationDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            InherentImplementationDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = InherentImplementationDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
-        builder.push_implementation_subject(
-            self.parse_implementation_subject(BorrowPrefixPolicy::Disallow),
-        );
+        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Disallow));
 
         self.parse_implementation_constraints(&mut builder);
 
@@ -56,14 +48,11 @@ impl Parser {
     ) -> UnnamedTraitImplementationDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            UnnamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = UnnamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
-        builder.push_implementation_subject(
-            self.parse_implementation_subject(BorrowPrefixPolicy::Allow),
-        );
+        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Allow));
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
         builder.push_trait_application(self.parse_trait_application());
@@ -76,22 +65,17 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_named_trait_implementation_declaration(
-        &mut self,
-    ) -> NamedTraitImplementationDeclarationSyntax {
+    pub(super) fn parse_named_trait_implementation_declaration(&mut self) -> NamedTraitImplementationDeclarationSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            NamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
+        let mut builder = NamedTraitImplementationDeclarationSyntax::builder(self.syntax_source(), start);
 
         builder.push_impl_keyword(self.expect(SyntaxKind::ImplKeyword));
 
         builder.push_identifier_token(self.parse_identifier());
         builder.push_equals_token(self.expect(SyntaxKind::EqualsToken));
 
-        builder.push_implementation_subject(
-            self.parse_implementation_subject(BorrowPrefixPolicy::Allow),
-        );
+        builder.push_implementation_subject(self.parse_implementation_subject(BorrowPrefixPolicy::Allow));
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
         builder.push_trait_application(self.parse_trait_application());
@@ -134,10 +118,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_implementation_borrow_prefix(
-        &mut self,
-        builder: &mut ImplementationSubjectSyntaxBuilder,
-    ) {
+    fn parse_implementation_borrow_prefix(&mut self, builder: &mut ImplementationSubjectSyntaxBuilder) {
         if !self.at(SyntaxKind::AmpersandToken) {
             return;
         }
@@ -171,18 +152,15 @@ impl Parser {
     }
 
     fn at_implementation_subject_boundary(&mut self) -> bool {
-        self.at_any(&IMPLEMENTATION_AFTER_SUBJECT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&IMPLEMENTATION_AFTER_SUBJECT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn at_implementation_constraint_boundary(&mut self) -> bool {
-        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn at_implementation_body_missing_boundary(&mut self) -> bool {
-        self.at_any(&IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     pub(super) fn should_parse_inherent_implementation_declaration(&mut self) -> bool {
@@ -214,8 +192,7 @@ impl Parser {
     }
 
     fn at_named_trait_implementation_prefix(&mut self) -> bool {
-        self.lookahead(1).kind() == SyntaxKind::IdentifierToken
-            && self.lookahead(2).kind() == SyntaxKind::EqualsToken
+        self.lookahead(1).kind() == SyntaxKind::IdentifierToken && self.lookahead(2).kind() == SyntaxKind::EqualsToken
     }
 
     fn consume_implementation_subject_for_scan(&mut self) -> bool {
@@ -280,9 +257,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {declarations:?}");
@@ -291,10 +266,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(declaration.full_text(), "impl Point {}");
 
-        assert_eq!(
-            declaration.implementation_subject().path().full_text(),
-            "Point "
-        );
+        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
 
         assert_eq!(declaration.implementation_body().full_text(), "{}");
         assert!(result.diagnostics().is_empty());
@@ -307,23 +279,15 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        assert_eq!(
-            declaration.implementation_subject().path().full_text(),
-            "Point "
-        );
+        assert_eq!(declaration.implementation_subject().path().full_text(), "Point ");
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -339,10 +303,7 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let declarations = module
-            .module_body()
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = module.module_body().unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one unnamed trait implementation declaration: {declarations:?}");
@@ -351,15 +312,9 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(declaration.full_text(), "impl Point(Equatable) {} ");
 
-        assert_eq!(
-            declaration.implementation_subject().path().full_text(),
-            "Point"
-        );
+        assert_eq!(declaration.implementation_subject().path().full_text(), "Point");
 
-        assert_eq!(
-            declaration.trait_application().path().full_text(),
-            "Equatable"
-        );
+        assert_eq!(declaration.trait_application().path().full_text(), "Equatable");
 
         assert_eq!(declaration.implementation_body().full_text(), "{} ");
         assert!(result.diagnostics().is_empty());
@@ -373,9 +328,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .named_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.named_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one named trait implementation declaration: {declarations:?}");
@@ -383,25 +336,13 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "impl PointEq = Point(Equatable) {}"
-        );
+        assert_eq!(declaration.full_text(), "impl PointEq = Point(Equatable) {}");
 
-        assert_eq!(
-            declaration.identifier_token().kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            declaration.implementation_subject().path().full_text(),
-            "Point"
-        );
+        assert_eq!(declaration.implementation_subject().path().full_text(), "Point");
 
-        assert_eq!(
-            declaration.trait_application().path().full_text(),
-            "Equatable"
-        );
+        assert_eq!(declaration.trait_application().path().full_text(), "Equatable");
 
         assert!(result.diagnostics().is_empty());
     }
@@ -414,9 +355,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one unnamed trait implementation declaration: {declarations:?}");
@@ -434,9 +373,7 @@ mod tests {
 
         let trait_application = declaration.trait_application();
 
-        let trait_generics = trait_application
-            .generic_argument_lists()
-            .collect::<Vec<_>>();
+        let trait_generics = trait_application.generic_argument_lists().collect::<Vec<_>>();
 
         let [trait_generic_arguments] = trait_generics.as_slice() else {
             panic!("expected trait generic arguments: {trait_generics:?}");
@@ -467,9 +404,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {declarations:?}");
@@ -504,13 +439,9 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let inherent_declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let inherent_declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
-        let trait_declarations = source_unit
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let trait_declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [inherent] = inherent_declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {inherent_declarations:?}");
@@ -520,15 +451,9 @@ mod tests {
             panic!("expected one trait implementation declaration: {trait_declarations:?}");
         };
 
-        let inherent_constants = inherent
-            .implementation_body()
-            .constant_declarations()
-            .collect::<Vec<_>>();
+        let inherent_constants = inherent.implementation_body().constant_declarations().collect::<Vec<_>>();
 
-        let trait_constants = trait_implementation
-            .implementation_body()
-            .constant_declarations()
-            .collect::<Vec<_>>();
+        let trait_constants = trait_implementation.implementation_body().constant_declarations().collect::<Vec<_>>();
 
         let [inherent_constant] = inherent_constants.as_slice() else {
             panic!("expected one inherent constant declaration: {inherent_constants:?}");
@@ -540,26 +465,13 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            inherent_constant.full_text(),
-            "const Origin: Point = zero; "
-        );
+        assert_eq!(inherent_constant.full_text(), "const Origin: Point = zero; ");
 
         assert_eq!(trait_constant.full_text(), "const Sides: Int = 4; ");
 
-        assert_eq!(
-            inherent_constant
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some(String::from("zero"))
-        );
+        assert_eq!(inherent_constant.expression().map(|expression| expression.full_text()), Some(String::from("zero")));
 
-        assert_eq!(
-            trait_constant
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some(String::from("4"))
-        );
+        assert_eq!(trait_constant.expression().map(|expression| expression.full_text()), Some(String::from("4")));
 
         assert!(result.diagnostics().is_empty());
     }
@@ -577,13 +489,9 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let inherent_declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let inherent_declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
-        let trait_declarations = source_unit
-            .unnamed_trait_implementation_declarations()
-            .collect::<Vec<_>>();
+        let trait_declarations = source_unit.unnamed_trait_implementation_declarations().collect::<Vec<_>>();
 
         let [inherent] = inherent_declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {inherent_declarations:?}");
@@ -598,10 +506,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            inherent_body.implementation_type_member_bindings().count(),
-            1
-        );
+        assert_eq!(inherent_body.implementation_type_member_bindings().count(), 1);
 
         assert_eq!(inherent_body.predicate_declarations().count(), 1);
         assert_eq!(trait_body.implementation_type_member_bindings().count(), 1);
@@ -618,9 +523,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {declarations:?}");
@@ -640,20 +543,13 @@ mod tests {
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [
-                DiagnosticKind::SyntaxExpectedToken,
-                DiagnosticKind::SyntaxExpectedToken
-            ]
+            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
         );
     }
 
     #[test]
     fn parser_scan_ahead_recognizes_implementation_forms_without_consuming_tokens() {
-        let sources = source_store([
-            "impl Point {}",
-            "impl Point(Equatable) {}",
-            "impl PointEq = Point(Equatable) {}",
-        ]);
+        let sources = source_store(["impl Point {}", "impl Point(Equatable) {}", "impl PointEq = Point(Equatable) {}"]);
 
         let mut inherent = Parser::new(source(&sources, 0));
         let mut unnamed = Parser::new(source(&sources, 1));

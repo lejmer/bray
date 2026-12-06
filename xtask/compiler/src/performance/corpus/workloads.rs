@@ -1,8 +1,8 @@
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT,
-    NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_RETENTION_CONTRACT,
+    RetentionContract, StorageExpectation, Workload,
 };
 
 pub(in crate::performance) const WORKLOADS: [Workload; 28] = [
@@ -436,10 +436,7 @@ func main()
         units: "writes",
         batching: BatchingPolicy::SingleExecution,
         source: crate::performance::source::STREAM_OUTPUT,
-        expected_output: ExpectedOutput::Repeated {
-            byte: b'x',
-            count: 1024,
-        },
+        expected_output: ExpectedOutput::Repeated { byte: b'x', count: 1024 },
         expected_side_effects: ExpectedSideEffects::None,
         platform_operations: &[
             "platform.standard_output.write",
@@ -485,10 +482,7 @@ func main()
         units: "awaits",
         batching: BatchingPolicy::SingleExecution,
         source: crate::performance::source::ASYNC_OUTPUT,
-        expected_output: ExpectedOutput::Repeated {
-            byte: b'x',
-            count: 128,
-        },
+        expected_output: ExpectedOutput::Repeated { byte: b'x', count: 128 },
         expected_side_effects: ExpectedSideEffects::None,
         platform_operations: &[
             "platform.standard_output.write",
@@ -506,10 +500,7 @@ func main()
         units: "writes",
         batching: BatchingPolicy::SingleExecution,
         source: crate::performance::source::CONTENDED_OUTPUT,
-        expected_output: ExpectedOutput::Repeated {
-            byte: b'x',
-            count: 128,
-        },
+        expected_output: ExpectedOutput::Repeated { byte: b'x', count: 128 },
         expected_side_effects: ExpectedSideEffects::None,
         platform_operations: &[
             "platform.standard_output.write",
@@ -545,9 +536,7 @@ func main()
         batching: BatchingPolicy::SingleExecution,
         source: crate::performance::source::PROCESS_PIPE_TRANSFER,
         expected_output: ExpectedOutput::Empty,
-        expected_side_effects: ExpectedSideEffects::AbsentPath(
-            "bray-performance-pipe-child-observations",
-        ),
+        expected_side_effects: ExpectedSideEffects::AbsentPath("bray-performance-pipe-child-observations"),
         platform_operations: &[
             "platform.child.spawn",
             "platform.child.wait",
@@ -587,10 +576,7 @@ func main() -> Result<unit, std.io.IoError>
 "#,
         expected_output: ExpectedOutput::Empty,
         expected_side_effects: ExpectedSideEffects::None,
-        platform_operations: &[
-            "platform.context.working_directory",
-            "platform.path.metadata",
-        ],
+        platform_operations: &["platform.context.working_directory", "platform.path.metadata"],
         retention: NO_RETENTION_CONTRACT,
         storage: None,
     },
@@ -903,11 +889,7 @@ mod tests {
         let workload = workload("format_writer");
         let storage = storage("format_writer");
 
-        assert!(
-            workload
-                .source
-                .contains("std.io.FormattingSink<ValidatingWriter>")
-        );
+        assert!(workload.source.contains("std.io.FormattingSink<ValidatingWriter>"));
 
         assert!(workload.source.contains("std.format.write_to<"));
         assert!(workload.source.contains("source[index] != 52"));
@@ -938,11 +920,7 @@ mod tests {
     fn file_output_exercises_large_buffer_bypass() {
         let workload = workload("file_output");
 
-        assert!(
-            workload
-                .source
-                .contains("std.io.BufferedWriter<std.fs.File>")
-        );
+        assert!(workload.source.contains("std.io.BufferedWriter<std.fs.File>"));
 
         assert!(workload.source.contains("capacity = 256"));
         assert!(workload.source.contains("writer.write_all("));
@@ -985,10 +963,7 @@ mod tests {
             );
         }
 
-        for target in [
-            NativeTarget::X86_64WindowsMsvc,
-            NativeTarget::Aarch64WindowsMsvc,
-        ] {
+        for target in [NativeTarget::X86_64WindowsMsvc, NativeTarget::Aarch64WindowsMsvc] {
             assert_eq!(
                 workload.storage_expectation(target),
                 Some(super::StorageExpectation {
@@ -1015,15 +990,10 @@ mod tests {
     }
 
     fn workload(identity: &str) -> &super::Workload {
-        WORKLOADS
-            .iter()
-            .find(|workload| workload.id == identity)
-            .unwrap_or_else(|| panic!("{identity} must exist"))
+        WORKLOADS.iter().find(|workload| workload.id == identity).unwrap_or_else(|| panic!("{identity} must exist"))
     }
 
     fn storage(identity: &str) -> super::StorageExpectation {
-        workload(identity)
-            .storage
-            .unwrap_or_else(|| panic!("{identity} must define storage work"))
+        workload(identity).storage.unwrap_or_else(|| panic!("{identity} must define storage work"))
     }
 }

@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 const SCALAR_BORROW_PREDICATES: &str = r#"
 trusted predicate live(value: &u8);
@@ -91,8 +91,9 @@ fn completed_value_requirements_preserve_snapshots_without_restoring_mutated_bor
 
         if !valid {
             assert!(
-                diagnostics.iter().all(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingTrustedObligationNotProven),
+                diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
                 "{source}: {diagnostics:#?}"
             );
         }
@@ -173,11 +174,7 @@ fn repeated_borrows_of_one_scalar_component_preserve_authority() {
         "#
         ));
 
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
     }
 }
 
@@ -321,11 +318,7 @@ fn ordinary_borrowed_guards_select_the_producers_entry_domain() {
     "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -334,18 +327,9 @@ fn scalar_component_mutation_revokes_only_overlapping_authority() {
     let scalar_borrow_functions = SCALAR_BORROW_FUNCTIONS;
 
     for (body, valid) in [
-        (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[1] = 1; observe(&values[0]);",
-            true,
-        ),
-        (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[0] = 1; observe(&values[0]);",
-            false,
-        ),
-        (
-            "let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[index] = 1; observe(&values[0]);",
-            false,
-        ),
+        ("let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[1] = 1; observe(&values[0]);", true),
+        ("let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[0] = 1; observe(&values[0]);", false),
+        ("let mut values: [u8; 2] = [0, 0]; establish(&values[0]); values[index] = 1; observe(&values[0]);", false),
         (
             "let mut values = Indexed { value = 0 }; establish(&values.value); values[index] = 1; observe(&values.value);",
             false,
@@ -354,14 +338,8 @@ fn scalar_component_mutation_revokes_only_overlapping_authority() {
             "let mut values = Indexed { value = 0 }; establish(&values.value); let other = &mut values; other.value = 1; observe(&values.value);",
             false,
         ),
-        (
-            "let mut value = (false, false); establish_bool(&value.0); value.1 = true; observe_bool(&value.0);",
-            true,
-        ),
-        (
-            "let mut value = (false, false); establish_bool(&value.0); value.0 = true; observe_bool(&value.0);",
-            false,
-        ),
+        ("let mut value = (false, false); establish_bool(&value.0); value.1 = true; observe_bool(&value.0);", true),
+        ("let mut value = (false, false); establish_bool(&value.0); value.0 = true; observe_bool(&value.0);", false),
         (
             "let mut value = ((false, false), false); establish_bool(&(value.0).0); (value.0).1 = true; observe_bool(&(value.0).0);",
             true,
@@ -536,7 +514,6 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
                         "{source}: {:?}",
                         compilation.check_diagnostics()
                     );
-
                 }
             }
         }
@@ -546,11 +523,7 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
 #[test]
 fn consuming_reference_carriers_preserves_referent_evidence() {
     for (parameters, requirement, initialization) in [
-        (
-            "pos guard: Guard<T>",
-            "requires(trusted acquired(&guard.acquisition))",
-            "",
-        ),
+        ("pos guard: Guard<T>", "requires(trusted acquired(&guard.acquisition))", ""),
         ("pos input: &Cell<T>", "", "let guard = make<T>(input);"),
     ] {
         for dispose in ["guard.unlock();", "dispose<T>(guard);"] {
@@ -609,11 +582,7 @@ fn consuming_reference_carriers_preserves_referent_evidence() {
 
             let compilation = compilation(&source);
 
-            assert!(
-                !compilation.check_diagnostics().has_errors(),
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
         }
     }
 }
@@ -661,9 +630,5 @@ fn nullable_borrow_descriptor_survives_unrelated_opaque_write() {
         "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }

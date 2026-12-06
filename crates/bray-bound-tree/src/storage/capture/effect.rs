@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use crate::{StorageTarget as Target, StorageValueBinding, StorageValueRetirement as Retirement, StorageMutationTarget as MutationTarget};
+use crate::{
+    StorageMutationTarget as MutationTarget, StorageTarget as Target, StorageValueBinding,
+    StorageValueRetirement as Retirement,
+};
 use bray_symbols::{DependencyMutationKind, TypeId};
 
 /// A definite transfer of the complete value from one reached typed cell.
@@ -55,7 +58,10 @@ pub enum StorageEffect {
 impl StorageEffect {
     /// Reads a cleanup operand from its reached value tree or admitted snapshot.
     pub fn capture_cleanup<'a>(
-        ty: TypeId, source: &Target, binding: Option<&StorageValueBinding>, include_inline: bool,
+        ty: TypeId,
+        source: &Target,
+        binding: Option<&StorageValueBinding>,
+        include_inline: bool,
         values: impl IntoIterator<Item = &'a StorageValueBinding>,
     ) -> Option<Self> {
         if source.is_exact() && !source.previous && binding.is_some_and(StorageValueBinding::is_no_payload) {
@@ -80,7 +86,8 @@ impl StorageEffect {
             Arc::from([])
         };
 
-        let sources = binding.and_then(StorageValueBinding::whole_sources)
+        let sources = binding
+            .and_then(StorageValueBinding::whole_sources)
             .filter(|(sources, complete)| *complete && !sources.is_empty())
             .map_or_else(|| Arc::from([]), |(sources, _)| sources.iter().cloned().collect());
 
@@ -94,34 +101,38 @@ impl StorageEffect {
         })
     }
 
-    pub fn at(
-        target: Target,
-        kind: DependencyMutationKind,
-        access_type: Option<TypeId>,
-    ) -> Self {
+    pub fn at(target: Target, kind: DependencyMutationKind, access_type: Option<TypeId>) -> Self {
         Self::through(MutationTarget::location(target), kind, access_type)
     }
 
-    pub fn bounded(
-        target: Target,
-        kind: DependencyMutationKind,
-        access_type: Option<TypeId>,
-    ) -> Self {
+    pub fn bounded(target: Target, kind: DependencyMutationKind, access_type: Option<TypeId>) -> Self {
         Self::through(MutationTarget::bounded(target), kind, access_type)
     }
 
-    pub fn through(
-        target: MutationTarget,
-        kind: DependencyMutationKind,
-        access_type: Option<TypeId>,
-    ) -> Self {
-        let kind = if target.address.is_some() { kind } else { kind.region_kind() };
+    pub fn through(target: MutationTarget, kind: DependencyMutationKind, access_type: Option<TypeId>) -> Self {
+        let kind = if target.address.is_some() {
+            kind
+        } else {
+            kind.region_kind()
+        };
 
-        Self::Mutation { address: target.address, footprint: target.footprint, discharged: None, kind, access_type }
+        Self::Mutation {
+            address: target.address,
+            footprint: target.footprint,
+            discharged: None,
+            kind,
+            access_type,
+        }
     }
 
     pub fn with_retirement_discharges(mut self, duties: impl IntoIterator<Item = StorageDischarge>) -> Self {
-        if let Self::Mutation { address: Some(_), kind: DependencyMutationKind::Retire, discharged, .. } = &mut self {
+        if let Self::Mutation {
+            address: Some(_),
+            kind: DependencyMutationKind::Retire,
+            discharged,
+            ..
+        } = &mut self
+        {
             let duties = duties.into_iter().collect::<Vec<_>>();
 
             if !duties.is_empty() {
@@ -143,8 +154,15 @@ impl StorageEffect {
 
     /// Raw deallocation and owning-buffer release both end a backing lifetime.
     pub fn is_unlocated_deallocation(&self) -> bool {
-        matches!(self, Self::UnboundedMutation { kind: DependencyMutationKind::Retire, .. }
-            | Self::Mutation { address: None, kind: DependencyMutationKind::Retire, .. })
+        matches!(
+            self,
+            Self::UnboundedMutation { kind: DependencyMutationKind::Retire, .. }
+                | Self::Mutation {
+                    address: None,
+                    kind: DependencyMutationKind::Retire,
+                    ..
+                }
+        )
     }
 
     /// Whether this effect leaves backing storage lifetimes intact.
@@ -158,11 +176,7 @@ impl StorageEffect {
         }
     }
 
-    pub fn unbounded(
-        kind: DependencyMutationKind,
-        access_type: Option<TypeId>,
-        ambient: bool,
-    ) -> Self {
+    pub fn unbounded(kind: DependencyMutationKind, access_type: Option<TypeId>, ambient: bool) -> Self {
         match kind {
             DependencyMutationKind::Atomic => Self::Atomic,
             DependencyMutationKind::Escape => Self::Escape(None),
@@ -171,18 +185,23 @@ impl StorageEffect {
     }
 
     /// An open cleanup with a region bound and no identified value to read.
-    pub fn incomplete_cleanup(ty: TypeId, regions: std::collections::BTreeSet<Target>, inline: impl IntoIterator<Item = Target>) -> Self {
+    pub fn incomplete_cleanup(
+        ty: TypeId,
+        regions: std::collections::BTreeSet<Target>,
+        inline: impl IntoIterator<Item = Target>,
+    ) -> Self {
         Self::CapturedCleanup {
-            ty, sources: [].into(), regions: regions.into_iter().collect(), borrowed: [].into(),
-            inline: bray_base::sorted_unique_shared_slice(inline), complete: false,
+            ty,
+            sources: [].into(),
+            regions: regions.into_iter().collect(),
+            borrowed: [].into(),
+            inline: bray_base::sorted_unique_shared_slice(inline),
+            complete: false,
         }
     }
 
     pub fn is_atomic(&self) -> bool {
-        matches!(
-            self,
-            Self::Atomic | Self::Mutation { kind: DependencyMutationKind::Atomic, .. }
-        )
+        matches!(self, Self::Atomic | Self::Mutation { kind: DependencyMutationKind::Atomic, .. })
     }
 
     pub fn retire(&mut self, current: &Target, retirement: Retirement) {
@@ -198,15 +217,20 @@ impl StorageEffect {
             } else if let Some(duties) = discharged
                 && duties.iter().any(|duty| retirement.contains(current, &duty.cell))
             {
-                let retained = duties.iter().filter(|duty| !retirement.contains(current, &duty.cell))
-                    .cloned().collect::<Arc<[_]>>();
+                let retained = duties
+                    .iter()
+                    .filter(|duty| !retirement.contains(current, &duty.cell))
+                    .cloned()
+                    .collect::<Arc<[_]>>();
 
                 *discharged = (!retained.is_empty()).then_some(retained);
             }
         }
 
         let retire_regions = |targets: &mut Arc<[Target]>| {
-            if !targets.iter().any(|target| retirement.contains(current, target)) { return; }
+            if !targets.iter().any(|target| retirement.contains(current, target)) {
+                return;
+            }
 
             *targets = bray_base::sorted_unique_shared_slice(targets.iter().cloned().map(|mut target| {
                 if retirement.contains(current, &target) {
@@ -236,7 +260,9 @@ impl StorageEffect {
 
     pub fn references(&self, current: &Target, retirement: Retirement) -> bool {
         match self {
-            Self::Mutation { address, footprint, discharged, .. } => address.iter().chain(std::iter::once(footprint))
+            Self::Mutation { address, footprint, discharged, .. } => address
+                .iter()
+                .chain(std::iter::once(footprint))
                 .chain(discharged.iter().flat_map(|duties| duties.iter().map(|duty| &duty.cell)))
                 .any(|target| retirement.contains(current, target)),
             Self::Escape(Some(targets)) | Self::BorrowedReach(targets) => {
@@ -245,7 +271,10 @@ impl StorageEffect {
             Self::Invocation { raw, borrowed, .. } => {
                 raw.iter().chain(borrowed.iter()).any(|target| retirement.contains(current, target))
             }
-            Self::CapturedCleanup { sources, regions, inline, .. } => sources.iter().chain(regions.iter()).chain(inline.iter())
+            Self::CapturedCleanup { sources, regions, inline, .. } => sources
+                .iter()
+                .chain(regions.iter())
+                .chain(inline.iter())
                 .any(|target| retirement.contains(current, target)),
             _ => false,
         }
@@ -255,7 +284,9 @@ impl StorageEffect {
     pub fn escape_regions(&self) -> &[Target] {
         match self {
             Self::Escape(Some(regions)) | Self::Invocation { raw: regions, .. } => regions,
-            Self::Mutation { footprint, kind: DependencyMutationKind::Escape, .. } => std::slice::from_ref(footprint),
+            Self::Mutation {
+                footprint, kind: DependencyMutationKind::Escape, ..
+            } => std::slice::from_ref(footprint),
             _ => &[],
         }
     }
@@ -263,37 +294,50 @@ impl StorageEffect {
     /// Returns a definite typed update to a reached cell.
     pub fn cell_change(&self) -> Option<(&Target, DependencyMutationKind)> {
         match self {
-            Self::Mutation { address: Some(target), kind: kind @ (DependencyMutationKind::Replace(_) | DependencyMutationKind::Discharge(_)), .. }
-                if target.is_exact() => Some((target, *kind)),
+            Self::Mutation {
+                address: Some(target),
+                kind: kind @ (DependencyMutationKind::Replace(_) | DependencyMutationKind::Discharge(_)),
+                ..
+            } if target.is_exact() => Some((target, *kind)),
             _ => None,
         }
     }
 
-    pub fn mutation(
-        &self,
-    ) -> Option<(&Target, DependencyMutationKind)> {
+    pub fn mutation(&self) -> Option<(&Target, DependencyMutationKind)> {
         match self {
             Self::Mutation { kind: DependencyMutationKind::Escape, .. } => None,
             Self::Mutation { footprint: target, kind, .. } => Some((target, *kind)),
-            Self::Unknown | Self::Ambient | Self::Escape(_) | Self::BorrowedReach(_) | Self::Atomic | Self::UnboundedMutation { .. }
-            | Self::CapturedCleanup { .. } | Self::Invocation { .. } => None,
+            Self::Unknown
+            | Self::Ambient
+            | Self::Escape(_)
+            | Self::BorrowedReach(_)
+            | Self::Atomic
+            | Self::UnboundedMutation { .. }
+            | Self::CapturedCleanup { .. }
+            | Self::Invocation { .. } => None,
         }
     }
 
     /// The carried regions reached by open cleanup.
     pub fn captured_cleanup_regions(effects: &[Self]) -> impl Iterator<Item = &Target> {
-        effects.iter().filter_map(|effect| match effect {
-            Self::CapturedCleanup { regions, .. } => Some(regions.iter()),
-            _ => None,
-        }).flatten()
+        effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Self::CapturedCleanup { regions, .. } => Some(regions.iter()),
+                _ => None,
+            })
+            .flatten()
     }
 
     /// Exact referents reached through safe invocation inputs.
     pub fn borrowed_reach_regions(effects: &[Self]) -> impl Iterator<Item = &Target> {
-        effects.iter().filter_map(|effect| match effect {
-            Self::BorrowedReach(regions) | Self::Invocation { borrowed: regions, .. } => Some(regions.iter()),
-            _ => None,
-        }).flatten()
+        effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Self::BorrowedReach(regions) | Self::Invocation { borrowed: regions, .. } => Some(regions.iter()),
+                _ => None,
+            })
+            .flatten()
     }
 
     /// Regions carried into open cleanup with their evaluated descriptor kinds.
@@ -303,9 +347,7 @@ impl StorageEffect {
         effects
             .iter()
             .filter_map(|effect| match effect {
-                Self::CapturedCleanup {
-                    regions, borrowed, ..
-                } => Some((regions.iter(), borrowed)),
+                Self::CapturedCleanup { regions, borrowed, .. } => Some((regions.iter(), borrowed)),
                 _ => None,
             })
             .flat_map(|(regions, borrowed)| {
@@ -340,9 +382,11 @@ pub struct StorageCapturedEffects {
 
 impl StorageCapturedEffects {
     pub fn references(&self, current: &Target, retirement: Retirement) -> bool {
-        self.escaped.iter().chain(&self.borrowed)
-            .any(|target| retirement.contains(current, target))
-            || self.mutations.iter().chain(self.cell_changes.iter().flat_map(|changes| changes.iter()))
+        self.escaped.iter().chain(&self.borrowed).any(|target| retirement.contains(current, target))
+            || self
+                .mutations
+                .iter()
+                .chain(self.cell_changes.iter().flat_map(|changes| changes.iter()))
                 .any(|effect| effect.references(current, retirement))
     }
 
@@ -358,7 +402,8 @@ impl StorageCapturedEffects {
         if let Some(changes) = self.cell_changes.as_ref()
             && changes.iter().any(|effect| effect.references(current, retirement))
         {
-            let retained = changes.iter().filter(|effect| !effect.references(current, retirement)).cloned().collect::<Vec<_>>();
+            let retained =
+                changes.iter().filter(|effect| !effect.references(current, retirement)).cloned().collect::<Vec<_>>();
 
             self.cell_changes = Some(retained.into());
         }
@@ -381,15 +426,20 @@ impl StorageCapturedEffects {
 
     pub fn merge(&mut self, incoming: &Self) {
         if self.mutations != incoming.mutations {
-            self.mutations = bray_base::sorted_unique_shared_slice(self.mutations.iter().chain(incoming.mutations.iter()).cloned());
+            self.mutations =
+                bray_base::sorted_unique_shared_slice(self.mutations.iter().chain(incoming.mutations.iter()).cloned());
         }
 
-        self.cell_changes = bray_symbols::common_cell_changes([self.cell_changes.as_ref(), incoming.cell_changes.as_ref()].into_iter());
+        self.cell_changes =
+            bray_symbols::common_cell_changes([self.cell_changes.as_ref(), incoming.cell_changes.as_ref()].into_iter());
+
         self.escaped.extend(incoming.escaped.iter().cloned());
         self.borrowed.extend(incoming.borrowed.iter().cloned());
 
         if self.escape_prefix != incoming.escape_prefix {
-            self.escape_prefix = bray_base::sorted_unique_shared_slice(self.escape_prefix.iter().chain(&*incoming.escape_prefix).cloned());
+            self.escape_prefix = bray_base::sorted_unique_shared_slice(
+                self.escape_prefix.iter().chain(&*incoming.escape_prefix).cloned(),
+            );
         }
 
         self.normalize();

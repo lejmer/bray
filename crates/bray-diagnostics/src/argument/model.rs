@@ -49,34 +49,22 @@ impl DiagnosticArg {
     pub fn byte_count(byte_count: usize) -> Option<Self> {
         let byte_count = u64::try_from(byte_count).ok()?;
 
-        Some(Self::new(
-            DiagnosticArgName::ByteCount,
-            DiagnosticArgValue::ByteCount(byte_count),
-        ))
+        Some(Self::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(byte_count)))
     }
 
     /// Creates a file-path argument.
     pub fn file_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::FilePath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::FilePath, DiagnosticArgValue::FilePath(path.into()))
     }
 
     /// Creates an external package-interface artifact-path argument.
     pub fn artifact_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::ArtifactPath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::ArtifactPath, DiagnosticArgValue::FilePath(path.into()))
     }
 
     /// Creates a path selected by a Bray project manifest.
     pub fn project_path(path: impl Into<PathBuf>) -> Self {
-        Self::new(
-            DiagnosticArgName::ProjectPath,
-            DiagnosticArgValue::FilePath(path.into()),
-        )
+        Self::new(DiagnosticArgName::ProjectPath, DiagnosticArgValue::FilePath(path.into()))
     }
 }
 

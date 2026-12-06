@@ -14,10 +14,7 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
         selection: &SelectedCall,
     ) -> Result<Option<LoweredExpression>, LoweringError> {
-        let Some(hook) = selection
-            .implementation_hook()
-            .filter(|hook| hook.is_numeric_policy())
-        else {
+        let Some(hook) = selection.implementation_hook().filter(|hook| hook.is_numeric_policy()) else {
             return Ok(None);
         };
 
@@ -42,7 +39,9 @@ impl Lowerer<'_> {
             [argument @ SelectedArgument::Explicit { .. }] => {
                 let lowered = self.lower_selected_argument_input(id, argument, current, &source)?;
 
-                let Some(block) = lowered.block else { return Ok(Some(lowered)); };
+                let Some(block) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
 
                 current = block;
 
@@ -51,13 +50,7 @@ impl Lowerer<'_> {
             _ => panic!("recognized numeric policy retains zero or one explicit scalar input"),
         };
 
-        current = self.lower_primitive_requirements(
-            id,
-            current,
-            &source,
-            selection,
-            operand.as_slice(),
-        )?;
+        current = self.lower_primitive_requirements(id, current, &source, selection, operand.as_slice())?;
 
         let result_type = self.expression_type(id);
 
@@ -75,22 +68,10 @@ impl Lowerer<'_> {
             plan,
             input,
             result_type,
-            |operation, ty| {
-                self.push_typed_value_operation(
-                    id,
-                    current,
-                    Self::retained_source(&source),
-                    operation,
-                    ty,
-                )
-            },
+            |operation, ty| self.push_typed_value_operation(id, current, Self::retained_source(&source), operation, ty),
             LoweringError::SemanticValue,
         )?;
 
-        Ok(Some(LoweredExpression::continuing(
-            current,
-            Some(value),
-            source,
-        )))
+        Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
     }
 }

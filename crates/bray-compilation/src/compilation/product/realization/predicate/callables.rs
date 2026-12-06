@@ -2,8 +2,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, MirOperand};
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery,
-    GenericSubstitutionId, SymbolQueryRequest, TypeData, TypeId,
+    CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery, GenericSubstitutionId,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::synthetic::CompilationSyntheticLoweringContext;
@@ -23,12 +23,10 @@ impl CompilationSyntheticLoweringContext<'_> {
             ))
             .map_err(binding_query_error)?;
 
-        let constants = self
-            .compilation
-            .checked_constant_terms_for_templates_with_cancellation(
-                [template.value().callable_type(), template.value().result()],
-                self.cancellation,
-            )?;
+        let constants = self.compilation.checked_constant_terms_for_templates_with_cancellation(
+            [template.value().callable_type(), template.value().result()],
+            self.cancellation,
+        )?;
 
         for diagnostics in [template.diagnostics(), constants.diagnostics()] {
             if diagnostics.has_errors() {
@@ -92,11 +90,7 @@ impl CompilationSyntheticLoweringContext<'_> {
         let expected = usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")
             + usize::from(signature.receiver().is_some());
 
-        assert_eq!(
-            inputs.len(),
-            expected,
-            "default invocation supplies exactly its earlier inputs"
-        );
+        assert_eq!(inputs.len(), expected, "default invocation supplies exactly its earlier inputs");
 
         let data = self.values.type_data(signature.callable_type());
 
@@ -104,9 +98,8 @@ impl CompilationSyntheticLoweringContext<'_> {
             panic!("checked default owner has a callable signature");
         };
 
-        let result = signature.parameters()
-            [usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")]
-        .ty();
+        let result =
+            signature.parameters()[usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")].ty();
 
         let result = self.predicate_type(result)?;
 
@@ -115,10 +108,7 @@ impl CompilationSyntheticLoweringContext<'_> {
             .take(expected)
             .map(|target| {
                 self.values
-                    .intern_type(TypeData::Borrow {
-                        kind: bray_symbols::BorrowKind::Mutable,
-                        target,
-                    })
+                    .intern_type(TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, target })
                     .map_err(FactQueryError::SemanticValueStore)
                     .map_err(CodegenPreparationError::from)
             })
@@ -128,12 +118,7 @@ impl CompilationSyntheticLoweringContext<'_> {
             MirCallTarget::DefaultValue {
                 owner: MirDefaultOwner::Callable(bray_ir::MirCallableSelection::new(
                     MirCallableReference::new(callable, ty.abi()),
-                    dispatch
-                        .map(|dispatch| {
-                            dispatch.trait_dispatch(self.values)
-                        })
-                        .transpose()?
-                        .flatten(),
+                    dispatch.map(|dispatch| dispatch.trait_dispatch(self.values)).transpose()?.flatten(),
                     None,
                     witnesses.iter().copied(),
                 )),

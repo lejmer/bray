@@ -1,28 +1,21 @@
 use super::inputs::{evaluation_dependencies, nullable_inputs, operation_inputs};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
-    BoundExpressionId, ConstructionTarget, IndexTarget, OperatorTarget, SelectedConstructionInput,
-    SelectedOperation,
+    BoundExpressionId, ConstructionTarget, IndexTarget, OperatorTarget, SelectedConstructionInput, SelectedOperation,
 };
 use bray_symbols::{
-    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind,
-    DependencySubject, DependencySubjectRoot, SymbolOrdinal,
+    DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+    DependencySubjectRoot, SymbolOrdinal,
 };
 
 pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     operation: &SelectedOperation,
-) -> Result<
-    Option<crate::dependency::defaults::CallResultDependencies>,
-    CheckerQueryError<C::UpstreamError>,
-> {
+) -> Result<Option<crate::dependency::defaults::CallResultDependencies>, CheckerQueryError<C::UpstreamError>> {
     if let SelectedOperation::Construction(construction) = operation {
         if !matches!(construction.target(), ConstructionTarget::TypeForm { .. })
-            && !construction
-                .inputs()
-                .iter()
-                .any(|input| matches!(input, SelectedConstructionInput::Default { .. }))
+            && !construction.inputs().iter().any(|input| matches!(input, SelectedConstructionInput::Default { .. }))
         {
             return Ok(None);
         }
@@ -44,21 +37,15 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
         match target {
             OperatorTarget::BuiltIn(_) => return Ok(None),
             OperatorTarget::Trait { fulfillment, .. } => (fulfillment, None),
-            OperatorTarget::TraitConstraint {
-                member, dispatch, ..
-            } => (member, Some(dispatch)),
+            OperatorTarget::TraitConstraint { member, dispatch, .. } => (member, Some(dispatch)),
         }
     } else {
         match operation {
             SelectedOperation::Index {
-                target: IndexTarget::Custom { fulfillment, .. },
-                ..
+                target: IndexTarget::Custom { fulfillment, .. }, ..
             } => (*fulfillment, None),
             SelectedOperation::Index {
-                target:
-                    IndexTarget::TraitConstraint {
-                        member, dispatch, ..
-                    },
+                target: IndexTarget::TraitConstraint { member, dispatch, .. },
                 ..
             } => (*member, Some(*dispatch)),
             SelectedOperation::Member(_)
@@ -74,12 +61,7 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
 
     let inputs = operation_inputs(request.view(), expression, operation);
 
-    let template = invocation_dependencies(
-        request,
-        instance,
-        dispatch,
-        inputs.iter().map(|(root, _)| *root),
-    )?;
+    let template = invocation_dependencies(request, instance, dispatch, inputs.iter().map(|(root, _)| *root))?;
 
     let mut escaping = std::collections::BTreeSet::new();
 
@@ -116,21 +98,14 @@ pub(super) fn invocation_dependencies<C: CheckerRequestContext + ?Sized>(
     dispatch: Option<bray_symbols::TraitConstraintDispatch>,
     roots: impl IntoIterator<Item = DependencySubjectRoot>,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
-    let requirement = dispatch
-        .map(|dispatch| request.context().dispatch_requirement(dispatch))
-        .transpose()?;
+    let requirement = dispatch.map(|dispatch| request.context().dispatch_requirement(dispatch)).transpose()?;
 
     let symbol = instance.definition().callable_symbol();
 
     if requirement.is_none() && !request.is_recursive_result(symbol) {
         let template = request.callable_result_dependencies(symbol)?;
 
-        return crate::dependency::resolved_result_template(
-            request,
-            Some(instance),
-            template,
-            None,
-        );
+        return crate::dependency::resolved_result_template(request, Some(instance), template, None);
     }
 
     crate::dependency::witness::deferred_outputs(request, instance, requirement, roots, None, true, true)
@@ -139,20 +114,16 @@ pub(super) fn invocation_dependencies<C: CheckerRequestContext + ?Sized>(
 fn direct_dependencies(
     template: DependencyContractTemplateData,
 ) -> crate::dependency::defaults::CallResultDependencies {
-    crate::dependency::defaults::CallResultDependencies {
-        template,
-        escaping_evaluation_inputs: Vec::new(),
-    }
+    crate::dependency::defaults::CallResultDependencies { template, escaping_evaluation_inputs: Vec::new() }
 }
 
 fn construction_dependencies<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     construction: &bray_bound_tree::SelectedConstruction,
-) -> Result<crate::dependency::defaults::CallResultDependencies, CheckerQueryError<C::UpstreamError>>
-{
+) -> Result<crate::dependency::defaults::CallResultDependencies, CheckerQueryError<C::UpstreamError>> {
     let roots = construction.inputs().iter().map(|input| {
-        let (SelectedConstructionInput::Explicit { ordinal, .. }
-        | SelectedConstructionInput::Default { ordinal, .. }) = input;
+        let (SelectedConstructionInput::Explicit { ordinal, .. } | SelectedConstructionInput::Default { ordinal, .. }) =
+            input;
 
         DependencySubjectRoot::Parameter(SymbolOrdinal::new(*ordinal))
     });
@@ -161,10 +132,7 @@ fn construction_dependencies<C: CheckerRequestContext + ?Sized>(
         invocation_dependencies(request, callable, None, roots)?
     } else {
         DependencyContractTemplateData::new(roots.map(|root| {
-            DependencyRequirement::direct(
-                DependencySubject::root(root),
-                DependencyRequirementKind::ValueDependencies,
-            )
+            DependencyRequirement::direct(DependencySubject::root(root), DependencyRequirementKind::ValueDependencies)
         }))
         .with_possible_effects([])
     };

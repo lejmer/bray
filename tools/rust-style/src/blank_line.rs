@@ -61,9 +61,7 @@ pub(super) fn check_syntax(source: &str, syntax: &SyntaxNode) -> Vec<Diagnostic>
 
 fn apply_fix(source: &mut String, diagnostic: Diagnostic) -> Result<(), String> {
     match diagnostic.rule {
-        Rule::BlankLineInList | Rule::MultipleBlankLines => {
-            remove_blank_line(source, diagnostic.offset)
-        }
+        Rule::BlankLineInList | Rule::MultipleBlankLines => remove_blank_line(source, diagnostic.offset),
         Rule::CommentSeparation
         | Rule::DestructuringLetSeparation
         | Rule::LetElseSeparation
@@ -74,10 +72,7 @@ fn apply_fix(source: &mut String, diagnostic: Diagnostic) -> Result<(), String> 
 
             Ok(())
         }
-        _ => Err(format!(
-            "style/{} cannot be fixed automatically",
-            diagnostic.rule.identifier()
-        )),
+        _ => Err(format!("style/{} cannot be fixed automatically", diagnostic.rule.identifier())),
     }
 }
 
@@ -118,25 +113,16 @@ fn check_whitespace(syntax: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
         .filter_map(NodeOrToken::into_token)
         .filter(|token| token.kind() == SyntaxKind::WHITESPACE)
     {
-        if token
-            .parent_ancestors()
-            .any(|parent| parent.kind() == SyntaxKind::TOKEN_TREE)
-        {
+        if token.parent_ancestors().any(|parent| parent.kind() == SyntaxKind::TOKEN_TREE) {
             continue;
         }
 
         let newline_count = count_newlines(token.text());
 
         if newline_count >= 2 && is_disallowed_list_whitespace(&token) {
-            diagnostics.push(Diagnostic::new(
-                Rule::BlankLineInList,
-                offset_after_newline(&token, 1),
-            ));
+            diagnostics.push(Diagnostic::new(Rule::BlankLineInList, offset_after_newline(&token, 1)));
         } else if newline_count >= 3 {
-            diagnostics.push(Diagnostic::new(
-                Rule::MultipleBlankLines,
-                offset_after_newline(&token, 2),
-            ));
+            diagnostics.push(Diagnostic::new(Rule::MultipleBlankLines, offset_after_newline(&token, 2)));
         }
     }
 }
@@ -177,26 +163,16 @@ fn offset_after_newline(token: &SyntaxToken, target: usize) -> TextSize {
 }
 
 fn check_comments(syntax: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
-    for token in syntax
-        .descendants_with_tokens()
-        .filter_map(NodeOrToken::into_token)
-    {
+    for token in syntax.descendants_with_tokens().filter_map(NodeOrToken::into_token) {
         let Some(_comment) = ast::Comment::cast(token.clone()) else {
             continue;
         };
 
-        if token
-            .parent()
-            .is_none_or(|parent| parent.kind() != SyntaxKind::STMT_LIST)
-            || comment_is_separated(&token)
-        {
+        if token.parent().is_none_or(|parent| parent.kind() != SyntaxKind::STMT_LIST) || comment_is_separated(&token) {
             continue;
         }
 
-        diagnostics.push(Diagnostic::new(
-            Rule::CommentSeparation,
-            token.text_range().start(),
-        ));
+        diagnostics.push(Diagnostic::new(Rule::CommentSeparation, token.text_range().start()));
     }
 }
 
@@ -219,9 +195,7 @@ fn comment_is_separated(comment: &SyntaxToken) -> bool {
         return true;
     }
 
-    previous
-        .prev_token()
-        .is_some_and(|token| token.text() == "{" || ast::Comment::cast(token).is_some())
+    previous.prev_token().is_some_and(|token| token.text() == "{" || ast::Comment::cast(token).is_some())
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -255,10 +229,8 @@ struct Statement {
 
 fn check_statement_lists(source: &str, syntax: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
     for statement_list in syntax.descendants().filter_map(ast::StmtList::cast) {
-        let mut statements = statement_list
-            .statements()
-            .map(|statement| statement_info(source, &statement))
-            .collect::<Vec<_>>();
+        let mut statements =
+            statement_list.statements().map(|statement| statement_info(source, &statement)).collect::<Vec<_>>();
 
         if let Some(tail_expression) = statement_list.tail_expr() {
             statements.push(Statement {
@@ -288,13 +260,11 @@ fn statement_info(source: &str, statement: &ast::Stmt) -> Statement {
         {
             Separation::ReturnedExpression
         }
-        ast::Stmt::LetStmt(let_statement) if let_statement.let_else().is_some() => {
-            Separation::LetElse
-        }
+        ast::Stmt::LetStmt(let_statement) if let_statement.let_else().is_some() => Separation::LetElse,
         ast::Stmt::LetStmt(let_statement)
-            if let_statement.pat().is_some_and(|pattern| {
-                matches!(pattern, ast::Pat::SlicePat(_) | ast::Pat::TuplePat(_))
-            }) =>
+            if let_statement
+                .pat()
+                .is_some_and(|pattern| matches!(pattern, ast::Pat::SlicePat(_) | ast::Pat::TuplePat(_))) =>
         {
             Separation::DestructuringLet
         }
@@ -313,12 +283,7 @@ fn multiline_separation(source: &str, range: TextRange) -> Separation {
     }
 }
 
-fn check_statement_boundary(
-    source: &str,
-    previous: Statement,
-    next: Statement,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
+fn check_statement_boundary(source: &str, previous: Statement, next: Statement, diagnostics: &mut Vec<Diagnostic>) {
     let separation = match (previous.separation, next.separation) {
         (Separation::LetGroup, Separation::LetGroup) => Separation::None,
         (_, Separation::ReturnedExpression) => Separation::ReturnedExpression,
@@ -347,10 +312,7 @@ mod tests {
     use crate::diagnostic::Rule;
 
     fn rules(source: &str) -> Vec<Rule> {
-        check_source(source)
-            .into_iter()
-            .map(|diagnostic| diagnostic.rule)
-            .collect()
+        check_source(source).into_iter().map(|diagnostic| diagnostic.rule).collect()
     }
 
     #[test]
@@ -498,13 +460,9 @@ fn example() {
 
         let (fixed, count) = fixed_source(source);
 
-        assert!(fixed.contains(
-            "let first = value;\n        let second = first;\n\n        consume(second);"
-        ));
+        assert!(fixed.contains("let first = value;\n        let second = first;\n\n        consume(second);"));
 
-        assert!(
-            fixed.contains("consume(second);\n\n        let third = 3;\n\n        consume(third);")
-        );
+        assert!(fixed.contains("consume(second);\n\n        let third = 3;\n\n        consume(third);"));
 
         assert_eq!(count, 4);
         assert_eq!(fixed_source(&fixed), (fixed, 0));
@@ -580,13 +538,7 @@ fn example() {
         ];
 
         for source in cases {
-            assert_eq!(
-                rules(source),
-                [
-                    Rule::DestructuringLetSeparation,
-                    Rule::DestructuringLetSeparation
-                ]
-            );
+            assert_eq!(rules(source), [Rule::DestructuringLetSeparation, Rule::DestructuringLetSeparation]);
         }
     }
 
@@ -602,10 +554,7 @@ fn example(value: Option<usize>) {
 }
 "#;
 
-        assert_eq!(
-            rules(source),
-            [Rule::LetElseSeparation, Rule::LetElseSeparation]
-        );
+        assert_eq!(rules(source), [Rule::LetElseSeparation, Rule::LetElseSeparation]);
     }
 
     #[test]
@@ -640,13 +589,7 @@ fn example(condition: bool) -> usize {
 }
 ";
 
-        assert_eq!(
-            rules(source),
-            [
-                Rule::ReturnedExpressionSeparation,
-                Rule::ReturnedExpressionSeparation
-            ]
-        );
+        assert_eq!(rules(source), [Rule::ReturnedExpressionSeparation, Rule::ReturnedExpressionSeparation]);
     }
 
     #[test]
@@ -794,9 +737,7 @@ enum Example {
         let mut source = String::new();
 
         for index in 0..128 {
-            source.push_str(&format!(
-                "fn item_{index}() -> usize {{\n    let value = {index};\n    value\n}}\n\n"
-            ));
+            source.push_str(&format!("fn item_{index}() -> usize {{\n    let value = {index};\n    value\n}}\n\n"));
         }
 
         let (fixed, count) = fixed_source(&source);

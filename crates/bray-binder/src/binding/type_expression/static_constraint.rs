@@ -1,8 +1,8 @@
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{TypeData, TypeExpressionTemplate};
 use bray_syntax::{
-    ExpressionSyntax, PathSyntax, SourceSyntaxNode, StaticTypeOperandSyntax,
-    TraitApplicationSyntax, TypeExpressionSyntax,
+    ExpressionSyntax, PathSyntax, SourceSyntaxNode, StaticTypeOperandSyntax, TraitApplicationSyntax,
+    TypeExpressionSyntax,
 };
 
 use super::core::TypeExpressionBinder;
@@ -45,10 +45,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
 fn static_type_expression_syntax(expression: &ExpressionSyntax) -> Option<TypeExpressionSyntax> {
     if let Some(path) = static_type_path(expression) {
-        let mut builder = TypeExpressionSyntax::builder(
-            expression.source().clone(),
-            expression.full_range().start(),
-        );
+        let mut builder = TypeExpressionSyntax::builder(expression.source().clone(), expression.full_range().start());
 
         builder.push_path(path);
 
@@ -74,18 +71,14 @@ fn static_type_expression_syntax(expression: &ExpressionSyntax) -> Option<TypeEx
     let mut inputs = arguments.arguments();
     let input = inputs.next()?;
 
-    if inputs.next().is_some()
-        || input.identifier_token().is_some()
-        || call.generic_argument_lists().next().is_some()
-    {
+    if inputs.next().is_some() || input.identifier_token().is_some() || call.generic_argument_lists().next().is_some() {
         return None;
     }
 
     let application = static_trait_application_syntax(&input.expression())?;
     let subject = static_type_expression_syntax(&subject.expressions().next()?)?;
 
-    let mut builder =
-        TypeExpressionSyntax::builder(expression.source().clone(), expression.full_range().start());
+    let mut builder = TypeExpressionSyntax::builder(expression.source().clone(), expression.full_range().start());
 
     builder.push_type_expression(subject);
     builder.push_open_paren_token(arguments.open_paren_token());
@@ -97,9 +90,7 @@ fn static_type_expression_syntax(expression: &ExpressionSyntax) -> Option<TypeEx
     Some(builder.build())
 }
 
-fn static_trait_application_syntax(
-    expression: &ExpressionSyntax,
-) -> Option<TraitApplicationSyntax> {
+fn static_trait_application_syntax(expression: &ExpressionSyntax) -> Option<TraitApplicationSyntax> {
     let arguments = expression.generic_argument_lists().next();
 
     let path = match arguments {
@@ -107,10 +98,7 @@ fn static_trait_application_syntax(
         None => static_type_path(expression)?,
     };
 
-    let mut builder = TraitApplicationSyntax::builder(
-        expression.source().clone(),
-        expression.full_range().start(),
-    );
+    let mut builder = TraitApplicationSyntax::builder(expression.source().clone(), expression.full_range().start());
 
     builder.push_path(path);
 

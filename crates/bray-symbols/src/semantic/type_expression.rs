@@ -4,10 +4,10 @@ use bray_base::shared_slice;
 use bray_declarations::SyntaxAnchor;
 
 use crate::{
-    AnySymbolId, BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts,
-    CallableExecution, CallableParameterMode, CallableParameterName, CallablePhaseBehaviors,
-    CallablePosition, CallableTrust, GenericArgument, GenericConstParameterSymbolId,
-    GenericParameterSymbolId, NamedTypeSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeId,
+    AnySymbolId, BorrowKind, CallableAbi, CallableConstness, CallableDependencyContracts, CallableExecution,
+    CallableParameterMode, CallableParameterName, CallablePhaseBehaviors, CallablePosition, CallableTrust,
+    GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId, NamedTypeSymbolId, TraitSymbolId,
+    TraitTypeMemberSymbolId, TypeId,
 };
 
 /// Stable identity for one source constant expression embedded in a type expression.
@@ -52,10 +52,7 @@ pub struct ConstantExpressionOccurrence {
 
 impl ConstantExpressionOccurrence {
     /// Creates an embedded constant-expression occurrence.
-    pub const fn new(
-        key: ConstantExpressionOccurrenceKey,
-        expected_type: ConstantExpressionExpectedType,
-    ) -> Self {
+    pub const fn new(key: ConstantExpressionOccurrenceKey, expected_type: ConstantExpressionExpectedType) -> Self {
         Self { key, expected_type }
     }
 
@@ -159,12 +156,7 @@ impl CallableParameterTypeTemplate {
         mode: CallableParameterMode,
         ty: TypeExpressionTemplate,
     ) -> Self {
-        Self {
-            name,
-            position,
-            mode,
-            ty,
-        }
+        Self { name, position, mode, ty }
     }
 
     /// Returns the caller-visible parameter name.
@@ -190,12 +182,7 @@ impl CallableParameterTypeTemplate {
     /// Separates the parameter surface from its type template.
     pub fn into_parts(
         self,
-    ) -> (
-        CallableParameterName,
-        CallablePosition,
-        CallableParameterMode,
-        TypeExpressionTemplate,
-    ) {
+    ) -> (CallableParameterName, CallablePosition, CallableParameterMode, TypeExpressionTemplate) {
         (self.name, self.position, self.mode, self.ty)
     }
 }
@@ -407,17 +394,11 @@ impl TypeExpressionTemplate {
             Self::Named { arguments, .. } => {
                 push_argument_constants(arguments, occurrences);
             }
-            Self::CallableContract {
-                target, arguments, ..
-            } => {
+            Self::CallableContract { target, arguments, .. } => {
                 target.push_constant_expressions(occurrences);
                 push_argument_constants(arguments, occurrences);
             }
-            Self::TypeValuedMemberProjection {
-                subject,
-                application,
-                ..
-            } => {
+            Self::TypeValuedMemberProjection { subject, application, .. } => {
                 subject.push_constant_expressions(occurrences);
                 push_argument_constants(application.arguments(), occurrences);
             }
@@ -454,10 +435,7 @@ impl TypeExpressionTemplate {
     }
 }
 
-fn push_argument_constants(
-    arguments: &[GenericArgumentTemplate],
-    occurrences: &mut Vec<ConstantExpressionOccurrence>,
-) {
+fn push_argument_constants(arguments: &[GenericArgumentTemplate], occurrences: &mut Vec<ConstantExpressionOccurrence>) {
     for argument in arguments {
         match argument {
             GenericArgumentTemplate::Resolved(_) => {}

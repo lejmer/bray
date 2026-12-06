@@ -11,9 +11,7 @@ use super::retention::read_manifest;
 use super::transaction::PUBLISHED_REFERENCE;
 use super::validation::{artifact_path, validate_artifact_file};
 use crate::storage::StorageLease;
-use crate::{
-    ArtifactKind, ManagedFilesystemDestination, ManagedOutputDirectory, ProductGenerationIdentity,
-};
+use crate::{ArtifactKind, ManagedFilesystemDestination, ManagedOutputDirectory, ProductGenerationIdentity};
 
 /// One validated immutable generation, including every product file and companion.
 ///
@@ -46,9 +44,7 @@ impl RetainedProductGeneration {
 
     /// Returns every pinned artifact in kind and ordinal order, including required companions.
     pub fn artifacts(&self) -> impl Iterator<Item = (ArtifactKind, u32, &Path)> + '_ {
-        self.artifacts
-            .iter()
-            .map(|(&(kind, ordinal), path)| (kind, ordinal, path.as_path()))
+        self.artifacts.iter().map(|(&(kind, ordinal), path)| (kind, ordinal, path.as_path()))
     }
 }
 
@@ -61,9 +57,7 @@ pub fn retain_published_generation(
     let destination = destination.into();
     let guard = lock_product_destination(&destination, product)?;
 
-    let public = destination
-        .relative_directory()
-        .map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
+    let public = destination.relative_directory().map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
 
     let store = product_store(destination.root(), &public, product);
 
@@ -94,10 +88,7 @@ pub fn retain_published_generation(
         validate_artifact_file(&path, &artifact, cancellation)
             .map_err(|error| PublishedGenerationReadError::Storage(Box::new(error)))?;
 
-        if artifacts
-            .insert((artifact.kind, artifact.ordinal), path)
-            .is_some()
-        {
+        if artifacts.insert((artifact.kind, artifact.ordinal), path).is_some() {
             return Err(PublishedGenerationReadError::ArtifactUnavailable);
         }
     }

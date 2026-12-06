@@ -1,7 +1,7 @@
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    ArgumentListSyntax, BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax,
-    SyntaxKind, TypeAnnotationSyntax,
+    ArgumentListSyntax, BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax, SyntaxKind,
+    TypeAnnotationSyntax,
 };
 
 use super::root::first_expression;
@@ -78,14 +78,8 @@ define_source_syntax_node! {
 impl WithExpressionSyntax {
     /// Returns the optional type annotation child.
     pub fn type_annotation(&self) -> Option<TypeAnnotationSyntax> {
-        child_nodes(
-            &self.source,
-            &self.node,
-            self.start,
-            SyntaxKind::TypeAnnotation,
-            TypeAnnotationSyntax::from_green,
-        )
-        .next()
+        child_nodes(&self.source, &self.node, self.start, SyntaxKind::TypeAnnotation, TypeAnnotationSyntax::from_green)
+            .next()
     }
 
     /// Returns the initializer expression child.
@@ -303,11 +297,6 @@ mod tests {
 
         assert_eq!(expression.full_text(), "with item = value {}");
 
-        assert_eq!(
-            expression
-                .expression()
-                .map(|expression| expression.full_text()),
-            Some(String::from("value "))
-        );
+        assert_eq!(expression.expression().map(|expression| expression.full_text()), Some(String::from("value ")));
     }
 }

@@ -1,9 +1,8 @@
 use bray_syntax::{
     AbiDirectiveSyntax, AccessExpressionSyntax, CopyDirectiveSyntax, DirectiveArgumentListSyntax,
-    DirectiveArgumentListSyntaxBuilder, DirectiveArgumentSyntax, EntrypointDirectiveSyntax,
-    ExpressionSyntax, LayoutDirectiveSyntax, LinkDirectiveSyntax, PrimaryExpressionSyntax,
-    SymbolDirectiveSyntax, SyntaxKind, SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax,
-    TestDirectiveSyntax, ThreadLocalDirectiveSyntax,
+    DirectiveArgumentListSyntaxBuilder, DirectiveArgumentSyntax, EntrypointDirectiveSyntax, ExpressionSyntax,
+    LayoutDirectiveSyntax, LinkDirectiveSyntax, PrimaryExpressionSyntax, SymbolDirectiveSyntax, SyntaxKind,
+    SyntaxToken, TagDirectiveSyntax, TargetDirectiveSyntax, TestDirectiveSyntax, ThreadLocalDirectiveSyntax,
 };
 
 use super::expression::EXPRESSION_START_KINDS;
@@ -33,35 +32,25 @@ impl Parser {
         {
             let source = self.syntax_source();
 
-            self.record_syntax_diagnostic(crate::diagnostic::invalid_directive_target(
-                &source, &marker, &name, kind,
-            ));
+            self.record_syntax_diagnostic(crate::diagnostic::invalid_directive_target(&source, &marker, &name, kind));
         }
 
         self.recover_current_and_until(builder, stop_kinds);
     }
 
-    pub(super) fn parse_target_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> TargetDirectiveSyntax {
+    pub(super) fn parse_target_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> TargetDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TargetDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
 
-    pub(super) fn parse_test_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> TestDirectiveSyntax {
+    pub(super) fn parse_test_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> TestDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TestDirectiveSyntax::builder(self.syntax_source(), start);
 
@@ -69,9 +58,7 @@ impl Parser {
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
         if self.at(SyntaxKind::OpenParenToken) {
-            builder.push_directive_argument_list(
-                self.parse_directive_argument_list(argument_recovery_kinds),
-            );
+            builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
         }
 
         builder.build()
@@ -107,87 +94,62 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_layout_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> LayoutDirectiveSyntax {
+    pub(super) fn parse_layout_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> LayoutDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = LayoutDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
 
-    pub(super) fn parse_tag_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> TagDirectiveSyntax {
+    pub(super) fn parse_tag_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> TagDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TagDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
 
-    pub(super) fn parse_link_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> LinkDirectiveSyntax {
+    pub(super) fn parse_link_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> LinkDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = LinkDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
 
-    pub(super) fn parse_abi_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> AbiDirectiveSyntax {
+    pub(super) fn parse_abi_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> AbiDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = AbiDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
 
-    pub(super) fn parse_symbol_directive(
-        &mut self,
-        argument_recovery_kinds: &[SyntaxKind],
-    ) -> SymbolDirectiveSyntax {
+    pub(super) fn parse_symbol_directive(&mut self, argument_recovery_kinds: &[SyntaxKind]) -> SymbolDirectiveSyntax {
         let start = self.peek().full_range().start();
         let mut builder = SymbolDirectiveSyntax::builder(self.syntax_source(), start);
 
         builder.push_directive_marker_token(self.expect(SyntaxKind::AtToken));
         builder.push_name_token(self.expect(SyntaxKind::IdentifierToken));
 
-        builder.push_directive_argument_list(
-            self.parse_directive_argument_list(argument_recovery_kinds),
-        );
+        builder.push_directive_argument_list(self.parse_directive_argument_list(argument_recovery_kinds));
 
         builder.build()
     }
@@ -199,11 +161,8 @@ impl Parser {
         let start = self.peek().full_range().start();
         let terminators = directive_argument_list_terminators(recovery_kinds);
 
-        let list_recovery_kinds = separated_list_recovery_kinds(
-            &EXPRESSION_START_KINDS,
-            SyntaxKind::CommaToken,
-            &terminators,
-        );
+        let list_recovery_kinds =
+            separated_list_recovery_kinds(&EXPRESSION_START_KINDS, SyntaxKind::CommaToken, &terminators);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -216,9 +175,7 @@ impl Parser {
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        self.parse_separated_list(&mut builder, spec, |parser| {
-            parser.parse_directive_argument(&terminators)
-        });
+        self.parse_separated_list(&mut builder, spec, |parser| parser.parse_directive_argument(&terminators));
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
 
@@ -229,8 +186,7 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = DirectiveArgumentSyntax::builder(self.syntax_source(), start);
 
-        let named = self.at(SyntaxKind::IdentifierToken)
-            && self.lookahead(1).kind() == SyntaxKind::EqualsToken;
+        let named = self.at(SyntaxKind::IdentifierToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken;
 
         if named {
             builder.push_name_token(self.parse_identifier());
@@ -254,8 +210,7 @@ impl Parser {
             expression.push_primary_expression(primary.build());
             builder.push_expression(expression.build());
         } else {
-            let mut at_boundary =
-                |parser: &mut Parser| parser.at_directive_argument_boundary(terminators);
+            let mut at_boundary = |parser: &mut Parser| parser.at_directive_argument_boundary(terminators);
 
             builder.push_expression(self.parse_expression_until(&mut at_boundary));
         }
@@ -264,9 +219,7 @@ impl Parser {
     }
 
     fn at_directive_argument_boundary(&mut self, terminators: &[SyntaxKind]) -> bool {
-        self.at(SyntaxKind::CommaToken)
-            || self.at_any(terminators)
-            || self.at_probable_named_directive_argument_start()
+        self.at(SyntaxKind::CommaToken) || self.at_any(terminators) || self.at_probable_named_directive_argument_start()
     }
 
     fn at_probable_named_directive_argument_start(&mut self) -> bool {
@@ -284,8 +237,7 @@ impl Parser {
 
         let name_token = self.lookahead(1);
 
-        name_token.kind() == SyntaxKind::IdentifierToken
-            && self.token_text(&name_token) == Some(name)
+        name_token.kind() == SyntaxKind::IdentifierToken && self.token_text(&name_token) == Some(name)
     }
 
     fn at_static_directive_selector(&mut self) -> bool {
@@ -307,8 +259,7 @@ impl Parser {
         loop {
             let kind = self.peek().kind();
 
-            let selector =
-                previous == Some(SyntaxKind::EqualsToken) && self.at_static_directive_selector();
+            let selector = previous == Some(SyntaxKind::EqualsToken) && self.at_static_directive_selector();
 
             if kind == SyntaxKind::EndOfFileToken
                 || (depth == 0 && kind == SyntaxKind::CloseParenToken)
@@ -350,9 +301,8 @@ impl Parser {
 
             let name_token = self.consume();
 
-            let directive_kind = self
-                .token_text(&name_token)
-                .map_or(DirectiveScanKind::Unknown, &mut classify_directive);
+            let directive_kind =
+                self.token_text(&name_token).map_or(DirectiveScanKind::Unknown, &mut classify_directive);
 
             match directive_kind {
                 DirectiveScanKind::ArgumentList => {
@@ -448,11 +398,7 @@ mod tests {
             let result = crate::parser::parse_compilation_unit(&sources);
             let unit = &result.syntax_tree().root().source_units()[0];
 
-            assert!(
-                result.diagnostics().is_empty(),
-                "{text}: {:?}",
-                result.diagnostics()
-            );
+            assert!(result.diagnostics().is_empty(), "{text}: {:?}", result.diagnostics());
 
             assert_eq!(unit.function_declarations().count(), functions, "{text}");
             assert_eq!(unit.static_declarations().count(), statics, "{text}");
@@ -488,10 +434,7 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(arguments.len(), 2);
 
-        assert_eq!(
-            arguments[1].name_token().expect("named argument").kind(),
-            SyntaxKind::IdentifierToken
-        );
+        assert_eq!(arguments[1].name_token().expect("named argument").kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(arguments[1].expression().full_text().trim(), "static");
         assert_eq!(list.full_text(), r#"(name = "native", kind = static)"#);
@@ -525,10 +468,7 @@ mod tests {
         assert_eq!(list.full_text(), "(target=host,\"m\",)");
         assert_eq!(list.separator_tokens().count(), 2);
 
-        assert_eq!(
-            target.name_token().map(|token| token.kind()),
-            Some(SyntaxKind::IdentifierToken)
-        );
+        assert_eq!(target.name_token().map(|token| token.kind()), Some(SyntaxKind::IdentifierToken));
 
         assert_eq!(target.expression().full_text(), "host");
         assert!(module.name_token().is_none());
@@ -559,15 +499,9 @@ mod tests {
         assert_eq!(list.full_text(), "(first second=tail)");
         assert!(separator.is_missing());
 
-        assert_eq!(
-            second.name_token().map(|token| token.kind()),
-            Some(SyntaxKind::IdentifierToken)
-        );
+        assert_eq!(second.name_token().map(|token| token.kind()), Some(SyntaxKind::IdentifierToken));
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -597,10 +531,7 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [
-                DiagnosticKind::LexicalInvalidCharacter,
-                DiagnosticKind::SyntaxExpectedExpression,
-            ]
+            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedExpression,]
         );
     }
 }

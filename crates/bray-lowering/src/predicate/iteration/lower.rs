@@ -1,8 +1,5 @@
 use bray_bound_tree::{CheckedTemplateLoopBody, CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirOperand, MirPatternPredicate, MirStoreKind,
-    MirTerminatorKind,
-};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirOperand, MirPatternPredicate, MirStoreKind, MirTerminatorKind};
 use bray_symbols::TypeId;
 
 use super::super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
@@ -31,8 +28,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let mut homes = Vec::with_capacity(bindings.len());
 
         for (ordinal, binding) in bindings.iter().enumerate() {
-            let binding_data = &self.template.nodes()
-                [usize::try_from(binding.raw()).expect("checked binding fits host")];
+            let binding_data =
+                &self.template.nodes()[usize::try_from(binding.raw()).expect("checked binding fits host")];
 
             let CheckedTemplateOperation::LoopValue { initial } = binding_data.operation() else {
                 panic!("checked loop state retains its initial value");
@@ -58,35 +55,20 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let retained = self.inserted.len();
 
-        let header = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let header = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let entered = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let entered = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let exhausted = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let exhausted = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let finished = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let finished = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
         let result = self.parameter(finished, ty)?;
 
         self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(header, [])))?;
 
         for (binding, home) in bindings.iter().zip(&homes) {
-            assert!(
-                self.values.insert(*binding, home.clone()).is_none(),
-                "kernel owns its value binding"
-            );
+            assert!(self.values.insert(*binding, home.clone()).is_none(), "kernel owns its value binding");
 
             self.inserted.push(*binding);
         }
@@ -97,8 +79,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let known = match &test {
             MirOperand::Immediate {
-                value: bray_ir::MirImmediateValue::Boolean(value),
-                ..
+                value: bray_ir::MirImmediateValue::Boolean(value), ..
             } => Some(*value),
             _ => None,
         };
@@ -106,7 +87,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         match known {
             Some(value) => self.terminate(
                 header_end,
-                MirTerminatorKind::Goto(MirEdge::new(if value { entered } else { exhausted }, [])),
+                MirTerminatorKind::Goto(MirEdge::new(
+                    if value {
+                        entered
+                    } else {
+                        exhausted
+                    },
+                    [],
+                )),
             )?,
             None => self.terminate(
                 header_end,
@@ -149,10 +137,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             let block = self.store_loop_state(block, &homes, outputs)?;
             let value = self.convert(block, value, ty)?;
 
-            self.terminate(
-                block,
-                MirTerminatorKind::Goto(MirEdge::new(finished, [value])),
-            )?;
+            self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(finished, [value])))?;
         }
 
         self.rewind_values(retained);
@@ -161,8 +146,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             self.values.insert(*condition, value);
         }
 
-        self.outputs
-            .insert(owner, homes.into_iter().map(Some).collect());
+        self.outputs.insert(owner, homes.into_iter().map(Some).collect());
 
         Ok((finished, MirOperand::Value(result)))
     }
@@ -186,10 +170,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 panic!("changing loop state retains private mutable storage");
             };
 
-            assert!(
-                self.private_homes.contains(&destination.storage()),
-                "loop writes remain invocation-private"
-            );
+            assert!(self.private_homes.contains(&destination.storage()), "loop writes remain invocation-private");
 
             let value = self.convert(block, value, destination.ty())?;
 
@@ -216,10 +197,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let block = self.store_loop_state(block, homes, next)?;
 
         match present {
-            Some(true) => self.terminate(
-                block,
-                MirTerminatorKind::Goto(MirEdge::new(finished, [value])),
-            ),
+            Some(true) => self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(finished, [value]))),
             Some(false) => self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(header, []))),
             None => self.terminate(
                 block,

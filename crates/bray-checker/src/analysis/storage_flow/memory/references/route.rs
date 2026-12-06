@@ -30,10 +30,12 @@ enum ReferencePrecision {
 impl ReferenceRouteValue {
     fn project(self, projections: &[StorageProjection]) -> Self {
         match self {
-            Self::Capture(value) => Self::Capture(projections.iter().copied()
-                .fold(value, |value, projection| value.project(projection))),
-            Self::Locations(targets, loan) => Self::Locations(targets.into_iter()
-                .map(|target| target.project(projections)).collect(), loan),
+            Self::Capture(value) => {
+                Self::Capture(projections.iter().copied().fold(value, |value, projection| value.project(projection)))
+            }
+            Self::Locations(targets, loan) => {
+                Self::Locations(targets.into_iter().map(|target| target.project(projections)).collect(), loan)
+            }
             regions @ Self::Regions(_) => regions,
         }
     }
@@ -67,9 +69,12 @@ impl ReferenceRouteValue {
         let mut start = 0;
 
         for (index, projection) in projections.iter().enumerate() {
-            if matches!(projection, StorageProjection::NullableValue
-                | StorageProjection::ActiveUnionPayloadField { .. } | StorageProjection::UninitPayload)
-            {
+            if matches!(
+                projection,
+                StorageProjection::NullableValue
+                    | StorageProjection::ActiveUnionPayloadField { .. }
+                    | StorageProjection::UninitPayload
+            ) {
                 let end = index + 1;
 
                 self = self.project_reached(&projections[start..end], bind).without_inactive(lookup);
@@ -79,16 +84,20 @@ impl ReferenceRouteValue {
 
         if start < projections.len() {
             self.project_reached(&projections[start..], bind).without_inactive(lookup)
-        } else { self }
+        } else {
+            self
+        }
     }
 
     fn without_inactive<'a>(self, lookup: &impl Fn(&Target) -> Option<Cow<'a, ValueBinding>>) -> Self {
         match self {
-            Self::Capture(value) if value.binding().is_some_and(ValueBinding::is_no_payload) =>
-                Self::Locations(Vec::new(), None),
+            Self::Capture(value) if value.binding().is_some_and(ValueBinding::is_no_payload) => {
+                Self::Locations(Vec::new(), None)
+            }
             Self::Locations(mut targets, loan) => {
-                targets.retain(|target| target.previous || !target.is_exact()
-                    || !lookup(target).is_some_and(|value| value.is_no_payload()));
+                targets.retain(|target| {
+                    target.previous || !target.is_exact() || !lookup(target).is_some_and(|value| value.is_no_payload())
+                });
 
                 Self::Locations(targets, loan)
             }
@@ -140,7 +149,11 @@ impl State {
         source: super::Source,
         path: &StorageReferencePath,
     ) -> Option<Vec<Target>> {
-        let (step, operation) = path.steps().iter().enumerate().rev()
+        let (step, operation) = path
+            .steps()
+            .iter()
+            .enumerate()
+            .rev()
             .find(|(_, operation)| matches!(**operation, StorageReferenceStep::ReadAddress { .. }))?;
 
         let descriptor = path.prefix(operation.index(), step);
@@ -175,7 +188,8 @@ impl State {
 
         match self.follow_reference_route(values, start, path, root_borrow, None, RouteTail::Access(Some(bind)))? {
             ReferenceRouteValue::Locations(locations, loan) => Some(ReachedAccess {
-                address: AddressValue::from_targets(locations), loan,
+                address: AddressValue::from_targets(locations),
+                loan,
             }),
             ReferenceRouteValue::Regions(regions) => {
                 let mut address = AddressValue::from_targets(regions);
@@ -212,14 +226,22 @@ impl State {
         let staged = self.pending.get(&invocation)?;
         let stage = Some((staged, root));
 
-        let reached = self.follow_reference_route(values,
-            ReferenceRouteValue::Locations(vec![root.clone()], None), path, None, stage, RouteTail::Access(None))?;
+        let reached = self.follow_reference_route(
+            values,
+            ReferenceRouteValue::Locations(vec![root.clone()], None),
+            path,
+            None,
+            stage,
+            RouteTail::Access(None),
+        )?;
 
         let targets = self.mutation_route(reached, indirect, stage)?;
 
         let targets = if let Some(continuation) = continuation {
             self.follow_effect_path_in(values, targets, continuation, stage)?
-        } else { targets };
+        } else {
+            targets
+        };
 
         let mut physical = Vec::new();
 
@@ -230,8 +252,10 @@ impl State {
                 let projections = target.footprint.projections();
 
                 let regions = self.actual_borrow_choices(&target.footprint, stage).or_else(|| {
-                    (!bounds.is_unknown() && !bounds.is_displaced() && super::super::model::Place::inline_projections(projections))
-                        .then(|| bounds.targets.iter().map(|region| region.project(projections)).collect())
+                    (!bounds.is_unknown()
+                        && !bounds.is_displaced()
+                        && super::super::model::Place::inline_projections(projections))
+                    .then(|| bounds.targets.iter().map(|region| region.project(projections)).collect())
                 })?;
 
                 physical.extend(regions.into_iter().map(StorageMutationTarget::bounded));
@@ -254,16 +278,28 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn captured_cleanup_effects(
-        &self, values: &bray_symbols::SemanticValueStore, value: &StorageCapturedValue,
-        path: &StorageReferencePath, ty: TypeId, include_inline: bool,
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        value: &StorageCapturedValue,
+        path: &StorageReferencePath,
+        ty: TypeId,
+        include_inline: bool,
     ) -> Option<Vec<bray_bound_tree::StorageEffect>> {
-        let reached = self.follow_reference_route(values, ReferenceRouteValue::Capture(value.clone()), path,
-            None, None, RouteTail::Payload)?;
+        let reached = self.follow_reference_route(
+            values,
+            ReferenceRouteValue::Capture(value.clone()),
+            path,
+            None,
+            None,
+            RouteTail::Payload,
+        )?;
 
         Some(match reached {
             ReferenceRouteValue::Capture(value) if !include_inline => value.capture_cleanup(ty).into_iter().collect(),
             ReferenceRouteValue::Capture(_) => return None,
-            ReferenceRouteValue::Locations(targets, _) => targets.iter().filter_map(|target| self.capture_cleanup(target, ty, include_inline)).collect(),
+            ReferenceRouteValue::Locations(targets, _) => {
+                targets.iter().filter_map(|target| self.capture_cleanup(target, ty, include_inline)).collect()
+            }
             ReferenceRouteValue::Regions(regions) => vec![self.bounded_cleanup(&regions, ty, include_inline)],
         })
     }
@@ -287,8 +323,12 @@ impl State {
     }
 
     fn reference_effect_targets_in(
-        &self, values: &bray_symbols::SemanticValueStore, start: Target,
-        path: Option<&StorageReferencePath>, indirect: bool, staged: Option<(&Transfer, &Target)>,
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        start: Target,
+        path: Option<&StorageReferencePath>,
+        indirect: bool,
+        staged: Option<(&Transfer, &Target)>,
     ) -> Option<Vec<StorageMutationTarget>> {
         let footprint = start.clone();
         let start = ReferenceRouteValue::Locations(vec![start], None);
@@ -324,8 +364,11 @@ impl State {
     }
 
     fn follow_effect_path_in(
-        &self, values: &bray_symbols::SemanticValueStore, targets: Vec<StorageMutationTarget>,
-        path: &StorageReferencePath, staged: Option<(&Transfer, &Target)>,
+        &self,
+        values: &bray_symbols::SemanticValueStore,
+        targets: Vec<StorageMutationTarget>,
+        path: &StorageReferencePath,
+        staged: Option<(&Transfer, &Target)>,
     ) -> Option<Vec<StorageMutationTarget>> {
         if path.steps().is_empty() {
             return Some(targets.into_iter().map(|target| target.project(path.projections())).collect());
@@ -335,7 +378,10 @@ impl State {
         let mut reached = Vec::new();
 
         for target in targets {
-            if let Some(actual) = target.address.and_then(|address| self.reference_effect_targets_in(values, address, Some(path), false, staged)) {
+            if let Some(actual) = target
+                .address
+                .and_then(|address| self.reference_effect_targets_in(values, address, Some(path), false, staged))
+            {
                 reached.extend(actual);
             } else if owning {
                 // Owning storage bounds its backing even when activation cannot
@@ -358,8 +404,11 @@ impl State {
         match reached {
             ReferenceRouteValue::Capture(value) if indirect => value.mutation_targets(),
             ReferenceRouteValue::Capture(_) => None,
-            ReferenceRouteValue::Locations(locations, _) => StorageMutationTarget::resolve_locations(
-                locations, indirect, |location| self.reached_route_binding(&location, staged)?.mutation_targets()),
+            ReferenceRouteValue::Locations(locations, _) => {
+                StorageMutationTarget::resolve_locations(locations, indirect, |location| {
+                    self.reached_route_binding(&location, staged)?.mutation_targets()
+                })
+            }
             ReferenceRouteValue::Regions(regions) if !indirect => {
                 Some(regions.into_iter().map(StorageMutationTarget::bounded).collect())
             }
@@ -385,7 +434,14 @@ impl State {
         value: &StorageCapturedValue,
         path: &StorageReferencePath,
     ) -> Option<ReferenceRouteValue> {
-        self.follow_reference_route(values, ReferenceRouteValue::Capture(value.clone()), path, None, None, RouteTail::Access(None))
+        self.follow_reference_route(
+            values,
+            ReferenceRouteValue::Capture(value.clone()),
+            path,
+            None,
+            None,
+            RouteTail::Access(None),
+        )
     }
 
     fn reference_locations_in<'a>(
@@ -418,7 +474,11 @@ impl State {
         let lookup = |target: &Target| self.reached_route_binding(target, staged);
         let mut selected = 0;
         let read_payload = matches!(tail, RouteTail::Payload);
-        let mut bind = match tail { RouteTail::Access(bind) => bind, RouteTail::Payload => None };
+
+        let mut bind = match tail {
+            RouteTail::Access(bind) => bind,
+            RouteTail::Payload => None,
+        };
 
         for (step, operation) in path.steps().iter().copied().enumerate() {
             let index = operation.index();
@@ -432,8 +492,9 @@ impl State {
             let (pointer, consumes) = match operation {
                 StorageReferenceStep::ReadBorrow { .. } => (None, false),
                 StorageReferenceStep::ReadAddress { .. } => (None, true),
-                StorageReferenceStep::Backing { pointer: Some(pointer), .. } =>
-                    (Some(StorageProjection::ProductField(pointer)), true),
+                StorageReferenceStep::Backing { pointer: Some(pointer), .. } => {
+                    (Some(StorageProjection::ProductField(pointer)), true)
+                }
                 StorageReferenceStep::Backing { pointer: None, .. } => {
                     reached = match reached {
                         ReferenceRouteValue::Capture(value) => {
@@ -447,7 +508,9 @@ impl State {
 
                             if let Some(actual) = backing.actual_targets() {
                                 ReferenceRouteValue::Locations(actual, None)
-                            } else { ReferenceRouteValue::Regions(backing.regions()?) }
+                            } else {
+                                ReferenceRouteValue::Regions(backing.regions()?)
+                            }
                         }
                         ReferenceRouteValue::Locations(owners, _) => {
                             let mut targets = std::collections::BTreeSet::new();
@@ -472,8 +535,11 @@ impl State {
 
                             let targets = targets.into_iter().collect();
 
-                            if actual { ReferenceRouteValue::Locations(targets, None) }
-                            else { ReferenceRouteValue::Regions(targets) }
+                            if actual {
+                                ReferenceRouteValue::Locations(targets, None)
+                            } else {
+                                ReferenceRouteValue::Regions(targets)
+                            }
                         }
                         ReferenceRouteValue::Regions(..) => return None,
                     };
@@ -502,7 +568,15 @@ impl State {
 
                         let (targets, precision) = self.reference_step_targets(values, operation, binding, staged)?;
 
-                        (targets.iter().cloned().collect::<Vec<_>>(), if borrow_read { binding.borrow_capability() } else { None }, precision)
+                        (
+                            targets.iter().cloned().collect::<Vec<_>>(),
+                            if borrow_read {
+                                binding.borrow_capability()
+                            } else {
+                                None
+                            },
+                            precision,
+                        )
                     }
                     ReferenceRouteValue::Locations(locations, _) => {
                         let mut targets = BTreeSet::new();
@@ -518,7 +592,8 @@ impl State {
 
                             let loan = binding.borrow_capability();
 
-                            let (reached, reached_precision) = self.reference_step_targets(values, operation, &binding, staged)?;
+                            let (reached, reached_precision) =
+                                self.reference_step_targets(values, operation, &binding, staged)?;
 
                             targets.extend(reached.iter().cloned());
                             precision = precision.min(reached_precision);
@@ -610,8 +685,9 @@ impl State {
                     (!reference.is_unknown()).then_some((Cow::Borrowed(&reference.targets), precision))
                 }
             }
-            StorageReferenceStep::Backing { pointer: None, .. } =>
-                unreachable!("structural backing has no descriptor read"),
+            StorageReferenceStep::Backing { pointer: None, .. } => {
+                unreachable!("structural backing has no descriptor read")
+            }
         }
     }
 
@@ -625,17 +701,24 @@ impl State {
         self.typed_route_targets(reference, ty, staged).or_else(|| {
             let data = values.type_data(ty);
 
-            let bray_symbols::TypeData::Slice(element) = data else { return None; };
+            let bray_symbols::TypeData::Slice(element) = data else {
+                return None;
+            };
 
             // A slice view keeps established element regions. Bounds cannot
             // supply a layout or turn a dynamic selector into one cell.
-            (!reference.is_unknown() && !reference.is_displaced() && !reference.nullable && !reference.targets.is_empty()
+            (!reference.is_unknown()
+                && !reference.is_displaced()
+                && !reference.nullable
+                && !reference.targets.is_empty()
                 && reference.targets.iter().all(|reached| {
                     let declared = self.route_declared_type(reached, staged);
 
-                    !reached.previous && (!reference.is_bounded() || !reached.is_exact())
+                    !reached.previous
+                        && (!reference.is_bounded() || !reached.is_exact())
                         && (declared == Some(ty) || declared == Some(*element))
-                })).then_some(&reference.targets)
+                }))
+            .then_some(&reference.targets)
         })
     }
 }

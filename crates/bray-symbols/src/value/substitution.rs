@@ -144,7 +144,10 @@ impl<I: UncheckedIds> GenericSubstitutionData<I> {
     ) -> Self {
         Self {
             owner,
-            bindings: bindings.into_iter().map(|(parameter, argument)| GenericBinding { parameter, argument }).collect(),
+            bindings: bindings
+                .into_iter()
+                .map(|(parameter, argument)| GenericBinding { parameter, argument })
+                .collect(),
         }
     }
 }
@@ -179,10 +182,7 @@ impl GenericSubstitutionData {
         let bindings = parameters
             .into_iter()
             .zip(arguments)
-            .map(|(parameter, argument)| GenericBinding {
-                parameter,
-                argument,
-            })
+            .map(|(parameter, argument)| GenericBinding { parameter, argument })
             .collect();
 
         Self { owner, bindings }.checked()
@@ -204,17 +204,11 @@ impl GenericSubstitutionData {
 
     /// Returns the argument bound to an exact generic parameter.
     pub fn argument_for(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
-        self.bindings
-            .iter()
-            .find(|binding| binding.parameter == parameter)
-            .map(|binding| binding.argument)
+        self.bindings.iter().find(|binding| binding.parameter == parameter).map(|binding| binding.argument)
     }
 
     pub(super) fn with_owner(&self, owner: GenericOwnerId) -> Self {
-        Self {
-            owner,
-            bindings: Arc::clone(&self.bindings),
-        }
+        Self { owner, bindings: Arc::clone(&self.bindings) }
     }
 }
 
@@ -230,8 +224,7 @@ mod tests {
     use crate::{
         AnySymbolId, ConstantTermData, FunctionSymbolId, GenericArgument, GenericArgumentKind,
         GenericConstParameterSymbolId, GenericParameterSymbolId, GenericSubstitutionData,
-        GenericSubstitutionShapeError, GenericTypeParameterSymbolId, SemanticValueStore,
-        StructFieldSymbolId, SymbolId,
+        GenericSubstitutionShapeError, GenericTypeParameterSymbolId, SemanticValueStore, StructFieldSymbolId, SymbolId,
     };
 
     use super::GenericOwnerId;
@@ -252,11 +245,9 @@ mod tests {
     fn generic_parameter_categories_are_exact() {
         let symbol = SymbolId::new(5);
 
-        let type_parameter =
-            GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(symbol));
+        let type_parameter = GenericParameterSymbolId::from(GenericTypeParameterSymbolId::from_symbol_id(symbol));
 
-        let const_parameter =
-            GenericParameterSymbolId::from(GenericConstParameterSymbolId::from_symbol_id(symbol));
+        let const_parameter = GenericParameterSymbolId::from(GenericConstParameterSymbolId::from_symbol_id(symbol));
 
         assert_ne!(type_parameter.kind(), const_parameter.kind());
     }
@@ -289,10 +280,7 @@ mod tests {
                 [GenericParameterSymbolId::from(type_parameter)],
                 std::iter::empty::<GenericArgument>(),
             ),
-            Err(GenericSubstitutionShapeError::ArgumentCountMismatch {
-                parameter_count: 1,
-                argument_count: 0,
-            })
+            Err(GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 1, argument_count: 0 })
         );
 
         assert_eq!(

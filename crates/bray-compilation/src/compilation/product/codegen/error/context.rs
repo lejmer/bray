@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText,
-    DiagnosticNativeProductFailureDetail,
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
 };
 
 pub(super) fn failure_detail(
@@ -22,16 +21,10 @@ pub(super) fn foreign_failure_field(
     name: &'static str,
     value: &impl bray_diagnostics::DiagnosticForeignSource,
 ) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(value)),
-    )
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(value)))
 }
 
-pub(super) fn path_failure_field(
-    name: &'static str,
-    value: impl Into<std::path::PathBuf>,
-) -> DiagnosticFailureField {
+pub(super) fn path_failure_field(name: &'static str, value: impl Into<std::path::PathBuf>) -> DiagnosticFailureField {
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Path(value.into()))
 }
 
@@ -40,12 +33,7 @@ pub(super) fn identity_failure_detail(
     name: &'static str,
     identity: &impl std::hash::Hash,
 ) -> DiagnosticNativeProductFailureDetail {
-    failure_detail(
-        reason,
-        [crate::fact::diagnostic_context::identity_field(
-            name, identity,
-        )],
-    )
+    failure_detail(reason, [crate::fact::diagnostic_context::identity_field(name, identity)])
 }
 
 pub(super) const fn protected_frame_abi_operation(

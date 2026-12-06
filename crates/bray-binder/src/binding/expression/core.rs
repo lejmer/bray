@@ -1,14 +1,13 @@
 use bray_bound_tree::{
-    BoundAssignmentExpression, BoundBinaryExpression, BoundErrorExpression, BoundExpression,
-    BoundExpressionId, BoundNodeOrigin, BoundSliceBounds, BoundStructuredExpression,
-    BoundStructuredExpressionKind, BoundTypeReference, BoundUnaryExpression,
+    BoundAssignmentExpression, BoundBinaryExpression, BoundErrorExpression, BoundExpression, BoundExpressionId,
+    BoundNodeOrigin, BoundSliceBounds, BoundStructuredExpression, BoundStructuredExpressionKind, BoundTypeReference,
+    BoundUnaryExpression,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{BorrowKind, LocalScopeId, TypeId};
 use bray_syntax::{
-    BorrowExpressionSyntax, ExpressionSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax,
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    TypeExpressionSyntax, walk_syntax_node,
+    BorrowExpressionSyntax, ExpressionSyntax, PrimaryExpressionSyntax, SliceIndexOperationSyntax, SourceSyntaxNode,
+    SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax, walk_syntax_node,
 };
 
 use super::super::block::BlockBindingOperations;
@@ -39,10 +38,7 @@ impl ExpressionBinder {
         }
     }
 
-    pub(crate) const fn with_unresolved_name_diagnostics(
-        path_context: PathBindingContext,
-        error_type: TypeId,
-    ) -> Self {
+    pub(crate) const fn with_unresolved_name_diagnostics(path_context: PathBindingContext, error_type: TypeId) -> Self {
         Self {
             path_context,
             error_type,
@@ -78,10 +74,7 @@ impl ExpressionBinder {
             return self.bind_call_member(binder, &member, member_origin, call);
         }
 
-        let expression = if syntax
-            .operator_token()
-            .is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword)
-        {
+        let expression = if syntax.operator_token().is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword) {
             self.bind_pattern_condition(binder, scope, scope, syntax)?
         } else if let Some(primary) = syntax.primary_expression() {
             self.bind_primary(binder, scope, &primary)?
@@ -114,9 +107,7 @@ impl ExpressionBinder {
 
         let origin = binder.source_origin(syntax);
 
-        let recovered = syntax.is_recovered()
-            || operands.len() > 2
-            || binder.children_are_recovered(&operands, &[]);
+        let recovered = syntax.is_recovered() || operands.len() > 2 || binder.children_are_recovered(&operands, &[]);
 
         let expression = if operator_kind == SyntaxKind::DotDotToken {
             BoundExpression::Structured(BoundStructuredExpression::new(
@@ -129,23 +120,15 @@ impl ExpressionBinder {
                 recovered,
             ))
         } else if let Some(operator) = classify_assignment_operator(operator_kind) {
-            BoundExpression::Assignment(BoundAssignmentExpression::new(
-                origin, operator, operands, None, recovered,
-            ))
+            BoundExpression::Assignment(BoundAssignmentExpression::new(origin, operator, operands, None, recovered))
         } else if operands.len() == 1 {
-            let operator =
-                classify_operator(operator_kind).ok_or(BindingError::UnsupportedSyntax)?;
+            let operator = classify_operator(operator_kind).ok_or(BindingError::UnsupportedSyntax)?;
 
-            BoundExpression::Unary(BoundUnaryExpression::new(
-                origin, operator, operands, None, recovered,
-            ))
+            BoundExpression::Unary(BoundUnaryExpression::new(origin, operator, operands, None, recovered))
         } else {
-            let operator =
-                classify_operator(operator_kind).ok_or(BindingError::UnsupportedSyntax)?;
+            let operator = classify_operator(operator_kind).ok_or(BindingError::UnsupportedSyntax)?;
 
-            BoundExpression::Binary(BoundBinaryExpression::new(
-                origin, operator, operands, None, recovered,
-            ))
+            BoundExpression::Binary(BoundBinaryExpression::new(origin, operator, operands, None, recovered))
         };
 
         self.push(binder, expression)
@@ -161,20 +144,15 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let loop_target = matches!(
-            kind,
-            BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop
-        )
-        .then(|| ControlTarget::new(ControlTargetKind::Loop, SyntaxAnchor::from_node(&syntax)));
+        let loop_target = matches!(kind, BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop)
+            .then(|| ControlTarget::new(ControlTargetKind::Loop, SyntaxAnchor::from_node(&syntax)));
 
         if let Some(target) = loop_target {
             binder.push_control_target(target);
         }
 
-        let captures_yield = !matches!(
-            kind,
-            BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop
-        );
+        let captures_yield =
+            !matches!(kind, BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop);
 
         let children = self.bind_semantic_children(binder, scope, syntax, captures_yield);
 
@@ -192,19 +170,10 @@ impl ExpressionBinder {
             && kind == BoundStructuredExpressionKind::Panic
             && Self::reject_panic_arguments(binder, syntax);
 
-        let recovered = syntax_recovered
-            || binder.children_are_recovered(&operands, &blocks)
-            || invalid_arguments;
+        let recovered = syntax_recovered || binder.children_are_recovered(&operands, &blocks) || invalid_arguments;
 
-        let mut expression = BoundStructuredExpression::new(
-            binder.source_origin(&syntax),
-            kind,
-            operands,
-            blocks,
-            [],
-            None,
-            recovered,
-        );
+        let mut expression =
+            BoundStructuredExpression::new(binder.source_origin(&syntax), kind, operands, blocks, [], None, recovered);
 
         if kind == BoundStructuredExpressionKind::Borrow {
             let Some(borrow) = syntax.cast::<BorrowExpressionSyntax>() else {
@@ -392,12 +361,8 @@ impl ExpressionBinder {
         access: NameAccess,
     ) -> PathBindingContext {
         match self.path_context.module() {
-            Some(module) => {
-                PathBindingContext::new(scope, module, self.path_context.module_owner(), access)
-            }
-            None => {
-                PathBindingContext::without_module(scope, self.path_context.module_owner(), access)
-            }
+            Some(module) => PathBindingContext::new(scope, module, self.path_context.module_owner(), access),
+            None => PathBindingContext::without_module(scope, self.path_context.module_owner(), access),
         }
     }
 
@@ -441,16 +406,10 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        self.push(
-            binder,
-            BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)),
-        )
+        self.push(binder, BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)))
     }
 
-    fn push_missing_error<C>(
-        &self,
-        binder: &mut Binder<'_, C>,
-    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    fn push_missing_error<C>(&self, binder: &mut Binder<'_, C>) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
@@ -530,9 +489,8 @@ where
 mod tests {
     use crate::query::test_support::TestFixture;
     use bray_bound_tree::{
-        BoundAssignmentOperator, BoundControlTransferKind, BoundExpression, BoundLiteralKind,
-        BoundOperator, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
-        walk_bound_tree,
+        BoundAssignmentOperator, BoundControlTransferKind, BoundExpression, BoundLiteralKind, BoundOperator,
+        BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, walk_bound_tree,
     };
 
     #[test]
@@ -603,26 +561,16 @@ mod tests {
 
         let root_scope = binder.unit().root_scope();
 
-        let path_context =
-            crate::binding::test_support::internal_path_context(&binding_context, root_scope);
+        let path_context = crate::binding::test_support::internal_path_context(&binding_context, root_scope);
 
-        let block = match binder.bind_callable_body_block(
-            root_scope,
-            &syntax,
-            path_context,
-            fixture.declared_type,
-        ) {
+        let block = match binder.bind_callable_body_block(root_scope, &syntax, path_context, fixture.declared_type) {
             Ok(block) => block,
             Err(error) => panic!("valid expression block must bind: {error:?}"),
         };
 
         let result = binder.finish();
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "unexpected diagnostics: {:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "unexpected diagnostics: {:?}", result.diagnostics());
 
         let mut saw_add = false;
         let mut saw_add_assignment = false;
@@ -665,28 +613,21 @@ mod tests {
             assert!(expression.ty().is_none());
 
             match expression {
-                BoundExpression::Binary(expression)
-                    if expression.operator() == BoundOperator::Add =>
-                {
+                BoundExpression::Binary(expression) if expression.operator() == BoundOperator::Add => {
                     saw_add = true;
                 }
-                BoundExpression::Assignment(expression)
-                    if expression.operator() == BoundAssignmentOperator::Add =>
-                {
+                BoundExpression::Assignment(expression) if expression.operator() == BoundAssignmentOperator::Add => {
                     saw_add_assignment = true;
                 }
                 BoundExpression::Call(expression)
                     if expression.arguments().len() == 1
                         && expression.generic_arguments().len() == 2
-                        && expression.arguments()[0]
-                            .name()
-                            .is_some_and(|name| name.as_str() == "value") =>
+                        && expression.arguments()[0].name().is_some_and(|name| name.as_str() == "value") =>
                 {
                     saw_call = true;
                 }
                 BoundExpression::Conversion(expression)
-                    if expression.target_syntax().syntax_kind()
-                        == bray_syntax::SyntaxKind::TypeExpression =>
+                    if expression.target_syntax().syntax_kind() == bray_syntax::SyntaxKind::TypeExpression =>
                 {
                     saw_conversion = true;
                 }
@@ -721,17 +662,13 @@ mod tests {
                         panic!("slice expression must preserve its exact bound shape");
                     };
 
-                    saw_omitted_lower_slice_bound |=
-                        bounds.lower().is_none() && bounds.upper().is_some();
+                    saw_omitted_lower_slice_bound |= bounds.lower().is_none() && bounds.upper().is_some();
 
-                    saw_omitted_upper_slice_bound |=
-                        bounds.lower().is_some() && bounds.upper().is_none();
+                    saw_omitted_upper_slice_bound |= bounds.lower().is_some() && bounds.upper().is_none();
 
                     saw_bounded_slice |= bounds.lower().is_some() && bounds.upper().is_some();
                 }
-                BoundExpression::Literal(expression)
-                    if expression.kind() == BoundLiteralKind::Integer =>
-                {
+                BoundExpression::Literal(expression) if expression.kind() == BoundLiteralKind::Integer => {
                     saw_integer_literal = true;
                 }
                 BoundExpression::Structured(expression)
@@ -756,23 +693,18 @@ mod tests {
                     saw_match_pattern = true;
                 }
                 BoundExpression::ControlTransfer(expression)
-                    if expression.kind() == BoundControlTransferKind::Break
-                        && expression.target().is_some() =>
+                    if expression.kind() == BoundControlTransferKind::Break && expression.target().is_some() =>
                 {
                     saw_targeted_break = true;
                 }
                 BoundExpression::ControlTransfer(expression)
-                    if expression.kind() == BoundControlTransferKind::Return
-                        && expression.target().is_some() =>
+                    if expression.kind() == BoundControlTransferKind::Return && expression.target().is_some() =>
                 {
                     saw_targeted_return = true;
                 }
                 BoundExpression::AnonymousCallable(_) => saw_lambda = true,
                 BoundExpression::Await(expression) => {
-                    assert_eq!(
-                        expression.resolution(),
-                        bray_bound_tree::BoundAwaitResolution::Pending
-                    );
+                    assert_eq!(expression.resolution(), bray_bound_tree::BoundAwaitResolution::Pending);
 
                     saw_await = true;
                 }
@@ -786,8 +718,7 @@ mod tests {
                     }
                 }
                 BoundExpression::Structured(expression)
-                    if expression.kind() == BoundStructuredExpressionKind::With
-                        && expression.patterns().len() == 1 =>
+                    if expression.kind() == BoundStructuredExpressionKind::With && expression.patterns().len() == 1 =>
                 {
                     saw_with_pattern = true;
                 }
@@ -842,15 +773,9 @@ mod tests {
 
         let root_scope = binder.unit().root_scope();
 
-        let path_context =
-            crate::binding::test_support::internal_path_context(&binding_context, root_scope);
+        let path_context = crate::binding::test_support::internal_path_context(&binding_context, root_scope);
 
-        let block = match binder.bind_callable_body_block(
-            root_scope,
-            &syntax,
-            path_context,
-            fixture.declared_type,
-        ) {
+        let block = match binder.bind_callable_body_block(root_scope, &syntax, path_context, fixture.declared_type) {
             Ok(block) => block,
             Err(error) => panic!("malformed expression block must recover: {error:?}"),
         };
@@ -869,9 +794,7 @@ mod tests {
             panic!("recovered block must retain its expression item");
         };
 
-        let Some(BoundExpression::UnqualifiedVariant(expression)) =
-            result.unit().tree().expression(*expression)
-        else {
+        let Some(BoundExpression::UnqualifiedVariant(expression)) = result.unit().tree().expression(*expression) else {
             panic!("unresolved name must retain contextual variant lookup");
         };
 
@@ -896,15 +819,9 @@ mod tests {
 
         let root_scope = binder.unit().root_scope();
 
-        let path_context =
-            crate::binding::test_support::internal_path_context(&binding_context, root_scope);
+        let path_context = crate::binding::test_support::internal_path_context(&binding_context, root_scope);
 
-        let block = match binder.bind_callable_body_block(
-            root_scope,
-            &syntax,
-            path_context,
-            fixture.declared_type,
-        ) {
+        let block = match binder.bind_callable_body_block(root_scope, &syntax, path_context, fixture.declared_type) {
             Ok(block) => block,
             Err(error) => panic!("malformed expressions must recover: {error:?}"),
         };
@@ -930,16 +847,9 @@ mod tests {
         assert_eq!(call.generic_arguments().len(), 2);
         assert_eq!(call.arguments().len(), 1);
 
-        assert_eq!(
-            call.arguments()[0]
-                .name()
-                .map(bray_symbols::SymbolName::as_str),
-            Some("value")
-        );
+        assert_eq!(call.arguments()[0].name().map(bray_symbols::SymbolName::as_str), Some("value"));
 
-        let Some(BoundExpression::ErrorConversion(conversion)) =
-            result.unit().tree().expression(*conversion)
-        else {
+        let Some(BoundExpression::ErrorConversion(conversion)) = result.unit().tree().expression(*conversion) else {
             panic!("malformed conversion must retain conversion recovery");
         };
 
@@ -985,26 +895,16 @@ mod tests {
 
         let root_scope = binder.unit().root_scope();
 
-        let path_context =
-            crate::binding::test_support::internal_path_context(&binding_context, root_scope);
+        let path_context = crate::binding::test_support::internal_path_context(&binding_context, root_scope);
 
-        let block = match binder.bind_callable_body_block(
-            root_scope,
-            &syntax,
-            path_context,
-            fixture.declared_type,
-        ) {
+        let block = match binder.bind_callable_body_block(root_scope, &syntax, path_context, fixture.declared_type) {
             Ok(block) => block,
             Err(error) => panic!("binding must succeed: {error:?}"),
         };
 
         let result = binder.finish();
 
-        assert!(
-            result.diagnostics().is_empty(),
-            "{:?}",
-            result.diagnostics()
-        );
+        assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
         let mut explicit_construction = false;
         let mut expected_construction = false;

@@ -6,9 +6,9 @@ use crate::ExecutionCondition;
 
 type Selection = BTreeSet<(ExecutionCondition, bool)>;
 
-pub(in crate::analysis) use crate::execution_guarantees::ExecutionDeferredValue as DeferredValue;
 pub(super) use crate::execution_guarantees::ExecutionDeferredInvocation as DeferredInvocation;
-pub(super) use crate::execution_guarantees::{deferred_selection as selection, deferred_possible as possible};
+pub(in crate::analysis) use crate::execution_guarantees::ExecutionDeferredValue as DeferredValue;
+pub(super) use crate::execution_guarantees::{deferred_possible as possible, deferred_selection as selection};
 
 impl DeferredValue {
     pub(super) fn join_values(
@@ -17,11 +17,12 @@ impl DeferredValue {
         current_fact: &impl Fn(&ExecutionCondition) -> bool,
         context: &Selection,
     ) {
-        for guard in self.unknown.iter_mut().map(|candidate| &mut candidate.selection).chain(
-            self.producers
-                .values_mut()
-                .map(|candidate| &mut candidate.selection),
-        ) {
+        for guard in self
+            .unknown
+            .iter_mut()
+            .map(|candidate| &mut candidate.selection)
+            .chain(self.producers.values_mut().map(|candidate| &mut candidate.selection))
+        {
             guard.retain(|(condition, _)| current_fact(condition));
 
             guard.extend(context.iter().cloned());
@@ -35,8 +36,7 @@ impl DeferredValue {
                 .flat_map(|(condition, holds)| {
                     let mut facts = BTreeSet::new();
 
-                    substitution.value(condition)
-                        .assume(*holds, &mut facts);
+                    substitution.value(condition).assume(*holds, &mut facts);
 
                     facts
                 })
@@ -44,7 +44,11 @@ impl DeferredValue {
         }
 
         for candidate in self.producers.values_mut() {
-            let stale = candidate.entry.assumptions.iter().chain(&candidate.entry.trusted_assumptions)
+            let stale = candidate
+                .entry
+                .assumptions
+                .iter()
+                .chain(&candidate.entry.trusted_assumptions)
                 .any(|(condition, _)| !current_fact(condition));
 
             if stale {
@@ -59,7 +63,6 @@ impl DeferredValue {
             }
         }
     }
-
 }
 
 #[cfg(test)]
@@ -73,51 +76,96 @@ mod tests {
     use std::sync::Arc;
 
     fn carried(state: &ExecutionState) -> &DeferredValue {
-        state.expressions.values().find_map(|value| value.deferred_value().map(Arc::as_ref))
+        state
+            .expressions
+            .values()
+            .find_map(|value| value.deferred_value().map(Arc::as_ref))
             .expect("the state retains the evaluated frame")
     }
 
     #[test]
     fn frame_moves_freeze_copy_guards_and_do_not_import_old_loop_incarnations() {
         let (_, expressions) = expression_unit(BoundUnitId::new(92), |tree, origin| {
-            [0, 1].map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))).to_vec()
+            [0, 1]
+                .map(|_| push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type()))))
+                .to_vec()
         });
 
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
         let place = ExecutionPlace::slot(0);
         let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(92), 6);
-        let source = ExecutionCondition::opaque_scalar(ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone())));
+
+        let source = ExecutionCondition::opaque_scalar(ExecutionCondition::new(crate::ExecutionConditionKind::Joined(
+            join,
+            place.clone(),
+        )));
 
         let captured = ExecutionCondition::opaque_scalar(ExecutionCondition::new(
-            crate::ExecutionConditionKind::Expression(expressions[1])));
+            crate::ExecutionConditionKind::Expression(expressions[1]),
+        ));
 
         let mut state = ExecutionState::default();
 
         state.current.insert(place.clone(), source.clone());
         state.assumptions.insert((source.clone(), true));
 
-        state.expressions.insert(expressions[0], owner.clone().with_deferred_value(Arc::new(DeferredValue {
-            producers: [(expressions[0].into(), DeferredInvocation { callee: None, transition: None,
-                entry: Arc::new(ExecutionCallEvidence {
-                    outputs: Default::default(),
-                    arguments: [(ValueName::initial(&place), captured.clone())].into(),
-                    assumptions: [(captured.clone(), true), (source.clone(), true)].into(),
-                    pending_execution: true,
-                    ..Default::default()
-                }), completed: None, reports: Default::default(), selection: Default::default(),
-            })].into(),
-            unknown: Some(DeferredInvocation { callee: None, transition: None, entry: (), completed: None, reports: Default::default(), selection: [(source.clone(), true)].into() }),
-        })));
+        state.expressions.insert(
+            expressions[0],
+            owner.clone().with_deferred_value(Arc::new(DeferredValue {
+                producers: [(
+                    expressions[0].into(),
+                    DeferredInvocation {
+                        callee: None,
+                        transition: None,
+                        entry: Arc::new(ExecutionCallEvidence {
+                            outputs: Default::default(),
+                            arguments: [(ValueName::initial(&place), captured.clone())].into(),
+                            assumptions: [(captured.clone(), true), (source.clone(), true)].into(),
+                            pending_execution: true,
+                            ..Default::default()
+                        }),
+                        completed: None,
+                        reports: Default::default(),
+                        selection: Default::default(),
+                    },
+                )]
+                .into(),
+                unknown: Some(DeferredInvocation {
+                    callee: None,
+                    transition: None,
+                    entry: (),
+                    completed: None,
+                    reports: Default::default(),
+                    selection: [(source.clone(), true)].into(),
+                }),
+            })),
+        );
 
         let middle = ExecutionCondition::result();
 
-        state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&[(owner.clone(), middle.clone())].into(), &[(owner, middle.clone())].into()), true);
-        assert!(carried(&state).producers[&expressions[0].into()].entry.assumptions.contains(&(captured.clone(), true)));
+        state.join_values(
+            &crate::execution_guarantees::ExecutionSubstitution::new(
+                &[(owner.clone(), middle.clone())].into(),
+                &[(owner, middle.clone())].into(),
+            ),
+            true,
+        );
+
+        assert!(
+            carried(&state).producers[&expressions[0].into()].entry.assumptions.contains(&(captured.clone(), true))
+        );
+
         assert!(carried(&state).producers[&expressions[0].into()].selection.contains(&(source.clone(), true)));
 
         state.current.insert(place, ExecutionCondition::boolean(false));
 
-        state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&[(middle.clone(), middle.clone())].into(), &[(middle.clone(), middle.clone())].into()), true);
+        state.join_values(
+            &crate::execution_guarantees::ExecutionSubstitution::new(
+                &[(middle.clone(), middle.clone())].into(),
+                &[(middle.clone(), middle.clone())].into(),
+            ),
+            true,
+        );
 
         let unchanged = &carried(&state).producers[&expressions[0].into()];
 
@@ -125,7 +173,13 @@ mod tests {
 
         let target = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]));
 
-        state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&[(middle.clone(), target.clone())].into(), &[(middle, target.clone())].into()), true);
+        state.join_values(
+            &crate::execution_guarantees::ExecutionSubstitution::new(
+                &[(middle.clone(), target.clone())].into(),
+                &[(middle, target.clone())].into(),
+            ),
+            true,
+        );
 
         let moved = &carried(&state).producers[&expressions[0].into()];
 
@@ -157,32 +211,53 @@ mod tests {
 
             let mut state = ExecutionState::default();
 
-            state.expressions.insert(expressions[0], ExecutionCondition::result().with_deferred_value(Arc::new(DeferredValue {
-                producers: Default::default(),
-                unknown: Some(DeferredInvocation { callee: None, transition: None, entry: (), completed: None,
-                    reports: Default::default(), selection: [(copied, true)].into() }),
-            })));
+            state.expressions.insert(
+                expressions[0],
+                ExecutionCondition::result().with_deferred_value(Arc::new(DeferredValue {
+                    producers: Default::default(),
+                    unknown: Some(DeferredInvocation {
+                        callee: None,
+                        transition: None,
+                        entry: (),
+                        completed: None,
+                        reports: Default::default(),
+                        selection: [(copied, true)].into(),
+                    }),
+                })),
+            );
 
             let unchanged = [(ExecutionCondition::result(), ExecutionCondition::result())].into();
 
             state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&unchanged, &unchanged), true);
 
-            assert!(carried(&state).unknown.as_ref().expect("the frame keeps its unknown producer").selection.is_empty());
+            assert!(
+                carried(&state).unknown.as_ref().expect("the frame keeps its unknown producer").selection.is_empty()
+            );
         }
     }
 
     #[test]
     fn joining_frame_reports_preserves_output_channels_and_predecessors() {
         use bray_bound_tree::CallReportOutput::{DeferredAbnormal, DeferredCompleted};
-        use bray_symbols::{DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
 
-        let requirement = |ordinal| DependencyRequirement::direct(
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
-            DependencyRequirementKind::ValueDependencies);
+        use bray_symbols::{
+            DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+            DependencySubjectRoot,
+        };
 
-        let captured = |ordinal| Arc::new(bray_bound_tree::ReportDependencies {
-            requirements: [requirement(ordinal)].into(), ..Default::default()
-        });
+        let requirement = |ordinal| {
+            DependencyRequirement::direct(
+                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
+                DependencyRequirementKind::ValueDependencies,
+            )
+        };
+
+        let captured = |ordinal| {
+            Arc::new(bray_bound_tree::ReportDependencies {
+                requirements: [requirement(ordinal)].into(),
+                ..Default::default()
+            })
+        };
 
         let reports = |row, report| {
             let mut candidates = crate::dependency::ReportCandidates::default();
@@ -199,16 +274,30 @@ mod tests {
 
         use crate::execution_guarantees::FrameReportOwner::Boundary;
 
-        let mut first = DeferredInvocation { callee: None, transition: None,
-            entry: (), selection: Default::default(), completed: None,
-            reports: [(Boundary(DeferredCompleted), reports(Some(0), Arc::clone(&completed))),
-                (Boundary(panicked), reports(None, Arc::clone(&panic)))].into(),
+        let mut first = DeferredInvocation {
+            callee: None,
+            transition: None,
+            entry: (),
+            selection: Default::default(),
+            completed: None,
+            reports: [
+                (Boundary(DeferredCompleted), reports(Some(0), Arc::clone(&completed))),
+                (Boundary(panicked), reports(None, Arc::clone(&panic))),
+            ]
+            .into(),
         };
 
-        let second = DeferredInvocation { callee: None, transition: None,
-            entry: (), selection: Default::default(), completed: None,
-            reports: [(Boundary(DeferredCompleted), reports(Some(1), captured(2))),
-                (Boundary(cancelled), reports(None, captured(3)))].into(),
+        let second = DeferredInvocation {
+            callee: None,
+            transition: None,
+            entry: (),
+            selection: Default::default(),
+            completed: None,
+            reports: [
+                (Boundary(DeferredCompleted), reports(Some(1), captured(2))),
+                (Boundary(cancelled), reports(None, captured(3))),
+            ]
+            .into(),
         };
 
         assert!(first.merge_capture(&second));
@@ -228,10 +317,7 @@ mod tests {
     #[test]
     fn unrelated_value_joins_share_pending_evidence_without_modifying_predecessors() {
         let (_, source) = expression_unit(BoundUnitId::new(91), |tree, origin| {
-            vec![push_expression(
-                tree,
-                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-            )]
+            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
         });
 
         let expression = source[0];
@@ -259,7 +345,9 @@ mod tests {
             owner.clone().with_deferred_value(Arc::new(DeferredValue {
                 producers: [(
                     source.clone(),
-                    DeferredInvocation { callee: None, transition: None,
+                    DeferredInvocation {
+                        callee: None,
+                        transition: None,
                         entry: Arc::clone(&entry),
                         completed: None,
                         reports: Default::default(),
@@ -273,28 +361,37 @@ mod tests {
 
         let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
-        state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(
-            &[(unrelated, ExecutionCondition::boolean(true))].into(),
-            &Default::default()), true);
+        state.join_values(
+            &crate::execution_guarantees::ExecutionSubstitution::new(
+                &[(unrelated, ExecutionCondition::boolean(true))].into(),
+                &Default::default(),
+            ),
+            true,
+        );
 
-        assert!(Arc::ptr_eq(
-            &entry,
-            &carried(&state).producers[&source].entry
-        ));
+        assert!(Arc::ptr_eq(&entry, &carried(&state).producers[&source].entry));
 
         let renamed = ExecutionCondition::boolean(false);
 
         let owner = &state.expressions[&expression];
 
-        assert!(!state.owned_values(owner).any(|owned| owned == value),
-            "capturing extraction evidence does not make the future own its borrowed source");
+        assert!(
+            !state.owned_values(owner).any(|owned| owned == value),
+            "capturing extraction evidence does not make the future own its borrowed source"
+        );
 
-        assert!(state.witness_values(owner).any(|source| source == value),
-            "the future retains the existing source evidence for its checked extraction");
+        assert!(
+            state.witness_values(owner).any(|source| source == value),
+            "the future retains the existing source evidence for its checked extraction"
+        );
 
-        state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(
-            &[(value.clone(), renamed.clone())].into(),
-            &[(value.clone(), renamed.clone())].into()), true);
+        state.join_values(
+            &crate::execution_guarantees::ExecutionSubstitution::new(
+                &[(value.clone(), renamed.clone())].into(),
+                &[(value.clone(), renamed.clone())].into(),
+            ),
+            true,
+        );
 
         let completed = &carried(&state).producers[&source].entry;
 

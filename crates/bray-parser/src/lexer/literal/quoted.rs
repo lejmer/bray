@@ -3,14 +3,9 @@ use bray_syntax::SyntaxKind;
 
 use super::super::diagnostic;
 use super::super::scan::TokenScan;
-use super::super::text::{
-    character_len_at, first_character, make_token, text_size_from_usize, text_size_to_usize,
-};
+use super::super::text::{character_len_at, first_character, make_token, text_size_from_usize, text_size_to_usize};
 
-pub(in crate::lexer) fn scan_character_literal(
-    snapshot: &SourceSnapshot,
-    start: TextSize,
-) -> TokenScan {
+pub(in crate::lexer) fn scan_character_literal(snapshot: &SourceSnapshot, start: TextSize) -> TokenScan {
     let start_index = text_size_to_usize(start);
     let body_index = start_index + 1;
 
@@ -22,19 +17,13 @@ pub(in crate::lexer) fn scan_character_literal(
     };
 
     match snapshot.bytes().get(body).copied() {
-        Some(b'\'') => TokenScan::clean(make_token(
-            SyntaxKind::CharacterLiteralToken,
-            start,
-            text_size_from_usize(body + 1),
-        )),
-        Some(b'\n' | b'\r') | None => make_invalid_character_literal_token(
-            snapshot,
-            start,
-            CharacterLiteralError::Unterminated,
-        ),
-        Some(_) => {
-            make_invalid_character_literal_token(snapshot, start, CharacterLiteralError::Malformed)
+        Some(b'\'') => {
+            TokenScan::clean(make_token(SyntaxKind::CharacterLiteralToken, start, text_size_from_usize(body + 1)))
         }
+        Some(b'\n' | b'\r') | None => {
+            make_invalid_character_literal_token(snapshot, start, CharacterLiteralError::Unterminated)
+        }
+        Some(_) => make_invalid_character_literal_token(snapshot, start, CharacterLiteralError::Malformed),
     }
 }
 
@@ -60,11 +49,7 @@ pub(in crate::lexer) fn scan_string_literal(
                 ));
             }
             Some(b'\n' | b'\r') | None => {
-                return make_invalid_string_literal_token(
-                    snapshot,
-                    start,
-                    StringLiteralError::Unterminated,
-                );
+                return make_invalid_string_literal_token(snapshot, start, StringLiteralError::Unterminated);
             }
             Some(b'\\') => match scan_escape_sequence(
                 snapshot,
@@ -79,11 +64,7 @@ pub(in crate::lexer) fn scan_string_literal(
                     index = end_index;
                 }
                 EscapeScan::Invalid(EscapeError::Unterminated) => {
-                    return make_invalid_string_literal_token(
-                        snapshot,
-                        start,
-                        StringLiteralError::Unterminated,
-                    );
+                    return make_invalid_string_literal_token(snapshot, start, StringLiteralError::Unterminated);
                 }
                 EscapeScan::Invalid(EscapeError::Unknown(character)) => {
                     return make_invalid_string_literal_token(
@@ -108,11 +89,7 @@ pub(in crate::lexer) fn scan_string_literal(
                     index += character_len;
                 }
                 None => {
-                    return make_invalid_string_literal_token(
-                        snapshot,
-                        start,
-                        StringLiteralError::Unterminated,
-                    );
+                    return make_invalid_string_literal_token(snapshot, start, StringLiteralError::Unterminated);
                 }
             },
         }
@@ -175,9 +152,7 @@ fn scan_character_literal_body(snapshot: &SourceSnapshot, index: usize) -> Chara
             }
         },
         Some(b'\'') => CharacterBodyScan::Invalid(CharacterLiteralError::Malformed),
-        Some(b'\n' | b'\r') | None => {
-            CharacterBodyScan::Invalid(CharacterLiteralError::Unterminated)
-        }
+        Some(b'\n' | b'\r') | None => CharacterBodyScan::Invalid(CharacterLiteralError::Unterminated),
         Some(byte) if byte.is_ascii() => CharacterBodyScan::Valid(index + 1),
         Some(_) => match character_len_at(snapshot, index) {
             Some(character_len) => CharacterBodyScan::Valid(index + character_len),
@@ -186,11 +161,7 @@ fn scan_character_literal_body(snapshot: &SourceSnapshot, index: usize) -> Chara
     }
 }
 
-fn scan_escape_sequence(
-    snapshot: &SourceSnapshot,
-    backslash_index: usize,
-    mode: EscapeMode,
-) -> EscapeScan {
+fn scan_escape_sequence(snapshot: &SourceSnapshot, backslash_index: usize, mode: EscapeMode) -> EscapeScan {
     let bytes = snapshot.bytes();
 
     match bytes.get(backslash_index + 1).copied() {
@@ -242,10 +213,7 @@ fn scan_unicode_escape(bytes: &[u8], backslash_index: usize) -> EscapeScan {
             None => return EscapeScan::Invalid(EscapeError::InvalidUnicode),
         };
 
-        value = match value
-            .checked_mul(16)
-            .and_then(|value| value.checked_add(digit))
-        {
+        value = match value.checked_mul(16).and_then(|value| value.checked_add(digit)) {
             Some(value) => value,
             None => return EscapeScan::Invalid(EscapeError::InvalidUnicode),
         };
@@ -283,18 +251,10 @@ fn make_invalid_character_literal_token(
     let token = make_token(SyntaxKind::InvalidToken, start, end);
 
     let diagnostic = match error {
-        CharacterLiteralError::InvalidUnicodeEscape => {
-            diagnostic::invalid_unicode_escape(snapshot, range)
-        }
-        CharacterLiteralError::Malformed => {
-            diagnostic::malformed_character_literal(snapshot, range)
-        }
-        CharacterLiteralError::UnknownEscape(character) => {
-            diagnostic::unknown_escape(snapshot, range, character)
-        }
-        CharacterLiteralError::Unterminated => {
-            diagnostic::unterminated_character_literal(snapshot, range)
-        }
+        CharacterLiteralError::InvalidUnicodeEscape => diagnostic::invalid_unicode_escape(snapshot, range),
+        CharacterLiteralError::Malformed => diagnostic::malformed_character_literal(snapshot, range),
+        CharacterLiteralError::UnknownEscape(character) => diagnostic::unknown_escape(snapshot, range, character),
+        CharacterLiteralError::Unterminated => diagnostic::unterminated_character_literal(snapshot, range),
     };
 
     TokenScan::with_diagnostic(token, diagnostic)
@@ -310,15 +270,9 @@ fn make_invalid_string_literal_token(
     let token = make_token(SyntaxKind::InvalidToken, start, end);
 
     let diagnostic = match error {
-        StringLiteralError::InvalidUnicodeEscape => {
-            diagnostic::invalid_unicode_escape(snapshot, range)
-        }
-        StringLiteralError::UnknownEscape(character) => {
-            diagnostic::unknown_escape(snapshot, range, character)
-        }
-        StringLiteralError::Unterminated => {
-            diagnostic::unterminated_string_literal(snapshot, range)
-        }
+        StringLiteralError::InvalidUnicodeEscape => diagnostic::invalid_unicode_escape(snapshot, range),
+        StringLiteralError::UnknownEscape(character) => diagnostic::unknown_escape(snapshot, range, character),
+        StringLiteralError::Unterminated => diagnostic::unterminated_string_literal(snapshot, range),
     };
 
     TokenScan::with_diagnostic(token, diagnostic)

@@ -7,11 +7,7 @@ use bray_symbols::DependencySubjectRoot;
 
 pub(super) type StorageAnchors = std::collections::BTreeMap<
     (crate::analysis::storage_flow::memory::Place, bool),
-    Vec<(
-        crate::analysis::storage_flow::memory::Place,
-        Vec<bray_bound_tree::StorageProjection>,
-        bool,
-    )>,
+    Vec<(crate::analysis::storage_flow::memory::Place, Vec<bray_bound_tree::StorageProjection>, bool)>,
 >;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
@@ -26,7 +22,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut anchors = StorageAnchors::new();
 
         for (owner, backing) in exit.owned_backings() {
-            if self.formal_root(owner.root).is_none() { continue; }
+            if self.formal_root(owner.root).is_none() {
+                continue;
+            }
 
             let (producer, projections, allocated) = match &backing.origin {
                 Origin::Allocation { allocation, projections, .. } => (allocation, projections.to_vec(), true),
@@ -34,18 +32,25 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 _ => continue,
             };
 
-            anchors.entry((producer.clone(), allocated)).or_default()
-                .push((owner.clone(), projections, true));
+            anchors.entry((producer.clone(), allocated)).or_default().push((owner.clone(), projections, true));
         }
 
         for (slot, target, exact, bounds) in exit.targets() {
-            let Origin::Allocation { allocation, projections, .. } = &target.origin else { continue; };
+            let Origin::Allocation { allocation, projections, .. } = &target.origin else {
+                continue;
+            };
 
-            if !exact || bounds != ReferenceBounds::Known { continue; }
+            if !exact || bounds != ReferenceBounds::Known {
+                continue;
+            }
 
-            let Some(ty) = self.storage.identity_type(slot.root) else { continue; };
+            let Some(ty) = self.storage.identity_type(slot.root) else {
+                continue;
+            };
 
-            let Some(root) = self.formal_root(slot.root) else { continue; };
+            let Some(root) = self.formal_root(slot.root) else {
+                continue;
+            };
 
             let observable = root == DependencySubjectRoot::Result
                 || root.is_static()
@@ -72,8 +77,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 }
             }
 
-            anchors.entry((allocation.clone(), true)).or_default()
-                .push((anchor, projections.to_vec(), owned));
+            anchors.entry((allocation.clone(), true)).or_default().push((anchor, projections.to_vec(), owned));
         }
 
         Ok(anchors)
@@ -115,7 +119,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if root == DependencySubjectRoot::Result {
             self.invocation_result(occurrence).map(Target::storage)
         } else {
-            self.invocation_place(occurrence, root).map(Target::storage)
+            self.invocation_place(occurrence, root)
+                .map(Target::storage)
                 .or_else(|| self.static_location(&bray_symbols::DependencySubject::root(root)))
         }
     }

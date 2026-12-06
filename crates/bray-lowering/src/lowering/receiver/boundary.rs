@@ -1,8 +1,8 @@
 use bray_bound_tree::{StorageAccessId, StorageIdentity, StorageIdentityId};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
+    MirStoreKind, MirTerminatorKind,
 };
 
 use crate::lowering::LoweringError;
@@ -16,10 +16,7 @@ pub(in crate::lowering) struct ReceiverCleanup {
 }
 
 impl ReceiverCleanup {
-    pub(in crate::lowering) fn pending_successors(
-        &self,
-        block: MirBlockId,
-    ) -> impl Iterator<Item = MirBlockId> + '_ {
+    pub(in crate::lowering) fn pending_successors(&self, block: MirBlockId) -> impl Iterator<Item = MirBlockId> + '_ {
         self.entries
             .iter()
             .filter(move |(handoff, _, _)| *handoff == block)
@@ -33,8 +30,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
     ) -> Result<(), LoweringError> {
         if self.input.unit().key().kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || self.input.unit().key().declared_owner().kind()
-                != bray_symbols::SymbolKind::Destructor
+            || self.input.unit().key().declared_owner().kind() != bray_symbols::SymbolKind::Destructor
         {
             return Ok(());
         }
@@ -43,16 +39,12 @@ impl Lowerer<'_> {
             .input
             .storage_plan()
             .identity_entries()
-            .find_map(|(id, identity)| {
-                matches!(identity, StorageIdentity::Receiver(_)).then_some(id)
-            })
+            .find_map(|(id, identity)| matches!(identity, StorageIdentity::Receiver(_)).then_some(id))
             .expect("a checked destructor retains its consuming receiver");
 
         let ty = self.representation_type(RepresentationRole::ScalarU32)?;
 
-        let storage =
-            self.builder
-                .push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
+        let storage = self.builder.push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
 
         let selector = MirPlace::new(storage, [], ty);
 
@@ -74,35 +66,21 @@ impl Lowerer<'_> {
         place: MirPlace,
         completed: bool,
     ) -> Result<MirBlockId, LoweringError> {
-        let ordinary = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let ordinary = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let abandoned = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let abandoned = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let continuation = self.builder.push_block(
-            Self::retained_source(source),
-            MirBlockKind::LifecycleResolution,
-        )?;
+        let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let receiver = self
-            .receiver_cleanup
-            .as_mut()
-            .expect("receiver boundary belongs to a destructor");
+        let receiver = self.receiver_cleanup.as_mut().expect("receiver boundary belongs to a destructor");
 
         receiver.entries.push((block, ordinary, abandoned));
 
-        let entry = u64::try_from(receiver.entries.len())
-            .expect("MIR block capacity bounds cleanup entries");
+        let entry = u64::try_from(receiver.entries.len()).expect("MIR block capacity bounds cleanup entries");
 
         let selector = Self::retained_place(&receiver.selector);
 
-        let selected =
-            crate::operand::integer_constant(self.input.semantic_values(), selector.ty(), entry)?;
+        let selected = crate::operand::integer_constant(self.input.semantic_values(), selector.ty(), entry)?;
 
         // The immutable view refers to the same admitted report slots across the handoff.
         let outcome = self.cleanup_outcome.clone();
@@ -125,15 +103,11 @@ impl Lowerer<'_> {
         self.set_terminator(
             block,
             Self::retained_source(source),
-            MirTerminatorKind::Return {
-                value: None,
-                report: self.pending_report(),
-            },
+            MirTerminatorKind::Return { value: None, report: self.pending_report() },
         )?;
 
         for (entry, mode) in [(ordinary, false), (abandoned, true)] {
-            let zero =
-                crate::operand::integer_constant(self.input.semantic_values(), selector.ty(), 0)?;
+            let zero = crate::operand::integer_constant(self.input.semantic_values(), selector.ty(), 0)?;
 
             self.builder.push_operation(
                 entry,
@@ -147,17 +121,10 @@ impl Lowerer<'_> {
             )?;
 
             if outcome.is_some() {
-                self.cleanup_shield(
-                    entry,
-                    source,
-                    bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
-                )?;
+                self.cleanup_shield(entry, source, bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter)?;
             }
 
-            self.receiver_cleanup
-                .as_mut()
-                .expect("receiver boundary remains active")
-                .mode = Some(mode);
+            self.receiver_cleanup.as_mut().expect("receiver boundary remains active").mode = Some(mode);
 
             let (end, _) = self.push_cleanup_place(
                 entry,
@@ -176,10 +143,7 @@ impl Lowerer<'_> {
             )?;
         }
 
-        self.receiver_cleanup
-            .as_mut()
-            .expect("receiver boundary remains active")
-            .mode = None;
+        self.receiver_cleanup.as_mut().expect("receiver boundary remains active").mode = None;
 
         Ok(continuation)
     }

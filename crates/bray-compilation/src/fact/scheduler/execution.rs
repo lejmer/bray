@@ -2,8 +2,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use super::super::{
-    CapacityResource, FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand,
-    SchedulerCounter, SynchronizationComponent,
+    CapacityResource, FactQueryError, FactRuntimeFailure, QueryPriority, QueryPriorityDemand, SchedulerCounter,
+    SynchronizationComponent,
 };
 use crate::profile::{ProfileSession, ProfileWorkerActivity};
 
@@ -33,10 +33,7 @@ impl ExecutionSlots {
         }
     }
 
-    pub(super) fn acquire(
-        &self,
-        priority: &QueryPriorityDemand,
-    ) -> Result<ExecutionSlot<'_>, FactQueryError> {
+    pub(super) fn acquire(&self, priority: &QueryPriorityDemand) -> Result<ExecutionSlot<'_>, FactQueryError> {
         self.acquire_capacity(priority)?;
 
         Ok(ExecutionSlot {
@@ -107,8 +104,7 @@ impl ExecutionSlots {
         }
 
         if interactive {
-            return state.interactive_streak < MAX_INTERACTIVE_STREAK
-                || state.ordinary_waiters == 0;
+            return state.interactive_streak < MAX_INTERACTIVE_STREAK || state.ordinary_waiters == 0;
         }
 
         state.interactive_waiters == 0 || state.interactive_streak >= MAX_INTERACTIVE_STREAK
@@ -126,9 +122,7 @@ impl ExecutionSlots {
     pub(super) fn priority_changed(&self) {
         // Coordinate with the predicate check and the atomic unlock-and-wait.
         // Otherwise a promotion can notify before a queued worker starts waiting.
-        let _state = self
-            .state()
-            .expect("scheduler slot state must remain available during priority promotion");
+        let _state = self.state().expect("scheduler slot state must remain available during priority promotion");
 
         self.available.notify_all();
     }
@@ -137,9 +131,7 @@ impl ExecutionSlots {
     pub(super) fn wait_until_queued(&self, interactive: usize, ordinary: usize) {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
 
-        let mut state = self
-            .state()
-            .unwrap_or_else(|_| panic!("scheduler slots must remain available"));
+        let mut state = self.state().unwrap_or_else(|_| panic!("scheduler slots must remain available"));
 
         while state.interactive_waiters < interactive || state.ordinary_waiters < ordinary {
             let now = std::time::Instant::now();
@@ -162,26 +154,20 @@ impl ExecutionSlots {
 
 pub(super) fn grant_slot(state: &mut SlotState, interactive: bool) -> Result<(), FactQueryError> {
     let interactive_streak = if interactive {
-        state
-            .interactive_streak
-            .checked_add(1)
-            .ok_or(FactRuntimeFailure::CapacityExhausted {
-                resource: CapacityResource::SchedulerInteractiveStreak,
-                fact: None,
-                task: None,
-            })?
+        state.interactive_streak.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
+            resource: CapacityResource::SchedulerInteractiveStreak,
+            fact: None,
+            task: None,
+        })?
     } else {
         0
     };
 
-    let active = state
-        .active
-        .checked_add(1)
-        .ok_or(FactRuntimeFailure::CapacityExhausted {
-            resource: CapacityResource::SchedulerActiveSlots,
-            fact: None,
-            task: None,
-        })?;
+    let active = state.active.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
+        resource: CapacityResource::SchedulerActiveSlots,
+        fact: None,
+        task: None,
+    })?;
 
     state.interactive_streak = interactive_streak;
     state.active = active;
@@ -189,37 +175,27 @@ pub(super) fn grant_slot(state: &mut SlotState, interactive: bool) -> Result<(),
     Ok(())
 }
 
-pub(super) fn register_waiter(
-    state: &mut SlotState,
-    interactive: bool,
-) -> Result<(), FactQueryError> {
+pub(super) fn register_waiter(state: &mut SlotState, interactive: bool) -> Result<(), FactQueryError> {
     if interactive {
-        state.interactive_waiters = state.interactive_waiters.checked_add(1).ok_or(
-            FactRuntimeFailure::CapacityExhausted {
+        state.interactive_waiters =
+            state.interactive_waiters.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
                 resource: CapacityResource::SchedulerInteractiveWaiters,
                 fact: None,
                 task: None,
-            },
-        )?;
+            })?;
     } else {
         state.ordinary_waiters =
-            state
-                .ordinary_waiters
-                .checked_add(1)
-                .ok_or(FactRuntimeFailure::CapacityExhausted {
-                    resource: CapacityResource::SchedulerOrdinaryWaiters,
-                    fact: None,
-                    task: None,
-                })?;
+            state.ordinary_waiters.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
+                resource: CapacityResource::SchedulerOrdinaryWaiters,
+                fact: None,
+                task: None,
+            })?;
     }
 
     Ok(())
 }
 
-pub(super) fn unregister_waiter(
-    state: &mut SlotState,
-    interactive: bool,
-) -> Result<(), FactQueryError> {
+pub(super) fn unregister_waiter(state: &mut SlotState, interactive: bool) -> Result<(), FactQueryError> {
     if interactive {
         if state.interactive_waiters == 0 {
             panic!(
@@ -314,10 +290,7 @@ pub(super) struct ExecutionSlot<'a> {
 }
 
 impl ExecutionSlot<'_> {
-    pub(super) fn start_activity(
-        &self,
-        profile: Option<&Arc<ProfileSession>>,
-    ) -> Result<(), FactQueryError> {
+    pub(super) fn start_activity(&self, profile: Option<&Arc<ProfileSession>>) -> Result<(), FactQueryError> {
         *self.lease.activity()? = profile.map(ProfileSession::start_worker_activity);
 
         Ok(())
@@ -330,10 +303,7 @@ impl Drop for ExecutionSlot<'_> {
         // counter transition before a slot guard is constructed.
         match self.lease.activity.lock() {
             Ok(mut activity) => drop(activity.take()),
-            Err(_) => assert!(
-                std::thread::panicking(),
-                "execution-slot activity must remain unpoisoned"
-            ),
+            Err(_) => assert!(std::thread::panicking(), "execution-slot activity must remain unpoisoned"),
         }
 
         if !self.lease.held.swap(false, Ordering::Relaxed) {
@@ -341,19 +311,13 @@ impl Drop for ExecutionSlot<'_> {
         }
 
         let Ok(mut state) = self.slots.state.lock() else {
-            assert!(
-                std::thread::panicking(),
-                "query guard state must remain unpoisoned"
-            );
+            assert!(std::thread::panicking(), "query guard state must remain unpoisoned");
 
             return;
         };
 
         let Some(active) = state.active.checked_sub(1) else {
-            assert!(
-                std::thread::panicking(),
-                "an execution slot must own an active worker"
-            );
+            assert!(std::thread::panicking(), "an execution slot must own an active worker");
 
             return;
         };
@@ -381,9 +345,7 @@ mod tests {
             let _occupied = slots.acquire(&priority).expect("test must occupy the slot");
 
             scope.spawn(|| {
-                let _slot = slots
-                    .acquire(&priority)
-                    .expect("unwinding must free the slot");
+                let _slot = slots.acquire(&priority).expect("unwinding must free the slot");
             });
 
             slots.wait_until_queued(1, 0);
@@ -401,9 +363,7 @@ mod tests {
         let (notified_sender, notified_receiver) = mpsc::channel();
 
         std::thread::scope(|scope| {
-            let _occupied = slots
-                .acquire(&occupied_priority)
-                .expect("test must occupy the slot");
+            let _occupied = slots.acquire(&occupied_priority).expect("test must occupy the slot");
 
             let state = slots.state().expect("test waiter must own the slot state");
 
@@ -412,15 +372,11 @@ mod tests {
             scope.spawn(|| {
                 priority.promote(QueryPriority::Interactive);
 
-                promoted_sender
-                    .send(())
-                    .expect("test must observe promotion");
+                promoted_sender.send(()).expect("test must observe promotion");
 
                 slots.priority_changed();
 
-                notified_sender
-                    .send(())
-                    .expect("test must observe notification");
+                notified_sender.send(()).expect("test must observe notification");
             });
 
             promoted_receiver
@@ -438,10 +394,7 @@ mod tests {
                 .wait_timeout(state, Duration::from_secs(1))
                 .expect("test waiter must release and reacquire the slot state");
 
-            assert!(
-                !wait.timed_out(),
-                "promotion must wake the committed waiter"
-            );
+            assert!(!wait.timed_out(), "promotion must wake the committed waiter");
 
             notified_receiver
                 .recv_timeout(Duration::from_secs(1))

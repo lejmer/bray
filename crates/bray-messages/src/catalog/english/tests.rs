@@ -22,10 +22,7 @@ const PROFILE_SOURCE: (&str, &str) = ("profile.rs", include_str!("profile.rs"));
 
 #[test]
 fn ordinary_user_messages_do_not_expose_compiler_implementation_terms() {
-    for &(catalog, source) in argument::USER_FACING_SOURCES
-        .iter()
-        .chain(OTHER_USER_FACING_CATALOG_SOURCES)
-    {
+    for &(catalog, source) in argument::USER_FACING_SOURCES.iter().chain(OTHER_USER_FACING_CATALOG_SOURCES) {
         for literal in rust_string_literals(source) {
             if let Some(forbidden) = forbidden_internal_term(&literal) {
                 panic!("{catalog} user message exposes internal term {forbidden:?}: {literal:?}");
@@ -35,10 +32,7 @@ fn ordinary_user_messages_do_not_expose_compiler_implementation_terms() {
 
     for literal in rust_string_literals(PROFILE_SOURCE.1) {
         if let Some(forbidden) = forbidden_profile_term(&literal) {
-            panic!(
-                "{} user message exposes internal term {forbidden:?}: {literal:?}",
-                PROFILE_SOURCE.0
-            );
+            panic!("{} user message exposes internal term {forbidden:?}: {literal:?}", PROFILE_SOURCE.0);
         }
     }
 }
@@ -54,10 +48,8 @@ fn english_source_inventory_covers_every_renderer_leaf() {
     actual.remove("guard.rs");
     actual.remove("tests.rs");
 
-    let mut declared = argument::USER_FACING_SOURCES
-        .iter()
-        .map(|(path, _)| (*path).to_owned())
-        .collect::<BTreeSet<_>>();
+    let mut declared =
+        argument::USER_FACING_SOURCES.iter().map(|(path, _)| (*path).to_owned()).collect::<BTreeSet<_>>();
 
     declared.extend(
         OTHER_USER_FACING_CATALOG_SOURCES
@@ -100,13 +92,7 @@ fn collect_rust_sources(directory: &Path, root: &Path, sources: &mut BTreeSet<St
 
 fn relative_source_path(path: &Path, root: &Path) -> String {
     path.strip_prefix(root)
-        .unwrap_or_else(|error| {
-            panic!(
-                "{} is not beneath {}: {error}",
-                path.display(),
-                root.display()
-            )
-        })
+        .unwrap_or_else(|error| panic!("{} is not beneath {}: {error}", path.display(), root.display()))
         .components()
         .map(|component| component.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()

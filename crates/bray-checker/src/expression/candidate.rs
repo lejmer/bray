@@ -6,35 +6,31 @@ use std::{
 };
 
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundExpressionId, BoundMemberSelector,
-    BoundReferenceTarget, BoundResolvedCall, SelectedArgument, SelectionKind, SemanticSelection,
-    SemanticSelectionEntry,
+    BoundCallableTarget, BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget,
+    BoundResolvedCall, SelectedArgument, SelectionKind, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, CheckedConstraintKind,
-    GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection,
-    ProofOutcome, ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, CheckedConstraintKind, GenericConstraintObligationKey,
+    GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
+    ImplementationSelection, ProofOutcome, ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::built_in_operator::{self, PreparedBuiltInOperator};
 use super::generic_inference::infer_call_generic_arguments;
 use super::template::{
     TemplateResolution, call_result, candidate_state, resolve_declaration_candidate,
-    resolve_declaration_candidate_with_arguments, resolve_generic_arguments,
-    resolve_open_declaration_candidate, resolve_open_predicate_candidate,
-    resolve_predicate_candidate, resolve_predicate_candidate_with_arguments,
+    resolve_declaration_candidate_with_arguments, resolve_generic_arguments, resolve_open_declaration_candidate,
+    resolve_open_predicate_candidate, resolve_predicate_candidate, resolve_predicate_candidate_with_arguments,
 };
 use crate::type_check::{ExpressionTypeSession, SessionProgress};
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome,
-    CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitView, NestedCallableEvidence,
+    CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError,
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence,
 };
 use bray_bound_tree::{
-    CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate,
-    CandidateAbsence, ExpressionCandidateSet,
+    CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate, CandidateAbsence,
+    ExpressionCandidateSet,
 };
 
 fn invalid_selection_input<Upstream>() -> CheckerQueryError<Upstream> {
@@ -48,10 +44,7 @@ struct PreparedCall {
     candidates: Vec<CallableCandidate>,
     generic_candidates: Vec<CallableCandidateTemplate>,
     values: Vec<CallableValueCandidateTemplate>,
-    anonymous_target: Option<(
-        bray_symbols::AnonymousCallableSymbolId,
-        bray_bound_tree::BoundUnitKey,
-    )>,
+    anonymous_target: Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
 }
 
 pub(super) struct PreparedExpressions {
@@ -81,17 +74,14 @@ impl PreparedExpressions {
     }
 
     pub(super) fn add_operation_selections(&mut self, selections: &[SemanticSelectionEntry]) {
-        self.member_targets
-            .extend(selections.iter().filter_map(|entry| {
-                let SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
-                    target,
-                )) = entry.selection()
-                else {
-                    return None;
-                };
+        self.member_targets.extend(selections.iter().filter_map(|entry| {
+            let SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(target)) = entry.selection()
+            else {
+                return None;
+            };
 
-                Some((entry.expression(), target.clone()))
-            }));
+            Some((entry.expression(), target.clone()))
+        }));
     }
 
     pub(super) const fn diagnostics(&self) -> &DiagnosticBag {
@@ -134,9 +124,7 @@ where
         if matches!(candidate_set, ExpressionCandidateSet::Callable(_))
             && matches!(expression, BoundExpression::ErrorCall(_))
         {
-            if defer_callable_selection(request, candidate_set.expression(), &mut deferred)?
-                .is_cancelled()
-            {
+            if defer_callable_selection(request, candidate_set.expression(), &mut deferred)?.is_cancelled() {
                 return Ok(SessionProgress::Cancelled);
             }
 
@@ -146,10 +134,7 @@ where
         let mut diagnostics = DiagnosticBag::new();
 
         match candidate_set {
-            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present {
-                expression,
-                candidates,
-            }) => {
+            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present { expression, candidates }) => {
                 let mut resolved = Vec::with_capacity(candidates.len());
                 let mut generic_candidates = Vec::new();
                 let mut values = Vec::new();
@@ -163,16 +148,16 @@ where
 
                     match candidate {
                         CallableCandidateTemplate::Declaration(candidate)
-                            if candidate.generic_arguments().len()
-                                < candidate.generic().parameters().len() =>
+                            if candidate.generic_arguments().len() < candidate.generic().parameters().len() =>
                         {
-                            generic_candidates
-                                .push(CallableCandidateTemplate::Declaration(candidate.clone()));
+                            generic_candidates.push(CallableCandidateTemplate::Declaration(candidate.clone()));
                         }
                         CallableCandidateTemplate::Declaration(candidate) => {
-                            let materialized = match dependency_progress(
-                                resolve_declaration_candidate(request, candidate, &mut diagnostics),
-                            )? {
+                            let materialized = match dependency_progress(resolve_declaration_candidate(
+                                request,
+                                candidate,
+                                &mut diagnostics,
+                            ))? {
                                 SessionProgress::Complete(materialized) => materialized,
                                 SessionProgress::Cancelled => {
                                     return Ok(SessionProgress::Cancelled);
@@ -183,38 +168,26 @@ where
                                 continue;
                             };
 
-                            defer_call |= prepare_resolved_candidate(
-                                request,
-                                materialized,
-                                &mut resolved,
-                                &mut diagnostics,
-                            )?;
+                            defer_call |=
+                                prepare_resolved_candidate(request, materialized, &mut resolved, &mut diagnostics)?;
                         }
                         CallableCandidateTemplate::Predicate(candidate)
-                            if candidate.generic_arguments().len()
-                                < candidate.generic().parameters().len() =>
+                            if candidate.generic_arguments().len() < candidate.generic().parameters().len() =>
                         {
-                            generic_candidates
-                                .push(CallableCandidateTemplate::Predicate(candidate.clone()));
+                            generic_candidates.push(CallableCandidateTemplate::Predicate(candidate.clone()));
                         }
                         CallableCandidateTemplate::Predicate(candidate) => {
-                            let materialized =
-                                resolve_predicate_candidate(request, candidate, &mut diagnostics)?;
+                            let materialized = resolve_predicate_candidate(request, candidate, &mut diagnostics)?;
 
-                            defer_call |= prepare_resolved_candidate(
-                                request,
-                                materialized,
-                                &mut resolved,
-                                &mut diagnostics,
-                            )?;
+                            defer_call |=
+                                prepare_resolved_candidate(request, materialized, &mut resolved, &mut diagnostics)?;
                         }
                         CallableCandidateTemplate::Value(candidate) => values.push(*candidate),
                     }
                 }
 
                 if defer_call {
-                    if defer_callable_selection(request, *expression, &mut deferred)?.is_cancelled()
-                    {
+                    if defer_callable_selection(request, *expression, &mut deferred)?.is_cancelled() {
                         return Ok(SessionProgress::Cancelled);
                     }
                 } else {
@@ -247,9 +220,7 @@ where
                 reason: CandidateAbsence::UnavailableDeclarationSemantics,
             }) if member_callee(request, *expression).is_some() => {
                 let callee = member_callee(request, *expression).unwrap_or_else(|| {
-                    panic!(
-                        "prepare_calls requires selected member callee, expression: {expression:?}"
-                    )
+                    panic!("prepare_calls requires selected member callee, expression: {expression:?}")
                 });
 
                 calls.push(PreparedCall {
@@ -263,21 +234,15 @@ where
                     anonymous_target: None,
                 });
             }
-            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent {
-                expression,
-                ..
-            }) => {
+            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent { expression, .. }) => {
                 if defer_callable_selection(request, *expression, &mut deferred)?.is_cancelled() {
                     return Ok(SessionProgress::Cancelled);
                 }
             }
             ExpressionCandidateSet::Operation(source) => {
                 if source.kind() == SelectionKind::Operator
-                    && let Some(operator) = PreparedBuiltInOperator::for_expression(
-                        request.view(),
-                        source.expression(),
-                        expression,
-                    )
+                    && let Some(operator) =
+                        PreparedBuiltInOperator::for_expression(request.view(), source.expression(), expression)
                 {
                     built_in_operators.push(operator);
                 } else if !matches!(expression, BoundExpression::BoxConstruction(_)) {
@@ -290,12 +255,7 @@ where
         crate::diagnostic::anchor_diagnostics(
             &mut diagnostics,
             bray_diagnostics::DiagnosticLabelKind::SelectionFailure,
-            || {
-                Some(crate::diagnostic::expression_span(
-                    request,
-                    candidate_set.expression(),
-                ))
-            },
+            || Some(crate::diagnostic::expression_span(request, candidate_set.expression())),
         );
 
         all_diagnostics.extend(diagnostics);
@@ -331,8 +291,7 @@ where
 
     match candidate_constraint_outcome(request, &candidate, diagnostics)? {
         ProofOutcome::Proven => {
-            let selections =
-                generic_constraint_implementation_selections(request, &candidate, diagnostics)?;
+            let selections = generic_constraint_implementation_selections(request, &candidate, diagnostics)?;
 
             resolved.push(candidate.with_implementation_selections(selections));
 
@@ -343,10 +302,7 @@ where
     }
 }
 
-fn member_callee<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-) -> Option<BoundExpressionId>
+fn member_callee<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<BoundExpressionId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -382,9 +338,7 @@ where
         );
     };
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(substitution_id);
+    let substitution = request.semantic_values().generic_substitution_data(substitution_id);
 
     let obligation = GenericConstraintObligationKey::new(substitution.owner(), substitution_id);
 
@@ -425,9 +379,8 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let required = request.resolve_symbol_query(
-        SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()),
-    )?;
+    let required =
+        request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()))?;
 
     if required.diagnostics().has_errors() {
         diagnostics.extend(required.diagnostics().iter().cloned());
@@ -445,10 +398,7 @@ where
 
     for constraint in required.value().constraints() {
         let (subject, application) = match constraint.kind() {
-            CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => (subject, application),
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => (subject, application),
             CheckedConstraintKind::Predicate(predicate) => {
                 let Some(condition) = predicate.condition() else {
                     return Ok(false);
@@ -459,19 +409,18 @@ where
                     .substitute_constant_term(condition, obligation.substitution())
                     .expect("checked generic predicate substitution belongs to its semantic store");
 
-                let predicate = normalizer.normalize_predicate(
-                    predicate.with_condition(Some(condition), predicate.domain()),
-                )?;
+                let predicate =
+                    normalizer.normalize_predicate(predicate.with_condition(Some(condition), predicate.domain()))?;
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
-                let condition = predicate
-                    .condition()
-                    .expect("normalized static predicate retains its condition");
+                let condition = predicate.condition().expect("normalized static predicate retains its condition");
 
-                if active.iter().any(|constraint| matches!(constraint,
+                if active.iter().any(|constraint| {
+                    matches!(constraint,
                     CheckedConstraintKind::Predicate(candidate)
-                        if candidate.domain() == predicate.domain() && candidate.condition() == Some(condition))) {
+                        if candidate.domain() == predicate.domain() && candidate.condition() == Some(condition))
+                }) {
                     continue;
                 }
 
@@ -500,13 +449,17 @@ where
             }
         };
 
-        let subject = request
-            .semantic_values()
-            .substitute_type(subject, obligation.substitution()).unwrap_or_else(|error| panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}"));
+        let subject =
+            request.semantic_values().substitute_type(subject, obligation.substitution()).unwrap_or_else(|error| {
+                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+            });
 
         let application = request
             .semantic_values()
-            .substitute_trait_application(application, obligation.substitution()).unwrap_or_else(|error| panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}"));
+            .substitute_trait_application(application, obligation.substitution())
+            .unwrap_or_else(|error| {
+                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+            });
 
         let subject = normalizer.normalize_type(subject)?;
         let application = normalizer.normalize_trait_application(application)?;
@@ -523,8 +476,7 @@ where
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let selection =
-            request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
+        let selection = request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
@@ -559,10 +511,7 @@ fn trait_constraint_evidence(
     constraints
         .iter()
         .filter_map(|constraint| match constraint {
-            CheckedConstraintKind::TraitSatisfaction {
-                subject,
-                application,
-            } => Some((*subject, *application)),
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((*subject, *application)),
             _ => None,
         })
         .collect()
@@ -581,18 +530,13 @@ where
 {
     let mut active = BTreeSet::new();
 
-    let Some(mut owner) = request
-        .symbols()
-        .symbol_for_key(request.unit().key().declared_owner())
-    else {
+    let Some(mut owner) = request.symbols().symbol_for_key(request.unit().key().declared_owner()) else {
         panic!("bound generic context retains its declaration identity");
     };
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let scope = request
-                .context()
-                .generic_constraint_scope(request.semantic_context(), generic_owner)?;
+            let scope = request.context().generic_constraint_scope(request.semantic_context(), generic_owner)?;
 
             diagnostics.extend(scope.diagnostics().iter().cloned());
 
@@ -605,12 +549,13 @@ where
                     owner = container;
                     continue;
                 }
-                crate::GenericConstraintScope::TypeHeader => request.resolve_symbol_query(
-                    SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner),
-                )?,
-                crate::GenericConstraintScope::Complete => request.resolve_symbol_query(
-                    SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner),
-                )?,
+                crate::GenericConstraintScope::TypeHeader => {
+                    request
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))?
+                }
+                crate::GenericConstraintScope::Complete => {
+                    request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))?
+                }
             };
 
             if constraints.diagnostics().has_errors() {
@@ -661,10 +606,7 @@ fn nested_callable_target<C>(
     nested_callables: &[NestedCallableEvidence],
     initializers: &BTreeMap<bray_symbols::LocalBindingSymbolId, BoundExpressionId>,
 ) -> Result<
-    Option<(
-        bray_symbols::AnonymousCallableSymbolId,
-        bray_bound_tree::BoundUnitKey,
-    )>,
+    Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
     CheckerQueryError<C::UpstreamError>,
 >
 where
@@ -679,9 +621,7 @@ where
     let mut callee = call.callee();
 
     while let Some(BoundExpression::Name(name)) = request.view().expression(callee) {
-        let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) =
-            name.target()
-        else {
+        let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() else {
             return Ok(None);
         };
 
@@ -692,14 +632,11 @@ where
         callee = *initializer;
     }
 
-    let Some(BoundExpression::AnonymousCallable(anonymous)) = request.view().expression(callee)
-    else {
+    let Some(BoundExpression::AnonymousCallable(anonymous)) = request.view().expression(callee) else {
         return Ok(None);
     };
 
-    let mut matching = nested_callables
-        .iter()
-        .filter(|evidence| evidence.expression() == callee);
+    let mut matching = nested_callables.iter().filter(|evidence| evidence.expression() == callee);
 
     let Some(evidence) = matching.next() else {
         panic!(
@@ -781,8 +718,7 @@ where
 
         let candidates = &materialized.candidates;
 
-        let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
-        else {
+        let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression) else {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in add_candidate_expectations"
             );
@@ -800,13 +736,7 @@ where
             session.add_expectation(argument.expression(), expected);
         }
 
-        let Some(candidates) = viable_candidates(
-            request,
-            types,
-            prepared_call,
-            &prepared.member_targets,
-            candidates,
-        )?
+        let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
         else {
             return Ok(SessionProgress::Cancelled);
         };
@@ -816,9 +746,7 @@ where
         }
 
         for (ordinal, argument) in call.arguments().iter().enumerate() {
-            let Some(expected) =
-                common_parameter_type(request, &candidates, call.arguments(), ordinal)?
-            else {
+            let Some(expected) = common_parameter_type(request, &candidates, call.arguments(), ordinal)? else {
                 continue;
             };
 
@@ -848,16 +776,11 @@ where
         }
     };
 
-    let Some(indices) =
-        crate::selection::viable_candidate_indices(request, types, &input, candidates)
-    else {
+    let Some(indices) = crate::selection::viable_candidate_indices(request, types, &input, candidates) else {
         return Ok(None);
     };
 
-    let viable = indices
-        .into_iter()
-        .map(|index| &candidates[index])
-        .collect();
+    let viable = indices.into_iter().map(|index| &candidates[index]).collect();
 
     Ok(Some(viable))
 }
@@ -878,9 +801,7 @@ where
     let mut expected = None;
 
     for candidate in candidates {
-        let callable = request
-            .semantic_values()
-            .type_data(candidate.callable_type());
+        let callable = request.semantic_values().type_data(candidate.callable_type());
 
         let TypeData::Callable(callable) = callable else {
             panic!(
@@ -888,11 +809,9 @@ where
             );
         };
 
-        let Some(mapping) = crate::selection::map_argument_parameter_indices(
-            arguments,
-            callable.parameters(),
-            callable.is_variadic(),
-        ) else {
+        let Some(mapping) =
+            crate::selection::map_argument_parameter_indices(arguments, callable.parameters(), callable.is_variadic())
+        else {
             return Ok(None);
         };
 
@@ -955,10 +874,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             || Some(crate::diagnostic::expression_span(request, expression)),
         );
 
-        Self {
-            candidates,
-            diagnostics,
-        }
+        Self { candidates, diagnostics }
     }
 }
 
@@ -972,16 +888,12 @@ fn dependency_progress<T, Upstream>(
     }
 }
 
-fn member_candidate_template(
-    member: &bray_bound_tree::MemberTarget,
-) -> Option<CallableCandidateTemplate> {
+fn member_candidate_template(member: &bray_bound_tree::MemberTarget) -> Option<CallableCandidateTemplate> {
     member.callable_template().cloned().map(|template| {
-        CallableCandidateTemplate::Declaration(
-            bray_bound_tree::CallableDeclarationCandidateTemplate::from_declaration(
-                template,
-                bray_bound_tree::CallableCandidateTemplateState::Visible,
-            ),
-        )
+        CallableCandidateTemplate::Declaration(bray_bound_tree::CallableDeclarationCandidateTemplate::from_declaration(
+            template,
+            bray_bound_tree::CallableCandidateTemplateState::Visible,
+        ))
     })
 }
 
@@ -1007,10 +919,7 @@ where
 
     let member_template = member.and_then(member_candidate_template);
 
-    if prepared.generic_candidates.is_empty()
-        && prepared.values.is_empty()
-        && member_template.is_none()
-    {
+    if prepared.generic_candidates.is_empty() && prepared.values.is_empty() && member_template.is_none() {
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,
@@ -1027,11 +936,8 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for template in prepared
-        .generic_candidates
-        .iter()
-        .filter(|_| member_template.is_none())
-        .chain(member_template.iter())
+    for template in
+        prepared.generic_candidates.iter().filter(|_| member_template.is_none()).chain(member_template.iter())
     {
         let arguments = match template {
             CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
@@ -1077,8 +983,7 @@ where
             );
         };
 
-        let Some(inferred) =
-            infer_call_generic_arguments(request, prepared.expression, &open, parameters, types)
+        let Some(inferred) = infer_call_generic_arguments(request, prepared.expression, &open, parameters, types)
         else {
             continue;
         };
@@ -1087,20 +992,10 @@ where
 
         let resolved = match template {
             CallableCandidateTemplate::Declaration(template) => {
-                resolve_declaration_candidate_with_arguments(
-                    request,
-                    template,
-                    explicit,
-                    &mut diagnostics,
-                )?
+                resolve_declaration_candidate_with_arguments(request, template, explicit, &mut diagnostics)?
             }
             CallableCandidateTemplate::Predicate(template) => {
-                Some(resolve_predicate_candidate_with_arguments(
-                    request,
-                    template,
-                    explicit,
-                    &mut diagnostics,
-                )?)
+                Some(resolve_predicate_candidate_with_arguments(request, template, explicit, &mut diagnostics)?)
             }
             CallableCandidateTemplate::Value(_) => {
                 panic!(
@@ -1116,11 +1011,7 @@ where
         let outcome = candidate_constraint_outcome(request, &candidate, &mut diagnostics)?;
 
         if outcome == ProofOutcome::Proven {
-            let selections = generic_constraint_implementation_selections(
-                request,
-                &candidate,
-                &mut diagnostics,
-            )?;
+            let selections = generic_constraint_implementation_selections(request, &candidate, &mut diagnostics)?;
 
             let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
                 Some(dispatch) => candidate.with_trait_dispatch(dispatch),
@@ -1171,10 +1062,8 @@ where
             .unwrap_or(BoundCallableTarget::Indirect(callee_type.ty())),
     };
 
-    let witnesses = member
-        .into_iter()
-        .flat_map(bray_bound_tree::MemberTarget::witnesses)
-        .map(|witness| witness.witness());
+    let witnesses =
+        member.into_iter().flat_map(bray_bound_tree::MemberTarget::witnesses).map(|witness| witness.witness());
 
     let mut resolution = BoundResolvedCall::new(target, witnesses, result);
 
@@ -1200,10 +1089,7 @@ where
             )
             .with_declaration(
                 signature.clone(),
-                member
-                    .into_iter()
-                    .flat_map(bray_bound_tree::MemberTarget::callable_defaults)
-                    .copied(),
+                member.into_iter().flat_map(bray_bound_tree::MemberTarget::callable_defaults).copied(),
             ),
             None => CallableCandidate::value(
                 template.value(),
@@ -1215,15 +1101,12 @@ where
         };
 
         candidate.with_implementation_selections(
-            member
-                .into_iter()
-                .flat_map(bray_bound_tree::MemberTarget::witnesses)
-                .map(|witness| {
-                    crate::ImplementationSelectionEvidence::new(
-                        witness.requirement(),
-                        ImplementationSelection::Selected(witness.witness()),
-                    )
-                }),
+            member.into_iter().flat_map(bray_bound_tree::MemberTarget::witnesses).map(|witness| {
+                crate::ImplementationSelectionEvidence::new(
+                    witness.requirement(),
+                    ImplementationSelection::Selected(witness.witness()),
+                )
+            }),
         )
     }));
 
@@ -1241,12 +1124,7 @@ fn member_call_target(
     ty: TypeId,
 ) -> BoundCallableTarget {
     match member.and_then(bray_bound_tree::MemberTarget::trait_view_dispatch) {
-        Some((slot, defaults)) => BoundCallableTarget::TraitView {
-            member: instance,
-            slot,
-            defaults,
-            ty,
-        },
+        Some((slot, defaults)) => BoundCallableTarget::TraitView { member: instance, slot, defaults, ty },
         None => BoundCallableTarget::Declaration(instance),
     }
 }
@@ -1274,12 +1152,7 @@ where
 
         let types = session.preview();
 
-        built_in_operator::apply_operand_expectations(
-            request,
-            &types,
-            prepared.built_in_operators(),
-            session,
-        );
+        built_in_operator::apply_operand_expectations(request, &types, prepared.built_in_operators(), session);
 
         if add_candidate_expectations(request, &types, prepared, session)?.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
@@ -1333,24 +1206,12 @@ where
 
         let candidates = &materialized.candidates;
 
-        let outcome = select_prepared_call(
-            request,
-            types,
-            prepared_call,
-            &prepared.member_targets,
-            candidates,
-        );
+        let outcome = select_prepared_call(request, types, prepared_call, &prepared.member_targets, candidates);
 
         match outcome {
             CheckerOutcome::Complete(result) => {
                 if let CandidateSelection::Selected(selection) = result.value() {
-                    apply_selected_signature(
-                        request,
-                        prepared_call,
-                        candidates,
-                        selection,
-                        session,
-                    )?;
+                    apply_selected_signature(request, prepared_call, candidates, selection, session)?;
                 }
             }
             CheckerOutcome::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -1379,10 +1240,7 @@ where
         );
     };
 
-    let Some(candidate) = candidates
-        .iter()
-        .find(|candidate| candidate.resolution() == selection.resolution())
-    else {
+    let Some(candidate) = candidates.iter().find(|candidate| candidate.resolution() == selection.resolution()) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_selected_signature"
         );
@@ -1390,9 +1248,7 @@ where
 
     session.add_evidence(call.callee(), candidate.callable_type());
 
-    let callable = request
-        .semantic_values()
-        .type_data(candidate.callable_type());
+    let callable = request.semantic_values().type_data(candidate.callable_type());
 
     let TypeData::Callable(callable) = callable else {
         panic!(
@@ -1401,13 +1257,7 @@ where
     };
 
     for argument in selection.arguments() {
-        let SelectedArgument::Explicit {
-            expression,
-            parameter,
-            ordinal,
-            ..
-        } = argument
-        else {
+        let SelectedArgument::Explicit { expression, parameter, ordinal, .. } = argument else {
             continue;
         };
 
@@ -1428,10 +1278,7 @@ where
                 );
             };
 
-            if signature
-                .parameters()
-                .get(*ordinal as usize)
-                .is_none_or(|signature| signature.parameter() != *parameter)
+            if signature.parameters().get(*ordinal as usize).is_none_or(|signature| signature.parameter() != *parameter)
             {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_selected_signature"
@@ -1463,12 +1310,7 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     for prepared_call in &prepared.calls {
-        let materialized = match materialize_call_candidates(
-            request,
-            types,
-            prepared_call,
-            &prepared.member_targets,
-        ) {
+        let materialized = match materialize_call_candidates(request, types, prepared_call, &prepared.member_targets) {
             Ok(materialized) => materialized,
             Err(CheckerQueryError::Cancelled) => return Ok(None),
             Err(CheckerQueryError::Upstream(error)) => {
@@ -1482,13 +1324,7 @@ where
 
         diagnostics.add_range(materialized.diagnostics);
 
-        match select_prepared_call(
-            request,
-            types,
-            prepared_call,
-            &prepared.member_targets,
-            &materialized.candidates,
-        ) {
+        match select_prepared_call(request, types, prepared_call, &prepared.member_targets, &materialized.candidates) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
@@ -1508,11 +1344,7 @@ where
         }
     }
 
-    entries.extend(built_in_operator::selections(
-        request,
-        types,
-        prepared.built_in_operators(),
-    ));
+    entries.extend(built_in_operator::selections(request, types, prepared.built_in_operators()));
 
     Ok(Some((entries, diagnostics)))
 }
@@ -1549,29 +1381,23 @@ where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let Some(BoundExpression::Call(call)) = request.view().expression(prepared.expression) else {
-        panic!(
-            "prepared callable selection {:?} must name a committed call",
-            prepared.expression
-        );
+        panic!("prepared callable selection {:?} must name a committed call", prepared.expression);
     };
 
     let member = member_targets.get(&call.callee()).cloned();
 
-    let receiver = member
-        .as_ref()
-        .filter(|member| member.is_callable_declaration())
-        .and_then(|_| match request.view().expression(call.callee()) {
+    let receiver = member.as_ref().filter(|member| member.is_callable_declaration()).and_then(|_| {
+        match request.view().expression(call.callee()) {
             Some(BoundExpression::MemberAccess(member)) => Some(member.receiver()),
             Some(BoundExpression::TraitQualifiedMember(member)) => Some(member.receiver()),
             _ => None,
-        });
+        }
+    });
 
     let receiver = receiver
         .filter(|receiver| {
             !request.view().is_compile_time_qualifier(*receiver, None)
-                && !member_targets
-                    .get(receiver)
-                    .is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
+                && !member_targets.get(receiver).is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
         })
         .map(|receiver| {
             receiver_capability(request, types, member_targets, receiver)
@@ -1602,9 +1428,7 @@ where
     let mut mutable_projection = true;
 
     loop {
-        let ty = types
-            .expression(expression)
-            .ok_or_else(invalid_selection_input)?;
+        let ty = types.expression(expression).ok_or_else(invalid_selection_input)?;
 
         let data = request.semantic_values().type_data(ty.ty());
 
@@ -1616,9 +1440,7 @@ where
             Some(BoundExpression::MemberAccess(member)) => {
                 match member.selector() {
                     Some(BoundMemberSelector::Name(_)) => {
-                        let target = member_targets
-                            .get(&expression)
-                            .ok_or_else(invalid_selection_input)?;
+                        let target = member_targets.get(&expression).ok_or_else(invalid_selection_input)?;
 
                         mutable_projection &= request.member_allows_mutation(target.member())?;
                     }
@@ -1631,10 +1453,7 @@ where
             Some(BoundExpression::Name(name)) => {
                 let capability = name_receiver_capability(request, name.target())?;
 
-                return Ok(projected_receiver_capability(
-                    capability,
-                    mutable_projection,
-                ));
+                return Ok(projected_receiver_capability(capability, mutable_projection));
             }
             Some(_) => return Ok(crate::ReceiverCapability::Owned),
             None => {
@@ -1667,13 +1486,10 @@ where
         );
     };
 
-    let substitution_data = request
-        .semantic_values()
-        .generic_substitution_data(substitution);
+    let substitution_data = request.semantic_values().generic_substitution_data(substitution);
 
-    let constraints = request.resolve_symbol_query(
-        SymbolQueryRequest::<GenericConstraintsQuery>::new(substitution_data.owner()),
-    )?;
+    let constraints =
+        request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(substitution_data.owner()))?;
 
     diagnostics.extend(constraints.diagnostics().iter().cloned());
 
@@ -1687,11 +1503,7 @@ where
     let evidence = trait_constraint_evidence(&active);
 
     for constraint in constraints.value().constraints() {
-        let CheckedConstraintKind::TraitSatisfaction {
-            subject,
-            application,
-        } = constraint.kind()
-        else {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
             continue;
         };
 
@@ -1714,16 +1526,12 @@ where
 
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let selection =
-            request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
+        let selection = request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
         if matches!(selection.value(), ImplementationSelection::Selected(_)) {
-            selections.push(crate::ImplementationSelectionEvidence::new(
-                requirement,
-                selection.value().clone(),
-            ));
+            selections.push(crate::ImplementationSelectionEvidence::new(requirement, selection.value().clone()));
         }
     }
 
@@ -1736,9 +1544,7 @@ const fn borrow_receiver_capability(
 ) -> crate::ReceiverCapability {
     match kind {
         bray_symbols::BorrowKind::Shared => crate::ReceiverCapability::Owned,
-        bray_symbols::BorrowKind::Mutable if mutable_projection => {
-            crate::ReceiverCapability::OwnedMutable
-        }
+        bray_symbols::BorrowKind::Mutable if mutable_projection => crate::ReceiverCapability::OwnedMutable,
         bray_symbols::BorrowKind::Mutable => crate::ReceiverCapability::Owned,
     }
 }
@@ -1752,10 +1558,11 @@ where
 {
     match target {
         BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => {
-            let is_mutable =
-                request.unit().tree().patterns().any(|(_, pattern)| {
-                    pattern.bindings().contains(&binding) && pattern.is_mutable()
-                });
+            let is_mutable = request
+                .unit()
+                .tree()
+                .patterns()
+                .any(|(_, pattern)| pattern.bindings().contains(&binding) && pattern.is_mutable());
 
             Ok(if is_mutable {
                 crate::ReceiverCapability::OwnedMutable
@@ -1764,14 +1571,10 @@ where
             })
         }
         BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(parameter)) => {
-            let receiver = request
-                .symbols()
-                .receiver_parameter(parameter)
-                .ok_or_else(invalid_selection_input)?;
+            let receiver = request.symbols().receiver_parameter(parameter).ok_or_else(invalid_selection_input)?;
 
-            let signature = request.resolve_symbol_query(SymbolQueryRequest::<
-                CallableSignatureQuery,
-            >::new(receiver.owner()))?;
+            let signature =
+                request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(receiver.owner()))?;
 
             let mode = signature
                 .value()
@@ -1783,32 +1586,28 @@ where
             Ok(receiver_mode_capability(mode))
         }
         BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(parameter)) => {
-            let parameter = request
-                .symbols()
-                .callable_parameter(parameter)
-                .ok_or_else(invalid_selection_input)?;
+            let parameter = request.symbols().callable_parameter(parameter).ok_or_else(invalid_selection_input)?;
 
-            let signature = request.resolve_symbol_query(SymbolQueryRequest::<
-                CallableSignatureQuery,
-            >::new(parameter.owner()))?;
+            let signature =
+                request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))?;
 
             let ordinal = parameter.ordinal();
 
-            let index = usize::try_from(ordinal).unwrap_or_else(|error| panic!("name_receiver_capability must satisfy its checked construction contract: {error:?}"));
+            let index = usize::try_from(ordinal).unwrap_or_else(|error| {
+                panic!("name_receiver_capability must satisfy its checked construction contract: {error:?}")
+            });
 
             let mode = match signature.value().callable_type() {
-                TypeExpressionTemplate::Callable(callable) => callable
-                    .parameters()
-                    .get(index)
-                    .map(bray_symbols::CallableParameterTypeTemplate::mode),
+                TypeExpressionTemplate::Callable(callable) => {
+                    callable.parameters().get(index).map(bray_symbols::CallableParameterTypeTemplate::mode)
+                }
                 TypeExpressionTemplate::Resolved(ty) => {
                     let data = request.semantic_values().type_data(*ty);
 
                     match data {
-                        TypeData::Callable(callable) => callable
-                            .parameters()
-                            .get(index)
-                            .map(|parameter| parameter.mode()),
+                        TypeData::Callable(callable) => {
+                            callable.parameters().get(index).map(|parameter| parameter.mode())
+                        }
                         _ => None,
                     }
                 }
@@ -1821,9 +1620,7 @@ where
                 CallableParameterMode::Mutable => crate::ReceiverCapability::OwnedMutable,
             })
         }
-        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => {
-            Ok(crate::ReceiverCapability::Owned)
-        }
+        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => Ok(crate::ReceiverCapability::Owned),
     }
 }
 
@@ -1855,24 +1652,15 @@ mod tests {
     use super::{borrow_receiver_capability, common_value, prepare_calls};
     use crate::test_support::{TestCheckerContext, callable_entry, integer_expression_unit};
     use crate::{CheckerUnitView, ReceiverCapability};
-    use bray_bound_tree::{ExpressionCandidateSet};
+    use bray_bound_tree::ExpressionCandidateSet;
 
     #[test]
     fn borrow_receivers_retain_ownership_of_the_borrow_value() {
-        assert_eq!(
-            borrow_receiver_capability(BorrowKind::Shared, true),
-            ReceiverCapability::Owned
-        );
+        assert_eq!(borrow_receiver_capability(BorrowKind::Shared, true), ReceiverCapability::Owned);
 
-        assert_eq!(
-            borrow_receiver_capability(BorrowKind::Mutable, true),
-            ReceiverCapability::OwnedMutable
-        );
+        assert_eq!(borrow_receiver_capability(BorrowKind::Mutable, true), ReceiverCapability::OwnedMutable);
 
-        assert_eq!(
-            borrow_receiver_capability(BorrowKind::Mutable, false),
-            ReceiverCapability::Owned
-        );
+        assert_eq!(borrow_receiver_capability(BorrowKind::Mutable, false), ReceiverCapability::Owned);
     }
 
     #[test]
@@ -1886,11 +1674,7 @@ mod tests {
     fn candidate_preparation_observes_cancellation_between_expression_sets() {
         let (unit, expressions) = integer_expression_unit(BoundUnitId::new(93), 32);
 
-        let candidates = expressions
-            .iter()
-            .copied()
-            .map(ExpressionCandidateSet::NotApplicable)
-            .collect::<Vec<_>>();
+        let candidates = expressions.iter().copied().map(ExpressionCandidateSet::NotApplicable).collect::<Vec<_>>();
 
         let context = TestCheckerContext::cancelling_after(8);
         let semantic_context = callable_entry(unit.key());
@@ -1899,9 +1683,6 @@ mod tests {
 
         let result = prepare_calls(request, &[], &candidates);
 
-        assert!(matches!(
-            result,
-            Ok(crate::type_check::SessionProgress::Cancelled)
-        ));
+        assert!(matches!(result, Ok(crate::type_check::SessionProgress::Cancelled)));
     }
 }

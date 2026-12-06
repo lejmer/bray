@@ -10,10 +10,7 @@ pub(super) struct DelimiterDepth {
 
 impl DelimiterDepth {
     pub(super) const fn is_at_root(self) -> bool {
-        self.paren_depth == 0
-            && self.bracket_depth == 0
-            && self.brace_depth == 0
-            && self.angle_depth == 0
+        self.paren_depth == 0 && self.bracket_depth == 0 && self.brace_depth == 0 && self.angle_depth == 0
     }
 
     pub(super) fn observe_grouping(&mut self, kind: SyntaxKind) {

@@ -95,13 +95,10 @@ impl ImplementationAmbiguity {
             return Err(ImplementationAmbiguityError::TooFewCandidates);
         }
 
-        let candidates = canonical
-            .into_iter()
-            .map(|(key, instance)| ImplementationSelectionCandidate::new(key, instance));
+        let candidates =
+            canonical.into_iter().map(|(key, instance)| ImplementationSelectionCandidate::new(key, instance));
 
-        Ok(Self {
-            candidates: shared_slice(candidates),
-        })
+        Ok(Self { candidates: shared_slice(candidates) })
     }
 
     /// Returns distinct candidates in stable semantic-key order.
@@ -115,9 +112,8 @@ mod tests {
     use bray_declarations::DeclarationId;
 
     use crate::{
-        GenericOwnerId, GenericSubstitutionData, ImplementationInstanceData,
-        InherentImplementationSymbolId, PackageIdentity, SemanticValueStore, SymbolId, SymbolKey,
-        SymbolKind,
+        GenericOwnerId, GenericSubstitutionData, ImplementationInstanceData, InherentImplementationSymbolId,
+        PackageIdentity, SemanticValueStore, SymbolId, SymbolKey, SymbolKind,
     };
 
     use super::{
@@ -163,10 +159,7 @@ mod tests {
         assert_eq!(candidates[1].instance(), second);
 
         assert_eq!(
-            ImplementationSelection::ambiguous([ImplementationSelectionCandidate::new(
-                implementation_key(1),
-                first,
-            )]),
+            ImplementationSelection::ambiguous([ImplementationSelectionCandidate::new(implementation_key(1), first,)]),
             Err(ImplementationAmbiguityError::TooFewCandidates)
         );
 
@@ -195,10 +188,9 @@ mod tests {
             panic!("implementation substitution must be internable");
         };
 
-        let Ok(instance) = store.intern_implementation_instance(ImplementationInstanceData::new(
-            definition.into(),
-            substitution,
-        )) else {
+        let Ok(instance) =
+            store.intern_implementation_instance(ImplementationInstanceData::new(definition.into(), substitution))
+        else {
             panic!("implementation instance must be valid");
         };
 
@@ -212,11 +204,9 @@ mod tests {
 
         let owner = SymbolKey::package(package);
 
-        let Some(key) = SymbolKey::source_declaration(
-            owner,
-            SymbolKind::InherentImplementation,
-            DeclarationId::new(declaration),
-        ) else {
+        let Some(key) =
+            SymbolKey::source_declaration(owner, SymbolKind::InherentImplementation, DeclarationId::new(declaration))
+        else {
             panic!("implementation kind must support source declaration keys");
         };
 

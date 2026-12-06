@@ -86,21 +86,11 @@ impl BuildError {
         diagnostics: impl IntoIterator<Item = &'diagnostic bray_diagnostics::DiagnosticBag>,
         sources: &bray_source::SourceStore,
     ) -> Self {
-        Self::Emission(crate::diagnostic_output::failure_detail(
-            internal,
-            diagnostics,
-            sources,
-        ))
+        Self::Emission(crate::diagnostic_output::failure_detail(internal, diagnostics, sources))
     }
 
-    pub(in crate::standard_library) fn conformance(
-        check: &'static str,
-        detail: impl Into<String>,
-    ) -> Self {
-        Self::Conformance {
-            check,
-            detail: detail.into(),
-        }
+    pub(in crate::standard_library) fn conformance(check: &'static str, detail: impl Into<String>) -> Self {
+        Self::Conformance { check, detail: detail.into() }
     }
 
     pub(in crate::standard_library) fn read(path: &Path, source: std::io::Error) -> Self {
@@ -130,14 +120,12 @@ impl fmt::Display for BuildError {
                 write!(formatter, "unexpected argument: {argument}")
             }
             Self::MissingValue(option) => write!(formatter, "missing value for {option}"),
-            Self::MissingRequiredOption {
-                option,
-                required_by,
-            } => write!(formatter, "{option} is required with {required_by}"),
-            Self::InvalidProfileMode(mode) => write!(
-                formatter,
-                "invalid compiler profile mode '{mode}', expected 'summary' or 'trace'"
-            ),
+            Self::MissingRequiredOption { option, required_by } => {
+                write!(formatter, "{option} is required with {required_by}")
+            }
+            Self::InvalidProfileMode(mode) => {
+                write!(formatter, "invalid compiler profile mode '{mode}', expected 'summary' or 'trace'")
+            }
             Self::BuildOptions(error) => write!(formatter, "{error}"),
             Self::Workspace(error) => formatter.write_str(error),
             Self::InputIdentity(error) => formatter.write_str(error),
@@ -146,75 +134,43 @@ impl fmt::Display for BuildError {
                 write!(formatter, "standard library project is invalid: {error}")
             }
             Self::Source(error) => {
-                write!(
-                    formatter,
-                    "standard library source could not be read: {error}"
-                )
+                write!(formatter, "standard library source could not be read: {error}")
             }
             Self::OsBindings(error) => {
-                write!(
-                    formatter,
-                    "standard library OS bindings are invalid: {error}"
-                )
+                write!(formatter, "standard library OS bindings are invalid: {error}")
             }
             Self::UnicodeData(error) => {
-                write!(
-                    formatter,
-                    "standard library Unicode data is invalid: {error}"
-                )
+                write!(formatter, "standard library Unicode data is invalid: {error}")
             }
-            Self::NativeSymbolInspection(error) => write!(
-                formatter,
-                "could not inspect native archive symbols: {error}"
-            ),
-            Self::PlatformRoleExports { family, error } => write!(
-                formatter,
-                "{family:?} provider role exports do not match the catalog: {error}"
-            ),
+            Self::NativeSymbolInspection(error) => {
+                write!(formatter, "could not inspect native archive symbols: {error}")
+            }
+            Self::PlatformRoleExports { family, error } => {
+                write!(formatter, "{family:?} provider role exports do not match the catalog: {error}")
+            }
             Self::NativeArchive(error) => {
                 write!(formatter, "native archive could not be built: {error}")
             }
-            Self::ToolLaunch {
-                action,
-                program,
-                source,
-            } => write!(
-                formatter,
-                "{action}: could not run {}: {source}",
-                program.display()
-            ),
+            Self::ToolLaunch { action, program, source } => {
+                write!(formatter, "{action}: could not run {}: {source}", program.display())
+            }
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create staging directory: {error}")
             }
             Self::UnsupportedTarget(target) => {
-                write!(
-                    formatter,
-                    "unsupported standard library target: {}",
-                    target.as_str()
-                )
+                write!(formatter, "unsupported standard library target: {}", target.as_str())
             }
             Self::CompilerUnavailable(error) => {
                 write!(formatter, "LLVM compiler backend is unavailable: {error}")
             }
             Self::LinkerUnavailable { target, detail } => {
-                write!(
-                    formatter,
-                    "archiver is unavailable for {}: {detail}",
-                    target.as_str()
-                )
+                write!(formatter, "archiver is unavailable for {}: {detail}", target.as_str())
             }
             Self::CompilationFailed { target, detail } => {
-                write!(
-                    formatter,
-                    "standard library compilation failed for {}: {detail}",
-                    target.as_str(),
-                )
+                write!(formatter, "standard library compilation failed for {}: {detail}", target.as_str(),)
             }
             Self::EmissionRequest(error) => {
-                write!(
-                    formatter,
-                    "standard library emission request is invalid: {error}"
-                )
+                write!(formatter, "standard library emission request is invalid: {error}")
             }
             Self::Emission(error) => {
                 write!(formatter, "standard library emission failed: {error}")
@@ -222,56 +178,33 @@ impl fmt::Display for BuildError {
             Self::MissingEmittedArtifact(kind) => {
                 write!(formatter, "standard library emission omitted {kind:?}")
             }
-            Self::MissingCompilerProfile(target) => write!(
-                formatter,
-                "standard library compilation produced no compiler profile for {}",
-                target.as_str()
-            ),
+            Self::MissingCompilerProfile(target) => {
+                write!(formatter, "standard library compilation produced no compiler profile for {}", target.as_str())
+            }
             Self::CompilerProfile(error) => {
-                write!(
-                    formatter,
-                    "standard library compiler profile failed: {error}"
-                )
+                write!(formatter, "standard library compiler profile failed: {error}")
             }
             Self::InvalidArtifactPath(path) => {
                 write!(formatter, "artifact path is invalid: {}", path.display())
             }
-            Self::InvalidIdentity => {
-                formatter.write_str("standard library identity contract is invalid")
-            }
-            Self::MissingProduct => {
-                formatter.write_str("standard library product std:library is missing")
-            }
+            Self::InvalidIdentity => formatter.write_str("standard library identity contract is invalid"),
+            Self::MissingProduct => formatter.write_str("standard library product std:library is missing"),
             Self::NonReproducibleManifest => {
                 formatter.write_str("repeated standard library builds produced different manifests")
             }
             Self::NonReproducibleArtifact(path) => {
-                write!(
-                    formatter,
-                    "repeated standard library builds produced different bytes for {path}"
-                )
+                write!(formatter, "repeated standard library builds produced different bytes for {path}")
             }
             Self::Conformance { check, detail } => {
-                write!(
-                    formatter,
-                    "standard library {check} conformance failed: {detail}"
-                )
+                write!(formatter, "standard library {check} conformance failed: {detail}")
             }
             Self::Manifest(error) => {
                 write!(formatter, "standard library manifest is invalid: {error}")
             }
-            Self::Io {
-                action,
-                path,
-                destination,
-                source,
-            } => match destination {
-                Some(destination) => write!(
-                    formatter,
-                    "failed to {action} {} to {}: {source}",
-                    path.display(),
-                    destination.display()
-                ),
+            Self::Io { action, path, destination, source } => match destination {
+                Some(destination) => {
+                    write!(formatter, "failed to {action} {} to {}: {source}", path.display(), destination.display())
+                }
                 None => write!(formatter, "failed to {action} {}: {source}", path.display()),
             },
         }
@@ -281,8 +214,8 @@ impl fmt::Display for BuildError {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote,
-        DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+        DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
     };
     use bray_source::{SourceInputKind, SourceStore, TextSize};
     use bray_target::TargetIdentity;
@@ -291,22 +224,17 @@ mod tests {
 
     #[test]
     fn compilation_failure_retains_cause_and_structured_diagnostics() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::SourceInvalidUtf8,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
-            0,
-            SourceInputKind::File,
-            DiagnosticSourceInputOrigin::File("main.bray".into()),
-        )))
-        .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
+        let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+            .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                0,
+                SourceInputKind::File,
+                DiagnosticSourceInputOrigin::File("main.bray".into()),
+            )))
+            .with_arg(DiagnosticArg::text_offset(TextSize::new(4)))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
 
         let failure = BuildError::compilation_failed(
-            TargetIdentity::try_new("x86_64-pc-windows-msvc")
-                .expect("fixture target identity must be valid"),
+            TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity must be valid"),
             "internal diagnostic bag".to_owned(),
             [&DiagnosticBag::single(diagnostic)],
             &SourceStore::new(),

@@ -17,6 +17,4 @@ pub(crate) use location::TextRangeOutput;
 pub(crate) use origin::SourceOriginOutput;
 pub(crate) use path::path_to_output_string;
 pub use style::{clap_styles, render_styled_text};
-pub(crate) use style::{
-    color_bright_text, color_frame_text, color_note_heading, color_severity_label,
-};
+pub(crate) use style::{color_bright_text, color_frame_text, color_note_heading, color_severity_label};

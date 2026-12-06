@@ -194,11 +194,8 @@ pub type NativeCleanupIncidentReportCallback =
 
 /// Compiler-generated callback destroying and releasing one owned cleanup incident payload.
 /// Initializes both destinations, preserving destruction and backing-release outcomes independently.
-pub type NativeCleanupIncidentDestroyCallback = extern "C" fn(
-    &mut NativeCleanupIncident,
-    &mut crate::NativeRunOutcome,
-    &mut crate::NativeRunOutcome,
-);
+pub type NativeCleanupIncidentDestroyCallback =
+    extern "C" fn(&mut NativeCleanupIncident, &mut crate::NativeRunOutcome, &mut crate::NativeRunOutcome);
 
 /// Owned type-erased finalizer error transferred to its cleanup domain.
 #[repr(C)]
@@ -248,17 +245,9 @@ impl NativeCleanupIncident {
 
     /// Transfers admitted backing to this payload's disposal callback.
     pub fn retain_backing(&mut self, backing: crate::NativeCleanupStorageLease) {
-        assert_eq!(
-            self.backing,
-            crate::NativeCleanupStorageLease::empty(),
-            "incident already owns backing"
-        );
+        assert_eq!(self.backing, crate::NativeCleanupStorageLease::empty(), "incident already owns backing");
 
-        assert_eq!(
-            backing.address(),
-            self.payload,
-            "incident backing must identify its admitted payload"
-        );
+        assert_eq!(backing.address(), self.payload, "incident backing must identify its admitted payload");
 
         self.backing = backing;
     }
@@ -271,10 +260,7 @@ impl NativeCleanupIncident {
     /// Transfers provider ownership into this native payload's disposal protocol.
     /// Copying the incident header does not duplicate this reference.
     pub fn retain_provider(&mut self, provider: crate::NativeProviderOwner) {
-        assert!(
-            !self.provider.is_retained(),
-            "incident provider ownership publishes once"
-        );
+        assert!(!self.provider.is_retained(), "incident provider ownership publishes once");
 
         self.provider = provider.into_reference();
     }
@@ -311,14 +297,12 @@ impl NativeCleanupIncident {
 
     /// Returns the reporting callback that borrows the owned payload.
     pub const fn report(self) -> NativeCleanupIncidentReportCallback {
-        self.report
-            .expect("published cleanup incidents retain their reporting callback")
+        self.report.expect("published cleanup incidents retain their reporting callback")
     }
 
     /// Returns the callback consuming and releasing the owned payload.
     pub const fn destroy(self) -> NativeCleanupIncidentDestroyCallback {
-        self.destroy
-            .expect("published cleanup incidents retain their disposal callback")
+        self.destroy.expect("published cleanup incidents retain their disposal callback")
     }
 }
 
@@ -395,12 +379,7 @@ impl NativeStaticFinalizer {
         start: NativeStaticFinalizerStartCallback,
         resolve: NativeStaticFinalizerResolveCallback,
     ) -> Self {
-        Self {
-            execution,
-            admission,
-            start,
-            resolve,
-        }
+        Self { execution, admission, start, resolve }
     }
 
     /// Returns the concrete backing transition for every owner in the static value.
@@ -719,9 +698,8 @@ impl NativeProductHostObservation {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeCleanupIncident, NativeProductHostDescriptor, NativeProductHostObservation,
-        NativeProductHostOperation, NativeStaticFinalizer, NativeStaticHostEntry,
-        NativeThreadStaticCleanupRegistration,
+        NativeCleanupIncident, NativeProductHostDescriptor, NativeProductHostObservation, NativeProductHostOperation,
+        NativeStaticFinalizer, NativeStaticHostEntry, NativeThreadStaticCleanupRegistration,
     };
 
     #[test]
@@ -742,34 +720,16 @@ mod tests {
 
     #[test]
     fn product_host_records_keep_native_pointer_alignment() {
-        assert_eq!(
-            std::mem::align_of::<NativeProductHostDescriptor>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeProductHostDescriptor>(), std::mem::align_of::<usize>());
 
-        assert_eq!(
-            std::mem::align_of::<NativeStaticHostEntry>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeStaticHostEntry>(), std::mem::align_of::<usize>());
 
-        assert_eq!(
-            std::mem::align_of::<NativeThreadStaticCleanupRegistration>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeThreadStaticCleanupRegistration>(), std::mem::align_of::<usize>());
 
-        assert_eq!(
-            std::mem::align_of::<NativeProductHostObservation>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeProductHostObservation>(), std::mem::align_of::<usize>());
 
-        assert_eq!(
-            std::mem::align_of::<NativeCleanupIncident>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeCleanupIncident>(), std::mem::align_of::<usize>());
 
-        assert_eq!(
-            std::mem::align_of::<NativeStaticFinalizer>(),
-            std::mem::align_of::<usize>()
-        );
+        assert_eq!(std::mem::align_of::<NativeStaticFinalizer>(), std::mem::align_of::<usize>());
     }
 }

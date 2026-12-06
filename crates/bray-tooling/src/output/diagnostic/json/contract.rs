@@ -1,4 +1,7 @@
-use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure};
+use bray_diagnostics::{
+    DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticContractObligation,
+    DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
+};
 use serde::Serialize;
 
 use super::value::DiagnosticTypeArgumentJson;
@@ -59,7 +62,10 @@ pub(super) enum ExecutionProofFailureJson {
     MissingEvidence,
     ContractMismatch,
     Circular,
-    DepthLimit { depth: u64, limit: u64 },
+    DepthLimit {
+        depth: u64,
+        limit: u64,
+    },
 }
 
 impl ExecutionProofFailureJson {
@@ -90,16 +96,29 @@ pub(super) enum ConditionJson {
     Boolean(bool),
     Result,
     Argument(u32),
-    Application { path: Vec<String>, types: Vec<DiagnosticTypeArgumentJson>, arguments: Vec<Self> },
-    Operation { operation: &'static str, operands: Vec<Self> },
-    Projection { value: Box<Self>, projection: ProjectionJson },
+    Application {
+        path: Vec<String>,
+        types: Vec<DiagnosticTypeArgumentJson>,
+        arguments: Vec<Self>,
+    },
+    Operation {
+        operation: &'static str,
+        operands: Vec<Self>,
+    },
+    Projection {
+        value: Box<Self>,
+        projection: ProjectionJson,
+    },
     Present(Box<Self>),
     Unknown,
     Absent,
     Unit,
     String(String),
     Character(char),
-    VariantTest { value: Box<Self>, variant: String },
+    VariantTest {
+        value: Box<Self>,
+        variant: String,
+    },
     StaticAddress(Vec<String>),
     Elided,
 }
@@ -114,14 +133,17 @@ impl ConditionJson {
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
             Condition::Application { path, types, arguments } => Self::Application {
-                path: path.iter().map(String::from).collect(), types: types.iter().map(DiagnosticTypeArgumentJson::from_argument).collect(),
+                path: path.iter().map(String::from).collect(),
+                types: types.iter().map(DiagnosticTypeArgumentJson::from_argument).collect(),
                 arguments: arguments.iter().map(Self::from_condition).collect(),
             },
             Condition::Operation { operation, operands } => Self::Operation {
-                operation: operation.as_str(), operands: operands.iter().map(Self::from_condition).collect(),
+                operation: operation.as_str(),
+                operands: operands.iter().map(Self::from_condition).collect(),
             },
             Condition::Projection { value, projection } => Self::Projection {
-                value: Self::boxed(value), projection: ProjectionJson::from_projection(projection),
+                value: Self::boxed(value),
+                projection: ProjectionJson::from_projection(projection),
             },
             Condition::Present(value) => Self::Present(Self::boxed(value)),
             Condition::Unknown => Self::Unknown,
@@ -129,7 +151,10 @@ impl ConditionJson {
             Condition::Unit => Self::Unit,
             Condition::String(value) => Self::String(value.structured_output_source().to_owned()),
             Condition::Character(value) => Self::Character(*value),
-            Condition::VariantTest { value, variant } => Self::VariantTest { value: Self::boxed(value), variant: variant.as_str().to_owned() },
+            Condition::VariantTest { value, variant } => Self::VariantTest {
+                value: Self::boxed(value),
+                variant: variant.as_str().to_owned(),
+            },
             Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
             Condition::Elided => Self::Elided,
         }
@@ -163,20 +188,26 @@ impl ProjectionJson {
 #[cfg(test)]
 mod tests {
     use super::{ContractObligationJson, ExecutionProofFailureJson, WitnessTransferJson};
-    use bray_diagnostics::{DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure};
+    use bray_diagnostics::{
+        DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticContractObligation,
+        DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
+    };
 
     #[test]
     fn json_preserves_the_transfer_operation_carrier_and_complete_guarantee() {
         use bray_diagnostics::{DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind};
 
-        for (kind, operation) in [(DiagnosticWitnessTransferKind::Copy, "copy"),
-            (DiagnosticWitnessTransferKind::Separation, "separation")] {
+        for (kind, operation) in
+            [(DiagnosticWitnessTransferKind::Copy, "copy"), (DiagnosticWitnessTransferKind::Separation, "separation")]
+        {
             let source = format!("inline {{\n{}\n}}", "statement;".repeat(20));
 
             let failure = DiagnosticWitnessTransfer {
-                kind, carrier: Condition::Source(bray_testing::diagnostic_snippet(&source)),
+                kind,
+                carrier: Condition::Source(bray_testing::diagnostic_snippet(&source)),
                 guarantee: Condition::Application {
-                    path: vec![bray_testing::diagnostic_name("app"), bray_testing::diagnostic_name("live")], types: vec![],
+                    path: vec![bray_testing::diagnostic_name("app"), bray_testing::diagnostic_name("live")],
+                    types: vec![],
                     arguments: vec![Condition::Source(bray_testing::diagnostic_snippet(&source))],
                 },
             };
@@ -194,18 +225,25 @@ mod tests {
     #[test]
     fn json_preserves_contract_boundaries_and_nested_actual_arguments() {
         let actual = Condition::Application {
-            path: vec![bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("live")], types: vec![],
-            arguments: vec![Condition::Projection {
-                value: Box::new(Condition::Source(bray_testing::diagnostic_snippet("owner"))), projection: Projection::Field(bray_testing::diagnostic_name("token")),
-            }, Condition::Literal(bray_testing::diagnostic_snippet("42"))],
+            path: vec![bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("live")],
+            types: vec![],
+            arguments: vec![
+                Condition::Projection {
+                    value: Box::new(Condition::Source(bray_testing::diagnostic_snippet("owner"))),
+                    projection: Projection::Field(bray_testing::diagnostic_name("token")),
+                },
+                Condition::Literal(bray_testing::diagnostic_snippet("42")),
+            ],
         };
 
         let obligation = DiagnosticContractObligation {
             kind: DiagnosticContractObligationKind::CleanupRequirement,
-            required: Condition::Argument(0), actual,
+            required: Condition::Argument(0),
+            actual,
         };
 
-        let json = serde_json::to_value(ContractObligationJson::from_obligation(&obligation)).expect("contract JSON serializes");
+        let json = serde_json::to_value(ContractObligationJson::from_obligation(&obligation))
+            .expect("contract JSON serializes");
 
         assert_eq!(json["boundary"], "cleanup_requirement");
         assert_eq!(json["required"]["kind"], "argument");
@@ -218,7 +256,8 @@ mod tests {
     fn json_keeps_operational_proof_limits_typed() {
         let json = serde_json::to_value(ExecutionProofFailureJson::from_failure(
             DiagnosticExecutionProofFailure::DepthLimit { depth: 129, limit: 128 },
-        )).expect("proof failure JSON serializes");
+        ))
+        .expect("proof failure JSON serializes");
 
         assert_eq!(json["reason"], "depth_limit");
         assert_eq!(json["depth"], 129);
@@ -226,7 +265,8 @@ mod tests {
 
         let json = serde_json::to_value(ExecutionProofFailureJson::from_failure(
             DiagnosticExecutionProofFailure::UnboundedLoop,
-        )).expect("termination failure JSON serializes");
+        ))
+        .expect("termination failure JSON serializes");
 
         assert_eq!(json["reason"], "unbounded_loop");
     }

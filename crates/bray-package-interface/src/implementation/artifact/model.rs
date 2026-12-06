@@ -70,8 +70,7 @@ pub(in crate::implementation) struct ImplementationDirectoryEntry {
     pub(in crate::implementation) encoding: crate::InterfaceSectionEncoding,
     pub(in crate::implementation) discriminator: [u8; 32],
     pub(in crate::implementation) family_size: u32,
-    pub(in crate::implementation) platform_service:
-        Option<bray_runtime_interface::PlatformServiceRole>,
+    pub(in crate::implementation) platform_service: Option<bray_runtime_interface::PlatformServiceRole>,
     pub(in crate::implementation) decoded_length: u64,
     pub(in crate::implementation) record_count: u64,
     pub(in crate::implementation) checksum: [u8; 32],
@@ -80,12 +79,8 @@ pub(in crate::implementation) struct ImplementationDirectoryEntry {
 }
 
 type DecodedPayload = OnceLock<Result<Arc<[u8]>, InterfaceValidationError>>;
-type NativeIndex = OnceLock<
-    Result<
-        Option<bray_native_artifact::NativeArtifactIndex>,
-        super::native::PackageNativeArtifactError,
-    >,
->;
+type NativeIndex =
+    OnceLock<Result<Option<bray_native_artifact::NativeArtifactIndex>, super::native::PackageNativeArtifactError>>;
 
 /// An immutable package implementation artifact associated with one semantic interface.
 #[derive(Clone, Debug)]
@@ -103,9 +98,7 @@ pub struct PackageImplementationArtifact {
 
 impl PartialEq for PackageImplementationArtifact {
     fn eq(&self, other: &Self) -> bool {
-        self.artifact_hash == other.artifact_hash
-            && self.identity == other.identity
-            && self.limits == other.limits
+        self.artifact_hash == other.artifact_hash && self.identity == other.identity && self.limits == other.limits
     }
 }
 

@@ -49,36 +49,19 @@ impl ManagedOperation {
         Self::begin_owned(root, StorageOwner::product(plan), cancellation)
     }
 
-    fn begin_owned(
-        root: &Path,
-        owner: StorageOwner,
-        cancellation: &dyn Cancellation,
-    ) -> Result<Self, StorageError> {
+    fn begin_owned(root: &Path, owner: StorageOwner, cancellation: &dyn Cancellation) -> Result<Self, StorageError> {
         let mut store = prepare_store(root, cancellation)?;
         let ordinal = store.index.next_operation;
 
         store.index.next_operation = ordinal.checked_add(1).ok_or_else(|| {
-            StorageError::io(
-                root,
-                StorageOperation::Create,
-                std::io::ErrorKind::QuotaExceeded.into(),
-            )
+            StorageError::io(root, StorageOperation::Create, std::io::ErrorKind::QuotaExceeded.into())
         })?;
 
         let key = format!("operations/{}", key_digest(&("operation", ordinal)));
 
-        let lease = store.register(
-            &key,
-            EntryKind::Operation,
-            owner,
-            SystemTime::now(),
-            cancellation,
-        )?;
+        let lease = store.register(&key, EntryKind::Operation, owner, SystemTime::now(), cancellation)?;
 
-        Ok(Self {
-            directory: store.metadata.join(key),
-            _lease: lease,
-        })
+        Ok(Self { directory: store.metadata.join(key), _lease: lease })
     }
 
     /// Returns the private directory while this operation owns it.
@@ -104,10 +87,7 @@ impl ManagedCache {
     ) -> Result<Self, StorageError> {
         let mut store = prepare_store(root, cancellation)?;
 
-        let key = format!(
-            "cache/{}",
-            key_digest(&("thin_lto", target.as_str(), toolchain))
-        );
+        let key = format!("cache/{}", key_digest(&("thin_lto", target.as_str(), toolchain)));
 
         let owner = StorageOwner {
             product: None,
@@ -118,18 +98,9 @@ impl ManagedCache {
             },
         };
 
-        let lease = store.register(
-            &key,
-            EntryKind::Cache,
-            owner,
-            SystemTime::now(),
-            cancellation,
-        )?;
+        let lease = store.register(&key, EntryKind::Cache, owner, SystemTime::now(), cancellation)?;
 
-        Ok(Self {
-            directory: store.metadata.join(key),
-            _lease: lease,
-        })
+        Ok(Self { directory: store.metadata.join(key), _lease: lease })
     }
 
     /// Returns the cache directory while eviction is prevented by this handle.
@@ -138,14 +109,10 @@ impl ManagedCache {
     }
 }
 
-pub(crate) fn prepare_store(
-    root: &Path,
-    cancellation: &dyn Cancellation,
-) -> Result<ManagedStore, StorageError> {
+pub(crate) fn prepare_store(root: &Path, cancellation: &dyn Cancellation) -> Result<ManagedStore, StorageError> {
     super::tree::check_cancelled(root, cancellation)?;
 
-    std::fs::create_dir_all(root)
-        .map_err(|error| StorageError::io(root, StorageOperation::Create, error))?;
+    std::fs::create_dir_all(root).map_err(|error| StorageError::io(root, StorageOperation::Create, error))?;
 
     let mut store = ManagedStore::open(root)?;
 

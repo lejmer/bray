@@ -1,13 +1,10 @@
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
 
 #[test]
 fn initialized_protected_storage_transfers_and_consumes_its_witness() {
     for (intervening, valid) in [
         ("", true),
-        (
-            "_ = trusted core.memory.move_initialized<u32>(&mut storage);",
-            false,
-        ),
+        ("_ = trusted core.memory.move_initialized<u32>(&mut storage);", false),
         ("storage = core.memory.uninit<u32>();", false),
     ] {
         let source = format!(
@@ -66,11 +63,7 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
     for (producer, intervening, valid) in [
         ("produce()", "", true),
         ("(1, core.memory.uninit<u32>())", "", false),
-        (
-            "produce()",
-            "terminal.1 = core.memory.uninit<u32>();",
-            false,
-        ),
+        ("produce()", "terminal.1 = core.memory.uninit<u32>();", false),
     ] {
         let source = format!(
             r#"
@@ -105,16 +98,8 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
 #[test]
 fn conditional_initialization_guarantees_from_field_observers() {
     for (status, branch, valid) in [
-        (
-            "1",
-            "if state == 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
-            true,
-        ),
-        (
-            "COMPLETE",
-            "if state == COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
-            true,
-        ),
+        ("1", "if state == 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", true),
+        ("COMPLETE", "if state == COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", true),
         (
             "1",
             "match state { case 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",
@@ -125,11 +110,7 @@ fn conditional_initialization_guarantees_from_field_observers() {
             "match state { case COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",
             true,
         ),
-        (
-            "COMPLETE",
-            "if state == OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
-            false,
-        ),
+        ("COMPLETE", "if state == OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", false),
         (
             "COMPLETE",
             "match state { case OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",
@@ -181,11 +162,7 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
     for (guard, mutation, valid) in [
         ("state == 1", "", true),
         ("state == 0", "", false),
-        (
-            "state == 1",
-            "storage.value = core.memory.uninit<u8>();",
-            false,
-        ),
+        ("state == 1", "storage.value = core.memory.uninit<u8>();", false),
     ] {
         let source = format!(
             r#"
@@ -225,14 +202,8 @@ fn conditional_initialization_guarantees_reach_borrowed_fields() {
 #[test]
 fn initialized_storage_requirements_supply_consuming_operations() {
     for (signature, operation) in [
-        (
-            "pos storage: &mut Uninit<u8>",
-            "core.memory.move_initialized<u8>(storage)",
-        ),
-        (
-            "pos mut storage: Uninit<u8>",
-            "core.memory.assume_initialized<u8>(storage)",
-        ),
+        ("pos storage: &mut Uninit<u8>", "core.memory.move_initialized<u8>(storage)"),
+        ("pos mut storage: Uninit<u8>", "core.memory.assume_initialized<u8>(storage)"),
     ] {
         let argument = "&storage";
 

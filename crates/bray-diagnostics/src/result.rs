@@ -47,48 +47,33 @@ mod tests {
 
     #[test]
     fn results_keep_values_and_owned_diagnostics_together() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(4),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        );
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(4), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
 
         let result = DiagnosticResult::new(7_u32, DiagnosticBag::single(diagnostic.clone()));
 
         assert_eq!(result.value(), &7);
 
-        assert_eq!(
-            result.diagnostics().iter().collect::<Vec<_>>(),
-            [&diagnostic]
-        );
+        assert_eq!(result.diagnostics().iter().collect::<Vec<_>>(), [&diagnostic]);
 
         let (value, diagnostics) = result.into_parts();
 
         assert_eq!(value, 7);
 
-        assert_eq!(
-            diagnostics.iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(diagnostics.iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]
     fn mapping_values_preserves_diagnostic_ownership() {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(2),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Warning,
-        );
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Warning);
 
-        let result = DiagnosticResult::new(3_u32, DiagnosticBag::single(diagnostic.clone()))
-            .map(|value| value.to_string());
+        let result =
+            DiagnosticResult::new(3_u32, DiagnosticBag::single(diagnostic.clone())).map(|value| value.to_string());
 
         assert_eq!(result.value(), "3");
 
-        assert_eq!(
-            result.diagnostics().iter().cloned().collect::<Vec<_>>(),
-            [diagnostic]
-        );
+        assert_eq!(result.diagnostics().iter().cloned().collect::<Vec<_>>(), [diagnostic]);
     }
 
     #[test]

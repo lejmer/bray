@@ -1,14 +1,14 @@
 use bray_symbols::{
-    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ModulePathKey,
-    PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
+    ExternalDeclarationIdentity, ExternalSymbolKey, ExternalSymbolKeyData, ModulePathKey, PackageIdentity, SymbolKind,
+    SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
 };
 
 use crate::decode::{DecodeBudget, wire_error};
 use crate::tag::WireTag;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceUtf8Failure,
-    InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
+    InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceUtf8Failure, InterfaceValidationContext,
+    InterfaceValidationError, InterfaceValidationField,
 };
 
 pub(crate) fn write_external_key(encoder: &mut WireEncoder, key: &ExternalSymbolKey) {
@@ -91,13 +91,9 @@ pub(crate) fn read_external_key(
     let mut key = None;
 
     for component in 0..count {
-        let context = InterfaceValidationContext::ExternalSymbolKey {
-            component: component as u64,
-        };
+        let context = InterfaceValidationContext::ExternalSymbolKey { component: component as u64 };
 
-        let raw_kind = reader
-            .read_u32()
-            .map_err(wire_error(context, InterfaceValidationField::SymbolKind))?;
+        let raw_kind = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::SymbolKind))?;
 
         let kind = SymbolKind::from_wire(raw_kind).ok_or(InterfaceValidationError::Malformed {
             context,
@@ -107,20 +103,14 @@ pub(crate) fn read_external_key(
             },
         })?;
 
-        let shape = reader
-            .read_u32()
-            .map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
+        let shape = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
 
-        key = Some(read_external_key_component(
-            reader, budget, context, kind, shape, &mut key,
-        )?);
+        key = Some(read_external_key_component(reader, budget, context, kind, shape, &mut key)?);
     }
 
     key.ok_or(InterfaceValidationError::Malformed {
         context: root_context,
-        cause: InterfaceMalformedCause::Missing {
-            field: InterfaceValidationField::Identity,
-        },
+        cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
     })
 }
 
@@ -133,9 +123,7 @@ fn read_external_key_component(
     key: &mut Option<ExternalSymbolKey>,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     match shape {
-        1 if key.is_none() && kind == SymbolKind::Package => {
-            read_external_package_key(reader, budget, context)
-        }
+        1 if key.is_none() && kind == SymbolKind::Package => read_external_package_key(reader, budget, context),
         2 if kind == SymbolKind::Module => {
             let owner = take_external_key_owner(key, context)?;
 
@@ -166,18 +154,12 @@ fn read_external_package_key(
     budget: &DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let package = PackageIdentity::try_new(read_string(
-        reader,
-        budget.limits(),
-        context,
-        InterfaceValidationField::PackageName,
-    )?)
-    .ok_or(InterfaceValidationError::Malformed {
-        context,
-        cause: InterfaceMalformedCause::InvalidValue {
-            field: InterfaceValidationField::PackageName,
-        },
-    })?;
+    let package =
+        PackageIdentity::try_new(read_string(reader, budget.limits(), context, InterfaceValidationField::PackageName)?)
+            .ok_or(InterfaceValidationError::Malformed {
+                context,
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
+            })?;
 
     Ok(ExternalSymbolKey::package(package))
 }
@@ -188,13 +170,8 @@ fn read_external_module_key(
     context: InterfaceValidationContext,
     owner: ExternalSymbolKey,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let segment_count = read_count(
-        reader,
-        budget,
-        context,
-        InterfaceValidationField::RecordCount,
-        InterfaceLimit::RecordCount,
-    )?;
+    let segment_count =
+        read_count(reader, budget, context, InterfaceValidationField::RecordCount, InterfaceLimit::RecordCount)?;
 
     let mut segments = budget.allocate_items_with_minimum(
         reader,
@@ -205,26 +182,17 @@ fn read_external_module_key(
     )?;
 
     for _ in 0..segment_count {
-        segments.push(read_string(
-            reader,
-            budget.limits(),
-            context,
-            InterfaceValidationField::String,
-        )?);
+        segments.push(read_string(reader, budget.limits(), context, InterfaceValidationField::String)?);
     }
 
     let path = ModulePathKey::try_new(segments).ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue {
-            field: InterfaceValidationField::Value,
-        },
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Value },
     })?;
 
     ExternalSymbolKey::module(owner, path).ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue {
-            field: InterfaceValidationField::Identity,
-        },
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
     })
 }
 
@@ -235,9 +203,7 @@ fn read_external_declaration_key(
     owner: ExternalSymbolKey,
     kind: SymbolKind,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let identity = reader
-        .read_u32()
-        .map_err(wire_error(context, InterfaceValidationField::Identity))?;
+    let identity = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Identity))?;
 
     let key = match identity {
         1 => {
@@ -249,9 +215,7 @@ fn read_external_declaration_key(
             )?)
             .ok_or(InterfaceValidationError::Malformed {
                 context,
-                cause: InterfaceMalformedCause::InvalidValue {
-                    field: InterfaceValidationField::SymbolName,
-                },
+                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::SymbolName },
             })?;
 
             ExternalSymbolKey::named(owner, kind, name)
@@ -259,11 +223,7 @@ fn read_external_declaration_key(
         2 => ExternalSymbolKey::ordinal(
             owner,
             kind,
-            SymbolOrdinal::new(
-                reader
-                    .read_u32()
-                    .map_err(wire_error(context, InterfaceValidationField::Ordinal))?,
-            ),
+            SymbolOrdinal::new(reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?),
         ),
         actual => {
             return Err(InterfaceValidationError::Malformed {
@@ -278,9 +238,7 @@ fn read_external_declaration_key(
 
     key.ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::InvalidValue {
-            field: InterfaceValidationField::Identity,
-        },
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
     })
 }
 
@@ -290,28 +248,23 @@ fn read_external_synthesized_key(
     owner: ExternalSymbolKey,
     kind: SymbolKind,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let raw_role = reader
-        .read_u32()
-        .map_err(wire_error(context, InterfaceValidationField::Role))?;
+    let raw_role = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Role))?;
 
-    let role =
-        SynthesizedSymbolRole::from_wire(raw_role).ok_or(InterfaceValidationError::Malformed {
-            context,
-            cause: InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::Role,
-                actual: u64::from(raw_role),
-            },
-        })?;
+    let role = SynthesizedSymbolRole::from_wire(raw_role).ok_or(InterfaceValidationError::Malformed {
+        context,
+        cause: InterfaceMalformedCause::InvalidDiscriminant {
+            field: InterfaceValidationField::Role,
+            actual: u64::from(raw_role),
+        },
+    })?;
 
-    let ordinal_discriminant = reader
-        .read_u32()
-        .map_err(wire_error(context, InterfaceValidationField::Ordinal))?;
+    let ordinal_discriminant = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?;
 
     let ordinal = match ordinal_discriminant {
         0 => None,
-        1 => Some(SymbolOrdinal::new(reader.read_u32().map_err(
-            wire_error(context, InterfaceValidationField::Ordinal),
-        )?)),
+        1 => {
+            Some(SymbolOrdinal::new(reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?))
+        }
         actual => {
             return Err(InterfaceValidationError::Malformed {
                 context,
@@ -323,14 +276,10 @@ fn read_external_synthesized_key(
         }
     };
 
-    let key = ExternalSymbolKey::synthesized(owner, role, ordinal).ok_or(
-        InterfaceValidationError::Malformed {
-            context,
-            cause: InterfaceMalformedCause::InvalidValue {
-                field: InterfaceValidationField::Identity,
-            },
-        },
-    )?;
+    let key = ExternalSymbolKey::synthesized(owner, role, ordinal).ok_or(InterfaceValidationError::Malformed {
+        context,
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::Identity },
+    })?;
 
     if key.kind() != kind {
         return Err(InterfaceValidationError::Malformed {
@@ -352,9 +301,7 @@ fn take_external_key_owner(
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     key.take().ok_or(InterfaceValidationError::Malformed {
         context,
-        cause: InterfaceMalformedCause::Missing {
-            field: InterfaceValidationField::Owner,
-        },
+        cause: InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
     })
 }
 
@@ -415,23 +362,18 @@ fn read_string(
 
     let offset = reader.position();
 
-    let bytes = reader
-        .read_bytes(length)
-        .map_err(wire_error(context, field))?;
+    let bytes = reader.read_bytes(length).map_err(wire_error(context, field))?;
 
-    let value =
-        std::str::from_utf8(bytes).map_err(|error| InterfaceValidationError::InvalidUtf8 {
-            context,
-            field,
-            offset: (offset + error.valid_up_to()) as u64,
-            length: length as u64,
-            cause: match error.error_len() {
-                Some(error_length) => InterfaceUtf8Failure::InvalidSequence {
-                    error_length: Some(error_length as u64),
-                },
-                None => InterfaceUtf8Failure::IncompleteSequence,
-            },
-        })?;
+    let value = std::str::from_utf8(bytes).map_err(|error| InterfaceValidationError::InvalidUtf8 {
+        context,
+        field,
+        offset: (offset + error.valid_up_to()) as u64,
+        length: length as u64,
+        cause: match error.error_len() {
+            Some(error_length) => InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) },
+            None => InterfaceUtf8Failure::IncompleteSequence,
+        },
+    })?;
 
     if value.is_empty() {
         return Err(InterfaceValidationError::Malformed {

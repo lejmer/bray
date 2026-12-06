@@ -5,15 +5,11 @@ use bray_diagnostics::DiagnosticProjectGeneratorFailure as Failure;
 use bray_symbols::ProductKind;
 use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind};
 
-use crate::{
-    GeneratorIdentity, ProjectBuildNode as Node, ProjectGenerator, ProjectGraph, ProjectLoadError,
-};
+use crate::{GeneratorIdentity, ProjectBuildNode as Node, ProjectGenerator, ProjectGraph, ProjectLoadError};
 
 type ProjectPlan = (Arc<[Node]>, Arc<[crate::ProjectTargetBuildPlan]>);
 
-pub(in super::super) fn plan_project(
-    graph: &ProjectGraph,
-) -> Result<ProjectPlan, ProjectLoadError> {
+pub(in super::super) fn plan_project(graph: &ProjectGraph) -> Result<ProjectPlan, ProjectLoadError> {
     validate_tools(graph)?;
 
     let mut pending = graph
@@ -42,8 +38,7 @@ pub(in super::super) fn plan_project(
         dependencies.insert(node, edges.into_iter().collect::<BTreeSet<_>>());
     }
 
-    let order = dependency_first_order(dependencies)
-        .map_err(|remaining| cycle_failure(graph, &remaining))?;
+    let order = dependency_first_order(dependencies).map_err(|remaining| cycle_failure(graph, &remaining))?;
 
     let plans = graph
         .targets()
@@ -77,16 +72,10 @@ fn dependency_first_order<Key: Clone + Ord>(
 }
 
 fn cycle_failure(graph: &ProjectGraph, remaining: &[Node]) -> ProjectLoadError {
-    if let Some(Node::Generator { generator, .. }) = remaining
-        .iter()
-        .find(|node| matches!(node, Node::Generator { .. }))
+    if let Some(Node::Generator { generator, .. }) =
+        remaining.iter().find(|node| matches!(node, Node::Generator { .. }))
     {
-        return failure(
-            graph,
-            generator.package(),
-            generator.name(),
-            Failure::DependencyCycle,
-        );
+        return failure(graph, generator.package(), generator.name(), Failure::DependencyCycle);
     }
 
     let Some(Node::Product { product, .. }) = remaining.first() else {
@@ -115,10 +104,7 @@ fn target_plan(
     let products = order
         .iter()
         .filter_map(|node| match node {
-            Node::Product {
-                product,
-                target: selected,
-            } if selected == target => Some(product.clone()),
+            Node::Product { product, target: selected } if selected == target => Some(product.clone()),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -126,9 +112,7 @@ fn target_plan(
     let mut dependencies = BTreeMap::new();
 
     for identity in &products {
-        let package = graph
-            .package(identity.package())
-            .expect("planned product owner must exist");
+        let package = graph.package(identity.package()).expect("planned product owner must exist");
 
         let product = package
             .products()
@@ -136,9 +120,7 @@ fn target_plan(
             .find(|product| product.identity() == identity)
             .expect("planned product must exist");
 
-        let edges = dependencies
-            .entry(identity.package().clone())
-            .or_insert_with(BTreeSet::new);
+        let edges = dependencies.entry(identity.package().clone()).or_insert_with(BTreeSet::new);
 
         edges.extend(
             product
@@ -150,11 +132,7 @@ fn target_plan(
     }
 
     for node in order {
-        let Node::Generator {
-            generator: identity,
-            target: selected,
-        } = node
-        else {
+        let Node::Generator { generator: identity, target: selected } = node else {
             continue;
         };
 
@@ -172,9 +150,7 @@ fn target_plan(
     }
 
     let packages = dependency_first_order(dependencies).map_err(|remaining| {
-        let identity = remaining
-            .first()
-            .expect("a package cycle must have an unfulfilled package");
+        let identity = remaining.first().expect("a package cycle must have an unfulfilled package");
 
         let path = graph
             .package(identity)
@@ -190,11 +166,7 @@ fn target_plan(
         )
     })?;
 
-    Ok(crate::ProjectTargetBuildPlan::new(
-        target.clone(),
-        packages.into(),
-        products.into(),
-    ))
+    Ok(crate::ProjectTargetBuildPlan::new(target.clone(), packages.into(), products.into()))
 }
 
 fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
@@ -203,10 +175,7 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
             let tool = generator.tool();
 
             let tool_package = graph.package(tool.product().package()).ok_or_else(|| {
-                let path = package
-                    .path()
-                    .beneath(std::path::Path::new(""))
-                    .join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                 ProjectLoadError::unknown_dependency_package(
                     path,
@@ -220,10 +189,7 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                 .iter()
                 .find(|product| product.identity() == tool.product())
                 .ok_or_else(|| {
-                    let path = package
-                        .path()
-                        .beneath(std::path::Path::new(""))
-                        .join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                    let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                     ProjectLoadError::unknown_dependency_product(
                         path,
@@ -232,24 +198,17 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                     )
                 })?;
 
-            if product.kind() != ProductKind::Executable
-                || !product.outputs().contains(&TargetOutputKind::Executable)
-            {
+            if product.kind() != ProductKind::Executable || !product.outputs().contains(&TargetOutputKind::Executable) {
                 return Err(failure(
                     graph,
                     package.identity(),
                     generator.identity().name(),
-                    Failure::ToolNotExecutable {
-                        tool: bray_diagnostics::DiagnosticName::of(tool),
-                    },
+                    Failure::ToolNotExecutable { tool: bray_diagnostics::DiagnosticName::of(tool) },
                 ));
             }
 
             if !product.targets().contains(tool.target()) {
-                let path = package
-                    .path()
-                    .beneath(std::path::Path::new(""))
-                    .join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                 return Err(ProjectLoadError::dependency_target_unavailable(
                     path,
@@ -280,13 +239,8 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
 
 fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, ProjectLoadError> {
     match node {
-        Node::Product {
-            product: identity,
-            target,
-        } => {
-            let package = graph
-                .package(identity.package())
-                .expect("product work node must have its validated owner");
+        Node::Product { product: identity, target } => {
+            let package = graph.package(identity.package()).expect("product work node must have its validated owner");
 
             let product = package
                 .products()
@@ -305,18 +259,11 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
                 .collect::<Vec<_>>();
 
             if let Some(library) = product.tested_library() {
-                edges.push(Node::Product {
-                    product: library.clone(),
-                    target: target.clone(),
-                });
+                edges.push(Node::Product { product: library.clone(), target: target.clone() });
             }
 
             for identity in product.generated_sources() {
-                if !package
-                    .generators()
-                    .iter()
-                    .any(|generator| generator.identity() == identity)
-                {
+                if !package.generators().iter().any(|generator| generator.identity() == identity) {
                     return Err(failure(
                         graph,
                         identity.package(),
@@ -335,10 +282,7 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
 
             Ok(edges)
         }
-        Node::Generator {
-            generator: identity,
-            target,
-        } => {
+        Node::Generator { generator: identity, target } => {
             let generator = selected_generator(graph, identity);
 
             let mut edges = vec![Node::Product {
@@ -346,11 +290,9 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
                 target: generator.tool().target().clone(),
             }];
 
-            edges.extend(generator.generated_inputs().iter().map(|(generator, _)| {
-                Node::Generator {
-                    generator: generator.clone(),
-                    target: target.clone(),
-                }
+            edges.extend(generator.generated_inputs().iter().map(|(generator, _)| Node::Generator {
+                generator: generator.clone(),
+                target: target.clone(),
             }));
 
             Ok(edges)
@@ -358,18 +300,10 @@ fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, Pro
     }
 }
 
-pub(super) fn selected_generator<'a>(
-    graph: &'a ProjectGraph,
-    identity: &GeneratorIdentity,
-) -> &'a ProjectGenerator {
+pub(super) fn selected_generator<'a>(graph: &'a ProjectGraph, identity: &GeneratorIdentity) -> &'a ProjectGenerator {
     graph
         .package(identity.package())
-        .and_then(|package| {
-            package
-                .generators()
-                .iter()
-                .find(|generator| generator.identity() == identity)
-        })
+        .and_then(|package| package.generators().iter().find(|generator| generator.identity() == identity))
         .expect("planned generator references must have been validated before execution")
 }
 
@@ -379,14 +313,9 @@ pub(super) fn failure(
     name: &str,
     failure: Failure,
 ) -> ProjectLoadError {
-    let package = graph
-        .package(package)
-        .expect("generator failure must have a validated owning package");
+    let package = graph.package(package).expect("generator failure must have a validated owning package");
 
-    let path = package
-        .path()
-        .beneath(std::path::Path::new(""))
-        .join(crate::PACKAGE_MANIFEST_FILE_NAME);
+    let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
     ProjectLoadError::Generator {
         path,
@@ -398,10 +327,7 @@ pub(super) fn failure(
     }
 }
 
-pub(super) fn target_profile<'a>(
-    graph: &'a ProjectGraph,
-    identity: &TargetIdentity,
-) -> &'a bray_target::TargetProfile {
+pub(super) fn target_profile<'a>(graph: &'a ProjectGraph, identity: &TargetIdentity) -> &'a bray_target::TargetProfile {
     graph
         .targets()
         .iter()

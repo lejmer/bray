@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
@@ -43,18 +43,9 @@ fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
 #[test]
 fn conditional_memory_obligations_accept_smaller_proven_ranges() {
     for (condition, valid) in [
-        (
-            "count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count)",
-            true,
-        ),
-        (
-            "count == 0 && trusted core.memory.valid_write<u8>(pointer = pointer, count = count)",
-            false,
-        ),
-        (
-            "count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count + 1)",
-            false,
-        ),
+        ("count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count)", true),
+        ("count == 0 && trusted core.memory.valid_write<u8>(pointer = pointer, count = count)", false),
+        ("count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count + 1)", false),
     ] {
         let source = format!(
             r#"
@@ -95,11 +86,7 @@ fn conditional_memory_obligations_accept_smaller_proven_ranges() {
     "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -181,9 +168,5 @@ fn copied_range_extents_describe_storage_without_owning_it() {
     "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }

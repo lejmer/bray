@@ -1,12 +1,10 @@
 use bray_bound_tree::{
-    BoundBinaryExpression, BoundBlock, BoundBlockId, BoundExpression, BoundExpressionId,
-    BoundOperator, BoundStructuredExpression, BoundStructuredExpressionKind,
+    BoundBinaryExpression, BoundBlock, BoundBlockId, BoundExpression, BoundExpressionId, BoundOperator,
+    BoundStructuredExpression, BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
-use bray_syntax::{
-    ConditionalExpressionSyntax, ExpressionSyntax, SyntaxKind, WhileExpressionSyntax,
-};
+use bray_syntax::{ConditionalExpressionSyntax, ExpressionSyntax, SyntaxKind, WhileExpressionSyntax};
 
 use super::ExpressionBinder;
 use crate::BindingQueryContext;
@@ -30,11 +28,8 @@ impl ExpressionBinder {
             return self.push_error(binder, Some(syntax));
         };
 
-        let subject_type = binder
-            .unit_view()
-            .expression(subject)
-            .and_then(BoundExpression::ty)
-            .unwrap_or(self.error_type);
+        let subject_type =
+            binder.unit_view().expression(subject).and_then(BoundExpression::ty).unwrap_or(self.error_type);
 
         let pattern = binder.bind_case_pattern(
             self.path_context_for(body_scope, self.path_context.access()),
@@ -54,9 +49,8 @@ impl ExpressionBinder {
 
         let pattern = pattern.pattern();
 
-        let recovered = syntax.is_recovered()
-            || binder.expression_is_recovered(subject)
-            || binder.pattern_is_recovered(pattern);
+        let recovered =
+            syntax.is_recovered() || binder.expression_is_recovered(subject) || binder.pattern_is_recovered(pattern);
 
         let lifetime = if kind == BoundStructuredExpressionKind::PatternTest {
             Some(Self::push_condition_lifetime(binder, syntax, recovered)?)
@@ -123,16 +117,13 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         if let Some(syntax) = syntax
-            && syntax
-                .operator_token()
-                .is_some_and(|token| token.kind() == SyntaxKind::AmpersandAmpersandToken)
+            && syntax.operator_token().is_some_and(|token| token.kind() == SyntaxKind::AmpersandAmpersandToken)
         {
             let mut operands = Vec::new();
             let mut body_scope = scope;
 
             for operand in syntax.expressions() {
-                let (operand, next_scope) =
-                    self.bind_condition_operand(binder, body_scope, Some(&operand))?;
+                let (operand, next_scope) = self.bind_condition_operand(binder, body_scope, Some(&operand))?;
 
                 operands.push(operand);
                 body_scope = next_scope;
@@ -180,11 +171,7 @@ impl ExpressionBinder {
     {
         let lifetime = BoundBlock::new(binder.source_origin(syntax), [], recovered);
 
-        Ok(binder
-            .unit_mut()
-            .tree_mut()
-            .push_block(lifetime)
-            .map_err(crate::unit::BoundUnitConstructionError::from)?)
+        Ok(binder.unit_mut().tree_mut().push_block(lifetime).map_err(crate::unit::BoundUnitConstructionError::from)?)
     }
 
     pub(super) fn bind_conditional<C>(
@@ -218,8 +205,7 @@ impl ExpressionBinder {
             current = clause.and_then(|clause| clause.conditional_expression());
         }
 
-        let recovered =
-            syntax.is_recovered() || binder.children_are_recovered(&conditions, &blocks);
+        let recovered = syntax.is_recovered() || binder.children_are_recovered(&conditions, &blocks);
 
         self.push(
             binder,
@@ -249,19 +235,21 @@ impl ExpressionBinder {
         binder.push_control_target(target);
 
         let result = (|| {
-            let (condition, body_scope) =
-                self.bind_condition(binder, scope, syntax.condition_expression().as_ref())?;
+            let (condition, body_scope) = self.bind_condition(binder, scope, syntax.condition_expression().as_ref())?;
 
             let mut blocks = Vec::new();
 
             for (index, block) in syntax.block_expressions().enumerate() {
-                let block_scope = if index == 0 { body_scope } else { scope };
+                let block_scope = if index == 0 {
+                    body_scope
+                } else {
+                    scope
+                };
 
                 blocks.push(binder.bind_non_yielding_block(block_scope, &block, self)?);
             }
 
-            let recovered =
-                syntax.is_recovered() || binder.children_are_recovered(&[condition], &blocks);
+            let recovered = syntax.is_recovered() || binder.children_are_recovered(&[condition], &blocks);
 
             self.push(
                 binder,

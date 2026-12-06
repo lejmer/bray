@@ -2,8 +2,7 @@ use crate::mapping::{LlvmDebugInfo, LlvmTypeMappings};
 use crate::native::frame_operation_function;
 use crate::translation::unit::{UnitTranslator, pointer_value};
 use bray_codegen::{
-    CodegenFailure, CodegenInstance, CodegenParameterMapping, CodegenRequest, CodegenResultMapping,
-    CodegenSymbolKey,
+    CodegenFailure, CodegenInstance, CodegenParameterMapping, CodegenRequest, CodegenResultMapping, CodegenSymbolKey,
 };
 use bray_ir::MirStorageKind;
 use bray_runtime_interface::ProtectedFrameOperation;
@@ -35,9 +34,7 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
 
     let context_type = frame_context_type(context, storage.name().as_str(), instance, types)?;
 
-    let identity = instance
-        .protected_frame_identity()
-        .expect("protected frame has a concrete instance identity");
+    let identity = instance.protected_frame_identity().expect("protected frame has a concrete instance identity");
 
     let value = crate::mapping::cleanup::descriptor_value(
         context,
@@ -56,21 +53,13 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
 
     let activation = super::description::declare(module, request, instance, context_type, types)?;
 
-    translate_constructor(
-        module,
-        request,
-        instance,
-        context_type,
-        activation.as_pointer_value(),
-        types,
-    )?;
+    translate_constructor(module, request, instance, context_type, activation.as_pointer_value(), types)?;
 
     super::description::translate_state_callback(context, module, request, instance, context_type)?;
     translate_cancellation_entry(module, request, instance, context_type, types)?;
     translate_action_callbacks(module, request, instance, context_type, types)?;
 
-    let resume =
-        frame_operation_function(module, request, instance, ProtectedFrameOperation::Resume);
+    let resume = frame_operation_function(module, request, instance, ProtectedFrameOperation::Resume);
 
     let source = instance
         .mir()
@@ -99,12 +88,7 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
     )?
     .translate()?;
 
-    let broadcast = frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::TaskBroadcast,
-    );
+    let broadcast = frame_operation_function(module, request, instance, ProtectedFrameOperation::TaskBroadcast);
 
     UnitTranslator::for_frame_operation(
         context,
@@ -145,17 +129,12 @@ fn frame_context_type<'context>(
     fields.push(context.i8_type().into());
 
     for (_, storage) in instance.mir().storages_with_ids() {
-        fields.push(
-            if matches!(
-                storage.kind(),
-                MirStorageKind::BroadcastLocal | MirStorageKind::FrameCompletion
-            ) {
-                // Preserve storage indexing without reserving callback scratch bytes in each frame.
-                context.i8_type().array_type(0).into()
-            } else {
-                types.map(storage.ty())?
-            },
-        );
+        fields.push(if matches!(storage.kind(), MirStorageKind::BroadcastLocal | MirStorageKind::FrameCompletion) {
+            // Preserve storage indexing without reserving callback scratch bytes in each frame.
+            context.i8_type().array_type(0).into()
+        } else {
+            types.map(storage.ty())?
+        });
     }
 
     fields.push(crate::native::activation::header_type(context, types.target()).into());
@@ -190,39 +169,16 @@ fn translate_constructor<'context>(
 
     builder.position_at_end(block);
 
-    let storage = super::storage::claim(
-        module,
-        request,
-        instance,
-        context_type,
-        activation,
-        &builder,
-        types,
-    )?;
+    let storage = super::storage::claim(module, request, instance, context_type, activation, &builder, types)?;
 
-    initialize_parameters(
-        &builder,
-        function,
-        symbol.signature(),
-        instance,
-        context_type,
-        storage,
-        types,
-    )?;
+    initialize_parameters(&builder, function, symbol.signature(), instance, context_type, storage, types)?;
 
-    super::storage::publish(
-        module,
-        request,
-        context_type,
-        storage,
-        activation,
-        &builder,
-        types,
-    )?;
+    super::storage::publish(module, request, context_type, storage, activation, &builder, types)?;
 
     let result_type = match symbol.signature().result() {
-        CodegenResultMapping::Direct { ty, .. }
-        | CodegenResultMapping::Indirect { pointee: ty, .. } => types.map(*ty)?,
+        CodegenResultMapping::Direct { ty, .. } | CodegenResultMapping::Indirect { pointee: ty, .. } => {
+            types.map(*ty)?
+        }
         CodegenResultMapping::Void => {
             panic!("protected-frame translation violated an established compiler contract");
         }
@@ -248,9 +204,7 @@ fn translate_constructor<'context>(
 
     match symbol.signature().result() {
         CodegenResultMapping::Direct { .. } => {
-            builder
-                .build_return(Some(&inactive))
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_return(Some(&inactive)).map_err(CodegenFailure::backend_library)?;
         }
         CodegenResultMapping::Indirect { .. } => {
             let destination = function
@@ -258,13 +212,9 @@ fn translate_constructor<'context>(
                 .and_then(pointer_value)
                 .expect("protected-frame translation requires an established mapping or value");
 
-            builder
-                .build_store(destination, inactive)
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_store(destination, inactive).map_err(CodegenFailure::backend_library)?;
 
-            builder
-                .build_return(None)
-                .map_err(CodegenFailure::backend_library)?;
+            builder.build_return(None).map_err(CodegenFailure::backend_library)?;
         }
         CodegenResultMapping::Void => {
             panic!("protected-frame translation violated an established compiler contract");
@@ -292,15 +242,10 @@ fn initialize_parameters(
         })
         .collect::<std::collections::BTreeMap<_, _>>();
 
-    let mut parameter_index = u32::from(matches!(
-        signature.result(),
-        CodegenResultMapping::Indirect { .. }
-    ));
+    let mut parameter_index = u32::from(matches!(signature.result(), CodegenResultMapping::Indirect { .. }));
 
     for (position, mapping) in signature.parameters().iter().enumerate() {
-        let storage = u32::try_from(position)
-            .ok()
-            .and_then(|position| storages.get(&position).copied());
+        let storage = u32::try_from(position).ok().and_then(|position| storages.get(&position).copied());
 
         if matches!(mapping, CodegenParameterMapping::Ignore) {
             continue;
@@ -317,20 +262,13 @@ fn initialize_parameters(
         };
 
         let destination = builder
-            .build_struct_gep(
-                context_type,
-                context,
-                frame_storage_field_index(storage)?,
-                "frame.parameter",
-            )
+            .build_struct_gep(context_type, context, frame_storage_field_index(storage)?, "frame.parameter")
             .map_err(CodegenFailure::backend_library)?;
 
         match mapping {
             CodegenParameterMapping::Ignore => unreachable!(),
             CodegenParameterMapping::Direct { .. } => {
-                builder
-                    .build_store(destination, value)
-                    .map_err(CodegenFailure::backend_library)?;
+                builder.build_store(destination, value).map_err(CodegenFailure::backend_library)?;
             }
             CodegenParameterMapping::Indirect { pointee, .. } => {
                 let source = pointer_value(value).expect("indirect frame parameter is an address");
@@ -338,9 +276,7 @@ fn initialize_parameters(
                 let size = types.target_data().get_store_size(&mapped);
                 let size = types.context().i64_type().const_int(size, false);
 
-                builder
-                    .build_memcpy(destination, 1, source, 1, size)
-                    .map_err(CodegenFailure::backend_library)?;
+                builder.build_memcpy(destination, 1, source, 1, size).map_err(CodegenFailure::backend_library)?;
             }
         }
     }
@@ -355,15 +291,9 @@ fn translate_cancellation_entry<'context>(
     context_type: StructType<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<(), CodegenFailure> {
-    let function = frame_operation_function(
-        module,
-        request,
-        instance,
-        ProtectedFrameOperation::CancellationEntry,
-    );
+    let function = frame_operation_function(module, request, instance, ProtectedFrameOperation::CancellationEntry);
 
-    let resume =
-        frame_operation_function(module, request, instance, ProtectedFrameOperation::Resume);
+    let resume = frame_operation_function(module, request, instance, ProtectedFrameOperation::Resume);
 
     let builder = types.context().create_builder();
 
@@ -371,11 +301,8 @@ fn translate_cancellation_entry<'context>(
 
     builder.position_at_end(block);
 
-    let parameter = crate::native::frame_parameter_index(
-        request.target(),
-        ProtectedFrameOperation::CancellationEntry,
-        0,
-    );
+    let parameter =
+        crate::native::frame_parameter_index(request.target(), ProtectedFrameOperation::CancellationEntry, 0);
 
     let context = integer_pointer(&builder, function, parameter, types)?;
 
@@ -399,10 +326,7 @@ fn translate_cancellation_entry<'context>(
         types.context(),
         &builder,
         request.target(),
-        &CodegenSymbolKey::ProtectedFrame {
-            frame,
-            operation: ProtectedFrameOperation::Resume,
-        },
+        &CodegenSymbolKey::ProtectedFrame { frame, operation: ProtectedFrameOperation::Resume },
         resume,
         &[context.into()],
         "frame.cancel.progress",
@@ -436,10 +360,6 @@ pub(super) fn integer_pointer<'context>(
         .expect("protected-frame translation requires an established mapping or value");
 
     builder
-        .build_int_to_ptr(
-            integer,
-            types.context().ptr_type(AddressSpace::default()),
-            "frame.pointer",
-        )
+        .build_int_to_ptr(integer, types.context().ptr_type(AddressSpace::default()), "frame.pointer")
         .map_err(CodegenFailure::backend_library)
 }

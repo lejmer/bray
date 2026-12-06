@@ -1,8 +1,6 @@
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticNameKind, DiagnosticResult};
-use bray_symbols::{
-    AnySymbolId, MemberLookupResult, ModuleSymbolId, NamedTraitImplementationSymbolId,
-};
+use bray_symbols::{AnySymbolId, MemberLookupResult, ModuleSymbolId, NamedTraitImplementationSymbolId};
 use bray_syntax::{PathSyntax, SourceSyntaxNode, UsingDeclarationSyntax};
 
 use super::ResolvedName;
@@ -36,19 +34,11 @@ pub fn bind_named_trait_implementation_path<C>(
     module: ModuleSymbolId,
     path: &PathSyntax,
     access: NameAccess,
-) -> BindingQueryResult<
-    MemberLookupResult<NamedTraitImplementationSymbolId, AnySymbolId>,
-    C::UpstreamError,
->
+) -> BindingQueryResult<MemberLookupResult<NamedTraitImplementationSymbolId, AnySymbolId>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
 {
-    Ok(classify_named_trait_implementation(bind_module_path(
-        binding_context,
-        module,
-        path,
-        access,
-    )?))
+    Ok(classify_named_trait_implementation(bind_module_path(binding_context, module, path, access)?))
 }
 
 /// Binds one explicit `using` declaration when it names a trait implementation.
@@ -90,16 +80,13 @@ where
     };
 
     let diagnostic = match &result {
-        MemberLookupResult::Ambiguous(candidates)
-        | MemberLookupResult::Inaccessible(candidates)
+        MemberLookupResult::Ambiguous(candidates) | MemberLookupResult::Inaccessible(candidates)
             if contains_named_trait_implementation(candidates) =>
         {
             path.identifier_tokens()
                 .last()
                 .and_then(|token| token_reference(path.source(), token))
-                .and_then(|reference| {
-                    lookup_diagnostic(&reference, DiagnosticNameKind::Member, &result)
-                })
+                .and_then(|reference| lookup_diagnostic(&reference, DiagnosticNameKind::Member, &result))
         }
         MemberLookupResult::Found(_)
         | MemberLookupResult::NotFound
@@ -110,45 +97,38 @@ where
         | MemberLookupResult::Malformed(_) => None,
     };
 
-    Ok(DiagnosticResult::new(
-        value,
-        diagnostic.map_or_else(DiagnosticBag::new, DiagnosticBag::single),
-    ))
+    Ok(DiagnosticResult::new(value, diagnostic.map_or_else(DiagnosticBag::new, DiagnosticBag::single)))
 }
 
 fn contains_named_trait_implementation(candidates: &[AnySymbolId]) -> bool {
-    candidates
-        .iter()
-        .any(|candidate| matches!(candidate, AnySymbolId::NamedTraitImplementation(_)))
+    candidates.iter().any(|candidate| matches!(candidate, AnySymbolId::NamedTraitImplementation(_)))
 }
 
 fn classify_named_trait_implementation(
     result: MemberLookupResult<ResolvedName>,
 ) -> MemberLookupResult<NamedTraitImplementationSymbolId, AnySymbolId> {
     match result {
-        MemberLookupResult::Found(ResolvedName::Surface(
-            AnySymbolId::NamedTraitImplementation(implementation),
-        )) => MemberLookupResult::Found(implementation),
+        MemberLookupResult::Found(ResolvedName::Surface(AnySymbolId::NamedTraitImplementation(implementation))) => {
+            MemberLookupResult::Found(implementation)
+        }
         MemberLookupResult::Found(ResolvedName::Surface(candidate)) => {
             MemberLookupResult::WrongKind(Box::new([candidate]))
         }
-        MemberLookupResult::Found(ResolvedName::Local(_)) => {
-            MemberLookupResult::Malformed(Box::new([]))
-        }
+        MemberLookupResult::Found(ResolvedName::Local(_)) => MemberLookupResult::Malformed(Box::new([])),
         MemberLookupResult::NotFound => MemberLookupResult::NotFound,
         MemberLookupResult::UndeclaredDependency => MemberLookupResult::UndeclaredDependency,
-        MemberLookupResult::WrongKind(candidates) => MemberLookupResult::WrongKind(
-            surface_candidates(candidates).unwrap_or_else(|| Box::new([])),
-        ),
+        MemberLookupResult::WrongKind(candidates) => {
+            MemberLookupResult::WrongKind(surface_candidates(candidates).unwrap_or_else(|| Box::new([])))
+        }
         MemberLookupResult::Ambiguous(candidates) => surface_candidates(candidates)
             .map(MemberLookupResult::Ambiguous)
             .unwrap_or_else(|| MemberLookupResult::Malformed(Box::new([]))),
         MemberLookupResult::Inaccessible(candidates) => surface_candidates(candidates)
             .map(MemberLookupResult::Inaccessible)
             .unwrap_or_else(|| MemberLookupResult::Malformed(Box::new([]))),
-        MemberLookupResult::Malformed(candidates) => MemberLookupResult::Malformed(
-            surface_candidates(candidates).unwrap_or_else(|| Box::new([])),
-        ),
+        MemberLookupResult::Malformed(candidates) => {
+            MemberLookupResult::Malformed(surface_candidates(candidates).unwrap_or_else(|| Box::new([])))
+        }
     }
 }
 
@@ -214,15 +194,9 @@ mod tests {
             panic!("named implementation using must publish activation evidence");
         };
 
-        assert_eq!(
-            bound.implementation(),
-            named_implementation(imported.declaration)
-        );
+        assert_eq!(bound.implementation(), named_implementation(imported.declaration));
 
-        assert_eq!(
-            bound.using_declaration(),
-            bray_declarations::SyntaxAnchor::from_node(&declaration)
-        );
+        assert_eq!(bound.using_declaration(), bray_declarations::SyntaxAnchor::from_node(&declaration));
     }
 
     #[test]
@@ -233,12 +207,7 @@ mod tests {
             "const ready: bool = true;\n",
         ));
 
-        let imported = bray_symbols::testing::imported_lookup_fixture(
-            "dependency",
-            "api",
-            SymbolKind::Function,
-            "run",
-        );
+        let imported = bray_symbols::testing::imported_lookup_fixture("dependency", "api", SymbolKind::Function, "run");
 
         let binding_context = fixture.context_with_imported(&imported.symbols);
         let module = source_module(&binding_context).0;
@@ -315,12 +284,7 @@ mod tests {
         let module = source_module(&binding_context).0;
 
         assert_eq!(
-            bind_named_trait_implementation_path(
-                &binding_context,
-                module,
-                &path("DisplayVec"),
-                NameAccess::Public,
-            ),
+            bind_named_trait_implementation_path(&binding_context, module, &path("DisplayVec"), NameAccess::Public,),
             Ok(MemberLookupResult::NotFound)
         );
     }
@@ -333,12 +297,8 @@ mod tests {
             "const ready: bool = true;",
         ));
 
-        let imported = bray_symbols::testing::imported_lookup_fixture(
-            "dependency",
-            "api",
-            SymbolKind::Function,
-            "DisplayVec",
-        );
+        let imported =
+            bray_symbols::testing::imported_lookup_fixture("dependency", "api", SymbolKind::Function, "DisplayVec");
 
         let binding_context = fixture.context_with_imported(&imported.symbols);
         let module = source_module(&binding_context).0;
@@ -350,9 +310,7 @@ mod tests {
                 &path("dependency.api.DisplayVec"),
                 NameAccess::Public,
             ),
-            Ok(MemberLookupResult::WrongKind(Box::new([
-                imported.declaration,
-            ])))
+            Ok(MemberLookupResult::WrongKind(Box::new([imported.declaration,])))
         );
     }
 
@@ -375,14 +333,8 @@ mod tests {
         let module = source_module(&binding_context).0;
         let implementation_path = path("dependency.api.DisplayVec");
 
-        let bind = || {
-            bind_named_trait_implementation_path(
-                &binding_context,
-                module,
-                &implementation_path,
-                NameAccess::Public,
-            )
-        };
+        let bind =
+            || bind_named_trait_implementation_path(&binding_context, module, &implementation_path, NameAccess::Public);
 
         let expected = bind();
 
@@ -391,12 +343,8 @@ mod tests {
             let second = scope.spawn(bind);
 
             (
-                first
-                    .join()
-                    .unwrap_or_else(|_| panic!("first lookup thread must not panic")),
-                second
-                    .join()
-                    .unwrap_or_else(|_| panic!("second lookup thread must not panic")),
+                first.join().unwrap_or_else(|_| panic!("first lookup thread must not panic")),
+                second.join().unwrap_or_else(|_| panic!("second lookup thread must not panic")),
             )
         });
 
@@ -425,10 +373,7 @@ mod tests {
             .unwrap_or_else(|| panic!("fixture must contain one using declaration"))
     }
 
-    fn assert_imported_implementation_path(
-        imported: &bray_symbols::testing::ImportedLookupFixture,
-        source_path: &str,
-    ) {
+    fn assert_imported_implementation_path(imported: &bray_symbols::testing::ImportedLookupFixture, source_path: &str) {
         let source = format!("module app;\nusing {source_path};\nconst ready: bool = true;");
 
         let fixture = TestFixture::from_source(&source);
@@ -436,15 +381,8 @@ mod tests {
         let module = source_module(&binding_context).0;
 
         assert_eq!(
-            bind_named_trait_implementation_path(
-                &binding_context,
-                module,
-                &path(source_path),
-                NameAccess::Public,
-            ),
-            Ok(MemberLookupResult::Found(named_implementation(
-                imported.declaration
-            )))
+            bind_named_trait_implementation_path(&binding_context, module, &path(source_path), NameAccess::Public,),
+            Ok(MemberLookupResult::Found(named_implementation(imported.declaration)))
         );
     }
 }

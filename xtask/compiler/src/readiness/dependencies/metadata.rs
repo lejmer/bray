@@ -16,13 +16,7 @@ impl CargoMetadata {
         let mut command = Command::new("cargo");
 
         // Inspect declarations on every target without resolving or downloading dependencies.
-        command.current_dir(root).args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--offline",
-        ]);
+        command.current_dir(root).args(["metadata", "--format-version", "1", "--no-deps", "--offline"]);
 
         let output = xtask::command::require_success(command, "inspect readiness dependencies")?;
 
@@ -33,10 +27,7 @@ impl CargoMetadata {
 
         for package in &mut metadata.packages {
             package.manifest_path = package.manifest_path.canonicalize().map_err(|error| {
-                format!(
-                    "could not resolve readiness manifest {}: {error}",
-                    package.manifest_path.display()
-                )
+                format!("could not resolve readiness manifest {}: {error}", package.manifest_path.display())
             })?;
 
             for target in &mut package.targets {
@@ -57,9 +48,7 @@ impl CargoMetadata {
     pub(in crate::readiness) fn is_compiler_crate(&self, name: &str) -> bool {
         let crates = self.root.join("crates");
 
-        self.packages
-            .iter()
-            .any(|package| package.name == name && package.manifest_path.starts_with(&crates))
+        self.packages.iter().any(|package| package.name == name && package.manifest_path.starts_with(&crates))
     }
 
     pub(in crate::readiness) fn is_workspace_package(&self, name: &str) -> bool {
@@ -67,10 +56,7 @@ impl CargoMetadata {
     }
 
     /// Returns the workspace packages with a production dependency on the named package.
-    pub(in crate::readiness) fn production_dependents<'a>(
-        &'a self,
-        name: &'a str,
-    ) -> impl Iterator<Item = &'a str> {
+    pub(in crate::readiness) fn production_dependents<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
         self.packages
             .iter()
             .filter(move |package| package.contains_production(name))
@@ -89,10 +75,7 @@ impl CargoMetadata {
 
             for package in self.packages.iter().filter(|package| package.name == name) {
                 pending.extend(
-                    package
-                        .production()
-                        .filter(|dependency| self.is_workspace_package(dependency))
-                        .map(str::to_owned),
+                    package.production().filter(|dependency| self.is_workspace_package(dependency)).map(str::to_owned),
                 );
             }
         }
@@ -104,12 +87,7 @@ impl CargoMetadata {
         self.packages
             .iter()
             .find(|package| package.manifest_path == manifest)
-            .ok_or_else(|| {
-                format!(
-                    "could not find readiness dependencies for {}",
-                    manifest.display()
-                )
-            })
+            .ok_or_else(|| format!("could not find readiness dependencies for {}", manifest.display()))
     }
 }
 
@@ -152,9 +130,7 @@ impl PackageDependencies {
     }
 
     pub(in crate::readiness) fn contains_normal(&self, name: &str) -> bool {
-        self.dependencies
-            .iter()
-            .any(|dependency| dependency.name == name && dependency.kind.is_none())
+        self.dependencies.iter().any(|dependency| dependency.name == name && dependency.kind.is_none())
     }
 }
 
@@ -205,9 +181,7 @@ mod tests {
         "#,
         )]);
 
-        let dependencies = workspace
-            .package_dependencies("crates/boundary/Cargo.toml")
-            .expect("package dependencies");
+        let dependencies = workspace.package_dependencies("crates/boundary/Cargo.toml").expect("package dependencies");
 
         assert!(!dependencies.contains_production("bray-checker"));
         assert!(!dependencies.contains_production("bray-bound-tree"));
@@ -227,24 +201,16 @@ mod tests {
     fn cargo_target_sources_share_the_resolved_workspace_root() {
         let (directory, workspace) = dependency_workspace(&[("boundary", "")]);
 
-        let root = directory
-            .path()
-            .canonicalize()
-            .expect("resolved workspace root");
+        let root = directory.path().canonicalize().expect("resolved workspace root");
 
-        let package = workspace
-            .package_dependencies("crates/boundary/Cargo.toml")
-            .expect("package dependencies");
+        let package = workspace.package_dependencies("crates/boundary/Cargo.toml").expect("package dependencies");
 
         let [target] = package.targets() else {
             panic!("fixture package must have exactly one library target");
         };
 
         assert_eq!(
-            target
-                .src_path
-                .strip_prefix(&root)
-                .expect("target belongs to the resolved workspace"),
+            target.src_path.strip_prefix(&root).expect("target belongs to the resolved workspace"),
             std::path::Path::new("crates/boundary/src/lib.rs")
         );
     }
@@ -253,10 +219,6 @@ mod tests {
     fn missing_package_dependencies_fail_instead_of_accepting_an_empty_boundary() {
         let (_directory, workspace) = dependency_workspace(&[("boundary", "")]);
 
-        assert!(
-            workspace
-                .package_dependencies("crates/missing/Cargo.toml")
-                .is_err()
-        );
+        assert!(workspace.package_dependencies("crates/missing/Cargo.toml").is_err());
     }
 }

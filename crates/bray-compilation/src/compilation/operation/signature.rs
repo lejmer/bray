@@ -1,9 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CallableParameterData, CallableSignature, CallableTypeData,
-    ImplementationInstanceId, ReceiverParameterSignature, SelfTypeContext, TypeData,
-    TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableParameterData, CallableSignature, CallableTypeData, ImplementationInstanceId,
+    ReceiverParameterSignature, SelfTypeContext, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::binder::CompilationBindingContext;
@@ -24,13 +23,7 @@ pub(super) fn operation_callable_type(
             let parameters = callable
                 .parameters()
                 .iter()
-                .map(|parameter| {
-                    (
-                        parameter.name().clone(),
-                        parameter.position(),
-                        parameter.mode(),
-                    )
-                })
+                .map(|parameter| (parameter.name().clone(), parameter.position(), parameter.mode()))
                 .collect::<Vec<_>>();
 
             (
@@ -55,13 +48,7 @@ pub(super) fn operation_callable_type(
             let parameters = callable
                 .parameters()
                 .iter()
-                .map(|parameter| {
-                    (
-                        parameter.name().clone(),
-                        parameter.position(),
-                        parameter.mode(),
-                    )
-                })
+                .map(|parameter| (parameter.name().clone(), parameter.position(), parameter.mode()))
                 .collect::<Vec<_>>();
 
             (
@@ -100,18 +87,13 @@ pub(super) fn operation_callable_type(
     let callable = CallableTypeData::new(parameters, result, constness, trust, abi, dependencies)
         .with_phase_behaviors(phase_behaviors);
 
-    values
-        .intern_type(TypeData::Callable(callable))
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_type(TypeData::Callable(callable)).map_err(FactQueryError::SemanticValueStore)
 }
 
-pub(super) fn member_callable_signature(
-    signature: CallableSignature,
-    receiver_type: TypeId,
-) -> CallableSignature {
-    let receiver = signature.receiver().map(|receiver| {
-        ReceiverParameterSignature::new(receiver.parameter(), receiver_type, receiver.mode())
-    });
+pub(super) fn member_callable_signature(signature: CallableSignature, receiver_type: TypeId) -> CallableSignature {
+    let receiver = signature
+        .receiver()
+        .map(|receiver| ReceiverParameterSignature::new(receiver.parameter(), receiver_type, receiver.mode()));
 
     CallableSignature::new(
         signature.callable_type(),
@@ -125,17 +107,12 @@ pub(super) fn member_callable_signature(
 pub(super) fn normalize_callable_type_equalities(
     binding_context: &CompilationBindingContext<'_>,
     signature: CallableSignature,
-    constraints: &[(
-        bray_symbols::GenericOwnerId,
-        bray_symbols::CheckedConstraint,
-    )],
+    constraints: &[(bray_symbols::GenericOwnerId, bray_symbols::CheckedConstraint)],
     diagnostics: &mut DiagnosticBag,
 ) -> Result<CallableSignature, FactQueryError> {
-    let checker =
-        CompilationCheckerContext::new(*binding_context).with_type_constraints(constraints);
+    let checker = CompilationCheckerContext::new(*binding_context).with_type_constraints(constraints);
 
-    bray_checker::normalize_callable_signature(&checker, signature, None, diagnostics)
-        .map_err(FactQueryError::from)
+    bray_checker::normalize_callable_signature(&checker, signature, None, diagnostics).map_err(FactQueryError::from)
 }
 
 pub(super) fn normalize_callable_type_valued_members(
@@ -144,11 +121,9 @@ pub(super) fn normalize_callable_type_valued_members(
     witness: ImplementationInstanceId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<CallableSignature, FactQueryError> {
-    let checker =
-        CompilationCheckerContext::new(*binding_context).with_implementation_witnesses([witness]);
+    let checker = CompilationCheckerContext::new(*binding_context).with_implementation_witnesses([witness]);
 
-    bray_checker::normalize_callable_signature(&checker, signature, None, diagnostics)
-        .map_err(FactQueryError::from)
+    bray_checker::normalize_callable_signature(&checker, signature, None, diagnostics).map_err(FactQueryError::from)
 }
 
 pub(super) fn substitute_callable_self(
@@ -160,8 +135,6 @@ pub(super) fn substitute_callable_self(
     let values = binding_context.semantic_values();
 
     signature.try_map_types(|ty| {
-        values
-            .substitute_contextual_self(ty, context, replacement)
-            .map_err(FactQueryError::SemanticValueStore)
+        values.substitute_contextual_self(ty, context, replacement).map_err(FactQueryError::SemanticValueStore)
     })
 }

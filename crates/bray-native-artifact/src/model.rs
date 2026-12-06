@@ -187,9 +187,7 @@ impl NativeUnitSummary {
     pub fn defined_symbols(&self) -> impl Iterator<Item = &NativeSymbolIdentity> {
         let (exact, opaque) = match self {
             Self::Exact { definitions, .. } => (definitions.as_ref(), &[][..]),
-            Self::Opaque { provided, .. } | Self::LazyArchive { provided, .. } => {
-                (&[][..], provided.as_ref())
-            }
+            Self::Opaque { provided, .. } | Self::LazyArchive { provided, .. } => (&[][..], provided.as_ref()),
         };
 
         exact
@@ -217,13 +215,9 @@ impl NativeUnitSummary {
         provided: impl IntoIterator<Item = NativeSymbolIdentity>,
         references: impl IntoIterator<Item = NativeSymbolContract>,
     ) -> Self {
-        let provided = provided
-            .into_iter()
-            .collect::<std::collections::BTreeSet<_>>();
+        let provided = provided.into_iter().collect::<std::collections::BTreeSet<_>>();
 
-        let references = references
-            .into_iter()
-            .filter(|reference| !provided.contains(reference.identity()));
+        let references = references.into_iter().filter(|reference| !provided.contains(reference.identity()));
 
         // Reference filtering borrows the provider set until both inventories are collected.
         Self::opaque_with_providers(provided.iter().cloned(), references)
@@ -260,9 +254,9 @@ impl NativeUnitSummary {
     /// Returns native references known to leave this physical payload.
     pub fn references(&self) -> &[NativeSymbolContract] {
         match self {
-            Self::Exact { references, .. }
-            | Self::Opaque { references, .. }
-            | Self::LazyArchive { references, .. } => references,
+            Self::Exact { references, .. } | Self::Opaque { references, .. } | Self::LazyArchive { references, .. } => {
+                references
+            }
         }
     }
 }
@@ -282,9 +276,8 @@ impl NativeArchiveMember {
     ) -> Self {
         let provided = sorted_unique_shared_slice(provided);
 
-        let references = references
-            .into_iter()
-            .filter(|reference| provided.binary_search(reference.identity()).is_err());
+        let references =
+            references.into_iter().filter(|reference| provided.binary_search(reference.identity()).is_err());
 
         Self {
             references: sorted_unique_shared_slice(references),
@@ -343,19 +336,12 @@ impl NativeUnit {
         native_links: impl IntoIterator<Item = NativeLinkRequirement>,
     ) -> Self {
         let summary = match summary {
-            NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } => NativeUnitSummary::Exact {
+            NativeUnitSummary::Exact { definitions, references, roots } => NativeUnitSummary::Exact {
                 definitions: sorted(definitions),
                 references: sorted(references),
                 roots: sorted(roots),
             },
-            NativeUnitSummary::Opaque {
-                provided,
-                references,
-            } => NativeUnitSummary::Opaque {
+            NativeUnitSummary::Opaque { provided, references } => NativeUnitSummary::Opaque {
                 provided: sorted(provided),
                 references: sorted(references),
             },
@@ -428,8 +414,8 @@ fn sorted<T: Clone + Ord>(items: Arc<[T]>) -> Arc<[T]> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract,
-        NativeSymbolIdentity, NativeUnitKind, NativeUnitSummary,
+        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract, NativeSymbolIdentity,
+        NativeUnitKind, NativeUnitSummary,
     };
     use bray_symbols::{NativeSymbolBinding, NativeSymbolPresence};
     use bray_target::NativeTarget;
@@ -471,24 +457,12 @@ mod tests {
     fn payload_names_follow_target_object_and_archive_formats() {
         let id = NativeContentDigest::new([7; 32]);
 
-        assert_eq!(
-            NativeUnitKind::Object.file_name(id, NativeTarget::X86_64WindowsMsvc),
-            format!("{id}.obj")
-        );
+        assert_eq!(NativeUnitKind::Object.file_name(id, NativeTarget::X86_64WindowsMsvc), format!("{id}.obj"));
 
-        assert_eq!(
-            NativeUnitKind::Object.file_name(id, NativeTarget::X86_64LinuxGnu),
-            format!("{id}.o")
-        );
+        assert_eq!(NativeUnitKind::Object.file_name(id, NativeTarget::X86_64LinuxGnu), format!("{id}.o"));
 
-        assert_eq!(
-            NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64WindowsMsvc),
-            format!("{id}.lib")
-        );
+        assert_eq!(NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64WindowsMsvc), format!("{id}.lib"));
 
-        assert_eq!(
-            NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64LinuxGnu),
-            format!("lib{id}.a")
-        );
+        assert_eq!(NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64LinuxGnu), format!("lib{id}.a"));
     }
 }

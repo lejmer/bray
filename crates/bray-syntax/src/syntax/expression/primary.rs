@@ -1,17 +1,15 @@
 use crate::green::GreenElement;
 use crate::node::{child_nodes, define_source_syntax_node};
 use crate::{
-    AbsenceExpressionSyntax, AccessExpressionSyntax, ArrayExpressionSyntax,
-    AssertionExpressionSyntax, AwaitExpressionSyntax, BlockExpressionSyntax,
-    BooleanFoldExpressionSyntax, BorrowExpressionSyntax, BreakExpressionSyntax,
-    CatchExpressionSyntax, ConditionalExpressionSyntax, ContinueExpressionSyntax,
-    ForExpressionSyntax, GeneralGeneratorExpressionSyntax, GroupedExpressionSyntax,
-    LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax,
-    LoopExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax,
-    ResultPropagationExpressionSyntax, ReturnExpressionSyntax, StructConstructionBodySyntax,
+    AbsenceExpressionSyntax, AccessExpressionSyntax, ArrayExpressionSyntax, AssertionExpressionSyntax,
+    AwaitExpressionSyntax, BlockExpressionSyntax, BooleanFoldExpressionSyntax, BorrowExpressionSyntax,
+    BreakExpressionSyntax, CatchExpressionSyntax, ConditionalExpressionSyntax, ContinueExpressionSyntax,
+    ForExpressionSyntax, GeneralGeneratorExpressionSyntax, GroupedExpressionSyntax, LambdaExpressionSyntax,
+    LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax, LoopExpressionSyntax, MatchExpressionSyntax,
+    PanicExpressionSyntax, ResultPropagationExpressionSyntax, ReturnExpressionSyntax, StructConstructionBodySyntax,
     SyntaxKind, SyntaxToken, TrustBoundaryExpressionSyntax, TupleExpressionSyntax,
-    TypeFormConstructionExpressionSyntax, UnitExpressionSyntax, WhileExpressionSyntax,
-    WithExpressionSyntax, YieldExpressionSyntax,
+    TypeFormConstructionExpressionSyntax, UnitExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
+    YieldExpressionSyntax,
 };
 
 define_source_syntax_node! {
@@ -355,8 +353,8 @@ mod tests {
 
     use crate::test_support::{snapshot as test_snapshot, token, token_expression};
     use crate::{
-        AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ExpressionSyntax,
-        MemberAccessOperationSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxText,
+        AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
+        PrimaryExpressionSyntax, SyntaxKind, SyntaxText,
     };
 
     #[test]
@@ -378,12 +376,7 @@ mod tests {
         member.push_identifier_token(token(SyntaxKind::IdentifierToken, 7, 11));
         access.push_member_access_operation(member.build());
 
-        argument.push_expression(token_expression(
-            expression_source,
-            SyntaxKind::DecimalIntegerLiteralToken,
-            12,
-            13,
-        ));
+        argument.push_expression(token_expression(expression_source, SyntaxKind::DecimalIntegerLiteralToken, 12, 13));
 
         list.push_open_paren_token(token(SyntaxKind::OpenParenToken, 11, 12));
         list.push_argument(argument.build());

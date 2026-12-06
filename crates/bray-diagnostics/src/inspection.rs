@@ -9,14 +9,8 @@ pub struct DiagnosticInspectionFailureDetail {
 
 impl DiagnosticInspectionFailureDetail {
     /// Creates one exact inspection failure and its typed machine context.
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self { reason, context: context.into() }
     }
 
     /// Returns the stable machine key for the exact failure.

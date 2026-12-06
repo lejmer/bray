@@ -1,14 +1,10 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn immutable_guard_fields_keep_acquisition_permits_paired() {
     for (name, body, expected) in [
-        (
-            "acquired",
-            "let guard = acquire(&first); observe(&guard);",
-            None,
-        ),
+        ("acquired", "let guard = acquire(&first); observe(&guard);", None),
         (
             "fabricated",
             "let guard: Guard = { owner = &first, permit = Permit {} }; observe(&guard);",
@@ -29,11 +25,7 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
             "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original = acquire(&first); observe(&guard);",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
-        (
-            "whole move",
-            "let original = acquire(&first); let guard = original; observe(&guard);",
-            None,
-        ),
+        ("whole move", "let original = acquire(&first); let guard = original; observe(&guard);", None),
         (
             "fresh detached",
             "let guard: Guard = { owner = &second, permit = acquire(&first).permit }; observe(&guard);",
@@ -98,11 +90,7 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(
-            !diagnostics.has_errors(),
-            expected.is_none(),
-            "{name}: {source}: {diagnostics:#?}"
-        );
+        assert_eq!(!diagnostics.has_errors(), expected.is_none(), "{name}: {source}: {diagnostics:#?}");
 
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, expected);
@@ -111,11 +99,15 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
                 let key = crate::test_support::source_function_body_key(&application, "caller");
                 let source_id = key.source().syntax().source_id();
 
-                assert!(diagnostics.by_kind(expected).any(|diagnostic|
-                    crate::test_support::diagnostic_at_call(
-                        diagnostic, source_id, &source, "observe_pair(&guard.permit, &second)",
-                    )
-                ), "{diagnostics:#?}");
+                assert!(
+                    diagnostics.by_kind(expected).any(|diagnostic| crate::test_support::diagnostic_at_call(
+                        diagnostic,
+                        source_id,
+                        &source,
+                        "observe_pair(&guard.permit, &second)",
+                    )),
+                    "{diagnostics:#?}"
+                );
             }
         }
     }
@@ -124,26 +116,10 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
 #[test]
 fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
     for (name, body, valid) in [
-        (
-            "whole fresh",
-            "let guard = acquire(&first); observe(&guard);",
-            true,
-        ),
-        (
-            "whole moved",
-            "let original = acquire(&first); let guard = original; observe(&guard);",
-            true,
-        ),
-        (
-            "fresh extracted",
-            "let marker = acquire(&first).marker;",
-            false,
-        ),
-        (
-            "named extracted",
-            "let guard = acquire(&first); let marker = guard.marker;",
-            false,
-        ),
+        ("whole fresh", "let guard = acquire(&first); observe(&guard);", true),
+        ("whole moved", "let original = acquire(&first); let guard = original; observe(&guard);", true),
+        ("fresh extracted", "let marker = acquire(&first).marker;", false),
+        ("named extracted", "let guard = acquire(&first); let marker = guard.marker;", false),
         (
             "fresh reassembled",
             "let guard: Guard = { owner = &second, marker = acquire(&first).marker }; observe(&guard);",
@@ -154,21 +130,9 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
             "let original = acquire(&first); let guard: Guard = { owner = &second, marker = original.marker }; observe(&guard);",
             false,
         ),
-        (
-            "fresh destructured",
-            "let { owner, marker } = acquire(&first);",
-            false,
-        ),
-        (
-            "extract before divergence",
-            "let marker = acquire(&first).marker; loop {}",
-            false,
-        ),
-        (
-            "fabricated",
-            "let guard: Guard = { owner = &first, marker = Marker {} }; observe(&guard);",
-            false,
-        ),
+        ("fresh destructured", "let { owner, marker } = acquire(&first);", false),
+        ("extract before divergence", "let marker = acquire(&first).marker; loop {}", false),
+        ("fabricated", "let guard: Guard = { owner = &first, marker = Marker {} }; observe(&guard);", false),
     ] {
         let source = format!(
             r#"
@@ -208,10 +172,10 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
             (!valid).then_some(if name == "fabricated" {
-                    DiagnosticKind::CheckingTrustedObligationNotProven
-                } else {
-                    DiagnosticKind::CheckingTrustedWitnessTransferNotProven
-                }),
+                DiagnosticKind::CheckingTrustedObligationNotProven
+            } else {
+                DiagnosticKind::CheckingTrustedWitnessTransferNotProven
+            }),
             format_args!("{name}: {source}"),
         );
     }
@@ -220,15 +184,9 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
 #[test]
 fn independent_tuple_carriers_remain_whole_after_destructuring() {
     for (body, valid) in [
-        (
-            "let (first, second) = pair(); observe(&first); observe(&second);",
-            true,
-        ),
+        ("let (first, second) = pair(); observe(&first); observe(&second);", true),
         ("let first = pair().0; observe(&first);", true),
-        (
-            "let first = { let owners = pair(); yield owners.0; }; observe(&first);",
-            true,
-        ),
+        ("let first = { let owners = pair(); yield owners.0; }; observe(&first);", true),
         ("let marker = pair().0.marker;", false),
         ("let original = make_stamp(); let copied = original;", false),
         ("let original = make_stamp(); let copied = (0, original);", false),
@@ -297,11 +255,7 @@ fn input_authority_uses_the_same_complete_carrier_as_the_producer() {
         for (result, body, valid) in [
             ("Guard", "return guard;", true),
             ("Marker", "return guard.marker;", false),
-            (
-                "Guard",
-                "return { owner = other, marker = guard.marker };",
-                false,
-            ),
+            ("Guard", "return { owner = other, marker = guard.marker };", false),
         ] {
             let body = body.replace("guard", subject);
 
@@ -349,15 +303,9 @@ fn input_authority_uses_the_same_complete_carrier_as_the_producer() {
 #[test]
 fn forwarded_nested_carrier_keeps_its_original_authority_boundary() {
     for (body, valid) in [
-        (
-            "let wrapper = wrap(); let guard = wrapper.guard; observe(&guard);",
-            true,
-        ),
+        ("let wrapper = wrap(); let guard = wrapper.guard; observe(&guard);", true),
         ("let marker = wrap().guard.marker;", false),
-        (
-            "let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; observe(&wrapper.guard);",
-            false,
-        ),
+        ("let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; observe(&wrapper.guard);", false),
     ] {
         let source = format!(
             r#"

@@ -5,9 +5,8 @@ use std::path::PathBuf;
 pub use bray_compilation::source_input_digest;
 use bray_compilation::{CompilationOptions, CompilationRequest};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::PackageIdentity;
@@ -47,39 +46,25 @@ impl SourceInputError {
     /// Converts this user-facing source-input error into a diagnostic.
     pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
         match self {
-            Self::SourceIdentityOverflow { input_index, path } => Diagnostic::new(
-                id,
-                DiagnosticKind::RequestInvalidSourceInput,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
-                input_index,
-                bray_source::SourceInputKind::File,
-                DiagnosticSourceInputOrigin::File(path),
-            )))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::SourceInputNeedsStableIdentity,
-            )),
-            Self::ReadFile {
-                input_index,
-                path,
-                kind,
-            } => Diagnostic::new(
-                id,
-                DiagnosticKind::SourceFileReadFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
-                input_index,
-                bray_source::SourceInputKind::File,
-                DiagnosticSourceInputOrigin::File(path),
-            )))
-            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                kind,
-            )))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::SourceFileMustBeReadable,
-            )),
+            Self::SourceIdentityOverflow { input_index, path } => {
+                Diagnostic::new(id, DiagnosticKind::RequestInvalidSourceInput, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                        input_index,
+                        bray_source::SourceInputKind::File,
+                        DiagnosticSourceInputOrigin::File(path),
+                    )))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceInputNeedsStableIdentity))
+            }
+            Self::ReadFile { input_index, path, kind } => {
+                Diagnostic::new(id, DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                        input_index,
+                        bray_source::SourceInputKind::File,
+                        DiagnosticSourceInputOrigin::File(path),
+                    )))
+                    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable))
+            }
         }
     }
 
@@ -102,14 +87,9 @@ where
     I: IntoIterator<Item = P>,
     P: Into<PathBuf>,
 {
-    let sources = source_inputs_from_file_arguments(file_arguments)
-        .map_err(|error| error.into_diagnostic_bag())?;
+    let sources = source_inputs_from_file_arguments(file_arguments).map_err(|error| error.into_diagnostic_bag())?;
 
-    Ok(CompilationRequest::with_options(
-        package_identity,
-        sources,
-        options,
-    ))
+    Ok(CompilationRequest::with_options(package_identity, sources, options))
 }
 
 /// Reads file arguments as bytes and converts them into source inputs.
@@ -117,9 +97,7 @@ where
 /// Source identities are assigned deterministically by file argument order,
 /// starting at zero. The resulting inputs are validated when compilation loads
 /// their source text.
-pub fn source_inputs_from_file_arguments<I, P>(
-    file_arguments: I,
-) -> Result<Vec<SourceInput>, SourceInputError>
+pub fn source_inputs_from_file_arguments<I, P>(file_arguments: I) -> Result<Vec<SourceInput>, SourceInputError>
 where
     I: IntoIterator<Item = P>,
     P: Into<PathBuf>,
@@ -135,34 +113,18 @@ where
     Ok(sources)
 }
 
-fn source_input_from_file_argument(
-    input_index: u64,
-    path: PathBuf,
-) -> Result<SourceInput, SourceInputError> {
-    let identity = source_identity_for_input_index(input_index).ok_or_else(|| {
-        SourceInputError::SourceIdentityOverflow {
-            input_index,
-            path: path.clone(),
-        }
-    })?;
+fn source_input_from_file_argument(input_index: u64, path: PathBuf) -> Result<SourceInput, SourceInputError> {
+    let identity = source_identity_for_input_index(input_index)
+        .ok_or_else(|| SourceInputError::SourceIdentityOverflow { input_index, path: path.clone() })?;
 
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) => {
-            return Err(SourceInputError::ReadFile {
-                input_index,
-                path,
-                kind: error.kind(),
-            });
+            return Err(SourceInputError::ReadFile { input_index, path, kind: error.kind() });
         }
     };
 
-    Ok(SourceInput::file_bytes(
-        identity,
-        path,
-        FILE_ARGUMENT_SOURCE_VERSION,
-        bytes,
-    ))
+    Ok(SourceInput::file_bytes(identity, path, FILE_ARGUMENT_SOURCE_VERSION, bytes))
 }
 
 fn source_identity_for_input_index(input_index: u64) -> Option<SourceIdentity> {
@@ -176,9 +138,8 @@ mod tests {
 
     use bray_compilation::{Compilation, CompilationOptions, WorkerBudget};
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticIoErrorKind,
-        DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceInput,
-        DiagnosticSourceInputOrigin,
+        DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
+        DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin,
     };
     use bray_source::{SourceId, SourceIdentity, SourceVersion};
     use bray_testing::TemporaryFile;
@@ -247,10 +208,7 @@ mod tests {
 
         assert_eq!(compilation.source_count(), 1);
 
-        assert_eq!(
-            compilation.source_text(SourceId::new(0)),
-            Some("module main\n")
-        );
+        assert_eq!(compilation.source_text(SourceId::new(0)), Some("module main\n"));
     }
 
     #[test]
@@ -295,10 +253,7 @@ mod tests {
 
         assert_eq!(diagnostics.len(), 1, "expected one diagnostic");
 
-        let diagnostic = diagnostics
-            .iter()
-            .next()
-            .unwrap_or_else(|| panic!("expected one diagnostic"));
+        let diagnostic = diagnostics.iter().next().unwrap_or_else(|| panic!("expected one diagnostic"));
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::SourceFileReadFailed);
 
@@ -320,17 +275,9 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            diagnostic.notes(),
-            &[DiagnosticNote::new(
-                DiagnosticNoteKind::SourceFileMustBeReadable
-            )]
-        );
+        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable)]);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &diagnostics,
-            DiagnosticKind::SourceFileReadFailed,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SourceFileReadFailed);
     }
 
     #[test]
@@ -347,12 +294,7 @@ mod tests {
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::RequestInvalidSourceInput);
 
-        assert_eq!(
-            diagnostic.notes(),
-            &[DiagnosticNote::new(
-                DiagnosticNoteKind::SourceInputNeedsStableIdentity
-            )]
-        );
+        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceInputNeedsStableIdentity)]);
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &bray_diagnostics::DiagnosticBag::single(diagnostic),

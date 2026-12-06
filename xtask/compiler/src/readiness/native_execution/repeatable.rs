@@ -4,8 +4,8 @@ use std::path::Path;
 use bray_target::NativeTarget;
 
 use super::core::{
-    build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts,
-    require_equal_files, require_evidence,
+    build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts, require_equal_files,
+    require_evidence,
 };
 
 #[expect(
@@ -80,11 +80,7 @@ pub(super) fn audit_repeatable_fixtures(
         build_fixtures(root, target, runtime, output, None, audit.fixtures)
     })?;
 
-    require_equal_files(
-        first.executable(),
-        second.executable(),
-        &format!("{} executable", audit.name),
-    )?;
+    require_equal_files(first.executable(), second.executable(), &format!("{} executable", audit.name))?;
 
     require_equal_artifacts(first.objects(), second.objects())?;
 

@@ -5,18 +5,11 @@ use crate::{RenderedDiagnostic, RenderedDiagnosticLabel};
 
 #[test]
 fn renderer_exposes_missing_arguments_as_deterministic_placeholders() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::SourceTextTooLarge,
-        SeverityKind::Error,
-    );
+    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SourceTextTooLarge, SeverityKind::Error);
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(
-        rendered.message(),
-        "{source_input} is too large: {byte_count} bytes"
-    );
+    assert_eq!(rendered.message(), "{source_input} is too large: {byte_count} bytes");
 }
 
 #[test]

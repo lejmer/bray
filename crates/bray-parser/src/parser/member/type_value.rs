@@ -1,32 +1,23 @@
 use bray_syntax::{
-    ImplementationTypeMemberBindingSyntax, ImplementationTypeMemberBindingSyntaxBuilder,
-    SyntaxKind, TraitTypeMemberDeclarationSyntax, TraitTypeMemberDeclarationSyntaxBuilder,
+    ImplementationTypeMemberBindingSyntax, ImplementationTypeMemberBindingSyntaxBuilder, SyntaxKind,
+    TraitTypeMemberDeclarationSyntax, TraitTypeMemberDeclarationSyntaxBuilder,
 };
 
 use crate::parser::member::MEMBER_KEYWORD_RECOVERY_KINDS;
 use crate::parser::module::MODULE_ITEM_START_KINDS;
 use crate::parser::state::Parser;
 
-const IMPLEMENTATION_TYPE_MEMBER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const IMPLEMENTATION_TYPE_MEMBER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
-const TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 impl Parser {
-    pub(super) fn parse_implementation_type_member_binding(
-        &mut self,
-    ) -> ImplementationTypeMemberBindingSyntax {
+    pub(super) fn parse_implementation_type_member_binding(&mut self) -> ImplementationTypeMemberBindingSyntax {
         let start = self.peek().full_range().start();
 
-        let mut builder =
-            ImplementationTypeMemberBindingSyntax::builder(self.syntax_source(), start);
+        let mut builder = ImplementationTypeMemberBindingSyntax::builder(self.syntax_source(), start);
 
         builder.push_type_keyword(self.expect(SyntaxKind::TypeKeyword));
         builder.push_identifier_token(self.parse_identifier());
@@ -50,9 +41,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(super) fn parse_trait_type_member_declaration(
-        &mut self,
-    ) -> TraitTypeMemberDeclarationSyntax {
+    pub(super) fn parse_trait_type_member_declaration(&mut self) -> TraitTypeMemberDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = TraitTypeMemberDeclarationSyntax::builder(self.syntax_source(), start);
 
@@ -85,8 +74,7 @@ impl Parser {
     }
 
     fn at_trait_type_member_declaration_end(&mut self) -> bool {
-        self.at_any(&TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS)
-            || self.at_any(&MEMBER_KEYWORD_RECOVERY_KINDS)
+        self.at_any(&TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS) || self.at_any(&MEMBER_KEYWORD_RECOVERY_KINDS)
     }
 
     pub(super) fn should_parse_trait_type_member_declaration(&mut self) -> bool {
@@ -106,9 +94,7 @@ mod tests {
     use bray_testing::test_source_store as source_store;
 
     use crate::parser::parse_compilation_unit;
-    use crate::test_support::{
-        assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds,
-    };
+    use crate::test_support::{assert_missing_semicolon_diagnostic, marker_offset, parse_diagnostic_kinds};
 
     #[test]
     fn parser_parses_implementation_type_member_bindings() {
@@ -118,18 +104,13 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        let type_members = declaration
-            .implementation_body()
-            .implementation_type_member_bindings()
-            .collect::<Vec<_>>();
+        let type_members = declaration.implementation_body().implementation_type_member_bindings().collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one implementation type member binding: {type_members:?}");
@@ -152,9 +133,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .inherent_implementation_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.inherent_implementation_declarations().collect::<Vec<_>>();
 
         let insertion = marker_offset(source, "; }");
 
@@ -162,10 +141,7 @@ mod tests {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        let type_members = declaration
-            .implementation_body()
-            .implementation_type_member_bindings()
-            .collect::<Vec<_>>();
+        let type_members = declaration.implementation_body().implementation_type_member_bindings().collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one implementation type member binding: {type_members:?}");
@@ -177,10 +153,7 @@ mod tests {
         assert!(equals_token.is_missing());
         assert_eq!(equals_token.range(), TextRange::empty(insertion));
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -196,10 +169,7 @@ mod tests {
             panic!("expected one trait declaration: {declarations:?}");
         };
 
-        let type_members = declaration
-            .trait_body()
-            .trait_type_member_declarations()
-            .collect::<Vec<_>>();
+        let type_members = declaration.trait_body().trait_type_member_declarations().collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one trait type member declaration: {type_members:?}");
@@ -225,10 +195,7 @@ mod tests {
             panic!("expected one trait declaration: {declarations:?}");
         };
 
-        let type_members = declaration
-            .trait_body()
-            .trait_type_member_declarations()
-            .collect::<Vec<_>>();
+        let type_members = declaration.trait_body().trait_type_member_declarations().collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one trait type member declaration: {type_members:?}");
@@ -262,10 +229,7 @@ mod tests {
             panic!("expected one trait declaration: {declarations:?}");
         };
 
-        let type_members = declaration
-            .trait_body()
-            .trait_type_member_declarations()
-            .collect::<Vec<_>>();
+        let type_members = declaration.trait_body().trait_type_member_declarations().collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one trait type member declaration: {type_members:?}");
@@ -280,9 +244,6 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(default.full_text(), "= Value");
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxUnexpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxUnexpectedToken]);
     }
 }

@@ -2,13 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_package_interface::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary,
-    InterfaceSemantics, InterfaceSymbolReference, PackageInterfaceSurface,
-    commit_interface_semantic_fragments,
+    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary, InterfaceSemantics,
+    InterfaceSymbolReference, PackageInterfaceSurface, commit_interface_semantic_fragments,
 };
 use bray_symbols::{
-    AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery,
-    ExternalSymbolKey, SymbolQueryRequest, diagnostic_external_symbol_identity,
+    AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery, ExternalSymbolKey,
+    SymbolQueryRequest, diagnostic_external_symbol_identity,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -35,35 +34,24 @@ pub(in crate::compilation::export) fn build_semantics(
     selected: &BTreeSet<AnySymbolId>,
     keys: &BTreeMap<AnySymbolId, ExternalSymbolKey>,
 ) -> Result<ExportedSemantics, PackageInterfaceExportError> {
-    let values = compilation
-        .semantic_value_store()
-        .map_err(super::super::fact_query_export_error)?;
+    let values = compilation.semantic_value_store().map_err(super::super::fact_query_export_error)?;
 
-    let binder = compilation
-        .binding_context(&compilation.state.cancellation)
-        .map_err(super::super::fact_query_export_error)?;
+    let binder =
+        compilation.binding_context(&compilation.state.cancellation).map_err(super::super::fact_query_export_error)?;
 
     let mut export = SemanticExporter::new(compilation, graph, surface, keys, values);
 
     prepare_executable_outputs(compilation, graph, selected, &export)?;
 
-    let mut fragments =
-        resolve_fragments(compilation, graph, &binder, surface, selected, keys, values)?;
+    let mut fragments = resolve_fragments(compilation, graph, &binder, surface, selected, keys, values)?;
 
-    let resolved_contracts = fragments
-        .iter_mut()
-        .filter_map(SemanticFragment::take_callable_contract)
-        .collect::<BTreeMap<_, _>>();
+    let resolved_contracts =
+        fragments.iter_mut().filter_map(SemanticFragment::take_callable_contract).collect::<BTreeMap<_, _>>();
 
     let committed_fragments = crate::profile::profile_operation(
         compilation.state.fact_runtime.profile(),
         crate::profile::ProfileOperation::InterfaceCommit,
-        || {
-            fragments
-                .into_iter()
-                .map(|fragment| fragment.commit(&mut export))
-                .collect::<Result<Vec<_>, _>>()
-        },
+        || fragments.into_iter().map(|fragment| fragment.commit(&mut export)).collect::<Result<Vec<_>, _>>(),
         crate::profile::result_outcome,
     )?;
 
@@ -75,22 +63,14 @@ pub(in crate::compilation::export) fn build_semantics(
         .export_execution_contracts(selected, &compilation.state.cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
-    if let Some(error) =
-        super::super::error::source_diagnostic_export_error(execution.diagnostics())
-    {
+    if let Some(error) = super::super::error::source_diagnostic_export_error(execution.diagnostics()) {
         return Err(error);
     }
 
-    let constant_callable_bodies = constant_callable_bodies(
-        compilation,
-        &binder,
-        selected,
-        execution.value(),
-        &mut export,
-    )?;
+    let constant_callable_bodies =
+        constant_callable_bodies(compilation, &binder, selected, execution.value(), &mut export)?;
 
-    let (executable_templates, runtime_requirements) =
-        executable_templates(compilation, graph, selected, &mut export)?;
+    let (executable_templates, runtime_requirements) = executable_templates(compilation, graph, selected, &mut export)?;
 
     let native_boundaries = native_boundaries(compilation, selected, &export)?;
 
@@ -110,12 +90,7 @@ pub(in crate::compilation::export) fn build_semantics(
             export.callable_instances,
             export.implementation_instances,
         )
-        .with_values(
-            export.dependency_contracts,
-            export.types,
-            export.constant_values,
-            export.constant_terms,
-        )
+        .with_values(export.dependency_contracts, export.types, export.constant_values, export.constant_terms)
         .with_implementations(implementations, coherence)
         .with_target_dependencies(target_dependencies, [])
         .with_runtime_requirements(runtime_requirements);
@@ -128,12 +103,7 @@ pub(in crate::compilation::export) fn build_semantics(
     )
     .map_err(super::super::error::commit_error)?;
 
-    Ok((
-        semantics,
-        constant_callable_bodies,
-        executable_templates,
-        native_boundaries,
-    ))
+    Ok((semantics, constant_callable_bodies, executable_templates, native_boundaries))
 }
 
 fn constant_callable_bodies(
@@ -151,27 +121,20 @@ fn constant_callable_bodies(
             continue;
         };
 
-        let Some(body) = compilation
-            .callable_body_key(definition)
-            .map_err(super::super::fact_query_export_error)?
+        let Some(body) = compilation.callable_body_key(definition).map_err(super::super::fact_query_export_error)?
         else {
             continue;
         };
 
         let signature = binder
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                definition.callable_symbol(),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))
             .map_err(super::super::binding_query_export_error)?;
 
         if signature.diagnostics().has_errors() {
             continue;
         }
 
-        let constant = signature
-            .value()
-            .constness(values)
-            .map_err(super::super::callable_signature_export_error)?
+        let constant = signature.value().constness(values).map_err(super::super::callable_signature_export_error)?
             == CallableConstness::Constant;
 
         let observed = execution.get(&symbol).is_some_and(|contract| {
@@ -180,34 +143,26 @@ fn constant_callable_bodies(
                 bray_symbols::CallableExecutionObligation::Termination,
             ]
             .iter()
-            .all(|role| {
-                contract
-                    .evidence
-                    .iter()
-                    .any(|proof| proof.obligation == *role)
-            })
+            .all(|role| contract.evidence.iter().any(|proof| proof.obligation == *role))
         });
 
         if !constant && !observed {
             continue;
         }
 
-        let checked =
-            match compilation.constant_body_template(body, &compilation.state.cancellation) {
-                Ok(checked) => checked,
-                Err(cause) => {
-                    return Err(super::super::constant_callable_evaluation_export_error(
-                        exported_declaration_identity(export, symbol)?,
-                        cause,
-                    ));
-                }
-            };
+        let checked = match compilation.constant_body_template(body, &compilation.state.cancellation) {
+            Ok(checked) => checked,
+            Err(cause) => {
+                return Err(super::super::constant_callable_evaluation_export_error(
+                    exported_declaration_identity(export, symbol)?,
+                    cause,
+                ));
+            }
+        };
 
         let Some(template) = checked.result().value() else {
-            return Err(super::super::error::source_diagnostic_export_error(
-                checked.result().diagnostics(),
-            )
-            .expect("missing checked constant body retains its source diagnostics"));
+            return Err(super::super::error::source_diagnostic_export_error(checked.result().diagnostics())
+                .expect("missing checked constant body retains its source diagnostics"));
         };
 
         let template = export.value(&template.template)?;
@@ -228,15 +183,9 @@ pub(super) fn exported_declaration_identity(
     export: &SemanticExporter<'_>,
     symbol: AnySymbolId,
 ) -> Result<bray_diagnostics::DiagnosticInterfaceSymbolIdentity, PackageInterfaceExportError> {
-    export
-        .keys
-        .get(&symbol)
-        .map(diagnostic_external_symbol_identity)
-        .ok_or_else(|| {
-            super::super::export_contract_error(
-                super::super::PackageInterfaceExportContract::MissingExportedDeclaration,
-            )
-        })
+    export.keys.get(&symbol).map(diagnostic_external_symbol_identity).ok_or_else(|| {
+        super::super::export_contract_error(super::super::PackageInterfaceExportContract::MissingExportedDeclaration)
+    })
 }
 
 fn resolve_fragments(
@@ -251,42 +200,24 @@ fn resolve_fragments(
     let fragments = compilation
         .state
         .fact_runtime
-        .complete_batch(
-            selected.iter().copied(),
-            &compilation.state.cancellation,
-            |symbol| {
-                crate::profile::profile_operation(
-                    compilation.state.fact_runtime.profile(),
-                    crate::profile::ProfileOperation::InterfaceFragmentDiscovery,
-                    || {
-                        SemanticFragment::build(
-                            compilation,
-                            graph,
-                            binder,
-                            surface,
-                            keys,
-                            values,
-                            *symbol,
-                        )
+        .complete_batch(selected.iter().copied(), &compilation.state.cancellation, |symbol| {
+            crate::profile::profile_operation(
+                compilation.state.fact_runtime.profile(),
+                crate::profile::ProfileOperation::InterfaceFragmentDiscovery,
+                || {
+                    SemanticFragment::build(compilation, graph, binder, surface, keys, values, *symbol)
                         .map(BatchWork::leaf)
-                    },
-                    crate::profile::result_outcome,
-                )
-            },
-        )
+                },
+                crate::profile::result_outcome,
+            )
+        })
         .map_err(semantic_batch_error)?;
 
-    let mut fragments = fragments
-        .into_iter()
-        .map(|(_, fragment)| fragment)
-        .collect::<Vec<_>>();
+    let mut fragments = fragments.into_iter().map(|(_, fragment)| fragment).collect::<Vec<_>>();
 
     fragments.sort_unstable_by(|left, right| left.identity().cmp(right.identity()));
 
-    if let Some(pair) = fragments
-        .windows(2)
-        .find(|pair| pair[0].identity() == pair[1].identity())
-    {
+    if let Some(pair) = fragments.windows(2).find(|pair| pair[0].identity() == pair[1].identity()) {
         let first = pair[0].exact_diagnostic_identity(graph)?;
         let second = pair[1].exact_diagnostic_identity(graph)?;
         let first_span = pair[0].diagnostic_span(graph);
@@ -312,12 +243,8 @@ pub(super) fn semantic_batch_error<K>(
     match error {
         BatchCompletionError::Cancelled => PackageInterfaceExportError::Cancelled,
         BatchCompletionError::Evaluation { error, .. } => error,
-        BatchCompletionError::Scheduler(FactQueryError::Cancelled) => {
-            PackageInterfaceExportError::Cancelled
-        }
-        BatchCompletionError::Scheduler(error) => {
-            super::super::fragment_coordination_export_error(error)
-        }
+        BatchCompletionError::Scheduler(FactQueryError::Cancelled) => PackageInterfaceExportError::Cancelled,
+        BatchCompletionError::Scheduler(error) => super::super::fragment_coordination_export_error(error),
     }
 }
 
@@ -331,9 +258,8 @@ fn native_boundaries(
     for symbol in selected.iter().copied() {
         let (direction, kind, native_symbol, links) = match symbol {
             AnySymbolId::Function(function) => {
-                let contract = compilation
-                    .foreign_callable_contract(function)
-                    .map_err(super::super::fact_query_export_error)?;
+                let contract =
+                    compilation.foreign_callable_contract(function).map_err(super::super::fact_query_export_error)?;
 
                 if contract.diagnostics().has_errors() {
                     // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
@@ -352,9 +278,8 @@ fn native_boundaries(
                 )
             }
             AnySymbolId::Static(declaration) => {
-                let contract = compilation
-                    .foreign_static_contract(declaration)
-                    .map_err(super::super::fact_query_export_error)?;
+                let contract =
+                    compilation.foreign_static_contract(declaration).map_err(super::super::fact_query_export_error)?;
 
                 if contract.diagnostics().has_errors() {
                     // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
@@ -365,9 +290,8 @@ fn native_boundaries(
                     continue;
                 };
 
-                let template = compilation
-                    .static_instance_template(declaration)
-                    .map_err(super::super::fact_query_export_error)?;
+                let template =
+                    compilation.static_instance_template(declaration).map_err(super::super::fact_query_export_error)?;
 
                 (
                     contract.direction(),
@@ -388,9 +312,7 @@ fn native_boundaries(
             ));
         };
 
-        boundaries.push(
-            InterfaceNativeBoundary::new(owner, direction, kind, native_symbol).with_links(links),
-        );
+        boundaries.push(InterfaceNativeBoundary::new(owner, direction, kind, native_symbol).with_links(links));
     }
 
     Ok(boundaries)
@@ -412,16 +334,10 @@ mod tests {
             CompilationFactKey::SyntaxTree,
         ]);
 
-        let error = semantic_batch_error(BatchCompletionError::<
-            AnySymbolId,
-            PackageInterfaceExportError,
-        >::Scheduler(FactQueryError::Cycle(
-            cycle.clone(),
-        )));
+        let error = semantic_batch_error(BatchCompletionError::<AnySymbolId, PackageInterfaceExportError>::Scheduler(
+            FactQueryError::Cycle(cycle.clone()),
+        ));
 
-        assert_eq!(
-            error,
-            PackageInterfaceExportError::FragmentCoordination(FactQueryError::Cycle(cycle))
-        );
+        assert_eq!(error, PackageInterfaceExportError::FragmentCoordination(FactQueryError::Cycle(cycle)));
     }
 }

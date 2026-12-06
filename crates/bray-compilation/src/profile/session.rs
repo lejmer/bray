@@ -7,24 +7,22 @@ use std::thread::ThreadId;
 use std::time::Instant;
 
 use super::aggregate::{
-    ActiveSpan, ProfileAggregate, ProfileEventRecord, ProfileQueryAggregate,
-    ProfileSchedulerAggregate, ProfileSchedulingWaveAggregate, ProfileSchedulingWaveKey,
-    ProfileShard, available_shard, finish_active_span, merge_aggregates, merge_metrics,
-    merge_queries,
+    ActiveSpan, ProfileAggregate, ProfileEventRecord, ProfileQueryAggregate, ProfileSchedulerAggregate,
+    ProfileSchedulingWaveAggregate, ProfileSchedulingWaveKey, ProfileShard, available_shard, finish_active_span,
+    merge_aggregates, merge_metrics, merge_queries,
 };
 use super::concurrency::{ProfileConcurrency, ProfileWaveWorkers};
 use super::descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind, records_trace};
 use super::report::{
-    descriptor_catalog, event_reports, metric_reports, operation_reports, query_reports,
-    scheduler_report, time_breakdown,
+    descriptor_catalog, event_reports, metric_reports, operation_reports, query_reports, scheduler_report,
+    time_breakdown,
 };
 use super::subject::{ProfileSubjectRecord, profile_subject};
 use crate::fact::CompilationFactKey;
 use bray_profile::{
-    ProfileText,
-    COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileConfiguration,
-    CompilationProfileContext, CompilationProfileLibraryArtifact, CompilationProfileNativeCodegen,
-    CompilationProfileOutcome, CompilationProfileReport, CompilationProfileRuntimeArtifact,
+    COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileConfiguration, CompilationProfileContext,
+    CompilationProfileLibraryArtifact, CompilationProfileNativeCodegen, CompilationProfileOutcome,
+    CompilationProfileReport, CompilationProfileRuntimeArtifact, ProfileText,
 };
 
 #[inline(always)]
@@ -38,9 +36,7 @@ pub(crate) fn record_query_diagnostic_collection(
 }
 
 #[inline(always)]
-pub(crate) fn record_query_result_reference<T>(
-    profile: Option<(&ProfileSession, ProfileQueryKind)>,
-) {
+pub(crate) fn record_query_result_reference<T>(profile: Option<(&ProfileSession, ProfileQueryKind)>) {
     if let Some((session, query)) = profile {
         session.record_query_clone(query, std::mem::size_of::<Arc<T>>(), 0);
     }
@@ -77,12 +73,7 @@ impl ProfileSession {
         worker_count: usize,
         context: CompilationProfileContext,
     ) -> Arc<Self> {
-        Self::with_clock(
-            configuration,
-            worker_count,
-            context,
-            Arc::new(MonotonicClock::new()),
-        )
+        Self::with_clock(configuration, worker_count, context, Arc::new(MonotonicClock::new()))
     }
 
     fn with_clock(
@@ -129,19 +120,11 @@ impl ProfileSession {
         self.configuration
     }
 
-    pub(crate) fn start(
-        &self,
-        operation: ProfileOperation,
-        query: Option<ProfileQueryKind>,
-    ) -> ProfileSpan<'_> {
+    pub(crate) fn start(&self, operation: ProfileOperation, query: Option<ProfileQueryKind>) -> ProfileSpan<'_> {
         self.start_with_subject(operation, query, None)
     }
 
-    pub(crate) fn start_query(
-        &self,
-        operation: ProfileOperation,
-        key: &CompilationFactKey,
-    ) -> ProfileSpan<'_> {
+    pub(crate) fn start_query(&self, operation: ProfileOperation, key: &CompilationFactKey) -> ProfileSpan<'_> {
         let query = ProfileQueryKind::from_key(key);
 
         let subject = records_trace(self.configuration.mode()).then(|| profile_subject(query, key));
@@ -199,14 +182,8 @@ impl ProfileSession {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_test_observer(
-        &self,
-        observe: impl Fn(ProfileOperation) + Send + Sync + 'static,
-    ) {
-        assert!(
-            self.observer.set(Box::new(observe)).is_ok(),
-            "profile test observer must be installed only once"
-        );
+    pub(crate) fn set_test_observer(&self, observe: impl Fn(ProfileOperation) + Send + Sync + 'static) {
+        assert!(self.observer.set(Box::new(observe)).is_ok(), "profile test observer must be installed only once");
     }
 
     pub(crate) fn start_query_request(&self, query: ProfileQueryKind) -> ProfileQueryRequest<'_> {
@@ -231,11 +208,9 @@ impl ProfileSession {
 
         statistics.cache_hits = statistics.cache_hits.saturating_add(1);
 
-        statistics.ready_value_nanoseconds =
-            statistics.ready_value_nanoseconds.saturating_add(duration);
+        statistics.ready_value_nanoseconds = statistics.ready_value_nanoseconds.saturating_add(duration);
 
-        statistics.ready_value_maximum_nanoseconds =
-            statistics.ready_value_maximum_nanoseconds.max(duration);
+        statistics.ready_value_maximum_nanoseconds = statistics.ready_value_maximum_nanoseconds.max(duration);
     }
 
     pub(crate) fn record_query_cache_miss(&self, query: ProfileQueryKind) {
@@ -265,9 +240,8 @@ impl ProfileSession {
 
         statistics.published_values = statistics.published_values.saturating_add(1);
 
-        statistics.published_inline_bytes = statistics
-            .published_inline_bytes
-            .saturating_add(u64::try_from(inline_bytes).unwrap_or(u64::MAX));
+        statistics.published_inline_bytes =
+            statistics.published_inline_bytes.saturating_add(u64::try_from(inline_bytes).unwrap_or(u64::MAX));
     }
 
     pub(crate) fn record_query_diagnostics(&self, query: ProfileQueryKind, diagnostics: usize) {
@@ -276,32 +250,24 @@ impl ProfileSession {
 
         statistics.diagnostic_collections = statistics.diagnostic_collections.saturating_add(1);
 
-        statistics.result_diagnostics = statistics
-            .result_diagnostics
-            .saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
+        statistics.result_diagnostics =
+            statistics.result_diagnostics.saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
     }
 
-    pub(crate) fn record_query_clone(
-        &self,
-        query: ProfileQueryKind,
-        inline_bytes: usize,
-        diagnostics: usize,
-    ) {
+    pub(crate) fn record_query_clone(&self, query: ProfileQueryKind, inline_bytes: usize, diagnostics: usize) {
         let mut shard = self.shard();
         let statistics = &mut shard.queries[query.index()];
 
         statistics.cloned_values = statistics.cloned_values.saturating_add(1);
 
-        statistics.cloned_inline_bytes = statistics
-            .cloned_inline_bytes
-            .saturating_add(u64::try_from(inline_bytes).unwrap_or(u64::MAX));
+        statistics.cloned_inline_bytes =
+            statistics.cloned_inline_bytes.saturating_add(u64::try_from(inline_bytes).unwrap_or(u64::MAX));
 
         if diagnostics > 0 {
             statistics.diagnostic_copies = statistics.diagnostic_copies.saturating_add(1);
 
-            statistics.cloned_diagnostics = statistics
-                .cloned_diagnostics
-                .saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
+            statistics.cloned_diagnostics =
+                statistics.cloned_diagnostics.saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
         }
     }
 
@@ -315,9 +281,8 @@ impl ProfileSession {
 
         statistics.diagnostic_merges = statistics.diagnostic_merges.saturating_add(1);
 
-        statistics.merged_diagnostics = statistics
-            .merged_diagnostics
-            .saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
+        statistics.merged_diagnostics =
+            statistics.merged_diagnostics.saturating_add(u64::try_from(diagnostics).unwrap_or(u64::MAX));
     }
 
     fn current_span_context(&self) -> (Option<ProfileOperation>, Option<ProfileQueryKind>) {
@@ -370,8 +335,7 @@ impl ProfileSession {
         contributions: &bray_emitter::BackendContributionSet,
     ) {
         if !requests.iter().any(|request| {
-            request.serialization().bitcode_semantics()
-                == bray_codegen::BackendBitcodeSemantics::ThinLto
+            request.serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
         }) {
             return;
         }
@@ -379,14 +343,9 @@ impl ProfileSession {
         let (modules, bytes) = contributions
             .contributions()
             .iter()
-            .filter(|contribution| {
-                contribution.id().kind() == bray_emitter::ArtifactKind::BackendBitcode
-            })
+            .filter(|contribution| contribution.id().kind() == bray_emitter::ArtifactKind::BackendBitcode)
             .fold((0_u64, 0_u64), |(modules, bytes), contribution| {
-                (
-                    modules.saturating_add(1),
-                    bytes.saturating_add(contribution.content().byte_len()),
-                )
+                (modules.saturating_add(1), bytes.saturating_add(contribution.content().byte_len()))
             });
 
         self.record_metric(ProfileMetricKind::OptimizationModules, modules);
@@ -394,10 +353,7 @@ impl ProfileSession {
     }
 
     pub(crate) fn add_runtime_artifact(&self, artifact: CompilationProfileRuntimeArtifact) {
-        let mut artifacts = self
-            .runtime_artifacts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut artifacts = self.runtime_artifacts.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         artifacts.insert(artifact.identity.clone(), artifact);
     }
@@ -419,10 +375,8 @@ impl ProfileSession {
         units: &[bray_codegen::CodegenUnit],
         mappings: &[bray_codegen::CodegenMappings],
     ) {
-        let runtime_roles = host
-            .iter()
-            .flat_map(|host| host.requirements().roles())
-            .map(|role| ProfileText::key(role.as_str()));
+        let runtime_roles =
+            host.iter().flat_map(|host| host.requirements().roles()).map(|role| ProfileText::key(role.as_str()));
 
         let native_callback_entries = mappings
             .iter()
@@ -433,26 +387,13 @@ impl ProfileSession {
 
         self.add_native_product_contract(runtime_roles, native_callback_entries);
 
-        let mut inventory = self
-            .native_codegen
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut inventory = self.native_codegen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
-        super::inventory::set_native_codegen_plan(
-            &mut inventory,
-            reachability,
-            demands,
-            host,
-            units,
-            mappings,
-        );
+        super::inventory::set_native_codegen_plan(&mut inventory, reachability, demands, host, units, mappings);
     }
 
     pub(crate) fn set_library_artifacts(&self, artifacts: Vec<CompilationProfileLibraryArtifact>) {
-        let mut inventory = self
-            .native_codegen
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut inventory = self.native_codegen.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         inventory.library_artifacts = artifacts;
     }
@@ -475,10 +416,7 @@ impl ProfileSession {
             scheduler.merge(shard.scheduler);
 
             for (key, aggregate) in &shard.scheduling_waves {
-                scheduling_waves
-                    .entry(*key)
-                    .or_insert_with(ProfileSchedulingWaveAggregate::default)
-                    .merge(*aggregate);
+                scheduling_waves.entry(*key).or_insert_with(ProfileSchedulingWaveAggregate::default).merge(*aggregate);
             }
 
             dropped_events = dropped_events.saturating_add(shard.dropped_events);
@@ -490,27 +428,17 @@ impl ProfileSession {
         // Reports own stable context text independently of the active profiling session.
         let context = self.context.clone();
 
-        let runtime_artifacts = self
-            .runtime_artifacts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .values()
-            .cloned()
-            .collect();
+        let runtime_artifacts =
+            self.runtime_artifacts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).values().cloned().collect();
 
         let runtime_roles = profile_strings(&self.runtime_roles);
         let native_callback_entries = profile_strings(&self.native_callback_entries);
 
         // The report owns its inventory after the session lock is released.
-        let native_codegen = self
-            .native_codegen
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let native_codegen = self.native_codegen.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
 
-        let native_codegen = (!native_codegen.instances.is_empty()
-            || !native_codegen.library_artifacts.is_empty())
-        .then_some(native_codegen);
+        let native_codegen = (!native_codegen.instances.is_empty() || !native_codegen.library_artifacts.is_empty())
+            .then_some(native_codegen);
 
         CompilationProfileReport {
             schema_revision: COMPILATION_PROFILE_SCHEMA_REVISION,
@@ -569,27 +497,23 @@ impl ProfileSession {
                 ProfileOperation::QueryEvaluation => {
                     statistics.evaluations = statistics.evaluations.saturating_add(1);
 
-                    statistics.evaluation_nanoseconds =
-                        statistics.evaluation_nanoseconds.saturating_add(duration);
+                    statistics.evaluation_nanoseconds = statistics.evaluation_nanoseconds.saturating_add(duration);
 
-                    statistics.evaluation_self_nanoseconds = statistics
-                        .evaluation_self_nanoseconds
-                        .saturating_add(self_nanoseconds);
+                    statistics.evaluation_self_nanoseconds =
+                        statistics.evaluation_self_nanoseconds.saturating_add(self_nanoseconds);
 
                     statistics.evaluation_latency.record(duration);
 
                     if outcome == CompilationProfileOutcome::Completed
                         && let Some(metric) = query.completed_unit_metric()
                     {
-                        shard.metrics[metric.index()] =
-                            shard.metrics[metric.index()].saturating_add(1);
+                        shard.metrics[metric.index()] = shard.metrics[metric.index()].saturating_add(1);
                     }
                 }
                 ProfileOperation::DependencyWait => {
                     statistics.waits = statistics.waits.saturating_add(1);
 
-                    statistics.wait_nanoseconds =
-                        statistics.wait_nanoseconds.saturating_add(duration);
+                    statistics.wait_nanoseconds = statistics.wait_nanoseconds.saturating_add(duration);
                 }
                 _ => {}
             }
@@ -640,23 +564,12 @@ impl ProfileSession {
     }
 }
 
-fn extend_profile_strings(
-    storage: &Mutex<BTreeSet<ProfileText>>,
-    entries: impl IntoIterator<Item = ProfileText>,
-) {
-    storage
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .extend(entries);
+fn extend_profile_strings(storage: &Mutex<BTreeSet<ProfileText>>, entries: impl IntoIterator<Item = ProfileText>) {
+    storage.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(entries);
 }
 
 fn profile_strings(storage: &Mutex<BTreeSet<ProfileText>>) -> Vec<ProfileText> {
-    storage
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .iter()
-        .cloned()
-        .collect()
+    storage.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().cloned().collect()
 }
 
 pub(crate) struct ProfileQueryRequest<'session> {
@@ -667,8 +580,7 @@ pub(crate) struct ProfileQueryRequest<'session> {
 
 impl ProfileQueryRequest<'_> {
     pub(crate) fn finish_hit(self) {
-        self.session
-            .record_query_cache_hit(self.query, self.started_at);
+        self.session.record_query_cache_hit(self.query, self.started_at);
     }
 
     pub(crate) fn finish_miss(self) {
@@ -699,11 +611,7 @@ impl Drop for ProfileSchedulingWave<'_> {
         let active_workers = self.workers.maximum();
         let mut shard = self.session.shard();
 
-        shard.scheduling_waves.entry(self.key).or_default().record(
-            self.planned,
-            ready,
-            active_workers,
-        );
+        shard.scheduling_waves.entry(self.key).or_default().record(self.planned, ready, active_workers);
 
         let scheduler = &mut shard.scheduler;
 
@@ -719,10 +627,7 @@ pub(crate) struct ProfileSchedulingWaveWorker<'wave> {
 
 impl Drop for ProfileSchedulingWaveWorker<'_> {
     fn drop(&mut self) {
-        self.wave
-            .session
-            .concurrency
-            .finish_wave_item(&self.wave.workers);
+        self.wave.session.concurrency.finish_wave_item(&self.wave.workers);
     }
 }
 
@@ -735,18 +640,11 @@ pub(crate) struct ProfileWorkerActivity {
 
 impl Drop for ProfileWorkerActivity {
     fn drop(&mut self) {
-        let duration = self
-            .session
-            .clock
-            .now_nanoseconds()
-            .saturating_sub(self.started_at);
+        let duration = self.session.clock.now_nanoseconds().saturating_sub(self.started_at);
 
         let mut shard = available_shard(&self.session.shards[self.worker]);
 
-        shard.scheduler.active_worker_nanoseconds = shard
-            .scheduler
-            .active_worker_nanoseconds
-            .saturating_add(duration);
+        shard.scheduler.active_worker_nanoseconds = shard.scheduler.active_worker_nanoseconds.saturating_add(duration);
 
         drop(shard);
 
@@ -810,9 +708,7 @@ struct MonotonicClock {
 
 impl MonotonicClock {
     fn new() -> Self {
-        Self {
-            origin: Instant::now(),
-        }
+        Self { origin: Instant::now() }
     }
 }
 
@@ -828,12 +724,11 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{ProfileClock, ProfileSession, ProfileText, descriptor_catalog, merge_metrics};
-    use crate::test_support::profile_context;
     use crate::profile::{
-        CompilationProfileAggregation, CompilationProfileConfiguration,
-        CompilationProfileMode, CompilationProfileOutcome, ProfileMetricKind, ProfileOperation,
-        ProfileQueryKind,
+        CompilationProfileAggregation, CompilationProfileConfiguration, CompilationProfileMode,
+        CompilationProfileOutcome, ProfileMetricKind, ProfileOperation, ProfileQueryKind,
     };
+    use crate::test_support::profile_context;
 
     struct TestClock(AtomicU64);
 
@@ -869,15 +764,9 @@ mod tests {
 
         let report = session.report();
 
-        assert_eq!(
-            report.runtime_roles,
-            ["foreign_callback_execution", "panic_reporting"].map(ProfileText::key)
-        );
+        assert_eq!(report.runtime_roles, ["foreign_callback_execution", "panic_reporting"].map(ProfileText::key));
 
-        assert_eq!(
-            report.native_callback_entries,
-            ["first_callback", "second_callback"].map(ProfileText::key)
-        );
+        assert_eq!(report.native_callback_entries, ["first_callback", "second_callback"].map(ProfileText::key));
     }
 
     #[test]
@@ -896,9 +785,7 @@ mod tests {
         clock.advance(3);
         ready.finish_hit();
 
-        session
-            .start_query_request(ProfileQueryKind::SyntaxTree)
-            .finish_miss();
+        session.start_query_request(ProfileQueryKind::SyntaxTree).finish_miss();
 
         session.record_metric(ProfileMetricKind::SourceUnits, 2);
 
@@ -913,10 +800,7 @@ mod tests {
             clock.advance(11);
         }
 
-        let span = session.start(
-            ProfileOperation::QueryEvaluation,
-            Some(ProfileQueryKind::SyntaxTree),
-        );
+        let span = session.start(ProfileOperation::QueryEvaluation, Some(ProfileQueryKind::SyntaxTree));
 
         clock.advance(17);
         span.finish(CompilationProfileOutcome::Completed);
@@ -995,10 +879,7 @@ mod tests {
 
         assert_eq!(destination[ProfileMetricKind::SourceUnits.index()], 5);
 
-        assert_eq!(
-            destination[ProfileMetricKind::OptimizationActiveWorkers.index()],
-            6
-        );
+        assert_eq!(destination[ProfileMetricKind::OptimizationActiveWorkers.index()], 6);
 
         let catalog = descriptor_catalog();
 
@@ -1008,10 +889,7 @@ mod tests {
             .find(|metric| metric.id == ProfileMetricKind::OptimizationActiveWorkers.id())
             .unwrap_or_else(|| panic!("worker metric descriptor must be present"));
 
-        assert_eq!(
-            descriptor.aggregation,
-            CompilationProfileAggregation::Maximum
-        );
+        assert_eq!(descriptor.aggregation, CompilationProfileAggregation::Maximum);
     }
 
     #[test]
@@ -1019,8 +897,7 @@ mod tests {
         let clock = Arc::new(TestClock::new());
 
         let session = ProfileSession::with_clock(
-            CompilationProfileConfiguration::new(CompilationProfileMode::Trace)
-                .with_trace_event_limit(1),
+            CompilationProfileConfiguration::new(CompilationProfileMode::Trace).with_trace_event_limit(1),
             0,
             profile_context(),
             clock.clone(),
@@ -1136,92 +1013,54 @@ mod tests {
 
         #[test]
         fn profiling_preserves_compilation_diagnostics() {
-            let source = concat!(
-                "module test.package;\n",
-                "func broken()\n",
-                "{\n",
-                "    missing;\n",
-                "}\n",
-            );
+            let source = concat!("module test.package;\n", "func broken()\n", "{\n", "    missing;\n", "}\n",);
 
-            let baseline = Compilation::load(CompilationRequest::new(
-                package_identity(),
-                vec![source_input(source, 1)],
-            ))
-            .unwrap_or_else(|error| panic!("baseline compilation must load: {error:?}"));
+            let baseline =
+                Compilation::load(CompilationRequest::new(package_identity(), vec![source_input(source, 1)]))
+                    .unwrap_or_else(|error| panic!("baseline compilation must load: {error:?}"));
 
             let profiled = Compilation::load(
                 CompilationRequest::new(package_identity(), vec![source_input(source, 1)])
-                    .with_profile(CompilationProfileConfiguration::new(
-                        CompilationProfileMode::Trace,
-                    )),
+                    .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Trace)),
             )
             .unwrap_or_else(|error| panic!("profiled compilation must load: {error:?}"));
 
             assert_eq!(baseline.check_diagnostics(), profiled.check_diagnostics());
 
-            let report = profiled
-                .profile_report()
-                .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+            let report =
+                profiled.profile_report().unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+
+            assert!(report.queries.iter().any(|query| query.result_diagnostics > 0));
 
             assert!(
-                report
-                    .queries
-                    .iter()
-                    .any(|query| query.result_diagnostics > 0)
-            );
-
-            assert!(
-                report
-                    .queries
-                    .iter()
-                    .all(|query| { query.diagnostic_copies == 0 && query.cloned_diagnostics == 0 })
+                report.queries.iter().all(|query| { query.diagnostic_copies == 0 && query.cloned_diagnostics == 0 })
             );
         }
 
         #[test]
         fn enabled_compilations_report_queries_metrics_and_selected_detail() {
-            let request = CompilationRequest::new(
-                package_identity(),
-                vec![source_input("module test.package;\n", 1)],
-            )
-            .with_profile(CompilationProfileConfiguration::new(
-                CompilationProfileMode::Summary,
-            ));
+            let request = CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
+                .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation = Compilation::load(request)
-                .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation =
+                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
             let _ = compilation.check_diagnostics();
 
-            let report = compilation
-                .profile_report()
-                .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+            let report =
+                compilation.profile_report().unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
             assert_eq!(report.mode, CompilationProfileMode::Summary);
             assert!(report.queries.iter().any(|query| query.requests > 0));
             assert!(report.queries.iter().any(|query| query.cache_misses > 0));
 
-            assert!(
-                report
-                    .queries
-                    .iter()
-                    .any(|query| { query.diagnostic_collections > 0 && query.cloned_values > 0 })
-            );
+            assert!(report.queries.iter().any(|query| { query.diagnostic_collections > 0 && query.cloned_values > 0 }));
 
             assert!(
-                report
-                    .queries
-                    .iter()
-                    .all(|query| { query.diagnostic_copies == 0 && query.cloned_diagnostics == 0 })
+                report.queries.iter().all(|query| { query.diagnostic_copies == 0 && query.cloned_diagnostics == 0 })
             );
 
-            assert!(
-                report
-                    .queries
-                    .iter()
-                    .any(|query| query.diagnostic_merges > 0)
-            );
+            assert!(report.queries.iter().any(|query| query.diagnostic_merges > 0));
 
             assert!(report.scheduler.wave_classes.iter().any(|class| {
                 class.waves > 0
@@ -1258,20 +1097,16 @@ mod tests {
                 "}\n",
             );
 
-            let request =
-                CompilationRequest::new(package_identity(), vec![source_input(source, 1)])
-                    .with_profile(CompilationProfileConfiguration::new(
-                        CompilationProfileMode::Summary,
-                    ));
+            let request = CompilationRequest::new(package_identity(), vec![source_input(source, 1)])
+                .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation = Compilation::load(request)
-                .unwrap_or_else(|error| panic!("profiled compilation must load: {error:?}"));
+            let compilation =
+                Compilation::load(request).unwrap_or_else(|error| panic!("profiled compilation must load: {error:?}"));
 
             let _ = compilation.check_diagnostics();
 
-            let report = compilation
-                .profile_report()
-                .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+            let report =
+                compilation.profile_report().unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
             let semantic_waves = report
                 .scheduler
@@ -1279,9 +1114,7 @@ mod tests {
                 .iter()
                 .find(|class| {
                     class.query_id.is_some_and(|id| {
-                        report
-                            .query_descriptor(id)
-                            .is_some_and(|descriptor| descriptor.name == "semantic_diagnostics")
+                        report.query_descriptor(id).is_some_and(|descriptor| descriptor.name == "semantic_diagnostics")
                     })
                 })
                 .unwrap_or_else(|| panic!("semantic diagnostics must publish scheduling waves"));
@@ -1294,9 +1127,7 @@ mod tests {
                 .queries
                 .iter()
                 .find(|query| {
-                    report
-                        .query_descriptor(query.id)
-                        .is_some_and(|descriptor| descriptor.name == "body_semantics")
+                    report.query_descriptor(query.id).is_some_and(|descriptor| descriptor.name == "body_semantics")
                 })
                 .expect("fixture lookup must find its expected value");
 
@@ -1307,17 +1138,12 @@ mod tests {
         fn updated_snapshots_report_reuse_and_invalidation() {
             let request = CompilationRequest::new(
                 package_identity(),
-                vec![
-                    revision("module test.package;\n", 1, 1),
-                    revision("module test.stable;\n", 2, 1),
-                ],
+                vec![revision("module test.package;\n", 1, 1), revision("module test.stable;\n", 2, 1)],
             )
-            .with_profile(CompilationProfileConfiguration::new(
-                CompilationProfileMode::Summary,
-            ));
+            .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation = Compilation::load(request)
-                .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation =
+                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
             let _ = compilation.check_diagnostics();
             let _ = compilation.source_unit_syntax(bray_source::SourceId::new(1));
@@ -1329,32 +1155,21 @@ mod tests {
                 ])
                 .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
 
-            let report = updated
-                .profile_report()
-                .unwrap_or_else(|| panic!("updated compilation must retain profiling"));
+            let report =
+                updated.profile_report().unwrap_or_else(|| panic!("updated compilation must retain profiling"));
 
-            assert!(
-                report
-                    .queries
-                    .iter()
-                    .any(|query| query.cross_snapshot_reuses > 0)
-            );
+            assert!(report.queries.iter().any(|query| query.cross_snapshot_reuses > 0));
 
             assert!(report.queries.iter().any(|query| query.invalidations > 0));
         }
 
         #[test]
         fn immutable_inputs_and_frozen_graphs_avoid_ready_query_traffic() {
-            let request = CompilationRequest::new(
-                package_identity(),
-                vec![source_input("module test.package;\n", 1)],
-            )
-            .with_profile(CompilationProfileConfiguration::new(
-                CompilationProfileMode::Summary,
-            ));
+            let request = CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
+                .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-            let compilation = Compilation::load(request)
-                .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+            let compilation =
+                Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
             for _ in 0..8 {
                 let _ = compilation.selected_target();
@@ -1363,43 +1178,26 @@ mod tests {
             for _ in 0..2 {
                 let _ = compilation.syntax_tree();
 
-                compilation
-                    .product_source_graph()
-                    .unwrap_or_else(|error| panic!("source graph must build: {error:?}"));
+                compilation.product_source_graph().unwrap_or_else(|error| panic!("source graph must build: {error:?}"));
 
-                compilation
-                    .symbol_graph()
-                    .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+                compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
             }
 
-            let report = compilation
-                .profile_report()
-                .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+            let report =
+                compilation.profile_report().unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
-            for name in [
-                "syntax_tree",
-                "product_source_graph",
-                "discovery_symbol_graph",
-                "symbol_graph",
-            ] {
+            for name in ["syntax_tree", "product_source_graph", "discovery_symbol_graph", "symbol_graph"] {
                 let requests = report
                     .queries
                     .iter()
-                    .find(|query| {
-                        report
-                            .query_descriptor(query.id)
-                            .is_some_and(|descriptor| descriptor.name == name)
-                    })
+                    .find(|query| report.query_descriptor(query.id).is_some_and(|descriptor| descriptor.name == name))
                     .map(|query| query.requests);
 
                 assert_eq!(requests, Some(1), "unexpected request count for {name}");
             }
 
             assert!(report.descriptors.queries.iter().all(|descriptor| {
-                !matches!(
-                    descriptor.name.as_str(),
-                    "selected_target" | "compiler_known_symbols"
-                )
+                !matches!(descriptor.name.as_str(), "selected_target" | "compiler_known_symbols")
             }));
         }
 
@@ -1414,24 +1212,18 @@ mod tests {
 
         #[test]
         fn profile_reports_round_trip_through_the_machine_schema() {
-            for mode in [
-                CompilationProfileMode::Summary,
-                CompilationProfileMode::Trace,
-            ] {
-                let request = CompilationRequest::new(
-                    package_identity(),
-                    vec![source_input("module test.package;\n", 1)],
-                )
-                .with_profile(CompilationProfileConfiguration::new(mode));
+            for mode in [CompilationProfileMode::Summary, CompilationProfileMode::Trace] {
+                let request =
+                    CompilationRequest::new(package_identity(), vec![source_input("module test.package;\n", 1)])
+                        .with_profile(CompilationProfileConfiguration::new(mode));
 
-                let compilation = Compilation::load(request)
-                    .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+                let compilation =
+                    Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
                 let _ = compilation.syntax_tree_result();
 
-                let report = compilation
-                    .profile_report()
-                    .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
+                let report =
+                    compilation.profile_report().unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
                 let encoded = serde_json::to_vec(&report)
                     .unwrap_or_else(|error| panic!("profile report must serialize: {error:?}"));

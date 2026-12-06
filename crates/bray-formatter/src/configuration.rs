@@ -29,9 +29,10 @@ impl FormatterConfiguration {
         );
 
         self.is_enabled(rule)
-            && descriptor.dependencies.iter().all(|dependency| {
-                dependency.decision != decision || self.is_enabled(dependency.rule)
-            })
+            && descriptor
+                .dependencies
+                .iter()
+                .all(|dependency| dependency.decision != decision || self.is_enabled(dependency.rule))
     }
 
     /// Returns the selected maximum display width.
@@ -77,26 +78,19 @@ mod tests {
 
     #[test]
     fn dependency_gates_only_its_owned_decision() {
-        let configuration =
-            FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
+        let configuration = FormatterConfiguration::default().with_rule(FormatterRule::LineWrapping, false);
 
-        assert!(configuration.applies_to(
-            FormatterRule::ParenthesizedListLayout,
-            FormatterDecision::TokenSpacing,
-        ));
+        assert!(configuration.applies_to(FormatterRule::ParenthesizedListLayout, FormatterDecision::TokenSpacing,));
 
-        assert!(!configuration.applies_to(
-            FormatterRule::ParenthesizedListLayout,
-            FormatterDecision::ParenthesizedListBreaks,
-        ));
+        assert!(
+            !configuration
+                .applies_to(FormatterRule::ParenthesizedListLayout, FormatterDecision::ParenthesizedListBreaks,)
+        );
 
         assert!(
             !FormatterConfiguration::default()
                 .with_rule(FormatterRule::BlockBraces, false)
-                .applies_to(
-                    FormatterRule::MatchArmBodyLayout,
-                    FormatterDecision::BracePlacement
-                )
+                .applies_to(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement)
         );
     }
 
@@ -104,10 +98,7 @@ mod tests {
     fn parameter_schema_validates_the_full_width_boundary() {
         let schema = FormatterParameter::MaximumLineWidth.schema();
 
-        assert_eq!(
-            schema.default.get(),
-            FormatterConfiguration::default().maximum_line_width()
-        );
+        assert_eq!(schema.default.get(), FormatterConfiguration::default().maximum_line_width());
 
         assert_eq!(schema.validate(1).map(NonZeroU16::get), Some(1));
         assert_eq!(schema.validate(65535).map(NonZeroU16::get), Some(65535));

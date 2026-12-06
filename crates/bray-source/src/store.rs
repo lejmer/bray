@@ -17,10 +17,7 @@ pub struct SourceStore {
 impl SourceStore {
     /// Creates an empty source store.
     pub const fn new() -> Self {
-        Self {
-            loader: SourceLoader::new(),
-            snapshots: Vec::new(),
-        }
+        Self { loader: SourceLoader::new(), snapshots: Vec::new() }
     }
 
     /// Creates an empty source store with space for at least `capacity` items.
@@ -90,19 +87,13 @@ impl SourceStore {
     }
 
     /// Returns snapshots for the same logical source in insertion order.
-    pub fn snapshots_for_identity(
-        &self,
-        identity: SourceIdentity,
-    ) -> impl Iterator<Item = &SourceSnapshot> + '_ {
-        self.snapshots
-            .iter()
-            .filter(move |snapshot| snapshot.identity() == identity)
+    pub fn snapshots_for_identity(&self, identity: SourceIdentity) -> impl Iterator<Item = &SourceSnapshot> + '_ {
+        self.snapshots.iter().filter(move |snapshot| snapshot.identity() == identity)
     }
 
     /// Returns the highest-version snapshot for a logical source.
     pub fn latest_for_identity(&self, identity: SourceIdentity) -> Option<&SourceSnapshot> {
-        self.snapshots_for_identity(identity)
-            .max_by_key(|snapshot| snapshot.version())
+        self.snapshots_for_identity(identity).max_by_key(|snapshot| snapshot.version())
     }
 
     /// Returns the number of source snapshots in the store.
@@ -151,38 +142,23 @@ impl<'a> IntoIterator for &'a SourceStore {
 mod tests {
     use super::SourceStore;
     use crate::{
-        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceVersion,
-        TextRange, TextSize,
+        SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceVersion, TextRange, TextSize,
     };
 
     #[test]
     fn source_store_assigns_ids_and_fetches_snapshots() {
         let mut store = SourceStore::new();
 
-        let first = insert(
-            &mut store,
-            SourceIdentity::new(20),
-            SourceOrigin::file("main.bray"),
-            SourceVersion::new(0),
-            "one",
-        );
+        let first =
+            insert(&mut store, SourceIdentity::new(20), SourceOrigin::file("main.bray"), SourceVersion::new(0), "one");
 
-        let second = insert(
-            &mut store,
-            SourceIdentity::new(21),
-            SourceOrigin::stdin(),
-            SourceVersion::new(1),
-            "two",
-        );
+        let second = insert(&mut store, SourceIdentity::new(21), SourceOrigin::stdin(), SourceVersion::new(1), "two");
 
         assert_eq!(first, SourceId::new(0));
         assert_eq!(second, SourceId::new(1));
         assert_eq!(store.text(first), Some("one"));
 
-        assert_eq!(
-            store.get(second).map(|snapshot| snapshot.version()),
-            Some(SourceVersion::new(1))
-        );
+        assert_eq!(store.get(second).map(|snapshot| snapshot.version()), Some(SourceVersion::new(1)));
 
         assert_eq!(store.len(), 2);
     }
@@ -191,26 +167,11 @@ mod tests {
     fn source_store_iterates_in_source_id_order() {
         let mut store = SourceStore::new();
 
-        insert(
-            &mut store,
-            SourceIdentity::new(30),
-            SourceOrigin::stdin(),
-            SourceVersion::new(0),
-            "a",
-        );
+        insert(&mut store, SourceIdentity::new(30), SourceOrigin::stdin(), SourceVersion::new(0), "a");
 
-        insert(
-            &mut store,
-            SourceIdentity::new(31),
-            SourceOrigin::stdin(),
-            SourceVersion::new(0),
-            "b",
-        );
+        insert(&mut store, SourceIdentity::new(31), SourceOrigin::stdin(), SourceVersion::new(0), "b");
 
-        let texts = store
-            .iter()
-            .map(|snapshot| snapshot.text())
-            .collect::<Vec<_>>();
+        let texts = store.iter().map(|snapshot| snapshot.text()).collect::<Vec<_>>();
 
         assert_eq!(texts, vec!["a", "b"]);
     }
@@ -219,13 +180,7 @@ mod tests {
     fn source_store_accepts_ordered_loaded_snapshots() {
         let mut original = SourceStore::new();
 
-        insert(
-            &mut original,
-            SourceIdentity::new(30),
-            SourceOrigin::stdin(),
-            SourceVersion::new(0),
-            "a",
-        );
+        insert(&mut original, SourceIdentity::new(30), SourceOrigin::stdin(), SourceVersion::new(0), "a");
 
         let snapshots = original.iter().cloned().collect();
 
@@ -233,17 +188,11 @@ mod tests {
             panic!("ordered snapshots must form a source store");
         };
 
-        let Some(original_text) = original
-            .get(SourceId::new(0))
-            .map(|source| source.shared_text())
-        else {
+        let Some(original_text) = original.get(SourceId::new(0)).map(|source| source.shared_text()) else {
             panic!("original source must exist");
         };
 
-        let Some(rebuilt_text) = rebuilt
-            .get(SourceId::new(0))
-            .map(|source| source.shared_text())
-        else {
+        let Some(rebuilt_text) = rebuilt.get(SourceId::new(0)).map(|source| source.shared_text()) else {
             panic!("rebuilt source must exist");
         };
 
@@ -270,27 +219,13 @@ mod tests {
     fn source_store_slices_snapshots_by_source_id_and_range() {
         let mut store = SourceStore::new();
 
-        let source_id = insert(
-            &mut store,
-            SourceIdentity::new(32),
-            SourceOrigin::stdin(),
-            SourceVersion::new(0),
-            "aébc",
-        );
+        let source_id =
+            insert(&mut store, SourceIdentity::new(32), SourceOrigin::stdin(), SourceVersion::new(0), "aébc");
+
+        assert_eq!(store.text_slice(source_id, TextRange::new(TextSize::new(1), TextSize::new(3))), Some("é"));
 
         assert_eq!(
-            store.text_slice(
-                source_id,
-                TextRange::new(TextSize::new(1), TextSize::new(3))
-            ),
-            Some("é")
-        );
-
-        assert_eq!(
-            store.byte_slice(
-                source_id,
-                TextRange::new(TextSize::new(2), TextSize::new(4))
-            ),
+            store.byte_slice(source_id, TextRange::new(TextSize::new(2), TextSize::new(4))),
             Some(&"aébc".as_bytes()[2..4])
         );
     }
@@ -330,34 +265,13 @@ mod tests {
 
         let identity = SourceIdentity::new(50);
 
-        let old = insert(
-            &mut store,
-            identity,
-            SourceOrigin::file("main.bray"),
-            SourceVersion::new(1),
-            "old",
-        );
+        let old = insert(&mut store, identity, SourceOrigin::file("main.bray"), SourceVersion::new(1), "old");
 
-        let new = insert(
-            &mut store,
-            identity,
-            SourceOrigin::file("main.bray"),
-            SourceVersion::new(3),
-            "new",
-        );
+        let new = insert(&mut store, identity, SourceOrigin::file("main.bray"), SourceVersion::new(3), "new");
 
-        insert(
-            &mut store,
-            SourceIdentity::new(51),
-            SourceOrigin::file("other.bray"),
-            SourceVersion::new(4),
-            "other",
-        );
+        insert(&mut store, SourceIdentity::new(51), SourceOrigin::file("other.bray"), SourceVersion::new(4), "other");
 
-        let matching_sources = store
-            .snapshots_for_identity(identity)
-            .map(SourceSnapshotView::from)
-            .collect::<Vec<_>>();
+        let matching_sources = store.snapshots_for_identity(identity).map(SourceSnapshotView::from).collect::<Vec<_>>();
 
         assert_eq!(
             matching_sources,
@@ -367,12 +281,7 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            store
-                .latest_for_identity(identity)
-                .map(|snapshot| snapshot.source_id()),
-            Some(new)
-        );
+        assert_eq!(store.latest_for_identity(identity).map(|snapshot| snapshot.source_id()), Some(new));
     }
 
     #[test]
@@ -391,11 +300,7 @@ mod tests {
 
     impl<'source> SourceSnapshotView<'source> {
         fn new(source_id: SourceId, version: SourceVersion, text: &'source str) -> Self {
-            Self {
-                source_id,
-                version,
-                text,
-            }
+            Self { source_id, version, text }
         }
     }
 

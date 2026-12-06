@@ -34,18 +34,14 @@ impl ProjectPath {
             return root.to_path_buf();
         }
 
-        self.as_str()
-            .split('/')
-            .fold(root.to_path_buf(), |path, component| path.join(component))
+        self.as_str().split('/').fold(root.to_path_buf(), |path, component| path.join(component))
     }
 
     pub(crate) fn try_new(value: impl Into<Arc<str>>, allow_workspace_root: bool) -> Option<Self> {
         let value = value.into();
 
         if value.as_ref() == "." {
-            return allow_workspace_root
-                .then(|| NonEmptySharedStr::try_new(value).map(Self))
-                .flatten();
+            return allow_workspace_root.then(|| NonEmptySharedStr::try_new(value).map(Self)).flatten();
         }
 
         if !is_canonical_relative_path(&value) {
@@ -102,9 +98,6 @@ mod tests {
 
         assert_eq!(path.as_str(), "vendor/math");
 
-        assert_eq!(
-            path.beneath(Path::new("workspace")),
-            Path::new("workspace").join("vendor").join("math")
-        );
+        assert_eq!(path.beneath(Path::new("workspace")), Path::new("workspace").join("vendor").join("math"));
     }
 }

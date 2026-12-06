@@ -1,10 +1,8 @@
 use crate::{CheckerQueryError, CheckerRequestContext};
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind};
 use bray_symbols::{
-    AnyLocalSymbolId, DependencyProjection, DependencyRequirement, DependencyRequirementKind,
-    DependencySubject, DependencySubjectRoot,
+    AnyLocalSymbolId, DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+    DependencySubjectRoot,
 };
 use std::collections::BTreeSet;
 
@@ -25,9 +23,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                 }
                 Some(BoundExpression::Literal(_)) => return false,
                 Some(BoundExpression::MemberAccess(member)) => expression = member.receiver(),
-                Some(BoundExpression::TraitQualifiedMember(member)) => {
-                    expression = member.receiver()
-                }
+                Some(BoundExpression::TraitQualifiedMember(member)) => expression = member.receiver(),
                 Some(BoundExpression::Structured(value)) => {
                     let Some(operand) = value.operands().first() else {
                         return true;
@@ -40,13 +36,11 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         }
     }
 
-    pub(super) fn reborrowed_receiver(
-        &self,
-        mut expression: BoundExpressionId,
-    ) -> Option<BoundExpressionId> {
+    pub(super) fn reborrowed_receiver(&self, mut expression: BoundExpressionId) -> Option<BoundExpressionId> {
         loop {
             if let Some(BoundExpression::Name(name)) = self.request.view().expression(expression)
-                && let BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::ReceiverParameter(receiver)) = name.target()
+                && let BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::ReceiverParameter(receiver)) =
+                    name.target()
                 && matches!(
                     self.storage.binding(bray_bound_tree::StorageBindingTarget::Receiver(receiver)),
                     Some(bray_bound_tree::StorageBinding::Access(_))
@@ -64,11 +58,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     }
                     _ => None,
                 },
-                Some(BoundExpression::PatternReference(reference)) => self
-                    .state
-                    .borrowed_bindings
-                    .get(&reference.binding())
-                    .copied(),
+                Some(BoundExpression::PatternReference(reference)) => {
+                    self.state.borrowed_bindings.get(&reference.binding()).copied()
+                }
                 Some(BoundExpression::MemberAccess(member)) => Some(member.receiver()),
                 Some(BoundExpression::TraitQualifiedMember(member)) => Some(member.receiver()),
                 Some(BoundExpression::Structured(value))
@@ -86,9 +78,10 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
             let receiver = receiver?;
 
-            let ty = self.types.expression(receiver).unwrap_or_else(|| {
-                panic!("checked scoped receiver {receiver:?} must retain its expression type")
-            });
+            let ty = self
+                .types
+                .expression(receiver)
+                .unwrap_or_else(|| panic!("checked scoped receiver {receiver:?} must retain its expression type"));
 
             let ty = self.request.semantic_values().type_data(ty.ty());
 
@@ -116,10 +109,12 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         {
             return sources
                 .iter()
-                .map(|source| DependencyRequirement::direct(
-                    source_subject(source, []),
-                    DependencyRequirementKind::ValueDependencies,
-                ))
+                .map(|source| {
+                    DependencyRequirement::direct(
+                        source_subject(source, []),
+                        DependencyRequirementKind::ValueDependencies,
+                    )
+                })
                 .collect();
         }
 
@@ -129,12 +124,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             DependencyRequirementKind::StorageAlive
         };
 
-        let mut sources = self
-            .state
-            .sources
-            .get(&operand)
-            .cloned()
-            .unwrap_or_default();
+        let mut sources = self.state.sources.get(&operand).cloned().unwrap_or_default();
 
         if sources.is_empty()
             && let Some(receiver) = reborrowed
@@ -143,17 +133,12 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         }
 
         if sources.is_empty() && self.borrows_evaluation_storage(operand) {
-            sources.insert((
-                DependencySubject::root(DependencySubjectRoot::EvaluationStorage),
-                true,
-            ));
+            sources.insert((DependencySubject::root(DependencySubjectRoot::EvaluationStorage), true));
         }
 
         sources
             .into_iter()
-            .map(|source| {
-                DependencyRequirement::direct(source_subject(&source, path.iter().copied()), kind)
-            })
+            .map(|source| DependencyRequirement::direct(source_subject(&source, path.iter().copied()), kind))
             .collect()
     }
 
@@ -166,11 +151,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         self.bind_pattern_values(
             root,
             Some(expression),
-            self.state
-                .sources
-                .get(&expression)
-                .cloned()
-                .unwrap_or_default(),
+            self.state.sources.get(&expression).cloned().unwrap_or_default(),
             values,
         )
     }
@@ -185,9 +166,12 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         let mut pending = vec![(root, sources, Vec::new())];
 
         while let Some((id, mut sources, mut path)) = pending.pop() {
-            let pattern = self.request.unit().tree().pattern(id).unwrap_or_else(|| {
-                panic!("bound pattern {id:?} must exist for its checked binding")
-            });
+            let pattern = self
+                .request
+                .unit()
+                .tree()
+                .pattern(id)
+                .unwrap_or_else(|| panic!("bound pattern {id:?} must exist for its checked binding"));
 
             let checked = self
                 .patterns
@@ -201,9 +185,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
             for binding in checked.bindings(pattern) {
                 let binding_type = self.patterns.binding_type(binding).unwrap_or_else(|| {
-                    panic!(
-                        "checked binding {binding:?} must retain its type and ownership operation"
-                    )
+                    panic!("checked binding {binding:?} must retain its type and ownership operation")
                 });
 
                 let observes = matches!(
@@ -215,9 +197,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 
                 if observes && let Some(expression) = expression {
                     let ty = self.types.expression(expression).unwrap_or_else(|| {
-                        panic!(
-                            "checked scoped receiver {expression:?} must retain its expression type"
-                        )
+                        panic!("checked scoped receiver {expression:?} must retain its expression type")
                     });
 
                     let receiver = if matches!(
@@ -236,8 +216,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                     }
                 }
 
-                let projection =
-                    binding_projection(pattern, binding_type).and_then(pattern_projection);
+                let projection = binding_projection(pattern, binding_type).and_then(pattern_projection);
 
                 let binding_path = path.iter().copied().chain(projection).collect::<Vec<_>>();
 
@@ -249,7 +228,8 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                         } else {
                             self.copied_values(expression, &binding_path)
                         }
-                    }).transpose()?;
+                    })
+                    .transpose()?;
 
                 let binding_values = projected_values.as_ref().unwrap_or(&values);
 
@@ -260,11 +240,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                 };
 
                 if observes {
-                    super::state::assign(
-                        &mut self.state.local_sources,
-                        binding,
-                        binding_sources.clone(),
-                    );
+                    super::state::assign(&mut self.state.local_sources, binding, binding_sources.clone());
                 }
 
                 let requirements = binding_sources.into_iter().map(|subject| {
@@ -282,12 +258,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             }
 
             // Sibling patterns independently retain the parent source set and projection.
-            pending.extend(
-                pattern
-                    .children()
-                    .iter()
-                    .map(|child| (*child, sources.clone(), path.clone())),
-            );
+            pending.extend(pattern.children().iter().map(|child| (*child, sources.clone(), path.clone())));
         }
 
         Ok(())
@@ -298,33 +269,26 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         id: BoundExpressionId,
         expression: &BoundExpression,
     ) -> BTreeSet<SourcePath> {
-        if let Some(bray_bound_tree::SemanticSelection::StaticReference(selection)) =
-            self.selections.expression(id)
-        {
+        if let Some(bray_bound_tree::SemanticSelection::StaticReference(selection)) = self.selections.expression(id) {
             let declaration = selection.template().declaration();
 
-            let root =
-                *self.request.static_dependencies().get(&declaration).expect(
-                    "selected static reference must retain its established storage duration",
-                );
+            let root = *self
+                .request
+                .static_dependencies()
+                .get(&declaration)
+                .expect("selected static reference must retain its established storage duration");
 
             return BTreeSet::from([(DependencySubject::root(root), true)]);
         }
 
-        if let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) =
-            self.selections.expression(id)
+        if let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) = self.selections.expression(id)
             && let BoundExpression::Structured(operation) = expression
         {
-            let operand = *operation
-                .operands()
-                .first()
-                .expect("checked propagation retains its operand");
+            let operand = *operation.operands().first().expect("checked propagation retains its operand");
 
-            let projection = selection
-                .success()
-                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
-                    DependencyProjection::UnionPayloadField { variant, field }
-                });
+            let projection = selection.success().map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                DependencyProjection::UnionPayloadField { variant, field }
+            });
 
             return self.projected_sources(operand, Some(projection));
         }
@@ -333,56 +297,43 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             BoundExpression::Name(name) => {
                 if let Some(root) = crate::dependency::parameter_root(self.request, name.target()) {
                     BTreeSet::from([(DependencySubject::root(root), true)])
-                } else if let BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) =
-                    name.target()
-                {
-                    self.state
-                        .local_sources
-                        .get(&binding)
-                        .into_iter()
-                        .flatten()
-                        .cloned()
-                        .collect()
+                } else if let BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(binding)) = name.target() {
+                    self.state.local_sources.get(&binding).into_iter().flatten().cloned().collect()
                 } else {
                     BTreeSet::new()
                 }
             }
             BoundExpression::MemberAccess(member) => self.project_sources(member.receiver(), id),
-            BoundExpression::Call(_) => self.inputs.borrowed.get(&id)
+            BoundExpression::Call(_) => self
+                .inputs
+                .borrowed
+                .get(&id)
                 .into_iter()
                 .flatten()
                 .flat_map(|(argument, path)| {
-                    self.state.sources.get(argument).into_iter().flatten()
+                    self.state
+                        .sources
+                        .get(argument)
+                        .into_iter()
+                        .flatten()
                         .map(|source| project_source(source, path.iter().copied().map(Some)))
                 })
                 .collect(),
-            BoundExpression::PatternReference(reference) => self
-                .state
-                .local_sources
-                .get(&reference.binding())
+            BoundExpression::PatternReference(reference) => {
+                self.state.local_sources.get(&reference.binding()).into_iter().flatten().cloned().collect()
+            }
+            BoundExpression::TraitQualifiedMember(member) => self.project_sources(member.receiver(), id),
+            BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::ElementIndex => value
+                .operands()
+                .first()
                 .into_iter()
-                .flatten()
-                .cloned()
+                .flat_map(|operand| self.state.sources.get(operand).into_iter().flatten())
+                .map(|source| project_source(source, [None]))
                 .collect(),
-            BoundExpression::TraitQualifiedMember(member) => {
-                self.project_sources(member.receiver(), id)
-            }
-            BoundExpression::Structured(value)
-                if value.kind() == BoundStructuredExpressionKind::ElementIndex =>
-            {
-                value
-                    .operands()
-                    .first()
-                    .into_iter()
-                    .flat_map(|operand| self.state.sources.get(operand).into_iter().flatten())
-                    .map(|source| project_source(source, [None]))
-                    .collect()
-            }
             BoundExpression::Structured(value)
                 if matches!(
                     value.kind(),
-                    BoundStructuredExpressionKind::Borrow
-                        | BoundStructuredExpressionKind::SliceIndex
+                    BoundStructuredExpressionKind::Borrow | BoundStructuredExpressionKind::SliceIndex
                 ) =>
             {
                 value
@@ -396,16 +347,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         }
     }
 
-    fn project_sources(
-        &self,
-        receiver: BoundExpressionId,
-        expression: BoundExpressionId,
-    ) -> BTreeSet<SourcePath> {
-        let projection = crate::dependency::assignment::member_projection(
-            self.request.unit(),
-            self.selections,
-            expression,
-        );
+    fn project_sources(&self, receiver: BoundExpressionId, expression: BoundExpressionId) -> BTreeSet<SourcePath> {
+        let projection =
+            crate::dependency::assignment::member_projection(self.request.unit(), self.selections, expression);
 
         self.projected_sources(receiver, projection)
     }
@@ -452,12 +396,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             }
 
             if !path.is_empty() {
-                pending.extend(
-                    self.inputs
-                        .writes
-                        .values(value)
-                        .filter_map(|write| write.project(path)),
-                );
+                pending.extend(self.inputs.writes.values(value).filter_map(|write| write.project(path)));
             }
 
             let (value, path) = self.inputs.project(value, path);
@@ -465,14 +404,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             let sources = self.state.sources.get(&value);
 
             if path.is_empty() || sources.is_none_or(BTreeSet::is_empty) {
-                requirements.extend(
-                    self.state
-                        .values
-                        .get(&(value).into())
-                        .into_iter()
-                        .flatten()
-                        .cloned(),
-                );
+                requirements.extend(self.state.values.get(&(value).into()).into_iter().flatten().cloned());
 
                 continue;
             }
@@ -489,14 +421,8 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
     }
 }
 
-fn project_subjects(
-    sources: &BTreeSet<SourcePath>,
-    projection: DependencyProjection,
-) -> BTreeSet<SourcePath> {
-    sources
-        .iter()
-        .map(|source| project_source(source, [Some(projection)]))
-        .collect()
+fn project_subjects(sources: &BTreeSet<SourcePath>, projection: DependencyProjection) -> BTreeSet<SourcePath> {
+    sources.iter().map(|source| project_source(source, [Some(projection)])).collect()
 }
 
 pub(super) fn source_subject(
@@ -514,16 +440,7 @@ fn project_source(
         return source.clone();
     }
 
-    source_path(
-        source.0.subject_root(),
-        source
-            .0
-            .projections()
-            .iter()
-            .copied()
-            .map(Some)
-            .chain(projections),
-    )
+    source_path(source.0.subject_root(), source.0.projections().iter().copied().map(Some).chain(projections))
 }
 
 pub(in crate::dependency) fn normalized_subject(
@@ -548,10 +465,8 @@ fn source_path(
 
         // A recursive field traversal retains the first repeated field's complete value contract.
         // This includes its nested dependencies and gives inference a finite set of storage paths.
-        if matches!(
-            projection,
-            DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField { .. }
-        ) && let Some(index) = path.iter().position(|existing| *existing == projection)
+        if matches!(projection, DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField { .. })
+            && let Some(index) = path.iter().position(|existing| *existing == projection)
         {
             path.truncate(index + 1);
             exact = false;

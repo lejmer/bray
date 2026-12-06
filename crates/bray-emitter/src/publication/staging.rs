@@ -11,24 +11,14 @@ pub(super) struct FilesystemStaging {
 }
 
 impl FilesystemStaging {
-    pub(super) fn create(
-        destination: &Path,
-        kind: ArtifactKind,
-        replacement: ReplacementPolicy,
-    ) -> io::Result<Self> {
-        let file = StagedFile::create(
-            destination,
-            replacement_mode(replacement),
-            default_permissions(kind),
-        )?;
+    pub(super) fn create(destination: &Path, kind: ArtifactKind, replacement: ReplacementPolicy) -> io::Result<Self> {
+        let file = StagedFile::create(destination, replacement_mode(replacement), default_permissions(kind))?;
 
         Ok(Self { file })
     }
 
     pub(super) fn finish(self) -> io::Result<CompletedFilesystemStaging> {
-        Ok(CompletedFilesystemStaging {
-            file: self.file.finish()?,
-        })
+        Ok(CompletedFilesystemStaging { file: self.file.finish()? })
     }
 }
 
@@ -129,11 +119,9 @@ mod tests {
 
         let destination = directory.path().join("application");
 
-        let Ok(mut staging) = FilesystemStaging::create(
-            &destination,
-            ArtifactKind::PackageInterface,
-            ReplacementPolicy::RequireAbsent,
-        ) else {
+        let Ok(mut staging) =
+            FilesystemStaging::create(&destination, ArtifactKind::PackageInterface, ReplacementPolicy::RequireAbsent)
+        else {
             panic!("test staging file must be created");
         };
 
@@ -164,11 +152,9 @@ mod tests {
 
         let destination = directory.path().join("application");
 
-        let Ok(mut staging) = FilesystemStaging::create(
-            &destination,
-            ArtifactKind::Executable,
-            ReplacementPolicy::RequireAbsent,
-        ) else {
+        let Ok(mut staging) =
+            FilesystemStaging::create(&destination, ArtifactKind::Executable, ReplacementPolicy::RequireAbsent)
+        else {
             panic!("test staging file must be created");
         };
 
@@ -208,15 +194,11 @@ mod tests {
 
         const CHILD_PATH: &str = "BRAY_TEST_RESTRICTIVE_UMASK_PATH";
 
-        const TEST_NAME: &str =
-            "publication::staging::tests::artifact_creation_preserves_a_restrictive_process_umask";
+        const TEST_NAME: &str = "publication::staging::tests::artifact_creation_preserves_a_restrictive_process_umask";
 
         if let Some(path) = std::env::var_os(CHILD_PATH) {
-            let file = super::create_new_artifact_file(
-                PathBuf::from(path).as_path(),
-                ArtifactKind::Executable,
-            )
-            .unwrap_or_else(|error| panic!("child artifact must be created: {error}"));
+            let file = super::create_new_artifact_file(PathBuf::from(path).as_path(), ArtifactKind::Executable)
+                .unwrap_or_else(|error| panic!("child artifact must be created: {error}"));
 
             drop(file);
 
@@ -227,8 +209,8 @@ mod tests {
 
         let path = directory.path().join("application");
 
-        let executable = std::env::current_exe()
-            .unwrap_or_else(|error| panic!("test executable must resolve: {error}"));
+        let executable =
+            std::env::current_exe().unwrap_or_else(|error| panic!("test executable must resolve: {error}"));
 
         let status = Command::new("sh")
             .arg("-c")

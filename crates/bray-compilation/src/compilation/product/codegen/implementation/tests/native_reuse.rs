@@ -7,9 +7,7 @@ use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, DependencyInterfaceInput};
-use bray_codegen::{
-    CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, OptimizationLevel,
-};
+use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, OptimizationLevel};
 use bray_ir::MirUnitKey;
 use bray_linker::LinkInputSource;
 use bray_native_artifact::NativeUnitKind;
@@ -47,11 +45,7 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
     };
 
     assert_eq!(
-        selected
-            .selected_native(imported)
-            .expect("native unit must be selected")
-            .symbol
-            .as_str(),
+        selected.selected_native(imported).expect("native unit must be selected").symbol.as_str(),
         "bray_test_precompiled",
     );
 
@@ -60,10 +54,7 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
             .graph()
             .instances()
             .iter()
-            .all(|instance| !matches!(
-                instance.key().template(),
-                MirUnitKey::ImportedExecutable(_)
-            ))
+            .all(|instance| !matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
     );
 
     for dependency in [
@@ -72,21 +63,19 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
             true,
             false,
             fixture,
-            Some((
-                CodegenOptions::default().with_optimization(OptimizationLevel::Full),
-                false,
-                false,
-                None,
-            )),
+            Some((CodegenOptions::default().with_optimization(OptimizationLevel::Full), false, false, None)),
         ),
     ] {
-        let fallback = native_fixture_reachability(dependency)
-            .expect("missing native specialization must use imported MIR");
+        let fallback =
+            native_fixture_reachability(dependency).expect("missing native specialization must use imported MIR");
 
-        assert!(fallback.graph().instances().iter().any(|instance| matches!(
-            instance.key().template(),
-            MirUnitKey::ImportedExecutable(_)
-        )));
+        assert!(
+            fallback
+                .graph()
+                .instances()
+                .iter()
+                .any(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+        );
 
         assert_eq!(fallback.selected_native_units().count(), 0);
     }
@@ -120,8 +109,7 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
             bray_codegen::RuntimeObservationMode::Memory,
         ] {
             // Each immutable compilation borrows the same authenticated dependency bytes.
-            let compilation =
-                native_fixture_compilation(dependency.clone(), ProductKind::Executable, None);
+            let compilation = native_fixture_compilation(dependency.clone(), ProductKind::Executable, None);
 
             let options = CodegenOptions::new(
                 ordinary.optimization(),
@@ -143,7 +131,9 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
             let graph = reachability.graph();
 
             if observation == bray_codegen::RuntimeObservationMode::Memory {
-                let imported = graph.instances().iter()
+                let imported = graph
+                    .instances()
+                    .iter()
                     .filter(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
                     .collect::<Vec<_>>();
 
@@ -153,7 +143,9 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
 
                 assert_eq!(Some(instance.key().template()), ordinary_template.as_ref());
             } else {
-                let imported = graph.external_instances().iter()
+                let imported = graph
+                    .external_instances()
+                    .iter()
                     .filter(|key| matches!(key.template(), MirUnitKey::ImportedExecutable(_)))
                     .collect::<Vec<_>>();
 
@@ -206,12 +198,7 @@ fn native_reuse_defers_optional_executable_body_decoding() {
         true,
         true,
         fixture,
-        Some((
-            CodegenOptions::default().with_optimization(OptimizationLevel::Full),
-            false,
-            false,
-            None,
-        )),
+        Some((CodegenOptions::default().with_optimization(OptimizationLevel::Full), false, false, None)),
     ));
 
     let error = match fallback {
@@ -219,31 +206,41 @@ fn native_reuse_defers_optional_executable_body_decoding() {
         Err(error) => error,
     };
 
-    let NativeProductPlanningError::Codegen(crate::CodegenPreparationError::Diagnostics(
-        diagnostics,
-    )) = error
-    else {
+    let NativeProductPlanningError::Codegen(crate::CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("malformed executable body must retain its diagnostic: {error:?}");
     };
 
-    assert!(diagnostics.iter().any(|diagnostic| {
-        let truncated_header = diagnostic.args().iter().any(|arg| matches!(arg.value(),
-            bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
-                bray_diagnostics::DiagnosticInterfaceValidationFailure::Truncated {
-                    context: bray_diagnostics::DiagnosticInterfaceValidationContext::Artifact,
-                    field: bray_diagnostics::DiagnosticInterfaceValidationField::Value,
-                    offset: 0, expected_length: 4, actual_length: 1,
-                }
-            )
-        ));
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            let truncated_header = diagnostic.args().iter().any(|arg| {
+                matches!(
+                    arg.value(),
+                    bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
+                        bray_diagnostics::DiagnosticInterfaceValidationFailure::Truncated {
+                            context: bray_diagnostics::DiagnosticInterfaceValidationContext::Artifact,
+                            field: bray_diagnostics::DiagnosticInterfaceValidationField::Value,
+                            offset: 0,
+                            expected_length: 4,
+                            actual_length: 1,
+                        }
+                    )
+                )
+            });
 
-        truncated_header && diagnostic.notes().iter()
-            .filter(|note| note.kind() == bray_diagnostics::DiagnosticNoteKind::InterfaceDependencyContext)
-            .flat_map(|note| note.args())
-            .any(|arg| arg.name() == bray_diagnostics::DiagnosticArgName::ArtifactPath
-                && matches!(arg.value(), bray_diagnostics::DiagnosticArgValue::FilePath(path)
-                    if path.as_path() == std::path::Path::new("dependency.brayimpl")))
-    }), "fallback must report the truncated executable header in its artifact: {diagnostics:?}");
+            truncated_header
+                && diagnostic
+                    .notes()
+                    .iter()
+                    .filter(|note| note.kind() == bray_diagnostics::DiagnosticNoteKind::InterfaceDependencyContext)
+                    .flat_map(|note| note.args())
+                    .any(|arg| {
+                        arg.name() == bray_diagnostics::DiagnosticArgName::ArtifactPath
+                            && matches!(arg.value(), bray_diagnostics::DiagnosticArgValue::FilePath(path)
+                    if path.as_path() == std::path::Path::new("dependency.brayimpl"))
+                    })
+        }),
+        "fallback must report the truncated executable header in its artifact: {diagnostics:?}"
+    );
 }
 
 #[test]
@@ -256,15 +253,10 @@ fn imported_native_binding_retains_references_but_excludes_disconnected_package_
         platform_service: None,
     };
 
-    let dependency = dependency_from_fixture_with_native(
-        true,
-        false,
-        fixture,
-        Some((CodegenOptions::default(), false, true, None)),
-    );
+    let dependency =
+        dependency_from_fixture_with_native(true, false, fixture, Some((CodegenOptions::default(), false, true, None)));
 
-    let reachability =
-        native_fixture_reachability(dependency.clone()).expect("native binding must be reused");
+    let reachability = native_fixture_reachability(dependency.clone()).expect("native binding must be reused");
 
     let payloads = native_fixture_payloads(dependency, ProductKind::Executable)
         .expect("references must close during product selection");
@@ -278,29 +270,17 @@ fn imported_native_binding_retains_references_but_excludes_disconnected_package_
     assert_eq!(payloads.len(), 2);
     assert_eq!(selected.symbol.as_str(), "bray_test_precompiled");
 
-    assert!(
-        payloads
-            .iter()
-            .all(|unit| unit.bytes.as_ref() != b"disconnected object")
-    );
+    assert!(payloads.iter().all(|unit| unit.bytes.as_ref() != b"disconnected object"));
 
-    assert!(
-        payloads
-            .iter()
-            .any(|unit| unit.native_links.iter().any(|link| link.source()
-                == &LinkInputSource::try_native_library("native_support")
-                    .expect("test native library name")))
-    );
+    assert!(payloads.iter().any(|unit| unit.native_links.iter().any(|link| link.source()
+        == &LinkInputSource::try_native_library("native_support").expect("test native library name"))));
 
     assert!(
         reachability
             .graph()
             .instances()
             .iter()
-            .all(|instance| !matches!(
-                instance.key().template(),
-                MirUnitKey::ImportedExecutable(_)
-            ))
+            .all(|instance| !matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
     );
 }
 
@@ -318,12 +298,7 @@ fn opaque_package_code_uses_source_template_to_preserve_support_demand() {
         true,
         false,
         fixture,
-        Some((
-            CodegenOptions::default(),
-            false,
-            false,
-            Some(NativeUnitKind::Bitcode),
-        )),
+        Some((CodegenOptions::default(), false, false, Some(NativeUnitKind::Bitcode))),
     ))
     .expect("opaque package code must use its source template");
 
@@ -352,16 +327,11 @@ fn static_library_reuses_imported_binding_without_flattening_dependency_archive(
         true,
         false,
         fixture,
-        Some((
-            CodegenOptions::default(),
-            false,
-            false,
-            Some(NativeUnitKind::OpaqueArchive),
-        )),
+        Some((CodegenOptions::default(), false, false, Some(NativeUnitKind::OpaqueArchive))),
     );
 
-    let executable = native_fixture_reachability(dependency.clone())
-        .expect("executable must select its opaque archive input");
+    let executable =
+        native_fixture_reachability(dependency.clone()).expect("executable must select its opaque archive input");
 
     assert_eq!(executable.selected_native_units().count(), 1);
 
@@ -388,10 +358,7 @@ fn static_library_reuses_imported_binding_without_flattening_dependency_archive(
             .graph()
             .instances()
             .iter()
-            .all(|instance| !matches!(
-                instance.key().template(),
-                MirUnitKey::ImportedExecutable(_)
-            ))
+            .all(|instance| !matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
     );
 }
 
@@ -419,25 +386,17 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
 
     let duplicate = bray_package_interface::PackageArtifactInput::memory(
         "copy.brayimpl",
-        artifact
-            .shared_bytes()
-            .expect("fixture `shared_bytes` call must succeed"),
+        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let payloads = native_fixture_payloads(
-        dependency.clone().with_native_implementations([duplicate]),
-        ProductKind::Executable,
-    )
-    .expect("identical companion must select one representation");
+    let payloads =
+        native_fixture_payloads(dependency.clone().with_native_implementations([duplicate]), ProductKind::Executable)
+            .expect("identical companion must select one representation");
 
     assert_eq!(payloads.len(), 1);
 
-    let conflicting = dependency_from_fixture_with_native(
-        true,
-        false,
-        fixture,
-        Some((CodegenOptions::default(), false, true, None)),
-    );
+    let conflicting =
+        dependency_from_fixture_with_native(true, false, fixture, Some((CodegenOptions::default(), false, true, None)));
 
     let artifact = conflicting
         .shared_implementation_artifact()
@@ -446,22 +405,16 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
 
     let companion = bray_package_interface::PackageArtifactInput::memory(
         "conflict.brayimpl",
-        artifact
-            .shared_bytes()
-            .expect("fixture `shared_bytes` call must succeed"),
+        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let error = native_fixture_payloads(
-        dependency.clone().with_native_implementations([companion]),
-        ProductKind::Executable,
-    )
-    .expect_err("different publications must not silently choose the first input");
+    let error =
+        native_fixture_payloads(dependency.clone().with_native_implementations([companion]), ProductKind::Executable)
+            .expect_err("different publications must not silently choose the first input");
 
-    assert!(
-        matches!(error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
+    assert!(matches!(error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
             if first == std::path::Path::new("dependency.brayimpl")
-                && second == std::path::Path::new("conflict.brayimpl"))
-    );
+                && second == std::path::Path::new("conflict.brayimpl")));
 
     let different_interface = dependency_from_fixture_with_native(
         true,
@@ -488,20 +441,13 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
 
     let companion = bray_package_interface::PackageArtifactInput::memory(
         "wrong-interface.brayimpl",
-        artifact
-            .shared_bytes()
-            .expect("fixture `shared_bytes` call must succeed"),
+        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let error = native_fixture_payloads(
-        dependency.with_native_implementations([companion]),
-        ProductKind::Executable,
-    )
-    .expect_err("companion must belong to the selected semantic interface");
+    let error = native_fixture_payloads(dependency.with_native_implementations([companion]), ProductKind::Executable)
+        .expect_err("companion must belong to the selected semantic interface");
 
-    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) =
-        error
-    else {
+    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("interface mismatch must retain validation diagnostics: {error:?}");
     };
 
@@ -525,38 +471,37 @@ fn selected_corrupt_native_payload_reports_dependency_validation_failure() {
         platform_service: None,
     };
 
-    let dependency = dependency_from_fixture_with_native(
-        true,
-        false,
-        fixture,
-        Some((CodegenOptions::default(), true, false, None)),
-    );
+    let dependency =
+        dependency_from_fixture_with_native(true, false, fixture, Some((CodegenOptions::default(), true, false, None)));
 
     let error = native_fixture_payloads(dependency, ProductKind::Executable)
         .expect_err("corrupt selected unit must fail planning");
 
-    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) =
-        error
-    else {
+    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("corrupt native unit must retain structured validation diagnostics: {error:?}");
     };
 
-    assert!(diagnostics.iter().any(|diagnostic| {
-        let args = diagnostic.args();
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            let args = diagnostic.args();
 
-        args.iter().any(|arg| matches!(arg.value(),
-            bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
-                bray_diagnostics::DiagnosticInterfaceValidationFailure::NativeArtifact {
-                    cause: bray_diagnostics::DiagnosticNativeArtifactCause::PayloadDigestMismatch,
-                    expected: Some(expected), actual: Some(actual), ..
-                }
-            ) if expected != actual
-        )) && args.iter().any(|arg| {
-            arg.name() == bray_diagnostics::DiagnosticArgName::ArtifactPath
-                && matches!(arg.value(), bray_diagnostics::DiagnosticArgValue::FilePath(path)
+            args.iter().any(|arg| {
+                matches!(arg.value(),
+                    bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
+                        bray_diagnostics::DiagnosticInterfaceValidationFailure::NativeArtifact {
+                            cause: bray_diagnostics::DiagnosticNativeArtifactCause::PayloadDigestMismatch,
+                            expected: Some(expected), actual: Some(actual), ..
+                        }
+                    ) if expected != actual
+                )
+            }) && args.iter().any(|arg| {
+                arg.name() == bray_diagnostics::DiagnosticArgName::ArtifactPath
+                    && matches!(arg.value(), bray_diagnostics::DiagnosticArgValue::FilePath(path)
                     if path.as_path() == std::path::Path::new("dependency.brayimpl"))
-        })
-    }), "selected native payload must report its artifact and unequal digests: {diagnostics:?}");
+            })
+        }),
+        "selected native payload must report its artifact and unequal digests: {diagnostics:?}"
+    );
 }
 
 #[test]
@@ -569,15 +514,13 @@ fn selected_native_binding_with_wrong_producer_reports_exact_import_failure() {
         platform_service: None,
     };
 
-    let backend = Arc::new(
-        bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("LLVM backend must initialize"),
-    );
+    let backend = Arc::new(bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("LLVM backend must initialize"));
 
     let registry = CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
         .expect("LLVM backend must register");
 
-    let codegen = CodegenConfiguration::try_new(registry, backend.identity().clone())
-        .expect("LLVM backend must select");
+    let codegen =
+        CodegenConfiguration::try_new(registry, backend.identity().clone()).expect("LLVM backend must select");
 
     let dependency = dependency_from_fixture_with_native(
         true,
@@ -590,28 +533,21 @@ fn selected_native_binding_with_wrong_producer_reports_exact_import_failure() {
         .err()
         .expect("mismatched selected producer must fail planning");
 
-    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) =
-        error
-    else {
+    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("wrong native producer must retain structured diagnostics: {error:?}");
     };
 
-    assert!(
-        diagnostics
-            .iter()
-            .flat_map(|diagnostic| diagnostic.args())
-            .any(|arg| {
-                matches!(
-                    arg.value(),
-                    bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
-                        bray_diagnostics::DiagnosticInterfaceValidationFailure::NativeArtifact {
-                            cause: bray_diagnostics::DiagnosticNativeArtifactCause::WrongProducer,
-                            ..
-                        }
-                    )
-                )
-            })
-    );
+    assert!(diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).any(|arg| {
+        matches!(
+            arg.value(),
+            bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
+                bray_diagnostics::DiagnosticInterfaceValidationFailure::NativeArtifact {
+                    cause: bray_diagnostics::DiagnosticNativeArtifactCause::WrongProducer,
+                    ..
+                }
+            )
+        )
+    }));
 }
 
 fn native_fixture_reachability(
@@ -624,11 +560,7 @@ fn native_fixture_reachability_with_codegen(
     dependency: DependencyInterfaceInput,
     codegen: Option<CodegenConfiguration>,
 ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
-    native_fixture_reachability_for_product_with_codegen(
-        dependency,
-        ProductKind::Executable,
-        codegen,
-    )
+    native_fixture_reachability_for_product_with_codegen(dependency, ProductKind::Executable, codegen)
 }
 
 fn native_fixture_reachability_for_product(
@@ -651,16 +583,9 @@ fn native_fixture_reachability_for_product_with_codegen(
 fn native_fixture_payloads(
     dependency: DependencyInterfaceInput,
     kind: ProductKind,
-) -> Result<
-    Vec<crate::compilation::product::codegen::reuse::SelectedNativePayload>,
-    NativeProductPlanningError,
-> {
+) -> Result<Vec<crate::compilation::product::codegen::reuse::SelectedNativePayload>, NativeProductPlanningError> {
     native_fixture_compilation(dependency, kind, None)
-        .native_library_link_inputs(
-            kind,
-            &BTreeSet::from(["bray_test_precompiled"]),
-            &BTreeSet::new(),
-        )
+        .native_library_link_inputs(kind, &BTreeSet::from(["bray_test_precompiled"]), &BTreeSet::new())
         .map(|(_, payloads)| payloads)
 }
 
@@ -686,29 +611,17 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
     let compilation = native_fixture_compilation(dependency, ProductKind::Library, None);
     let cancellation = CancellationToken::new();
 
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
+    let target =
+        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
 
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
+    let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let key = reachability
@@ -718,20 +631,15 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
         .find(|key| matches!(key.template(), MirUnitKey::ImportedExecutable(_)))
         .expect("fixture lookup must find its expected value");
 
-    let selected = reachability
-        .selected_native(key)
-        .expect("exact C body uses its native artifact");
+    let selected = reachability.selected_native(key).expect("exact C body uses its native artifact");
 
-    let realization = reachability
-        .instance(key)
-        .expect("fixture `instance` call must succeed");
+    let realization = reachability.instance(key).expect("fixture `instance` call must succeed");
 
     let (name, linkage, entry) = compilation
         .codegen_selected_native_boundary(selected, realization, &cancellation)
         .expect("fixture `codegen_selected_native_boundary` call must succeed");
 
-    let entry =
-        entry.expect("native callable address must not expose the body's hidden outcome argument");
+    let entry = entry.expect("native callable address must not expose the body's hidden outcome argument");
 
     assert_eq!(name.as_str(), "bray_test_precompiled");
     assert_eq!(linkage, bray_codegen::CodegenLinkage::Import);
@@ -784,37 +692,21 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let cancellation = CancellationToken::new();
 
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
+    let target =
+        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
 
-    let semantic = compilation
-        .product_semantics()
-        .expect("fixture product semantics must resolve");
+    let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let key = reachability
@@ -824,9 +716,7 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         .find(|key| matches!(key.template(), MirUnitKey::ImportedExecutable(_)))
         .expect("fixture lookup must find its expected value");
 
-    let selected = reachability
-        .selected_native(key)
-        .expect("native async constructor must be reused");
+    let selected = reachability.selected_native(key).expect("native async constructor must be reused");
 
     let constructor = bray_runtime_interface::BinarySymbolName::try_new(selected.symbol.as_str())
         .expect("fixture binary symbol name must be valid");
@@ -834,14 +724,8 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
     let mappings = super::support::mappings::realize_codegen_mappings(&compilation, &reachability);
 
     for (category, symbol) in [
-        (
-            "cleanup_storage",
-            bray_codegen::CodegenSymbolKey::CleanupStorage(key.clone()),
-        ),
-        (
-            "frame_factory",
-            bray_codegen::CodegenSymbolKey::FrameFactory(key.clone()),
-        ),
+        ("cleanup_storage", bray_codegen::CodegenSymbolKey::CleanupStorage(key.clone())),
+        ("frame_factory", bray_codegen::CodegenSymbolKey::FrameFactory(key.clone())),
     ] {
         let expected = crate::compilation::product::generated_symbol_name(
             &target,

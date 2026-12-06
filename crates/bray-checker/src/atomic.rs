@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AtomicFetchKind, BoundExpressionId, CheckedMemoryOperationKind, CheckedMemoryOperations,
-    MemoryOrder,
+    AtomicFetchKind, BoundExpressionId, CheckedMemoryOperationKind, CheckedMemoryOperations, MemoryOrder,
 };
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_diagnostics::{
@@ -10,8 +9,7 @@ use bray_diagnostics::{
     DiagnosticMemoryOperation, SeverityKind,
 };
 use bray_symbols::{
-    DeclaredLayoutMode, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, TypeData,
-    TypeId,
+    DeclaredLayoutMode, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, TypeData, TypeId,
 };
 use bray_target::TargetAtomicRepresentation;
 
@@ -75,32 +73,15 @@ pub(crate) const fn diagnostic_checked_operation(
         CheckedMemoryOperationKind::AtomicLoad { .. } => Operation::AtomicLoad,
         CheckedMemoryOperationKind::AtomicStore { .. } => Operation::AtomicStore,
         CheckedMemoryOperationKind::AtomicExchange { .. } => Operation::AtomicExchange,
-        CheckedMemoryOperationKind::AtomicCompareExchange { weak: false, .. } => {
-            Operation::AtomicCompareExchange
+        CheckedMemoryOperationKind::AtomicCompareExchange { weak: false, .. } => Operation::AtomicCompareExchange,
+        CheckedMemoryOperationKind::AtomicCompareExchange { weak: true, .. } => Operation::AtomicCompareExchangeWeak,
+        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Add, .. } => Operation::AtomicFetchAdd,
+        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Subtract, .. } => {
+            Operation::AtomicFetchSubtract
         }
-        CheckedMemoryOperationKind::AtomicCompareExchange { weak: true, .. } => {
-            Operation::AtomicCompareExchangeWeak
-        }
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: AtomicFetchKind::Add,
-            ..
-        } => Operation::AtomicFetchAdd,
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: AtomicFetchKind::Subtract,
-            ..
-        } => Operation::AtomicFetchSubtract,
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: AtomicFetchKind::And,
-            ..
-        } => Operation::AtomicFetchAnd,
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: AtomicFetchKind::Or,
-            ..
-        } => Operation::AtomicFetchOr,
-        CheckedMemoryOperationKind::AtomicFetch {
-            kind: AtomicFetchKind::Xor,
-            ..
-        } => Operation::AtomicFetchXor,
+        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::And, .. } => Operation::AtomicFetchAnd,
+        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Or, .. } => Operation::AtomicFetchOr,
+        CheckedMemoryOperationKind::AtomicFetch { kind: AtomicFetchKind::Xor, .. } => Operation::AtomicFetchXor,
         CheckedMemoryOperationKind::AtomicWait { .. } => Operation::AtomicWait,
         CheckedMemoryOperationKind::AtomicNotify { all: false, .. } => Operation::AtomicNotifyOne,
         CheckedMemoryOperationKind::AtomicNotify { all: true, .. } => Operation::AtomicNotifyAll,
@@ -114,10 +95,7 @@ pub(crate) fn classify_atomic_operation<C>(
     arguments: &[GenericArgument],
     expression: BoundExpressionId,
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<CheckedMemoryOperationKind>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<CheckedMemoryOperationKind>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -144,8 +122,7 @@ where
 
     let available = match representation {
         AtomicRepresentationResolution::Known(representation) => {
-            value_operation_allowed(hook, representation)
-                && operation_available(request, hook, representation.target)
+            value_operation_allowed(hook, representation) && operation_available(request, hook, representation.target)
         }
         AtomicRepresentationResolution::OpenGeneric => true,
     };
@@ -157,39 +134,20 @@ where
     }
 
     let kind = match (hook, parsed.as_slice()) {
-        (Hook::AtomicInitialize, [AtomicGenericArgument::Type(value)]) => {
-            Kind::AtomicInitialize { value: *value }
+        (Hook::AtomicInitialize, [AtomicGenericArgument::Type(value)]) => Kind::AtomicInitialize { value: *value },
+        (Hook::AtomicLoad, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
+            if order.valid_for_load() =>
+        {
+            Kind::AtomicLoad { value: *value, order: *order }
         }
-        (
-            Hook::AtomicLoad,
-            [
-                AtomicGenericArgument::Type(value),
-                AtomicGenericArgument::Order(order),
-            ],
-        ) if order.valid_for_load() => Kind::AtomicLoad {
-            value: *value,
-            order: *order,
-        },
-        (
-            Hook::AtomicStore,
-            [
-                AtomicGenericArgument::Type(value),
-                AtomicGenericArgument::Order(order),
-            ],
-        ) if order.valid_for_store() => Kind::AtomicStore {
-            value: *value,
-            order: *order,
-        },
-        (
-            Hook::AtomicExchange,
-            [
-                AtomicGenericArgument::Type(value),
-                AtomicGenericArgument::Order(order),
-            ],
-        ) => Kind::AtomicExchange {
-            value: *value,
-            order: *order,
-        },
+        (Hook::AtomicStore, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
+            if order.valid_for_store() =>
+        {
+            Kind::AtomicStore { value: *value, order: *order }
+        }
+        (Hook::AtomicExchange, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)]) => {
+            Kind::AtomicExchange { value: *value, order: *order }
+        }
         (
             Hook::AtomicCompareExchange | Hook::AtomicCompareExchangeWeak,
             [
@@ -209,10 +167,7 @@ where
             | Hook::AtomicFetchAnd
             | Hook::AtomicFetchOr
             | Hook::AtomicFetchXor,
-            [
-                AtomicGenericArgument::Type(value),
-                AtomicGenericArgument::Order(order),
-            ],
+            [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)],
         ) => Kind::AtomicFetch {
             value: *value,
             kind: fetch_kind(hook),
@@ -226,21 +181,13 @@ where
                 order: *order,
             }
         }
-        (
-            Hook::AtomicWait,
-            [
-                AtomicGenericArgument::Type(value),
-                AtomicGenericArgument::Order(order),
-            ],
-        ) if order.valid_for_load() => Kind::AtomicWait {
-            value: *value,
-            order: *order,
-        },
+        (Hook::AtomicWait, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
+            if order.valid_for_load() =>
+        {
+            Kind::AtomicWait { value: *value, order: *order }
+        }
         (Hook::AtomicNotifyOne | Hook::AtomicNotifyAll, [AtomicGenericArgument::Type(value)]) => {
-            Kind::AtomicNotify {
-                value: *value,
-                all: hook == Hook::AtomicNotifyAll,
-            }
+            Kind::AtomicNotify { value: *value, all: hook == Hook::AtomicNotifyAll }
         }
         (hook, _) if atomic_hook(hook) => {
             add_invalid_atomic_order_diagnostic(request, expression, operation, diagnostics)?;
@@ -267,21 +214,13 @@ pub const fn atomic_target_representation(
     pointer_width_bits: u16,
 ) -> Option<TargetAtomicRepresentation> {
     match role {
-        RepresentationRole::ScalarBool
-        | RepresentationRole::ScalarI8
-        | RepresentationRole::ScalarU8 => Some(TargetAtomicRepresentation::U8),
-        RepresentationRole::ScalarI16 | RepresentationRole::ScalarU16 => {
-            Some(TargetAtomicRepresentation::U16)
+        RepresentationRole::ScalarBool | RepresentationRole::ScalarI8 | RepresentationRole::ScalarU8 => {
+            Some(TargetAtomicRepresentation::U8)
         }
-        RepresentationRole::ScalarI32 | RepresentationRole::ScalarU32 => {
-            Some(TargetAtomicRepresentation::U32)
-        }
-        RepresentationRole::ScalarI64 | RepresentationRole::ScalarU64 => {
-            Some(TargetAtomicRepresentation::U64)
-        }
-        RepresentationRole::ScalarI128 | RepresentationRole::ScalarU128 => {
-            Some(TargetAtomicRepresentation::U128)
-        }
+        RepresentationRole::ScalarI16 | RepresentationRole::ScalarU16 => Some(TargetAtomicRepresentation::U16),
+        RepresentationRole::ScalarI32 | RepresentationRole::ScalarU32 => Some(TargetAtomicRepresentation::U32),
+        RepresentationRole::ScalarI64 | RepresentationRole::ScalarU64 => Some(TargetAtomicRepresentation::U64),
+        RepresentationRole::ScalarI128 | RepresentationRole::ScalarU128 => Some(TargetAtomicRepresentation::U128),
         RepresentationRole::ScalarIsize | RepresentationRole::ScalarUsize => {
             TargetAtomicRepresentation::for_storage_size((pointer_width_bits / 8) as u64)
         }
@@ -292,10 +231,7 @@ pub const fn atomic_target_representation(
     }
 }
 
-const fn value_operation_allowed(
-    hook: ImplementationHook,
-    representation: AtomicValueRepresentation,
-) -> bool {
+const fn value_operation_allowed(hook: ImplementationHook, representation: AtomicValueRepresentation) -> bool {
     if !matches!(
         hook,
         ImplementationHook::AtomicFetchAdd
@@ -342,10 +278,7 @@ where
             GenericArgument::Constant(term) => {
                 let value = request.semantic_values().constant_term_integer(*term);
 
-                value
-                    .and_then(|value| value.to_u64())
-                    .and_then(MemoryOrder::from_u64)
-                    .map(AtomicGenericArgument::Order)
+                value.and_then(|value| value.to_u64()).and_then(MemoryOrder::from_u64).map(AtomicGenericArgument::Order)
             }
         })
         .collect()
@@ -355,20 +288,15 @@ fn operation_representation<C>(
     request: CheckerUnitView<'_, C>,
     arguments: &[AtomicGenericArgument],
     diagnostics: &mut DiagnosticBag,
-) -> Result<
-    Option<AtomicRepresentationResolution>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(value) = atomic_value_type(arguments) else {
-        return Ok(Some(AtomicRepresentationResolution::Known(
-            AtomicValueRepresentation {
-                target: TargetAtomicRepresentation::U8,
-                integer: false,
-            },
-        )));
+        return Ok(Some(AtomicRepresentationResolution::Known(AtomicValueRepresentation {
+            target: TargetAtomicRepresentation::U8,
+            integer: false,
+        })));
     };
 
     atomic_value_representation(request, value, diagnostics, &mut BTreeSet::new())
@@ -379,10 +307,7 @@ fn atomic_value_representation<C>(
     value: TypeId,
     diagnostics: &mut DiagnosticBag,
     pending: &mut BTreeSet<TypeId>,
-) -> Result<
-    Option<AtomicRepresentationResolution>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -395,20 +320,13 @@ where
     if let Some(role) = role {
         pending.remove(&value);
 
-        return Ok(atomic_target_representation(
-            role,
-            request
-                .selected_target()
-                .machine()
-                .pointer_width_bits()
-                .get(),
-        )
-        .map(|target| {
-            AtomicRepresentationResolution::Known(AtomicValueRepresentation {
-                target,
-                integer: role.integer_representation().is_some(),
-            })
-        }));
+        return Ok(atomic_target_representation(role, request.selected_target().machine().pointer_width_bits().get())
+            .map(|target| {
+                AtomicRepresentationResolution::Known(AtomicValueRepresentation {
+                    target,
+                    integer: role.integer_representation().is_some(),
+                })
+            }));
     }
 
     let data = request.semantic_values().type_data(value);
@@ -419,19 +337,13 @@ where
         return Ok(Some(AtomicRepresentationResolution::OpenGeneric));
     }
 
-    let TypeData::Named {
-        definition,
-        substitution,
-    } = data
-    else {
+    let TypeData::Named { definition, substitution } = data else {
         pending.remove(&value);
 
         return Ok(None);
     };
 
-    let representation = request
-        .declared_type_representation(*definition)
-        .map_err(CheckerOutcome::from_query_error)?;
+    let representation = request.declared_type_representation(*definition).map_err(CheckerOutcome::from_query_error)?;
 
     // The support remains available to other consumers, so retain its diagnostics here.
     diagnostics.add_range(representation.diagnostics().clone());
@@ -445,23 +357,12 @@ where
     }
 
     let result = if representation.layout() == DeclaredLayoutMode::Transparent {
-        transparent_atomic_representation(
-            request,
-            representation.storage(),
-            *substitution,
-            diagnostics,
-            pending,
-        )?
+        transparent_atomic_representation(request, representation.storage(), *substitution, diagnostics, pending)?
     } else if representation.is_plain_storage() {
         request
             .plain_storage_atomic_representation(value)
             .map_err(CheckerOutcome::from_query_error)?
-            .map(|target| {
-                AtomicRepresentationResolution::Known(AtomicValueRepresentation {
-                    target,
-                    integer: false,
-                })
-            })
+            .map(|target| AtomicRepresentationResolution::Known(AtomicValueRepresentation { target, integer: false }))
     } else {
         None
     };
@@ -477,10 +378,7 @@ fn transparent_atomic_representation<C>(
     substitution: GenericSubstitutionId,
     diagnostics: &mut DiagnosticBag,
     pending: &mut BTreeSet<TypeId>,
-) -> Result<
-    Option<AtomicRepresentationResolution>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -534,28 +432,18 @@ where
 {
     use ImplementationHook as Hook;
 
-    let support = request
-        .selected_target()
-        .properties()
-        .atomics()
-        .representation(representation);
+    let support = request.selected_target().properties().atomics().representation(representation);
 
     let operations = support.operations();
 
     match hook {
         Hook::AtomicInitialize | Hook::AtomicLoad | Hook::AtomicStore => operations.load_store(),
         Hook::AtomicExchange => operations.exchange(),
-        Hook::AtomicCompareExchange | Hook::AtomicCompareExchangeWeak => {
-            operations.compare_exchange()
-        }
+        Hook::AtomicCompareExchange | Hook::AtomicCompareExchangeWeak => operations.compare_exchange(),
         Hook::AtomicFetchAdd | Hook::AtomicFetchSub => operations.fetch_arithmetic(),
-        Hook::AtomicFetchAnd | Hook::AtomicFetchOr | Hook::AtomicFetchXor => {
-            operations.fetch_bitwise()
-        }
+        Hook::AtomicFetchAnd | Hook::AtomicFetchOr | Hook::AtomicFetchXor => operations.fetch_bitwise(),
         Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll => support.wait_notify(),
-        Hook::AtomicFence | Hook::AtomicCompilerFence => {
-            request.selected_target().properties().atomics().any()
-        }
+        Hook::AtomicFence | Hook::AtomicCompilerFence => request.selected_target().properties().atomics().any(),
         _ => false,
     }
 }
@@ -578,10 +466,7 @@ where
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::MemoryOperationFailure,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MemoryOperationFailure, span))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );
 
@@ -638,10 +523,7 @@ mod tests {
             Some(TargetAtomicRepresentation::Pointer)
         );
 
-        assert_eq!(
-            atomic_target_representation(RepresentationRole::ScalarR32, 64),
-            None
-        );
+        assert_eq!(atomic_target_representation(RepresentationRole::ScalarR32, 64), None);
 
         assert_eq!(
             atomic_target_representation(RepresentationRole::ScalarUsize, 32),

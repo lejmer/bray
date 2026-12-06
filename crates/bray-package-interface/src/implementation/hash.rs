@@ -32,10 +32,7 @@ pub(super) fn compute_payload_content_hash(
     *hasher.finalize().as_bytes()
 }
 
-pub(super) fn compute_payload_hash(
-    entry: &ImplementationDirectoryEntry,
-    payload: &[u8],
-) -> [u8; 32] {
+pub(super) fn compute_payload_hash(entry: &ImplementationDirectoryEntry, payload: &[u8]) -> [u8; 32] {
     let mut hasher = payload_hasher(entry, payload.len() as u64);
 
     hasher.update(payload);
@@ -103,10 +100,7 @@ pub(super) fn compute_content_hash(
 pub(super) fn compute_artifact_hash(bytes: &[u8]) -> Option<[u8; 32]> {
     let offset = usize::try_from(u64::from_le_bytes(bytes.get(32..40)?.try_into().ok()?)).ok()?;
 
-    compute_metadata_hash(
-        bytes.get(..super::artifact::HEADER_LENGTH)?,
-        bytes.get(offset..)?,
-    )
+    compute_metadata_hash(bytes.get(..super::artifact::HEADER_LENGTH)?, bytes.get(offset..)?)
 }
 
 pub(super) fn compute_metadata_hash(header: &[u8], directory: &[u8]) -> Option<[u8; 32]> {

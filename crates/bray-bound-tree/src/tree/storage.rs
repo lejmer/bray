@@ -4,9 +4,9 @@ use std::sync::Arc;
 use bray_symbols::AnyLocalSymbolId;
 
 use crate::{
-    BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId,
-    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId,
-    BoundStructuredExpressionKind, BoundUnitId, BoundUnitKey, BoundUnitView,
+    BoundBlock, BoundBlockId, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundExpression,
+    BoundExpressionId, BoundPattern, BoundPatternId, BoundStructuredExpressionKind, BoundUnitId, BoundUnitKey,
+    BoundUnitView,
 };
 
 /// Immutable bound nodes for one checked semantic unit.
@@ -51,17 +51,13 @@ impl BoundTree {
     }
 
     /// Returns committed expressions with their exact unit-local IDs.
-    pub fn expressions(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (BoundExpressionId, &BoundExpression)> {
+    pub fn expressions(&self) -> impl ExactSizeIterator<Item = (BoundExpressionId, &BoundExpression)> {
         unit_entries(self.unit, &self.expressions, BoundExpressionId::from_slot)
     }
 
     /// Returns the direct expression parent of one expression, when it has one.
     pub fn expression_parent(&self, id: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.entry(id.unit(), id.to_index(), &self.expression_parents)
-            .copied()
-            .flatten()
+        self.entry(id.unit(), id.to_index(), &self.expression_parents).copied().flatten()
     }
 
     /// Returns the pattern identified within this tree, when present.
@@ -123,25 +119,15 @@ impl BoundTree {
 
         for (_, expression) in self.expressions() {
             match expression {
-                BoundExpression::Structured(value)
-                    if value.kind() == BoundStructuredExpressionKind::PatternBinding =>
-                {
+                BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::PatternBinding => {
                     if let Some(subject) = value.operands().first() {
-                        subjects
-                            .extend(value.patterns().iter().map(|pattern| (*pattern, *subject)));
+                        subjects.extend(value.patterns().iter().map(|pattern| (*pattern, *subject)));
                     }
                 }
                 BoundExpression::For(value) => subjects.push((value.pattern(), value.source())),
-                BoundExpression::Generator(value) => {
-                    subjects.push((value.pattern(), value.source()))
-                }
+                BoundExpression::Generator(value) => subjects.push((value.pattern(), value.source())),
                 BoundExpression::Match(value) => {
-                    subjects.extend(
-                        value
-                            .arms()
-                            .iter()
-                            .map(|arm| (arm.pattern(), value.subject())),
-                    );
+                    subjects.extend(value.arms().iter().map(|arm| (arm.pattern(), value.subject())));
                 }
                 _ => {}
             }
@@ -153,8 +139,7 @@ impl BoundTree {
     /// Only whole immutable declaration bindings preserve their initializer's exact value.
     pub fn immutable_initializers(
         &self,
-    ) -> std::collections::BTreeMap<bray_symbols::LocalBindingSymbolId, crate::BoundExpressionId>
-    {
+    ) -> std::collections::BTreeMap<bray_symbols::LocalBindingSymbolId, crate::BoundExpressionId> {
         self.binding_subjects()
             .into_iter()
             .filter_map(|(id, initializer)| {
@@ -186,12 +171,7 @@ impl BoundTree {
         BoundUnitView::published(self, key)
     }
 
-    fn entry<'tree, T>(
-        &self,
-        unit: BoundUnitId,
-        index: Option<usize>,
-        entries: &'tree [T],
-    ) -> Option<&'tree T> {
+    fn entry<'tree, T>(&self, unit: BoundUnitId, index: Option<usize>, entries: &'tree [T]) -> Option<&'tree T> {
         if unit != self.unit {
             return None;
         }
@@ -200,10 +180,7 @@ impl BoundTree {
     }
 }
 
-fn expression_parents(
-    unit: BoundUnitId,
-    expressions: &[BoundExpression],
-) -> Vec<Option<BoundExpressionId>> {
+fn expression_parents(unit: BoundUnitId, expressions: &[BoundExpression]) -> Vec<Option<BoundExpressionId>> {
     let mut parents = vec![None; expressions.len()];
 
     for (parent, expression) in unit_entries(unit, expressions, BoundExpressionId::from_slot) {
@@ -227,8 +204,7 @@ fn unit_entries<T, I>(
 ) -> impl ExactSizeIterator<Item = (I, &T)> {
     entries.iter().enumerate().map(move |(index, entry)| {
         // BoundTreeBuilder rejects node counts that cannot be represented by IDs.
-        let slot =
-            u32::try_from(index).unwrap_or_else(|_| panic!("bound node slot must fit in u32"));
+        let slot = u32::try_from(index).unwrap_or_else(|_| panic!("bound node slot must fit in u32"));
 
         (make_id(unit, slot), entry)
     })
@@ -237,10 +213,7 @@ fn unit_entries<T, I>(
 #[cfg(test)]
 mod tests {
     use crate::test_support::{error_expression, error_type, source_anchor};
-    use crate::{
-        BoundNodeOrigin, BoundPattern, BoundPatternKind, BoundPatternMode, BoundTreeBuilder,
-        BoundUnitId,
-    };
+    use crate::{BoundNodeOrigin, BoundPattern, BoundPatternKind, BoundPatternMode, BoundTreeBuilder, BoundUnitId};
 
     #[test]
     fn published_trees_are_send_and_sync() {
@@ -287,13 +260,6 @@ mod tests {
     }
 
     fn error_pattern(origin: BoundNodeOrigin) -> BoundPattern {
-        BoundPattern::new(
-            origin,
-            error_type(),
-            BoundPatternMode::Declaration,
-            BoundPatternKind::Error,
-            [],
-            [],
-        )
+        BoundPattern::new(origin, error_type(), BoundPatternMode::Declaration, BoundPatternKind::Error, [], [])
     }
 }

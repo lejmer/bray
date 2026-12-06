@@ -14,9 +14,7 @@ impl DiagnosticSelectionCandidateJson {
     ) -> Self {
         Self {
             identity: DiagnosticSelectionCandidateIdentityJson::from_identity(candidate.identity()),
-            signature: DiagnosticSelectionCandidateSignatureJson::from_signature(
-                candidate.signature(),
-            ),
+            signature: DiagnosticSelectionCandidateSignatureJson::from_signature(candidate.signature()),
         }
     }
 }
@@ -102,31 +100,15 @@ impl DiagnosticSelectionCandidateSignatureJson {
         use bray_diagnostics::DiagnosticSelectionCandidateSignature as Signature;
 
         match signature {
-            Signature::Callable {
-                parameter_types,
-                result_type,
-            } => Self::Callable {
-                parameter_types: parameter_types
-                    .iter()
-                    .map(DiagnosticTypeJson::from_type)
-                    .collect(),
+            Signature::Callable { parameter_types, result_type } => Self::Callable {
+                parameter_types: parameter_types.iter().map(DiagnosticTypeJson::from_type).collect(),
                 result_type: DiagnosticTypeJson::from_type(result_type),
             },
-            Signature::Operation {
-                operand_types,
-                result_type,
-            } => Self::Operation {
-                operand_types: operand_types
-                    .iter()
-                    .map(DiagnosticTypeJson::from_type)
-                    .collect(),
+            Signature::Operation { operand_types, result_type } => Self::Operation {
+                operand_types: operand_types.iter().map(DiagnosticTypeJson::from_type).collect(),
                 result_type: result_type.as_ref().map(DiagnosticTypeJson::from_type),
             },
-            Signature::Iteration {
-                source_type,
-                cursor_type,
-                element_type,
-            } => Self::Iteration {
+            Signature::Iteration { source_type, cursor_type, element_type } => Self::Iteration {
                 source_type: DiagnosticTypeJson::from_type(source_type),
                 cursor_type: DiagnosticTypeJson::from_type(cursor_type),
                 element_type: DiagnosticTypeJson::from_type(element_type),

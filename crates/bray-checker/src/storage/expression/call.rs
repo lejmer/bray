@@ -24,31 +24,25 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             Some(call)
         });
 
-        let direct = selection.is_some_and(|call| {
-            matches!(
-                call.target(),
-                BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. }
-            )
-        }) || matches!(
-            semantic_selection,
-            Some(SemanticSelection::Operation(
-                SelectedOperation::Construction(_)
-            ))
-        );
+        let direct =
+            selection.is_some_and(|call| {
+                matches!(call.target(), BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. })
+            }) || matches!(semantic_selection, Some(SemanticSelection::Operation(SelectedOperation::Construction(_))));
 
         let observational = matches!(semantic_selection, Some(SemanticSelection::Predicate(_)))
             || selection.is_some_and(|call| matches!(call.target(), BoundCallableTarget::Predicate(_)));
 
-        assert!(selection.is_none_or(|call| !call.stages_inputs()),
-            "runtime selected calls plan their private inputs before admission");
+        assert!(
+            selection.is_none_or(|call| !call.stages_inputs()),
+            "runtime selected calls plan their private inputs before admission"
+        );
 
         let phase = self.value_consumer_phase(id);
 
         if !direct {
             self.plan_expression(callee, Some(StorageAccessPurpose::Read))?;
 
-            self.consume_expression_value(id.into(), phase,
-                callee, StorageAccessPurpose::Read);
+            self.consume_expression_value(id.into(), phase, callee, StorageAccessPurpose::Read);
         }
 
         if let Some(receiver) = selection.and_then(bray_bound_tree::SelectedCall::receiver) {
@@ -58,14 +52,16 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 Self::call_receiver_purpose(receiver.mode()),
             )?;
 
-            self.consume_expression_value(id.into(), phase,
-                receiver.expression(), Self::call_receiver_purpose(receiver.mode()));
+            self.consume_expression_value(
+                id.into(),
+                phase,
+                receiver.expression(),
+                Self::call_receiver_purpose(receiver.mode()),
+            );
         }
 
-        let mut reborrows = selection
-            .into_iter()
-            .flat_map(|call| call.arguments())
-            .filter_map(|argument| match argument {
+        let mut reborrows =
+            selection.into_iter().flat_map(|call| call.arguments()).filter_map(|argument| match argument {
                 bray_bound_tree::SelectedArgument::Explicit { reborrow, .. } => Some(*reborrow),
                 bray_bound_tree::SelectedArgument::Default { .. } => None,
             });
@@ -95,9 +91,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         match mode {
             ReceiverMode::Shared => StorageAccessPurpose::Borrow(BorrowKind::Shared),
             ReceiverMode::Mutable => StorageAccessPurpose::Borrow(BorrowKind::Mutable),
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
-                StorageAccessPurpose::Move
-            }
+            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => StorageAccessPurpose::Move,
         }
     }
 
@@ -124,19 +118,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         {
             // Invocation borrows reach the referent through existing borrows,
             // rather than retaining the local slot containing the reference.
-            let target = self
-                .request
-                .semantic_values()
-                .unborrowed_type(self.expression_type(expression).ty());
+            let target = self.request.semantic_values().unborrowed_type(self.expression_type(expression).ty());
 
             let source = self.access_with_reached_type(expression, source, target)?;
 
-            self.borrow_access(
-                occurrence,
-                source,
-                kind,
-                self.expression_type(expression).ty(),
-            )?
+            self.borrow_access(occurrence, source, kind, self.expression_type(expression).ty())?
         } else {
             source
         };
@@ -173,10 +159,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             return Ok(());
         }
 
-        let data = self
-            .request
-            .semantic_values()
-            .type_data(self.expression_type(expression).ty());
+        let data = self.request.semantic_values().type_data(self.expression_type(expression).ty());
 
         let TypeData::Borrow { target, .. } = data else {
             panic!("selected call reborrow must have a borrow argument type");
@@ -184,18 +167,9 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
 
         let source = self.access_with_reached_type(expression, access, *target)?;
 
-        let borrowed = self.borrow_access(
-            expression,
-            source,
-            kind,
-            self.expression_type(expression).ty(),
-        )?;
+        let borrowed = self.borrow_access(expression, source, kind, self.expression_type(expression).ty())?;
 
-        self.record_purpose(
-            expression,
-            Some(StorageAccessPurpose::Borrow(kind)),
-            borrowed,
-        )?;
+        self.record_purpose(expression, Some(StorageAccessPurpose::Borrow(kind)), borrowed)?;
 
         self.expression_accesses.insert(expression, borrowed);
 
@@ -206,11 +180,8 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         id: BoundExpressionId,
         expression: &bray_bound_tree::BoundStructuredExpression,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let ([initializer], [pattern], [body]) = (
-            expression.operands(),
-            expression.patterns(),
-            expression.blocks(),
-        ) else {
+        let ([initializer], [pattern], [body]) = (expression.operands(), expression.patterns(), expression.blocks())
+        else {
             panic!("with occurrence {id:?} retains its initializer, pattern and body");
         };
 
@@ -221,11 +192,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             return self.recovery_access(id);
         };
 
-        let receiver = scoped
-            .enter()
-            .1
-            .receiver()
-            .expect("selected enter has a receiver");
+        let receiver = scoped.enter().1.receiver().expect("selected enter has a receiver");
 
         let capability_type = scoped.capability_type();
         let entry_type = scoped.enter_result().completion_type();
@@ -255,32 +222,28 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 exit_type,
             )?;
 
-            let slot = self.bind_identity(
-                bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(id),
-                StorageIdentity::ScopedResultReplacement(id),
-                Some(self.expression_type(id).ty()),
-            )?.expect("fallible exit retains one displaced result owner");
+            let slot = self
+                .bind_identity(
+                    bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(id),
+                    StorageIdentity::ScopedResultReplacement(id),
+                    Some(self.expression_type(id).ty()),
+                )?
+                .expect("fallible exit retains one displaced result owner");
 
             self.direct_access(id, slot)?;
         }
 
         let capability = self.protocol_access(
             id,
-            StorageIdentity::ScopedCapability {
-                expression: id,
-                pattern: *pattern,
-                fallible_entry,
-            },
+            StorageIdentity::ScopedCapability { expression: id, pattern: *pattern, fallible_entry },
             capability_type,
         )?;
 
         self.builder_mut()
-            .plan_access(
-                (*pattern).into(),
-                id,
-                StorageAccessPurpose::Initialize,
-                capability,
-            ).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}"));
+            .plan_access((*pattern).into(), id, StorageAccessPurpose::Initialize, capability)
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}")
+            });
 
         self.builder_mut()
             .plan_occurrence_access(
@@ -288,18 +251,24 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 id,
                 StorageAccessPurpose::Move,
                 capability,
-            ).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}"));
+            )
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}")
+            });
 
-        let bray_bound_tree::StorageAccessRoot::Storage(root) = self.builder().access(capability)
-            .expect("scoped entry retains its produced access").root()
+        let bray_bound_tree::StorageAccessRoot::Storage(root) =
+            self.builder().access(capability).expect("scoped entry retains its produced access").root()
         else {
             unreachable!("scoped entry produces an owned capability slot");
         };
 
-        self.builder_mut().consume_value(
-            bray_bound_tree::BoundExecutionSite::ScopedExit(id), StorageValueConsumptionPhase::Admission,
-            bray_bound_tree::StoragePath::root(root),
-        ).expect("scoped exit consumes the actual admitted capability result");
+        self.builder_mut()
+            .consume_value(
+                bray_bound_tree::BoundExecutionSite::ScopedExit(id),
+                StorageValueConsumptionPhase::Admission,
+                bray_bound_tree::StoragePath::root(root),
+            )
+            .expect("scoped exit consumes the actual admitted capability result");
 
         self.plan_pattern(*pattern, id, capability)?;
         self.plan_block(*body)?;

@@ -1,21 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundBlockId, BoundBlockItem, BoundCallableBodyKind, BoundExpressionId,
-    BoundPatternId, BoundReferenceTarget, CheckedExpressionSemantics, CheckedExpressionTypes,
-    CheckedLiteralValues, CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates,
-    DeclaredValueTypeTerm, ExpressionTypeResult, PlannedBorrowCapability, SelectedIterationSource,
-    SemanticSelection, StorageAccess, StorageAccessId, StorageAccessPurpose, StorageAccessRoot,
-    StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan, StoragePlanBuilder,
+    BorrowCapabilityOrigin, BoundBlockId, BoundBlockItem, BoundCallableBodyKind, BoundExpressionId, BoundPatternId,
+    BoundReferenceTarget, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
+    CheckedSemanticSelections, DeclaredValueTypeTemplates, DeclaredValueTypeTerm, ExpressionTypeResult,
+    PlannedBorrowCapability, SelectedIterationSource, SemanticSelection, StorageAccess, StorageAccessId,
+    StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan,
+    StoragePlanBuilder,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSymbolId, PredicateDefinitionSymbolId,
-    ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSymbolId, PredicateDefinitionSymbolId, ReceiverMode,
+    SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{
-    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitRoot, CheckerUnitView, SemanticUnitContext, resolve_type_expression_template,
+    CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitRoot,
+    CheckerUnitView, SemanticUnitContext, resolve_type_expression_template,
 };
 
 #[derive(Clone, Copy)]
@@ -26,10 +26,7 @@ struct EntryStorage {
 
 struct DeclaredCallableEntry {
     parameter_types: BTreeMap<bray_symbols::CallableParameterSymbolId, TypeExpressionTemplate>,
-    receiver: Option<(
-        bray_symbols::ReceiverParameterSymbolId,
-        Option<(BorrowKind, TypeId)>,
-    )>,
+    receiver: Option<(bray_symbols::ReceiverParameterSymbolId, Option<(BorrowKind, TypeId)>)>,
 }
 
 pub(crate) fn plan_storage<C>(
@@ -59,9 +56,7 @@ where
         || selections.unit() != unit
         || selections.kind() != kind
     {
-        panic!(
-            "Storage-planning inputs or constructed records violate the requested unit contract. in plan_storage"
-        );
+        panic!("Storage-planning inputs or constructed records violate the requested unit contract. in plan_storage");
     }
 
     let callable_entry = match declared_callable_entry(request) {
@@ -72,13 +67,7 @@ where
         }
     };
 
-    let mut planner = Planner::new(
-        request,
-        declared_types,
-        expressions,
-        patterns,
-        callable_entry,
-    );
+    let mut planner = Planner::new(request, declared_types, expressions, patterns, callable_entry);
 
     match planner.plan() {
         Ok(plan) => CheckerOutcome::complete(plan, planner.diagnostics),
@@ -105,15 +94,10 @@ where
     pub(super) borrowed_values: BTreeMap<bray_bound_tree::StorageIdentityId, StorageAccessId>,
     pub(super) planned_blocks: BTreeSet<BoundBlockId>,
     pub(super) planned_patterns: BTreeSet<BoundPatternId>,
-    pub(super) alternative_pattern_bindings:
-        BTreeMap<bray_symbols::LocalBindingSymbolId, Vec<Vec<StorageAccessId>>>,
+    pub(super) alternative_pattern_bindings: BTreeMap<bray_symbols::LocalBindingSymbolId, Vec<Vec<StorageAccessId>>>,
     pub(super) result_storage: bray_bound_tree::StorageIdentityId,
-    receiver_entry: Option<(
-        bray_symbols::ReceiverParameterSymbolId,
-        Option<(BorrowKind, TypeId)>,
-    )>,
-    parameter_type_templates:
-        BTreeMap<bray_symbols::CallableParameterSymbolId, TypeExpressionTemplate>,
+    receiver_entry: Option<(bray_symbols::ReceiverParameterSymbolId, Option<(BorrowKind, TypeId)>)>,
+    parameter_type_templates: BTreeMap<bray_symbols::CallableParameterSymbolId, TypeExpressionTemplate>,
 }
 
 pub(super) enum PlanError<Upstream = std::convert::Infallible> {
@@ -154,41 +138,22 @@ where
         let root = request.unit().root().into();
         let mut builder = StoragePlanBuilder::new(unit, request.unit().key().kind());
 
-        let result_storage = builder
-            .push_identity(StorageIdentity::Result(root))
-            .unwrap_or_else(|error| {
-                panic!(
-                    "The storage-plan builder rejected one exact relationship. in new: {error:?}"
-                )
-            });
+        let result_storage = builder.push_identity(StorageIdentity::Result(root)).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
+        });
 
-        let result_type =
-            expressions
-                .types()
-                .callable_result_type()
-                .or_else(|| match request.root() {
-                    CheckerUnitRoot::Expression(expression) => {
-                        expressions.types().expression(expression).map(|ty| ty.ty())
-                    }
-                    _ => None,
-                });
+        let result_type = expressions.types().callable_result_type().or_else(|| match request.root() {
+            CheckerUnitRoot::Expression(expression) => expressions.types().expression(expression).map(|ty| ty.ty()),
+            _ => None,
+        });
 
         if let Some(ty) = result_type {
-            builder
-                .set_identity_type(result_storage, ty)
-                .expect("checked result storage retains its declared type");
+            builder.set_identity_type(result_storage, ty).expect("checked result storage retains its declared type");
         }
 
-        builder
-            .bind(
-                StorageBindingTarget::Result,
-                StorageBinding::Identity(result_storage),
-            )
-            .unwrap_or_else(|error| {
-                panic!(
-                    "The storage-plan builder rejected one exact relationship. in new: {error:?}"
-                )
-            });
+        builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(result_storage)).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
+        });
 
         Planner {
             request,
@@ -202,9 +167,7 @@ where
                 .entries()
                 .iter()
                 .filter_map(|entry| match entry.selection() {
-                    SemanticSelection::Iteration(selection) => {
-                        Some((selection.expression(), selection))
-                    }
+                    SemanticSelection::Iteration(selection) => Some((selection.expression(), selection)),
                     SemanticSelection::Reference(_)
                     | SemanticSelection::CallableReference(_)
                     | SemanticSelection::StaticReference(_)
@@ -234,11 +197,7 @@ where
 
         match self.request.root() {
             CheckerUnitRoot::CallableBody(id) => {
-                let body = self
-                    .request
-                    .view()
-                    .callable_body(id)
-                    .unwrap_or_else(|| missing_node(id));
+                let body = self.request.view().callable_body(id).unwrap_or_else(|| missing_node(id));
 
                 let block = match body.kind() {
                     BoundCallableBodyKind::Block(block) => Some(block),
@@ -250,9 +209,7 @@ where
                 }
             }
             CheckerUnitRoot::Expression(expression) => {
-                let purpose = if self.request.unit().key().kind()
-                    == bray_bound_tree::BoundUnitKind::RuntimeDefault
-                {
+                let purpose = if self.request.unit().key().kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
                     StorageAccessPurpose::ValueTransfer
                 } else {
                     StorageAccessPurpose::Read
@@ -266,40 +223,41 @@ where
         self.install_recovered_local_storage()?;
 
         let Some(builder) = self.builder.take() else {
-            panic!(
-                "Storage-planning inputs or constructed records violate the requested unit contract. in plan"
-            );
+            panic!("Storage-planning inputs or constructed records violate the requested unit contract. in plan");
         };
 
         let plan = self.resolve_reference_routes(builder.finish())?;
 
-        let (copyable, diagnostics) =
-            super::copyability::storage_copyable_types(self.request, &plan)?;
+        let (copyable, diagnostics) = super::copyability::storage_copyable_types(self.request, &plan)?;
 
         self.diagnostics.add_range(diagnostics);
 
         Ok(plan.with_copyable_types(copyable))
     }
 
-    fn resolve_reference_routes(
-        &self,
-        plan: StoragePlan,
-    ) -> Result<StoragePlan, PlanError<C::UpstreamError>> {
+    fn resolve_reference_routes(&self, plan: StoragePlan) -> Result<StoragePlan, PlanError<C::UpstreamError>> {
         let mut routes = Vec::new();
 
         for (access, reached) in plan.access_entries() {
-            let Some(path) = plan.logical_path(access) else { continue; };
+            let Some(path) = plan.logical_path(access) else {
+                continue;
+            };
 
             let route = if let Some(ty) = plan.identity_type(path.root) {
                 super::reference_path(self.request, ty, path.projections.clone(), Some(reached.reached_type()))?
             } else {
                 // A direct result slot has an identity before its value type is installed.
                 (path.projections.is_empty() && matches!(reached.root(), StorageAccessRoot::Storage(_))).then(|| {
-                    (reached.reached_type(), bray_bound_tree::StorageReferencePath::new(path.projections.clone(), std::sync::Arc::from([])))
+                    (
+                        reached.reached_type(),
+                        bray_bound_tree::StorageReferencePath::new(path.projections.clone(), std::sync::Arc::from([])),
+                    )
                 })
             };
 
-            if let Some(route) = route { routes.push((access, route)); }
+            if let Some(route) = route {
+                routes.push((access, route));
+            }
         }
 
         Ok(plan.with_reference_routes(routes))
@@ -311,9 +269,7 @@ where
                 for parameter in context.parameters() {
                     let target = StorageBindingTarget::AnonymousParameter(*parameter);
 
-                    let reference = BoundReferenceTarget::Local(
-                        bray_symbols::AnyLocalSymbolId::from(*parameter),
-                    );
+                    let reference = BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::from(*parameter));
 
                     self.bind_entry(
                         target,
@@ -370,28 +326,29 @@ where
         for result in results {
             let storage = self
                 .builder_mut()
-                .push_identity(StorageIdentity::PostconditionResult(result)).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"));
+                .push_identity(StorageIdentity::PostconditionResult(result))
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"
+                    )
+                });
 
             self.builder_mut()
-                .bind(
-                    StorageBindingTarget::PostconditionResult(result),
-                    StorageBinding::Identity(storage),
-                ).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"));
+                .bind(StorageBindingTarget::PostconditionResult(result), StorageBinding::Identity(storage))
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"
+                    )
+                });
         }
 
         Ok(())
     }
 
-    fn install_declared_inputs(
-        &mut self,
-        mut symbol: AnySymbolId,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    fn install_declared_inputs(&mut self, mut symbol: AnySymbolId) -> Result<(), PlanError<C::UpstreamError>> {
         loop {
             if let Some(callable) = CallableSymbolId::try_from_any(symbol) {
-                let Some((parameters, receiver)) = self
-                    .request
-                    .symbols()
-                    .callable_parameters_and_receiver(callable)
+                let Some((parameters, receiver)) = self.request.symbols().callable_parameters_and_receiver(callable)
                 else {
                     panic!(
                         "Storage-planning inputs or constructed records violate the requested unit contract. in install_declared_inputs"
@@ -422,7 +379,10 @@ where
                     let borrow = self
                         .receiver_entry
                         .filter(|(parameter, _)| parameter == &receiver)
-                        .map(|(_, borrow)| borrow).unwrap_or_else(|| panic!("install_declared_inputs requires entry receiver borrow, symbol: {symbol:?}"));
+                        .map(|(_, borrow)| borrow)
+                        .unwrap_or_else(|| {
+                            panic!("install_declared_inputs requires entry receiver borrow, symbol: {symbol:?}")
+                        });
 
                     let entry = match borrow {
                         Some((kind, fallback_target)) => {
@@ -439,14 +399,9 @@ where
                                 .semantic_values()
                                 .intern_type(TypeData::Borrow { kind, target }).unwrap_or_else(|error| panic!("install_declared_inputs must satisfy its checked construction contract: {error:?}"));
 
-                            Some(EntryStorage {
-                                ty,
-                                borrow: Some((kind, target)),
-                            })
+                            Some(EntryStorage { ty, borrow: Some((kind, target)) })
                         }
-                        None => {
-                            self.entry_storage(BoundReferenceTarget::Surface(receiver.into()))?
-                        }
+                        None => self.entry_storage(BoundReferenceTarget::Surface(receiver.into()))?,
                     };
 
                     self.bind_entry(
@@ -460,11 +415,7 @@ where
             }
 
             if let Some(predicate) = PredicateDefinitionSymbolId::try_from_any(symbol) {
-                let Some(parameters) = self
-                    .request
-                    .symbols()
-                    .predicate_definition_parameters(predicate)
-                else {
+                let Some(parameters) = self.request.symbols().predicate_definition_parameters(predicate) else {
                     panic!(
                         "Storage-planning inputs or constructed records violate the requested unit contract. in install_declared_inputs"
                     );
@@ -503,17 +454,19 @@ where
             return Ok(None);
         }
 
-        let storage = self
-            .builder_mut()
-            .push_identity(identity).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}"));
+        let storage = self.builder_mut().push_identity(identity).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
+        });
 
         if let Some(ty) = ty {
-            self.builder_mut()
-                .set_identity_type(storage, ty).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}"));
+            self.builder_mut().set_identity_type(storage, ty).unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
+            });
         }
 
-        self.builder_mut()
-            .bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}"));
+        self.builder_mut().bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
+        });
 
         Ok(Some(storage))
     }
@@ -528,13 +481,14 @@ where
             return Ok(());
         }
 
-        let storage = self
-            .builder_mut()
-            .push_identity(identity).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}"));
+        let storage = self.builder_mut().push_identity(identity).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+        });
 
         if let Some(entry) = entry {
-            self.builder_mut()
-                .set_identity_type(storage, entry.ty).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}"));
+            self.builder_mut().set_identity_type(storage, entry.ty).unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+            });
         }
 
         let source = bray_bound_tree::BoundSourceAnchor::new(
@@ -543,74 +497,50 @@ where
         );
 
         let root_access = if let Some(entry) = entry {
-            let reached_type = entry
-                .borrow
-                .map(|(_, reached_type)| reached_type)
-                .unwrap_or(entry.ty);
+            let reached_type = entry.borrow.map(|(_, reached_type)| reached_type).unwrap_or(entry.ty);
 
-            let access = StorageAccess::new(
-                StorageAccessRoot::Storage(storage),
-                [],
-                reached_type,
-                source,
-                false,
-            );
+            let access = StorageAccess::new(StorageAccessRoot::Storage(storage), [], reached_type, source, false);
 
-            Some(
-                self.builder_mut()
-                    .push_access(access).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")),
-            )
+            Some(self.builder_mut().push_access(access).unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+            }))
         } else {
             None
         };
 
         let Some((kind, reached_type)) = entry.and_then(|entry| entry.borrow) else {
-            self.builder_mut()
-                .bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}"));
+            self.builder_mut().bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+            });
 
             return Ok(());
         };
 
-        let borrowed = root_access.unwrap_or_else(|| panic!("bind_entry requires borrowed entry root access, target: {target:?}, storage: {storage:?}"));
+        let borrowed = root_access.unwrap_or_else(|| {
+            panic!("bind_entry requires borrowed entry root access, target: {target:?}, storage: {storage:?}")
+        });
 
-        let capability = PlannedBorrowCapability::new(
-            BorrowCapabilityOrigin::Entry(target),
-            kind,
-            borrowed,
-            None,
-            source,
-            false,
-        );
+        let capability =
+            PlannedBorrowCapability::new(BorrowCapabilityOrigin::Entry(target), kind, borrowed, None, source, false);
 
-        let capability = self
-            .builder_mut()
-            .push_borrow_capability(capability).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}"));
+        let capability = self.builder_mut().push_borrow_capability(capability).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+        });
 
-        let access = StorageAccess::new(
-            StorageAccessRoot::Borrow(capability),
-            [],
-            reached_type,
-            source,
-            false,
-        );
+        let access = StorageAccess::new(StorageAccessRoot::Borrow(capability), [], reached_type, source, false);
 
-        let access = self
-            .builder_mut()
-            .push_access(access).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}"));
+        let access = self.builder_mut().push_access(access).unwrap_or_else(|error| {
+            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+        });
 
         self.builder_mut()
             .bind(target, StorageBinding::Access(access))
-            .unwrap_or_else(|error| {
-                panic!("bind_entry must satisfy its checked construction contract: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("bind_entry must satisfy its checked construction contract: {error:?}"));
 
         Ok(())
     }
 
-    fn entry_storage(
-        &self,
-        target: BoundReferenceTarget,
-    ) -> Result<Option<EntryStorage>, PlanError<C::UpstreamError>> {
+    fn entry_storage(&self, target: BoundReferenceTarget) -> Result<Option<EntryStorage>, PlanError<C::UpstreamError>> {
         let Some(template) = self
             .declared_types
             .evidence()
@@ -633,11 +563,9 @@ where
             _ => {
                 let terms = self.request.checked_constant_terms(template)?;
 
-                let Some(ty) = resolve_type_expression_template(
-                    self.request.semantic_values(),
-                    template,
-                    terms.value(),
-                ) else {
+                let Some(ty) =
+                    resolve_type_expression_template(self.request.semantic_values(), template, terms.value())
+                else {
                     return Ok(None);
                 };
 
@@ -658,12 +586,7 @@ where
     fn install_recovered_local_storage(&mut self) -> Result<(), PlanError<C::UpstreamError>> {
         let root = self.request.unit().root().into();
 
-        let bindings = self
-            .patterns
-            .binding_types()
-            .iter()
-            .map(|binding| binding.binding())
-            .collect::<Vec<_>>();
+        let bindings = self.patterns.binding_types().iter().map(|binding| binding.binding()).collect::<Vec<_>>();
 
         for binding in bindings {
             let target = StorageBindingTarget::Local(binding);
@@ -676,10 +599,7 @@ where
         Ok(())
     }
 
-    pub(super) fn plan_block(
-        &mut self,
-        id: BoundBlockId,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    pub(super) fn plan_block(&mut self, id: BoundBlockId) -> Result<(), PlanError<C::UpstreamError>> {
         self.check_cancellation()?;
 
         if !self.planned_blocks.insert(id) {
@@ -688,23 +608,14 @@ where
 
         // The immutable block is cloned so recursive planning can mutably advance task-local
         // state.
-        let block = self
-            .request
-            .view()
-            .block(id)
-            .unwrap_or_else(|| missing_node(id))
-            .clone();
+        let block = self.request.view().block(id).unwrap_or_else(|| missing_node(id)).clone();
 
         for item in block.items() {
             match item {
                 BoundBlockItem::LocalBinding(binding) => {
                     let subject = self.plan_expression(binding.initializer(), None)?;
 
-                    self.record_purpose(
-                        binding.initializer(),
-                        Some(StorageAccessPurpose::Projection),
-                        subject,
-                    )?;
+                    self.record_purpose(binding.initializer(), Some(StorageAccessPurpose::Projection), subject)?;
 
                     self.plan_pattern(binding.pattern(), binding.initializer(), subject)?;
                 }
@@ -721,21 +632,17 @@ where
     }
 
     pub(super) fn expression_type(&self, expression: BoundExpressionId) -> ExpressionTypeResult {
-        self.types.expression(expression).unwrap_or_else(|| {
-            panic!("storage planning requires a checked expression type for {expression:?}")
-        })
+        self.types
+            .expression(expression)
+            .unwrap_or_else(|| panic!("storage planning requires a checked expression type for {expression:?}"))
     }
 
     pub(super) fn builder(&self) -> &StoragePlanBuilder {
-        self.builder
-            .as_ref()
-            .expect("storage-plan builder must remain present until the plan is finished")
+        self.builder.as_ref().expect("storage-plan builder must remain present until the plan is finished")
     }
 
     pub(super) fn builder_mut(&mut self) -> &mut StoragePlanBuilder {
-        self.builder
-            .as_mut()
-            .expect("storage-plan builder must remain present until the plan is finished")
+        self.builder.as_mut().expect("storage-plan builder must remain present until the plan is finished")
     }
 
     pub(super) fn check_cancellation(&self) -> Result<(), PlanError<C::UpstreamError>> {
@@ -753,25 +660,18 @@ fn declared_callable_entry<C>(
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    let Some(callable) = request
-        .containing_callable()
-        .filter(|_| request.unit().key().callable_type_header().is_none())
+    let Some(callable) =
+        request.containing_callable().filter(|_| request.unit().key().callable_type_header().is_none())
     else {
-        return Ok(DeclaredCallableEntry {
-            parameter_types: BTreeMap::new(),
-            receiver: None,
-        });
+        return Ok(DeclaredCallableEntry { parameter_types: BTreeMap::new(), receiver: None });
     };
 
-    let signature = request
-        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
+    let signature = request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
 
     let parameter_types = signature
         .value()
         .parameter_type_templates(request.semantic_values())
-        .unwrap_or_else(|error| {
-            panic!("checked callable signature must match its storage plan: {error:?}")
-        });
+        .unwrap_or_else(|error| panic!("checked callable signature must match its storage plan: {error:?}"));
 
     if signature.value().parameters().len() != parameter_types.len() {
         panic!(
@@ -779,13 +679,7 @@ where
         );
     }
 
-    let parameter_types = signature
-        .value()
-        .parameters()
-        .iter()
-        .copied()
-        .zip(parameter_types)
-        .collect();
+    let parameter_types = signature.value().parameters().iter().copied().zip(parameter_types).collect();
 
     let receiver = signature.value().receiver().map(|receiver| {
         let borrow = match receiver.mode() {
@@ -797,29 +691,17 @@ where
         (receiver.parameter(), borrow)
     });
 
-    Ok(DeclaredCallableEntry {
-        parameter_types,
-        receiver,
-    })
+    Ok(DeclaredCallableEntry { parameter_types, receiver })
 }
 
 pub(super) fn missing_node(id: impl Into<bray_bound_tree::AnyBoundNodeId>) -> ! {
-    panic!(
-        "storage node {:?} must belong to the committed tree and checked inputs",
-        id.into()
-    );
+    panic!("storage node {:?} must belong to the committed tree and checked inputs", id.into());
 }
 
-pub(super) const fn iteration_purpose(
-    mode: bray_bound_tree::IterationSourceMode,
-) -> StorageAccessPurpose {
+pub(super) const fn iteration_purpose(mode: bray_bound_tree::IterationSourceMode) -> StorageAccessPurpose {
     match mode {
-        bray_bound_tree::IterationSourceMode::Shared => {
-            StorageAccessPurpose::Borrow(BorrowKind::Shared)
-        }
-        bray_bound_tree::IterationSourceMode::Mutable => {
-            StorageAccessPurpose::Borrow(BorrowKind::Mutable)
-        }
+        bray_bound_tree::IterationSourceMode::Shared => StorageAccessPurpose::Borrow(BorrowKind::Shared),
+        bray_bound_tree::IterationSourceMode::Mutable => StorageAccessPurpose::Borrow(BorrowKind::Mutable),
         bray_bound_tree::IterationSourceMode::Move => StorageAccessPurpose::Move,
     }
 }

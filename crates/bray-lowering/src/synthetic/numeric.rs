@@ -1,11 +1,10 @@
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirBlockKind, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirTargetContract,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitId,
+    MirBlockKind, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitId,
 };
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore,
-    TypeId,
+    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeId,
 };
 
 use crate::SyntheticLoweringError;
@@ -28,17 +27,14 @@ pub fn lower_numeric_callable(
 ) -> Result<MirUnit, SyntheticLoweringError> {
     let source = MirSourceAnchor::CompilerProvidedCallable(callable.definition());
 
-    let mut builder =
-        MirUnitBuilder::for_compiler_provided_callable(
-            bray_mir_construction::MirConstructionCapability::obtain(),
-            unit,
-            callable.definition(),
-            target.clone(),
-        );
+    let mut builder = MirUnitBuilder::for_compiler_provided_callable(
+        bray_mir_construction::MirConstructionCapability::obtain(),
+        unit,
+        callable.definition(),
+        target.clone(),
+    );
 
-    let entry = builder
-        .push_block(source.clone(), MirBlockKind::Ordinary)
-        .map_err(SyntheticLoweringError::Capacity)?;
+    let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(SyntheticLoweringError::Capacity)?;
 
     let input = match parameters {
         [] => None,
@@ -52,12 +48,7 @@ pub fn lower_numeric_callable(
         _ => panic!("checked numeric callable has zero or one input"),
     };
 
-    let plan = NumericTruncation::for_instance(
-        values,
-        symbols,
-        callable,
-        target.machine().pointer_width_bits().get(),
-    );
+    let plan = NumericTruncation::for_instance(values, symbols, callable, target.machine().pointer_width_bits().get());
 
     let value = crate::numeric::lower_numeric_value(
         values,
@@ -70,23 +61,12 @@ pub fn lower_numeric_callable(
                 .push_operation(entry, source.clone(), operation, Some(ty))
                 .map_err(SyntheticLoweringError::Capacity)?;
 
-            Ok(MirOperand::Value(
-                commit
-                    .result()
-                    .expect("numeric operation produces its typed value"),
-            ))
+            Ok(MirOperand::Value(commit.result().expect("numeric operation produces its typed value")))
         },
         SyntheticLoweringError::SemanticValue,
     )?;
 
-    builder.set_terminator(
-        entry,
-        source,
-        MirTerminatorKind::Return {
-            value: Some(value),
-            report: None,
-        },
-    );
+    builder.set_terminator(entry, source, MirTerminatorKind::Return { value: Some(value), report: None });
 
     Ok(builder.finish(entry))
 }

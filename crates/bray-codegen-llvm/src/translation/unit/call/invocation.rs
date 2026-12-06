@@ -1,8 +1,6 @@
 use super::super::core::UnitTranslator;
 use super::super::support::llvm;
-use bray_codegen::{
-    CodegenCallableSignature, CodegenFailure, CodegenParameterMapping, CodegenResultMapping,
-};
+use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenParameterMapping, CodegenResultMapping};
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -63,18 +61,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut arguments = Vec::new();
 
         if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
-            panic!(
-                "direct call argument count {} does not match signature {signature:?}",
-                semantic_arguments.len()
-            );
+            panic!("direct call argument count {} does not match signature {signature:?}", semantic_arguments.len());
         }
 
-        let result_storage = self.prepare_call_arguments(
-            signature,
-            semantic_arguments,
-            &mut arguments,
-            panic_report_context,
-        )?;
+        let result_storage =
+            self.prepare_call_arguments(signature, semantic_arguments, &mut arguments, panic_report_context)?;
 
         let call = llvm(self.builder.build_call(function, &arguments, name))?;
 
@@ -146,29 +137,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut arguments = Vec::new();
 
         if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
-            panic!(
-                "indirect call argument count {} does not match signature {signature:?}",
-                semantic_arguments.len()
-            );
+            panic!("indirect call argument count {} does not match signature {signature:?}", semantic_arguments.len());
         }
 
-        let result_storage = self.prepare_call_arguments(
-            signature,
-            semantic_arguments,
-            &mut arguments,
-            panic_report_context,
-        )?;
+        let result_storage =
+            self.prepare_call_arguments(signature, semantic_arguments, &mut arguments, panic_report_context)?;
 
-        let call =
-            llvm(
-                self.builder
-                    .build_indirect_call(function_type, function, &arguments, name),
-            )?;
+        let call = llvm(self.builder.build_indirect_call(function_type, function, &arguments, name))?;
 
-        call.set_call_convention(crate::mapping::call_convention(
-            signature,
-            self.request.target(),
-        )?);
+        call.set_call_convention(crate::mapping::call_convention(signature, self.request.target())?);
 
         crate::mapping::apply_signature_call_attributes(call, signature, self.types)?;
 
@@ -183,18 +160,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         panic_report_context: Option<PointerValue<'context>>,
     ) -> Result<Option<(PointerValue<'context>, bray_symbols::TypeId)>, CodegenFailure> {
         let result_storage = match signature.result() {
-            CodegenResultMapping::Indirect {
-                pointee, alignment, ..
-            } => {
+            CodegenResultMapping::Indirect { pointee, alignment, .. } => {
                 let storage = self.aligned_alloca(*pointee, alignment.get(), "call.result")?;
 
-                if signature.has_panic_report_context()
-                    && signature.abi() != bray_symbols::CallableAbi::Bray
-                {
-                    llvm(
-                        self.builder
-                            .build_store(storage, self.types.map(*pointee)?.const_zero()),
-                    )?;
+                if signature.has_panic_report_context() && signature.abi() != bray_symbols::CallableAbi::Bray {
+                    llvm(self.builder.build_store(storage, self.types.map(*pointee)?.const_zero()))?;
                 }
 
                 arguments.push(storage.into());
@@ -218,11 +188,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         arguments.push(self.abi_register_value(*argument, *ty)?.into());
                     }
                 }
-                CodegenParameterMapping::Indirect {
-                    pointee, alignment, ..
-                } => {
-                    let storage =
-                        self.aligned_alloca(*pointee, alignment.get(), "call.argument")?;
+                CodegenParameterMapping::Indirect { pointee, alignment, .. } => {
+                    let storage = self.aligned_alloca(*pointee, alignment.get(), "call.argument")?;
 
                     self.store_value(storage, *argument, *pointee)?;
                     arguments.push(storage.into());
@@ -240,9 +207,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 panic!("call signature requires a panic-report context: {signature:?}");
             }
             (false, Some(context)) => {
-                panic!(
-                    "call supplied unexpected panic-report context {context:?} for {signature:?}"
-                );
+                panic!("call supplied unexpected panic-report context {context:?} for {signature:?}");
             }
             (false, None) => {}
         }
@@ -259,28 +224,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match signature.result() {
             CodegenResultMapping::Void => Ok(None),
             CodegenResultMapping::Direct { ty, coercion, .. } => {
-                let value = call
-                    .try_as_basic_value()
-                    .basic()
-                    .expect("direct calls must produce a basic value");
+                let value = call.try_as_basic_value().basic().expect("direct calls must produce a basic value");
 
                 match coercion {
                     Some(coercion) => self.decode_abi_result(value, *ty, coercion).map(Some),
-                    None => self
-                        .initialize_value(value, *ty, "call.direct.result")
-                        .map(Some),
+                    None => self.initialize_value(value, *ty, "call.direct.result").map(Some),
                 }
             }
             CodegenResultMapping::Indirect { .. } => {
                 let Some((storage, pointee)) = result_storage else {
-                    panic!(
-                        "indirect call result has no storage for {:?}",
-                        signature.result()
-                    );
+                    panic!("indirect call result has no storage for {:?}", signature.result());
                 };
 
-                self.place_value(storage, pointee, "call.result.value")
-                    .map(Some)
+                self.place_value(storage, pointee, "call.result.value").map(Some)
             }
         }
     }

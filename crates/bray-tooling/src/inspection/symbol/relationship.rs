@@ -13,10 +13,7 @@ pub(super) struct InspectionRelationship {
 }
 
 impl InspectionRelationship {
-    pub(super) fn with_symbol(
-        relationship_kind: InspectionRelationshipKind,
-        symbol: InspectionSymbol,
-    ) -> Self {
+    pub(super) fn with_symbol(relationship_kind: InspectionRelationshipKind, symbol: InspectionSymbol) -> Self {
         Self {
             relationship_kind,
             symbols: vec![symbol],
@@ -28,11 +25,7 @@ impl InspectionRelationship {
         relationship_kind: InspectionRelationshipKind,
         references: Vec<InspectionSymbolReference>,
     ) -> Self {
-        Self {
-            relationship_kind,
-            symbols: Vec::new(),
-            references,
-        }
+        Self { relationship_kind, symbols: Vec::new(), references }
     }
 
     pub(super) fn push_text(&self, writer: &mut TreeWriter, is_last: bool) {
@@ -135,10 +128,7 @@ impl From<SymbolRelationshipKind> for InspectionRelationshipKind {
     }
 }
 
-pub(super) fn relationship_kind(
-    owner: SymbolKind,
-    member: SymbolKind,
-) -> InspectionRelationshipKind {
+pub(super) fn relationship_kind(owner: SymbolKind, member: SymbolKind) -> InspectionRelationshipKind {
     if let Some(relationship) = SymbolRelationshipKind::between(owner, member) {
         return relationship.into();
     }
@@ -155,7 +145,5 @@ pub(super) fn relationship_kind(
         return InspectionRelationshipKind::ImplementationMember;
     }
 
-    panic!(
-        "published symbol ownership must have an inspection relationship: owner={owner:?}, member={member:?}"
-    )
+    panic!("published symbol ownership must have an inspection relationship: owner={owner:?}, member={member:?}")
 }

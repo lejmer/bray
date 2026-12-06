@@ -705,11 +705,7 @@ const CASES: &[(&str, &str, bool)] = &[
         r"let mut take = false; let pending = api.optional_extract(api.seal(), take); take = true; _ = await pending;",
         true,
     ),
-    (
-        "direct",
-        r"let value = await api.pass<api.Marker>(api.make()); api.observe(&value);",
-        true,
-    ),
+    ("direct", r"let value = await api.pass<api.Marker>(api.make()); api.observe(&value);", true),
     (
         "alias",
         r"let first = api.pass<api.Marker>(api.make()); let second = first; let value = await second; api.observe(&value);",
@@ -1236,11 +1232,7 @@ const CASES: &[(&str, &str, bool)] = &[
 ",
         false,
     ),
-    (
-        "returned_fresh_carrier",
-        r"let value = await api.returned_fresh_frame(); api.observe(&value);",
-        true,
-    ),
+    ("returned_fresh_carrier", r"let value = await api.returned_fresh_frame(); api.observe(&value);", true),
     (
         "same_site_nested_frames",
         r"
@@ -1288,9 +1280,7 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
         let consumer = if imported {
             execution_consumer(
                 provider,
-                &source
-                    .replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."),
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(provider, &source)
@@ -1302,15 +1292,28 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
 
         // The rejected call is reported as a whole, including its namespace qualifier.
         let rejection_site = match *name {
-            "preformed_task_fabricated_after_completion" | "same_site_independent_second" => Some("api.observe(&value)"),
-            "nullable_fresh_permission" | "nullable_dropped_permission" | "task_discarded_permission"
+            "preformed_task_fabricated_after_completion" | "same_site_independent_second" => {
+                Some("api.observe(&value)")
+            }
+            "nullable_fresh_permission"
+            | "nullable_dropped_permission"
+            | "task_discarded_permission"
             | "task_unrelated_join_permission_unavailable" => Some("api.inspect_permission(id)"),
             _ => None,
         }
-        .map(|site| if imported { site.replace("api.", "example.package.api.") } else { site.to_owned() });
+        .map(|site| {
+            if imported {
+                site.replace("api.", "example.package.api.")
+            } else {
+                site.to_owned()
+            }
+        });
 
         if let Some(rejection_site) = rejection_site {
-            assert!(diagnostics.has_errors(), "fabricated authority must be rejected, name={name}, imported={imported}");
+            assert!(
+                diagnostics.has_errors(),
+                "fabricated authority must be rejected, name={name}, imported={imported}"
+            );
 
             for diagnostic in diagnostics.iter() {
                 assert_eq!(diagnostic.kind(), bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
@@ -1319,10 +1322,14 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
                 let document = consumer.source(span.source_id()).expect("diagnostic source belongs to the consumer");
                 let start = usize::try_from(span.start().bytes()).expect("fixture offset fits the host");
                 let end = usize::try_from(span.end().bytes()).expect("fixture offset fits the host");
-                let call = document.text().rfind(&rejection_site).expect("negative control retains its checked operation");
 
-                assert!(start >= call && end <= call + rejection_site.len(),
-                    "negative control must fail at observation, name={name}, imported={imported}, span={span:?}");
+                let call =
+                    document.text().rfind(&rejection_site).expect("negative control retains its checked operation");
+
+                assert!(
+                    start >= call && end <= call + rejection_site.len(),
+                    "negative control must fail at observation, name={name}, imported={imported}, span={span:?}"
+                );
             }
         }
 
@@ -1342,14 +1349,16 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
         if let Some(expected) = normal_completion
             && !diagnostics.has_errors()
         {
-            let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
+            let dependencies =
+                crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
             assert_eq!(dependencies.normal_completion(), expected, "deferred case {name}, imported={imported}");
         }
 
         if diagnostics.has_errors() == *valid {
             failures.push(format!(
-                "{name}, imported={imported}, valid={valid}: {}", super::fixtures::diagnostic_messages(diagnostics)
+                "{name}, imported={imported}, valid={valid}: {}",
+                super::fixtures::diagnostic_messages(diagnostics)
             ));
         } else if !valid
             && !diagnostics.iter().all(|diagnostic| {
@@ -1362,11 +1371,19 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
                 )
             })
         {
-            failures.push(format!("unexpected rejection for {name}: {}", super::fixtures::diagnostic_messages(diagnostics)));
+            failures.push(format!(
+                "unexpected rejection for {name}: {}",
+                super::fixtures::diagnostic_messages(diagnostics)
+            ));
         }
     }
 
-    assert!(failures.is_empty(), "deferred cases completed: imported={imported}, count={}\n{}", cases.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "deferred cases completed: imported={imported}, count={}\n{}",
+        cases.len(),
+        failures.join("\n")
+    );
 }
 
 fn check_matrix_catalogue(names: &[&str]) {
@@ -1374,7 +1391,8 @@ fn check_matrix_catalogue(names: &[&str]) {
 }
 
 fn check_matrix_case(imported: bool, index: usize, expected: &str) {
-    static PROVIDER: std::sync::LazyLock<crate::Compilation> = std::sync::LazyLock::new(|| super::matrix::provider("deferred", API));
+    static PROVIDER: std::sync::LazyLock<crate::Compilation> =
+        std::sync::LazyLock::new(|| super::matrix::provider("deferred", API));
 
     let wait = super::matrix::Phase::start("provider-wait", "deferred", imported);
     let provider = &*PROVIDER;
@@ -1386,14 +1404,17 @@ fn check_matrix_case(imported: bool, index: usize, expected: &str) {
 
 #[test]
 fn returned_frame_contributes_its_body_only_when_executed() {
-    let provider = super::matrix::provider("returned-frame-behavior", r"
+    let provider = super::matrix::provider(
+        "returned-frame-behavior",
+        r"
         module api;
 
         struct State { ready: bool; }
         async func child(pos state: &State) -> bool { return state.ready; }
         async func replaced() -> bool { return false; }
         func factory(pos state: &State) -> Future<bool> { return child(state); }
-    ");
+    ",
+    );
 
     let source = r"
         module app;
@@ -1429,8 +1450,10 @@ fn returned_frame_contributes_its_body_only_when_executed() {
 
     for imported in [false, true] {
         let consumer = if imported {
-            execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                .replace("api.", "example.package.api."))
+            execution_consumer(
+                &provider,
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
         };
@@ -1438,19 +1461,35 @@ fn returned_frame_contributes_its_body_only_when_executed() {
         let cancellation = crate::CancellationToken::new();
         let binding = consumer.binding_context(&cancellation).expect("fixture declarations bind");
 
-        for (name, expected) in [("awaited", &["child"][..]), ("started", &["child"][..]), ("discarded", &[][..]), ("replaced", &["child"][..])] {
+        for (name, expected) in [
+            ("awaited", &["child"][..]),
+            ("started", &["child"][..]),
+            ("discarded", &[][..]),
+            ("replaced", &["child"][..]),
+        ] {
             let key = crate::test_support::source_module_function_body_key(&consumer, &["app"], name);
             let flow = consumer.storage_flow(key.clone()).expect("the frame has checked storage flow");
             let lowered = consumer.lowered_unit(key).expect("the frame use reaches lowering");
 
-            assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{name}, imported={imported}: {lowered:#?}");
+            assert!(
+                lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+                "{name}, imported={imported}: {lowered:#?}"
+            );
 
-            let called = flow.value().deferred_calls().map(|call| {
-                let declaration = call.target().declaration().expect("selected producer is a declaration");
+            let called = flow
+                .value()
+                .deferred_calls()
+                .map(|call| {
+                    let declaration = call.target().declaration().expect("selected producer is a declaration");
 
-                binding.member_name(declaration.symbol()).expect("selected declaration resolves")
-                    .expect("selected producer has a name").as_str()
-            }).filter(|name| matches!(*name, "child" | "replaced")).collect::<Vec<_>>();
+                    binding
+                        .member_name(declaration.symbol())
+                        .expect("selected declaration resolves")
+                        .expect("selected producer has a name")
+                        .as_str()
+                })
+                .filter(|name| matches!(*name, "child" | "replaced"))
+                .collect::<Vec<_>>();
 
             assert_eq!(called, expected, "{name}, imported={imported}");
         }
@@ -1476,7 +1515,8 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
             ("try await pending.start().join()", false),
             ("try await pending.start().join()", true),
         ] {
-            let source = format!(r"
+            let source = format!(
+                r"
                 module app;
                 using api;
 
@@ -1486,11 +1526,14 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
                     let value = {observation};
                     api.observe(&value);
                 }}
-            ");
+            "
+            );
 
             let consumer = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
+                execution_consumer(
+                    &provider,
+                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                )
             } else {
                 crate::test_support::with_fixture_caller(&provider, &source)
             };
@@ -1498,8 +1541,10 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
             let result = crate::test_support::source_function_lowering(&consumer, "caller");
 
             if last_completes {
-                bray_testing::assert_goal_state_diagnostic_kind(result.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    result.diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+                );
             } else {
                 assert!(result.value().is_some() && !result.diagnostics().has_errors(), "{result:#?}");
             }
@@ -1519,7 +1564,8 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
             .expect("writing fixture selections cannot fail");
     }
 
-    let source = format!(r"
+    let source = format!(
+        r"
         module app;
         using api;
 
@@ -1531,14 +1577,19 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
             let task = pending.start();
             _ = try await task.join();
         }}
-    ");
+    "
+    );
 
     for imported in [false, true] {
-        use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+        use bray_symbols::{
+            DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
+        };
 
         let consumer = if imported {
-            execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                .replace("api.", "example.package.api."))
+            execution_consumer(
+                &provider,
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            )
         } else {
             crate::test_support::with_fixture_caller(&provider, &source)
         };
@@ -1562,10 +1613,15 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
 
 #[test]
 fn fully_widened_task_result_retains_the_possible_panic_payload() {
-    use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal,
+    };
+
     use std::fmt::Write;
 
-    let provider = super::matrix::provider("fully-widened-task-report", r#"
+    let provider = super::matrix::provider(
+        "fully-widened-task-report",
+        r#"
         module api;
         struct Incident { value: &bool; }
         struct Resource
@@ -1583,16 +1639,19 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
             }
             return 7;
         }
-    "#);
+    "#,
+    );
 
     let mut choices = String::new();
 
     for index in 0..7 {
-        write!(choices, "if selector == {index} {{ yield {index}; }} else ").expect("writing fixture branches succeeds");
+        write!(choices, "if selector == {index} {{ yield {index}; }} else ")
+            .expect("writing fixture branches succeeds");
     }
 
     for (arguments, escapes) in [("&local, right", true), ("right, &local", false)] {
-        let source = format!(r"
+        let source = format!(
+            r"
             module app;
             using api;
             async func observe(pos selector: u8, pos branch: bool, pos right: &bool) -> (u8, RunResult<u8>)
@@ -1601,12 +1660,15 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
                 let local = selector == 4;
                 return (prior, await api.run(branch, {arguments}).start().join());
             }}
-        ");
+        "
+        );
 
         for imported in [false, true] {
             let consumer = if imported {
-                execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                    .replace("api.", "example.package.api."))
+                execution_consumer(
+                    &provider,
+                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                )
             } else {
                 crate::test_support::with_fixture_caller(&provider, &source)
             };
@@ -1614,8 +1676,10 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
             let flow = crate::test_support::source_function_storage_flow(&consumer, "observe");
 
             if escapes {
-                bray_testing::assert_goal_state_diagnostic_kind(flow.diagnostics(),
-                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
+                bray_testing::assert_goal_state_diagnostic_kind(
+                    flow.diagnostics(),
+                    bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+                );
             } else {
                 assert!(!flow.diagnostics().has_errors(), "imported={imported}: {:?}", flow.diagnostics());
 
@@ -1632,9 +1696,14 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
 
 #[test]
 fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
-    use bray_symbols::{DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyFailureKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, SymbolOrdinal,
+    };
 
-    let provider = super::matrix::provider("task-panic-report-propagation", r#"
+    let provider = super::matrix::provider(
+        "task-panic-report-propagation",
+        r#"
         module api;
         struct Incident { value: &bool; }
         struct Resource
@@ -1663,7 +1732,8 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         {
             return [await observe(true, left, right), await observe(false, left, right)];
         }
-    "#);
+    "#,
+    );
 
     let source = r"
         module app;
@@ -1776,35 +1846,61 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 
     for imported in [false, true] {
         let consumer = if imported {
-            execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                .replace("api.", "example.package.api."))
+            execution_consumer(
+                &provider,
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
         };
 
-        let dependency = |ordinal| DependencyRequirement::direct(
-            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
-            DependencyRequirementKind::ValueDependencies,
-        );
+        let dependency = |ordinal| {
+            DependencyRequirement::direct(
+                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(ordinal))),
+                DependencyRequirementKind::ValueDependencies,
+            )
+        };
 
-        for name in ["escaping", "escaping_catch", "escaping_return", "escaping_wrapped", "escaping_forwarded", "escaping_selected_late"] {
+        for name in [
+            "escaping",
+            "escaping_catch",
+            "escaping_return",
+            "escaping_wrapped",
+            "escaping_forwarded",
+            "escaping_selected_late",
+        ] {
             let escaping = crate::test_support::source_function_storage_flow(&consumer, name);
 
-            bray_testing::assert_goal_state_diagnostic_kind(escaping.diagnostics(),
-                bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
+            bray_testing::assert_goal_state_diagnostic_kind(
+                escaping.diagnostics(),
+                bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
+            );
         }
 
-        for name in ["independent", "independent_catch", "independent_return", "independent_wrapped", "independent_forwarded", "independent_selected_late", "discarded"] {
+        for name in [
+            "independent",
+            "independent_catch",
+            "independent_return",
+            "independent_wrapped",
+            "independent_forwarded",
+            "independent_selected_late",
+            "discarded",
+        ] {
             let independent = crate::test_support::source_function_lowering(&consumer, name);
 
-            assert!(independent.value().is_some() && !independent.diagnostics().has_errors(),
-                "{name}, imported={imported}: {independent:#?}");
+            assert!(
+                independent.value().is_some() && !independent.diagnostics().has_errors(),
+                "{name}, imported={imported}: {independent:#?}"
+            );
         }
 
         for name in ["return_left", "propagate_right", "catch_left"] {
             let lowered = crate::test_support::source_function_lowering(&consumer, name);
 
-            assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{name}, imported={imported}: {lowered:#?}");
+            assert!(
+                lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+                "{name}, imported={imported}: {lowered:#?}"
+            );
 
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
@@ -1813,13 +1909,19 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
             if name == "propagate_right" {
                 let rows = summary.failure_outcomes().expect("propagated report has a panic outcome");
 
-                let borrowed = rows.iter().filter(|row| row.kind == Some(DependencyFailureKind::Panic))
-                    .filter_map(|row| row.report.as_deref()).filter(|report| !report.is_empty()).collect::<Vec<_>>();
+                let borrowed = rows
+                    .iter()
+                    .filter(|row| row.kind == Some(DependencyFailureKind::Panic))
+                    .filter_map(|row| row.report.as_deref())
+                    .filter(|report| !report.is_empty())
+                    .collect::<Vec<_>>();
 
                 assert!(!borrowed.is_empty(), "{name}, imported={imported}: {rows:#?}");
 
-                assert!(borrowed.iter().all(|report| *report == [dependency(1)]),
-                    "{name}, imported={imported}: {borrowed:#?}");
+                assert!(
+                    borrowed.iter().all(|report| *report == [dependency(1)]),
+                    "{name}, imported={imported}: {borrowed:#?}"
+                );
             } else {
                 assert_eq!(summary.requirements(), &[dependency(0)], "{name}, imported={imported}");
             }
@@ -1834,11 +1936,19 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         let mut carried = std::collections::BTreeSet::new();
 
         for payload in summary.captured_values().iter().flat_map(|row| &*row.report_payloads) {
-            let [bray_symbols::DependencyProjection::Element(term), bray_symbols::DependencyProjection::UnionPayloadField { .. }] =
-                payload.destination.projections() else { panic!("report retains its precise array component: {payload:?}"); };
+            let [
+                bray_symbols::DependencyProjection::Element(term),
+                bray_symbols::DependencyProjection::UnionPayloadField { .. },
+            ] = payload.destination.projections()
+            else {
+                panic!("report retains its precise array component: {payload:?}");
+            };
 
-            let index = values.constant_term_integer(*term).and_then(|value| value.to_u64())
-                .and_then(|index| u32::try_from(index).ok()).expect("array report selector is a checked ordinal");
+            let index = values
+                .constant_term_integer(*term)
+                .and_then(|value| value.to_u64())
+                .and_then(|index| u32::try_from(index).ok())
+                .expect("array report selector is a checked ordinal");
 
             if !payload.requirements.is_empty() {
                 assert_eq!(payload.requirements.as_ref(), &[dependency(index)], "imported={imported}: {payload:?}");
@@ -1865,11 +1975,16 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
             .expect("writing fixture branches cannot fail");
     }
 
-    let provider = super::matrix::provider("task-result-kind-budget", &format!(r"
+    let provider = super::matrix::provider(
+        "task-result-kind-budget",
+        &format!(
+            r"
         module api;
         struct Cell {{ {fields} }}
         async func stop(pos selector: u8, pos target: &mut Cell) {{ {panics} loop {{}} }}
-    "));
+    "
+        ),
+    );
 
     let source = r"
         module app;
@@ -1885,8 +2000,10 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
         use bray_symbols::DependencyFailureKind;
 
         let consumer = if imported {
-            execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                .replace("api.", "example.package.api."))
+            execution_consumer(
+                &provider,
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
         };
@@ -1898,32 +2015,50 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
 
         assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
 
-        let await_site = unit.value().tree().expressions().find_map(|(id, expression)| {
-            matches!(expression, BoundExpression::Await(_)).then_some(id.into())
-        }).expect("caller awaits the task observation");
+        let await_site = unit
+            .value()
+            .tree()
+            .expressions()
+            .find_map(|(id, expression)| matches!(expression, BoundExpression::Await(_)).then_some(id.into()))
+            .expect("caller awaits the task observation");
 
         let outcomes = flow.value().task_outcome_mutations(await_site).map(|(outcome, _)| outcome).collect::<Vec<_>>();
 
-        assert!(outcomes.contains(&StorageTaskOutcome::Abnormal {
-            depth: 0,
-            kind: DependencyFailureKind::Panic,
-            row: None,
-        }), "panic rows share one group, imported={imported}: {outcomes:?}");
+        assert!(
+            outcomes.contains(&StorageTaskOutcome::Abnormal {
+                depth: 0,
+                kind: DependencyFailureKind::Panic,
+                row: None,
+            }),
+            "panic rows share one group, imported={imported}: {outcomes:?}"
+        );
 
-        assert!(outcomes.iter().any(|outcome| matches!(outcome, StorageTaskOutcome::Abnormal {
-            depth: 0,
-            kind: DependencyFailureKind::Cancellation,
-            ..
-        })), "the cancellation group remains reachable, imported={imported}: {outcomes:?}");
+        assert!(
+            outcomes.iter().any(|outcome| matches!(
+                outcome,
+                StorageTaskOutcome::Abnormal {
+                    depth: 0,
+                    kind: DependencyFailureKind::Cancellation,
+                    ..
+                }
+            )),
+            "the cancellation group remains reachable, imported={imported}: {outcomes:?}"
+        );
 
-        assert!(!outcomes.iter().any(|outcome| matches!(outcome, StorageTaskOutcome::Completed { .. } | StorageTaskOutcome::Widened)),
-            "the noncompleting body publishes only the two abnormal kinds, imported={imported}: {outcomes:?}");
+        assert!(
+            !outcomes
+                .iter()
+                .any(|outcome| matches!(outcome, StorageTaskOutcome::Completed { .. } | StorageTaskOutcome::Widened)),
+            "the noncompleting body publishes only the two abnormal kinds, imported={imported}: {outcomes:?}"
+        );
     }
 }
 
 #[test]
 fn task_observation_keeps_the_selected_panic_row() {
-    let provider = super::matrix::provider("task-panic-rows", r#"
+    let provider = super::matrix::provider(
+        "task-panic-rows",
+        r#"
         module api;
         struct Cell { mut value: bool; }
 
@@ -1933,7 +2068,8 @@ fn task_observation_keeps_the_selected_panic_row() {
             right.value = false;
             panic("right");
         }
-    "#);
+    "#,
+    );
 
     let source = r"
         module app;
@@ -1957,8 +2093,10 @@ fn task_observation_keeps_the_selected_panic_row() {
         use bray_bound_tree::StorageTaskOutcome;
 
         let consumer = if imported {
-            execution_consumer(&provider, &source.replace("using api;", "using example.package.api;")
-                .replace("api.", "example.package.api."))
+            execution_consumer(
+                &provider,
+                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
         };
@@ -1971,28 +2109,40 @@ fn task_observation_keeps_the_selected_panic_row() {
 
             assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "{lowered:#?}");
 
-            unit.value().tree().expressions().filter_map(|(expression, node)| {
-                let bray_bound_tree::BoundExpression::Await(_) = node else { return None; };
+            unit.value()
+                .tree()
+                .expressions()
+                .filter_map(|(expression, node)| {
+                    let bray_bound_tree::BoundExpression::Await(_) = node else {
+                        return None;
+                    };
 
-                let mut rows = Vec::new();
+                    let mut rows = Vec::new();
 
-                for (outcome, _) in flow.value().task_outcome_mutations(expression.into()) {
-                    match outcome {
-                        StorageTaskOutcome::Abnormal { depth: 0, kind: bray_symbols::DependencyFailureKind::Panic, row } => {
-                            rows.push(row.expect("a reached panic retains its body row"));
+                    for (outcome, _) in flow.value().task_outcome_mutations(expression.into()) {
+                        match outcome {
+                            StorageTaskOutcome::Abnormal {
+                                depth: 0,
+                                kind: bray_symbols::DependencyFailureKind::Panic,
+                                row,
+                            } => {
+                                rows.push(row.expect("a reached panic retains its body row"));
+                            }
+                            StorageTaskOutcome::Completed { .. } => panic!("the panicking task has no normal output"),
+                            _ => {}
                         }
-                        StorageTaskOutcome::Completed { .. } => panic!("the panicking task has no normal output"),
-                        _ => {}
                     }
-                }
 
-                Some(rows)
-            }).collect::<Vec<_>>()
+                    Some(rows)
+                })
+                .collect::<Vec<_>>()
         };
 
         let selected = panic_rows("selected");
 
-        let [left, right] = selected.as_slice() else { panic!("each guard arm awaits once: {selected:?}"); };
+        let [left, right] = selected.as_slice() else {
+            panic!("each guard arm awaits once: {selected:?}");
+        };
 
         let ([left], [right]) = (left.as_slice(), right.as_slice()) else {
             panic!("each guard selects one body panic: {selected:?}");
@@ -2231,9 +2381,21 @@ fn private_formal_task_admission_preserves_only_its_carrier() {
 
     let cases = [
         ("tuple_owned", r"let value = await api.formal_tuple((api.make(), 0), choice); api.observe(&value.0);", true),
-        ("array_owned", r"let input: [api.Marker; 2] = [api.Marker {}, api.make()]; let value = await api.formal_array(input, choice); api.observe(&value[1]);", true),
-        ("tuple_fabricated", r"let unrelated = api.make(); let value = await api.formal_tuple((api.Marker {}, 0), choice); api.observe(&value.0);", false),
-        ("array_fabricated", r"let unrelated = api.make(); let input: [api.Marker; 2] = [api.Marker {}, api.Marker {}]; let value = await api.formal_array(input, choice); api.observe(&value[1]);", false),
+        (
+            "array_owned",
+            r"let input: [api.Marker; 2] = [api.Marker {}, api.make()]; let value = await api.formal_array(input, choice); api.observe(&value[1]);",
+            true,
+        ),
+        (
+            "tuple_fabricated",
+            r"let unrelated = api.make(); let value = await api.formal_tuple((api.Marker {}, 0), choice); api.observe(&value.0);",
+            false,
+        ),
+        (
+            "array_fabricated",
+            r"let unrelated = api.make(); let input: [api.Marker; 2] = [api.Marker {}, api.Marker {}]; let value = await api.formal_array(input, choice); api.observe(&value[1]);",
+            false,
+        ),
     ];
 
     for imported in [false, true] {

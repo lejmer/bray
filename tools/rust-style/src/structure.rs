@@ -6,9 +6,7 @@ use ra_ap_syntax::ast::{HasModuleItem, HasVisibility};
 use ra_ap_syntax::{AstNode, TextSize, ast};
 
 use super::diagnostic::{Diagnostic, Rule};
-use super::source::{
-    line_offsets_in_range, production_line_offsets, range_is_test_only, test_only_ranges,
-};
+use super::source::{line_offsets_in_range, production_line_offsets, range_is_test_only, test_only_ranges};
 
 const MODULE_LINE_WARNING: usize = 800;
 const FUNCTION_LINE_LIMIT: usize = 250;
@@ -30,11 +28,7 @@ pub(super) fn check(path: &Path, source: &str, file: &ast::SourceFile) -> Vec<Di
     diagnostics
 }
 
-fn check_module_size(
-    source: &str,
-    test_ranges: &[ra_ap_syntax::TextRange],
-    diagnostics: &mut Vec<Diagnostic>,
-) {
+fn check_module_size(source: &str, test_ranges: &[ra_ap_syntax::TextRange], diagnostics: &mut Vec<Diagnostic>) {
     let offsets = production_line_offsets(source, test_ranges);
 
     if offsets.len() <= MODULE_LINE_WARNING {
@@ -104,11 +98,7 @@ fn check_legacy_layout(path: &Path, diagnostics: &mut Vec<Diagnostic>) {
 }
 
 fn check_repeated_module_prefix(path: &Path, diagnostics: &mut Vec<Diagnostic>) {
-    let Some(parent) = path
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|name| name.to_str())
-    else {
+    let Some(parent) = path.parent().and_then(Path::file_name).and_then(|name| name.to_str()) else {
         return;
     };
 
@@ -123,9 +113,7 @@ fn check_repeated_module_prefix(path: &Path, diagnostics: &mut Vec<Diagnostic>) 
     if stem.starts_with(&format!("{parent}_")) {
         diagnostics.push(
             Diagnostic::new(Rule::RepeatedModulePrefix, TextSize::new(0))
-                .with_message(format!(
-                    "submodule filename `{stem}` repeats parent module `{parent}`"
-                ))
+                .with_message(format!("submodule filename `{stem}` repeats parent module `{parent}`"))
                 .with_help(
                     "name the file for its local concept; the containing directory already \
                      supplies the parent module context",
@@ -159,11 +147,7 @@ fn check_thin_items(file: &ast::SourceFile, rule: Rule, diagnostics: &mut Vec<Di
             _ => panic!("thin-root checks require a thin-root rule"),
         };
 
-        diagnostics.push(
-            Diagnostic::new(rule, range.start())
-                .with_help(help)
-                .for_item(range),
-        );
+        diagnostics.push(Diagnostic::new(rule, range.start()).with_help(help).for_item(range));
     }
 }
 
@@ -179,11 +163,8 @@ fn check_wildcard_imports(file: &ast::SourceFile, diagnostics: &mut Vec<Diagnost
     for use_item in file.syntax().descendants().filter_map(ast::Use::cast) {
         let range = use_item.syntax().text_range();
 
-        for wildcard in use_item
-            .syntax()
-            .descendants()
-            .filter_map(ast::UseTree::cast)
-            .filter_map(|tree| tree.star_token())
+        for wildcard in
+            use_item.syntax().descendants().filter_map(ast::UseTree::cast).filter_map(|tree| tree.star_token())
         {
             diagnostics.push(
                 Diagnostic::new(Rule::WildcardImport, wildcard.text_range().start())
@@ -210,10 +191,7 @@ mod tests {
     fn rules(path: &Path, source: &str) -> Vec<Rule> {
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        check(path, source, &file)
-            .into_iter()
-            .map(|diagnostic| diagnostic.rule)
-            .collect()
+        check(path, source, &file).into_iter().map(|diagnostic| diagnostic.rule).collect()
     }
 
     #[test]
@@ -236,9 +214,7 @@ mod tests {
         let boundary_body = "    consume();\n".repeat(FUNCTION_LINE_LIMIT - 2);
         let boundary_source = format!("fn example() {{\n{boundary_body}}}\n");
 
-        assert!(
-            !rules(Path::new("example.rs"), &boundary_source).contains(&Rule::FunctionTooLarge)
-        );
+        assert!(!rules(Path::new("example.rs"), &boundary_source).contains(&Rule::FunctionTooLarge));
 
         let oversized_body = "    consume();\n".repeat(FUNCTION_LINE_LIMIT - 1);
         let source = format!("fn example() {{\n{oversized_body}}}\n");
@@ -249,13 +225,9 @@ mod tests {
 
         assert!(!rules(Path::new("example.rs"), &test_source).contains(&Rule::FunctionTooLarge));
 
-        assert!(
-            !rules(Path::new("tests/integration.rs"), &source).contains(&Rule::FunctionTooLarge)
-        );
+        assert!(!rules(Path::new("tests/integration.rs"), &source).contains(&Rule::FunctionTooLarge));
 
-        assert!(
-            !rules(Path::new("src/example/tests.rs"), &source).contains(&Rule::FunctionTooLarge)
-        );
+        assert!(!rules(Path::new("src/example/tests.rs"), &source).contains(&Rule::FunctionTooLarge));
     }
 
     #[test]
@@ -285,26 +257,15 @@ macro_rules! helper {
         let mut compliant_diagnostics = Vec::new();
         let mut invalid_diagnostics = Vec::new();
 
-        check_thin_items(
-            &compliant_file,
-            Rule::NonThinModuleRoot,
-            &mut compliant_diagnostics,
-        );
+        check_thin_items(&compliant_file, Rule::NonThinModuleRoot, &mut compliant_diagnostics);
 
-        check_thin_items(
-            &invalid_file,
-            Rule::NonThinModuleRoot,
-            &mut invalid_diagnostics,
-        );
+        check_thin_items(&invalid_file, Rule::NonThinModuleRoot, &mut invalid_diagnostics);
 
         assert_eq!(compliant_diagnostics, []);
         assert_eq!(invalid_diagnostics.len(), 4);
 
         assert_eq!(
-            rules(Path::new("lib.rs"), invalid)
-                .into_iter()
-                .filter(|rule| *rule == Rule::NonThinLibRoot)
-                .count(),
+            rules(Path::new("lib.rs"), invalid).into_iter().filter(|rule| *rule == Rule::NonThinLibRoot).count(),
             4
         );
     }
@@ -324,10 +285,7 @@ pub use visible::{self, *};
 ";
 
         assert_eq!(
-            rules(Path::new("example.rs"), source)
-                .into_iter()
-                .filter(|rule| *rule == Rule::WildcardImport)
-                .count(),
+            rules(Path::new("example.rs"), source).into_iter().filter(|rule| *rule == Rule::WildcardImport).count(),
             2
         );
     }

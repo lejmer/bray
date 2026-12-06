@@ -86,16 +86,8 @@ pub struct DiagnosticInterfaceDependency {
 
 impl DiagnosticInterfaceDependency {
     /// Creates an exact dependency identity.
-    pub const fn new(
-        package: DiagnosticName,
-        product: DiagnosticName,
-        content: [u8; 32],
-    ) -> Self {
-        Self {
-            package,
-            product,
-            content,
-        }
+    pub const fn new(package: DiagnosticName, product: DiagnosticName, content: [u8; 32]) -> Self {
+        Self { package, product, content }
     }
 
     /// Returns the dependency package identity.

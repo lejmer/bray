@@ -115,10 +115,8 @@ impl NativeProcessCommand {
         self.command.stdout(self.stdout.into_stdio());
         self.command.stderr(self.stderr.into_stdio());
 
-        let child = self
-            .command
-            .spawn()
-            .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSpawn, &error))?;
+        let child =
+            self.command.spawn().map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSpawn, &error))?;
 
         Ok(NativeChildProcess { child })
     }
@@ -134,30 +132,20 @@ impl NativeProcessCommand {
         self.command.stdout(Stdio::piped());
         self.command.stderr(Stdio::piped());
 
-        let mut child = self
-            .command
-            .spawn()
-            .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSpawn, &error))?;
+        let mut child =
+            self.command.spawn().map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSpawn, &error))?;
 
-        let input_writer = input.and_then(|input| {
-            child
-                .stdin
-                .take()
-                .map(|mut stdin| std::thread::spawn(move || stdin.write_all(&input)))
-        });
+        let input_writer = input
+            .and_then(|input| child.stdin.take().map(|mut stdin| std::thread::spawn(move || stdin.write_all(&input))));
 
-        let output = child
-            .wait_with_output()
-            .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessWait, &error))?;
+        let output =
+            child.wait_with_output().map_err(|error| PlatformError::from_io(PlatformOperation::ProcessWait, &error))?;
 
         if let Some(writer) = input_writer {
             writer
                 .join()
                 .map_err(|_| {
-                    PlatformError::new(
-                        PlatformOperation::ProcessWait,
-                        PlatformErrorKind::Io(std::io::ErrorKind::Other),
-                    )
+                    PlatformError::new(PlatformOperation::ProcessWait, PlatformErrorKind::Io(std::io::ErrorKind::Other))
                 })?
                 .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessWait, &error))?;
         }
@@ -232,9 +220,7 @@ impl NativeChildProcess {
 
     /// Requests forceful host termination.
     pub fn terminate(&mut self) -> Result<(), PlatformError> {
-        self.child
-            .kill()
-            .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSignal, &error))
+        self.child.kill().map_err(|error| PlatformError::from_io(PlatformOperation::ProcessSignal, &error))
     }
 
     /// Reaps the child after it terminates.
@@ -321,9 +307,7 @@ impl NativePipeReader {
                 Self::Stderr(reader) => reader.num_ready_bytes()?,
             };
 
-            usize::try_from(ready)
-                .unwrap_or(usize::MAX)
-                .min(buffer.len())
+            usize::try_from(ready).unwrap_or(usize::MAX).min(buffer.len())
         };
 
         #[cfg(windows)]
@@ -394,9 +378,7 @@ mod tests {
 
         command.stdout(NativeStdio::Piped);
 
-        let mut child = command
-            .spawn()
-            .unwrap_or_else(|error| panic!("test child must spawn: {error:?}"));
+        let mut child = command.spawn().unwrap_or_else(|error| panic!("test child must spawn: {error:?}"));
 
         let Some(mut output) = child.take_stdout() else {
             panic!("piped output must be owned by the parent");
@@ -404,17 +386,17 @@ mod tests {
 
         let mut bytes = Vec::new();
 
-        output
-            .read_to_end(&mut bytes)
-            .unwrap_or_else(|error| panic!("test output must be readable: {error:?}"));
+        output.read_to_end(&mut bytes).unwrap_or_else(|error| panic!("test output must be readable: {error:?}"));
 
-        let status = child
-            .wait()
-            .unwrap_or_else(|error| panic!("test child must be reaped: {error:?}"));
+        let status = child.wait().unwrap_or_else(|error| panic!("test child must be reaped: {error:?}"));
 
         assert!(status.success());
 
-        let expected: &[u8] = if cfg!(target_os = "windows") { b"bray\r\n" } else { b"bray" };
+        let expected: &[u8] = if cfg!(target_os = "windows") {
+            b"bray\r\n"
+        } else {
+            b"bray"
+        };
 
         assert_eq!(bytes, expected);
     }
@@ -425,16 +407,11 @@ mod tests {
             let mut command = NativeProcessCommand::new("cmd")
                 .unwrap_or_else(|error| panic!("test command must be valid: {error:?}"));
 
-            command
-                .arg("/D")
-                .arg("/V:ON")
-                .arg("/C")
-                .arg("set /p input=& echo !input!");
+            command.arg("/D").arg("/V:ON").arg("/C").arg("set /p input=& echo !input!");
 
             command
         } else {
-            NativeProcessCommand::new("cat")
-                .unwrap_or_else(|error| panic!("test command must be valid: {error:?}"))
+            NativeProcessCommand::new("cat").unwrap_or_else(|error| panic!("test command must be valid: {error:?}"))
         };
 
         let output = command
@@ -443,7 +420,11 @@ mod tests {
 
         assert!(output.status().success());
 
-        let expected: &[u8] = if cfg!(target_os = "windows") { b"bray\r\n" } else { b"bray\n" };
+        let expected: &[u8] = if cfg!(target_os = "windows") {
+            b"bray\r\n"
+        } else {
+            b"bray\n"
+        };
 
         assert_eq!(output.stdout(), expected);
         assert!(output.stderr().is_empty());

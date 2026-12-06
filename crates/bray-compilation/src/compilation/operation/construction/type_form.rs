@@ -1,8 +1,7 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
 use bray_checker::{
-    ConstructionInputSurface, ImplementationSelectionEvidence, OperationCandidate,
-    OperationCandidateState,
+    ConstructionInputSurface, ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState,
 };
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::DiagnosticBag;
@@ -32,22 +31,11 @@ impl Compilation {
             return Ok(None);
         };
 
-        let member_key =
-            CompilerKnownDeclarationKey::try_new("StorageCreate").ok_or_else(|| {
-                operation_contract_failure(
-                    key,
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let member_key = CompilerKnownDeclarationKey::try_new("StorageCreate").ok_or_else(|| {
+            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
-        let selected = selected_storage_callable(
-            self,
-            binding_context,
-            *storage,
-            *target,
-            &member_key,
-            cancellation,
-        )?;
+        let selected = selected_storage_callable(self, binding_context, *storage, *target, &member_key, cancellation)?;
 
         *diagnostics = diagnostics.merged(selected.diagnostics());
 
@@ -55,9 +43,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let callable_type = binding_context
-            .semantic_values()
-            .type_data(resolved_signature.callable_type());
+        let callable_type = binding_context.semantic_values().type_data(resolved_signature.callable_type());
 
         let TypeData::Callable(callable_type) = callable_type else {
             return Err(operation_contract_failure(
@@ -80,33 +66,20 @@ impl Compilation {
         let mut state = OperationCandidateState::Available;
         let mut surfaces = Vec::with_capacity(resolved_signature.parameters().len());
 
-        for (parameter, parameter_type) in resolved_signature
-            .parameters()
-            .iter()
-            .zip(callable_type.parameters())
-        {
+        for (parameter, parameter_type) in resolved_signature.parameters().iter().zip(callable_type.parameters()) {
             let parameter_type_id = parameter.ty();
             let parameter = parameter.parameter();
 
-            let record = binding_context
-                .symbols()
-                .callable_parameter(parameter)
-                .ok_or_else(|| {
-                    symbol_contract_failure(
-                        parameter.into(),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                    )
-                })?;
+            let record = binding_context.symbols().callable_parameter(parameter).ok_or_else(|| {
+                symbol_contract_failure(parameter.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
             if record.default_presence() == RuntimeDefaultPresence::Recovered {
                 state = OperationCandidateState::Recovered;
             }
 
             let name = SymbolName::try_new(parameter_type.name().as_str()).ok_or_else(|| {
-                symbol_contract_failure(
-                    parameter.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
+                symbol_contract_failure(parameter.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
             })?;
 
             surfaces.push(ConstructionInputSurface::new(
@@ -114,9 +87,7 @@ impl Compilation {
                 name,
                 parameter_type.position(),
                 parameter_type_id,
-                record
-                    .default_provider()
-                    .map(DefaultValueProvider::CallableParameter),
+                record.default_provider().map(DefaultValueProvider::CallableParameter),
                 record.ordinal(),
             ));
         }
@@ -127,9 +98,7 @@ impl Compilation {
             witness: *witness,
         };
 
-        let implementation = binding_context
-            .semantic_values()
-            .implementation_instance_data(*witness);
+        let implementation = binding_context.semantic_values().implementation_instance_data(*witness);
 
         let key = binding_context
             .symbol_key(implementation.definition().into_any())
@@ -143,17 +112,11 @@ impl Compilation {
 
         // The candidate owns the shared key returned by the immutable symbol table.
         Ok(Some(
-            OperationCandidate::symbol_construction(
-                key.clone(),
-                target,
-                result_type,
-                surfaces,
-                state,
-            )
-            .with_implementation_selections([ImplementationSelectionEvidence::new(
-                *requirement,
-                ImplementationSelection::Selected(*witness),
-            )]),
+            OperationCandidate::symbol_construction(key.clone(), target, result_type, surfaces, state)
+                .with_implementation_selections([ImplementationSelectionEvidence::new(
+                    *requirement,
+                    ImplementationSelection::Selected(*witness),
+                )]),
         ))
     }
 }

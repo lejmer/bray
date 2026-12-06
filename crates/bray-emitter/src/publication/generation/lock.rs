@@ -23,11 +23,7 @@ impl ProductPublicationLock {
         file.lock().map_err(|error| {
             storage_failure(
                 planned,
-                StorageError::io(
-                    &metadata.join("publication.lock"),
-                    StorageOperation::Lock,
-                    error,
-                ),
+                StorageError::io(&metadata.join("publication.lock"), StorageOperation::Lock, error),
             )
         })?;
 

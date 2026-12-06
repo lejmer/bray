@@ -14,35 +14,26 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             "package {} is provided by more than one loaded interface",
             format_english_quoted_text(package.as_str())
         ),
-        Problem::SymbolCapacityExceeded { actual, maximum } => format!(
-            "imported symbols require {actual} compilation identities, but the supported maximum is {maximum}"
-        ),
+        Problem::SymbolCapacityExceeded { actual, maximum } => {
+            format!("imported symbols require {actual} compilation identities, but the supported maximum is {maximum}")
+        }
         Problem::DuplicateExternalIdentity(identity) => format!(
             "external symbol identity {} is defined more than once",
             format_english_interface_symbol_identity(identity)
         ),
-        Problem::RelationshipSymbolOutOfBounds { interface, symbol } => format!(
-            "relationship in loaded interface {interface} references missing symbol record {symbol}"
-        ),
-        Problem::InvalidRelationshipKinds {
-            relationship,
-            owner,
-            member,
-        } => format!(
+        Problem::RelationshipSymbolOutOfBounds { interface, symbol } => {
+            format!("relationship in loaded interface {interface} references missing symbol record {symbol}")
+        }
+        Problem::InvalidRelationshipKinds { relationship, owner, member } => format!(
             "{} relationship cannot connect a {} owner to a {} member",
             format_english_interface_relationship_kind(*relationship),
             format_english_interface_symbol_kind(*owner),
             format_english_interface_symbol_kind(*member)
         ),
-        Problem::RelationshipContainmentMismatch { owner, member } => format!(
-            "relationship from symbol {owner} to symbol {member} disagrees with the member identity"
-        ),
-        Problem::NonCanonicalRelationshipOrdinal {
-            relationship,
-            owner,
-            expected,
-            actual,
-        } => format!(
+        Problem::RelationshipContainmentMismatch { owner, member } => {
+            format!("relationship from symbol {owner} to symbol {member} disagrees with the member identity")
+        }
+        Problem::NonCanonicalRelationshipOrdinal { relationship, owner, expected, actual } => format!(
             "{} relationship for owner {owner} has ordinal {actual}, but ordinal {expected} is required",
             format_english_interface_relationship_kind(*relationship)
         ),
@@ -54,32 +45,27 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             "{} symbol {symbol} has more than one containment relationship",
             format_english_interface_symbol_kind(*kind)
         ),
-        Problem::LookupOwnerOutOfBounds { interface, owner } => format!(
-            "lookup in loaded interface {interface} references missing owner record {owner}"
-        ),
-        Problem::InvalidLookupOwner { owner, kind } => format!(
-            "{} symbol {owner} cannot own an exported name lookup",
-            format_english_interface_symbol_kind(*kind)
-        ),
+        Problem::LookupOwnerOutOfBounds { interface, owner } => {
+            format!("lookup in loaded interface {interface} references missing owner record {owner}")
+        }
+        Problem::InvalidLookupOwner { owner, kind } => {
+            format!("{} symbol {owner} cannot own an exported name lookup", format_english_interface_symbol_kind(*kind))
+        }
         Problem::MissingLookupTarget(identity) => format!(
             "exported lookup target {} is not defined by the loaded interfaces",
             format_english_interface_symbol_identity(identity)
         ),
-        Problem::DuplicateLookupName { owner, name } => format!(
-            "lookup owner {owner} exports name {} more than once",
-            format_english_quoted_text(name.as_str())
-        ),
-        Problem::UnsupportedSymbolKind(kind) => format!(
-            "{} cannot be represented as an imported symbol",
-            format_english_interface_symbol_kind(*kind)
-        ),
+        Problem::DuplicateLookupName { owner, name } => {
+            format!("lookup owner {owner} exports name {} more than once", format_english_quoted_text(name.as_str()))
+        }
+        Problem::UnsupportedSymbolKind(kind) => {
+            format!("{} cannot be represented as an imported symbol", format_english_interface_symbol_kind(*kind))
+        }
         Problem::InvalidRecordRelationships { symbol, kind } => format!(
             "relationships for {} symbol {symbol} do not form a valid record",
             format_english_interface_symbol_kind(*kind)
         ),
-        Problem::SurfaceNonLibraryProduct => {
-            "package interface describes a product that is not a library".to_owned()
-        }
+        Problem::SurfaceNonLibraryProduct => "package interface describes a product that is not a library".to_owned(),
         Problem::SurfaceDependencyCountOverflow => {
             "package interface has too many dependencies for compact identities".to_owned()
         }
@@ -87,9 +73,9 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             "package interface lists dependency package {} more than once",
             format_english_quoted_text(package.as_str())
         ),
-        Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => format!(
-            "package-interface symbol record {current} does not sort after record {previous}"
-        ),
+        Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => {
+            format!("package-interface symbol record {current} does not sort after record {previous}")
+        }
         Problem::SurfaceIdentity(cause) => format_english_identity_surface_problem(*cause),
         Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => format!(
             "{} relationship from symbol {} to symbol {} references a record outside the identity table",
@@ -127,28 +113,27 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         Problem::SurfaceInvalidDirectExportTarget(target) => {
             format!("direct export target record {target} is not contained by its export owner")
         }
-        Problem::SurfaceDirectExportVisibilityMismatch {
-            name,
-            expected_public,
-            actual_public,
-        } => {
+        Problem::SurfaceDirectExportVisibilityMismatch { name, expected_public, actual_public } => {
             let expected = if *expected_public {
                 "public"
             } else {
                 "internal"
             };
 
-            let actual = if *actual_public { "public" } else { "internal" };
+            let actual = if *actual_public {
+                "public"
+            } else {
+                "internal"
+            };
 
             format!(
                 "compiled declaration {} is {expected}, but its lookup is {actual}",
                 format_english_quoted_text(name.as_str())
             )
         }
-        Problem::SurfaceDuplicateExportName { owner, name } => format!(
-            "lookup owner {owner} exports name {} more than once",
-            format_english_quoted_text(name.as_str())
-        ),
+        Problem::SurfaceDuplicateExportName { owner, name } => {
+            format!("lookup owner {owner} exports name {} more than once", format_english_quoted_text(name.as_str()))
+        }
     }
 }
 
@@ -159,12 +144,10 @@ fn format_english_identity_surface_problem(
 
     match problem {
         Problem::Empty => "package-interface identity table is empty".to_owned(),
-        Problem::SymbolCountOverflow => {
-            "package-interface identity table exceeds compact symbol identities".to_owned()
+        Problem::SymbolCountOverflow => "package-interface identity table exceeds compact symbol identities".to_owned(),
+        Problem::NonCanonicalSymbolId { expected, actual } => {
+            format!("package-interface symbol record has identity {actual}, but its table position requires {expected}")
         }
-        Problem::NonCanonicalSymbolId { expected, actual } => format!(
-            "package-interface symbol record has identity {actual}, but its table position requires {expected}"
-        ),
         Problem::MissingPackageRoot { actual } => format!(
             "package-interface identity table starts with a {} symbol instead of a package root",
             format_english_interface_symbol_kind(actual)
@@ -175,11 +158,7 @@ fn format_english_identity_surface_problem(
         Problem::PackageIdentityMismatch { symbol } => {
             format!("symbol record {symbol} belongs to another package")
         }
-        Problem::SymbolKindMismatch {
-            symbol,
-            declared,
-            keyed,
-        } => format!(
+        Problem::SymbolKindMismatch { symbol, declared, keyed } => format!(
             "symbol record {symbol} declares category {}, but its identity encodes {}",
             format_english_interface_symbol_kind(declared),
             format_english_interface_symbol_kind(keyed)
@@ -193,9 +172,9 @@ fn format_english_identity_surface_problem(
         Problem::InvalidContainer { symbol, container } => {
             format!("symbol record {symbol} names missing, later, or cyclic container {container}")
         }
-        Problem::ContainerKeyMismatch { symbol, container } => format!(
-            "symbol record {symbol} names container {container}, but its external identity names another owner"
-        ),
+        Problem::ContainerKeyMismatch { symbol, container } => {
+            format!("symbol record {symbol} names container {container}, but its external identity names another owner")
+        }
         Problem::UnexpectedRoot { symbol, kind } => format!(
             "symbol record {symbol} introduces an unexpected {} root",
             format_english_interface_symbol_kind(kind)
@@ -209,17 +188,14 @@ pub(crate) fn format_english_interface_semantic_problem(
     use bray_diagnostics::DiagnosticInterfaceSemanticProblem as Problem;
 
     match problem {
-        Problem::UnresolvedSymbol(reference) => format!(
-            "semantic content references unavailable {}",
-            format_english_interface_symbol_reference(reference)
-        ),
+        Problem::UnresolvedSymbol(reference) => {
+            format!("semantic content references unavailable {}", format_english_interface_symbol_reference(reference))
+        }
         Problem::InvalidSymbolKind(reference) => format!(
             "semantic content uses {} as an incompatible declaration category",
             format_english_interface_symbol_reference(reference)
         ),
-        Problem::UnresolvedValueGraph => {
-            "semantic values contain an unresolved dependency cycle".to_owned()
-        }
+        Problem::UnresolvedValueGraph => "semantic values contain an unresolved dependency cycle".to_owned(),
         Problem::SemanticContent(problem) => format_english_semantic_content_problem(problem),
     }
 }
@@ -231,29 +207,20 @@ pub(crate) fn format_english_interface_symbol_reference(
 
     match reference {
         Reference::Local(symbol) => format!("local symbol record {symbol}"),
-        Reference::Dependency {
-            dependency,
-            identity,
-        } => format!(
-            "symbol {} from dependency slot {dependency}",
-            format_english_interface_symbol_identity(identity)
-        ),
-        Reference::CompilerKnown(identity) => format!(
-            "compiler-provided declaration {}",
-            format_english_interface_symbol_identity(identity)
-        ),
+        Reference::Dependency { dependency, identity } => {
+            format!("symbol {} from dependency slot {dependency}", format_english_interface_symbol_identity(identity))
+        }
+        Reference::CompilerKnown(identity) => {
+            format!("compiler-provided declaration {}", format_english_interface_symbol_identity(identity))
+        }
     }
 }
 
-pub(crate) fn format_english_interface_symbol_identity(
-    identity: &DiagnosticInterfaceSymbolIdentity,
-) -> String {
+pub(crate) fn format_english_interface_symbol_identity(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
     format_english_quoted_text(&interface_symbol_identity_text(identity))
 }
 
-pub(crate) fn interface_symbol_identity_text(
-    identity: &DiagnosticInterfaceSymbolIdentity,
-) -> String {
+pub(crate) fn interface_symbol_identity_text(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
     use bray_diagnostics::DiagnosticInterfaceDeclarationIdentity as DeclarationIdentity;
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
 
@@ -261,31 +228,17 @@ pub(crate) fn interface_symbol_identity_text(
         Identity::CompilerKnownEnvironment => "compiler environment".to_owned(),
         Identity::Package(package) => package.as_str().to_owned(),
         Identity::Module { owner, path } => {
-            format!(
-                "{}::{}",
-                interface_symbol_identity_text(owner),
-                super::super::source::join_text(path, "::")
-            )
+            format!("{}::{}", interface_symbol_identity_text(owner), super::super::source::join_text(path, "::"))
         }
-        Identity::CompilerKnownDeclaration { key, kind } => format!(
-            "compiler {} {}",
-            format_english_interface_symbol_kind(*kind),
-            key
-        ),
-        Identity::SourceDeclaration {
-            owner,
-            kind,
-            declaration,
-        } => format!(
+        Identity::CompilerKnownDeclaration { key, kind } => {
+            format!("compiler {} {}", format_english_interface_symbol_kind(*kind), key)
+        }
+        Identity::SourceDeclaration { owner, kind, declaration } => format!(
             "{}::{} declaration {declaration}",
             interface_symbol_identity_text(owner),
             format_english_interface_symbol_kind(*kind)
         ),
-        Identity::Declaration {
-            owner,
-            kind,
-            identity,
-        } => {
+        Identity::Declaration { owner, kind, identity } => {
             let declaration = match identity {
                 DeclarationIdentity::Name(name) => name.as_str().to_owned(),
                 DeclarationIdentity::Ordinal(ordinal) => format!("declaration {ordinal}"),
@@ -305,9 +258,7 @@ pub(crate) fn interface_symbol_identity_text(
     }
 }
 
-fn format_english_interface_synthesized_identity(
-    identity: DiagnosticInterfaceSynthesizedIdentity,
-) -> String {
+fn format_english_interface_synthesized_identity(identity: DiagnosticInterfaceSynthesizedIdentity) -> String {
     use DiagnosticInterfaceSynthesizedIdentity as Identity;
 
     match identity {
@@ -326,17 +277,13 @@ fn format_english_interface_synthesized_identity(
         Identity::InferredImplementationConstParameter(ordinal) => {
             format!("inferred implementation constant parameter {ordinal}")
         }
-        Identity::CallableParameterDefaultProvider => {
-            "callable parameter default provider".to_owned()
-        }
+        Identity::CallableParameterDefaultProvider => "callable parameter default provider".to_owned(),
         Identity::StructFieldDefaultProvider => "structure field default provider".to_owned(),
         Identity::UnionPayloadDefaultProvider => "union payload default provider".to_owned(),
     }
 }
 
-fn format_english_semantic_content_problem(
-    problem: &bray_diagnostics::DiagnosticSemanticContentProblem,
-) -> String {
+fn format_english_semantic_content_problem(problem: &bray_diagnostics::DiagnosticSemanticContentProblem) -> String {
     use bray_diagnostics::DiagnosticSemanticContentProblem as Problem;
 
     match problem {
@@ -370,9 +317,7 @@ const fn format_english_interface_relationship_kind(
     }
 }
 
-const fn format_english_semantic_value_kind(
-    kind: bray_diagnostics::DiagnosticSemanticValueKind,
-) -> &'static str {
+const fn format_english_semantic_value_kind(kind: bray_diagnostics::DiagnosticSemanticValueKind) -> &'static str {
     use bray_diagnostics::DiagnosticSemanticValueKind as Kind;
 
     match kind {
@@ -458,10 +403,9 @@ mod tests {
 
     #[test]
     fn direct_visibility_mismatch_names_the_declaration_and_both_accessibilities() {
-        for (expected_public, actual_public, expected, actual) in [
-            (true, false, "public", "internal"),
-            (false, true, "internal", "public"),
-        ] {
+        for (expected_public, actual_public, expected, actual) in
+            [(true, false, "public", "internal"), (false, true, "internal", "public")]
+        {
             let text = format_english_interface_symbol_graph_problem(
                 &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
                     name: crate::test_support::name("Widget"),
@@ -470,10 +414,7 @@ mod tests {
                 },
             );
 
-            assert_eq!(
-                text,
-                format!("compiled declaration 'Widget' is {expected}, but its lookup is {actual}")
-            );
+            assert_eq!(text, format!("compiled declaration 'Widget' is {expected}, but its lookup is {actual}"));
         }
     }
 }

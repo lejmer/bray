@@ -35,17 +35,12 @@ pub(crate) fn publish_diagnostics(
 ) -> DiagnosticBag {
     collections.sort_unstable_by_key(|collection| collection.order);
 
-    crate::profile::merge_diagnostics(
-        profile,
-        collections.iter().map(|collection| &collection.diagnostics),
-    )
+    crate::profile::merge_diagnostics(profile, collections.iter().map(|collection| &collection.diagnostics))
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
-    };
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 
     use super::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
 
@@ -63,22 +58,15 @@ mod tests {
         );
 
         assert_eq!(
-            diagnostics
-                .iter()
-                .map(|diagnostic| diagnostic.id())
-                .collect::<Vec<_>>(),
+            diagnostics.iter().map(|diagnostic| diagnostic.id()).collect::<Vec<_>>(),
             [DiagnosticId::new(0), DiagnosticId::new(1)]
         );
     }
 
     fn diagnostic_bag(id: u32) -> DiagnosticBag {
         DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(id),
-                DiagnosticKind::DeclarationDuplicateName,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_count(u64::from(id))),
+            Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_count(u64::from(id))),
         )
     }
 }

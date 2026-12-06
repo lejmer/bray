@@ -3,32 +3,21 @@ use std::collections::BTreeSet;
 use bray_target::NativeTarget;
 
 use super::model::{
-    Description, FORMAT, OverrideAuthority, ParameterDescription, SdkRevision, SymbolBinding,
-    SymbolDescription, SymbolPresence, TargetDescription, TypeDescription, is_primitive_abi_type,
-    is_windows_handle,
+    Description, FORMAT, OverrideAuthority, ParameterDescription, SdkRevision, SymbolBinding, SymbolDescription,
+    SymbolPresence, TargetDescription, TypeDescription, is_primitive_abi_type, is_windows_handle,
 };
 
 pub(super) fn validate(description: &Description) -> Result<(), String> {
     if description.format != FORMAT {
-        return Err(format!(
-            "unsupported OS binding description format {}",
-            description.format
-        ));
+        return Err(format!("unsupported OS binding description format {}", description.format));
     }
 
     let expected = NativeTarget::ALL.map(NativeTarget::as_str);
 
-    let actual = description
-        .targets
-        .iter()
-        .map(|target| target.target.as_str())
-        .collect::<Vec<_>>();
+    let actual = description.targets.iter().map(|target| target.target.as_str()).collect::<Vec<_>>();
 
     if actual != expected {
-        return Err(format!(
-            "target descriptions must be ordered exactly as {}",
-            expected.join(", ")
-        ));
+        return Err(format!("target descriptions must be ordered exactly as {}", expected.join(", ")));
     }
 
     for target in &description.targets {
@@ -50,84 +39,32 @@ fn validate_target(target: &TargetDescription) -> Result<(), String> {
         .find(|native| native.as_str() == target.target)
         .ok_or_else(|| format!("unsupported native target {}", target.target))?;
 
-    let expected_system = native_target
-        .profile()
-        .properties()
-        .identity()
-        .system()
-        .to_owned();
+    let expected_system = native_target.profile().properties().identity().system().to_owned();
 
     if target.system != expected_system {
-        return Err(format!(
-            "{} must use system {}",
-            target.target, expected_system
-        ));
+        return Err(format!("{} must use system {}", target.target, expected_system));
     }
 
-    validate_unique_names_preserving_order(
-        &target.target,
-        "header",
-        target.sdk.headers.iter().map(String::as_str),
-    )?;
+    validate_unique_names_preserving_order(&target.target, "header", target.sdk.headers.iter().map(String::as_str))?;
 
-    validate_unique_names(
-        &target.target,
-        "link",
-        target.links.iter().map(|link| link.name.as_str()),
-    )?;
+    validate_unique_names(&target.target, "link", target.links.iter().map(|link| link.name.as_str()))?;
 
-    validate_unique_names(
-        &target.target,
-        "scalar",
-        target.scalars.iter().map(|scalar| scalar.native.as_str()),
-    )?;
+    validate_unique_names(&target.target, "scalar", target.scalars.iter().map(|scalar| scalar.native.as_str()))?;
 
-    validate_unique_names(
-        &target.target,
-        "constant",
-        target
-            .constants
-            .iter()
-            .map(|constant| constant.name.as_str()),
-    )?;
+    validate_unique_names(&target.target, "constant", target.constants.iter().map(|constant| constant.name.as_str()))?;
 
-    validate_unique_names(
-        &target.target,
-        "type",
-        target.types.iter().map(TypeDescription::name),
-    )?;
+    validate_unique_names(&target.target, "type", target.types.iter().map(TypeDescription::name))?;
 
-    validate_unique_names(
-        &target.target,
-        "callback",
-        target
-            .callbacks
-            .iter()
-            .map(|callback| callback.name.as_str()),
-    )?;
+    validate_unique_names(&target.target, "callback", target.callbacks.iter().map(|callback| callback.name.as_str()))?;
 
-    validate_unique_names(
-        &target.target,
-        "function",
-        target
-            .functions
-            .iter()
-            .map(|function| function.name.as_str()),
-    )?;
+    validate_unique_names(&target.target, "function", target.functions.iter().map(|function| function.name.as_str()))?;
 
-    validate_unique_names(
-        &target.target,
-        "static",
-        target.statics.iter().map(|static_| static_.name.as_str()),
-    )?;
+    validate_unique_names(&target.target, "static", target.statics.iter().map(|static_| static_.name.as_str()))?;
 
     validate_unique_names(
         &target.target,
         "dynamic symbol",
-        target
-            .dynamic_symbols
-            .iter()
-            .map(|symbol| symbol.name.as_str()),
+        target.dynamic_symbols.iter().map(|symbol| symbol.name.as_str()),
     )?;
 
     validate_links(target)?;
@@ -140,12 +77,7 @@ fn validate_target(target: &TargetDescription) -> Result<(), String> {
 
 fn validate_sdk_revision(target: &TargetDescription) -> Result<(), String> {
     let revision_system = match &target.sdk.revision {
-        SdkRevision::Linux {
-            distribution,
-            release,
-            kernel,
-            glibc,
-        } => {
+        SdkRevision::Linux { distribution, release, kernel, glibc } => {
             validate_text("Linux SDK distribution", distribution)?;
             validate_text("Linux SDK distribution release", release)?;
             validate_text("Linux SDK kernel revision", kernel)?;
@@ -169,10 +101,7 @@ fn validate_sdk_revision(target: &TargetDescription) -> Result<(), String> {
     };
 
     if revision_system != target.system {
-        return Err(format!(
-            "{} uses an SDK revision for {revision_system}",
-            target.target
-        ));
+        return Err(format!("{} uses an SDK revision for {revision_system}", target.target));
     }
 
     match (&target.sdk.revision, &target.sdk.compiler_runtime) {
@@ -181,16 +110,10 @@ fn validate_sdk_revision(target: &TargetDescription) -> Result<(), String> {
             validate_text("compiler runtime revision", &runtime.revision)?;
         }
         (SdkRevision::Windows { .. }, None) => {
-            return Err(format!(
-                "{} must identify its Windows compiler runtime",
-                target.target
-            ));
+            return Err(format!("{} must identify its Windows compiler runtime", target.target));
         }
         (_, Some(_)) => {
-            return Err(format!(
-                "{} has an unexpected compiler runtime",
-                target.target
-            ));
+            return Err(format!("{} has an unexpected compiler runtime", target.target));
         }
         (_, None) => {}
     }
@@ -201,19 +124,11 @@ fn validate_sdk_revision(target: &TargetDescription) -> Result<(), String> {
 fn validate_revision_pair(field: &str, revision: &str) -> Result<(), String> {
     let mut parts = revision.split('.');
 
-    if parts
-        .next()
-        .and_then(|part| part.parse::<u32>().ok())
-        .is_none()
-        || parts
-            .next()
-            .and_then(|part| part.parse::<u32>().ok())
-            .is_none()
+    if parts.next().and_then(|part| part.parse::<u32>().ok()).is_none()
+        || parts.next().and_then(|part| part.parse::<u32>().ok()).is_none()
         || parts.next().is_some()
     {
-        return Err(format!(
-            "{field} must contain numeric major and minor components"
-        ));
+        return Err(format!("{field} must contain numeric major and minor components"));
     }
 
     Ok(())
@@ -222,9 +137,7 @@ fn validate_revision_pair(field: &str, revision: &str) -> Result<(), String> {
 fn validate_text(field: &str, value: &str) -> Result<(), String> {
     if value.trim() != value
         || value.is_empty()
-        || !value
-            .chars()
-            .all(|character| character.is_ascii_graphic() || character == ' ')
+        || !value.chars().all(|character| character.is_ascii_graphic() || character == ' ')
     {
         return Err(format!("{field} must be nonempty single-line ASCII"));
     }
@@ -232,18 +145,12 @@ fn validate_text(field: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_unique_names<'a>(
-    target: &str,
-    category: &str,
-    names: impl Iterator<Item = &'a str>,
-) -> Result<(), String> {
+fn validate_unique_names<'a>(target: &str, category: &str, names: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let mut previous = None;
 
     for name in names {
         if previous.is_some_and(|previous: &str| previous >= name) {
-            return Err(format!(
-                "{target} {category} entries must be uniquely name-sorted"
-            ));
+            return Err(format!("{target} {category} entries must be uniquely name-sorted"));
         }
 
         previous = Some(name);
@@ -269,27 +176,17 @@ fn validate_unique_names_preserving_order<'a>(
 }
 
 fn validate_links(target: &TargetDescription) -> Result<(), String> {
-    let links = target
-        .links
-        .iter()
-        .map(|link| link.name.as_str())
-        .collect::<BTreeSet<_>>();
+    let links = target.links.iter().map(|link| link.name.as_str()).collect::<BTreeSet<_>>();
 
     for function in &target.functions {
         if !links.contains(function.link.as_str()) {
-            return Err(format!(
-                "{} function {} names unknown link {}",
-                target.target, function.name, function.link
-            ));
+            return Err(format!("{} function {} names unknown link {}", target.target, function.name, function.link));
         }
     }
 
     for static_ in &target.statics {
         if !links.contains(static_.link.as_str()) {
-            return Err(format!(
-                "{} static {} names unknown link {}",
-                target.target, static_.name, static_.link
-            ));
+            return Err(format!("{} static {} names unknown link {}", target.target, static_.name, static_.link));
         }
     }
 
@@ -315,10 +212,7 @@ fn validate_types(target: &TargetDescription) -> Result<(), String> {
             }
             TypeDescription::Flexible(flexible) => {
                 if flexible.align == 0 || flexible.tail.offset == 0 {
-                    return Err(format!(
-                        "{} flexible type {} has an invalid layout",
-                        target.target, flexible.name
-                    ));
+                    return Err(format!("{} flexible type {} has an invalid layout", target.target, flexible.name));
                 }
             }
             TypeDescription::Bitfields(bitfields) => {
@@ -334,9 +228,7 @@ fn validate_types(target: &TargetDescription) -> Result<(), String> {
                 };
 
                 for field in &bitfields.bitfields {
-                    if field.width == 0
-                        || u16::from(field.shift) + u16::from(field.width) > bit_width
-                    {
+                    if field.width == 0 || u16::from(field.shift) + u16::from(field.width) > bit_width {
                         return Err(format!(
                             "{} bitfield {}.{} exceeds its backing storage",
                             target.target, bitfields.name, field.name
@@ -408,10 +300,7 @@ fn validate_abi_types(target: &TargetDescription) -> Result<(), String> {
 
         for property in &function.executes {
             if bray_symbols::ExecutionProperty::from_name(property).is_none() {
-                return Err(format!(
-                    "unknown execution property {property} on {}",
-                    function.name
-                ));
+                return Err(format!("unknown execution property {property} on {}", function.name));
             }
         }
     }
@@ -448,22 +337,12 @@ fn validate_abi_type(target: &TargetDescription, ty: &str) -> Result<(), String>
         return Ok(());
     }
 
-    if let Some(pointee) = ty
-        .strip_prefix("DataPointer<")
-        .and_then(|pointee| pointee.strip_suffix('>'))
-    {
+    if let Some(pointee) = ty.strip_prefix("DataPointer<").and_then(|pointee| pointee.strip_suffix('>')) {
         return validate_abi_type(target, pointee);
     }
 
-    if let Some(contract) = ty
-        .strip_prefix("FunctionPointer<")
-        .and_then(|contract| contract.strip_suffix('>'))
-    {
-        if target
-            .callbacks
-            .iter()
-            .any(|callback| callback.name == contract)
-        {
+    if let Some(contract) = ty.strip_prefix("FunctionPointer<").and_then(|contract| contract.strip_suffix('>')) {
+        if target.callbacks.iter().any(|callback| callback.name == contract) {
             return Ok(());
         }
 
@@ -474,31 +353,17 @@ fn validate_abi_type(target: &TargetDescription, ty: &str) -> Result<(), String>
     }
 
     if target.types.iter().any(|candidate| candidate.name() == ty)
-        || target
-            .callbacks
-            .iter()
-            .any(|candidate| candidate.name == ty)
+        || target.callbacks.iter().any(|candidate| candidate.name == ty)
     {
         return Ok(());
     }
 
-    Err(format!(
-        "{} ABI type {ty} has no target representation",
-        target.target
-    ))
+    Err(format!("{} ABI type {ty} has no target representation", target.target))
 }
 
-fn validate_layout(
-    target: &TargetDescription,
-    name: &str,
-    size: u64,
-    align: u64,
-) -> Result<(), String> {
+fn validate_layout(target: &TargetDescription, name: &str, size: u64, align: u64) -> Result<(), String> {
     if size == 0 || align == 0 || !align.is_power_of_two() {
-        return Err(format!(
-            "{} type {} has an invalid size or alignment",
-            target.target, name
-        ));
+        return Err(format!("{} type {} has an invalid size or alignment", target.target, name));
     }
 
     Ok(())
@@ -542,47 +407,29 @@ fn validate_symbol(
     data: bool,
 ) -> Result<(), String> {
     if symbol.name.is_some() == symbol.ordinal.is_some() {
-        return Err(format!(
-            "{} declaration {} must select one symbol name or ordinal",
-            target.target, declaration
-        ));
+        return Err(format!("{} declaration {} must select one symbol name or ordinal", target.target, declaration));
     }
 
     if !data && matches!(symbol.presence, SymbolPresence::Optional) {
-        return Err(format!(
-            "{} callable {} cannot use optional static presence",
-            target.target, declaration
-        ));
+        return Err(format!("{} callable {} cannot use optional static presence", target.target, declaration));
     }
 
     let support = native_target.profile().properties().native_symbols();
 
     if symbol.ordinal.is_some() && !support.ordinals() {
-        return Err(format!(
-            "{} declaration {} uses an unsupported symbol ordinal",
-            target.target, declaration
-        ));
+        return Err(format!("{} declaration {} uses an unsupported symbol ordinal", target.target, declaration));
     }
 
     if symbol.version.is_some() && !support.versions() {
-        return Err(format!(
-            "{} declaration {} uses an unsupported symbol version",
-            target.target, declaration
-        ));
+        return Err(format!("{} declaration {} uses an unsupported symbol version", target.target, declaration));
     }
 
     if matches!(symbol.binding, SymbolBinding::Weak) && !support.weak_binding() {
-        return Err(format!(
-            "{} declaration {} uses unsupported weak binding",
-            target.target, declaration
-        ));
+        return Err(format!("{} declaration {} uses unsupported weak binding", target.target, declaration));
     }
 
     if matches!(symbol.presence, SymbolPresence::Optional) && !support.optional_data() {
-        return Err(format!(
-            "{} declaration {} uses unsupported optional data",
-            target.target, declaration
-        ));
+        return Err(format!("{} declaration {} uses unsupported optional data", target.target, declaration));
     }
 
     Ok(())

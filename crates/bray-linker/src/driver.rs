@@ -70,8 +70,14 @@ impl LinkerDriverIdentity {
     pub const fn diagnostic_parts(&self) -> [LinkerDriverIdentityPart<'_>; 3] {
         [
             LinkerDriverIdentityPart { identity: self, part: IdentityPart::Name },
-            LinkerDriverIdentityPart { identity: self, part: IdentityPart::CapabilityRevision },
-            LinkerDriverIdentityPart { identity: self, part: IdentityPart::ToolchainRevision },
+            LinkerDriverIdentityPart {
+                identity: self,
+                part: IdentityPart::CapabilityRevision,
+            },
+            LinkerDriverIdentityPart {
+                identity: self,
+                part: IdentityPart::ToolchainRevision,
+            },
         ]
     }
 }
@@ -116,27 +122,16 @@ pub struct Linker {
 
 impl Linker {
     /// Creates a linker after rejecting duplicate driver identities.
-    pub fn try_new(
-        drivers: impl IntoIterator<Item = Arc<dyn LinkerDriver>>,
-    ) -> Result<Self, LinkerBuildError> {
+    pub fn try_new(drivers: impl IntoIterator<Item = Arc<dyn LinkerDriver>>) -> Result<Self, LinkerBuildError> {
         let mut drivers: Vec<_> = drivers.into_iter().collect();
 
-        drivers.sort_unstable_by(|left, right| {
-            left.capabilities()
-                .identity()
-                .cmp(right.capabilities().identity())
-        });
+        drivers.sort_unstable_by(|left, right| left.capabilities().identity().cmp(right.capabilities().identity()));
 
-        if drivers
-            .windows(2)
-            .any(|pair| pair[0].capabilities().identity() == pair[1].capabilities().identity())
-        {
+        if drivers.windows(2).any(|pair| pair[0].capabilities().identity() == pair[1].capabilities().identity()) {
             return Err(LinkerBuildError::DuplicateDriver);
         }
 
-        Ok(Self {
-            drivers: drivers.into(),
-        })
+        Ok(Self { drivers: drivers.into() })
     }
 
     /// Selects the exact planned driver after validating target and product support.
@@ -148,10 +143,7 @@ impl Linker {
             .map(|index| self.drivers[index].as_ref())
             .ok_or(LinkFailure::DriverUnavailable)?;
 
-        driver
-            .capabilities()
-            .validate(plan)
-            .map_err(LinkFailure::UnsupportedRequirement)?;
+        driver.capabilities().validate(plan).map_err(LinkFailure::UnsupportedRequirement)?;
 
         Ok(driver)
     }
@@ -166,13 +158,10 @@ impl Linker {
         for driver in self.drivers.iter() {
             let capabilities = driver.capabilities();
 
-            let plan =
-                construct(capabilities.identity()).map_err(LinkPlanSelectionError::Construction)?;
+            let plan = construct(capabilities.identity()).map_err(LinkPlanSelectionError::Construction)?;
 
             if plan.driver() != capabilities.identity() {
-                return Err(LinkPlanSelectionError::Link(
-                    LinkFailure::DriverIncompatible,
-                ));
+                return Err(LinkPlanSelectionError::Link(LinkFailure::DriverIncompatible));
             }
 
             match capabilities.validate(&plan) {
@@ -185,17 +174,14 @@ impl Linker {
         }
 
         Err(LinkPlanSelectionError::Link(
-            first_unsupported.map_or(LinkFailure::DriverUnavailable, |unsupported| {
-                LinkFailure::UnsupportedRequirement(unsupported)
-            }),
+            first_unsupported
+                .map_or(LinkFailure::DriverUnavailable, |unsupported| LinkFailure::UnsupportedRequirement(unsupported)),
         ))
     }
 
     /// Returns configured driver identities in deterministic selection order.
     pub fn driver_identities(&self) -> impl Iterator<Item = &LinkerDriverIdentity> {
-        self.drivers
-            .iter()
-            .map(|driver| driver.capabilities().identity())
+        self.drivers.iter().map(|driver| driver.capabilities().identity())
     }
 
     /// Returns complete driver capability records in deterministic selection order.
@@ -251,10 +237,10 @@ mod tests {
     use crate::test_support::{link_plan, link_plan_with_driver};
     use crate::{
         DeadStripPolicy, DebugLinkPolicy, LinkCancellationCapability, LinkDeterminismCapability,
-        LinkEnvironmentCapability, LinkFailure, LinkInputKind, LinkInputMode, LinkModel,
-        LinkOutcome, LinkPlan, LinkPlanCapability, LinkResponseFileCapability, LinkStartupMode,
-        LinkStatus, LinkedArtifactKind, LinkedProductKind, LinkerDriverCapabilities,
-        LinkerOperationalCapabilities, LinkerTargetCapabilities, SectionGarbageCollectionPolicy,
+        LinkEnvironmentCapability, LinkFailure, LinkInputKind, LinkInputMode, LinkModel, LinkOutcome, LinkPlan,
+        LinkPlanCapability, LinkResponseFileCapability, LinkStartupMode, LinkStatus, LinkedArtifactKind,
+        LinkedProductKind, LinkerDriverCapabilities, LinkerOperationalCapabilities, LinkerTargetCapabilities,
+        SectionGarbageCollectionPolicy,
     };
     use bray_base::Cancellation;
     use bray_diagnostics::DiagnosticBag;
@@ -262,24 +248,13 @@ mod tests {
 
     #[test]
     fn driver_identities_require_complete_revision_metadata() {
-        assert_eq!(
-            LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "", "1", "20"),
-            None
-        );
+        assert_eq!(LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "", "1", "20"), None);
 
-        assert_eq!(
-            LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "", "20"),
-            None
-        );
+        assert_eq!(LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "", "20"), None);
 
-        assert_eq!(
-            LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", ""),
-            None
-        );
+        assert_eq!(LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", ""), None);
 
-        let Some(identity) =
-            LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", "20")
-        else {
+        let Some(identity) = LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", "20") else {
             panic!("complete test driver identity must be valid");
         };
 
@@ -305,10 +280,7 @@ mod tests {
 
             let outcome = linker.link(&plan, &|| false);
 
-            assert_eq!(
-                outcome.status(),
-                &LinkStatus::Failed(LinkFailure::Invocation)
-            );
+            assert_eq!(outcome.status(), &LinkStatus::Failed(LinkFailure::Invocation));
 
             assert_eq!(calls.load(Ordering::Acquire), 1);
         }
@@ -318,29 +290,21 @@ mod tests {
     fn linker_distinguishes_unavailable_and_incompatible_drivers() {
         let plan = link_plan();
 
-        let unavailable = Linker::try_new([])
-            .unwrap_or_else(|error| panic!("empty test driver set should be valid: {error:?}"));
+        let unavailable =
+            Linker::try_new([]).unwrap_or_else(|error| panic!("empty test driver set should be valid: {error:?}"));
 
-        assert_eq!(
-            unavailable.link(&plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::DriverUnavailable)
-        );
+        assert_eq!(unavailable.link(&plan, &|| false).status(), &LinkStatus::Failed(LinkFailure::DriverUnavailable));
 
-        let driver = Arc::new(TestDriver::new(
-            plan.driver().clone(),
-            false,
-            Arc::new(AtomicUsize::new(0)),
-            None,
-        ));
+        let driver = Arc::new(TestDriver::new(plan.driver().clone(), false, Arc::new(AtomicUsize::new(0)), None));
 
         let incompatible = Linker::try_new([driver as Arc<dyn LinkerDriver>])
             .unwrap_or_else(|error| panic!("test driver set should be valid: {error:?}"));
 
         assert_eq!(
             incompatible.link(&plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Target(plan.target().linker_identity())
-            ))
+            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(crate::UnsupportedLinkRequirement::Target(
+                plan.target().linker_identity()
+            )))
         );
     }
 
@@ -350,32 +314,20 @@ mod tests {
         let first = test_driver(plan.driver().clone());
         let second = test_driver(plan.driver().clone());
 
-        assert_eq!(
-            Linker::try_new([first, second]).err(),
-            Some(LinkerBuildError::DuplicateDriver)
-        );
+        assert_eq!(Linker::try_new([first, second]).err(), Some(LinkerBuildError::DuplicateDriver));
     }
 
     #[test]
     fn linker_selects_only_after_complete_plan_validation() {
-        let first_identity = LinkerDriverIdentity::try_new(
-            LinkerDriverKind::System,
-            "a-incompatible-startup",
-            "1",
-            "1",
-        )
-        .unwrap_or_else(|| panic!("test driver identity must be valid"));
-
-        let second_identity =
-            LinkerDriverIdentity::try_new(LinkerDriverKind::System, "b-compatible-plan", "1", "1")
+        let first_identity =
+            LinkerDriverIdentity::try_new(LinkerDriverKind::System, "a-incompatible-startup", "1", "1")
                 .unwrap_or_else(|| panic!("test driver identity must be valid"));
 
+        let second_identity = LinkerDriverIdentity::try_new(LinkerDriverKind::System, "b-compatible-plan", "1", "1")
+            .unwrap_or_else(|| panic!("test driver identity must be valid"));
+
         let first = Arc::new(TestDriver {
-            capabilities: test_capabilities_with_startup(
-                first_identity,
-                true,
-                LinkStartupMode::ExplicitInputs,
-            ),
+            capabilities: test_capabilities_with_startup(first_identity, true, LinkStartupMode::ExplicitInputs),
             calls: Arc::new(AtomicUsize::new(0)),
             cancel_during_link: None,
         });
@@ -390,11 +342,8 @@ mod tests {
             cancel_during_link: None,
         });
 
-        let linker = Linker::try_new([
-            first as Arc<dyn LinkerDriver>,
-            second as Arc<dyn LinkerDriver>,
-        ])
-        .unwrap_or_else(|error| panic!("test linker must be valid: {error:?}"));
+        let linker = Linker::try_new([first as Arc<dyn LinkerDriver>, second as Arc<dyn LinkerDriver>])
+            .unwrap_or_else(|error| panic!("test linker must be valid: {error:?}"));
 
         let selected = linker
             .select_plan(|identity| Ok::<_, ()>(link_plan_with_driver(identity.clone())))
@@ -462,10 +411,7 @@ mod tests {
         }
     }
 
-    fn test_capabilities(
-        identity: LinkerDriverIdentity,
-        supported: bool,
-    ) -> LinkerDriverCapabilities {
+    fn test_capabilities(identity: LinkerDriverIdentity, supported: bool) -> LinkerDriverCapabilities {
         test_capabilities_with_startup(identity, supported, LinkStartupMode::PlatformCompilerDriver)
     }
 
@@ -490,9 +436,7 @@ mod tests {
                 LinkPlanCapability::Output(LinkedArtifactKind::Executable),
                 LinkPlanCapability::LinkModel(LinkModel::Dynamic),
                 LinkPlanCapability::DeadStrip(DeadStripPolicy::Preserve),
-                LinkPlanCapability::SectionGarbageCollection(
-                    SectionGarbageCollectionPolicy::Preserve,
-                ),
+                LinkPlanCapability::SectionGarbageCollection(SectionGarbageCollectionPolicy::Preserve),
                 LinkPlanCapability::Debug(DebugLinkPolicy::None),
                 LinkPlanCapability::Symbol(crate::LinkSymbolRequirement::EntryPoint),
                 LinkPlanCapability::Startup(startup),
@@ -521,11 +465,6 @@ mod tests {
     }
 
     fn test_driver(identity: LinkerDriverIdentity) -> Arc<dyn LinkerDriver> {
-        Arc::new(TestDriver::new(
-            identity,
-            true,
-            Arc::new(AtomicUsize::new(0)),
-            None,
-        ))
+        Arc::new(TestDriver::new(identity, true, Arc::new(AtomicUsize::new(0)), None))
     }
 }

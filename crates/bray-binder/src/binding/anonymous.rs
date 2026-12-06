@@ -33,9 +33,7 @@ where
         introduction_scope: LocalScopeId,
         syntax: &LambdaExpressionSyntax,
     ) -> BindingResult<AnonymousCallableBoundary, C::UpstreamError> {
-        self.bind_transaction(|binder| {
-            binder.bind_anonymous_callable_boundary_transaction(introduction_scope, syntax)
-        })
+        self.bind_transaction(|binder| binder.bind_anonymous_callable_boundary_transaction(introduction_scope, syntax))
     }
 
     fn bind_anonymous_callable_boundary_transaction(
@@ -58,9 +56,8 @@ where
         for (index, parameter) in syntax.parameter_list().parameters().enumerate() {
             self.check_cancellation()?;
 
-            let ordinal = u32::try_from(index)
-                .map(SymbolOrdinal::new)
-                .map_err(|_| BindingError::IdentityCapacityExceeded)?;
+            let ordinal =
+                u32::try_from(index).map(SymbolOrdinal::new).map_err(|_| BindingError::IdentityCapacityExceeded)?;
 
             let token = parameter.identifier_token();
 
@@ -88,10 +85,7 @@ where
     }
 
     fn anonymous_source(&self, syntax: &LambdaExpressionSyntax) -> BoundSourceAnchor {
-        BoundSourceAnchor::new(
-            SyntaxAnchor::from_node(syntax),
-            self.unit().key().source().source_version(),
-        )
+        BoundSourceAnchor::new(SyntaxAnchor::from_node(syntax), self.unit().key().source().source_version())
     }
 }
 
@@ -124,9 +118,7 @@ mod tests {
 
         let (mut binder, block) = crate::binding::test_support::binder_and_block(&binding_context);
 
-        let Some(lambda) =
-            crate::binding::test_support::first_descendant::<LambdaExpressionSyntax>(&block)
-        else {
+        let Some(lambda) = crate::binding::test_support::first_descendant::<LambdaExpressionSyntax>(&block) else {
             panic!("test block must contain a lambda expression");
         };
 
@@ -159,10 +151,7 @@ mod tests {
 
         let outer = binder.finish();
 
-        assert_eq!(
-            outer.dependencies(),
-            &[crate::BinderDependency::Unit(nested_key.clone())]
-        );
+        assert_eq!(outer.dependencies(), &[crate::BinderDependency::Unit(nested_key.clone())]);
 
         let nested_unit = match BoundUnitLocalBuilder::new(
             bray_bound_tree::BoundUnitId::new(31),
@@ -208,26 +197,16 @@ mod tests {
             crate::lookup::NameAccess::Local,
         );
 
-        assert!(matches!(
-            parameter_lookup,
-            MemberLookupResult::Found(crate::lookup::ResolvedName::Local(_))
-        ));
+        assert!(matches!(parameter_lookup, MemberLookupResult::Found(crate::lookup::ResolvedName::Local(_))));
 
         let nested = binder.finish();
 
-        let Some(callable) = nested
-            .unit()
-            .local_symbols()
-            .anonymous_callable(boundary.callable())
-        else {
+        let Some(callable) = nested.unit().local_symbols().anonymous_callable(boundary.callable()) else {
             panic!("anonymous callable identity must be published");
         };
 
         assert_eq!(callable.parameters().len(), 1);
 
-        assert_eq!(
-            nested.unit().local_symbols().key().role(),
-            bray_symbols::LocalSymbolRegionRole::AnonymousCallable
-        );
+        assert_eq!(nested.unit().local_symbols().key().role(), bray_symbols::LocalSymbolRegionRole::AnonymousCallable);
     }
 }

@@ -1,14 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    BoundCallableBodyKind, BoundNodeOrigin, BoundUnitRoot, StorageIdentity,
-    StorageIdentityId,
-};
+use bray_bound_tree::{BoundCallableBodyKind, BoundNodeOrigin, BoundUnitRoot, StorageIdentity, StorageIdentityId};
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState,
-    MirFrameStateId, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageId,
-    MirTaskTerminalState, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirOperand,
+    MirOperationKind, MirPlace, MirSourceAnchor, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit,
+    MirUnitBuilder,
 };
 use bray_runtime_interface::{ProtectedFrameAbiVersions, RuntimeAbiRole};
 
@@ -79,8 +76,7 @@ pub(super) struct Lowerer<'unit> {
     /// Whether the body's locals are cleaned up, so a cleanup of the parameter scope covers only
     /// the parameters.
     pub(super) body_locals_finished: bool,
-    pub(super) scoped_guards:
-        BTreeMap<bray_bound_tree::BoundExpressionId, super::scoped::ScopedCleanup>,
+    pub(super) scoped_guards: BTreeMap<bray_bound_tree::BoundExpressionId, super::scoped::ScopedCleanup>,
     pub(super) yield_targets: Vec<YieldTarget>,
     pub(super) generator_observations: BTreeMap<bray_bound_tree::BoundExpressionId, [MirPlace; 2]>,
     pub(super) loop_targets: Vec<LoopTarget>,
@@ -98,12 +94,9 @@ pub(super) struct Lowerer<'unit> {
     pub(super) ordinary_cleanup_failure: Option<super::cleanup::OrdinaryCleanupFailure>,
     pub(super) cleanup_continuations: Option<Vec<super::cleanup::CleanupContinuation>>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
-    pub(super) terminal_state_blocks:
-        std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
-    pub(super) cleanup_transfer_places: std::collections::HashMap<
-        (bray_ir::MirStorageKind, bray_symbols::TypeId),
-        bray_ir::MirPlace,
-    >,
+    pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
+    pub(super) cleanup_transfer_places:
+        std::collections::HashMap<(bray_ir::MirStorageKind, bray_symbols::TypeId), bray_ir::MirPlace>,
 }
 
 /// Lowers one complete checked semantic unit into validated backend-independent MIR.
@@ -155,9 +148,7 @@ impl<'unit> Lowerer<'unit> {
         let root = self.input.unit().root();
         let source = self.source(BoundNodeOrigin::source(self.input.unit().key().source()));
 
-        let entry = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.initialize_receiver_cleanup(&source)?;
 
@@ -165,29 +156,17 @@ impl<'unit> Lowerer<'unit> {
         self.pending_reports = self.allocate_pending_reports(entry, &source, None)?;
 
         let completion = match root {
-            BoundUnitRoot::CallableBody { body, .. }
-            | BoundUnitRoot::AnonymousCallable { body, .. } => {
+            BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
                 let body_id = body;
 
-                let body = self
-                    .input
-                    .unit()
-                    .view()
-                    .callable_body(body_id)
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: MissingBoundNode {value:?}",
-                            value = body_id
-                        )
-                    });
+                let body = self.input.unit().view().callable_body(body_id).unwrap_or_else(|| {
+                    panic!("lowering contract violation: MissingBoundNode {value:?}", value = body_id)
+                });
 
                 let block = match body.kind() {
                     BoundCallableBodyKind::Block(block) => block,
                     BoundCallableBodyKind::Error(_) => {
-                        panic!(
-                            "lowering contract violation: RecoveredBoundNode {value:?}",
-                            value = body_id
-                        );
+                        panic!("lowering contract violation: RecoveredBoundNode {value:?}", value = body_id);
                     }
                 };
 
@@ -200,56 +179,38 @@ impl<'unit> Lowerer<'unit> {
         if let Some(block) = completion.block {
             // Ordinary checking proves required callable results cannot fall through.
             // Conservative cleanup branches can still leave this end block in MIR.
-            let required_result = matches!(
-                root,
-                BoundUnitRoot::CallableBody { .. } | BoundUnitRoot::AnonymousCallable { .. }
-            ) && match self.input.expression_types().callable_result_type() {
-                Some(result) => {
-                    self.type_representation(result)
-                        != Some(bray_compiler_known::RepresentationRole::Unit)
-                }
-                None => false,
-            };
+            let required_result =
+                matches!(root, BoundUnitRoot::CallableBody { .. } | BoundUnitRoot::AnonymousCallable { .. })
+                    && match self.input.expression_types().callable_result_type() {
+                        Some(result) => {
+                            self.type_representation(result) != Some(bray_compiler_known::RepresentationRole::Unit)
+                        }
+                        None => false,
+                    };
 
             if required_result || !self.is_reachable(entry, block) {
                 self.set_terminator(block, completion.source, MirTerminatorKind::Unreachable)?;
             } else if self.input.unit_kind().protected_frame().is_some() {
-                let result_type = self
-                    .input
-                    .expression_types()
-                    .callable_result_type()
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "lowering contract violation: protected-frame unit {:?} has no callable result type",
-                            self.input.unit().key()
-                        )
-                    });
+                let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
+                    panic!(
+                        "lowering contract violation: protected-frame unit {:?} has no callable result type",
+                        self.input.unit().key()
+                    )
+                });
 
-                let value = completion
-                    .value
-                    .unwrap_or_else(|| self.unit_operand(result_type));
+                let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
 
                 self.push_operation(
                     block,
                     Self::retained_source(&completion.source),
                     MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
-                        state: MirTaskTerminalState::Completed {
-                            value,
-                            report: self.pending_report(),
-                        },
+                        state: MirTaskTerminalState::Completed { value, report: self.pending_report() },
                         runtime: self.runtime_reference(RuntimeAbiRole::TerminalPublication),
                     }),
                     None,
                 )?;
 
-                self.set_terminator(
-                    block,
-                    completion.source,
-                    MirTerminatorKind::Return {
-                        value: None,
-                        report: None,
-                    },
-                )?;
+                self.set_terminator(block, completion.source, MirTerminatorKind::Return { value: None, report: None })?;
             } else {
                 self.set_terminator(
                     block,
@@ -277,22 +238,14 @@ impl<'unit> Lowerer<'unit> {
         self.finish_abnormal_cleanup_dispatchers(&source)?;
 
         if let Some(frame) = self.input.unit_kind().protected_frame() {
-            let result_type = self
-                .input
-                .expression_types()
-                .callable_result_type()
-                .unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: protected frame {frame:?} in unit {:?} has no callable result type",
-                        self.input.unit().key()
-                    )
-                });
+            let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: protected frame {frame:?} in unit {:?} has no callable result type",
+                    self.input.unit().key()
+                )
+            });
 
-            let initial = MirFrameState::new(
-                MirFrameStateId::new(0),
-                entry,
-                self.initial_frame_retention(),
-            );
+            let initial = MirFrameState::new(MirFrameStateId::new(0), entry, self.initial_frame_retention());
 
             let runtime_abi = self.input.target().runtime_abi();
 
@@ -305,19 +258,13 @@ impl<'unit> Lowerer<'unit> {
                 std::iter::once(initial).chain(self.frame_states),
             )?;
 
-            self.builder
-                .set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
+            self.builder.set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
         }
 
         let receiver_cleanup = self.receiver_cleanup.take();
         let unit = self.builder.finish(entry);
 
-        let unit = super::receiver::finish_receiver_cleanup(
-            &self.input,
-            unit,
-            receiver_cleanup,
-            &self.storages,
-        )?;
+        let unit = super::receiver::finish_receiver_cleanup(&self.input, unit, receiver_cleanup, &self.storages)?;
 
         assert!(unit.is_valid(), "lowering produced invalid MIR: {:?}", unit.key());
 
@@ -329,11 +276,7 @@ impl<'unit> Lowerer<'unit> {
             self.abnormal_cleanup_machine
                 .iter()
                 .flat_map(move |machine| machine.pending_successors(block))
-                .chain(
-                    self.receiver_cleanup
-                        .iter()
-                        .flat_map(move |receiver| receiver.pending_successors(block)),
-                )
+                .chain(self.receiver_cleanup.iter().flat_map(move |receiver| receiver.pending_successors(block)))
         })
     }
 
@@ -357,27 +300,17 @@ impl<'unit> Lowerer<'unit> {
     }
 
     pub(super) fn guard_binding(&self, identity: StorageIdentityId) -> Option<&MirPlace> {
-        self.guard_bindings
-            .iter()
-            .rev()
-            .find_map(|bindings| bindings.get(&identity))
+        self.guard_bindings.iter().rev().find_map(|bindings| bindings.get(&identity))
     }
 }
 
 fn parameter_positions(plan: &bray_bound_tree::StoragePlan) -> BTreeMap<StorageIdentityId, u32> {
-    let entries = plan
-        .identity_entries()
-        .filter(|(_, identity)| is_parameter_identity(identity))
-        .collect::<Vec<_>>();
+    let entries = plan.identity_entries().filter(|(_, identity)| is_parameter_identity(identity)).collect::<Vec<_>>();
 
     entries
         .iter()
         .filter(|(_, identity)| matches!(identity, StorageIdentity::Receiver(_)))
-        .chain(
-            entries
-                .iter()
-                .filter(|(_, identity)| !matches!(identity, StorageIdentity::Receiver(_))),
-        )
+        .chain(entries.iter().filter(|(_, identity)| !matches!(identity, StorageIdentity::Receiver(_))))
         .enumerate()
         .map(|(position, (identity, _))| (*identity, u32::try_from(position).unwrap_or(u32::MAX)))
         .collect()
@@ -396,35 +329,28 @@ const fn is_parameter_identity(identity: &StorageIdentity) -> bool {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundArgument, BoundBinaryExpression, BoundBlock,
-        BoundBlockItem, BoundCallExpression, BoundCallResult, BoundCallableBody,
-        BoundCallableTarget, BoundControlTransferExpression, BoundControlTransferKind,
-        BoundDependencyContract, BoundErrorExpression, BoundExpression, BoundExpressionId,
-        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundOperator,
-        BoundReferenceTarget, BoundResolvedCall, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitRoot,
-        CheckedAsync, CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts,
-        CheckedExpressionTypes, CheckedLiteralValueEntry, CheckedLiteralValues,
-        CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
-        CheckedPatterns, CheckedRefinements, CheckedSemanticSelections, ControlCompletion,
-        ControlCompletionKind, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus,
-        InlineAssemblyContract, Liveness, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
-        MemoryOffsetUnit, MemoryOperationDecision, MemoryOperationStatus, MemoryOrder,
-        MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall, SelectedConversion,
-        SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
-        SemanticSelectionEntry, StorageExitDecision, StorageFlow,
-        StoragePlanBuilder, VolatileAddressSpace,
+        AnyBoundNodeId, BoundArgument, BoundBinaryExpression, BoundBlock, BoundBlockItem, BoundCallExpression,
+        BoundCallResult, BoundCallableBody, BoundCallableTarget, BoundControlTransferExpression,
+        BoundControlTransferKind, BoundDependencyContract, BoundErrorExpression, BoundExpression, BoundExpressionId,
+        BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundOperator, BoundReferenceTarget,
+        BoundResolvedCall, BoundStructuredExpression, BoundStructuredExpressionKind, BoundTreeBuilder, BoundUnit,
+        BoundUnitId, BoundUnitRoot, CheckedAsync, CheckedBodyBehavior, CheckedControlFlow, CheckedDependencyContracts,
+        CheckedExpressionTypes, CheckedLiteralValueEntry, CheckedLiteralValues, CheckedMemoryOperation,
+        CheckedMemoryOperationKind, CheckedMemoryOperations, CheckedPatterns, CheckedRefinements,
+        CheckedSemanticSelections, ControlCompletion, ControlCompletionKind, ExpressionTypeEntry, ExpressionTypeResult,
+        ExpressionTypeStatus, InlineAssemblyContract, Liveness, MemoryAddressKind, MemoryCopyKind,
+        MemoryLayoutQueryKind, MemoryOffsetUnit, MemoryOperationDecision, MemoryOperationStatus, MemoryOrder,
+        MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall, SelectedConversion, SelectedOperation,
+        SelectedPropagation, SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry,
+        StorageExitDecision, StorageFlow, StoragePlanBuilder, VolatileAddressSpace,
     };
-    use bray_ir::{
-        MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind,
-    };
+    use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
     use bray_symbols::{
-        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts,
-        CallableInstanceData, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-        CallablePhaseBehaviors, CallableTrust, CallableTypeData, ConstantValueData,
-        ConstantValueKind, CurrentRunCancellation, FunctionSymbolId, GenericOwnerId,
-        GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
+        CallableAbi, CallableConstness, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData,
+        CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallablePhaseBehaviors, CallableTrust,
+        CallableTypeData, ConstantValueData, ConstantValueKind, CurrentRunCancellation, FunctionSymbolId,
+        GenericOwnerId, GenericSubstitutionData, IntegerConstant, SemanticValueStore, SymbolId, TypeData,
     };
     use bray_testing::{test_bound_unit, test_mir_target};
 
@@ -461,9 +387,7 @@ mod tests {
         CheckedExpressionTypes::new(
             unit.unit(),
             unit.key().kind(),
-            expressions
-                .into_iter()
-                .map(|expression| ExpressionTypeEntry::new(expression, result)),
+            expressions.into_iter().map(|expression| ExpressionTypeEntry::new(expression, result)),
         )
     }
 
@@ -472,26 +396,19 @@ mod tests {
         let fixture = lowering_fixture(80, BoundOperator::Add);
         let input = fixture.input();
 
-        let mir = lower_unit(input)
-            .unwrap_or_else(|error| panic!("checked synchronous unit must lower: {error:?}"));
+        let mir = lower_unit(input).unwrap_or_else(|error| panic!("checked synchronous unit must lower: {error:?}"));
 
         assert_eq!(mir.blocks().len(), 1);
         assert_eq!(mir.operations().len(), 1);
 
         assert!(matches!(
             mir.operations()[0].kind(),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Add,
-                ..
-            }
+            MirOperationKind::Binary { operator: MirBinaryOperator::Add, .. }
         ));
 
         assert!(matches!(
             mir.blocks()[0].terminator().kind(),
-            MirTerminatorKind::Return {
-                value: Some(bray_ir::MirOperand::Value(_)),
-                ..
-            }
+            MirTerminatorKind::Return { value: Some(bray_ir::MirOperand::Value(_)), .. }
         ));
     }
 
@@ -500,15 +417,12 @@ mod tests {
         let mut fixture = lowering_fixture(101, BoundOperator::Add);
         let missing = fixture.types.entries()[0].expression();
 
-        fixture.types =
-            CheckedExpressionTypes::new(fixture.unit.unit(), fixture.unit.key().kind(), []);
+        fixture.types = CheckedExpressionTypes::new(fixture.unit.unit(), fixture.unit.key().kind(), []);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _ = lower_unit(fixture.input());
         }))
-        .expect_err(
-            "lowering an incomplete checked fixture must expose the missing phase contract",
-        );
+        .expect_err("lowering an incomplete checked fixture must expose the missing phase contract");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -519,18 +433,14 @@ mod tests {
     #[test]
     fn only_the_consuming_successor_clears_a_cleanup_guard() {
         use bray_ir::{
-            MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirPlace, MirSourceAnchor,
-            MirStorageKind,
+            MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind,
         };
 
         let fixture = lowering_fixture(95, BoundOperator::Add);
         let mut lowerer = super::Lowerer::new(fixture.input());
         let source = MirSourceAnchor::from(fixture.unit.key().source());
 
-        let ty = fixture
-            .values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = fixture.values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let entry = lowerer
             .builder
@@ -575,14 +485,8 @@ mod tests {
                 entry,
                 source.clone(),
                 MirTerminatorKind::Branch {
-                    condition: MirOperand::Immediate {
-                        value: MirImmediateValue::Boolean(true),
-                        ty,
-                    },
-                    then_edge: MirEdge::new(
-                        consumed,
-                        [MirOperand::Move(MirPlace::new(storage, [], ty))],
-                    ),
+                    condition: MirOperand::Immediate { value: MirImmediateValue::Boolean(true), ty },
+                    then_edge: MirEdge::new(consumed, [MirOperand::Move(MirPlace::new(storage, [], ty))]),
                     else_edge: MirEdge::new(retained, []),
                 },
             )
@@ -600,27 +504,13 @@ mod tests {
             .expect("fixture `set_terminator` call must succeed");
 
         lowerer
-            .set_terminator(
-                retained,
-                source,
-                MirTerminatorKind::Return {
-                    value: None,
-                    report: None,
-                },
-            )
+            .set_terminator(retained, source, MirTerminatorKind::Return { value: None, report: None })
             .expect("fixture `set_terminator` call must succeed");
 
         let mir = lowerer.builder.finish(entry);
 
-        let MirTerminatorKind::Branch {
-            then_edge,
-            else_edge,
-            ..
-        } = mir
-            .block(entry)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::Branch { then_edge, else_edge, .. } =
+            mir.block(entry).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("expected branch")
         };
@@ -628,23 +518,11 @@ mod tests {
         assert_ne!(then_edge.target(), consumed);
         assert_eq!(else_edge.target(), retained);
 
-        assert!(
-            mir.block(entry)
-                .expect("fixture MIR block must exist")
-                .operations()
-                .is_empty()
-        );
+        assert!(mir.block(entry).expect("fixture MIR block must exist").operations().is_empty());
 
-        assert!(
-            mir.block(retained)
-                .expect("fixture MIR block must exist")
-                .operations()
-                .is_empty()
-        );
+        assert!(mir.block(retained).expect("fixture MIR block must exist").operations().is_empty());
 
-        let bridge = mir
-            .block(then_edge.target())
-            .expect("fixture MIR block must exist");
+        let bridge = mir.block(then_edge.target()).expect("fixture MIR block must exist");
 
         assert_eq!(bridge.operations().len(), 1);
 
@@ -682,12 +560,11 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        let different_source =
-            MirSourceAnchor::source(bray_bound_tree::BoundNodeOrigin::synthesized(
-                fixture.unit.key().source(),
-                bray_bound_tree::BoundSynthesisRole::OwnershipOperation,
-                bray_bound_tree::BoundNodeOrdinal::new(1),
-            ));
+        let different_source = MirSourceAnchor::source(bray_bound_tree::BoundNodeOrigin::synthesized(
+            fixture.unit.key().source(),
+            bray_bound_tree::BoundSynthesisRole::OwnershipOperation,
+            bray_bound_tree::BoundNodeOrdinal::new(1),
+        ));
 
         let different_occurrence = lowerer
             .builder
@@ -699,10 +576,7 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        let ty = fixture
-            .values
-            .intern_type(TypeData::tuple([]))
-            .expect("fixture type must be interned");
+        let ty = fixture.values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
         let shared_storage = lowerer
             .builder
@@ -794,58 +668,32 @@ mod tests {
 
         let mir = lowerer.builder.finish(first);
 
-        let MirTerminatorKind::CancelCurrentRun {
-            cleanup: first_edge,
-        } = mir
-            .block(first)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::CancelCurrentRun { cleanup: first_edge } =
+            mir.block(first).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("first abnormal exit must begin cancellation cleanup")
         };
 
-        let MirTerminatorKind::CancelCurrentRun {
-            cleanup: second_edge,
-        } = mir
-            .block(second)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::CancelCurrentRun { cleanup: second_edge } =
+            mir.block(second).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("second abnormal exit must begin cancellation cleanup")
         };
 
-        let MirTerminatorKind::CancelCurrentRun {
-            cleanup: different_edge,
-        } = mir
-            .block(different)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::CancelCurrentRun { cleanup: different_edge } =
+            mir.block(different).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("different abnormal exit must begin cancellation cleanup")
         };
 
-        let MirTerminatorKind::CancelCurrentRun {
-            cleanup: different_occurrence_edge,
-        } = mir
-            .block(different_occurrence)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::CancelCurrentRun { cleanup: different_occurrence_edge } =
+            mir.block(different_occurrence).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("different source occurrence must begin cancellation cleanup")
         };
 
-        let MirTerminatorKind::Panic {
-            cleanup: panic_edge,
-            ..
-        } = mir
-            .block(panicking)
-            .expect("fixture MIR block must exist")
-            .terminator()
-            .kind()
+        let MirTerminatorKind::Panic { cleanup: panic_edge, .. } =
+            mir.block(panicking).expect("fixture MIR block must exist").terminator().kind()
         else {
             panic!("panic exit must begin panic cleanup")
         };
@@ -853,10 +701,7 @@ mod tests {
         assert_eq!(first_edge.edge().target(), second_edge.edge().target());
         assert_ne!(first_edge.edge().target(), different_edge.edge().target());
 
-        assert_ne!(
-            first_edge.edge().target(),
-            different_occurrence_edge.edge().target()
-        );
+        assert_ne!(first_edge.edge().target(), different_occurrence_edge.edge().target());
 
         // Failure kinds dispatch after the shared end, so equal steps share one suffix.
         assert_eq!(first_edge.edge().target(), panic_edge.edge().target());
@@ -885,21 +730,13 @@ mod tests {
 
         let destinations = routes
             .iter()
-            .map(|route| {
-                mir.block(route.edge().target())
-                    .expect("fixture MIR block must exist")
-                    .terminator()
-                    .kind()
-            })
+            .map(|route| mir.block(route.edge().target()).expect("fixture MIR block must exist").terminator().kind())
             .collect::<Vec<_>>();
 
         let returned_report = destinations
             .iter()
             .find_map(|destination| match destination {
-                MirTerminatorKind::Return {
-                    value: Some(report),
-                    report: None,
-                } => Some(report),
+                MirTerminatorKind::Return { value: Some(report), report: None } => Some(report),
                 _ => None,
             })
             .expect("return route must transfer the collected report");
@@ -957,11 +794,7 @@ mod tests {
         );
 
         let block = tree
-            .push_block(BoundBlock::new(
-                origin,
-                [BoundBlockItem::Expression(while_expression)],
-                false,
-            ))
+            .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(while_expression)], false))
             .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
 
         let unit = synchronous_callable_unit(&template, tree, origin, block);
@@ -999,20 +832,13 @@ mod tests {
             [ControlCompletionKind::Divergence],
         );
 
-        let mir = lower_unit(fixture.input())
-            .unwrap_or_else(|error| panic!("constant loop must lower: {error:?}"));
+        let mir = lower_unit(fixture.input()).unwrap_or_else(|error| panic!("constant loop must lower: {error:?}"));
 
         assert!(
-            !mir.blocks()
-                .iter()
-                .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. }))
+            !mir.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. }))
         );
 
-        assert!(
-            mir.blocks()
-                .iter()
-                .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Unreachable))
-        );
+        assert!(mir.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)));
     }
 
     #[test]
@@ -1020,28 +846,18 @@ mod tests {
         let fixture = lowering_fixture(81, BoundOperator::LogicalAnd);
         let input = fixture.input();
 
-        let mir = lower_unit(input)
-            .unwrap_or_else(|error| panic!("checked short-circuit unit must lower: {error:?}"));
+        let mir = lower_unit(input).unwrap_or_else(|error| panic!("checked short-circuit unit must lower: {error:?}"));
 
         assert_eq!(mir.blocks().len(), 3);
         assert!(mir.operations().is_empty());
 
-        assert!(matches!(
-            mir.blocks()[0].terminator().kind(),
-            MirTerminatorKind::Branch { .. }
-        ));
+        assert!(matches!(mir.blocks()[0].terminator().kind(), MirTerminatorKind::Branch { .. }));
 
-        assert!(matches!(
-            mir.blocks()[1].terminator().kind(),
-            MirTerminatorKind::Goto(_)
-        ));
+        assert!(matches!(mir.blocks()[1].terminator().kind(), MirTerminatorKind::Goto(_)));
 
         assert!(matches!(
             mir.blocks()[2].terminator().kind(),
-            MirTerminatorKind::Return {
-                value: Some(bray_ir::MirOperand::Value(_)),
-                ..
-            }
+            MirTerminatorKind::Return { value: Some(bray_ir::MirOperand::Value(_)), .. }
         ));
     }
 
@@ -1050,11 +866,11 @@ mod tests {
         let fixture = nullable_propagation_fixture(82);
         let input = fixture.input();
 
-        let mir = lower_unit(input)
-            .unwrap_or_else(|error| panic!("checked nullable propagation must lower: {error:?}"));
+        let mir =
+            lower_unit(input).unwrap_or_else(|error| panic!("checked nullable propagation must lower: {error:?}"));
 
-        let (present, absent) = bray_testing::nullable_presence_branch(&mir)
-            .expect("nullable propagation branches on presence");
+        let (present, absent) =
+            bray_testing::nullable_presence_branch(&mir).expect("nullable propagation branches on presence");
 
         let present = mir.block(present).expect("present branch is a MIR block");
         let absent = mir.block(absent).expect("absent branch is a MIR block");
@@ -1085,21 +901,12 @@ mod tests {
 
         let input = fixture.input();
 
-        let mir = lower_unit(input)
-            .unwrap_or_else(|error| panic!("checked selected call must lower: {error:?}"));
+        let mir = lower_unit(input).unwrap_or_else(|error| panic!("checked selected call must lower: {error:?}"));
 
-        let Some(call) = mir
-            .operations()
-            .iter()
-            .find_map(|operation| match operation.kind() {
-                MirOperationKind::Call(call)
-                    if matches!(call.target(), bray_ir::MirCallTarget::Direct(_)) =>
-                {
-                    Some(call)
-                }
-                _ => None,
-            })
-        else {
+        let Some(call) = mir.operations().iter().find_map(|operation| match operation.kind() {
+            MirOperationKind::Call(call) if matches!(call.target(), bray_ir::MirCallTarget::Direct(_)) => Some(call),
+            _ => None,
+        }) else {
             panic!("lowered unit must contain its selected call");
         };
 
@@ -1119,11 +926,7 @@ mod tests {
         assert_eq!(default.result(), BoundCallResult::Immediate(call_type));
         assert_eq!(default.arguments().len(), 1);
 
-        assert!(
-            mir.operations()
-                .iter()
-                .any(|operation| matches!(operation.kind(), MirOperationKind::Borrow { .. }))
-        );
+        assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Borrow { .. })));
 
         assert_eq!(call.target().abi(), CallableAbi::C);
         assert_eq!(call.result(), BoundCallResult::Immediate(call_type));
@@ -1131,10 +934,7 @@ mod tests {
 
         assert!(matches!(
             call.arguments(),
-            [
-                MirCallArgument::Explicit { ordinal: 0, .. },
-                MirCallArgument::Explicit { ordinal: 1, .. }
-            ]
+            [MirCallArgument::Explicit { ordinal: 0, .. }, MirCallArgument::Explicit { ordinal: 1, .. }]
         ));
 
         for argument in call.arguments() {
@@ -1142,9 +942,12 @@ mod tests {
                 panic!("selected callee must receive its actual private staged input");
             };
 
-            assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+            assert!(
+                mir.operations().iter().any(|operation| matches!(operation.kind(),
                 MirOperationKind::Store { kind: bray_ir::MirStoreKind::Initialize, destination, .. }
-                    if destination == place)), "each call input must be initialized before admission");
+                    if destination == place)),
+                "each call input must be initialized before admission"
+            );
         }
     }
 
@@ -1201,11 +1004,7 @@ mod tests {
         );
 
         let block = tree
-            .push_block(BoundBlock::new(
-                origin,
-                [BoundBlockItem::Expression(return_expression)],
-                false,
-            ))
+            .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(return_expression)], false))
             .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
 
         let unit = synchronous_callable_unit(&template, tree, origin, block);
@@ -1217,14 +1016,9 @@ mod tests {
         let selections = CheckedSemanticSelections::try_new(&unit, &types, [])
             .unwrap_or_else(|error| panic!("empty selections must validate: {error:?}"));
 
-        let literals = CheckedLiteralValues::try_new(
-            &unit,
-            &types,
-            &values,
-            test_mir_target().machine().pointer_width_bits(),
-            [],
-        )
-        .unwrap_or_else(|error| panic!("empty literal values must validate: {error:?}"));
+        let literals =
+            CheckedLiteralValues::try_new(&unit, &types, &values, test_mir_target().machine().pointer_width_bits(), [])
+                .unwrap_or_else(|error| panic!("empty literal values must validate: {error:?}"));
 
         let fixture = lowering_fixture_from_parts(
             unit,
@@ -1236,8 +1030,8 @@ mod tests {
             [ControlCompletionKind::Return],
         );
 
-        let mir = lower_unit(fixture.input())
-            .unwrap_or_else(|error| panic!("declared callable value must lower: {error:?}"));
+        let mir =
+            lower_unit(fixture.input()).unwrap_or_else(|error| panic!("declared callable value must lower: {error:?}"));
 
         assert!(matches!(
             mir.operations()[0].kind(),
@@ -1253,57 +1047,21 @@ mod tests {
         type MemoryCase = (usize, fn(bray_symbols::TypeId) -> Kind);
 
         let cases: [MemoryCase; 19] = [
-            (1, |ty| Kind::Address {
-                kind: MemoryAddressKind::Shared,
-                pointee: ty,
-            }),
-            (1, |ty| Kind::Address {
-                kind: MemoryAddressKind::Mutable,
-                pointee: ty,
-            }),
+            (1, |ty| Kind::Address { kind: MemoryAddressKind::Shared, pointee: ty }),
+            (1, |ty| Kind::Address { kind: MemoryAddressKind::Mutable, pointee: ty }),
             (0, |ty| Kind::Null { pointee: ty }),
             (1, |ty| Kind::IsNull { pointee: ty }),
-            (2, |ty| Kind::Offset {
-                unit: MemoryOffsetUnit::Element,
-                pointee: ty,
-            }),
-            (2, |ty| Kind::Offset {
-                unit: MemoryOffsetUnit::Byte,
-                pointee: ty,
-            }),
-            (1, |ty| Kind::Reinterpret {
-                source: ty,
-                target: ty,
-            }),
-            (1, |ty| Kind::Read {
-                pointee: ty,
-                kind: MemoryReadKind::Copy,
-            }),
+            (2, |ty| Kind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty }),
+            (2, |ty| Kind::Offset { unit: MemoryOffsetUnit::Byte, pointee: ty }),
+            (1, |ty| Kind::Reinterpret { source: ty, target: ty }),
+            (1, |ty| Kind::Read { pointee: ty, kind: MemoryReadKind::Copy }),
             (2, |ty| Kind::Write { pointee: ty }),
-            (3, |ty| Kind::Copy {
-                pointee: ty,
-                kind: MemoryCopyKind::NonOverlapping,
-            }),
-            (3, |ty| Kind::Copy {
-                pointee: ty,
-                kind: MemoryCopyKind::Overlapping,
-            }),
-            (0, |ty| Kind::LayoutQuery {
-                ty,
-                kind: MemoryLayoutQueryKind::Size,
-            }),
-            (0, |ty| Kind::LayoutQuery {
-                ty,
-                kind: MemoryLayoutQueryKind::Alignment,
-            }),
-            (0, |ty| Kind::LayoutQuery {
-                ty,
-                kind: MemoryLayoutQueryKind::Stride,
-            }),
-            (1, |ty| Kind::LayoutQuery {
-                ty,
-                kind: MemoryLayoutQueryKind::Layout,
-            }),
+            (3, |ty| Kind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping }),
+            (3, |ty| Kind::Copy { pointee: ty, kind: MemoryCopyKind::Overlapping }),
+            (0, |ty| Kind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size }),
+            (0, |ty| Kind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Alignment }),
+            (0, |ty| Kind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Stride }),
+            (1, |ty| Kind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout }),
             (2, |_| Kind::RawAllocate),
             (3, |_| Kind::RawDeallocate),
             (1, |_| Kind::Allocate),
@@ -1312,9 +1070,7 @@ mod tests {
 
         for (index, (argument_count, kind)) in cases.into_iter().enumerate() {
             let unit_id = 84_u32
-                .checked_add(
-                    u32::try_from(index).unwrap_or_else(|_| panic!("test case index must fit")),
-                )
+                .checked_add(u32::try_from(index).unwrap_or_else(|_| panic!("test case index must fit")))
                 .unwrap_or_else(|| panic!("test unit ID must fit"));
 
             let (mut fixture, pointee) = call_fixture(unit_id, argument_count, false);
@@ -1345,11 +1101,7 @@ mod tests {
             let operations = CheckedMemoryOperations::try_new(
                 fixture.unit.unit(),
                 fixture.unit.key().kind(),
-                [CheckedMemoryOperation::new(
-                    expression,
-                    kind.clone(),
-                    arguments,
-                )],
+                [CheckedMemoryOperation::new(expression, kind.clone(), arguments)],
                 false,
             )
             .unwrap_or_else(|error| panic!("checked memory operation must validate: {error:?}"));
@@ -1358,33 +1110,33 @@ mod tests {
                 .storage_flow
                 .with_memory_operations(
                     &operations,
-                    [MemoryOperationDecision::new(
-                        expression,
-                        MemoryOperationStatus::Valid,
-                    )],
+                    [MemoryOperationDecision::new(expression, MemoryOperationStatus::Valid)],
                 )
                 .unwrap_or_else(|error| panic!("memory flow must validate: {error:?}"));
 
-            let mir = lower_unit(fixture.input())
-                .unwrap_or_else(|error| panic!("checked memory call must lower: {error:?}"));
+            let mir =
+                lower_unit(fixture.input()).unwrap_or_else(|error| panic!("checked memory call must lower: {error:?}"));
 
-            let operation = mir.operations().iter().find_map(|operation| match operation.kind() {
-                MirOperationKind::Memory(memory) => Some(memory),
-                _ => None,
-            }).expect("checked memory family must lower to an explicit memory operation");
+            let operation = mir
+                .operations()
+                .iter()
+                .find_map(|operation| match operation.kind() {
+                    MirOperationKind::Memory(memory) => Some(memory),
+                    _ => None,
+                })
+                .expect("checked memory family must lower to an explicit memory operation");
 
             assert_eq!(operation.kind(), &kind);
             assert_eq!(operation.operands().len(), argument_count);
             assert_eq!(operation.result_type().is_some(), kind.produces_value());
 
-            assert!(operation.operands().iter().all(|operand| matches!(operand, bray_ir::MirOperand::Move(_))),
-                "runtime memory operands must come from their actual staged input slots");
+            assert!(
+                operation.operands().iter().all(|operand| matches!(operand, bray_ir::MirOperand::Move(_))),
+                "runtime memory operands must come from their actual staged input slots"
+            );
 
             assert_eq!(
-                matches!(
-                    mir.blocks()[0].terminator().kind(),
-                    MirTerminatorKind::CheckCallOutcome { .. }
-                ),
+                matches!(mir.blocks()[0].terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }),
                 kind.requires_checked_outcome(),
                 "{kind:?} must use the checked outcome exactly when it calls a fallible helper"
             );
@@ -1401,10 +1153,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test target-control type must intern: {error:?}"));
 
         let constant = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("test target-control constant must intern: {error:?}"));
 
         let contract = InlineAssemblyContract::try_new(
@@ -1456,18 +1205,14 @@ mod tests {
         assert_eq!(assembly.operand_count(), 1);
 
         assert_eq!(
-            (0..6)
-                .map(|ordinal| assembly.runtime_argument_index(ordinal))
-                .collect::<Vec<_>>(),
+            (0..6).map(|ordinal| assembly.runtime_argument_index(ordinal)).collect::<Vec<_>>(),
             [None, None, None, None, None, Some(0)]
         );
 
         assert_eq!(branching.operand_count(), 1);
 
         assert_eq!(
-            (0..7)
-                .map(|ordinal| branching.runtime_argument_index(ordinal))
-                .collect::<Vec<_>>(),
+            (0..7).map(|ordinal| branching.runtime_argument_index(ordinal)).collect::<Vec<_>>(),
             [None, None, None, None, None, Some(0), None]
         );
 
@@ -1522,10 +1267,7 @@ mod tests {
         }
     }
 
-    fn selected_call_fixture(
-        unit_id: u32,
-        include_default: bool,
-    ) -> (LoweringFixture, bray_symbols::TypeId) {
+    fn selected_call_fixture(unit_id: u32, include_default: bool) -> (LoweringFixture, bray_symbols::TypeId) {
         call_fixture(unit_id, 1, include_default)
     }
 
@@ -1543,8 +1285,8 @@ mod tests {
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(1));
 
-        let owner = GenericOwnerId::try_new(function.into())
-            .unwrap_or_else(|| panic!("test function must be a generic owner"));
+        let owner =
+            GenericOwnerId::try_new(function.into()).unwrap_or_else(|| panic!("test function must be a generic owner"));
 
         let substitution = values
             .intern_generic_substitution(
@@ -1553,11 +1295,10 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test substitution must intern: {error:?}"));
 
-        let definition = CallableDefinitionId::try_new(function.into())
-            .unwrap_or_else(|| panic!("test function must be callable"));
+        let definition =
+            CallableDefinitionId::try_new(function.into()).unwrap_or_else(|| panic!("test function must be callable"));
 
-        let target =
-            BoundCallableTarget::Declaration(CallableInstanceData::new(definition, substitution));
+        let target = BoundCallableTarget::Declaration(CallableInstanceData::new(definition, substitution));
 
         let resolution = BoundResolvedCall::new(target, [], BoundCallResult::Immediate(ty));
 
@@ -1565,10 +1306,7 @@ mod tests {
         let origin = bray_bound_tree::BoundNodeOrigin::source(template.key().source());
         let mut tree = BoundTreeBuilder::new(BoundUnitId::new(unit_id));
 
-        let callee = push_expression(
-            &mut tree,
-            BoundExpression::Error(BoundErrorExpression::new(origin, ty)),
-        );
+        let callee = push_expression(&mut tree, BoundExpression::Error(BoundErrorExpression::new(origin, ty)));
 
         let arguments = (0..argument_count)
             .map(|_| {
@@ -1591,10 +1329,7 @@ mod tests {
                 origin,
                 callee,
                 [],
-                arguments
-                    .iter()
-                    .copied()
-                    .map(|argument| BoundArgument::new(argument, None, false)),
+                arguments.iter().copied().map(|argument| BoundArgument::new(argument, None, false)),
                 resolution.clone(),
             )),
         );
@@ -1612,22 +1347,15 @@ mod tests {
         );
 
         let block = tree
-            .push_block(BoundBlock::new(
-                origin,
-                [BoundBlockItem::Expression(return_expression)],
-                false,
-            ))
+            .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(return_expression)], false))
             .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
 
         let unit = synchronous_callable_unit(&template, tree, origin, block);
 
         let result = ExpressionTypeResult::new(ty, ExpressionTypeStatus::Valid);
 
-        let expressions = [callee]
-            .into_iter()
-            .chain(arguments.iter().copied())
-            .chain([call, return_expression])
-            .collect::<Vec<_>>();
+        let expressions =
+            [callee].into_iter().chain(arguments.iter().copied()).chain([call, return_expression]).collect::<Vec<_>>();
 
         let types = uniform_expression_types(&unit, expressions.iter().copied(), result);
 
@@ -1640,35 +1368,25 @@ mod tests {
             .copied()
             .enumerate()
             .map(|(ordinal, expression)| {
-                let ordinal = u32::try_from(ordinal)
-                    .unwrap_or_else(|_| panic!("test parameter ordinal must fit"));
+                let ordinal = u32::try_from(ordinal).unwrap_or_else(|_| panic!("test parameter ordinal must fit"));
 
                 SelectedArgument::Explicit {
                     expression,
-                    parameter: Some(CallableParameterSymbolId::from_symbol_id(SymbolId::new(
-                        ordinal + 2,
-                    ))),
+                    parameter: Some(CallableParameterSymbolId::from_symbol_id(SymbolId::new(ordinal + 2))),
                     ordinal,
-                    conversion: SelectedConversion::new(
-                        ty,
-                        ty,
-                        bray_bound_tree::ConversionTarget::Identity,
-                    ),
+                    conversion: SelectedConversion::new(ty, ty, bray_bound_tree::ConversionTarget::Identity),
                     reborrow: None,
                 }
             })
             .collect::<Vec<_>>();
 
         if include_default {
-            let ordinal = u32::try_from(argument_count)
-                .unwrap_or_else(|_| panic!("test parameter ordinal must fit"));
+            let ordinal = u32::try_from(argument_count).unwrap_or_else(|_| panic!("test parameter ordinal must fit"));
 
             selected_arguments.push(SelectedArgument::Default {
                 parameter: CallableParameterSymbolId::from_symbol_id(SymbolId::new(3)),
                 ordinal,
-                provider: CallableParameterDefaultProviderSymbolId::from_symbol_id(SymbolId::new(
-                    4,
-                )),
+                provider: CallableParameterDefaultProviderSymbolId::from_symbol_id(SymbolId::new(4)),
                 ty,
             });
         }
@@ -1684,39 +1402,35 @@ mod tests {
             [],
         ));
 
-        let completion_sites = selected.inputs().filter(|input| input.default_provider().is_some()).map(|input| {
-            let ordinal = selected.input_ordinal(input.root()).expect("the checked default has an input ordinal");
+        let completion_sites = selected
+            .inputs()
+            .filter(|input| input.default_provider().is_some())
+            .map(|input| {
+                let ordinal = selected.input_ordinal(input.root()).expect("the checked default has an input ordinal");
 
-            bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal }
-        }).collect::<Vec<_>>();
+                bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal }
+            })
+            .collect::<Vec<_>>();
 
-        let selections = CheckedSemanticSelections::try_new(
-            &unit,
-            &types,
-            [SemanticSelectionEntry::new(call, selected)],
-        )
-        .unwrap_or_else(|error| panic!("test call selection must validate: {error:?}"));
+        let selections =
+            CheckedSemanticSelections::try_new(&unit, &types, [SemanticSelectionEntry::new(call, selected)])
+                .unwrap_or_else(|error| panic!("test call selection must validate: {error:?}"));
 
         let literals = CheckedLiteralValues::try_new(
             &unit,
             &types,
             &values,
             test_mir_target().machine().pointer_width_bits(),
-            arguments
-                .iter()
-                .copied()
-                .enumerate()
-                .map(|(index, argument)| {
-                    CheckedLiteralValueEntry::new(
-                        argument,
-                        constant_value(
-                            &values,
-                            ty,
-                            u64::try_from(index + 1)
-                                .unwrap_or_else(|_| panic!("test literal value must fit")),
-                        ),
-                    )
-                }),
+            arguments.iter().copied().enumerate().map(|(index, argument)| {
+                CheckedLiteralValueEntry::new(
+                    argument,
+                    constant_value(
+                        &values,
+                        ty,
+                        u64::try_from(index + 1).unwrap_or_else(|_| panic!("test literal value must fit")),
+                    ),
+                )
+            }),
         )
         .unwrap_or_else(|error| panic!("test literal values must validate: {error:?}"));
 
@@ -1730,11 +1444,18 @@ mod tests {
             [ControlCompletionKind::Return],
         );
 
-        let completions = completion_sites.iter().enumerate().map(|(index, _)| {
-            let operation = bray_bound_tree::AnalysisOperationId::new(call.unit(), u32::try_from(index).unwrap());
+        let completions = completion_sites
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                let operation = bray_bound_tree::AnalysisOperationId::new(call.unit(), u32::try_from(index).unwrap());
 
-            ((operation, bray_bound_tree::StorageOutcomeRows::default()), bray_bound_tree::StorageCompletion::default())
-        }).collect();
+                (
+                    (operation, bray_bound_tree::StorageOutcomeRows::default()),
+                    bray_bound_tree::StorageCompletion::default(),
+                )
+            })
+            .collect();
 
         fixture.storage_flow = fixture.storage_flow.with_operation_completions(completions, |operation| {
             completion_sites[operation.to_index().expect("fixture operation has an index")]
@@ -1779,13 +1500,7 @@ mod tests {
 
         let binary = push_expression(
             &mut tree,
-            BoundExpression::Binary(BoundBinaryExpression::new(
-                origin,
-                operator,
-                [left, right],
-                Some(ty),
-                false,
-            )),
+            BoundExpression::Binary(BoundBinaryExpression::new(origin, operator, [left, right], Some(ty), false)),
         );
 
         let return_expression = push_expression(
@@ -1801,11 +1516,7 @@ mod tests {
         );
 
         let block = tree
-            .push_block(BoundBlock::new(
-                origin,
-                [BoundBlockItem::Expression(return_expression)],
-                false,
-            ))
+            .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(return_expression)], false))
             .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
 
         let unit = synchronous_callable_unit(&template, tree, origin, block);
@@ -1834,10 +1545,7 @@ mod tests {
             &types,
             &values,
             test_mir_target().machine().pointer_width_bits(),
-            [
-                CheckedLiteralValueEntry::new(left, left_value),
-                CheckedLiteralValueEntry::new(right, right_value),
-            ],
+            [CheckedLiteralValueEntry::new(left, left_value), CheckedLiteralValueEntry::new(right, right_value)],
         )
         .unwrap_or_else(|error| panic!("test literal values must validate: {error:?}"));
 
@@ -1922,10 +1630,7 @@ mod tests {
         let block = tree
             .push_block(BoundBlock::new(
                 origin,
-                [
-                    BoundBlockItem::Expression(propagation),
-                    BoundBlockItem::Expression(return_expression),
-                ],
+                [BoundBlockItem::Expression(propagation), BoundBlockItem::Expression(return_expression)],
                 false,
             ))
             .unwrap_or_else(|error| panic!("test block must fit: {error:?}"));
@@ -1933,14 +1638,8 @@ mod tests {
         let unit = synchronous_callable_unit(&template, tree, origin, block);
 
         let entries = [
-            ExpressionTypeEntry::new(
-                operand,
-                ExpressionTypeResult::new(nullable_type, ExpressionTypeStatus::Valid),
-            ),
-            ExpressionTypeEntry::new(
-                propagation,
-                ExpressionTypeResult::new(value_type, ExpressionTypeStatus::Valid),
-            ),
+            ExpressionTypeEntry::new(operand, ExpressionTypeResult::new(nullable_type, ExpressionTypeStatus::Valid)),
+            ExpressionTypeEntry::new(propagation, ExpressionTypeResult::new(value_type, ExpressionTypeStatus::Valid)),
             ExpressionTypeEntry::new(
                 return_value,
                 ExpressionTypeResult::new(nullable_type, ExpressionTypeStatus::Valid),
@@ -1965,14 +1664,9 @@ mod tests {
         let selections = CheckedSemanticSelections::try_new(&unit, &types, [selection])
             .unwrap_or_else(|error| panic!("propagation selection must validate: {error:?}"));
 
-        let literals = CheckedLiteralValues::try_new(
-            &unit,
-            &types,
-            &values,
-            test_mir_target().machine().pointer_width_bits(),
-            [],
-        )
-        .unwrap_or_else(|error| panic!("empty literal values must validate: {error:?}"));
+        let literals =
+            CheckedLiteralValues::try_new(&unit, &types, &values, test_mir_target().machine().pointer_width_bits(), [])
+                .unwrap_or_else(|error| panic!("empty literal values must validate: {error:?}"));
 
         let expressions = [operand, propagation, return_value, return_expression];
 
@@ -1983,10 +1677,7 @@ mod tests {
             literals,
             values,
             &expressions,
-            [
-                ControlCompletionKind::Propagation,
-                ControlCompletionKind::Return,
-            ],
+            [ControlCompletionKind::Propagation, ControlCompletionKind::Return],
         )
     }
 
@@ -1999,11 +1690,8 @@ mod tests {
         expressions: &[BoundExpressionId],
         completion: impl IntoIterator<Item = ControlCompletionKind>,
     ) -> LoweringFixture {
-        let control_flow = CheckedControlFlow::new(
-            unit.unit(),
-            unit.key().kind(),
-            ControlCompletion::from_kinds(completion),
-        );
+        let control_flow =
+            CheckedControlFlow::new(unit.unit(), unit.key().kind(), ControlCompletion::from_kinds(completion));
 
         let patterns = CheckedPatterns::new(unit.unit(), unit.key().kind(), [], [], [], []);
         let storage = fixture_value_storage(&unit, &types, &selections, &values, expressions);
@@ -2012,11 +1700,7 @@ mod tests {
             .tree()
             .expressions()
             .map(|(expression, _)| AnyBoundNodeId::Expression(expression))
-            .chain(
-                unit.tree()
-                    .blocks()
-                    .map(|(block, _)| AnyBoundNodeId::Block(block)),
-            )
+            .chain(unit.tree().blocks().map(|(block, _)| AnyBoundNodeId::Block(block)))
             .filter(|node| unit.view().node_is_recovered(*node) == Some(false))
             .collect::<Vec<_>>();
 
@@ -2029,19 +1713,23 @@ mod tests {
         let storage_flow = StorageFlow::try_new(
             unit.unit(),
             unit.key().kind(),
-            storage.access_plans().iter().map(|plan| bray_bound_tree::StorageOperationDecision::new(
-                *plan,
-                if plan.purpose() == bray_bound_tree::StorageAccessPurpose::ValueTransfer {
-                    bray_bound_tree::StorageAccessPurpose::Move
-                } else {
-                    plan.purpose()
-                },
-                None, bray_bound_tree::StorageOperationStatus::Valid)),
+            storage.access_plans().iter().map(|plan| {
+                bray_bound_tree::StorageOperationDecision::new(
+                    *plan,
+                    if plan.purpose() == bray_bound_tree::StorageAccessPurpose::ValueTransfer {
+                        bray_bound_tree::StorageAccessPurpose::Move
+                    } else {
+                        plan.purpose()
+                    },
+                    None,
+                    bray_bound_tree::StorageOperationStatus::Valid,
+                )
+            }),
             [],
             unit.tree().blocks().map(|(block, _)| block),
-            scope_exits.iter().map(|(scope, exit)| {
-                StorageExitDecision::new((*scope).into(), *exit, Default::default(), [], false)
-            }),
+            scope_exits
+                .iter()
+                .map(|(scope, exit)| StorageExitDecision::new((*scope).into(), *exit, Default::default(), [], false)),
             false,
         )
         .unwrap_or_else(|error| panic!("empty storage flow must validate: {error:?}"));
@@ -2049,21 +1737,13 @@ mod tests {
         let liveness = Liveness::try_new(unit.unit(), unit.key().kind(), [], [], [], [], [], false)
             .unwrap_or_else(|error| panic!("empty liveness must validate: {error:?}"));
 
-        let refinements = CheckedRefinements::try_new(
-            unit.unit(),
-            unit.key().kind(),
-            [],
-            false,
-        )
-        .unwrap_or_else(|error| panic!("empty refinements must validate: {error:?}"));
+        let refinements = CheckedRefinements::try_new(unit.unit(), unit.key().kind(), [], false)
+            .unwrap_or_else(|error| panic!("empty refinements must validate: {error:?}"));
 
         let dependencies = CheckedDependencyContracts::try_new(
             &unit,
             &storage,
-            expressions
-                .iter()
-                .copied()
-                .map(|expression| (expression.into(), BoundDependencyContract::new([]))),
+            expressions.iter().copied().map(|expression| (expression.into(), BoundDependencyContract::new([]))),
             [],
             [],
             [],
@@ -2085,21 +1765,14 @@ mod tests {
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()
                 .map(|ty| {
-                    bray_bound_tree::StorageCleanupType::new(
-                        ty,
-                        bray_bound_tree::AsyncStorageCleanupRequirement::None,
-                    )
+                    bray_bound_tree::StorageCleanupType::new(ty, bray_bound_tree::AsyncStorageCleanupRequirement::None)
                 }),
             false,
         )
         .unwrap_or_else(|error| panic!("empty async analysis must validate: {error:?}"));
 
-        let behavior = CheckedBodyBehavior::new(
-            unit.unit(),
-            unit.key().kind(),
-            CurrentRunCancellation::NotEntered,
-            false,
-        );
+        let behavior =
+            CheckedBodyBehavior::new(unit.unit(), unit.key().kind(), CurrentRunCancellation::NotEntered, false);
 
         LoweringFixture {
             unit,
@@ -2119,12 +1792,8 @@ mod tests {
         }
     }
 
-    fn push_expression(
-        tree: &mut BoundTreeBuilder,
-        expression: BoundExpression,
-    ) -> BoundExpressionId {
-        tree.push_expression(expression)
-            .unwrap_or_else(|error| panic!("test expression must fit: {error:?}"))
+    fn push_expression(tree: &mut BoundTreeBuilder, expression: BoundExpression) -> BoundExpressionId {
+        tree.push_expression(expression).unwrap_or_else(|error| panic!("test expression must fit: {error:?}"))
     }
 
     fn fixture_value_storage(
@@ -2134,8 +1803,10 @@ mod tests {
         values: &SemanticValueStore,
         expressions: &[BoundExpressionId],
     ) -> bray_bound_tree::StoragePlan {
-        use bray_bound_tree::{StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageBinding,
-            StorageBindingTarget, StorageIdentity, StoragePath, StorageValueConsumptionPhase};
+        use bray_bound_tree::{
+            StorageAccess, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget,
+            StorageIdentity, StoragePath, StorageValueConsumptionPhase,
+        };
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
@@ -2145,13 +1816,22 @@ mod tests {
             }
 
             let ty = types.expression(expression).expect("fixture expression has its checked type").ty();
-            let identity = storage.push_identity(StorageIdentity::Temporary(expression)).expect("fixture value identity is local");
+
+            let identity =
+                storage.push_identity(StorageIdentity::Temporary(expression)).expect("fixture value identity is local");
 
             storage.set_identity_type(identity, ty).expect("fixture value retains its checked type");
             storage.set_value_slot(expression, identity).expect("fixture declares its actual evaluated output");
 
-            storage.push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], ty,
-                unit.key().source(), false)).expect("fixture evaluated output access is local");
+            storage
+                .push_access(StorageAccess::new(
+                    StorageAccessRoot::Storage(identity),
+                    [],
+                    ty,
+                    unit.key().source(),
+                    false,
+                ))
+                .expect("fixture evaluated output access is local");
         }
 
         for entry in selections.entries().iter().filter(|entry| entry.selection().stages_inputs()) {
@@ -2162,38 +1842,72 @@ mod tests {
                 let occurrence = bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal };
                 let ty = input.ty(values);
 
-                let identity = storage.push_identity(StorageIdentity::InvocationInput { expression, ordinal })
+                let identity = storage
+                    .push_identity(StorageIdentity::InvocationInput { expression, ordinal })
                     .expect("fixture private input identity is local");
 
                 storage.set_identity_type(identity, ty).expect("fixture private input retains its target type");
 
-                storage.bind(StorageBindingTarget::InvocationInput { expression, ordinal }, StorageBinding::Identity(identity))
+                storage
+                    .bind(
+                        StorageBindingTarget::InvocationInput { expression, ordinal },
+                        StorageBinding::Identity(identity),
+                    )
                     .expect("fixture binds the selected private input");
 
-                let access = storage.push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], ty,
-                    unit.key().source(), false)).expect("fixture private input access is local");
+                let access = storage
+                    .push_access(StorageAccess::new(
+                        StorageAccessRoot::Storage(identity),
+                        [],
+                        ty,
+                        unit.key().source(),
+                        false,
+                    ))
+                    .expect("fixture private input access is local");
 
                 if let Some(source) = input.expression() {
-                    let source_root = storage.value_slot(source).expect("fixture explicit input has its produced value slot");
+                    let source_root =
+                        storage.value_slot(source).expect("fixture explicit input has its produced value slot");
+
                     let source_ty = types.expression(source).expect("fixture input source has its checked type").ty();
 
-                    let source_access = storage.push_access(StorageAccess::new(StorageAccessRoot::Storage(source_root), [], source_ty,
-                        unit.key().source(), false)).expect("fixture source access names its produced value");
+                    let source_access = storage
+                        .push_access(StorageAccess::new(
+                            StorageAccessRoot::Storage(source_root),
+                            [],
+                            source_ty,
+                            unit.key().source(),
+                            false,
+                        ))
+                        .expect("fixture source access names its produced value");
 
-                    storage.plan_occurrence_access(occurrence, source, StorageAccessPurpose::ValueTransfer, source_access)
+                    storage
+                        .plan_occurrence_access(occurrence, source, StorageAccessPurpose::ValueTransfer, source_access)
                         .expect("fixture stage captures its actual evaluated source");
 
-                    storage.consume_value(occurrence, StorageValueConsumptionPhase::Completion, StoragePath::root(source_root))
+                    storage
+                        .consume_value(
+                            occurrence,
+                            StorageValueConsumptionPhase::Completion,
+                            StoragePath::root(source_root),
+                        )
                         .expect("fixture stage consumes its produced source after capture");
                 }
 
-                storage.plan_occurrence_access(occurrence, expression, StorageAccessPurpose::Initialize, access)
+                storage
+                    .plan_occurrence_access(occurrence, expression, StorageAccessPurpose::Initialize, access)
                     .expect("fixture stage publishes the private input");
 
-                storage.plan_occurrence_access(expression.into(), expression, StorageAccessPurpose::ValueTransfer, access)
+                storage
+                    .plan_occurrence_access(expression.into(), expression, StorageAccessPurpose::ValueTransfer, access)
                     .expect("fixture callee receives the actual staged input");
 
-                storage.consume_value(expression.into(), StorageValueConsumptionPhase::Admission, StoragePath::root(identity))
+                storage
+                    .consume_value(
+                        expression.into(),
+                        StorageValueConsumptionPhase::Admission,
+                        StoragePath::root(identity),
+                    )
                     .expect("fixture admission consumes the private handle");
             }
         }

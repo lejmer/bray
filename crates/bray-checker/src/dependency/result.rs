@@ -1,6 +1,6 @@
 mod calls;
-mod core;
 mod copying;
+mod core;
 mod inputs;
 mod sources;
 mod state;

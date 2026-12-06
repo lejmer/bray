@@ -1,6 +1,6 @@
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust,
-    GenericTypeParameterSymbolId, ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName,
+    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, GenericTypeParameterSymbolId,
+    ModuleSymbolId, ReceiverMode, SelfTypeContext, SymbolName,
 };
 
 /// The lexical semantic scope used while binding a declaration's type expressions.
@@ -88,10 +88,8 @@ impl CallableTypeQualifiers {
         mut self,
         properties: impl IntoIterator<Item = bray_symbols::ExecutionProperty>,
     ) -> Self {
-        self.execution_properties = properties
-            .into_iter()
-            .chain(self.constness.execution_properties().iter().copied())
-            .collect();
+        self.execution_properties =
+            properties.into_iter().chain(self.constness.execution_properties().iter().copied()).collect();
 
         self
     }

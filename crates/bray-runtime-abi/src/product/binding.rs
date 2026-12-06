@@ -1,6 +1,6 @@
 use crate::{
-    NativeProductHostObservation, NativeProviderCallbacks, NativeProviderOwner,
-    NativeProviderReference, PRODUCT_HOST_ABI_VERSION,
+    NativeProductHostObservation, NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference,
+    PRODUCT_HOST_ABI_VERSION,
 };
 
 /// Scheduler-independent services admitted by one provider binding.
@@ -9,11 +9,8 @@ pub const PROVIDER_HOST_SERVICES: u32 = 1;
 pub const PROVIDER_EXECUTION_SERVICES: u32 = 2;
 
 /// Forms an independently loaded image while its native residency owner is held.
-pub type NativeProductProviderFormation = extern "C" fn(
-    usize,
-    &NativeProductBinding<'_>,
-    &mut NativeProductLoadObservation,
-) -> crate::NativeRuntimeStatus;
+pub type NativeProductProviderFormation =
+    extern "C" fn(usize, &NativeProductBinding<'_>, &mut NativeProductLoadObservation) -> crate::NativeRuntimeStatus;
 /// Controls a checked external activation through the resident host.
 pub type NativeProductProviderControl =
     extern "C" fn(usize, u64, u32, &mut NativeProductLoadObservation) -> crate::NativeRuntimeStatus;
@@ -21,8 +18,7 @@ pub type NativeProductProviderControl =
 pub type NativeProductProviderRetire =
     extern "C" fn(usize, u64, &mut NativeProductRetirement) -> crate::NativeRuntimeStatus;
 /// Acquires one root for a producer whose enclosing admitted entry retains the image.
-pub type NativeProductProviderRoot =
-    extern "C" fn(usize, &mut NativeProviderReference) -> crate::NativeRuntimeStatus;
+pub type NativeProductProviderRoot = extern "C" fn(usize, &mut NativeProviderReference) -> crate::NativeRuntimeStatus;
 
 /// Resumes an already closing load after a native residency owner releases.
 pub type NativeProductProviderNotify =
@@ -39,10 +35,7 @@ pub struct NativeProductProviderOperations {
 
 impl NativeProductProviderOperations {
     /// Creates the complete compiler-generated operation table.
-    pub const fn new(
-        formation: NativeProductProviderFormation,
-        root: NativeProductProviderRoot,
-    ) -> Self {
+    pub const fn new(formation: NativeProductProviderFormation, root: NativeProductProviderRoot) -> Self {
         Self { formation, root }
     }
 }

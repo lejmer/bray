@@ -2,12 +2,12 @@ use serde::Serialize;
 
 use super::super::DiagnosticInterfaceSymbolIdentityJson;
 use super::super::{
-    DiagnosticArtifactDigestJson, DiagnosticExternalToolExitJson, DiagnosticOutputSinkJson,
-    DiagnosticPathJson, DiagnosticProblemJson,
+    DiagnosticArtifactDigestJson, DiagnosticExternalToolExitJson, DiagnosticOutputSinkJson, DiagnosticPathJson,
+    DiagnosticProblemJson,
 };
 use super::context::{
-    codegen_failure_context, evaluation_failure_context, link_plan_failure_context,
-    package_interface_failure_context, planning_failure_context, staging_failure_context,
+    codegen_failure_context, evaluation_failure_context, link_plan_failure_context, package_interface_failure_context,
+    planning_failure_context, staging_failure_context,
 };
 
 #[derive(Serialize)]
@@ -32,14 +32,8 @@ impl DiagnosticEmissionFailureJson {
             Failure::Staging(failure) => staging_failure_context(failure),
             Failure::NativeIndexSizeLimitExceeded => Vec::new(),
             Failure::NativeRead { path, kind } => vec![
-                field(
-                    "path",
-                    DiagnosticEmissionFieldValueJson::Path(DiagnosticPathJson::from_path(path)),
-                ),
-                field(
-                    "io_error_kind",
-                    DiagnosticEmissionFieldValueJson::IoErrorKind(kind.as_str()),
-                ),
+                field("path", DiagnosticEmissionFieldValueJson::Path(DiagnosticPathJson::from_path(path))),
+                field("io_error_kind", DiagnosticEmissionFieldValueJson::IoErrorKind(kind.as_str())),
             ],
             Failure::LinkPlan(failure) => link_plan_failure_context(failure),
             Failure::MissingContribution(artifact)
@@ -118,10 +112,7 @@ pub(super) struct DiagnosticEmissionArtifactJson {
     ordinal: u32,
 }
 
-pub(super) fn field(
-    name: &'static str,
-    value: DiagnosticEmissionFieldValueJson,
-) -> DiagnosticEmissionFieldJson {
+pub(super) fn field(name: &'static str, value: DiagnosticEmissionFieldValueJson) -> DiagnosticEmissionFieldJson {
     DiagnosticEmissionFieldJson { name, value }
 }
 
@@ -142,12 +133,7 @@ pub(super) fn digest_field(
     name: &'static str,
     digest: &bray_diagnostics::DiagnosticArtifactDigest,
 ) -> DiagnosticEmissionFieldJson {
-    field(
-        name,
-        DiagnosticEmissionFieldValueJson::ArtifactDigest(
-            DiagnosticArtifactDigestJson::from_digest(digest),
-        ),
-    )
+    field(name, DiagnosticEmissionFieldValueJson::ArtifactDigest(DiagnosticArtifactDigestJson::from_digest(digest)))
 }
 
 pub(super) fn count_field(name: &'static str, value: u32) -> DiagnosticEmissionFieldJson {

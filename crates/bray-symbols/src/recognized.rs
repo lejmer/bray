@@ -2,15 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_compiler_known::{
-    AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownCatalog,
-    RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity,
-    RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner,
+    AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownCatalog, RecognizedStandardLibraryDeclarationId,
+    RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey,
+    RecognizedStandardLibraryDeclarationOwner,
 };
 
 use crate::availability::resolve_owned_availability;
 use crate::{
-    AnySymbolId, ExactSymbolId, ExternalSymbolKey, ImportedSymbolSkeleton, ModulePathKey,
-    PackageIdentity, SymbolName, SymbolOrdinal, catalog_declaration_symbol_kind,
+    AnySymbolId, ExactSymbolId, ExternalSymbolKey, ImportedSymbolSkeleton, ModulePathKey, PackageIdentity, SymbolName,
+    SymbolOrdinal, catalog_declaration_symbol_kind,
 };
 
 /// One exact association between a recognition descriptor and an ordinary imported declaration.
@@ -56,12 +56,7 @@ impl RecognizedStandardLibraryDeclarations {
         let direct_availability = catalog
             .recognized_standard_library_declarations()
             .iter()
-            .map(|descriptor| {
-                (
-                    descriptor.id(),
-                    rule_is_available(descriptor.availability_rule()),
-                )
-            })
+            .map(|descriptor| (descriptor.id(), rule_is_available(descriptor.availability_rule())))
             .collect::<BTreeMap<_, _>>();
 
         let mut resolved_availability = BTreeMap::new();
@@ -76,14 +71,11 @@ impl RecognizedStandardLibraryDeclarations {
                 &mut resolved_availability,
                 &mut resolving_availability,
                 |declaration| {
-                    let descriptor =
-                        catalog.recognized_standard_library_declaration(declaration)?;
+                    let descriptor = catalog.recognized_standard_library_declaration(declaration)?;
 
                     match descriptor.owner() {
                         RecognizedStandardLibraryDeclarationOwner::Scope(_) => None,
-                        RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => {
-                            Some(owner)
-                        }
+                        RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => Some(owner),
                     }
                 },
             );
@@ -100,21 +92,12 @@ impl RecognizedStandardLibraryDeclarations {
                 continue;
             };
 
-            declarations.push(RecognizedStandardLibraryDeclarationMatch {
-                descriptor: descriptor.id(),
-                symbol,
-            });
+            declarations.push(RecognizedStandardLibraryDeclarationMatch { descriptor: descriptor.id(), symbol });
         }
 
-        let descriptor_symbols = declarations
-            .iter()
-            .map(|matched| (matched.descriptor(), matched.symbol()))
-            .collect();
+        let descriptor_symbols = declarations.iter().map(|matched| (matched.descriptor(), matched.symbol())).collect();
 
-        let symbol_descriptors = declarations
-            .iter()
-            .map(|matched| (matched.symbol(), matched.descriptor()))
-            .collect();
+        let symbol_descriptors = declarations.iter().map(|matched| (matched.symbol(), matched.descriptor())).collect();
 
         Self {
             imported,
@@ -135,20 +118,13 @@ impl RecognizedStandardLibraryDeclarations {
     }
 
     /// Returns the descriptor associated with an exact ordinary imported symbol.
-    pub fn descriptor(
-        &self,
-        symbol: AnySymbolId,
-    ) -> Option<RecognizedStandardLibraryDeclarationId> {
+    pub fn descriptor(&self, symbol: AnySymbolId) -> Option<RecognizedStandardLibraryDeclarationId> {
         self.symbol_descriptors.get(&symbol).copied()
     }
 
     /// Returns a recognized declaration by stable catalog key and exact symbol category.
-    pub fn declaration_symbol<I: ExactSymbolId>(
-        &self,
-        key: &RecognizedStandardLibraryDeclarationKey,
-    ) -> Option<I> {
-        let descriptor =
-            COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key)?;
+    pub fn declaration_symbol<I: ExactSymbolId>(&self, key: &RecognizedStandardLibraryDeclarationKey) -> Option<I> {
+        let descriptor = COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key)?;
 
         let symbol = self.descriptor_symbols.get(&descriptor.id()).copied()?;
 
@@ -166,11 +142,7 @@ impl ImportedSymbolSkeleton {
         standard_library_package: &PackageIdentity,
         rule_is_available: impl FnMut(AvailabilityRule) -> bool,
     ) -> RecognizedStandardLibraryDeclarations {
-        RecognizedStandardLibraryDeclarations::build(
-            self,
-            standard_library_package,
-            rule_is_available,
-        )
+        RecognizedStandardLibraryDeclarations::build(self, standard_library_package, rule_is_available)
     }
 }
 
@@ -182,13 +154,7 @@ fn recognized_external_keys(
     let mut resolving = BTreeSet::new();
 
     for descriptor in catalog.recognized_standard_library_declarations() {
-        let _ = resolve_recognized_external_key(
-            descriptor.id(),
-            catalog,
-            package,
-            &mut keys,
-            &mut resolving,
-        );
+        let _ = resolve_recognized_external_key(descriptor.id(), catalog, package, &mut keys, &mut resolving);
     }
 
     keys
@@ -260,12 +226,9 @@ mod tests {
     use super::{RecognizedStandardLibraryDeclarationMatch, RecognizedStandardLibraryDeclarations};
 
     use crate::imported::test_support::{
-        build_skeleton, interface_fixture_at_module, interface_fixture_with_lookup,
-        package_identity,
+        build_skeleton, interface_fixture_at_module, interface_fixture_with_lookup, package_identity,
     };
-    use crate::{
-        AnySymbolId, FunctionSymbolId, StructSymbolId, SymbolKind, SymbolOrigin, SymbolProvider,
-    };
+    use crate::{AnySymbolId, FunctionSymbolId, StructSymbolId, SymbolKind, SymbolOrigin, SymbolProvider};
 
     #[test]
     fn exact_imported_identity_is_recognized_without_changing_the_symbol() {
@@ -275,17 +238,13 @@ mod tests {
         let standard_library_package = package_identity("bray.std");
 
         let recognized = Arc::clone(&imported)
-            .recognize_standard_library(&standard_library_package, |rule| {
-                rule == AvailabilityRule::Always
-            });
+            .recognize_standard_library(&standard_library_package, |rule| rule == AvailabilityRule::Always);
 
-        let Some(AnySymbolId::Function(function)) = imported.symbol_by_external_key(&function_key)
-        else {
+        let Some(AnySymbolId::Function(function)) = imported.symbol_by_external_key(&function_key) else {
             panic!("test function must retain its imported identity");
         };
 
-        let Some(symbol) = SymbolProvider::<FunctionSymbolId>::symbol(imported.as_ref(), function)
-        else {
+        let Some(symbol) = SymbolProvider::<FunctionSymbolId>::symbol(imported.as_ref(), function) else {
             panic!("recognized function must remain an ordinary imported symbol");
         };
 
@@ -295,19 +254,13 @@ mod tests {
             .recognized_standard_library_declaration_by_key(&recognized_key("StandardTruncateTo"))
             .unwrap_or_else(|| panic!("recognized catalog must contain StandardTruncateTo"));
 
-        assert_eq!(
-            recognized.descriptor(function.into()),
-            Some(descriptor.id())
-        );
+        assert_eq!(recognized.descriptor(function.into()), Some(descriptor.id()));
 
         assert_eq!(function.kind(), SymbolKind::Function);
         assert_eq!(symbol.origin(), SymbolOrigin::Imported);
         assert_eq!(recognized.imported(), imported.as_ref());
 
-        assert_eq!(
-            recognized.declaration_symbol::<StructSymbolId>(&recognized_key("StandardTruncateTo")),
-            None
-        );
+        assert_eq!(recognized.declaration_symbol::<StructSymbolId>(&recognized_key("StandardTruncateTo")), None);
     }
 
     #[test]
@@ -317,20 +270,15 @@ mod tests {
         let imported = Arc::new(build_skeleton([fixture.input]));
         let standard_library_package = package_identity("std");
 
-        let recognized =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
+        let recognized = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
 
         let descriptor = bray_compiler_known::COMPILER_KNOWN_CATALOG
-            .recognized_standard_library_declaration_by_key(&recognized_key(
-                "StandardCharacterCodePointPrimitive",
-            ))
+            .recognized_standard_library_declaration_by_key(&recognized_key("StandardCharacterCodePointPrimitive"))
             .unwrap_or_else(|| panic!("recognized catalog must contain the character primitive"));
 
         assert_eq!(
             imported.symbol_by_external_key(&function_key),
-            recognized
-                .declaration_symbol::<FunctionSymbolId>(descriptor.key())
-                .map(AnySymbolId::from)
+            recognized.declaration_symbol::<FunctionSymbolId>(descriptor.key()).map(AnySymbolId::from)
         );
     }
 
@@ -345,19 +293,16 @@ mod tests {
 
     #[test]
     fn selected_package_identity_excludes_same_shaped_declarations_from_other_packages() {
-        let standard =
-            interface_fixture_at_module(1, "bray.std", ["std", "numeric"], "truncate_to");
+        let standard = interface_fixture_at_module(1, "bray.std", ["std", "numeric"], "truncate_to");
 
-        let imitation =
-            interface_fixture_at_module(2, "user.package", ["std", "numeric"], "truncate_to");
+        let imitation = interface_fixture_at_module(2, "user.package", ["std", "numeric"], "truncate_to");
 
         let standard_key = standard.function_key.clone();
         let imitation_key = imitation.function_key.clone();
         let imported = Arc::new(build_skeleton([standard.input, imitation.input]));
         let standard_library_package = package_identity("bray.std");
 
-        let recognized =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
+        let recognized = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
 
         assert_eq!(recognized.declarations().len(), 1);
 
@@ -367,10 +312,7 @@ mod tests {
             panic!("selected standard-library identity must resolve");
         };
 
-        assert_eq!(
-            imported.symbol_by_external_key(&standard_key),
-            Some(symbol.into())
-        );
+        assert_eq!(imported.symbol_by_external_key(&standard_key), Some(symbol.into()));
 
         let Some(imitation) = imported.symbol_by_external_key(&imitation_key) else {
             panic!("same-shaped user declaration must remain imported");
@@ -381,19 +323,12 @@ mod tests {
 
     #[test]
     fn exported_lookup_names_do_not_participate_in_recognition() {
-        let fixture = interface_fixture_with_lookup(
-            1,
-            "bray.std",
-            ["std", "numeric"],
-            "truncate_to",
-            "renamed",
-        );
+        let fixture = interface_fixture_with_lookup(1, "bray.std", ["std", "numeric"], "truncate_to", "renamed");
 
         let imported = Arc::new(build_skeleton([fixture.input]));
         let standard_library_package = package_identity("bray.std");
 
-        let recognized =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
+        let recognized = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
 
         assert_eq!(recognized.declarations().len(), 1);
     }
@@ -404,14 +339,11 @@ mod tests {
         let imported = Arc::new(build_skeleton([fixture.input]));
         let standard_library_package = package_identity("bray.std");
 
-        let unavailable =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| false);
+        let unavailable = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| false);
 
-        let first =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
+        let first = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
 
-        let second =
-            Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
+        let second = Arc::clone(&imported).recognize_standard_library(&standard_library_package, |_| true);
 
         assert!(unavailable.declarations().is_empty());
         assert_eq!(first, second);

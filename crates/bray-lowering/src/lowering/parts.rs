@@ -1,6 +1,6 @@
 use bray_ir::{
-    MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace,
-    MirProjectionKind, MirSourceAnchor, MirTerminatorKind, MirValueId,
+    MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirProjectionKind,
+    MirSourceAnchor, MirTerminatorKind, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -26,10 +26,7 @@ impl Lowerer<'_> {
                 _ => continue,
             };
 
-            let matched = self.builder.push_block(
-                Self::retained_source(source),
-                self.builder.block_kind(block),
-            )?;
+            let matched = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
             let forwarded = value.map(|(value, ty)| (MirOperand::Value(value), ty));
             let matched_value = self.cleanup_parameter(matched, source, forwarded.as_ref())?;
@@ -41,26 +38,19 @@ impl Lowerer<'_> {
             );
 
             let subject = if matches!(predicate, MirPatternPredicate::ActiveUnionVariant(_)) {
-                let ty = self.input.semantic_values().intern_type(TypeData::Borrow {
-                    kind: BorrowKind::Shared,
-                    target: subject.ty(),
-                })?;
+                let ty = self
+                    .input
+                    .semantic_values()
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: subject.ty() })?;
 
                 let commit = self.push_operation(
                     block,
                     Self::retained_source(source),
-                    MirOperationKind::Borrow {
-                        kind: BorrowKind::Shared,
-                        place: subject,
-                    },
+                    MirOperationKind::Borrow { kind: BorrowKind::Shared, place: subject },
                     Some(ty),
                 )?;
 
-                MirOperand::Value(
-                    commit
-                        .result()
-                        .expect("value-producing MIR operation must publish a result"),
-                )
+                MirOperand::Value(commit.result().expect("value-producing MIR operation must publish a result"))
             } else {
                 MirOperand::Copy(subject)
             };
@@ -71,14 +61,8 @@ impl Lowerer<'_> {
                 MirTerminatorKind::PatternBranch {
                     subject,
                     predicate,
-                    matched: MirEdge::new(
-                        matched,
-                        value.map(|(value, _)| MirOperand::Value(value)),
-                    ),
-                    unmatched: MirEdge::new(
-                        continuation,
-                        value.map(|(value, _)| MirOperand::Value(value)),
-                    ),
+                    matched: MirEdge::new(matched, value.map(|(value, _)| MirOperand::Value(value))),
+                    unmatched: MirEdge::new(continuation, value.map(|(value, _)| MirOperand::Value(value))),
                 },
             )?;
 

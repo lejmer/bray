@@ -17,10 +17,7 @@ pub(in crate::compilation::template) struct LoopScope {
 
 impl LoopScope {
     pub(in crate::compilation::template) fn new(start: CheckedTemplateNodeId) -> Self {
-        Self {
-            start,
-            bindings: BTreeMap::new(),
-        }
+        Self { start, bindings: BTreeMap::new() }
     }
 }
 
@@ -43,8 +40,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let current = self.state_values[&root];
 
             let initial = if matches!(
-                self.nodes[usize::try_from(current.raw()).expect("checked state fits host")]
-                    .operation(),
+                self.nodes[usize::try_from(current.raw()).expect("checked state fits host")].operation(),
                 CheckedTemplateOperation::Input(_)
             ) {
                 self.materialize(current)
@@ -52,19 +48,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 current
             };
 
-            let ty = self.nodes
-                [usize::try_from(initial.raw()).expect("checked initial value fits host")]
-            .ty();
+            let ty = self.nodes[usize::try_from(initial.raw()).expect("checked initial value fits host")].ty();
 
             let value = self.push_node(CheckedTemplateOperation::LoopValue { initial }, ty);
 
-            self.loops[ordinal].bindings.insert(
-                root,
-                LoopBinding {
-                    original: current,
-                    value,
-                },
-            );
+            self.loops[ordinal].bindings.insert(root, LoopBinding { original: current, value });
 
             self.state_values.insert(root, value);
         }

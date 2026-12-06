@@ -2,8 +2,8 @@ use super::context::{Substitution, SubstitutionMap};
 use crate::{SemanticValue, SymbolIds};
 
 use super::super::{
-    ConstantTermData, GenericArgument, GenericSubstitutionData, GenericSubstitutionId,
-    SemanticValueStore, SemanticValueStoreError, TypeData,
+    ConstantTermData, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore,
+    SemanticValueStoreError, TypeData,
 };
 use crate::{GenericOwnerId, GenericParameterSymbolId};
 
@@ -88,9 +88,7 @@ impl SemanticValueStore {
         // Substitution is structural and does not evaluate terms. Replacing one parameter with a
         // closed value detects every occurrence using the same traversal as contract instantiation.
         let replacement = match parameter {
-            GenericParameterSymbolId::Type(_) => {
-                GenericArgument::Type(self.intern_type(TypeData::tuple([]))?)
-            }
+            GenericParameterSymbolId::Type(_) => GenericArgument::Type(self.intern_type(TypeData::tuple([]))?),
             GenericParameterSymbolId::Const(_) => {
                 GenericArgument::Constant(self.intern_constant_term(ConstantTermData::tuple([]))?)
             }
@@ -123,38 +121,31 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        CallableDefinitionId, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
-        ConstantTermData, DependencyContractTemplateData, DependencyRequirement,
-        DependencyRequirementKind, DependencySubject, DependencySubjectRoot, FunctionSymbolId,
-        GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-        GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
-        SymbolId, SymbolOrdinal, TypeData,
+        CallableDefinitionId, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors, ConstantTermData,
+        DependencyContractTemplateData, DependencyRequirement, DependencyRequirementKind, DependencySubject,
+        DependencySubjectRoot, FunctionSymbolId, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+        GenericSubstitutionData, GenericTypeParameterSymbolId, PredicateDomain, PredicateSemanticSummary,
+        SemanticValueStore, SymbolId, SymbolOrdinal, TypeData,
     };
 
     #[test]
     fn type_replacement_preserves_predicate_domains_and_value_subjects() {
-        let store =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         let source_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let target_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(3));
         let formal = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let source = store
-            .intern_type(TypeData::TypeParameter(source_parameter))
-            .expect("fixture type must be interned");
+        let source =
+            store.intern_type(TypeData::TypeParameter(source_parameter)).expect("fixture type must be interned");
 
-        let target = store
-            .intern_type(TypeData::TypeParameter(target_parameter))
-            .expect("fixture type must be interned");
+        let target =
+            store.intern_type(TypeData::TypeParameter(target_parameter)).expect("fixture type must be interned");
 
-        let definition = CallableDefinitionId::try_new(
-            FunctionSymbolId::from_symbol_id(SymbolId::new(1)).into(),
-        )
-        .expect("fixture callable definition id must be valid");
+        let definition = CallableDefinitionId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(1)).into())
+            .expect("fixture callable definition id must be valid");
 
-        let owner = GenericOwnerId::try_new(definition.symbol())
-            .expect("fixture generic owner id must be valid");
+        let owner = GenericOwnerId::try_new(definition.symbol()).expect("fixture generic owner id must be valid");
 
         let argument = store
             .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
@@ -186,31 +177,23 @@ mod tests {
         };
 
         let dependency = store
-            .intern_dependency_contract_template(DependencyContractTemplateData::new([
-                DependencyRequirement::direct(
-                    DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(
-                        0,
-                    ))),
-                    DependencyRequirementKind::StorageAlive,
-                ),
-            ]))
+            .intern_dependency_contract_template(DependencyContractTemplateData::new([DependencyRequirement::direct(
+                DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))),
+                DependencyRequirementKind::StorageAlive,
+            )]))
             .expect("fixture dependency contract must be interned");
 
         let replacements = BTreeMap::from([(source, target)]);
 
-        for domain in [
-            PredicateDomain::Value,
-            PredicateDomain::Trusted,
-            PredicateDomain::Execution,
-        ] {
-            let original = PredicateSemanticSummary::new(dependency)
-                .with_condition(Some(condition(source, argument)), domain);
+        for domain in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
+            let original =
+                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(source, argument)), domain);
 
-            let expected = PredicateSemanticSummary::new(dependency)
-                .with_condition(Some(condition(target, argument)), domain);
+            let expected =
+                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(target, argument)), domain);
 
-            let different = PredicateSemanticSummary::new(dependency)
-                .with_condition(Some(condition(target, other)), domain);
+            let different =
+                PredicateSemanticSummary::new(dependency).with_condition(Some(condition(target, other)), domain);
 
             assert_eq!(
                 store
@@ -233,10 +216,8 @@ mod tests {
             .with_predicates([original], [original])
             .with_receiver_cleanup([source]);
 
-            let expected_phases = phases
-                .clone()
-                .with_predicates([expected], [expected])
-                .with_receiver_cleanup([target]);
+            let expected_phases =
+                phases.clone().with_predicates([expected], [expected]).with_receiver_cleanup([target]);
 
             assert_eq!(
                 store

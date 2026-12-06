@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, IndexTarget,
-    SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, IndexTarget, SelectedOperation,
+    SemanticSelection,
 };
 
 use super::flow::ExecutionFlowDomain;
@@ -9,13 +9,8 @@ use super::state::ExecutionState;
 use crate::{CheckerRequestContext, ExecutionCondition};
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
-    pub(super) fn index_in_bounds(
-        &self,
-        state: &ExecutionState,
-        expression: BoundExpressionId,
-    ) -> bool {
-        let Some(BoundExpression::Structured(index)) = self.request.view().expression(expression)
-        else {
+    pub(super) fn index_in_bounds(&self, state: &ExecutionState, expression: BoundExpressionId) -> bool {
+        let Some(BoundExpression::Structured(index)) = self.request.view().expression(expression) else {
             panic!("checked built-in indexing retains its structured expression");
         };
 
@@ -24,16 +19,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         if !index.operands().iter().skip(1).all(|operand| {
-            proves(BoundOperator::GreaterEqual, self.operand(state, *operand),
-                integer(num_bigint::BigInt::ZERO, self.expression_type(*operand)))
+            proves(
+                BoundOperator::GreaterEqual,
+                self.operand(state, *operand),
+                integer(num_bigint::BigInt::ZERO, self.expression_type(*operand)),
+            )
         }) {
             return false;
         }
 
-        let receiver = *index
-            .operands()
-            .first()
-            .expect("checked indexing has a receiver");
+        let receiver = *index.operands().first().expect("checked indexing has a receiver");
 
         let extent = || self.sequence_extent(state, receiver);
 
@@ -43,14 +38,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     panic!("checked element indexing has one selector");
                 };
 
-                extent().is_some_and(|extent| {
-                    proves(BoundOperator::Less, self.operand_value(state, *selector), extent)
-                })
+                extent().is_some_and(|extent| proves(BoundOperator::Less, self.operand_value(state, *selector), extent))
             }
             BoundStructuredExpressionKind::SliceIndex => {
-                let bounds = index
-                    .slice_bounds()
-                    .expect("checked slicing retains its bounds");
+                let bounds = index.slice_bounds().expect("checked slicing retains its bounds");
 
                 let ordered = match (bounds.lower(), bounds.upper()) {
                     (Some(lower), Some(upper)) => proves(
@@ -77,15 +68,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     /// Publishes immutable extent while the normal slice still owns its evaluated operands.
-    pub(super) fn publish_slice_extent(
-        &self,
-        state: &mut ExecutionState,
-        expression: BoundExpressionId,
-    ) {
-        if !matches!(self.semantics.selections().expression(expression),
+    pub(super) fn publish_slice_extent(&self, state: &mut ExecutionState, expression: BoundExpressionId) {
+        if !matches!(
+            self.semantics.selections().expression(expression),
             Some(SemanticSelection::Operation(SelectedOperation::Index {
-                target: IndexTarget::ArraySlice | IndexTarget::Slice, ..
-            }))) {
+                target: IndexTarget::ArraySlice | IndexTarget::Slice,
+                ..
+            }))
+        ) {
             return;
         }
 
@@ -108,18 +98,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         if let Some(length) = self.slice_length(&self.operand_value(state, expression)) {
-
             ExecutionCondition::value_alias(length, extent).assume(true, &mut state.assumptions);
         }
     }
 
     fn sequence_extent(&self, state: &ExecutionState, receiver: BoundExpressionId) -> Option<ExecutionCondition> {
-        let ty = self
-            .semantics
-            .types()
-            .expression(receiver)
-            .expect("checked indexing receiver retains its type")
-            .ty();
+        let ty = self.semantics.types().expression(receiver).expect("checked indexing receiver retains its type").ty();
 
         let length = crate::representation::representation_type(
             self.request,
@@ -136,8 +120,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let (length, returned) = self.sequence_length?;
 
-        let length = ExecutionCondition::call(length, None, [],
-            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)], Some(returned));
+        let length = ExecutionCondition::call(
+            length,
+            None,
+            [],
+            vec![view.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)],
+            Some(returned),
+        );
 
         (!length.is_unknown()).then_some(length)
     }

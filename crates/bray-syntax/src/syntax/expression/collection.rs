@@ -184,15 +184,13 @@ mod tests {
     fn tuple_expressions_store_typed_children() {
         let tuple_snapshot = test_snapshot("syntax-tuple-expression-test", "(true,)");
 
-        let mut literal =
-            LiteralExpressionSyntax::builder(tuple_snapshot.clone(), TextSize::new(1));
+        let mut literal = LiteralExpressionSyntax::builder(tuple_snapshot.clone(), TextSize::new(1));
 
         let mut tuple = TupleExpressionSyntax::builder(tuple_snapshot.clone(), TextSize::ZERO);
 
         literal.push_literal_token(token(SyntaxKind::TrueKeyword, 1, 5));
 
-        let mut literal_primary =
-            PrimaryExpressionSyntax::builder(tuple_snapshot.clone(), TextSize::new(1));
+        let mut literal_primary = PrimaryExpressionSyntax::builder(tuple_snapshot.clone(), TextSize::new(1));
 
         literal_primary.push_literal_expression(literal.build());
 

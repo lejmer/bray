@@ -207,19 +207,13 @@ impl SymbolQueryKind {
             Self::ConstantDefinition => supports_constant_queries(kind),
             Self::StaticInstanceTemplate => matches!(kind, SymbolKind::Static),
             Self::CallableParameterDefault => matches!(kind, SymbolKind::CallableParameter),
-            Self::UnevaluatedDefaultTemplate => matches!(
-                kind,
-                SymbolKind::CallableParameter
-                    | SymbolKind::StructField
-                    | SymbolKind::UnionPayloadField
-            ),
+            Self::UnevaluatedDefaultTemplate => {
+                matches!(kind, SymbolKind::CallableParameter | SymbolKind::StructField | SymbolKind::UnionPayloadField)
+            }
             Self::StructFieldType | Self::StructFieldDefault => {
                 matches!(kind, SymbolKind::StructField)
             }
-            Self::TypeMemberValue => matches!(
-                kind,
-                SymbolKind::InherentTypeMember | SymbolKind::TraitTypeFulfillment
-            ),
+            Self::TypeMemberValue => matches!(kind, SymbolKind::InherentTypeMember | SymbolKind::TraitTypeFulfillment),
             Self::UnionPayloadFieldType | Self::UnionPayloadFieldDefault => {
                 matches!(kind, SymbolKind::UnionPayloadField)
             }
@@ -229,10 +223,9 @@ impl SymbolQueryKind {
             | Self::ImplementedTraitApplication
             | Self::ImplementationHeadTemplate
             | Self::ImplementationCoherence => supports_implementation_semantics(kind),
-            Self::OverloadArms | Self::OverloadSignatureTemplate => matches!(
-                kind,
-                SymbolKind::CallableOverload | SymbolKind::ImplementationOverload
-            ),
+            Self::OverloadArms | Self::OverloadSignatureTemplate => {
+                matches!(kind, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload)
+            }
         }
     }
 }
@@ -268,26 +261,15 @@ const fn supports_callable_queries(kind: SymbolKind) -> bool {
 }
 
 const fn supports_constant_queries(kind: SymbolKind) -> bool {
-    matches!(
-        kind,
-        SymbolKind::Constant
-            | SymbolKind::TraitConstantMember
-            | SymbolKind::TraitConstantFulfillment
-    )
+    matches!(kind, SymbolKind::Constant | SymbolKind::TraitConstantMember | SymbolKind::TraitConstantFulfillment)
 }
 
 const fn supports_declared_constant_type(kind: SymbolKind) -> bool {
-    matches!(kind, SymbolKind::GenericConstParameter | SymbolKind::Static)
-        || supports_constant_queries(kind)
+    matches!(kind, SymbolKind::GenericConstParameter | SymbolKind::Static) || supports_constant_queries(kind)
 }
 
 const fn supports_predicate_queries(kind: SymbolKind) -> bool {
-    matches!(
-        kind,
-        SymbolKind::Predicate
-            | SymbolKind::TraitPredicateMember
-            | SymbolKind::TraitPredicateFulfillment
-    )
+    matches!(kind, SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment)
 }
 
 const fn supports_implementation_semantics(kind: SymbolKind) -> bool {
@@ -298,21 +280,15 @@ const fn supports_implementation_semantics(kind: SymbolKind) -> bool {
 mod tests {
     use super::{SymbolCompletionLevel, SymbolQueryKind};
     use crate::{
-        AnySymbolId, CallableContractSymbolId, CallableParameterSymbolId,
-        CompilerKnownEnvironmentSymbolId, ConstantSymbolId, FunctionSymbolId, PackageSymbolId,
-        SymbolId, TraitTypeFulfillmentSymbolId,
+        AnySymbolId, CallableContractSymbolId, CallableParameterSymbolId, CompilerKnownEnvironmentSymbolId,
+        ConstantSymbolId, FunctionSymbolId, PackageSymbolId, SymbolId, TraitTypeFulfillmentSymbolId,
     };
 
     #[test]
     fn completion_levels_select_query_work() {
-        assert!(
-            SymbolQueryKind::CallableSignature
-                .is_required_for(SymbolCompletionLevel::DeclarationSurface)
-        );
+        assert!(SymbolQueryKind::CallableSignature.is_required_for(SymbolCompletionLevel::DeclarationSurface));
 
-        assert!(
-            !SymbolQueryKind::CallableSignature.is_required_for(SymbolCompletionLevel::Identity)
-        );
+        assert!(!SymbolQueryKind::CallableSignature.is_required_for(SymbolCompletionLevel::Identity));
     }
 
     #[test]
@@ -320,21 +296,15 @@ mod tests {
         let function = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1)));
         let constant = AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(2)));
 
-        let parameter =
-            AnySymbolId::from(CallableParameterSymbolId::from_symbol_id(SymbolId::new(3)));
+        let parameter = AnySymbolId::from(CallableParameterSymbolId::from_symbol_id(SymbolId::new(3)));
 
-        let compiler_known = AnySymbolId::from(CompilerKnownEnvironmentSymbolId::from_symbol_id(
-            SymbolId::new(4),
-        ));
+        let compiler_known = AnySymbolId::from(CompilerKnownEnvironmentSymbolId::from_symbol_id(SymbolId::new(4)));
 
         let package = AnySymbolId::from(PackageSymbolId::from_symbol_id(SymbolId::new(5)));
 
-        let contract =
-            AnySymbolId::from(CallableContractSymbolId::from_symbol_id(SymbolId::new(6)));
+        let contract = AnySymbolId::from(CallableContractSymbolId::from_symbol_id(SymbolId::new(6)));
 
-        let type_fulfillment = AnySymbolId::from(TraitTypeFulfillmentSymbolId::from_symbol_id(
-            SymbolId::new(7),
-        ));
+        let type_fulfillment = AnySymbolId::from(TraitTypeFulfillmentSymbolId::from_symbol_id(SymbolId::new(7)));
 
         assert!(SymbolQueryKind::Directives.is_applicable_to(function));
         assert!(!SymbolQueryKind::Directives.is_applicable_to(parameter));

@@ -2,12 +2,12 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-use super::{ExecutionCondition, GuardSubstitution};
 use super::memo::{ConditionMemo, cached_condition};
-use crate::execution_guarantees::{ExecutionAssumptions, ExecutionWitness};
+use super::{ExecutionCondition, GuardSubstitution};
 use crate::execution_guarantees::assumptions::AssumedFacts;
 use crate::execution_guarantees::solver::{FactGroups, Facts, Range, ValueTypes};
 use crate::execution_guarantees::witness::WitnessConditions;
+use crate::execution_guarantees::{ExecutionAssumptions, ExecutionWitness};
 
 type Conditions = BTreeSet<(ExecutionCondition, bool)>;
 
@@ -17,7 +17,9 @@ struct PreparedFacts {
     known: OnceLock<Conditions>,
     positive: OnceLock<HashSet<ExecutionCondition>>,
     guards: OnceLock<GuardSubstitution>,
-    equalities: Mutex<HashMap<Option<bray_bound_tree::BoundExpressionId>, Arc<BTreeMap<ExecutionCondition, ExecutionCondition>>>>,
+    equalities: Mutex<
+        HashMap<Option<bray_bound_tree::BoundExpressionId>, Arc<BTreeMap<ExecutionCondition, ExecutionCondition>>>,
+    >,
     rewritten: OnceLock<Arc<[ExecutionAssumptions; 2]>>,
     refined: ConditionMemo<Arc<[ExecutionCondition]>>,
     witnesses: Mutex<HashMap<usize, (Arc<ExecutionWitness>, Arc<WitnessConditions>)>>,
@@ -30,8 +32,14 @@ impl PreparedFacts {
         let facts = Facts::new(trusted.iter().chain(ordinary).chain(bounds));
 
         Self {
-            facts, known: OnceLock::new(), positive: OnceLock::new(), guards: OnceLock::new(),
-            equalities: Mutex::default(), rewritten: OnceLock::new(), refined: Mutex::default(), witnesses: Mutex::default(),
+            facts,
+            known: OnceLock::new(),
+            positive: OnceLock::new(),
+            guards: OnceLock::new(),
+            equalities: Mutex::default(),
+            rewritten: OnceLock::new(),
+            refined: Mutex::default(),
+            witnesses: Mutex::default(),
         }
     }
 }
@@ -54,26 +62,44 @@ impl std::fmt::Debug for ExecutionProofCache {
 
 // Memoization is not part of semantic flow-state identity.
 impl PartialEq for ExecutionProofCache {
-    fn eq(&self, _: &Self) -> bool { true }
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl Eq for ExecutionProofCache {}
 
 impl ExecutionProofCache {
-    pub(crate) fn new(types: Arc<ValueTypes>) -> Self { Self { groups: FactGroups::new(types), facts: Mutex::default() } }
+    pub(crate) fn new(types: Arc<ValueTypes>) -> Self {
+        Self {
+            groups: FactGroups::new(types),
+            facts: Mutex::default(),
+        }
+    }
 
-    pub(crate) fn types(&self) -> Arc<ValueTypes> { self.groups.types() }
+    pub(crate) fn types(&self) -> Arc<ValueTypes> {
+        self.groups.types()
+    }
 
     pub(crate) fn ordinary_proof<'a>(&'a self, ordinary: &'a ExecutionAssumptions) -> ExecutionProof<'a> {
-        static EMPTY: std::sync::LazyLock<ExecutionAssumptions> = std::sync::LazyLock::new(ExecutionAssumptions::default);
+        static EMPTY: std::sync::LazyLock<ExecutionAssumptions> =
+            std::sync::LazyLock::new(ExecutionAssumptions::default);
 
         self.proof(&EMPTY, ordinary)
     }
 
-    pub(crate) fn proof<'a>(&'a self, trusted: &'a ExecutionAssumptions, ordinary: &'a ExecutionAssumptions) -> ExecutionProof<'a> {
+    pub(crate) fn proof<'a>(
+        &'a self,
+        trusted: &'a ExecutionAssumptions,
+        ordinary: &'a ExecutionAssumptions,
+    ) -> ExecutionProof<'a> {
         ExecutionProof {
-            trusted, ordinary, bounds: ordinary.bounds(), cache: Some((self, trusted, ordinary)),
-            groups: OnceCell::new(), prepared: OnceCell::new(),
+            trusted,
+            ordinary,
+            bounds: ordinary.bounds(),
+            cache: Some((self, trusted, ordinary)),
+            groups: OnceCell::new(),
+            prepared: OnceCell::new(),
         }
     }
 
@@ -105,7 +131,10 @@ impl ExecutionProofCache {
         rewrite: impl Fn(&ExecutionCondition) -> ExecutionCondition,
     ) -> Arc<[ExecutionAssumptions; 2]> {
         Arc::clone(self.prepare(trusted, ordinary).rewritten.get_or_init(|| {
-            Arc::new([trusted, ordinary].map(|facts| facts.iter().map(|(condition, holds)| (rewrite(condition), *holds)).collect()))
+            Arc::new(
+                [trusted, ordinary]
+                    .map(|facts| facts.iter().map(|(condition, holds)| (rewrite(condition), *holds)).collect()),
+            )
         }))
     }
 
@@ -119,14 +148,19 @@ impl ExecutionProofCache {
         let facts = proof.facts();
         let key = Arc::as_ptr(witness).addr();
 
-        if let Some((_, result)) = facts.witnesses.lock().expect("witness refinement cache lock is not poisoned").get(&key) {
+        if let Some((_, result)) =
+            facts.witnesses.lock().expect("witness refinement cache lock is not poisoned").get(&key)
+        {
             return Arc::clone(result);
         }
 
         let result = Arc::new(witness.derived_conditions(&proof, ordinary, self));
 
         // Retaining the immutable source prevents address reuse and forces later changes onto another allocation.
-        facts.witnesses.lock().expect("witness refinement cache lock is not poisoned")
+        facts
+            .witnesses
+            .lock()
+            .expect("witness refinement cache lock is not poisoned")
             .insert(key, (Arc::clone(witness), Arc::clone(&result)));
 
         result
@@ -160,13 +194,28 @@ impl<'a> ExecutionProof<'a> {
     pub(crate) fn new(trusted: &'a Conditions, ordinary: &'a Conditions) -> Self {
         static NO_BOUNDS: Conditions = BTreeSet::new();
 
-        Self { trusted, ordinary, bounds: &NO_BOUNDS, cache: None, groups: OnceCell::new(), prepared: OnceCell::new() }
+        Self {
+            trusted,
+            ordinary,
+            bounds: &NO_BOUNDS,
+            cache: None,
+            groups: OnceCell::new(),
+            prepared: OnceCell::new(),
+        }
     }
 
-    pub(crate) fn with_types(trusted: &'a Conditions, ordinary: &'a ExecutionAssumptions, types: Arc<ValueTypes>) -> Self {
+    pub(crate) fn with_types(
+        trusted: &'a Conditions,
+        ordinary: &'a ExecutionAssumptions,
+        types: Arc<ValueTypes>,
+    ) -> Self {
         Self {
-            trusted, ordinary, bounds: ordinary.bounds(), cache: None,
-            groups: FactGroups::new(types).into(), prepared: OnceCell::new(),
+            trusted,
+            ordinary,
+            bounds: ordinary.bounds(),
+            cache: None,
+            groups: FactGroups::new(types).into(),
+            prepared: OnceCell::new(),
         }
     }
 
@@ -205,7 +254,9 @@ impl<'a> ExecutionProof<'a> {
         self.facts().facts.range(value, self.groups())
     }
 
-    pub(crate) fn proves(&self, condition: &ExecutionCondition) -> bool { self.decide(condition) == Some(true) }
+    pub(crate) fn proves(&self, condition: &ExecutionCondition) -> bool {
+        self.decide(condition) == Some(true)
+    }
 
     /// Whether a requirement holds. Code that can't run satisfies every requirement without trusted conditions.
     pub(crate) fn satisfies(&self, requirement: &ExecutionCondition) -> bool {
@@ -218,10 +269,11 @@ impl<'a> ExecutionProof<'a> {
 
     /// Owning authority must require trusted evidence under this same ordinary scope.
     pub(crate) fn owns_condition(&self, condition: &ExecutionCondition) -> bool {
-        self.proves(condition) && match self.cache {
-            Some((cache, _, ordinary)) => !cache.ordinary_proof(ordinary).proves(condition),
-            None => condition.prove(self.ordinary) != Some(true),
-        }
+        self.proves(condition)
+            && match self.cache {
+                Some((cache, _, ordinary)) => !cache.ordinary_proof(ordinary).proves(condition),
+                None => condition.prove(self.ordinary) != Some(true),
+            }
     }
 
     /// Read ordinary consequences without publishing them as new flow premises.
@@ -235,9 +287,11 @@ impl<'a> ExecutionProof<'a> {
 
     /// Actual ordinary branch premises with opposite values on the other predecessor.
     pub(in crate::execution_guarantees) fn distinguishing_facts(&self, other: &Self) -> Conditions {
-        self.ordinary.iter().filter(|(condition, holds)| {
-            other.ordinary.contains(&(condition.clone(), !holds))
-        }).cloned().collect()
+        self.ordinary
+            .iter()
+            .filter(|(condition, holds)| other.ordinary.contains(&(condition.clone(), !holds)))
+            .cloned()
+            .collect()
     }
 
     /// Read guard-discharge consequences from this exact carrier's established clauses.
@@ -249,25 +303,36 @@ impl<'a> ExecutionProof<'a> {
                 self.known().iter().filter(|(_, holds)| *holds).map(|(condition, _)| condition.clone()).collect()
             });
 
-            if !positive.contains(condition) { return Arc::from([]); }
+            if !positive.contains(condition) {
+                return Arc::from([]);
+            }
 
             let ordinary = facts.guards.get_or_init(|| {
                 GuardSubstitution::new(
-                    self.known().iter().chain(self.ordinary.iter())
+                    self.known()
+                        .iter()
+                        .chain(self.ordinary.iter())
                         .filter(|(condition, _)| !condition.contains_trusted())
-                        .map(|(condition, holds)| (condition, ExecutionCondition::boolean(*holds))))
+                        .map(|(condition, holds)| (condition, ExecutionCondition::boolean(*holds))),
+                )
             });
 
             let normalized = ordinary.apply(condition);
             let normalized = (normalized != *condition && normalized.contains_trusted()).then_some(normalized);
 
-            let established = std::iter::once(condition).chain(
-                condition.observations().skip(1).filter(|observed| positive.contains(*observed)));
+            let established = std::iter::once(condition)
+                .chain(condition.observations().skip(1).filter(|observed| positive.contains(*observed)));
 
-            normalized.iter().chain(established.filter(|observed| {
-                (!observed.contains_trusted() || matches!(observed.kind(), crate::ExecutionConditionKind::Trusted(_)))
-                    && Some(*observed) != normalized.as_ref()
-            })).cloned().collect::<Vec<_>>().into()
+            normalized
+                .iter()
+                .chain(established.filter(|observed| {
+                    (!observed.contains_trusted()
+                        || matches!(observed.kind(), crate::ExecutionConditionKind::Trusted(_)))
+                        && Some(*observed) != normalized.as_ref()
+                }))
+                .cloned()
+                .collect::<Vec<_>>()
+                .into()
         })
     }
 }
@@ -291,9 +356,10 @@ mod tests {
         let guard = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(0)));
         let alias = ExecutionCondition::value_alias(left.clone(), right.clone());
 
-        let clause = ExecutionCondition::operation(LogicalOr, vec![
-            ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), alias,
-        ]);
+        let clause = ExecutionCondition::operation(
+            LogicalOr,
+            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), alias],
+        );
 
         let cache = ExecutionProofCache::default();
         let mut ordinary = super::ExecutionAssumptions::from([(clause, true)]);
@@ -317,7 +383,9 @@ mod tests {
             assert!(Arc::ptr_eq(&actual, &cache.equalities(&copied, expiry)));
         }
 
-        ordinary.retain(|(condition, _)| matches!(condition.kind(), crate::ExecutionConditionKind::Operation(LogicalOr, _)));
+        ordinary.retain(|(condition, _)| {
+            matches!(condition.kind(), crate::ExecutionConditionKind::Operation(LogicalOr, _))
+        });
 
         assert!(cache.equalities(&ordinary, None).is_empty(), "removed guard truth cannot reuse active bindings");
     }
@@ -328,9 +396,10 @@ mod tests {
         let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
         let guard = input(0);
 
-        let clause = ExecutionCondition::operation(LogicalOr, vec![
-            ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), claim.clone(),
-        ]);
+        let clause = ExecutionCondition::operation(
+            LogicalOr,
+            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), claim.clone()],
+        );
 
         let facts = super::ExecutionAssumptions::from([(clause.clone(), true)]);
 
@@ -374,7 +443,10 @@ mod tests {
 
         for (trusted, ordinary) in [(&facts, &changed_inputs), (&extra_facts, &ordinary), (&ordinary, &facts)] {
             for goal in [&clause, &claim, &guard] {
-                assert_eq!(cache.proof(trusted, ordinary).decide(goal), super::ExecutionProof::new(trusted, ordinary).decide(goal));
+                assert_eq!(
+                    cache.proof(trusted, ordinary).decide(goal),
+                    super::ExecutionProof::new(trusted, ordinary).decide(goal)
+                );
             }
         }
 
@@ -388,8 +460,11 @@ mod tests {
 
         let guarantee = crate::execution_guarantees::ExecutionGuarantee {
             witness: true,
-            addresses: [(address.clone(), BTreeSet::from([owner.clone()])),
-                (input(3), BTreeSet::from([owner.clone()]))].into(),
+            addresses: [
+                (address.clone(), BTreeSet::from([owner.clone()])),
+                (input(3), BTreeSet::from([owner.clone()])),
+            ]
+            .into(),
         };
 
         let witness = Arc::new(super::ExecutionWitness {
@@ -438,15 +513,30 @@ mod tests {
         let empty = super::ExecutionAssumptions::default();
 
         assert!(!cache.proof(&empty, &ordinary).proves(&claim), "removing qualified evidence revokes authority");
-        assert!(!cache.refined_witness(&witness, &empty, &ordinary).contains_key(&claim), "removed evidence cannot reuse a refinement");
-        assert!(!cache.proof(&ordinary, &facts).proves(&claim), "swapping evidence roles cannot qualify an ordinary occurrence");
-        assert!(!cache.proof(&facts, &ordinary).proves(&ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))))), "another owner has no matching evidence");
+
+        assert!(
+            !cache.refined_witness(&witness, &empty, &ordinary).contains_key(&claim),
+            "removed evidence cannot reuse a refinement"
+        );
+
+        assert!(
+            !cache.proof(&ordinary, &facts).proves(&claim),
+            "swapping evidence roles cannot qualify an ordinary occurrence"
+        );
+
+        assert!(
+            !cache
+                .proof(&facts, &ordinary)
+                .proves(&ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))))),
+            "another owner has no matching evidence"
+        );
 
         let other_claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))));
 
-        let other_clause = ExecutionCondition::operation(LogicalOr, vec![
-            ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), other_claim.clone(),
-        ]);
+        let other_clause = ExecutionCondition::operation(
+            LogicalOr,
+            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), other_claim.clone()],
+        );
 
         let colliding = super::ExecutionAssumptions::from([(other_clause, true)]);
         let other_owner = cache.proof(&colliding, &ordinary);

@@ -1,9 +1,5 @@
-use super::super::source::{
-    format_english_path, format_english_quoted_text, format_english_source_input_kind,
-};
-pub(crate) fn format_english_source_input(
-    input: &bray_diagnostics::DiagnosticSourceInput,
-) -> String {
+use super::super::source::{format_english_path, format_english_quoted_text, format_english_source_input_kind};
+pub(crate) fn format_english_source_input(input: &bray_diagnostics::DiagnosticSourceInput) -> String {
     let kind = format_english_source_input_kind(input.kind());
 
     let origin = match input.origin() {
@@ -16,9 +12,7 @@ pub(crate) fn format_english_source_input(
         bray_diagnostics::DiagnosticSourceInputOrigin::Uri(uri) => {
             format!(" for URI {}", format_english_quoted_text(uri.bounded()))
         }
-        bray_diagnostics::DiagnosticSourceInputOrigin::Missing => {
-            " without a stable origin".to_owned()
-        }
+        bray_diagnostics::DiagnosticSourceInputOrigin::Missing => " without a stable origin".to_owned(),
     };
 
     format!("{kind} source input {}{origin}", input.index())

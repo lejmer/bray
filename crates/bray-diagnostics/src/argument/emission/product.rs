@@ -3,50 +3,32 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, Diagnos
 impl DiagnosticArg {
     /// Creates an exact unsupported native-emission reason argument.
     pub fn unsupported_emission_reason(reason: crate::DiagnosticUnsupportedEmissionReason) -> Self {
-        Self::new(
-            DiagnosticArgName::UnsupportedEmissionReason,
-            DiagnosticArgValue::UnsupportedEmissionReason(reason),
-        )
+        Self::new(DiagnosticArgName::UnsupportedEmissionReason, DiagnosticArgValue::UnsupportedEmissionReason(reason))
     }
 
     /// Creates an actual package-identity argument.
     pub const fn actual_package_identity(identity: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualPackageIdentity,
-            DiagnosticArgValue::PackageIdentity(identity),
-        )
+        Self::new(DiagnosticArgName::ActualPackageIdentity, DiagnosticArgValue::PackageIdentity(identity))
     }
 
     /// Creates an actual package-product identity argument.
     pub const fn actual_product_identity(identity: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualProductIdentity,
-            DiagnosticArgValue::ProductIdentity(identity),
-        )
+        Self::new(DiagnosticArgName::ActualProductIdentity, DiagnosticArgValue::ProductIdentity(identity))
     }
 
     /// Creates an exact native-product preparation failure category.
     pub const fn native_product_failure_kind(kind: DiagnosticNativeProductFailureKind) -> Self {
-        Self::new(
-            DiagnosticArgName::NativeProductFailureKind,
-            DiagnosticArgValue::NativeProductFailureKind(kind),
-        )
+        Self::new(DiagnosticArgName::NativeProductFailureKind, DiagnosticArgValue::NativeProductFailureKind(kind))
     }
 
     /// Creates an exact terminal emission failure category.
     pub const fn emission_failure(failure: crate::DiagnosticEmissionFailure) -> Self {
-        Self::new(
-            DiagnosticArgName::EmissionFailure,
-            DiagnosticArgValue::EmissionFailure(failure),
-        )
+        Self::new(DiagnosticArgName::EmissionFailure, DiagnosticArgValue::EmissionFailure(failure))
     }
 
     /// Creates the product category found while planning emission.
     pub const fn actual_product_kind(kind: DiagnosticProductKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualProductKind,
-            DiagnosticArgValue::ProductKind(kind),
-        )
+        Self::new(DiagnosticArgName::ActualProductKind, DiagnosticArgValue::ProductKind(kind))
     }
 }
 
@@ -67,14 +49,8 @@ pub struct DiagnosticNativeProductFailureDetail {
 
 impl DiagnosticNativeProductFailureDetail {
     /// Creates one exact failure detail from its stable leaf reason and typed context.
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self { reason, context: context.into() }
     }
 
     /// Returns the stable leaf reason.
@@ -206,9 +182,7 @@ impl DiagnosticNativeProductFailureKind {
             Self::CodegenBackendResourceExhausted => "codegen_backend_resource_exhausted",
             Self::CodegenBackendResourceLimit(detail) => detail.reason(),
             Self::CodegenBackendUnavailable => "codegen_backend_unavailable",
-            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => {
-                detail.reason()
-            }
+            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),
             Self::CodegenExactIntegerCapacity { .. } => "codegen_exact_integer_capacity",
             Self::CodegenMirCapacityExceeded => "codegen_mir_capacity_exceeded",
             Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason(),

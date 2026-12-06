@@ -14,18 +14,8 @@ pub struct MirCleanupEntry {
 
 impl MirCleanupEntry {
     /// Records a handoff. Initial entries can be selected directly by the synchronous body.
-    pub const fn new(
-        handoff: MirBlockId,
-        ordinary: MirBlockId,
-        abandoned: MirBlockId,
-        initial: bool,
-    ) -> Self {
-        Self {
-            handoff,
-            ordinary,
-            abandoned,
-            initial,
-        }
+    pub const fn new(handoff: MirBlockId, ordinary: MirBlockId, abandoned: MirBlockId, initial: bool) -> Self {
+        Self { handoff, ordinary, abandoned, initial }
     }
 
     /// Returns the block that publishes this ownership-end handoff.
@@ -62,11 +52,7 @@ pub struct MirCleanupContinuation {
 
 impl MirCleanupContinuation {
     /// Records the checked body/tail boundary without reinterpreting its operations.
-    pub fn new(
-        context: MirStorageId,
-        selector: MirPlace,
-        entries: impl IntoIterator<Item = MirCleanupEntry>,
-    ) -> Self {
+    pub fn new(context: MirStorageId, selector: MirPlace, entries: impl IntoIterator<Item = MirCleanupEntry>) -> Self {
         Self {
             context,
             selector,

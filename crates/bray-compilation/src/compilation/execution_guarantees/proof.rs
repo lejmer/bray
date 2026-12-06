@@ -1,6 +1,6 @@
 use super::dependency::ExecutionProofEntry;
+use super::failure::{execution_proof_failure, guarantee_diagnostic, proof_owner_span, source_span};
 use super::imported::{ExecutionProofGraph, ExecutionProofOwner};
-use super::failure::{ execution_proof_failure, guarantee_diagnostic, proof_owner_span, source_span};
 use bray_diagnostics::DiagnosticExecutionProofFailure as FailureCause;
 use std::collections::BTreeSet;
 
@@ -14,12 +14,8 @@ use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type ProofAssertions = BTreeSet<(SyntaxAnchor, bray_checker::ExecutionProperty)>;
-type ProofDependencies = BTreeSet<(
-    SyntaxAnchor,
-    ExecutionObligation,
-    bray_checker::ExecutionDependencyTarget,
-    ExecutionObligation,
-)>;
+type ProofDependencies =
+    BTreeSet<(SyntaxAnchor, ExecutionObligation, bray_checker::ExecutionDependencyTarget, ExecutionObligation)>;
 type CertifiedProof<Failure> = (Option<Failure>, ProofAssertions, ProofDependencies);
 
 impl Compilation {
@@ -31,10 +27,7 @@ impl Compilation {
         if root.is_static_initializer() {
             let diagnostics = self.check_static_initializer_eligibility(root, cancellation)?;
 
-            return Ok(DiagnosticResult::new(
-                ExecutionCertification::default(),
-                diagnostics,
-            ));
+            return Ok(DiagnosticResult::new(ExecutionCertification::default(), diagnostics));
         }
 
         let declared = self.execution_unit_declaration(root)?;
@@ -80,13 +73,8 @@ impl Compilation {
             });
 
             for (obligation, source) in properties.chain(postconditions) {
-                let (failure, assertions, dependencies) = self.certify_execution_obligation(
-                    root,
-                    obligation,
-                    &mut diagnostics,
-                    false,
-                    cancellation,
-                )?;
+                let (failure, assertions, dependencies) =
+                    self.certify_execution_obligation(root, obligation, &mut diagnostics, false, cancellation)?;
 
                 if let Some(failure) = failure {
                     diagnostics.add(guarantee_diagnostic(obligation, source, failure));
@@ -97,15 +85,10 @@ impl Compilation {
                     ExecutionObligation::Property(property, None) => {
                         certified.properties.insert(property);
                     }
-                    ExecutionObligation::Property(
-                        property,
-                        Some(bray_checker::ExecutionClauseId::Source(source)),
-                    ) => {
+                    ExecutionObligation::Property(property, Some(bray_checker::ExecutionClauseId::Source(source))) => {
                         certified.guarded_properties.insert((source, property));
                     }
-                    ExecutionObligation::Postcondition(
-                        bray_checker::ExecutionClauseId::Source(source),
-                    ) => {
+                    ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::Source(source)) => {
                         certified.postconditions.insert(source);
                     }
                     _ => continue,
@@ -133,28 +116,15 @@ impl Compilation {
             let anchor = root.source().syntax();
             let source = source_span(anchor);
 
-            for property in [
-                bray_checker::ExecutionProperty::Pure,
-                bray_checker::ExecutionProperty::Total,
-            ] {
-                if declared
-                    .value()
-                    .properties()
-                    .iter()
-                    .any(|declared| declared.property == property)
-                {
+            for property in [bray_checker::ExecutionProperty::Pure, bray_checker::ExecutionProperty::Total] {
+                if declared.value().properties().iter().any(|declared| declared.property == property) {
                     continue;
                 }
 
                 let obligation = ExecutionObligation::Property(property, None);
 
-                let (failure, assertions, dependencies) = self.certify_execution_obligation(
-                    root,
-                    obligation,
-                    &mut diagnostics,
-                    true,
-                    cancellation,
-                )?;
+                let (failure, assertions, dependencies) =
+                    self.certify_execution_obligation(root, obligation, &mut diagnostics, true, cancellation)?;
 
                 if let Some(failure) = failure {
                     diagnostics.add(guarantee_diagnostic(obligation, source, failure));
@@ -224,12 +194,10 @@ impl Compilation {
                 } else {
                     self.certify_execution_obligation(
                         root,
-                        ExecutionObligation::Postcondition(
-                            bray_checker::ExecutionClauseId::TotalEntry {
-                                property: property.source,
-                                entry,
-                            },
-                        ),
+                        ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::TotalEntry {
+                            property: property.source,
+                            entry,
+                        }),
                         diagnostics,
                         false,
                         cancellation,
@@ -263,8 +231,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<ExecutionObligation>, FactQueryError> {
         let Some(body) = body else {
-            let callable =
-                callable.expect("source declaration without a body retains its selected callable");
+            let callable = callable.expect("source declaration without a body retains its selected callable");
 
             return self.select_foreign_execution_obligation(
                 callable,
@@ -287,10 +254,7 @@ impl Compilation {
                     cancellation,
                 )?
                 .map(|source| {
-                    ExecutionObligation::Property(
-                        bray_checker::ExecutionProperty::Pure,
-                        source.map(Into::into),
-                    )
+                    ExecutionObligation::Property(bray_checker::ExecutionProperty::Pure, source.map(Into::into))
                 })
                 .or(Some(ExecutionObligation::Observation)),
             ExecutionObligation::Property(property, _) => {
@@ -303,8 +267,7 @@ impl Compilation {
                     cancellation,
                 )?;
 
-                selected
-                    .map(|source| ExecutionObligation::Property(property, source.map(Into::into)))
+                selected.map(|source| ExecutionObligation::Property(property, source.map(Into::into)))
             }
             postcondition => Some(postcondition),
         };
@@ -321,9 +284,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
     ) -> Result<Option<ExecutionObligation>, FactQueryError> {
-        let bray_symbols::CallableSymbolId::Function(function) =
-            callable.definition().callable_symbol()
-        else {
+        let bray_symbols::CallableSymbolId::Function(function) = callable.definition().callable_symbol() else {
             return Ok(None);
         };
 
@@ -341,31 +302,18 @@ impl Compilation {
 
         match required {
             ExecutionObligation::Property(property, _) => Ok(self
-                .applicable_execution_obligation(
-                    &owner,
-                    Some(callable),
-                    declaration,
-                    required,
-                    evidence,
-                    cancellation,
-                )?
+                .applicable_execution_obligation(&owner, Some(callable), declaration, required, evidence, cancellation)?
                 .map(|guard| ExecutionObligation::Property(property, guard.map(Into::into)))),
             ExecutionObligation::Postcondition(bray_checker::ExecutionClauseId::Source(source)) => {
-                let Some(domain) = declaration.domains().iter().find(|domain| {
-                    domain
-                        .postconditions
-                        .iter()
-                        .any(|anchor| source_span(*anchor) == source)
-                }) else {
+                let Some(domain) = declaration
+                    .domains()
+                    .iter()
+                    .find(|domain| domain.postconditions.iter().any(|anchor| source_span(*anchor) == source))
+                else {
                     return Ok(None);
                 };
 
-                let anchors = declaration
-                    .requirements()
-                    .iter()
-                    .chain(&domain.guards)
-                    .copied()
-                    .collect::<Vec<_>>();
+                let anchors = declaration.requirements().iter().chain(&domain.guards).copied().collect::<Vec<_>>();
 
                 let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
 
@@ -375,18 +323,14 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                let conditions = entry
-                    .into_parts()
-                    .0
-                    .into_iter()
-                    .map(|(condition, _)| condition)
-                    .collect::<Vec<_>>();
+                let conditions = entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect::<Vec<_>>();
 
                 let inputs = self.execution_unit_inputs(&owner, cancellation)?;
 
                 Ok(evidence
                     .unwrap_or(&bray_checker::ExecutionCallEvidence::default())
-                    .prove_trusted_with_inputs(&conditions, &inputs).is_ok()
+                    .prove_trusted_with_inputs(&conditions, &inputs)
+                    .is_ok()
                     .then_some(required))
             }
             _ => Ok(None),
@@ -406,27 +350,12 @@ impl Compilation {
         assertions: &mut BTreeSet<(SyntaxAnchor, bray_checker::ExecutionProperty)>,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<
-        Option<(
-            ExecutionProofOwner,
-            ExecutionObligation,
-            Option<BoundUnitKey>,
-        )>,
-        FactQueryError,
-    > {
-        let Some(anchor) = self
-            .symbol_graph()?
-            .declaration_syntax_anchor(callable.definition().symbol())
-        else {
+    ) -> Result<Option<(ExecutionProofOwner, ExecutionObligation, Option<BoundUnitKey>)>, FactQueryError> {
+        let Some(anchor) = self.symbol_graph()?.declaration_syntax_anchor(callable.definition().symbol()) else {
             let selected = match entry {
-                ExecutionProofEntry::Invocation(evidence) => self
-                    .select_imported_execution_obligation(
-                        callable,
-                        required,
-                        evidence,
-                        diagnostics,
-                        cancellation,
-                    )?,
+                ExecutionProofEntry::Invocation(evidence) => {
+                    self.select_imported_execution_obligation(callable, required, evidence, diagnostics, cancellation)?
+                }
                 ExecutionProofEntry::Dependency => Some(required),
             };
 
@@ -434,11 +363,7 @@ impl Compilation {
                 return Ok(None);
             };
 
-            return Ok(Some((
-                ExecutionProofOwner::Imported(callable),
-                selected,
-                None,
-            )));
+            return Ok(Some((ExecutionProofOwner::Imported(callable), selected, None)));
         };
 
         let declaration = self.execution_declaration(anchor)?;
@@ -473,10 +398,7 @@ impl Compilation {
                 assertions.insert((anchor, property));
             }
 
-            graph.insert(
-                (ExecutionProofOwner::Source(anchor, None), selected),
-                BTreeSet::new(),
-            );
+            graph.insert((ExecutionProofOwner::Source(anchor, None), selected), BTreeSet::new());
         }
 
         let owner = ExecutionProofOwner::Source(anchor, body.as_ref().map(|_| callable));
@@ -530,14 +452,8 @@ impl Compilation {
         let mut selected_dependencies = BTreeSet::new();
         let mut visited = BTreeSet::new();
 
-        let mut pending = vec![(
-            root_owner,
-            body,
-            obligation,
-            source.map(|source| (source, obligation)),
-            predicate,
-            1usize,
-        )];
+        let mut pending =
+            vec![(root_owner, body, obligation, source.map(|source| (source, obligation)), predicate, 1usize)];
 
         let mut failure = None;
         let permit_premises = obligation.is_internal();
@@ -553,10 +469,14 @@ impl Compilation {
             }
 
             if depth > limit {
-                failure = Some(ExecutionVerificationFailure { condition: None, source: proof_owner_span(owner, source), cause: FailureCause::DepthLimit {
-                    depth: u64::try_from(depth).expect("proof depth fits diagnostic count"),
-                    limit: u64::try_from(limit).expect("proof depth limit fits diagnostic count"),
-                } });
+                failure = Some(ExecutionVerificationFailure {
+                    condition: None,
+                    source: proof_owner_span(owner, source),
+                    cause: FailureCause::DepthLimit {
+                        depth: u64::try_from(depth).expect("proof depth fits diagnostic count"),
+                        limit: u64::try_from(limit).expect("proof depth limit fits diagnostic count"),
+                    },
+                });
 
                 break;
             }
@@ -570,20 +490,25 @@ impl Compilation {
                     continue;
                 }
 
-                let contract =
-                    self.imported_execution_contract(callable, diagnostics, cancellation)?;
+                let contract = self.imported_execution_contract(callable, diagnostics, cancellation)?;
 
                 let Some(portable) = super::imported::portable_imported_obligation(required) else {
-                    failure.get_or_insert(ExecutionVerificationFailure { condition: None, source: source.map(source_span), cause: FailureCause::MissingEvidence });
+                    failure.get_or_insert(ExecutionVerificationFailure {
+                        condition: None,
+                        source: source.map(source_span),
+                        cause: FailureCause::MissingEvidence,
+                    });
+
                     continue;
                 };
 
-                let Some(proof) = contract
-                    .evidence
-                    .iter()
-                    .find(|proof| proof.obligation == portable)
-                else {
-                    failure.get_or_insert(ExecutionVerificationFailure { condition: None, source: source.map(source_span), cause: FailureCause::MissingEvidence });
+                let Some(proof) = contract.evidence.iter().find(|proof| proof.obligation == portable) else {
+                    failure.get_or_insert(ExecutionVerificationFailure {
+                        condition: None,
+                        source: source.map(source_span),
+                        cause: FailureCause::MissingEvidence,
+                    });
+
                     continue;
                 };
 
@@ -592,7 +517,12 @@ impl Compilation {
                     bray_symbols::CallableExecutionOrigin::Requirement
                         | bray_symbols::CallableExecutionOrigin::CompilerIntrinsic
                 ) {
-                    failure.get_or_insert(ExecutionVerificationFailure { condition: None, source: source.map(source_span), cause: FailureCause::MissingEvidence });
+                    failure.get_or_insert(ExecutionVerificationFailure {
+                        condition: None,
+                        source: source.map(source_span),
+                        cause: FailureCause::MissingEvidence,
+                    });
+
                     continue;
                 }
 
@@ -612,14 +542,7 @@ impl Compilation {
                         dependencies.insert((target, selected));
 
                         if body.is_some() || matches!(target, ExecutionProofOwner::Imported(_)) {
-                            pending.push((
-                                target,
-                                body,
-                                selected,
-                                exported_owner,
-                                false,
-                                depth + 1,
-                            ));
+                            pending.push((target, body, selected, exported_owner, false, depth + 1));
                         }
                     } else {
                         valid = false;
@@ -647,17 +570,30 @@ impl Compilation {
 
                 diagnostics.add_range(candidates.result().diagnostics().iter().cloned());
 
-                if let Some(error) = candidates.result().diagnostics().iter()
-                    .find(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error) {
-                    failure.get_or_insert_with(|| super::failure::dependency_verification_failure(error, source_span(anchor)));
+                if let Some(error) = candidates
+                    .result()
+                    .diagnostics()
+                    .iter()
+                    .find(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+                {
+                    failure.get_or_insert_with(|| {
+                        super::failure::dependency_verification_failure(error, source_span(anchor))
+                    });
+
                     continue;
                 }
 
-                let candidate = candidates.result().value().get(&goal).unwrap_or_else(|| {
-                    panic!("checked source execution candidates omit {goal:?} for {owner:?}")
-                });
+                let candidate = candidates
+                    .result()
+                    .value()
+                    .get(&goal)
+                    .unwrap_or_else(|| panic!("checked source execution candidates omit {goal:?} for {owner:?}"));
 
-                let unproven = |source| ExecutionVerificationFailure { condition: None, source, cause: FailureCause::Unproven };
+                let unproven = |source| ExecutionVerificationFailure {
+                    condition: None,
+                    source,
+                    cause: FailureCause::Unproven,
+                };
 
                 let local_failure = if required == ExecutionObligation::Observation {
                     candidate.observation_failure().map(unproven)
@@ -668,8 +604,7 @@ impl Compilation {
                 };
 
                 if local_failure.is_some()
-                    || (required == ExecutionObligation::FiniteIteration
-                        && !candidate.finite_iteration())
+                    || (required == ExecutionObligation::FiniteIteration && !candidate.finite_iteration())
                 {
                     let local = local_failure.unwrap_or_else(|| unproven(source_span(anchor)));
 
@@ -680,20 +615,14 @@ impl Compilation {
 
                 for (original, requested, site, preserving) in candidate_dependencies(candidate) {
                     let requested = if required == ExecutionObligation::Observation
-                        && requested
-                            == ExecutionObligation::Property(
-                                bray_checker::ExecutionProperty::Pure,
-                                None,
-                            ) {
+                        && requested == ExecutionObligation::Property(bray_checker::ExecutionProperty::Pure, None)
+                    {
                         ExecutionObligation::Observation
                     } else if matches!(
                         required,
                         ExecutionObligation::Termination | ExecutionObligation::FiniteIteration
                     ) && requested
-                        == ExecutionObligation::Property(
-                            bray_checker::ExecutionProperty::Total,
-                            None,
-                        )
+                        == ExecutionObligation::Property(bray_checker::ExecutionProperty::Total, None)
                     {
                         ExecutionObligation::Termination
                     } else {
@@ -701,23 +630,14 @@ impl Compilation {
                     };
 
                     if let bray_checker::ExecutionDependencyTarget::Default(provider) = original {
-                        if let Some(body) = self.declared_unit_key(
-                            provider.symbol(),
-                            bray_bound_tree::BoundUnitKind::RuntimeDefault,
-                        )? {
-                            let target =
-                                ExecutionProofOwner::Source(body.source().syntax(), instance);
+                        if let Some(body) =
+                            self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)?
+                        {
+                            let target = ExecutionProofOwner::Source(body.source().syntax(), instance);
 
                             dependencies.insert((target, requested));
 
-                            pending.push((
-                                target,
-                                Some(body),
-                                requested,
-                                exported_owner,
-                                predicate,
-                                depth + 1,
-                            ));
+                            pending.push((target, Some(body), requested, exported_owner, predicate, depth + 1));
                         } else {
                             valid &= self.imported_default_proves_execution(
                                 provider,
@@ -731,16 +651,19 @@ impl Compilation {
                         continue;
                     }
 
-                    let original_callable = original
-                        .callable()
-                        .expect("non-default proof dependency retains its selected callable");
+                    let original_callable =
+                        original.callable().expect("non-default proof dependency retains its selected callable");
 
                     if matches!(original_callable, BoundCallableTarget::Predicate(_)) {
                         continue;
                     }
 
-                    let mut admissions = preserving.or_else(|| candidate.dependency_evidence(site, original_callable))
-                        .into_iter().flatten().map(std::sync::Arc::as_ref).peekable();
+                    let mut admissions = preserving
+                        .or_else(|| candidate.dependency_evidence(site, original_callable))
+                        .into_iter()
+                        .flatten()
+                        .map(std::sync::Arc::as_ref)
+                        .peekable();
 
                     let absent = admissions.peek().is_none().then_some(None);
 
@@ -766,19 +689,11 @@ impl Compilation {
                             )?;
 
                             if let Some(selected) = selected {
-                                let target =
-                                    ExecutionProofOwner::Source(body.source().syntax(), instance);
+                                let target = ExecutionProofOwner::Source(body.source().syntax(), instance);
 
                                 dependencies.insert((target, selected));
 
-                                pending.push((
-                                    target,
-                                    Some(body.clone()),
-                                    selected,
-                                    exported_owner,
-                                    false,
-                                    depth + 1,
-                                ));
+                                pending.push((target, Some(body.clone()), selected, exported_owner, false, depth + 1));
                             } else {
                                 valid = false;
                             }
@@ -792,9 +707,7 @@ impl Compilation {
                                 instance.map(|instance| instance.substitution()),
                                 cancellation,
                             )?
-                            .expect(
-                                "checked named or opaque dependency normalizes to its semantic target",
-                            );
+                            .expect("checked named or opaque dependency normalizes to its semantic target");
 
                         if let Some((target, selected, body)) = self.selected_execution_target(
                             target,
@@ -825,7 +738,9 @@ impl Compilation {
                             let source = super::failure::execution_site_span(bound.result().value(), &key, site);
 
                             failure.get_or_insert(ExecutionVerificationFailure {
-                                condition: None, source: Some(source), cause: FailureCause::MissingEvidence,
+                                condition: None,
+                                source: Some(source),
+                                cause: FailureCause::MissingEvidence,
                             });
 
                             valid = false;
@@ -837,7 +752,11 @@ impl Compilation {
             if valid {
                 graph.insert((owner, required), dependencies);
             } else {
-                failure.get_or_insert(ExecutionVerificationFailure { condition: None, source: proof_owner_span(owner, source), cause: FailureCause::Unproven });
+                failure.get_or_insert(ExecutionVerificationFailure {
+                    condition: None,
+                    source: proof_owner_span(owner, source),
+                    cause: FailureCause::Unproven,
+                });
             }
         }
 
@@ -857,26 +776,14 @@ fn candidate_dependencies(
         Option<&BTreeSet<std::sync::Arc<bray_checker::ExecutionCallEvidence>>>,
     ),
 > + '_ {
-    let execution = candidate.dependencies().iter().map(|dependency| {
-        (
-            dependency.target,
-            dependency.obligation,
-            dependency.occurrence,
-            None,
-        )
-    });
-
-    let completion = candidate
-        .completion_dependencies()
+    let execution = candidate
+        .dependencies()
         .iter()
-        .map(|dependency| {
-            (
-                dependency.target.into(),
-                ExecutionObligation::Postcondition(dependency.source),
-                dependency.node.into(),
-                None,
-            )
-        });
+        .map(|dependency| (dependency.target, dependency.obligation, dependency.occurrence, None));
+
+    let completion = candidate.completion_dependencies().iter().map(|dependency| {
+        (dependency.target.into(), ExecutionObligation::Postcondition(dependency.source), dependency.node.into(), None)
+    });
 
     let preservation = candidate.preservation_dependencies().iter().map(|(dependency, admissions)| {
         (dependency.target, dependency.obligation, dependency.occurrence, Some(admissions))
@@ -884,4 +791,3 @@ fn candidate_dependencies(
 
     execution.chain(completion).chain(preservation)
 }
-

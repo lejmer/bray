@@ -1,55 +1,29 @@
 use std::collections::BTreeSet;
 
-use crate::{
-    MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
-    MirTerminatorKind, MirUnit,
-};
+use crate::{MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirTerminatorKind, MirUnit};
 
 use super::core::{validate_frame_state, validate_runtime_role};
 use super::operation::validate_operand;
 
-pub(super) fn validate_terminator(
-    unit: &MirUnit,
-    block_id: MirBlockId,
-    block: &MirBlock,
-) -> Option<()> {
+pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &MirBlock) -> Option<()> {
     match block.terminator().kind() {
         MirTerminatorKind::Goto(edge) => validate_goto_edge(unit, block_id, edge)?,
-        MirTerminatorKind::Branch {
-            condition,
-            then_edge,
-            else_edge,
-        } => {
+        MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
             validate_operand(unit, condition, block_id, None)?;
             validate_local_edge(unit, block_id, then_edge)?;
             validate_local_edge(unit, block_id, else_edge)?;
         }
-        MirTerminatorKind::PatternBranch {
-            subject,
-            matched,
-            unmatched,
-            ..
-        } => {
+        MirTerminatorKind::PatternBranch { subject, matched, unmatched, .. } => {
             validate_operand(unit, subject, block_id, None)?;
             validate_local_edge(unit, block_id, matched)?;
             validate_local_edge(unit, block_id, unmatched)?;
         }
-        MirTerminatorKind::RangeIterate {
-            cursor,
-            element_type,
-            item,
-            exhausted,
-            ..
-        } => {
+        MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted, .. } => {
             super::operation::validate_place(unit, cursor, block_id, None)?;
             validate_iteration_item(unit, *item, *element_type)?;
             validate_ordinary_edge(unit, block_id, exhausted)?;
         }
-        MirTerminatorKind::Switch {
-            discriminant,
-            cases,
-            otherwise,
-        } => {
+        MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
             validate_operand(unit, discriminant, block_id, None)?;
 
             let mut values = BTreeSet::new();
@@ -106,11 +80,7 @@ pub(super) fn validate_terminator(
 
             validate_cleanup_start(unit, block_id, cancellation)?;
 
-            validate_runtime_role(
-                unit,
-                *registration,
-                bray_runtime_interface::RuntimeAbiRole::SuspensionRegistration,
-            )?;
+            validate_runtime_role(unit, *registration, bray_runtime_interface::RuntimeAbiRole::SuspensionRegistration)?;
 
             validate_runtime_role(unit, *wake, bray_runtime_interface::RuntimeAbiRole::Wake)?;
         }
@@ -122,32 +92,20 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edges.cancelled())?;
         }
         MirTerminatorKind::TakeCallReport { completed, report } => {
-            if !block
-                .operations()
-                .last()
-                .and_then(|operation| unit.operation(*operation))
-                .is_some_and(|operation| {
-                    matches!(
-                        operation.kind(),
-                        crate::MirOperationKind::Call(_)
-                            | crate::MirOperationKind::Async(
-                                crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
-                            )
-                    )
-                })
-            {
+            if !block.operations().last().and_then(|operation| unit.operation(*operation)).is_some_and(|operation| {
+                matches!(
+                    operation.kind(),
+                    crate::MirOperationKind::Call(_)
+                        | crate::MirOperationKind::Async(crate::MirAsyncOperation::CommitAwaitedCompletion { .. })
+                )
+            }) {
                 return None;
             }
 
             validate_local_edge(unit, block_id, completed)?;
             super::operation::validate_place(unit, report, block_id, None)?;
         }
-        MirTerminatorKind::CheckCallOutcome {
-            completed,
-            panicked,
-            cancelled,
-            completed_report,
-        } => {
+        MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             validate_call_outcome_check(unit, block_id, block, completed, panicked)?;
             validate_call_failure_edge(unit, block_id, cancelled)?;
 
@@ -161,9 +119,7 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edge)?;
         }
         MirTerminatorKind::ContinueCleanup(edge) => {
-            if block.kind() != MirBlockKind::CleanupBroadcast
-                || edge.phase() != MirCleanupPhase::LifecycleResolution
-            {
+            if block.kind() != MirBlockKind::CleanupBroadcast || edge.phase() != MirCleanupPhase::LifecycleResolution {
                 return None;
             }
 
@@ -177,11 +133,7 @@ pub(super) fn validate_terminator(
         | MirTerminatorKind::PropagateCancellation { report, runtime } => {
             validate_operand(unit, report, block_id, None)?;
 
-            validate_runtime_role(
-                unit,
-                *runtime,
-                bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
-            )?;
+            validate_runtime_role(unit, *runtime, bray_runtime_interface::RuntimeAbiRole::PanicPropagation)?;
         }
         MirTerminatorKind::CancelCurrentRun { cleanup } => {
             validate_cleanup_start(unit, block_id, cleanup)?;
@@ -199,10 +151,7 @@ pub(super) fn validate_terminator(
                 | MirTerminatorKind::ContinueCleanup(_)
                 | MirTerminatorKind::CheckCallOutcome { .. }
                 | MirTerminatorKind::TakeCallReport { .. }
-                | MirTerminatorKind::Return {
-                    value: None,
-                    report: None
-                }
+                | MirTerminatorKind::Return { value: None, report: None }
                 | MirTerminatorKind::Unreachable
                 | MirTerminatorKind::PropagatePanic { .. }
                 | MirTerminatorKind::PropagateCancellation { .. }
@@ -244,10 +193,7 @@ fn validate_inline_assembly(
     for alternate in assembly.alternates() {
         let block = unit.block(*alternate)?;
 
-        if !successors.insert(*alternate)
-            || block.kind() != MirBlockKind::Ordinary
-            || !block.parameters().is_empty()
-        {
+        if !successors.insert(*alternate) || block.kind() != MirBlockKind::Ordinary || !block.parameters().is_empty() {
             return None;
         }
     }
@@ -284,11 +230,7 @@ fn validate_return(
     Some(())
 }
 
-fn validate_iteration_item(
-    unit: &MirUnit,
-    item: MirBlockId,
-    element_type: bray_symbols::TypeId,
-) -> Option<()> {
+fn validate_iteration_item(unit: &MirUnit, item: MirBlockId, element_type: bray_symbols::TypeId) -> Option<()> {
     let block = unit.block(item)?;
 
     let [parameter] = block.parameters() else {
@@ -304,16 +246,10 @@ fn validate_iteration_item(
     Some(())
 }
 
-fn validate_call_failure_edge(
-    unit: &MirUnit,
-    source: MirBlockId,
-    edge: &crate::MirCallFailureEdge,
-) -> Option<()> {
+fn validate_call_failure_edge(unit: &MirUnit, source: MirBlockId, edge: &crate::MirCallFailureEdge) -> Option<()> {
     let block = unit.block(edge.target())?;
 
-    if unit.block(source).map(MirBlock::kind) != Some(block.kind())
-        || !block.parameters().is_empty()
-    {
+    if unit.block(source).map(MirBlock::kind) != Some(block.kind()) || !block.parameters().is_empty() {
         return None;
     }
 
@@ -332,34 +268,30 @@ fn validate_call_outcome_check(
     validate_local_edge(unit, source, completed)?;
     validate_call_failure_edge(unit, source, panicked)?;
 
-    let propagates_panic = block
-        .operations()
-        .last()
-        .and_then(|operation| unit.operation(*operation))
-        .is_some_and(|operation| match operation.kind() {
-            kind if kind.input_preserved_on_rejection().is_some() => true,
-            crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
-            crate::MirOperationKind::Construct(construction) => matches!(
-                construction.target(),
-                crate::ConstructionTarget::TypeForm { .. }
-            ),
-            crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
-            crate::MirOperationKind::Text(text) => {
-                text.kind() == crate::MirTextOperationKind::Release
+    let propagates_panic =
+        block.operations().last().and_then(|operation| unit.operation(*operation)).is_some_and(|operation| {
+            match operation.kind() {
+                kind if kind.input_preserved_on_rejection().is_some() => true,
+                crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
+                crate::MirOperationKind::Construct(construction) => {
+                    matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
+                }
+                crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
+                crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
+                crate::MirOperationKind::Async(
+                    crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
+                    | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
+                    | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
+                    | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
+                    | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
+                )
+                | crate::MirOperationKind::AdmitOutgoing { .. }
+                | crate::MirOperationKind::Cleanup { .. }
+                | crate::MirOperationKind::Quiesce { .. }
+                | crate::MirOperationKind::ReleaseBuffer { .. }
+                | crate::MirOperationKind::Destroy { .. } => true,
+                _ => false,
             }
-            crate::MirOperationKind::Async(
-                crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
-                | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
-                | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
-                | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
-                | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
-            )
-            | crate::MirOperationKind::AdmitOutgoing { .. }
-            | crate::MirOperationKind::Cleanup { .. }
-            | crate::MirOperationKind::Quiesce { .. }
-            | crate::MirOperationKind::ReleaseBuffer { .. }
-            | crate::MirOperationKind::Destroy { .. } => true,
-            _ => false,
         });
 
     if !propagates_panic {
@@ -389,8 +321,7 @@ fn validate_goto_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) -> Opt
     let target_kind = unit.block(edge.target()).map(MirBlock::kind);
 
     if target_kind != Some(source_kind)
-        && !(source_kind == MirBlockKind::LifecycleResolution
-            && target_kind == Some(MirBlockKind::Ordinary))
+        && !(source_kind == MirBlockKind::LifecycleResolution && target_kind == Some(MirBlockKind::Ordinary))
     {
         return None;
     }
@@ -408,11 +339,7 @@ fn validate_ordinary_edge(unit: &MirUnit, source: MirBlockId, edge: &MirEdge) ->
     Some(())
 }
 
-fn validate_cleanup_start(
-    unit: &MirUnit,
-    block: MirBlockId,
-    cleanup: &MirCleanupEdge,
-) -> Option<()> {
+fn validate_cleanup_start(unit: &MirUnit, block: MirBlockId, cleanup: &MirCleanupEdge) -> Option<()> {
     if cleanup.phase() != MirCleanupPhase::TaskCancellation {
         return None;
     }
@@ -420,11 +347,7 @@ fn validate_cleanup_start(
     validate_cleanup_edge(unit, block, cleanup)
 }
 
-fn validate_cleanup_edge(
-    unit: &MirUnit,
-    source: MirBlockId,
-    cleanup: &MirCleanupEdge,
-) -> Option<()> {
+fn validate_cleanup_edge(unit: &MirUnit, source: MirBlockId, cleanup: &MirCleanupEdge) -> Option<()> {
     validate_edge(unit, source, cleanup.edge())?;
 
     let target = cleanup.edge().target();

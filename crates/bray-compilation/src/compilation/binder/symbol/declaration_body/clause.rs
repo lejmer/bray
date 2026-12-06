@@ -1,6 +1,5 @@
 use bray_binder::{
-    BindingQueryContext, BindingQueryError, PredicateClauseBindingContext,
-    bind_predicate_clause_expressions,
+    BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, bind_predicate_clause_expressions,
 };
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::DiagnosticResult;
@@ -19,38 +18,26 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
 ) -> BindingQueryResult<DiagnosticResult<Vec<PredicateSemanticSummary>>> {
     let compilation = context.compilation();
 
-    let owner_key = context
-        .symbols()
-        .symbol_key(owner)
-        .expect("checked predicate owner has a semantic identity");
+    let owner_key = context.symbols().symbol_key(owner).expect("checked predicate owner has a semantic identity");
 
-    let source = BoundSourceAnchor::new(
-        bray_declarations::SyntaxAnchor::from_node(&clause),
-        clause.source().version(),
-    );
+    let source = BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&clause), clause.source().version());
 
     // The bound unit retains its immutable declaration identity independently.
     let key = match kind {
-        PredicateClauseBindingContext::GenericConstraint => {
-            BoundUnitKey::constraint(owner_key.clone(), source)
-        }
-        PredicateClauseBindingContext::CallableContract(_) => {
-            BoundUnitKey::contract_clause(owner_key.clone(), source)
-        }
+        PredicateClauseBindingContext::GenericConstraint => BoundUnitKey::constraint(owner_key.clone(), source),
+        PredicateClauseBindingContext::CallableContract(_) => BoundUnitKey::contract_clause(owner_key.clone(), source),
     }
     .expect("checked declaration owns its predicate clause");
 
-    let computation =
-        bind_predicate_clause_expressions(context, BoundUnitId::new(0), key, expressions)
-            .map_err(crate::compilation::unit::map_binding_error)
-            .map_err(super::super::binding::binder_error)?;
+    let computation = bind_predicate_clause_expressions(context, BoundUnitId::new(0), key, expressions)
+        .map_err(crate::compilation::unit::map_binding_error)
+        .map_err(super::super::binding::binder_error)?;
 
     let bound = computation.result().value();
     let declared = crate::compilation::binder::bind_declared_value_type_templates(context, bound)?;
 
     let ((semantics, patterns), mut diagnostics) =
-        super::shared::checked_bound_contract(context, bound, declared.value(), Some(clause))?
-            .into_parts();
+        super::shared::checked_bound_contract(context, bound, declared.value(), Some(clause))?.into_parts();
 
     diagnostics.add_range(declared.into_parts().1);
 
@@ -82,27 +69,17 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency = context
-        .semantic_values()
-        .empty_dependency_contract_template()
-        .map_err(BindingQueryError::SemanticValue)?;
+    let dependency =
+        context.semantic_values().empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)?;
 
     let predicates = normalized
         .into_iter()
         .map(|entry| {
-            bray_checker::execution_condition_term(
-                context.semantic_values(),
-                &entry.condition,
-                &inputs,
-                boolean,
-            )
-            .map(|term| PredicateSemanticSummary::new(dependency).with_condition(term, entry.domain))
-            .map_err(BindingQueryError::SemanticValue)
+            bray_checker::execution_condition_term(context.semantic_values(), &entry.condition, &inputs, boolean)
+                .map(|term| PredicateSemanticSummary::new(dependency).with_condition(term, entry.domain))
+                .map_err(BindingQueryError::SemanticValue)
         })
         .collect::<BindingQueryResult<Vec<_>>>()?;
 
-    Ok(DiagnosticResult::new(
-        predicates,
-        diagnostics.merged(computation.result().diagnostics()),
-    ))
+    Ok(DiagnosticResult::new(predicates, diagnostics.merged(computation.result().diagnostics())))
 }

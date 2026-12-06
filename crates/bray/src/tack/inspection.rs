@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_project::{PackageRole, ProjectGraph};
 use bray_tooling::OutputFormat;
@@ -16,16 +15,14 @@ pub(crate) fn render_project_inspection(
 
     match output_format {
         OutputFormat::Text => Ok(report.text()),
-        OutputFormat::Json => serde_json::to_string_pretty(&report)
-            .map(|json| format!("{json}\n"))
-            .map_err(|error| {
-                operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-                    operation: DiagnosticProjectOperation::ProjectInspectionJson,
-                    path: None,
-                    problem: DiagnosticDocumentParseKind::Serialization,
-                    detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
-                })
-            }),
+        OutputFormat::Json => serde_json::to_string_pretty(&report).map(|json| format!("{json}\n")).map_err(|error| {
+            operation_diagnostics(DiagnosticProjectCommandFailure::Document {
+                operation: DiagnosticProjectOperation::ProjectInspectionJson,
+                path: None,
+                problem: DiagnosticDocumentParseKind::Serialization,
+                detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
+            })
+        }),
     }
 }
 

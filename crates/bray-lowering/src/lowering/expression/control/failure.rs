@@ -1,9 +1,7 @@
-use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, ConstructionInputId, ConstructionTarget,
-};
+use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, ConstructionInputId, ConstructionTarget};
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCallFailureEdge, MirConstruction, MirConstructionInput, MirEdge,
-    MirOperand, MirOperationKind, MirPanicCause, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCallFailureEdge, MirConstruction, MirConstructionInput, MirEdge, MirOperand,
+    MirOperationKind, MirPanicCause, MirTerminatorKind,
 };
 use bray_symbols::TypeId;
 
@@ -28,10 +26,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let Some(condition_id) = expression.operands().first().copied() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let condition = self.lower_expression(condition_id, current)?;
@@ -41,10 +36,7 @@ impl Lowerer<'_> {
         };
 
         let Some(condition) = condition.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = condition_id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = condition_id);
         };
 
         let source = self.source(expression.origin());
@@ -52,11 +44,7 @@ impl Lowerer<'_> {
 
         match self.known_condition(condition_id, &condition) {
             Some(true) => {
-                return Ok(LoweredExpression::continuing(
-                    current,
-                    Some(self.unit_operand(result_type)),
-                    source,
-                ));
+                return Ok(LoweredExpression::continuing(current, Some(self.unit_operand(result_type)), source));
             }
             Some(false) => {
                 self.finish_assertion_failure(id, Some(expression), current, &source)?;
@@ -70,11 +58,7 @@ impl Lowerer<'_> {
 
         self.finish_assertion_failure(id, Some(expression), failure, &source)?;
 
-        Ok(LoweredExpression::continuing(
-            success,
-            Some(self.unit_operand(result_type)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(success, Some(self.unit_operand(result_type)), source))
     }
 
     pub(in crate::lowering) fn branch_on_boolean(
@@ -85,13 +69,9 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirBlockId), LoweringError> {
         let kind = self.builder.block_kind(current);
 
-        let success = self
-            .builder
-            .push_block(Self::retained_source(source), kind)?;
+        let success = self.builder.push_block(Self::retained_source(source), kind)?;
 
-        let failure = self
-            .builder
-            .push_block(Self::retained_source(source), kind)?;
+        let failure = self.builder.push_block(Self::retained_source(source), kind)?;
 
         self.set_terminator(
             current,
@@ -113,26 +93,22 @@ impl Lowerer<'_> {
         failure: MirBlockId,
         source: &bray_ir::MirSourceAnchor,
     ) -> Result<(), LoweringError> {
-        let (failure, message) =
-            match expression.and_then(|expression| expression.operands().get(1).copied()) {
-                Some(message) => {
-                    let lowered = self.lower_expression(message, failure)?;
+        let (failure, message) = match expression.and_then(|expression| expression.operands().get(1).copied()) {
+            Some(message) => {
+                let lowered = self.lower_expression(message, failure)?;
 
-                    let Some(failure) = lowered.block else {
-                        return Ok(());
-                    };
+                let Some(failure) = lowered.block else {
+                    return Ok(());
+                };
 
-                    let Some(message) = lowered.value else {
-                        panic!(
-                            "lowering contract violation: MissingOperationResult {value:?}",
-                            value = message
-                        );
-                    };
+                let Some(message) = lowered.value else {
+                    panic!("lowering contract violation: MissingOperationResult {value:?}", value = message);
+                };
 
-                    (failure, Some(message))
-                }
-                None => (failure, None),
-            };
+                (failure, Some(message))
+            }
+            None => (failure, None),
+        };
 
         self.finish_assertion_report(id, failure, source, message)
     }
@@ -145,18 +121,11 @@ impl Lowerer<'_> {
         source: &bray_ir::MirSourceAnchor,
         message: Option<bray_ir::MirOperand>,
     ) -> Result<(), LoweringError> {
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
         let exit = exit.into();
 
-        let report = self.push_panic_report(
-            exit,
-            failure,
-            source,
-            MirPanicCause::Assertion(message),
-            report_type,
-        )?;
+        let report = self.push_panic_report(exit, failure, source, MirPanicCause::Assertion(message), report_type)?;
 
         self.finish_panic_to_active_catch(exit, failure, source, report, report_type)
     }
@@ -183,10 +152,7 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let [message_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let message = self.lower_expression(*message_id, current)?;
@@ -196,24 +162,14 @@ impl Lowerer<'_> {
         };
 
         let Some(message) = message.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = *message_id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *message_id);
         };
 
         let source = self.source(expression.origin());
 
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
-        let report = self.push_panic_report(
-            id,
-            current,
-            &source,
-            MirPanicCause::Message(message),
-            report_type,
-        )?;
+        let report = self.push_panic_report(id, current, &source, MirPanicCause::Message(message), report_type)?;
 
         self.finish_panic_to_active_catch(id, current, &source, report, report_type)?;
 
@@ -230,41 +186,23 @@ impl Lowerer<'_> {
         let arguments = self.named_type_arguments(result_type);
 
         let [success_type, report_type] = arguments.as_slice() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let source = self.source(expression.origin());
 
-        let success = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let success = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let success_value = self.builder.push_block_parameter(
-            success,
-            Self::retained_source(&source),
-            *success_type,
-        )?;
+        let success_value =
+            self.builder.push_block_parameter(success, Self::retained_source(&source), *success_type)?;
 
-        let handler = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let handler = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let report = self.builder.push_block_parameter(
-            handler,
-            Self::retained_source(&source),
-            *report_type,
-        )?;
+        let report = self.builder.push_block_parameter(handler, Self::retained_source(&source), *report_type)?;
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let result =
-            self.builder
-                .push_block_parameter(join, Self::retained_source(&source), result_type)?;
+        let result = self.builder.push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
         let reports = self.allocate_pending_reports(current, &source, Some(id))?;
 
@@ -283,9 +221,7 @@ impl Lowerer<'_> {
         let completion = completion?;
 
         if let Some(block) = completion.block {
-            let value = completion
-                .value
-                .unwrap_or_else(|| self.unit_operand(*success_type));
+            let value = completion.value.unwrap_or_else(|| self.unit_operand(*success_type));
 
             self.set_terminator(
                 block,
@@ -316,13 +252,7 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(join, [success_result])),
         )?;
 
-        let error_result = self.construct_result(
-            handler,
-            &source,
-            result_type,
-            false,
-            MirOperand::Value(report),
-        )?;
+        let error_result = self.construct_result(handler, &source, result_type, false, MirOperand::Value(report))?;
 
         self.set_terminator(
             handler,
@@ -343,18 +273,10 @@ impl Lowerer<'_> {
     ) -> Result<LoweredExpression, LoweringError> {
         match (expression.operands(), expression.blocks()) {
             ([operand], []) => self.lower_expression(*operand, current),
-            ([], [block]) => self.lower_yielding_block(
-                *block,
-                current,
-                success,
-                success_type,
-                self.active_scopes.len(),
-                None,
-            ),
-            _ => panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            ),
+            ([], [block]) => {
+                self.lower_yielding_block(*block, current, success, success_type, self.active_scopes.len(), None)
+            }
+            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         }
     }
 
@@ -374,10 +296,7 @@ impl Lowerer<'_> {
         )?;
 
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = exit.into()
-            )
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = exit.into())
         }))
     }
 
@@ -391,15 +310,10 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let exit = exit.into();
 
-        let target = self
-            .catch_targets
-            .last()
-            .map(|target| (target.block, target.report_type, target.scope_depth));
+        let target = self.catch_targets.last().map(|target| (target.block, target.report_type, target.scope_depth));
 
-        let (catch, expected_report_type, scope_depth) = target
-            .map_or((None, report_type, 0), |(block, ty, depth)| {
-                (Some(block), ty, depth)
-            });
+        let (catch, expected_report_type, scope_depth) =
+            target.map_or((None, report_type, 0), |(block, ty, depth)| (Some(block), ty, depth));
 
         if report_type != expected_report_type {
             panic!(
@@ -407,15 +321,7 @@ impl Lowerer<'_> {
             );
         }
 
-        self.finish_panic(
-            current,
-            source,
-            report,
-            report_type,
-            catch,
-            scope_depth,
-            exit,
-        )
+        self.finish_panic(current, source, report, report_type, catch, scope_depth, exit)
     }
 
     #[expect(
@@ -447,31 +353,20 @@ impl Lowerer<'_> {
             let mut value = Some(Self::retained_operand(value));
 
             let block = match outcome {
-                Some(outcome) => {
-                    outcome.take_completed_report(&mut self.builder, current, source, &mut value)?
-                }
+                Some(outcome) => outcome.take_completed_report(&mut self.builder, current, source, &mut value)?,
                 None => current,
             };
 
             return Ok((block, value.expect("normal invocation retains its result")));
         }
 
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
-        let completed = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let completed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(
-            completed,
-            Self::retained_source(source),
-            result_type,
-        )?;
+        let result = self.builder.push_block_parameter(completed, Self::retained_source(source), result_type)?;
 
-        let panicked = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let report = match &outcome {
             Some(outcome) => outcome.incoming_report(&mut self.builder, source)?,
@@ -486,9 +381,7 @@ impl Lowerer<'_> {
             }
         };
 
-        let cancelled = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -502,10 +395,13 @@ impl Lowerer<'_> {
         )?;
 
         let checked_protocol = matches!(outcome_kind, CallOutcome::Selected)
-            && matches!(occurrence, bray_bound_tree::BoundExecutionSite::CallInput { .. }
-                | bray_bound_tree::BoundExecutionSite::Iterate(_)
-                | bray_bound_tree::BoundExecutionSite::Next(_)
-                | bray_bound_tree::BoundExecutionSite::ScopedEnter(_));
+            && matches!(
+                occurrence,
+                bray_bound_tree::BoundExecutionSite::CallInput { .. }
+                    | bray_bound_tree::BoundExecutionSite::Iterate(_)
+                    | bray_bound_tree::BoundExecutionSite::Next(_)
+                    | bray_bound_tree::BoundExecutionSite::ScopedEnter(_)
+            );
 
         let reached = |kind| self.input.storage_flow().invocation_can_fail(occurrence, kind);
         let may_panic = !checked_protocol || reached(bray_symbols::DependencyFailureKind::Panic);
@@ -515,8 +411,7 @@ impl Lowerer<'_> {
             CallOutcome::Runtime => false,
             // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
             CallOutcome::Selected
-                if checked_protocol
-                    || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_)) =>
+                if checked_protocol || matches!(occurrence, bray_bound_tree::BoundExecutionSite::Node(_)) =>
             {
                 reached(bray_symbols::DependencyFailureKind::Cancellation)
             }
@@ -533,43 +428,30 @@ impl Lowerer<'_> {
 
         if may_panic {
             self.finish_panic_to_active_catch(
-                exit, panicked, source, MirOperand::Move(Self::retained_place(&report)), report_type,
+                exit,
+                panicked,
+                source,
+                MirOperand::Move(Self::retained_place(&report)),
+                report_type,
             )?;
         } else {
             self.set_terminator(panicked, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
         }
 
         if may_cancel {
-            self.finish_cancellation(
-                cancelled,
-                source,
-                exit,
-                Some(MirOperand::Move(report)),
-            )?;
+            self.finish_cancellation(cancelled, source, exit, Some(MirOperand::Move(report)))?;
         } else {
-            self.set_terminator(
-                cancelled,
-                Self::retained_source(source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(cancelled, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
         }
 
         let mut result = Some(MirOperand::Value(result));
 
         let completed = match outcome {
-            Some(outcome) => outcome.retain_completed_report(
-                &mut self.builder,
-                completed,
-                source,
-                &mut result,
-            )?,
+            Some(outcome) => outcome.retain_completed_report(&mut self.builder, completed, source, &mut result)?,
             None => completed,
         };
 
-        Ok((
-            completed,
-            result.expect("completed call retains its result"),
-        ))
+        Ok((completed, result.expect("completed call retains its result")))
     }
 
     pub(in crate::lowering) fn construct_result(
@@ -593,20 +475,14 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::Construct(MirConstruction::new(
                 ConstructionTarget::UnionVariant(variant),
-                [MirConstructionInput::new(
-                    ConstructionInputId::UnionPayloadField(field),
-                    0,
-                    value,
-                )],
+                [MirConstructionInput::new(ConstructionInputId::UnionPayloadField(field), 0, value)],
             )),
             Some(result_type),
         )?;
 
-        Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = source
-            )
-        }))
+        Ok(commit
+            .result()
+            .map(MirOperand::Value)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingOperationResult {value:?}", value = source)))
     }
 }

@@ -5,48 +5,45 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundCallResult, BoundFutureConstruction, CheckedMemoryOperationKind, ConstructionInputId,
-    ConstructionTarget, ConversionTarget, InlineAssemblyContract, InlineAssemblyOperand,
-    InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS, MemoryOrder, PatternOperation,
-    PatternProjection, SelectedConversion, SelectedImplementationWitness,
+    BoundCallResult, BoundFutureConstruction, CheckedMemoryOperationKind, ConstructionInputId, ConstructionTarget,
+    ConversionTarget, InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
+    MAX_INLINE_ASSEMBLY_OPERANDS, MemoryOrder, PatternOperation, PatternProjection, SelectedConversion,
+    SelectedImplementationWitness,
 };
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirBlockId,
-    MirBlockKind, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCleanupEdge,
-    MirCleanupPhase, MirConstruction, MirConstructionInput, MirEdge, MirExecutableTemplateId,
-    MirFrameDescriptor, MirFrameReference, MirFrameState, MirImmediateValue,
-    MirImportedExecutableKey, MirMemoryOperation, MirNumericConversionKind, MirOperand,
-    MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjection,
-    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageId, MirStorageKind,
-    MirStoreKind, MirSwitchCase, MirTargetContract, MirTerminatorKind, MirTextOperation,
-    MirTextOperationKind, MirUnaryOperator, MirUnit, MirUnitBuilder, MirUnitId, MirUnitKind,
-    MirValueId,
+    MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirBlockId, MirBlockKind,
+    MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirCleanupEdge, MirCleanupPhase, MirConstruction,
+    MirConstructionInput, MirEdge, MirExecutableTemplateId, MirFrameDescriptor, MirFrameReference, MirFrameState,
+    MirImmediateValue, MirImportedExecutableKey, MirMemoryOperation, MirNumericConversionKind, MirOperand,
+    MirOperationKind, MirPanicCause, MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind,
+    MirRuntimeReference, MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirSwitchCase, MirTargetContract,
+    MirTerminatorKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator, MirUnit, MirUnitBuilder, MirUnitId,
+    MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{
-    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiOperation,
-    ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion,
+    ExecutionLaneRequirement, ProtectedAsyncFrameId, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions,
+    RuntimeAbiRole, RuntimeAbiVersion,
 };
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId,
-    CallablePhaseBehaviors, ConstantTermId, DependencyContractTemplateId, ExactSymbolId,
-    GenericOwnerId, GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey,
-    SemanticDecoder, SemanticSymbol, SemanticValue, StaticReferenceId, SymbolIds, SymbolOrdinal,
-    TraitApplicationId, TraitConstraintDispatch, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableInstanceId, CallablePhaseBehaviors,
+    ConstantTermId, DependencyContractTemplateId, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, SemanticDecoder, SemanticSymbol, SemanticValue,
+    StaticReferenceId, SymbolIds, SymbolOrdinal, TraitApplicationId, TraitConstraintDispatch, TypeId,
 };
 
 use crate::implementation::map_wire_error;
 use crate::semantic::{SemanticDecodeContext, read_symbol_reference};
 use crate::wire::WireReader;
 use crate::{
-    ImportedSemantics, InterfaceConstantValueKind, InterfaceExecutableTemplate,
-    InterfaceSymbolResolver, InterfaceValidationError, InterfaceValidationLimits,
+    ImportedSemantics, InterfaceConstantValueKind, InterfaceExecutableTemplate, InterfaceSymbolResolver,
+    InterfaceValidationError, InterfaceValidationLimits,
 };
 use bray_target::InlineAssemblyOptions;
 
 use super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, TemplateTable,
-    read_bool, read_count, read_optional, read_u32,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, TemplateTable, read_bool, read_count,
+    read_optional, read_u32,
 };
 
 /// Failure while reconstructing one imported executable template.
@@ -76,10 +73,7 @@ pub fn executable_template_references(
 
 /// Reconstructs one source-independent executable template for a consumer target.
 /// `slots` maps the template's interface slots when `semantics` is a graph selected for it.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "decoding binds one payload to its exact semantic graph and consumer"
-)]
+#[expect(clippy::too_many_arguments, reason = "decoding binds one payload to its exact semantic graph and consumer")]
 pub fn decode_executable_template(
     template: &InterfaceExecutableTemplate,
     owner: AnySymbolId,
@@ -114,8 +108,8 @@ pub fn decode_executable_template(
     let kind = decoder.unit_kind()?;
     let entry_slot = read_u32(&mut decoder.reader)?;
 
-    let key = MirImportedExecutableKey::new(owner, template.identity())
-        .with_platform_service(template.platform_service());
+    let key =
+        MirImportedExecutableKey::new(owner, template.identity()).with_platform_service(template.platform_service());
 
     let source = MirSourceAnchor::imported_executable(key);
     let target_abi = target.runtime_abi();
@@ -139,16 +133,11 @@ pub fn decode_executable_template(
         let parameter_slots = decoder.slots()?;
         let operation_slots = decoder.slots()?;
 
-        let block = builder
-            .push_block(source.clone(), kind)
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let block = builder.push_block(source.clone(), kind).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         blocks.push(block);
 
-        block_records.push(BlockRecord {
-            parameter_slots,
-            operation_slots,
-        });
+        block_records.push(BlockRecord { parameter_slots, operation_slots });
     }
 
     let storage_count = decoder.count()?;
@@ -160,9 +149,8 @@ pub fn decode_executable_template(
         let kind = decoder.storage_kind()?;
         let ty = decoder.ty()?;
 
-        let storage = builder
-            .push_storage(source.clone(), kind, ty)
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let storage =
+            builder.push_storage(source.clone(), kind, ty).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         storages.push(storage);
     }
@@ -199,11 +187,7 @@ pub fn decode_executable_template(
             None
         };
 
-        operations.push(OperationRecord {
-            result,
-            kind,
-            source,
-        });
+        operations.push(OperationRecord { result, kind, source });
     }
 
     let mut terminators = decoder.items(block_count)?;
@@ -223,26 +207,15 @@ pub fn decode_executable_template(
 
     operation_owner_slots.resize(operation_count, None);
 
-    decoder
-        .reader
-        .finish()
-        .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+    decoder.reader.finish().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
     validate_block_parameters(&block_records, &values, seen_parameters)?;
 
     let operation_owners = operation_owners(&block_records, operation_owner_slots)?;
 
-    push_values_and_operations(
-        &mut builder,
-        &source,
-        &blocks,
-        &operation_owners,
-        &operations,
-        &values,
-    )?;
+    push_values_and_operations(&mut builder, &source, &blocks, &operation_owners, &operations, &values)?;
 
-    for ((block, terminator), record) in blocks.iter().copied().zip(terminators).zip(&block_records)
-    {
+    for ((block, terminator), record) in blocks.iter().copied().zip(terminators).zip(&block_records) {
         validate_block_record(record)?;
 
         builder.set_terminator(block, source.clone(), terminator);
@@ -316,11 +289,7 @@ fn read_panic_source(
             return Err(ExecutableTemplateDecodeError::Malformed);
         }
 
-        Ok((
-            namespace,
-            SourceSpan::new(source, TextRange::new(start, end)),
-            SourceVersion::new(version),
-        ))
+        Ok((namespace, SourceSpan::new(source, TextRange::new(start, end)), SourceVersion::new(version)))
     })
     .transpose()
 }
@@ -393,9 +362,7 @@ fn operation_owners(
         let block = u32::try_from(block).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         for operation in &record.operation_slots {
-            let owner = owners
-                .get_mut(index(*operation)?)
-                .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+            let owner = owners.get_mut(index(*operation)?).ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
             if owner.replace(block).is_some() {
                 return Err(ExecutableTemplateDecodeError::Malformed);
@@ -403,10 +370,7 @@ fn operation_owners(
         }
     }
 
-    owners
-        .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    owners.into_iter().collect::<Option<Vec<_>>>().ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn validate_block_parameters(
@@ -420,9 +384,7 @@ fn validate_block_parameters(
         for parameter in &record.parameter_slots {
             let parameter = index(*parameter)?;
 
-            let value = values
-                .get(parameter)
-                .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+            let value = values.get(parameter).ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
             if seen.get(parameter).copied() != Some(false)
                 || !matches!(value.origin, ValueRecordOrigin::Block(owner) if owner == block)
@@ -434,11 +396,7 @@ fn validate_block_parameters(
         }
     }
 
-    if values
-        .iter()
-        .zip(seen)
-        .any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) != seen)
-    {
+    if values.iter().zip(seen).any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) != seen) {
         return Err(ExecutableTemplateDecodeError::Malformed);
     }
 
@@ -485,13 +443,8 @@ fn push_values_and_operations(
                 }
 
                 if operation_index != next_operation
-                    || operations
-                        .get(operation_index)
-                        .and_then(|operation| operation.result)
-                        != Some(
-                            u32::try_from(value_slot)
-                                .map_err(|_| ExecutableTemplateDecodeError::Malformed)?,
-                        )
+                    || operations.get(operation_index).and_then(|operation| operation.result)
+                        != Some(u32::try_from(value_slot).map_err(|_| ExecutableTemplateDecodeError::Malformed)?)
                 {
                     return Err(ExecutableTemplateDecodeError::Malformed);
                 }
@@ -506,13 +459,7 @@ fn push_values_and_operations(
                     Some(value.ty),
                 )?;
 
-                require_slot(
-                    commit
-                        .result()
-                        .ok_or(ExecutableTemplateDecodeError::Malformed)?
-                        .slot(),
-                    value_slot,
-                )?;
+                require_slot(commit.result().ok_or(ExecutableTemplateDecodeError::Malformed)?.slot(), value_slot)?;
 
                 next_operation += 1;
             }
@@ -520,15 +467,7 @@ fn push_values_and_operations(
     }
 
     while next_operation < operations.len() {
-        push_operation(
-            builder,
-            source.clone(),
-            blocks,
-            operation_owners,
-            operations,
-            next_operation,
-            None,
-        )?;
+        push_operation(builder, source.clone(), blocks, operation_owners, operations, next_operation, None)?;
 
         next_operation += 1;
     }
@@ -545,20 +484,13 @@ fn push_operation(
     operation: usize,
     result_type: Option<bray_symbols::TypeId>,
 ) -> Result<bray_ir::MirOperationCommit, ExecutableTemplateDecodeError> {
-    let record = operations
-        .get(operation)
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let record = operations.get(operation).ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
     if record.result.is_some() != result_type.is_some() {
         return Err(ExecutableTemplateDecodeError::Malformed);
     }
 
-    let owner = item(
-        blocks,
-        *owners
-            .get(operation)
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?,
-    )?;
+    let owner = item(blocks, *owners.get(operation).ok_or(ExecutableTemplateDecodeError::Malformed)?)?;
 
     let source = match record.source {
         Some((namespace, span, version)) => {
@@ -581,14 +513,8 @@ fn push_operation(
 }
 
 fn validate_block_record(record: &BlockRecord) -> Result<(), ExecutableTemplateDecodeError> {
-    if !record
-        .parameter_slots
-        .windows(2)
-        .all(|pair| pair[0] < pair[1])
-        || !record
-            .operation_slots
-            .windows(2)
-            .all(|pair| pair[0] < pair[1])
+    if !record.parameter_slots.windows(2).all(|pair| pair[0] < pair[1])
+        || !record.operation_slots.windows(2).all(|pair| pair[0] < pair[1])
     {
         return Err(ExecutableTemplateDecodeError::Malformed);
     }
@@ -601,10 +527,7 @@ fn index(slot: u32) -> Result<usize, ExecutableTemplateDecodeError> {
 }
 
 fn item<T: Copy>(items: &[T], slot: u32) -> Result<T, ExecutableTemplateDecodeError> {
-    items
-        .get(index(slot)?)
-        .copied()
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    items.get(index(slot)?).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn require_slot(actual: u32, expected: usize) -> Result<(), ExecutableTemplateDecodeError> {
@@ -720,25 +643,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
-        self.semantic
-            .allocate_items(&self.reader, count)
-            .map_err(Into::into)
+        self.semantic.allocate_items(&self.reader, count).map_err(Into::into)
     }
 
     fn derived_items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
-        self.semantic
-            .allocate_derived_items(count)
-            .map_err(Into::into)
+        self.semantic.allocate_derived_items(count).map_err(Into::into)
     }
 
     fn charge_items<T>(&mut self, count: usize) -> Result<(), ExecutableTemplateDecodeError> {
         self.semantic.charge_items::<T>(count).map_err(Into::into)
     }
 
-    fn require_target(
-        &mut self,
-        target: &MirTargetContract,
-    ) -> Result<(), ExecutableTemplateDecodeError> {
+    fn require_target(&mut self, target: &MirTargetContract) -> Result<(), ExecutableTemplateDecodeError> {
         let digest = self.reader.read_array::<32>().map_err(map_wire_error)?;
 
         if digest != target.compatibility_digest() {
@@ -780,10 +696,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                         Some(match kind {
                             0 => bray_ir::MirTraitViewEntry::Callable(callable),
-                            1 => bray_ir::MirTraitViewEntry::DefaultValue {
-                                callable,
-                                provider: self.exact_symbol()?,
-                            },
+                            1 => bray_ir::MirTraitViewEntry::DefaultValue { callable, provider: self.exact_symbol()? },
                             _ => return Err(ExecutableTemplateDecodeError::Malformed),
                         })
                     } else {
@@ -791,19 +704,13 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     });
                 }
 
-                Ok(MirOperationKind::TraitView {
-                    operand,
-                    entries: entries.into(),
-                })
+                Ok(MirOperationKind::TraitView { operand, entries: entries.into() })
             }
             30 => Ok(MirOperationKind::TraitViewMethod {
                 operand: self.operand()?,
                 slot: bray_symbols::SymbolOrdinal::new(read_u32(&mut self.reader)?),
             }),
-            2 => Ok(MirOperationKind::Borrow {
-                kind: self.borrow_kind()?,
-                place: self.place()?,
-            }),
+            2 => Ok(MirOperationKind::Borrow { kind: self.borrow_kind()?, place: self.place()? }),
             3 => Ok(MirOperationKind::Unary {
                 operator: self.unary_operator()?,
                 operand: self.operand()?,
@@ -813,10 +720,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 left: self.operand()?,
                 right: self.operand()?,
             }),
-            5 => Ok(MirOperationKind::Aggregate(MirAggregate::new(
-                self.aggregate_kind()?,
-                self.operands()?,
-            ))),
+            5 => Ok(MirOperationKind::Aggregate(MirAggregate::new(self.aggregate_kind()?, self.operands()?))),
             6 => {
                 let target = self.construction_target()?;
                 let count = self.count()?;
@@ -826,9 +730,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     inputs.push(self.construction_input()?);
                 }
 
-                Ok(MirOperationKind::Construct(MirConstruction::new(
-                    target, inputs,
-                )))
+                Ok(MirOperationKind::Construct(MirConstruction::new(target, inputs)))
             }
             7 => Ok(MirOperationKind::Convert {
                 operand: self.operand()?,
@@ -866,9 +768,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 collection: self.cleanup_collection()?.map(Box::new),
             }),
             18 => Ok(MirOperationKind::Async(self.async_operation()?)),
-            19 => Ok(MirOperationKind::DeclaredCallable(
-                MirCallableReference::new(self.callable_instance()?, self.value()?),
-            )),
+            19 => Ok(MirOperationKind::DeclaredCallable(MirCallableReference::new(
+                self.callable_instance()?,
+                self.value()?,
+            ))),
             20 => {
                 let identity = MirExecutableTemplateId::new(read_u32(&mut self.reader)?);
 
@@ -876,11 +779,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     return Err(ExecutableTemplateDecodeError::Malformed);
                 }
 
-                Ok(MirOperationKind::AnonymousCallable(
-                    MirAnonymousCallableReference::imported(MirImportedExecutableKey::new(
-                        self.owner, identity,
-                    )),
-                ))
+                Ok(MirOperationKind::AnonymousCallable(MirAnonymousCallableReference::imported(
+                    MirImportedExecutableKey::new(self.owner, identity),
+                )))
             }
             21 => {
                 let kind = match read_u32(&mut self.reader)? {
@@ -894,22 +795,15 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let nullable_type = self.ty()?;
                 let result_type = self.ty()?;
 
-                validate_decoded_nullable_query_types(
+                validate_decoded_nullable_query_types(operand_type, nullable_type, result_type, self.semantics)?;
+
+                Ok(MirOperationKind::NullableQuery(bray_ir::MirNullableQuery::new(
+                    kind,
+                    operand,
                     operand_type,
                     nullable_type,
                     result_type,
-                    self.semantics,
-                )?;
-
-                Ok(MirOperationKind::NullableQuery(
-                    bray_ir::MirNullableQuery::new(
-                        kind,
-                        operand,
-                        operand_type,
-                        nullable_type,
-                        result_type,
-                    ),
-                ))
+                )))
             }
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
@@ -918,18 +812,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn operand(&mut self) -> Result<MirOperand, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirOperand::Value(self.value_id()?)),
-            1 => Ok(MirOperand::Constant {
-                value: self.constant_value()?,
-                ty: self.ty()?,
-            }),
-            5 => Ok(MirOperand::ConstantTerm {
-                term: self.constant_term()?,
-                ty: self.ty()?,
-            }),
-            2 => Ok(MirOperand::Immediate {
-                value: self.immediate()?,
-                ty: self.ty()?,
-            }),
+            1 => Ok(MirOperand::Constant { value: self.constant_value()?, ty: self.ty()? }),
+            5 => Ok(MirOperand::ConstantTerm { term: self.constant_term()?, ty: self.ty()? }),
+            2 => Ok(MirOperand::Immediate { value: self.immediate()?, ty: self.ty()? }),
             3 => Ok(MirOperand::Copy(self.place()?)),
             4 => Ok(MirOperand::Move(self.place()?)),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
@@ -947,14 +832,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         Ok(operands)
     }
 
-    fn frame_retention(
-        &mut self,
-    ) -> Result<bray_ir::MirFrameRetention, ExecutableTemplateDecodeError> {
+    fn frame_retention(&mut self) -> Result<bray_ir::MirFrameRetention, ExecutableTemplateDecodeError> {
         let broadcast = self.block_id()?;
 
-        let affinity =
-            bray_runtime_interface::ProtectedFrameAffinity::from_code(read_u32(&mut self.reader)?)
-                .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+        let affinity = bray_runtime_interface::ProtectedFrameAffinity::from_code(read_u32(&mut self.reader)?)
+            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
         let completion_cleanup = match read_u32(&mut self.reader)? {
             0 => false,
@@ -987,9 +869,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             .with_completion_cleanup(completion_cleanup))
     }
 
-    fn cleanup_collection(
-        &mut self,
-    ) -> Result<Option<bray_ir::MirCleanupCollection>, ExecutableTemplateDecodeError> {
+    fn cleanup_collection(&mut self) -> Result<Option<bray_ir::MirCleanupCollection>, ExecutableTemplateDecodeError> {
         if read_bool(&mut self.reader)? {
             let collection = bray_ir::MirCleanupCollection::new(self.place()?, self.place()?);
 
@@ -1038,21 +918,15 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                 let field = match symbol {
                     AnySymbolId::StructField(field) => bray_ir::MirFieldReference::Struct(field),
-                    AnySymbolId::UnionPayloadField(field) => {
-                        bray_ir::MirFieldReference::UnionPayload(field)
-                    }
+                    AnySymbolId::UnionPayloadField(field) => bray_ir::MirFieldReference::UnionPayload(field),
                     _ => return Err(ExecutableTemplateDecodeError::Malformed),
                 };
 
                 Ok(MirProjectionKind::Field(field))
             }
             2 => Ok(MirProjectionKind::TupleField(read_u32(&mut self.reader)?)),
-            3 => Ok(MirProjectionKind::ElementFromStart(read_u32(
-                &mut self.reader,
-            )?)),
-            4 => Ok(MirProjectionKind::ElementFromEnd(read_u32(
-                &mut self.reader,
-            )?)),
+            3 => Ok(MirProjectionKind::ElementFromStart(read_u32(&mut self.reader)?)),
+            4 => Ok(MirProjectionKind::ElementFromEnd(read_u32(&mut self.reader)?)),
             5 => Ok(MirProjectionKind::Index(self.operand()?)),
             6 => Ok(MirProjectionKind::Slice {
                 start: self.optional_operand()?,
@@ -1147,9 +1021,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         }
     }
 
-    fn numeric_conversion_kind(
-        &mut self,
-    ) -> Result<MirNumericConversionKind, ExecutableTemplateDecodeError> {
+    fn numeric_conversion_kind(&mut self) -> Result<MirNumericConversionKind, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirNumericConversionKind::Truncate),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
@@ -1166,40 +1038,29 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 role: match read_u32(&mut self.reader)? {
                     0 => bray_ir::MirGeneratedLifecycleRole::Quiesce,
                     2 => bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
-                    1 => bray_ir::MirGeneratedLifecycleRole::Destroy(
-                        bray_ir::MirDestructionDisposition::Dynamic,
-                    ),
+                    1 => bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
                     _ => return Err(ExecutableTemplateDecodeError::Malformed),
                 },
                 ty: self.ty()?,
             },
-            0 => MirCallTarget::Direct(MirCallableReference::new(
-                self.callable_instance()?,
-                self.value()?,
-            )),
-            1 => MirCallTarget::Indirect {
-                callee: self.operand()?,
-                abi: self.value()?,
-            },
+            0 => MirCallTarget::Direct(MirCallableReference::new(self.callable_instance()?, self.value()?)),
+            1 => MirCallTarget::Indirect { callee: self.operand()?, abi: self.value()? },
             2 => MirCallTarget::Runtime(self.runtime_reference()?),
             4 => MirCallTarget::Predicate(match read_u32(&mut self.reader)? {
                 0 => bray_ir::MirPredicateReference::Clause {
-                    callable: MirCallableReference::new(
-                        self.callable_instance()?,
-                        self.value()?,
-                    ),
+                    callable: MirCallableReference::new(self.callable_instance()?, self.value()?),
                     ordinal: bray_symbols::SymbolOrdinal::new(read_u32(&mut self.reader)?),
                 },
                 1 => {
                     let symbol = self.symbol()?;
 
-                    let definition =
-                        bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol)
-                            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+                    let definition = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol)
+                        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
-                    bray_ir::MirPredicateReference::Predicate(
-                        bray_symbols::PredicateInstanceData::new(definition, self.substitution()?),
-                    )
+                    bray_ir::MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
+                        definition,
+                        self.substitution()?,
+                    ))
                 }
                 2 => {
                     let term = self.constant_term()?;
@@ -1225,12 +1086,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 };
 
                 let provider = match self.symbol()? {
-                    AnySymbolId::StructFieldDefaultProvider(provider) => {
-                        DefaultValueProvider::StructField(provider)
-                    }
-                    AnySymbolId::UnionPayloadDefaultProvider(provider) => {
-                        DefaultValueProvider::UnionPayload(provider)
-                    }
+                    AnySymbolId::StructFieldDefaultProvider(provider) => DefaultValueProvider::StructField(provider),
+                    AnySymbolId::UnionPayloadDefaultProvider(provider) => DefaultValueProvider::UnionPayload(provider),
                     AnySymbolId::CallableParameterDefaultProvider(provider) => {
                         DefaultValueProvider::CallableParameter(provider)
                     }
@@ -1271,10 +1128,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let mut witnesses = self.items(witness_count)?;
 
         for _ in 0..witness_count {
-            witnesses.push(SelectedImplementationWitness::new(
-                self.implementation_requirement()?,
-                self.implementation()?,
-            ));
+            witnesses
+                .push(SelectedImplementationWitness::new(self.implementation_requirement()?, self.implementation()?));
         }
 
         Ok(MirCall::imported(
@@ -1291,9 +1146,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         .with_invocation(invocation))
     }
 
-    fn call_intrinsic(
-        &mut self,
-    ) -> Result<Option<bray_ir::MirCallIntrinsic>, ExecutableTemplateDecodeError> {
+    fn call_intrinsic(&mut self) -> Result<Option<bray_ir::MirCallIntrinsic>, ExecutableTemplateDecodeError> {
         Ok(match read_u32(&mut self.reader)? {
             0 => None,
             1 => Some(bray_ir::MirCallIntrinsic::Unary(self.unary_operator()?)),
@@ -1308,9 +1161,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         })
     }
 
-    fn callable_selection(
-        &mut self,
-    ) -> Result<bray_ir::MirCallableSelection, ExecutableTemplateDecodeError> {
+    fn callable_selection(&mut self) -> Result<bray_ir::MirCallableSelection, ExecutableTemplateDecodeError> {
         let reference = MirCallableReference::new(self.callable_instance()?, self.value()?);
 
         let dispatch = match read_u32(&mut self.reader)? {
@@ -1327,14 +1178,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             witnesses.push(self.implementation()?);
         }
 
-        Ok(bray_ir::MirCallableSelection::new(
-            reference, dispatch, intrinsic, witnesses,
-        ))
+        Ok(bray_ir::MirCallableSelection::new(reference, dispatch, intrinsic, witnesses))
     }
 
-    fn phase_behaviors(
-        &mut self,
-    ) -> Result<Option<CallablePhaseBehaviors>, ExecutableTemplateDecodeError> {
+    fn phase_behaviors(&mut self) -> Result<Option<CallablePhaseBehaviors>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
             1 => SemanticValue::decode(self).map(Some),
@@ -1342,9 +1189,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         }
     }
 
-    fn outgoing_owner(
-        &mut self,
-    ) -> Result<bray_ir::MirOutgoingOwner, ExecutableTemplateDecodeError> {
+    fn outgoing_owner(&mut self) -> Result<bray_ir::MirOutgoingOwner, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(bray_ir::MirOutgoingOwner::Value(self.ty()?)),
             1 => Ok(bray_ir::MirOutgoingOwner::Invocation {
@@ -1359,10 +1204,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn call_result(&mut self) -> Result<BoundCallResult, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(BoundCallResult::Immediate(self.ty()?)),
-            1 => Ok(BoundCallResult::LazyFuture(BoundFutureConstruction::new(
-                self.ty()?,
-                self.ty()?,
-            ))),
+            1 => Ok(BoundCallResult::LazyFuture(BoundFutureConstruction::new(self.ty()?, self.ty()?))),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
@@ -1403,19 +1245,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         }
     }
 
-    fn construction_input(
-        &mut self,
-    ) -> Result<MirConstructionInput, ExecutableTemplateDecodeError> {
-        Ok(MirConstructionInput::new(
-            self.construction_input_id()?,
-            read_u32(&mut self.reader)?,
-            self.operand()?,
-        ))
+    fn construction_input(&mut self) -> Result<MirConstructionInput, ExecutableTemplateDecodeError> {
+        Ok(MirConstructionInput::new(self.construction_input_id()?, read_u32(&mut self.reader)?, self.operand()?))
     }
 
-    fn construction_input_id(
-        &mut self,
-    ) -> Result<ConstructionInputId, ExecutableTemplateDecodeError> {
+    fn construction_input_id(&mut self) -> Result<ConstructionInputId, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(ConstructionInputId::StructField(self.exact_symbol()?)),
             1 => Ok(ConstructionInputId::UnionPayloadField(self.exact_symbol()?)),
@@ -1464,19 +1298,13 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn pattern_projection(&mut self) -> Result<PatternProjection, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(PatternProjection::ProductField(self.exact_symbol()?)),
-            1 => Ok(PatternProjection::TupleElement(SymbolOrdinal::new(
-                read_u32(&mut self.reader)?,
-            ))),
+            1 => Ok(PatternProjection::TupleElement(SymbolOrdinal::new(read_u32(&mut self.reader)?))),
             2 => Ok(PatternProjection::ActiveUnionPayloadField {
                 variant: self.exact_symbol()?,
                 field: self.exact_symbol()?,
             }),
-            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(
-                read_u32(&mut self.reader)?,
-            ))),
-            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(
-                read_u32(&mut self.reader)?,
-            ))),
+            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(read_u32(&mut self.reader)?))),
+            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(read_u32(&mut self.reader)?))),
             5 => Ok(PatternProjection::NullableValue),
             6 => Ok(PatternProjection::OwnedTarget),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
@@ -1511,12 +1339,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             _ => return Err(ExecutableTemplateDecodeError::Malformed),
         };
 
-        validate_decoded_protected_memory_types(
-            &kind,
-            &operand_types,
-            result_type,
-            self.semantics,
-        )?;
+        validate_decoded_protected_memory_types(&kind, &operand_types, result_type, self.semantics)?;
 
         validate_decoded_atomic_result(&kind, result_type, self.semantics)?;
 
@@ -1530,25 +1353,15 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         use bray_bound_tree::CheckedMemoryOperationKind as Kind;
 
         match read_u32(&mut self.reader)? {
-            59 => Ok(Kind::UninitFrom {
-                element: self.ty()?,
-            }),
-            48 => Ok(Kind::UninitNew {
-                element: self.ty()?,
-            }),
+            59 => Ok(Kind::UninitFrom { element: self.ty()? }),
+            48 => Ok(Kind::UninitNew { element: self.ty()? }),
             49 => Ok(Kind::UninitPointer {
                 kind: self.memory_address_kind()?,
                 element: self.ty()?,
             }),
-            50 => Ok(Kind::UninitWrite {
-                element: self.ty()?,
-            }),
-            51 => Ok(Kind::UninitAssumeInitialized {
-                element: self.ty()?,
-            }),
-            52 => Ok(Kind::UninitMove {
-                element: self.ty()?,
-            }),
+            50 => Ok(Kind::UninitWrite { element: self.ty()? }),
+            51 => Ok(Kind::UninitAssumeInitialized { element: self.ty()? }),
+            52 => Ok(Kind::UninitMove { element: self.ty()? }),
             53 => Ok(Kind::BorrowFrom {
                 kind: self.memory_address_kind()?,
                 pointee: self.ty()?,
@@ -1557,15 +1370,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 kind: self.memory_address_kind()?,
                 pointee: self.ty()?,
             }),
-            1 => Ok(Kind::Null {
-                pointee: self.ty()?,
-            }),
-            2 => Ok(Kind::IsNull {
-                pointee: self.ty()?,
-            }),
-            60 => Ok(Kind::ByteAddress {
-                pointee: self.ty()?,
-            }),
+            1 => Ok(Kind::Null { pointee: self.ty()? }),
+            2 => Ok(Kind::IsNull { pointee: self.ty()? }),
+            60 => Ok(Kind::ByteAddress { pointee: self.ty()? }),
             3 => Ok(Kind::Offset {
                 unit: match read_u32(&mut self.reader)? {
                     0 => bray_bound_tree::MemoryOffsetUnit::Element,
@@ -1574,16 +1381,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 },
                 pointee: self.ty()?,
             }),
-            4 => Ok(Kind::Reinterpret {
-                source: self.ty()?,
-                target: self.ty()?,
-            }),
-            54 => Ok(Kind::CallableFromPointer {
-                callable: self.ty()?,
-            }),
-            55 => Ok(Kind::PointerFromCallable {
-                callable: self.ty()?,
-            }),
+            4 => Ok(Kind::Reinterpret { source: self.ty()?, target: self.ty()? }),
+            54 => Ok(Kind::CallableFromPointer { callable: self.ty()? }),
+            55 => Ok(Kind::PointerFromCallable { callable: self.ty()? }),
             5 => Ok(Kind::Read {
                 pointee: self.ty()?,
                 kind: match read_u32(&mut self.reader)? {
@@ -1592,9 +1392,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     _ => return Err(ExecutableTemplateDecodeError::Malformed),
                 },
             }),
-            6 => Ok(Kind::Write {
-                pointee: self.ty()?,
-            }),
+            6 => Ok(Kind::Write { pointee: self.ty()? }),
             7 => Ok(Kind::Copy {
                 pointee: self.ty()?,
                 kind: match read_u32(&mut self.reader)? {
@@ -1616,12 +1414,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 },
             }),
             9 => Ok(Kind::RawAllocate),
-            57 => Ok(Kind::RawBufferPush {
-                element: self.ty()?,
-            }),
-            58 => Ok(Kind::RawBufferPop {
-                element: self.ty()?,
-            }),
+            57 => Ok(Kind::RawBufferPush { element: self.ty()? }),
+            58 => Ok(Kind::RawBufferPop { element: self.ty()? }),
             56 => Ok(Kind::RawBufferAllocate),
             10 => Ok(Kind::RawDeallocate),
             11 => Ok(Kind::Allocate),
@@ -1631,20 +1425,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             15 => Ok(Kind::RawBufferPointer),
             16 => Ok(Kind::RawBufferInitializedSlice),
             17 => Ok(Kind::RawBufferInitializedSliceMut),
-            18 => Ok(Kind::RawBufferSparePointer {
-                element: self.ty()?,
-            }),
+            18 => Ok(Kind::RawBufferSparePointer { element: self.ty()? }),
             19 => Ok(Kind::RawBufferSetInitializedCount),
-            20 => Ok(Kind::RawBufferRelease {
-                element: self.ty()?,
-            }),
-            21 => Ok(Kind::RawBufferReplace {
-                element: self.ty()?,
-            }),
+            20 => Ok(Kind::RawBufferRelease { element: self.ty()? }),
+            21 => Ok(Kind::RawBufferReplace { element: self.ty()? }),
             22 => Ok(Kind::ByteBufferFill),
-            23 => Ok(Kind::RawBufferRelocate {
-                element: self.ty()?,
-            }),
+            23 => Ok(Kind::RawBufferRelocate { element: self.ty()? }),
             24 => Ok(Kind::ByteBufferRead),
             25 => Ok(Kind::SequenceLength),
             26 => Ok(Kind::CallbackState { state: self.ty()? }),
@@ -1669,12 +1455,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     _ => return Err(ExecutableTemplateDecodeError::Malformed),
                 },
             }),
-            30 => Ok(Kind::ExposeAddress {
-                pointee: self.ty()?,
-            }),
-            31 => Ok(Kind::FromExposedAddress {
-                pointee: self.ty()?,
-            }),
+            30 => Ok(Kind::ExposeAddress { pointee: self.ty()? }),
+            31 => Ok(Kind::FromExposedAddress { pointee: self.ty()? }),
             32 => Ok(Kind::CompareAddress {
                 pointee: self.ty()?,
                 comparison: match read_u32(&mut self.reader)? {
@@ -1686,8 +1468,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             33 => {
                 let compiler_only = read_bool(&mut self.reader)?;
 
-                let Some(order) = MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?))
-                else {
+                let Some(order) = MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?)) else {
                     return Err(ExecutableTemplateDecodeError::Malformed);
                 };
 
@@ -1695,18 +1476,13 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     return Err(ExecutableTemplateDecodeError::Malformed);
                 }
 
-                Ok(Kind::Fence {
-                    compiler_only,
-                    order,
-                })
+                Ok(Kind::Fence { compiler_only, order })
             }
             34 => Ok(Kind::CatastrophicAbort),
             35 => Ok(Kind::DebuggerTrap),
             36 => Ok(Kind::UnreachableTermination),
             37 => Ok(Kind::SpinLoopHint),
-            38 => Ok(Kind::TargetFeatureEnabled {
-                feature: self.constant_value()?,
-            }),
+            38 => Ok(Kind::TargetFeatureEnabled { feature: self.constant_value()? }),
             39 => {
                 let inputs = self.ty()?;
 
@@ -1727,26 +1503,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 self.validate_inline_assembly_types(inputs, output, labels, contract)?;
                 self.charge_items::<InlineAssemblyContract>(1)?;
 
-                Ok(Kind::InlineAssembly {
-                    inputs,
-                    output,
-                    labels,
-                    contract: contract.into(),
-                })
+                Ok(Kind::InlineAssembly { inputs, output, labels, contract: contract.into() })
             }
             40 => Ok(Kind::AtomicInitialize { value: self.ty()? }),
-            41 => decoded_atomic_kind(Kind::AtomicLoad {
-                value: self.ty()?,
-                order: self.atomic_order()?,
-            }),
-            42 => decoded_atomic_kind(Kind::AtomicStore {
-                value: self.ty()?,
-                order: self.atomic_order()?,
-            }),
-            43 => decoded_atomic_kind(Kind::AtomicExchange {
-                value: self.ty()?,
-                order: self.atomic_order()?,
-            }),
+            41 => decoded_atomic_kind(Kind::AtomicLoad { value: self.ty()?, order: self.atomic_order()? }),
+            42 => decoded_atomic_kind(Kind::AtomicStore { value: self.ty()?, order: self.atomic_order()? }),
+            43 => decoded_atomic_kind(Kind::AtomicExchange { value: self.ty()?, order: self.atomic_order()? }),
             44 => decoded_atomic_kind(Kind::AtomicCompareExchange {
                 value: self.ty()?,
                 weak: read_bool(&mut self.reader)?,
@@ -1765,10 +1527,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 },
                 order: self.atomic_order()?,
             }),
-            46 => decoded_atomic_kind(Kind::AtomicWait {
-                value: self.ty()?,
-                order: self.atomic_order()?,
-            }),
+            46 => decoded_atomic_kind(Kind::AtomicWait { value: self.ty()?, order: self.atomic_order()? }),
             47 => Ok(Kind::AtomicNotify {
                 value: self.ty()?,
                 all: read_bool(&mut self.reader)?,
@@ -1778,13 +1537,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn atomic_order(&mut self) -> Result<MemoryOrder, ExecutableTemplateDecodeError> {
-        MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?))
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        MemoryOrder::from_u64(u64::from(read_u32(&mut self.reader)?)).ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn memory_address_kind(
-        &mut self,
-    ) -> Result<bray_bound_tree::MemoryAddressKind, ExecutableTemplateDecodeError> {
+    fn memory_address_kind(&mut self) -> Result<bray_bound_tree::MemoryAddressKind, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(bray_bound_tree::MemoryAddressKind::Shared),
             1 => Ok(bray_bound_tree::MemoryAddressKind::Mutable),
@@ -1808,12 +1564,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             _ => return Err(ExecutableTemplateDecodeError::Malformed),
         };
 
-        Ok(MirTextOperation::new(
-            kind,
-            operands,
-            operand_types,
-            result_type,
-        ))
+        Ok(MirTextOperation::new(kind, operands, operand_types, result_type))
     }
 
     fn inline_assembly_contract(
@@ -1867,27 +1618,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 _ => return Err(ExecutableTemplateDecodeError::Malformed),
             };
 
-            let start = self
-                .reader
-                .read_u16()
-                .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+            let start = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
-            let length = self
-                .reader
-                .read_u16()
-                .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+            let length = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
-            *destination = Some(InlineAssemblyOperand::new(
-                kind,
-                ty,
-                input,
-                runtime_input,
-                output,
-                constant,
-                None,
-                start,
-                length,
-            ));
+            *destination =
+                Some(InlineAssemblyOperand::new(kind, ty, input, runtime_input, output, constant, None, start, length));
         }
 
         let count = u8::try_from(count).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
@@ -1941,10 +1677,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         expected: usize,
     ) -> Result<Vec<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
         let elements = match ty {
-            Some(ty) => self
-                .semantics
-                .assembly_value_element_types(ty)
-                .ok_or(ExecutableTemplateDecodeError::Malformed)?,
+            Some(ty) => {
+                self.semantics.assembly_value_element_types(ty).ok_or(ExecutableTemplateDecodeError::Malformed)?
+            }
             None if expected == 0 => Vec::new(),
             None => return Err(ExecutableTemplateDecodeError::Malformed),
         };
@@ -1959,26 +1694,17 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn optional_u16(&mut self) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
-            1 => self
-                .reader
-                .read_u16()
-                .map(Some)
-                .map_err(|_| ExecutableTemplateDecodeError::Malformed),
+            1 => self.reader.read_u16().map(Some).map_err(|_| ExecutableTemplateDecodeError::Malformed),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
 
-    fn callable_references(
-        &mut self,
-    ) -> Result<Vec<MirCallableReference>, ExecutableTemplateDecodeError> {
+    fn callable_references(&mut self) -> Result<Vec<MirCallableReference>, ExecutableTemplateDecodeError> {
         let count = self.count()?;
         let mut references = self.items(count)?;
 
         for _ in 0..count {
-            references.push(MirCallableReference::new(
-                self.callable_instance()?,
-                self.value()?,
-            ));
+            references.push(MirCallableReference::new(self.callable_instance()?, self.value()?));
         }
 
         Ok(references)
@@ -2016,9 +1742,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         }
     }
 
-    fn async_operation(
-        &mut self,
-    ) -> Result<bray_ir::MirAsyncOperation, ExecutableTemplateDecodeError> {
+    fn async_operation(&mut self) -> Result<bray_ir::MirAsyncOperation, ExecutableTemplateDecodeError> {
         use bray_ir::MirAsyncOperation as Operation;
 
         match read_u32(&mut self.reader)? {
@@ -2077,9 +1801,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 task: self.place()?,
                 runtime: self.runtime_reference()?,
             }),
-            7 => Ok(Operation::ObserveCurrentRunCancellation {
-                runtime: self.runtime_reference()?,
-            }),
+            7 => Ok(Operation::ObserveCurrentRunCancellation { runtime: self.runtime_reference()? }),
             8 => Ok(Operation::ResolveTask {
                 task: self.place()?,
                 variants: self.run_result_variants()?,
@@ -2096,10 +1818,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     _ => return Err(ExecutableTemplateDecodeError::Malformed),
                 };
 
-                Ok(Operation::PublishTerminalState {
-                    state,
-                    runtime: self.runtime_reference()?,
-                })
+                Ok(Operation::PublishTerminalState { state, runtime: self.runtime_reference()? })
             }
             10 => Ok(Operation::BroadcastInactiveFrame {
                 frame: self.operand()?,
@@ -2112,16 +1831,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             12 => Ok(Operation::TransferCleanupIncident {
                 incident: self.place()?,
                 report: self.place()?,
-                producer: MirCallableReference::new(
-                    self.callable_instance()?,
-                    self.value()?,
-                ),
+                producer: MirCallableReference::new(self.callable_instance()?, self.value()?),
                 invocation: self.call_result()?,
                 runtime: self.runtime_reference()?,
             }),
-            13 => Ok(Operation::DestroyTerminalTask {
-                task: self.operand()?,
-            }),
+            13 => Ok(Operation::DestroyTerminalTask { task: self.operand()? }),
             14 => Ok(Operation::ObserveFrameCancellation),
             15 => Ok(Operation::ResolveInactiveFrame {
                 frame: self.operand()?,
@@ -2135,14 +1849,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         }
     }
 
-    fn run_result_variants(
-        &mut self,
-    ) -> Result<bray_ir::MirRunResultVariants, ExecutableTemplateDecodeError> {
-        Ok(bray_ir::MirRunResultVariants::new(
-            self.exact_symbol()?,
-            self.exact_symbol()?,
-            self.exact_symbol()?,
-        ))
+    fn run_result_variants(&mut self) -> Result<bray_ir::MirRunResultVariants, ExecutableTemplateDecodeError> {
+        Ok(bray_ir::MirRunResultVariants::new(self.exact_symbol()?, self.exact_symbol()?, self.exact_symbol()?))
     }
 
     fn frame_reference(&mut self) -> Result<MirFrameReference, ExecutableTemplateDecodeError> {
@@ -2230,20 +1938,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 report: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
-            14 => Ok(MirTerminatorKind::CancelCurrentRun {
-                cleanup: self.cleanup_edge()?,
-            }),
+            14 => Ok(MirTerminatorKind::CancelCurrentRun { cleanup: self.cleanup_edge()? }),
             15 => {
                 let contract = self.inline_assembly_contract(true)?;
                 let inputs = self.operand()?;
                 let inputs_type = self.ty()?;
                 let output_type = self.ty()?;
 
-                self.validate_inline_assembly_value_types(
-                    inputs_type,
-                    Some(output_type),
-                    contract,
-                )?;
+                self.validate_inline_assembly_value_types(inputs_type, Some(output_type), contract)?;
 
                 let normal = self.block_id()?;
                 let alternate_count = self.count()?;
@@ -2253,17 +1955,15 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     alternates.push(self.block_id()?);
                 }
 
-                Ok(MirTerminatorKind::InlineAssembly(Box::new(
-                    bray_ir::MirInlineAssemblyTerminator::new(
-                        contract,
-                        inputs,
-                        inputs_type,
-                        output_type,
-                        normal,
-                        alternates,
-                        self.callable_references()?,
-                    ),
-                )))
+                Ok(MirTerminatorKind::InlineAssembly(Box::new(bray_ir::MirInlineAssemblyTerminator::new(
+                    contract,
+                    inputs,
+                    inputs_type,
+                    output_type,
+                    normal,
+                    alternates,
+                    self.callable_references()?,
+                ))))
             }
             16 => Ok(MirTerminatorKind::RangeIterate {
                 cursor: self.place()?,
@@ -2271,10 +1971,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 item: self.block_id()?,
                 exhausted: self.edge()?,
             }),
-            18 => Ok(MirTerminatorKind::TakeCallReport {
-                completed: self.edge()?,
-                report: self.place()?,
-            }),
+            18 => Ok(MirTerminatorKind::TakeCallReport { completed: self.edge()?, report: self.place()? }),
             17 => Ok(MirTerminatorKind::CheckCallOutcome {
                 completed: self.edge()?,
                 panicked: bray_ir::MirCallFailureEdge::new(self.block_id()?, self.place()?),
@@ -2311,9 +2008,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             1 => Ok(MirPatternPredicate::Constant(self.constant_term()?)),
             2 => Ok(MirPatternPredicate::NullableAbsent),
             3 => Ok(MirPatternPredicate::NullablePresent),
-            4 => Ok(MirPatternPredicate::ActiveUnionVariant(
-                self.exact_symbol()?,
-            )),
+            4 => Ok(MirPatternPredicate::ActiveUnionVariant(self.exact_symbol()?)),
             5 => Ok(MirPatternPredicate::ProductShape(self.exact_symbol()?)),
             6 => Ok(MirPatternPredicate::TupleShape(read_u32(&mut self.reader)?)),
             7 => Ok(MirPatternPredicate::ArrayShape(read_u32(&mut self.reader)?)),
@@ -2334,22 +2029,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn runtime_version(&mut self) -> Result<RuntimeAbiVersion, ExecutableTemplateDecodeError> {
-        let major = self
-            .reader
-            .read_u16()
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let major = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
-        let minor = self
-            .reader
-            .read_u16()
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let minor = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         Ok(RuntimeAbiVersion::new(major, minor))
     }
 
-    fn execution_lane(
-        &mut self,
-    ) -> Result<ExecutionLaneRequirement, ExecutableTemplateDecodeError> {
+    fn execution_lane(&mut self) -> Result<ExecutionLaneRequirement, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(ExecutionLaneRequirement::Blocking),
             1 => Ok(ExecutionLaneRequirement::Compute),
@@ -2380,22 +2067,16 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                         _ => return Err(ExecutableTemplateDecodeError::Malformed),
                     };
 
-                    entries.push(bray_ir::MirCleanupEntry::new(
-                        handoff, ordinary, abandoned, initial,
-                    ));
+                    entries.push(bray_ir::MirCleanupEntry::new(handoff, ordinary, abandoned, initial));
                 }
 
-                Ok(Some(bray_ir::MirCleanupContinuation::new(
-                    context, selector, entries,
-                )))
+                Ok(Some(bray_ir::MirCleanupContinuation::new(context, selector, entries)))
             }
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
 
-    fn frame_descriptor(
-        &mut self,
-    ) -> Result<Option<MirFrameDescriptor>, ExecutableTemplateDecodeError> {
+    fn frame_descriptor(&mut self) -> Result<Option<MirFrameDescriptor>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
             1 => {
@@ -2407,13 +2088,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     versions.push(self.runtime_version()?);
                 }
 
-                let frame_abi = ProtectedFrameAbiVersions::new(
-                    versions[0],
-                    versions[1],
-                    versions[2],
-                    versions[3],
-                    versions[4],
-                );
+                let frame_abi =
+                    ProtectedFrameAbiVersions::new(versions[0], versions[1], versions[2], versions[3], versions[4]);
 
                 let result_type = self.ty()?;
 
@@ -2451,27 +2127,20 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                                 .into_iter()
                                 .any(|entry| !states.iter().any(|state| state.state() == entry))
                     })
-                    || completion_state.is_some_and(|completion| {
-                        !states.iter().any(|state| state.state() == completion)
-                    })
-                    || states.iter().enumerate().any(|(ordinal, state)| {
-                        u32::try_from(ordinal).ok() != Some(state.state().raw())
-                    })
+                    || completion_state
+                        .is_some_and(|completion| !states.iter().any(|state| state.state() == completion))
+                    || states
+                        .iter()
+                        .enumerate()
+                        .any(|(ordinal, state)| u32::try_from(ordinal).ok() != Some(state.state().raw()))
                     || states.iter().any(|state| !entries.insert(state.entry()))
                 {
                     return Err(ExecutableTemplateDecodeError::Malformed);
                 }
 
-                MirFrameDescriptor::new(
-                    frame,
-                    abi_version,
-                    frame_abi,
-                    result_type,
-                    completion_state,
-                    states,
-                )
-                .map(|descriptor| Some(descriptor.with_capture_cleanup(capture_cleanup)))
-                .map_err(|_| ExecutableTemplateDecodeError::Malformed)
+                MirFrameDescriptor::new(frame, abi_version, frame_abi, result_type, completion_state, states)
+                    .map(|descriptor| Some(descriptor.with_capture_cleanup(capture_cleanup)))
+                    .map_err(|_| ExecutableTemplateDecodeError::Malformed)
             }
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
@@ -2496,9 +2165,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn storage_kind(&mut self) -> Result<MirStorageKind, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirStorageKind::Parameter(read_u32(&mut self.reader)?)),
-            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(
-                &mut self.reader,
-            )?)),
+            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(&mut self.reader)?)),
             1 => Ok(MirStorageKind::Local),
             2 => Ok(MirStorageKind::Temporary),
             11 => Ok(MirStorageKind::BroadcastLocal),
@@ -2560,29 +2227,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn ty(&mut self) -> Result<bray_symbols::TypeId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::Type)?;
 
-        self.semantics
-            .types()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.types().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn constant_value(
-        &mut self,
-    ) -> Result<bray_symbols::ConstantValueId, ExecutableTemplateDecodeError> {
+    fn constant_value(&mut self) -> Result<bray_symbols::ConstantValueId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantValue)?;
 
-        self.semantics
-            .constant_values()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.constant_values().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn string_constant_value(
         &mut self,
-    ) -> Result<(bray_symbols::ConstantValueId, std::sync::Arc<str>), ExecutableTemplateDecodeError>
-    {
+    ) -> Result<(bray_symbols::ConstantValueId, std::sync::Arc<str>), ExecutableTemplateDecodeError> {
         let (value, payload) = self.assembly_constant_value(AssemblyConstantRole::Text)?;
 
         match payload {
@@ -2605,18 +2261,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn assembly_constant_value(
         &mut self,
         role: AssemblyConstantRole,
-    ) -> Result<
-        (bray_symbols::ConstantValueId, AssemblyConstantPayload),
-        ExecutableTemplateDecodeError,
-    > {
+    ) -> Result<(bray_symbols::ConstantValueId, AssemblyConstantPayload), ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantValue)?;
 
-        let value = self
-            .semantics
-            .constant_values()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+        let value =
+            self.semantics.constant_values().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
         let kind = self
             .semantics
@@ -2630,143 +2279,89 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn constant_term(
-        &mut self,
-    ) -> Result<bray_symbols::ConstantTermId, ExecutableTemplateDecodeError> {
+    fn constant_term(&mut self) -> Result<bray_symbols::ConstantTermId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantTerm)?;
 
-        self.semantics
-            .constant_terms()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.constant_terms().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn substitution(
-        &mut self,
-    ) -> Result<bray_symbols::GenericSubstitutionId, ExecutableTemplateDecodeError> {
+    fn substitution(&mut self) -> Result<bray_symbols::GenericSubstitutionId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::Substitution)?;
 
-        self.semantics
-            .substitutions()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.substitutions().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn trait_application(
-        &mut self,
-    ) -> Result<bray_symbols::TraitApplicationId, ExecutableTemplateDecodeError> {
+    fn trait_application(&mut self) -> Result<bray_symbols::TraitApplicationId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::TraitApplication)?;
 
-        self.semantics
-            .trait_applications()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.trait_applications().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn implementation(
-        &mut self,
-    ) -> Result<bray_symbols::ImplementationInstanceId, ExecutableTemplateDecodeError> {
+    fn implementation(&mut self) -> Result<bray_symbols::ImplementationInstanceId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ImplementationInstance)?;
 
-        self.semantics
-            .implementation_instances()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics.implementation_instances().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn symbol(&mut self) -> Result<AnySymbolId, ExecutableTemplateDecodeError> {
         let reference = read_symbol_reference(&mut self.reader, &mut self.semantic)?;
 
-        self.symbols
-            .resolve(&reference)
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.symbols.resolve(&reference).ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn exact_symbol<I: ExactSymbolId>(&mut self) -> Result<I, ExecutableTemplateDecodeError> {
         I::try_from_any(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
-    fn callable_definition(
-        &mut self,
-    ) -> Result<CallableDefinitionId, ExecutableTemplateDecodeError> {
-        CallableDefinitionId::try_new(self.symbol()?)
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+    fn callable_definition(&mut self) -> Result<CallableDefinitionId, ExecutableTemplateDecodeError> {
+        CallableDefinitionId::try_new(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn callable_instance(&mut self) -> Result<CallableInstanceData, ExecutableTemplateDecodeError> {
-        Ok(CallableInstanceData::new(
-            self.callable_definition()?,
-            self.substitution()?,
-        ))
+        Ok(CallableInstanceData::new(self.callable_definition()?, self.substitution()?))
     }
 
-    fn implementation_requirement(
-        &mut self,
-    ) -> Result<ImplementationRequirementKey, ExecutableTemplateDecodeError> {
-        Ok(ImplementationRequirementKey::new(
-            self.ty()?,
-            self.trait_application()?,
-        ))
+    fn implementation_requirement(&mut self) -> Result<ImplementationRequirementKey, ExecutableTemplateDecodeError> {
+        Ok(ImplementationRequirementKey::new(self.ty()?, self.trait_application()?))
     }
 
     fn trait_dispatch(&mut self) -> Result<TraitConstraintDispatch, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => {
-                let owner = GenericOwnerId::try_new(self.symbol()?)
-                    .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+                let owner = GenericOwnerId::try_new(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
                 let ordinal = SymbolOrdinal::new(read_u32(&mut self.reader)?);
 
                 Ok(TraitConstraintDispatch::new(owner, ordinal))
             }
-            1 => Ok(TraitConstraintDispatch::trait_default(
-                self.implementation_requirement()?,
-            )),
+            1 => Ok(TraitConstraintDispatch::trait_default(self.implementation_requirement()?)),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
 
     fn frame_id(&mut self) -> Result<ProtectedAsyncFrameId, ExecutableTemplateDecodeError> {
-        let digest = self
-            .reader
-            .read_array::<32>()
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let digest = self.reader.read_array::<32>().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         Ok(ProtectedAsyncFrameId::new(digest))
     }
 
     fn block_id(&mut self) -> Result<MirBlockId, ExecutableTemplateDecodeError> {
-        Ok(MirBlockId::from_slot(
-            self.unit,
-            read_u32(&mut self.reader)?,
-        ))
+        Ok(MirBlockId::from_slot(self.unit, read_u32(&mut self.reader)?))
     }
 
     fn storage_id(&mut self) -> Result<MirStorageId, ExecutableTemplateDecodeError> {
-        Ok(MirStorageId::from_slot(
-            self.unit,
-            read_u32(&mut self.reader)?,
-        ))
+        Ok(MirStorageId::from_slot(self.unit, read_u32(&mut self.reader)?))
     }
 
     fn value_id(&mut self) -> Result<MirValueId, ExecutableTemplateDecodeError> {
-        Ok(MirValueId::from_slot(
-            self.unit,
-            read_u32(&mut self.reader)?,
-        ))
+        Ok(MirValueId::from_slot(self.unit, read_u32(&mut self.reader)?))
     }
 }
 
 fn decoded_atomic_kind(
     kind: CheckedMemoryOperationKind,
 ) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-    kind.has_valid_atomic_ordering()
-        .then_some(kind)
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    kind.has_valid_atomic_ordering().then_some(kind).ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn validate_decoded_protected_memory_types(
@@ -2809,14 +2404,8 @@ fn protected_memory_types_valid(
     kind: &CheckedMemoryOperationKind,
     operands: &[bray_symbols::TypeId],
     result: Option<bray_symbols::TypeId>,
-    mut wrapper_argument: impl FnMut(
-        bray_symbols::TypeId,
-        ProtectedMemoryWrapper,
-    ) -> Option<bray_symbols::TypeId>,
-    mut borrow_target: impl FnMut(
-        bray_symbols::TypeId,
-        bray_symbols::BorrowKind,
-    ) -> Option<bray_symbols::TypeId>,
+    mut wrapper_argument: impl FnMut(bray_symbols::TypeId, ProtectedMemoryWrapper) -> Option<bray_symbols::TypeId>,
+    mut borrow_target: impl FnMut(bray_symbols::TypeId, bray_symbols::BorrowKind) -> Option<bray_symbols::TypeId>,
 ) -> bool {
     use bray_bound_tree::CheckedMemoryOperationKind as Kind;
     use bray_symbols::BorrowKind;
@@ -2824,15 +2413,13 @@ fn protected_memory_types_valid(
     match *kind {
         Kind::UninitFrom { element } => {
             operands == [element]
-                && result.is_some_and(|result| {
-                    wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element)
-                })
+                && result
+                    .is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element))
         }
         Kind::UninitNew { element } => {
             operands.is_empty()
-                && result.is_some_and(|result| {
-                    wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element)
-                })
+                && result
+                    .is_some_and(|result| wrapper_argument(result, ProtectedMemoryWrapper::Uninit) == Some(element))
         }
         Kind::UninitPointer { kind, element } => {
             let [storage] = operands else {
@@ -2857,17 +2444,14 @@ fn protected_memory_types_valid(
                 .and_then(|storage| wrapper_argument(storage, ProtectedMemoryWrapper::Uninit))
                 == Some(element)
                 && *value == element
-                && result.is_some_and(|result| {
-                    borrow_target(result, BorrowKind::Mutable) == Some(element)
-                })
+                && result.is_some_and(|result| borrow_target(result, BorrowKind::Mutable) == Some(element))
         }
         Kind::UninitAssumeInitialized { element } => {
             let [storage] = operands else {
                 return false;
             };
 
-            wrapper_argument(*storage, ProtectedMemoryWrapper::Uninit) == Some(element)
-                && result == Some(element)
+            wrapper_argument(*storage, ProtectedMemoryWrapper::Uninit) == Some(element) && result == Some(element)
         }
         Kind::UninitMove { element } => {
             let [storage] = operands else {
@@ -2912,9 +2496,7 @@ fn validate_decoded_atomic_result(
 
     let result = result.ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
-    let elements = semantics
-        .tuple_element_types(result)
-        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let elements = semantics.tuple_element_types(result).ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
     let boolean = bray_compiler_known::CompilerKnownDeclarationKey::try_new("Bool")
         .ok_or(ExecutableTemplateDecodeError::Malformed)?;
@@ -2953,10 +2535,7 @@ fn nullable_query_types_valid(
     result_type: bray_symbols::TypeId,
     mut nullable_element: impl FnMut(bray_symbols::TypeId) -> Option<bray_symbols::TypeId>,
     is_boolean: impl FnOnce(bray_symbols::TypeId) -> bool,
-    mut borrow_target: impl FnMut(
-        bray_symbols::TypeId,
-        bray_symbols::BorrowKind,
-    ) -> Option<bray_symbols::TypeId>,
+    mut borrow_target: impl FnMut(bray_symbols::TypeId, bray_symbols::BorrowKind) -> Option<bray_symbols::TypeId>,
 ) -> bool {
     nullable_element(nullable_type).is_some()
         && is_boolean(result_type)
@@ -2976,10 +2555,7 @@ fn atomic_compare_exchange_result_elements_valid(
     *actual == value && is_boolean(*boolean)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "package validation joins every decoded assembly contract field"
-)]
+#[expect(clippy::too_many_arguments, reason = "package validation joins every decoded assembly contract field")]
 fn decoded_inline_assembly_contract(
     template: bray_symbols::ConstantValueId,
     constraints: bray_symbols::ConstantValueId,
@@ -3011,10 +2587,7 @@ fn decoded_inline_assembly_types(
     outputs: &[bray_symbols::TypeId],
     labels: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract
-        .operand_types_valid(inputs, outputs, labels)
-        .then_some(())
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    contract.operand_types_valid(inputs, outputs, labels).then_some(()).ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn decoded_inline_assembly_value_types(
@@ -3022,10 +2595,7 @@ fn decoded_inline_assembly_value_types(
     inputs: &[bray_symbols::TypeId],
     outputs: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract
-        .value_types_valid(inputs, outputs)
-        .then_some(())
-        .ok_or(ExecutableTemplateDecodeError::Malformed)
+    contract.value_types_valid(inputs, outputs).then_some(()).ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 #[cfg(test)]
@@ -3033,19 +2603,12 @@ mod tests {
     struct ProjectionSymbols(bray_symbols::AnySymbolId);
 
     impl crate::InterfaceSymbolResolver for ProjectionSymbols {
-        fn resolve(
-            &self,
-            reference: &crate::InterfaceSymbolReference,
-        ) -> Option<bray_symbols::AnySymbolId> {
-            (*reference
-                == crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)))
-            .then_some(self.0)
+        fn resolve(&self, reference: &crate::InterfaceSymbolReference) -> Option<bray_symbols::AnySymbolId> {
+            (*reference == crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)))
+                .then_some(self.0)
         }
 
-        fn symbol_key(
-            &self,
-            _: &crate::InterfaceSymbolReference,
-        ) -> Option<bray_symbols::SymbolKey> {
+        fn symbol_key(&self, _: &crate::InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey> {
             None
         }
     }
@@ -3062,10 +2625,7 @@ mod tests {
         ) -> Result<crate::InterfaceConstantValueId, ()> {
             Err(())
         }
-        fn constant_term_id(
-            &mut self,
-            _: bray_symbols::ConstantTermId,
-        ) -> Result<crate::InterfaceConstantTermId, ()> {
+        fn constant_term_id(&mut self, _: bray_symbols::ConstantTermId) -> Result<crate::InterfaceConstantTermId, ()> {
             Err(())
         }
         fn substitution_id(
@@ -3099,17 +2659,12 @@ mod tests {
             Err(())
         }
 
-        fn symbol_reference(
-            &mut self,
-            id: bray_symbols::AnySymbolId,
-        ) -> Result<crate::InterfaceSymbolReference, ()> {
+        fn symbol_reference(&mut self, id: bray_symbols::AnySymbolId) -> Result<crate::InterfaceSymbolReference, ()> {
             if id != self.0 {
                 return Err(());
             }
 
-            Ok(crate::InterfaceSymbolReference::Local(
-                bray_symbols::InterfaceSymbolId::new(0),
-            ))
+            Ok(crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)))
         }
     }
 
@@ -3117,8 +2672,7 @@ mod tests {
         bytes: &[u8],
         symbols: &ProjectionSymbols,
     ) -> Result<bray_ir::MirProjectionKind, ExecutableTemplateDecodeError> {
-        let values =
-            SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
         decode_with(bytes, symbols, &values, |decoder| decoder.projection_kind())
     }
@@ -3137,9 +2691,7 @@ mod tests {
 
         decode(&mut super::Decoder {
             reader: crate::wire::WireReader::new(bytes),
-            semantic: crate::semantic::SemanticDecodeContext::new(
-                crate::InterfaceValidationLimits::default(),
-            ),
+            semantic: crate::semantic::SemanticDecodeContext::new(crate::InterfaceValidationLimits::default()),
             semantics: &semantics,
             slots: None,
             symbols,
@@ -3172,20 +2724,18 @@ mod tests {
             .with_predicates([entry], [entry])
             .with_execution_promises([CallableExecutionPromise::new([entry], [ExecutionProperty::Pure])]);
 
-        let mut symbols = ProjectionSymbols(
-            bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into(),
-        );
+        let mut symbols =
+            ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
 
-        let bytes = super::super::encoding::encode_phases_for_test(&phases, &mut symbols)
-            .expect("fixture phases must encode");
+        let bytes =
+            super::super::encoding::encode_phases_for_test(&phases, &mut symbols).expect("fixture phases must encode");
 
         assert_eq!(decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()), Ok(Some(phases)));
     }
 
     #[test]
     fn hidden_union_member_projections_round_trip_without_field_symbol_references() {
-        let variant =
-            bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7));
+        let variant = bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7));
 
         let mut symbols = ProjectionSymbols(variant.into());
 
@@ -3195,55 +2745,42 @@ mod tests {
                 ordinal: bray_symbols::SymbolOrdinal::new(ordinal),
             };
 
-            let bytes = super::super::encoding::encode_projection_for_test(
-                &projection,
-                &mut symbols,
-            )
-            .expect(
-                "fixture `super::super::encoding::encode_projection_for_test` call must succeed",
-            );
+            let bytes = super::super::encoding::encode_projection_for_test(&projection, &mut symbols)
+                .expect("fixture `super::super::encoding::encode_projection_for_test` call must succeed");
 
             assert_eq!(decode_projection(&bytes, &symbols), Ok(projection));
 
             assert!(matches!(
                 decode_projection(&bytes[..bytes.len() - 1], &symbols),
-                Err(ExecutableTemplateDecodeError::Validation(
-                    crate::InterfaceValidationError::Truncated {
-                        expected_length: 4,
-                        actual_length: 3,
-                        ..
-                    }
-                ))
+                Err(ExecutableTemplateDecodeError::Validation(crate::InterfaceValidationError::Truncated {
+                    expected_length: 4,
+                    actual_length: 3,
+                    ..
+                }))
             ));
 
             let wrong_kind = ProjectionSymbols(
-                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(8))
-                    .into(),
+                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(8)).into(),
             );
 
-            assert_eq!(
-                decode_projection(&bytes, &wrong_kind),
-                Err(ExecutableTemplateDecodeError::Malformed)
-            );
+            assert_eq!(decode_projection(&bytes, &wrong_kind), Err(ExecutableTemplateDecodeError::Malformed));
         }
     }
 
     use bray_bound_tree::{
-        CheckedMemoryOperationKind, InlineAssemblyOperand, InlineAssemblyOperandKind,
-        MAX_INLINE_ASSEMBLY_OPERANDS, MemoryAddressKind, MemoryOrder,
+        CheckedMemoryOperationKind, InlineAssemblyOperand, InlineAssemblyOperandKind, MAX_INLINE_ASSEMBLY_OPERANDS,
+        MemoryAddressKind, MemoryOrder,
     };
     use bray_symbols::{
-        BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore,
-        TypeData, TypeId,
+        BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, TypeData, TypeId,
     };
 
     use crate::InterfaceConstantValueKind;
 
     use super::{
-        AssemblyConstantPayload, AssemblyConstantRole, ExecutableTemplateDecodeError,
-        ProtectedMemoryWrapper, assembly_constant_payload, assembly_options_valid,
-        atomic_compare_exchange_result_elements_valid, decoded_atomic_kind,
-        decoded_inline_assembly_contract, decoded_inline_assembly_types,
+        AssemblyConstantPayload, AssemblyConstantRole, ExecutableTemplateDecodeError, ProtectedMemoryWrapper,
+        assembly_constant_payload, assembly_options_valid, atomic_compare_exchange_result_elements_valid,
+        decoded_atomic_kind, decoded_inline_assembly_contract, decoded_inline_assembly_types,
         decoded_inline_assembly_value_types, nullable_query_types_valid, protected_memory_types_valid,
     };
 
@@ -3262,21 +2799,14 @@ mod tests {
     }
 
     impl ProtectedTypeFixture {
-        fn valid(
-            self,
-            kind: CheckedMemoryOperationKind,
-            operands: &[TypeId],
-            result: Option<TypeId>,
-        ) -> bool {
+        fn valid(self, kind: CheckedMemoryOperationKind, operands: &[TypeId], result: Option<TypeId>) -> bool {
             protected_memory_types_valid(
                 &kind,
                 operands,
                 result,
                 |ty, wrapper| match (ty, wrapper) {
                     (ty, ProtectedMemoryWrapper::Uninit) if ty == self.uninit => Some(self.element),
-                    (ty, ProtectedMemoryWrapper::DataPointer) if ty == self.pointer => {
-                        Some(self.element)
-                    }
+                    (ty, ProtectedMemoryWrapper::DataPointer) if ty == self.pointer => Some(self.element),
                     _ => None,
                 },
                 |ty, kind| match (ty, kind) {
@@ -3298,24 +2828,14 @@ mod tests {
         let element = fixture.element;
 
         let valid = [
+            (CheckedMemoryOperationKind::UninitNew { element }, Vec::new(), Some(fixture.uninit)),
             (
-                CheckedMemoryOperationKind::UninitNew { element },
-                Vec::new(),
-                Some(fixture.uninit),
-            ),
-            (
-                CheckedMemoryOperationKind::UninitPointer {
-                    kind: MemoryAddressKind::Shared,
-                    element,
-                },
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element },
                 vec![fixture.shared_storage],
                 Some(fixture.pointer),
             ),
             (
-                CheckedMemoryOperationKind::UninitPointer {
-                    kind: MemoryAddressKind::Mutable,
-                    element,
-                },
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Mutable, element },
                 vec![fixture.mutable_storage],
                 Some(fixture.pointer),
             ),
@@ -3324,37 +2844,19 @@ mod tests {
                 vec![fixture.mutable_storage, element],
                 Some(fixture.mutable_result),
             ),
+            (CheckedMemoryOperationKind::UninitAssumeInitialized { element }, vec![fixture.uninit], Some(element)),
+            (CheckedMemoryOperationKind::UninitMove { element }, vec![fixture.mutable_storage], Some(element)),
             (
-                CheckedMemoryOperationKind::UninitAssumeInitialized { element },
-                vec![fixture.uninit],
-                Some(element),
-            ),
-            (
-                CheckedMemoryOperationKind::UninitMove { element },
-                vec![fixture.mutable_storage],
-                Some(element),
-            ),
-            (
-                CheckedMemoryOperationKind::BorrowFrom {
-                    kind: MemoryAddressKind::Shared,
-                    pointee: element,
-                },
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Shared, pointee: element },
                 vec![fixture.shared_authority, fixture.pointer],
                 Some(fixture.shared_result),
             ),
             (
-                CheckedMemoryOperationKind::BorrowFrom {
-                    kind: MemoryAddressKind::Mutable,
-                    pointee: element,
-                },
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: element },
                 vec![fixture.mutable_authority, fixture.pointer],
                 Some(fixture.mutable_result),
             ),
-            (
-                CheckedMemoryOperationKind::UninitFrom { element },
-                vec![element],
-                Some(fixture.uninit),
-            ),
+            (CheckedMemoryOperationKind::UninitFrom { element }, vec![element], Some(fixture.uninit)),
         ];
 
         for (kind, operands, result) in &valid {
@@ -3363,29 +2865,13 @@ mod tests {
 
         let malformed = [
             (valid[0].0.clone(), Vec::new(), Some(fixture.other)),
-            (
-                valid[1].0.clone(),
-                vec![fixture.mutable_storage],
-                valid[1].2,
-            ),
+            (valid[1].0.clone(), vec![fixture.mutable_storage], valid[1].2),
             (valid[2].0.clone(), vec![fixture.shared_storage], valid[2].2),
-            (
-                valid[3].0.clone(),
-                vec![fixture.mutable_storage, fixture.other],
-                valid[3].2,
-            ),
+            (valid[3].0.clone(), vec![fixture.mutable_storage, fixture.other], valid[3].2),
             (valid[4].0.clone(), vec![fixture.other], valid[4].2),
             (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2),
-            (
-                valid[6].0.clone(),
-                vec![fixture.mutable_authority, fixture.pointer],
-                valid[6].2,
-            ),
-            (
-                valid[7].0.clone(),
-                vec![fixture.mutable_authority, fixture.pointer],
-                Some(fixture.shared_result),
-            ),
+            (valid[6].0.clone(), vec![fixture.mutable_authority, fixture.pointer], valid[6].2),
+            (valid[7].0.clone(), vec![fixture.mutable_authority, fixture.pointer], Some(fixture.shared_result)),
             (valid[8].0.clone(), vec![fixture.other], valid[8].2),
             (valid[8].0.clone(), vec![element], Some(element)),
         ];
@@ -3400,9 +2886,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
 
         let intern = |data| {
-            values
-                .intern_type(data)
-                .unwrap_or_else(|error| panic!("test protected type must intern: {error:?}"))
+            values.intern_type(data).unwrap_or_else(|error| panic!("test protected type must intern: {error:?}"))
         };
 
         let element = intern(TypeData::Error);
@@ -3410,35 +2894,17 @@ mod tests {
         let uninit = intern(TypeData::tuple([element]));
         let pointer = intern(TypeData::Nullable(element));
 
-        let shared_storage = intern(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: uninit,
-        });
+        let shared_storage = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: uninit });
 
-        let mutable_storage = intern(TypeData::Borrow {
-            kind: BorrowKind::Mutable,
-            target: uninit,
-        });
+        let mutable_storage = intern(TypeData::Borrow { kind: BorrowKind::Mutable, target: uninit });
 
-        let shared_authority = intern(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: other,
-        });
+        let shared_authority = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: other });
 
-        let mutable_authority = intern(TypeData::Borrow {
-            kind: BorrowKind::Mutable,
-            target: other,
-        });
+        let mutable_authority = intern(TypeData::Borrow { kind: BorrowKind::Mutable, target: other });
 
-        let shared_result = intern(TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target: element,
-        });
+        let shared_result = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: element });
 
-        let mutable_result = intern(TypeData::Borrow {
-            kind: BorrowKind::Mutable,
-            target: element,
-        });
+        let mutable_result = intern(TypeData::Borrow { kind: BorrowKind::Mutable, target: element });
 
         ProtectedTypeFixture {
             element,
@@ -3464,40 +2930,22 @@ mod tests {
             .unwrap_or_else(|error| panic!("test atomic type must intern: {error:?}"));
 
         for kind in [
-            CheckedMemoryOperationKind::AtomicLoad {
-                value,
-                order: MemoryOrder::Release,
-            },
-            CheckedMemoryOperationKind::AtomicStore {
-                value,
-                order: MemoryOrder::Acquire,
-            },
+            CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Release },
+            CheckedMemoryOperationKind::AtomicStore { value, order: MemoryOrder::Acquire },
             CheckedMemoryOperationKind::AtomicCompareExchange {
                 value,
                 weak: false,
                 success: MemoryOrder::Relaxed,
                 failure: MemoryOrder::Acquire,
             },
-            CheckedMemoryOperationKind::AtomicWait {
-                value,
-                order: MemoryOrder::AcquireRelease,
-            },
+            CheckedMemoryOperationKind::AtomicWait { value, order: MemoryOrder::AcquireRelease },
         ] {
-            assert_eq!(
-                decoded_atomic_kind(kind),
-                Err(ExecutableTemplateDecodeError::Malformed)
-            );
+            assert_eq!(decoded_atomic_kind(kind), Err(ExecutableTemplateDecodeError::Malformed));
         }
 
         assert_eq!(
-            decoded_atomic_kind(CheckedMemoryOperationKind::AtomicLoad {
-                value,
-                order: MemoryOrder::Acquire,
-            }),
-            Ok(CheckedMemoryOperationKind::AtomicLoad {
-                value,
-                order: MemoryOrder::Acquire,
-            })
+            decoded_atomic_kind(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire }),
+            Ok(CheckedMemoryOperationKind::AtomicLoad { value, order: MemoryOrder::Acquire })
         );
     }
 
@@ -3520,29 +2968,13 @@ mod tests {
 
         let is_boolean = |candidate| candidate == boolean;
 
-        assert!(atomic_compare_exchange_result_elements_valid(
-            value,
-            &[value, boolean],
-            is_boolean,
-        ));
+        assert!(atomic_compare_exchange_result_elements_valid(value, &[value, boolean], is_boolean,));
 
-        assert!(!atomic_compare_exchange_result_elements_valid(
-            value,
-            &[other, boolean],
-            is_boolean,
-        ));
+        assert!(!atomic_compare_exchange_result_elements_valid(value, &[other, boolean], is_boolean,));
 
-        assert!(!atomic_compare_exchange_result_elements_valid(
-            value,
-            &[value, other],
-            is_boolean,
-        ));
+        assert!(!atomic_compare_exchange_result_elements_valid(value, &[value, other], is_boolean,));
 
-        assert!(!atomic_compare_exchange_result_elements_valid(
-            value,
-            &[value],
-            is_boolean,
-        ));
+        assert!(!atomic_compare_exchange_result_elements_valid(value, &[value], is_boolean,));
     }
 
     #[test]
@@ -3567,17 +2999,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("test mismatched type must intern: {error:?}"));
 
         let shared = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Shared,
-                target: nullable,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: nullable })
             .unwrap_or_else(|error| panic!("test shared borrow must intern: {error:?}"));
 
         let mutable = values
-            .intern_type(TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: nullable,
-            })
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: nullable })
             .unwrap_or_else(|error| panic!("test mutable borrow must intern: {error:?}"));
 
         let valid = |operand, nullable_type, result| {
@@ -3618,20 +3044,11 @@ mod tests {
             Some(AssemblyConstantPayload::Integer(0))
         );
 
-        assert_eq!(
-            assembly_constant_payload(AssemblyConstantRole::Text, &integer),
-            None
-        );
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &integer), None);
 
-        assert_eq!(
-            assembly_constant_payload(AssemblyConstantRole::Integer, &text),
-            None
-        );
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Integer, &text), None);
 
-        assert_eq!(
-            assembly_constant_payload(AssemblyConstantRole::Text, &boolean),
-            None
-        );
+        assert_eq!(assembly_constant_payload(AssemblyConstantRole::Text, &boolean), None);
     }
 
     #[test]
@@ -3653,23 +3070,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("test assembly type must intern: {error:?}"));
 
         let constant = values
-            .intern_constant_value(ConstantValueData::new(
-                ty,
-                ConstantValueKind::Boolean(false),
-            ))
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(false)))
             .unwrap_or_else(|error| panic!("test assembly constant must intern: {error:?}"));
 
-        let input = InlineAssemblyOperand::new(
-            InlineAssemblyOperandKind::Input,
-            ty,
-            Some(0),
-            Some(0),
-            None,
-            None,
-            None,
-            0,
-            3,
-        );
+        let input =
+            InlineAssemblyOperand::new(InlineAssemblyOperandKind::Input, ty, Some(0), Some(0), None, None, None, 0, 3);
 
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
 
@@ -3691,10 +3096,7 @@ mod tests {
 
         assert!(decode(operands, 1, "use $0", "reg").is_ok());
 
-        assert_eq!(
-            decode(operands, 1, "use $1", "reg"),
-            Err(ExecutableTemplateDecodeError::Malformed)
-        );
+        assert_eq!(decode(operands, 1, "use $1", "reg"), Err(ExecutableTemplateDecodeError::Malformed));
 
         let mut reserved_register = operands;
 
@@ -3710,10 +3112,7 @@ mod tests {
             1,
         ));
 
-        assert_eq!(
-            decode(reserved_register, 1, "", "m"),
-            Err(ExecutableTemplateDecodeError::Malformed)
-        );
+        assert_eq!(decode(reserved_register, 1, "", "m"), Err(ExecutableTemplateDecodeError::Malformed));
 
         let contract = decode(operands, 1, "", "reg")
             .unwrap_or_else(|error| panic!("valid package contract must decode: {error:?}"));
@@ -3767,30 +3166,15 @@ mod tests {
             1,
         ));
 
-        mixed[4] = Some(InlineAssemblyOperand::new(
-            InlineAssemblyOperandKind::Label,
-            ty,
-            None,
-            None,
-            None,
-            None,
-            None,
-            10,
-            5,
-        ));
+        mixed[4] =
+            Some(InlineAssemblyOperand::new(InlineAssemblyOperandKind::Label, ty, None, None, None, None, None, 10, 5));
 
         let mixed = decode(mixed, 5, "", "reg,m,i,s,label")
             .unwrap_or_else(|error| panic!("mixed package contract must decode: {error:?}"));
 
-        assert_eq!(
-            decoded_inline_assembly_types(mixed, &[ty, ty], &[], &[ty]),
-            Ok(())
-        );
+        assert_eq!(decoded_inline_assembly_types(mixed, &[ty, ty], &[], &[ty]), Ok(()));
 
-        assert_eq!(
-            decoded_inline_assembly_value_types(mixed, &[ty, ty], &[]),
-            Ok(())
-        );
+        assert_eq!(decoded_inline_assembly_value_types(mixed, &[ty, ty], &[]), Ok(()));
 
         let mut duplicate_runtime = operands;
 
@@ -3806,19 +3190,13 @@ mod tests {
             3,
         ));
 
-        assert_eq!(
-            decode(duplicate_runtime, 2, "", "reg,reg"),
-            Err(ExecutableTemplateDecodeError::Malformed)
-        );
+        assert_eq!(decode(duplicate_runtime, 2, "", "reg,reg"), Err(ExecutableTemplateDecodeError::Malformed));
 
         let mut sparse = operands;
 
         sparse[0] = None;
         sparse[1] = Some(input);
 
-        assert_eq!(
-            decode(sparse, 2, "", "reg,reg"),
-            Err(ExecutableTemplateDecodeError::Malformed)
-        );
+        assert_eq!(decode(sparse, 2, "", "reg,reg"), Err(ExecutableTemplateDecodeError::Malformed));
     }
 }

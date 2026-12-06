@@ -75,11 +75,7 @@ impl TargetOutputName {
             return Err(TargetOutputNameBuildError::InvalidSuffix);
         }
 
-        Ok(Self {
-            kind,
-            prefix,
-            suffix,
-        })
+        Ok(Self { kind, prefix, suffix })
     }
 
     /// Returns the artifact category covered by this naming rule.
@@ -112,19 +108,11 @@ pub struct TargetOutputDescription {
 
 impl TargetOutputDescription {
     /// Creates output naming properties for one native toolchain target.
-    pub fn for_native(
-        target: NativeTarget,
-        kinds: impl IntoIterator<Item = TargetOutputKind>,
-    ) -> Self {
+    pub fn for_native(target: NativeTarget, kinds: impl IntoIterator<Item = TargetOutputKind>) -> Self {
         let format = target.object_format();
 
-        Self::try_new(
-            target.profile(),
-            kinds
-                .into_iter()
-                .map(|kind| TargetOutputName::for_native(format, kind)),
-        )
-        .unwrap_or_else(|error| panic!("native output description must be valid: {error:?}"))
+        Self::try_new(target.profile(), kinds.into_iter().map(|kind| TargetOutputName::for_native(format, kind)))
+            .unwrap_or_else(|error| panic!("native output description must be valid: {error:?}"))
     }
 
     /// Creates target output properties with at most one naming rule per artifact category.
@@ -140,19 +128,11 @@ impl TargetOutputDescription {
             return Err(TargetOutputDescriptionBuildError::MissingNames);
         }
 
-        if let Some(pair) = names
-            .windows(2)
-            .find(|pair| pair[0].kind() == pair[1].kind())
-        {
-            return Err(TargetOutputDescriptionBuildError::DuplicateKind(
-                pair[0].kind(),
-            ));
+        if let Some(pair) = names.windows(2).find(|pair| pair[0].kind() == pair[1].kind()) {
+            return Err(TargetOutputDescriptionBuildError::DuplicateKind(pair[0].kind()));
         }
 
-        Ok(Self {
-            profile,
-            names: names.into(),
-        })
+        Ok(Self { profile, names: names.into() })
     }
 
     /// Returns the target identity covered by these output properties.
@@ -177,10 +157,7 @@ impl TargetOutputDescription {
 
     /// Returns the naming rule for one artifact category.
     pub fn name(&self, kind: TargetOutputKind) -> Option<&TargetOutputName> {
-        self.names
-            .binary_search_by_key(&kind, TargetOutputName::kind)
-            .ok()
-            .map(|index| &self.names[index])
+        self.names.binary_search_by_key(&kind, TargetOutputName::kind).ok().map(|index| &self.names[index])
     }
 }
 
@@ -210,10 +187,7 @@ fn is_valid_name_stem(stem: &str) -> bool {
     !stem.is_empty() && stem != "." && stem != ".." && is_valid_name_fragment(stem)
 }
 
-const fn native_name_fragments(
-    format: ObjectFormat,
-    kind: TargetOutputKind,
-) -> (&'static str, &'static str) {
+const fn native_name_fragments(format: ObjectFormat, kind: TargetOutputKind) -> (&'static str, &'static str) {
     match kind {
         TargetOutputKind::Assembly => ("", ".s"),
         TargetOutputKind::BackendIr => ("", ".ll"),
@@ -227,9 +201,7 @@ const fn native_name_fragments(
             }
         },
         TargetOutputKind::ExecutableModule => ("", ".wasm"),
-        TargetOutputKind::DebugCompanion | TargetOutputKind::LinkedCompanion => {
-            ("", debug_companion_suffix(format))
-        }
+        TargetOutputKind::DebugCompanion | TargetOutputKind::LinkedCompanion => ("", debug_companion_suffix(format)),
         TargetOutputKind::PackageInterface => ("", ".brayi"),
         TargetOutputKind::PackageImplementation => ("", ".brayimpl"),
         TargetOutputKind::PackageNativeImplementation => ("", "-native.brayimpl"),
@@ -274,8 +246,8 @@ const fn debug_companion_suffix(format: ObjectFormat) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        TargetOutputDescription, TargetOutputDescriptionBuildError, TargetOutputKind,
-        TargetOutputName, TargetOutputNameBuildError,
+        TargetOutputDescription, TargetOutputDescriptionBuildError, TargetOutputKind, TargetOutputName,
+        TargetOutputNameBuildError,
     };
     use crate::test_support::test_target_profile;
     use crate::{NativeTarget, ObjectFormat};
@@ -298,67 +270,36 @@ mod tests {
         let executable = output_name(TargetOutputKind::Executable, "", "");
         let object = output_name(TargetOutputKind::RelocatableObject, "", ".o");
 
-        let Ok(description) = TargetOutputDescription::try_new(
-            test_target_profile(),
-            [object.clone(), executable.clone()],
-        ) else {
+        let Ok(description) =
+            TargetOutputDescription::try_new(test_target_profile(), [object.clone(), executable.clone()])
+        else {
             panic!("test target output description must be valid");
         };
 
         assert_eq!(description.names(), &[object.clone(), executable.clone()]);
 
         assert_eq!(
-            description
-                .name(TargetOutputKind::RelocatableObject)
-                .and_then(|name| name.file_name("application")),
+            description.name(TargetOutputKind::RelocatableObject).and_then(|name| name.file_name("application")),
             Some(String::from("application.o"))
         );
 
         assert_eq!(
-            description
-                .name(TargetOutputKind::Executable)
-                .and_then(|name| name.file_name("../application")),
+            description.name(TargetOutputKind::Executable).and_then(|name| name.file_name("../application")),
             None
         );
 
         assert_eq!(
             TargetOutputDescription::try_new(test_target_profile(), [object.clone(), object]),
-            Err(TargetOutputDescriptionBuildError::DuplicateKind(
-                TargetOutputKind::RelocatableObject
-            ))
+            Err(TargetOutputDescriptionBuildError::DuplicateKind(TargetOutputKind::RelocatableObject))
         );
     }
 
     #[test]
     fn native_output_names_follow_each_object_platform() {
         let cases = [
-            (
-                ObjectFormat::Coff,
-                [
-                    "application.obj",
-                    "application.exe",
-                    "application.lib",
-                    "application.dll",
-                ],
-            ),
-            (
-                ObjectFormat::Elf,
-                [
-                    "application.o",
-                    "application",
-                    "libapplication.a",
-                    "libapplication.so",
-                ],
-            ),
-            (
-                ObjectFormat::MachO,
-                [
-                    "application.o",
-                    "application",
-                    "libapplication.a",
-                    "libapplication.dylib",
-                ],
-            ),
+            (ObjectFormat::Coff, ["application.obj", "application.exe", "application.lib", "application.dll"]),
+            (ObjectFormat::Elf, ["application.o", "application", "libapplication.a", "libapplication.so"]),
+            (ObjectFormat::MachO, ["application.o", "application", "libapplication.a", "libapplication.dylib"]),
         ];
 
         for (format, expected) in cases {
@@ -387,8 +328,7 @@ mod tests {
         ];
 
         for (format, expected) in cases {
-            let name = TargetOutputName::for_native(format, TargetOutputKind::LinkedCompanion)
-                .file_name("application");
+            let name = TargetOutputName::for_native(format, TargetOutputKind::LinkedCompanion).file_name("application");
 
             assert_eq!(name.as_deref(), Some(expected));
         }
@@ -399,18 +339,12 @@ mod tests {
         for target in NativeTarget::ALL {
             let description = TargetOutputDescription::for_native(
                 target,
-                [
-                    TargetOutputKind::RelocatableObject,
-                    TargetOutputKind::Executable,
-                ],
+                [TargetOutputKind::RelocatableObject, TargetOutputKind::Executable],
             );
 
             assert_eq!(description.identity().as_str(), target.as_str());
 
-            assert_eq!(
-                description.machine().object_format(),
-                target.object_format()
-            );
+            assert_eq!(description.machine().object_format(), target.object_format());
         }
     }
 

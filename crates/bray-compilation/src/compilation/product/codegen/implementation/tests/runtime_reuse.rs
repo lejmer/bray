@@ -1,27 +1,20 @@
 use super::support::compilation::test_product_identity;
 use super::support::compilation::{codegen_compilation, source_request_with_runtime};
 use super::support::dependencies::{
-    GenericDependencyFixture, HOT_INCREMENT_DEPENDENCY, dependency_from_fixture_with_native,
-    native_fixture_compilation,
+    GenericDependencyFixture, HOT_INCREMENT_DEPENDENCY, dependency_from_fixture_with_native, native_fixture_compilation,
 };
 use super::support::linker::test_linker;
 use super::support::runtime::runtime_artifact;
 use crate::compilation::product::codegen::NativeProductPlanningError;
-use crate::{
-    CancellationToken, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use crate::{CancellationToken, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_base::NonEmptySharedStr;
 use bray_codegen::CodegenOptions;
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeDefinition, NativeDefinitionSelection,
-    NativeUnit, NativeUnitKind, NativeUnitSummary,
+    NativeArtifactIndex, NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
+    NativeUnitSummary,
 };
-use bray_runtime_interface::{
-    RuntimeAbiRole, RuntimeArtifact, RuntimeArtifactMetadata, RuntimeArtifactPurpose,
-};
-use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, ProductKind, StaticStorageDuration,
-};
+use bray_runtime_interface::{RuntimeAbiRole, RuntimeArtifact, RuntimeArtifactMetadata, RuntimeArtifactPurpose};
+use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, ProductKind, StaticStorageDuration};
 use std::fs;
 use std::sync::Arc;
 
@@ -40,11 +33,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
             static VALUE: Resource = { state = 42 };
             func main() -> i32 { return VALUE.state; }
         "#],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Executable,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
     let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
@@ -61,8 +50,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
     );
 
     let companion = bray_native_artifact::NativeStatic::new(
-        NonEmptySharedStr::try_new("second_provider_host")
-            .expect("fixture non empty shared str must be valid"),
+        NonEmptySharedStr::try_new("second_provider_host").expect("fixture non empty shared str must be valid"),
         [78; 32],
         Arc::from([1].as_slice()),
         StaticStorageDuration::Product,
@@ -79,12 +67,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
             let original_index = artifact.index();
 
             let units = original_index.units().iter().map(|unit| {
-                let NativeUnitSummary::Exact {
-                    definitions,
-                    references,
-                    roots,
-                } = unit.summary()
-                else {
+                let NativeUnitSummary::Exact { definitions, references, roots } = unit.summary() else {
                     return unit.clone();
                 };
 
@@ -94,8 +77,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
                     .chain([&provider, &companion].map(|provider| {
                         NativeDefinition::new(
                             NativeSymbolContract::required_name(
-                                NonEmptySharedStr::try_new(provider.symbol())
-                                    .expect("host symbol must be valid"),
+                                NonEmptySharedStr::try_new(provider.symbol()).expect("host symbol must be valid"),
                             ),
                             NativeDefinitionSelection::Ordinary,
                         )
@@ -115,19 +97,12 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
                 .with_statics([provider.clone(), companion.clone()])
             });
 
-            let index = NativeArtifactIndex::try_new(
-                original_index.target(),
-                original_index.producer(),
-                units,
-                [],
-            )
-            .expect("role provider index must validate");
+            let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), units, [])
+                .expect("role provider index must validate");
 
             let bytes = index.encode().expect("role provider index must encode");
 
-            let digest = NativeContentDigest::new(
-                bray_base::sha256_reader(bytes.as_slice()).expect("index must hash"),
-            );
+            let digest = NativeContentDigest::new(bray_base::sha256_reader(bytes.as_slice()).expect("index must hash"));
 
             let imported = NativeArtifactIndex::import(
                 &bytes,
@@ -178,9 +153,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
         )
         .expect("static cleanup must retain its runtime provider");
 
-    let host = plan
-        .product_host()
-        .expect("nontrivial static cleanup needs a host");
+    let host = plan.product_host().expect("nontrivial static cleanup needs a host");
 
     let provider_identity = bray_runtime_abi::NativeStaticIdentity::new(provider.identity());
 
@@ -188,10 +161,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
     assert_eq!(host.statics()[1].identity(), provider_identity);
     assert_eq!(host.statics()[2].identity().bytes(), companion.identity());
 
-    assert!(
-        host.statics()[0].dependencies().is_empty(),
-        "reusable records must not capture the final runtime binding"
-    );
+    assert!(host.statics()[0].dependencies().is_empty(), "reusable records must not capture the final runtime binding");
 }
 
 #[test]
@@ -225,8 +195,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
     let role = RuntimeAbiRole::PanicReportSuppression;
 
     let static_entry = bray_native_artifact::NativeStatic::new(
-        NonEmptySharedStr::try_new("bray_test_static_host")
-            .expect("fixture non empty shared str must be valid"),
+        NonEmptySharedStr::try_new("bray_test_static_host").expect("fixture non empty shared str must be valid"),
         [77; 32],
         Arc::from(b"native-static".as_slice()),
         StaticStorageDuration::Product,
@@ -244,8 +213,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
         .cloned()
         .chain([NativeDefinition::new(
             NativeSymbolContract::required_name(
-                NonEmptySharedStr::try_new(static_entry.symbol())
-                    .expect("fixture non empty shared str must be valid"),
+                NonEmptySharedStr::try_new(static_entry.symbol()).expect("fixture non empty shared str must be valid"),
             ),
             NativeDefinitionSelection::Ordinary,
         )])
@@ -258,8 +226,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             definitions: definitions.into(),
             references: Arc::from([NativeSymbolContract::required_name(
                 NonEmptySharedStr::try_new(
-                    role.native_symbol()
-                        .expect("fixture runtime role must have a native symbol"),
+                    role.native_symbol().expect("fixture runtime role must have a native symbol"),
                 )
                 .expect("fixture non empty shared str must be valid"),
             )]),
@@ -269,9 +236,8 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
     )
     .with_statics([static_entry.clone()]);
 
-    let index =
-        NativeArtifactIndex::try_new(original.target(), original.producer(), [replacement], [])
-            .expect("fixture native artifact index must be valid");
+    let index = NativeArtifactIndex::try_new(original.target(), original.producer(), [replacement], [])
+        .expect("fixture native artifact index must be valid");
 
     let encoded = index.encode().expect("fixture artifact must encode");
 
@@ -341,16 +307,11 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             CompilationRequest::with_options(
                 crate::test_support::package_identity(),
                 vec![crate::test_support::source_input(source, 0)],
-                CompilationOptions::new(
-                    WorkerBudget::serial(),
-                    ProductKind::Executable,
-                    selected.clone(),
-                )
-                .with_native_link_inputs([NativeLinkRequirement::new(
-                    NonEmptySharedStr::try_new("native")
-                        .expect("fixture non empty shared str must be valid"),
-                    NativeLinkKind::Dynamic,
-                )]),
+                CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, selected.clone())
+                    .with_native_link_inputs([NativeLinkRequirement::new(
+                        NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
+                        NativeLinkKind::Dynamic,
+                    )]),
             )
             .with_dependency_interfaces([
                 dependency.clone(),
@@ -359,36 +320,21 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
         )
         .expect("fixture input must load");
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
         let cancellation = CancellationToken::new();
 
-        let target = compilation
-            .requested_target()
-            .codegen_target()
-            .expect("fixture target must support code generation");
+        let target =
+            compilation.requested_target().codegen_target().expect("fixture target must support code generation");
 
-        let semantic = compilation
-            .product_semantics()
-            .expect("fixture product semantics must resolve");
+        let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
         let roots = compilation
             .product_root_instances(semantic.value(), None, &target, &cancellation)
             .expect("fixture product roots must resolve");
 
         let reachability = compilation
-            .codegen_reachability(
-                roots,
-                None,
-                &target,
-                CodegenOptions::default(),
-                false,
-                &cancellation,
-            )
+            .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
         assert!(reachability.selected_native_units().next().is_none());
@@ -414,10 +360,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             }
         );
 
-        assert_eq!(
-            demands.iter().any(|demand| demand.role() == Some(role)),
-            retained
-        );
+        assert_eq!(demands.iter().any(|demand| demand.role() == Some(role)), retained);
     }
 }
 
@@ -431,20 +374,13 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         platform_service: None,
     };
 
-    let dependency = dependency_from_fixture_with_native(
-        true,
-        false,
-        fixture,
-        Some((CodegenOptions::default(), false, true, None)),
-    );
+    let dependency =
+        dependency_from_fixture_with_native(true, false, fixture, Some((CodegenOptions::default(), false, true, None)));
 
     let compilation = native_fixture_compilation(dependency, ProductKind::Executable, None);
 
-    let target = compilation
-        .selected_target()
-        .target()
-        .codegen_target()
-        .expect("fixture target must support code generation");
+    let target =
+        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
 
     let directory = bray_testing::temporary_directory();
     let archive = directory.path().join("runtime.lib");
@@ -477,8 +413,7 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
 
     for required in ["bray_test_precompiled", "missing_library_symbol"] {
         let symbol = NativeSymbolContract::required_name(
-            NonEmptySharedStr::try_new(required)
-                .expect("fixture non empty shared str must be valid"),
+            NonEmptySharedStr::try_new(required).expect("fixture non empty shared str must be valid"),
         );
 
         let unit = NativeUnit::new(
@@ -492,19 +427,13 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
             [],
         );
 
-        let index = NativeArtifactIndex::try_new(
-            original_index.target(),
-            original_index.producer(),
-            [unit],
-            [],
-        )
-        .expect("fixture native artifact index must be valid");
+        let index = NativeArtifactIndex::try_new(original_index.target(), original_index.producer(), [unit], [])
+            .expect("fixture native artifact index must be valid");
 
         let bytes = index.encode().expect("fixture artifact must encode");
 
         let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes.as_slice())
-                .expect("fixture contents must have a complete SHA-256 digest"),
+            bray_base::sha256_reader(bytes.as_slice()).expect("fixture contents must have a complete SHA-256 digest"),
         );
 
         let imported = NativeArtifactIndex::import(
@@ -530,16 +459,11 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         )
         .expect("fixture runtime artifact metadata must be valid");
 
-        let runtime = RuntimeArtifact::try_new(
-            metadata,
-            directory.path().to_owned(),
-            [imported.clone(), imported],
-        )
-        .expect("fixture runtime artifact must be valid");
+        let runtime = RuntimeArtifact::try_new(metadata, directory.path().to_owned(), [imported.clone(), imported])
+            .expect("fixture runtime artifact must be valid");
 
-        let runtime = runtime
-            .plan(RuntimeArtifactPurpose::Product, &requirements)
-            .expect("fixture `plan` call must succeed");
+        let runtime =
+            runtime.plan(RuntimeArtifactPurpose::Product, &requirements).expect("fixture `plan` call must succeed");
 
         let result = compilation.product_link_inputs(
             &[],
@@ -553,34 +477,19 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         );
 
         if required == "missing_library_symbol" {
-            assert!(
-                matches!(result, Err(NativeProductPlanningError::NativeResolution(
+            assert!(matches!(result, Err(NativeProductPlanningError::NativeResolution(
                     bray_native_artifact::NativeResolutionError::Unresolved(actual)
-                )) if actual == symbol)
-            );
+                )) if actual == symbol));
         } else {
-            let (_, payloads) =
-                result.expect("runtime references must close through ordinary libraries");
+            let (_, payloads) = result.expect("runtime references must close through ordinary libraries");
 
             assert_eq!(payloads.len(), 2);
 
-            assert!(
-                payloads
-                    .iter()
-                    .any(|unit| unit.bytes.as_ref() == b"test object bytes")
-            );
+            assert!(payloads.iter().any(|unit| unit.bytes.as_ref() == b"test object bytes"));
 
-            assert!(
-                payloads
-                    .iter()
-                    .any(|unit| unit.bytes.as_ref() == b"test dependency object")
-            );
+            assert!(payloads.iter().any(|unit| unit.bytes.as_ref() == b"test dependency object"));
 
-            assert!(
-                payloads
-                    .iter()
-                    .all(|unit| unit.bytes.as_ref() != b"disconnected object")
-            );
+            assert!(payloads.iter().all(|unit| unit.bytes.as_ref() != b"disconnected object"));
         }
     }
 }

@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallableReference, MirFrameInitializer, MirOperationKind,
-    MirTerminatorKind,
+    MirAsyncOperation, MirCall, MirCallableReference, MirFrameInitializer, MirOperationKind, MirTerminatorKind,
 };
 use bray_symbols::ImplementationInstanceId;
 
@@ -48,9 +47,7 @@ impl DemandedCallableInstance {
 }
 
 /// Returns direct callable instances and witness payloads retained by one code generation unit.
-pub fn demanded_callable_instances(
-    unit: &CodegenUnit,
-) -> BTreeSet<(CodegenInstanceKey, DemandedCallableInstance)> {
+pub fn demanded_callable_instances(unit: &CodegenUnit) -> BTreeSet<(CodegenInstanceKey, DemandedCallableInstance)> {
     unit.instances()
         .iter()
         .flat_map(|instance| {
@@ -62,14 +59,13 @@ pub fn demanded_callable_instances(
 }
 
 /// Returns direct callable instances and witness payloads retained by one MIR definition.
-pub fn demanded_callable_instances_for_mir(
-    unit: &bray_ir::MirUnit,
-) -> BTreeSet<DemandedCallableInstance> {
+pub fn demanded_callable_instances_for_mir(unit: &bray_ir::MirUnit) -> BTreeSet<DemandedCallableInstance> {
     unit.operations_with_ids()
         .flat_map(|(operation, data)| operation_callable_instances(operation, data.kind()))
-        .chain(unit.blocks_with_ids().flat_map(|(block, data)| {
-            terminator_callable_instances(block, data.terminator().kind())
-        }))
+        .chain(
+            unit.blocks_with_ids()
+                .flat_map(|(block, data)| terminator_callable_instances(block, data.terminator().kind())),
+        )
         .collect()
 }
 
@@ -84,10 +80,7 @@ fn operation_callable_instances(
             .copied()
             .enumerate()
             .map(|(symbol, reference)| DemandedCallableInstance {
-                site: CodegenCallSite::InlineAssemblyOperation {
-                    operation: operation_id,
-                    symbol,
-                },
+                site: CodegenCallSite::InlineAssemblyOperation { operation: operation_id, symbol },
                 selection: bray_ir::MirCallableSelection::new(reference, None, None, []),
             })
             .collect();
@@ -102,10 +95,7 @@ fn operation_callable_instances(
         ..
     } = operation
     {
-        return vec![DemandedCallableInstance::new(
-            CodegenCallSite::Operation(operation_id),
-            selection.clone(),
-        )];
+        return vec![DemandedCallableInstance::new(CodegenCallSite::Operation(operation_id), selection.clone())];
     }
 
     let call = match operation {
@@ -143,18 +133,12 @@ fn operation_callable_instances(
         | MirOperationKind::Host(_) => return Vec::new(),
     };
 
-    demanded_callable_instance_for_call(CodegenCallSite::Operation(operation_id), call)
-        .into_iter()
-        .collect()
+    demanded_callable_instance_for_call(CodegenCallSite::Operation(operation_id), call).into_iter().collect()
 }
 
 /// Returns the direct callable demand represented by one call occurrence.
-pub fn demanded_callable_instance_for_call(
-    site: CodegenCallSite,
-    call: &MirCall,
-) -> Option<DemandedCallableInstance> {
-    call.callable_selection()
-        .map(|selection| DemandedCallableInstance::new(site, selection))
+pub fn demanded_callable_instance_for_call(site: CodegenCallSite, call: &MirCall) -> Option<DemandedCallableInstance> {
+    call.callable_selection().map(|selection| DemandedCallableInstance::new(site, selection))
 }
 
 fn terminator_callable_instances(

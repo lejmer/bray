@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind,
-    BoundUnitView, StorageAccessPurpose, StorageBinding, StorageBindingTarget, StoragePlan,
+    BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind, BoundUnitView,
+    StorageAccessPurpose, StorageBinding, StorageBindingTarget, StoragePlan,
 };
 
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -25,20 +25,21 @@ where
             .expect("pattern subject retains its source expression")
             .pattern_subject_site(source);
 
-        extend_pattern_bindings(
-            request.view(),
-            storage,
-            pattern,
-            result.entry(source).or_default(),
-        );
+        extend_pattern_bindings(request.view(), storage, pattern, result.entry(source).or_default());
     }
 
     for plan in storage.access_plans().iter().filter(|plan| plan.purpose() == StorageAccessPurpose::Assignment) {
-        let Some(root) = storage.root_identity(plan.access()) else { continue; };
+        let Some(root) = storage.root_identity(plan.access()) else {
+            continue;
+        };
 
-        let Some(BoundExpression::Assignment(assignment)) = request.view().expression(plan.expression()) else { continue; };
+        let Some(BoundExpression::Assignment(assignment)) = request.view().expression(plan.expression()) else {
+            continue;
+        };
 
-        let [_, replacement] = assignment.operands() else { continue; };
+        let [_, replacement] = assignment.operands() else {
+            continue;
+        };
 
         let source = if assignment.operator().binary_operator().is_some() {
             plan.occurrence()
@@ -113,25 +114,15 @@ pub(crate) fn pattern_binding_sources<'a>(
     view: BoundUnitView<'a>,
     storage: &'a StoragePlan,
     pattern: BoundPatternId,
-) -> impl Iterator<
-    Item = (
-        StorageBindingTarget,
-        BoundExpressionId,
-        bray_bound_tree::StorageAccessId,
-    ),
-> + 'a {
+) -> impl Iterator<Item = (StorageBindingTarget, BoundExpressionId, bray_bound_tree::StorageAccessId)> + 'a {
     let bound = view.pattern(pattern).expect("checked pattern must exist");
 
-    let expression = storage
-        .node_plans(pattern.into())
-        .next()
-        .map(|plan| plan.expression());
+    let expression = storage.node_plans(pattern.into()).next().map(|plan| plan.expression());
 
     let mut plans = storage.node_plans(pattern.into()).filter(|plan| {
         !matches!(
             plan.purpose(),
-            bray_bound_tree::StorageAccessPurpose::Projection
-                | bray_bound_tree::StorageAccessPurpose::Initialize
+            bray_bound_tree::StorageAccessPurpose::Projection | bray_bound_tree::StorageAccessPurpose::Initialize
         )
     });
 

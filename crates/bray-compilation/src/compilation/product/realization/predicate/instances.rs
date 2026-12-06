@@ -4,9 +4,7 @@ use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::{CancellationToken, FactQueryError};
 use bray_base::StableDigestHasher;
-use bray_codegen::{
-    CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget,
-};
+use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget};
 use bray_ir::{MirPredicateReference, MirUnit, MirUnitId, MirUnitKey};
 use bray_symbols::{BorrowKind, CallableAbi, CallableExecution, TypeData};
 use std::hash::{Hash, Hasher};
@@ -21,16 +19,9 @@ impl Compilation {
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let (context, reference) = match reference {
             MirPredicateReference::Clause { callable, ordinal } => {
-                let callee = self.concrete_codegen_callable_data(
-                    owner,
-                    &callable.instance(),
-                    target,
-                    cancellation,
-                )?;
+                let callee = self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?;
 
-                let instance = callee
-                    .callable_instance()
-                    .expect("selected requirement retains its callable instance");
+                let instance = callee.callable_instance().expect("selected requirement retains its callable instance");
 
                 (
                     callee,
@@ -40,10 +31,7 @@ impl Compilation {
                     },
                 )
             }
-            MirPredicateReference::Condition {
-                condition,
-                input_types,
-            } => {
+            MirPredicateReference::Condition { condition, input_types } => {
                 let values = self.semantic_value_store()?;
 
                 let condition = match owner.substitution() {
@@ -55,14 +43,7 @@ impl Compilation {
 
                 let types = input_types
                     .iter()
-                    .map(|ty| {
-                        self.concrete_codegen_type(
-                            *ty,
-                            owner.substitution(),
-                            Some(owner),
-                            cancellation,
-                        )
-                    })
+                    .map(|ty| self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 // Substitution is complete here. Retaining the caller's mapping would give
@@ -73,11 +54,8 @@ impl Compilation {
                     cancellation,
                 )?;
 
-                return Ok(ConcreteCodegenInstance::closed_helper(
-                    owner,
-                    MirUnitKey::Predicate(key),
-                )
-                .expect("closed predicate retains its established witness context"));
+                return Ok(ConcreteCodegenInstance::closed_helper(owner, MirUnitKey::Predicate(key))
+                    .expect("closed predicate retains its established witness context"));
             }
             MirPredicateReference::Predicate(predicate) => {
                 let values = self.semantic_value_store()?;
@@ -92,11 +70,8 @@ impl Compilation {
                 let substitution = self.realize_codegen_substitution(substitution)?;
                 let declaration = values.generic_substitution_data(substitution).owner();
 
-                let requirements = self.concrete_codegen_constraint_requirements(
-                    declaration,
-                    substitution,
-                    cancellation,
-                )?;
+                let requirements =
+                    self.concrete_codegen_constraint_requirements(declaration, substitution, cancellation)?;
 
                 let witnesses = requirements
                     .into_iter()
@@ -111,9 +86,10 @@ impl Compilation {
 
                 let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
-                let reference = MirPredicateReference::Predicate(
-                    bray_symbols::PredicateInstanceData::new(predicate.definition(), substitution),
-                );
+                let reference = MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
+                    predicate.definition(),
+                    substitution,
+                ));
 
                 let specialization = self.codegen_specialization(substitution)?;
                 let key = self.predicate_key(reference, &specialization, cancellation)?;
@@ -131,10 +107,8 @@ impl Compilation {
 
         let key = self.predicate_key(reference, context.key().specialization(), cancellation)?;
 
-        Ok(
-            ConcreteCodegenInstance::inherited_helper(&context, MirUnitKey::Predicate(key))
-                .expect("selected predicate inherits its established specialization"),
-        )
+        Ok(ConcreteCodegenInstance::inherited_helper(&context, MirUnitKey::Predicate(key))
+            .expect("selected predicate inherits its established specialization"))
     }
 
     pub(in crate::compilation::product) fn codegen_predicate_mir(
@@ -161,14 +135,7 @@ impl Compilation {
         let types = self
             .predicate_input_types(reference, cancellation)?
             .into_iter()
-            .map(|ty| {
-                self.concrete_codegen_type(
-                    ty,
-                    instance.substitution(),
-                    Some(instance),
-                    cancellation,
-                )
-            })
+            .map(|ty| self.concrete_codegen_type(ty, instance.substitution(), Some(instance), cancellation))
             .collect::<Result<Vec<_>, _>>()?;
 
         let values = self.semantic_value_store()?;
@@ -177,10 +144,7 @@ impl Compilation {
             .into_iter()
             .map(|ty| {
                 let borrowed = values
-                    .intern_type(TypeData::Borrow {
-                        kind: BorrowKind::Shared,
-                        target: ty,
-                    })
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })
                     .map_err(FactQueryError::SemanticValueStore)?;
 
                 Ok(CodegenParameterMapping::direct(borrowed, None, []))
@@ -191,9 +155,7 @@ impl Compilation {
             CodegenCallableSignature::new(
                 parameters,
                 CodegenResultMapping::direct(
-                    self.codegen_representation_type(
-                        bray_compiler_known::RepresentationRole::ScalarBool,
-                    )?,
+                    self.codegen_representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
                     None,
                     [],
                 ),
@@ -227,11 +189,8 @@ impl Compilation {
             bray_ir::MirPredicateReference::Clause { callable, ordinal } => {
                 hasher.write_u8(0);
 
-                self.portable_codegen_symbol_key(
-                    &context,
-                    callable.instance().definition().symbol(),
-                )?
-                .hash(&mut hasher);
+                self.portable_codegen_symbol_key(&context, callable.instance().definition().symbol())?
+                    .hash(&mut hasher);
 
                 ordinal.hash(&mut hasher);
                 callable.abi().hash(&mut hasher);
@@ -239,31 +198,19 @@ impl Compilation {
             bray_ir::MirPredicateReference::Predicate(predicate) => {
                 hasher.write_u8(1);
 
-                self.portable_codegen_symbol_key(&context, predicate.definition().into_any())?
-                    .hash(&mut hasher);
+                self.portable_codegen_symbol_key(&context, predicate.definition().into_any())?.hash(&mut hasher);
             }
-            bray_ir::MirPredicateReference::Condition {
-                condition,
-                input_types,
-            } => {
+            bray_ir::MirPredicateReference::Condition { condition, input_types } => {
                 hasher.write_u8(2);
 
-                structural_semantic_identity(
-                    values,
-                    &context,
-                    StructuralSemanticValue::ConstantTerm(*condition),
-                )?
-                .hash(&mut hasher);
+                structural_semantic_identity(values, &context, StructuralSemanticValue::ConstantTerm(*condition))?
+                    .hash(&mut hasher);
 
                 input_types.len().hash(&mut hasher);
 
                 for ty in input_types.iter() {
-                    structural_semantic_identity(
-                        values,
-                        &context,
-                        StructuralSemanticValue::Type(*ty),
-                    )?
-                    .hash(&mut hasher);
+                    structural_semantic_identity(values, &context, StructuralSemanticValue::Type(*ty))?
+                        .hash(&mut hasher);
                 }
             }
         }

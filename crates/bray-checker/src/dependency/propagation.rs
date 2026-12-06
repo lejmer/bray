@@ -1,6 +1,5 @@
 use bray_bound_tree::{
-    BoundExpression, CheckedSemanticSelections, SelectedPropagation, SelectedPropagationBoundary,
-    SemanticSelection,
+    BoundExpression, CheckedSemanticSelections, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
 };
 use bray_symbols::DependencyProjection;
 
@@ -19,29 +18,20 @@ impl super::ValueInputs {
                 continue;
             };
 
-            let Some(BoundExpression::Structured(expression)) =
-                request.unit().tree().expression(entry.expression())
+            let Some(BoundExpression::Structured(expression)) = request.unit().tree().expression(entry.expression())
             else {
                 unreachable!("checked propagation retains its structured expression");
             };
 
-            let operand = *expression
-                .operands()
-                .first()
-                .expect("checked propagation retains its operand");
+            let operand = *expression.operands().first().expect("checked propagation retains its operand");
 
-            let projection = selection
-                .success()
-                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
-                    DependencyProjection::UnionPayloadField { variant, field }
-                });
+            let projection = selection.success().map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                DependencyProjection::UnionPayloadField { variant, field }
+            });
 
             self.expressions.remove(&entry.expression());
 
-            self.projected
-                .entry(entry.expression())
-                .or_default()
-                .push((operand, vec![projection]));
+            self.projected.entry(entry.expression()).or_default().push((operand, vec![projection]));
 
             let SemanticSelection::Propagation(SelectedPropagation::Result {
                 boundary,
@@ -59,20 +49,16 @@ impl super::ValueInputs {
 
             let projection = DependencyProjection::UnionPayloadField { variant: *variant, field: *field };
 
-            self.error_exits
-                .insert(entry.expression(), (operand, projection, error_conversion.source_type()));
+            self.error_exits.insert(entry.expression(), (operand, projection, error_conversion.source_type()));
 
             match boundary {
                 SelectedPropagationBoundary::Callable => {}
                 SelectedPropagationBoundary::YieldRegion(target) => {
-                    let owner = targets
-                        .get(target)
-                        .copied().unwrap_or_else(|| panic!("collect_propagation requires control transfer target, target: {target:?}"));
+                    let owner = targets.get(target).copied().unwrap_or_else(|| {
+                        panic!("collect_propagation requires control transfer target, target: {target:?}")
+                    });
 
-                    self.projected
-                        .entry(owner)
-                        .or_default()
-                        .push((operand, vec![projection]));
+                    self.projected.entry(owner).or_default().push((operand, vec![projection]));
                 }
             }
         }

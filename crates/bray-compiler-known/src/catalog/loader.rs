@@ -1,23 +1,18 @@
 use super::descriptor::{
-    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner,
-    CompilerKnownScopeDescriptor, CompilerKnownValueDescriptor,
-    RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationOwner,
-    RecognizedStandardLibraryScopeDescriptor,
+    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationOwner, CompilerKnownScopeDescriptor,
+    CompilerKnownValueDescriptor, RecognizedStandardLibraryDeclarationDescriptor,
+    RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor,
 };
-use super::diagnostic::{
-    CatalogDiagnostic, CatalogDiagnosticKind, CatalogDiagnostics, CatalogKeyDomain,
-};
+use super::diagnostic::{CatalogDiagnostic, CatalogDiagnosticKind, CatalogDiagnostics, CatalogKeyDomain};
 use super::parser::parse_catalog_source;
 use super::validation::{
-    ValidatedCatalog, ValidatedDeclaration, ValidatedDeclarationOwner, ValidatedScope,
-    ValidatedValue, validate_catalog,
+    ValidatedCatalog, ValidatedDeclaration, ValidatedDeclarationOwner, ValidatedScope, ValidatedValue, validate_catalog,
 };
 use super::{
     CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceInventory, CompilerKnownCatalog,
-    CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
-    CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueId, CompilerKnownValueKey,
-    RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
+    CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownScopeId,
+    CompilerKnownScopeKey, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationId,
+    RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey,
 };
 
 pub use super::validation::CatalogFragmentValidator;
@@ -50,18 +45,14 @@ pub fn build_catalog(
         return Err(CatalogDiagnostics::from_unsorted(diagnostics));
     }
 
-    let Some(validated) = validate_catalog(&parsed_sources, inventory, validator, &mut diagnostics)
-    else {
+    let Some(validated) = validate_catalog(&parsed_sources, inventory, validator, &mut diagnostics) else {
         return Err(CatalogDiagnostics::from_unsorted(diagnostics));
     };
 
     build_descriptors(inventory, validated)
 }
 
-fn build_descriptors(
-    inventory: &'static CatalogSourceInventory,
-    validated: ValidatedCatalog,
-) -> CatalogBuildResult {
+fn build_descriptors(inventory: &'static CatalogSourceInventory, validated: ValidatedCatalog) -> CatalogBuildResult {
     let mut diagnostics = Vec::new();
 
     validate_descriptor_count(
@@ -103,8 +94,7 @@ fn build_descriptors(
         return Err(CatalogDiagnostics::from_unsorted(diagnostics));
     }
 
-    let compiler_known_declarations =
-        build_compiler_known_declarations(&validated.compiler_known_declarations);
+    let compiler_known_declarations = build_compiler_known_declarations(&validated.compiler_known_declarations);
 
     let compiler_known_values = build_compiler_known_values(&validated.compiler_known_values);
 
@@ -116,33 +106,17 @@ fn build_descriptors(
 
     let recognized_declarations = build_recognized_declarations(&validated.recognized_declarations);
 
-    let recognized_scopes =
-        build_recognized_scopes(&validated.recognized_scopes, &recognized_declarations);
+    let recognized_scopes = build_recognized_scopes(&validated.recognized_scopes, &recognized_declarations);
 
     let role_registry = CompilerKnownCatalogRoleRegistry::from_descriptors(
         &compiler_known_declarations,
         &compiler_known_values,
-        validated
-            .compiler_known_declarations
-            .iter()
-            .enumerate()
-            .filter_map(|(index, declaration)| {
-                Some((
-                    declaration.iteration_role?,
-                    CompilerKnownDeclarationId::try_from_index(index)?,
-                ))
-            }),
-        validated
-            .compiler_known_declarations
-            .iter()
-            .enumerate()
-            .filter_map(|(index, declaration)| {
-                Some((
-                    declaration.operation_role?,
-                    CompilerKnownDeclarationId::try_from_index(index)?,
-                    declaration.kind,
-                ))
-            }),
+        validated.compiler_known_declarations.iter().enumerate().filter_map(|(index, declaration)| {
+            Some((declaration.iteration_role?, CompilerKnownDeclarationId::try_from_index(index)?))
+        }),
+        validated.compiler_known_declarations.iter().enumerate().filter_map(|(index, declaration)| {
+            Some((declaration.operation_role?, CompilerKnownDeclarationId::try_from_index(index)?, declaration.kind))
+        }),
     );
 
     record_construction_mismatch(
@@ -201,9 +175,7 @@ fn build_descriptors(
     })
 }
 
-fn build_compiler_known_declarations(
-    declarations: &[ValidatedDeclaration],
-) -> Vec<CompilerKnownDeclarationDescriptor> {
+fn build_compiler_known_declarations(declarations: &[ValidatedDeclaration]) -> Vec<CompilerKnownDeclarationDescriptor> {
     declarations
         .iter()
         .enumerate()
@@ -213,14 +185,10 @@ fn build_compiler_known_declarations(
                 key: CompilerKnownDeclarationKey::try_new(&declaration.key)?,
                 owner: match declaration.owner {
                     ValidatedDeclarationOwner::Scope(index) => {
-                        CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::try_from_index(
-                            index,
-                        )?)
+                        CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::try_from_index(index)?)
                     }
                     ValidatedDeclarationOwner::Declaration(index) => {
-                        CompilerKnownDeclarationOwner::Declaration(
-                            CompilerKnownDeclarationId::try_from_index(index)?,
-                        )
+                        CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::try_from_index(index)?)
                     }
                 },
                 kind: declaration.kind,
@@ -288,11 +256,9 @@ fn build_recognized_declarations(
                 id: RecognizedStandardLibraryDeclarationId::try_from_index(index)?,
                 key: RecognizedStandardLibraryDeclarationKey::try_new(&declaration.key)?,
                 owner: match declaration.owner {
-                    ValidatedDeclarationOwner::Scope(index) => {
-                        RecognizedStandardLibraryDeclarationOwner::Scope(
-                            RecognizedStandardLibraryScopeId::try_from_index(index)?,
-                        )
-                    }
+                    ValidatedDeclarationOwner::Scope(index) => RecognizedStandardLibraryDeclarationOwner::Scope(
+                        RecognizedStandardLibraryScopeId::try_from_index(index)?,
+                    ),
                     ValidatedDeclarationOwner::Declaration(index) => {
                         RecognizedStandardLibraryDeclarationOwner::Declaration(
                             RecognizedStandardLibraryDeclarationId::try_from_index(index)?,
@@ -330,9 +296,7 @@ fn build_recognized_scopes(
                 declaration_ids: declarations
                     .iter()
                     .filter_map(|declaration| match declaration.owner() {
-                        RecognizedStandardLibraryDeclarationOwner::Scope(owner)
-                            if owner.to_index() == Some(index) =>
-                        {
+                        RecognizedStandardLibraryDeclarationOwner::Scope(owner) if owner.to_index() == Some(index) => {
                             Some(declaration.id())
                         }
                         _ => None,
@@ -351,9 +315,7 @@ fn direct_compiler_declarations(
     declarations
         .iter()
         .filter_map(|declaration| match declaration.owner() {
-            CompilerKnownDeclarationOwner::Scope(owner)
-                if owner.to_index() == Some(scope_index) =>
-            {
+            CompilerKnownDeclarationOwner::Scope(owner) if owner.to_index() == Some(scope_index) => {
                 Some(declaration.id())
             }
             _ => None,
@@ -368,10 +330,8 @@ fn validate_descriptor_count(
     diagnostics: &mut Vec<CatalogDiagnostic>,
 ) {
     if u32::try_from(count).is_err() {
-        diagnostics.push(CatalogDiagnostic::new(
-            anchor,
-            CatalogDiagnosticKind::DescriptorLimitExceeded { domain, count },
-        ));
+        diagnostics
+            .push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::DescriptorLimitExceeded { domain, count }));
     }
 }
 
@@ -412,41 +372,27 @@ impl HasAnchor for ValidatedValue {
     }
 }
 
-fn first_anchor<T: HasAnchor>(
-    inventory: &'static CatalogSourceInventory,
-    items: &[T],
-) -> CatalogSourceAnchor {
-    items
-        .first()
-        .map_or_else(|| first_inventory_anchor(inventory), HasAnchor::anchor)
+fn first_anchor<T: HasAnchor>(inventory: &'static CatalogSourceInventory, items: &[T]) -> CatalogSourceAnchor {
+    items.first().map_or_else(|| first_inventory_anchor(inventory), HasAnchor::anchor)
 }
 
 fn first_inventory_anchor(inventory: &'static CatalogSourceInventory) -> CatalogSourceAnchor {
-    let source = inventory
-        .sources()
-        .first()
-        .map_or(super::CatalogSourceId::new(0), |source| source.id());
+    let source = inventory.sources().first().map_or(super::CatalogSourceId::new(0), |source| source.id());
 
-    CatalogSourceAnchor {
-        source,
-        range: bray_source::TextRange::EMPTY,
-    }
+    CatalogSourceAnchor { source, range: bray_source::TextRange::EMPTY }
 }
 
 #[cfg(test)]
 mod tests {
-    use bray_parser::{
-        DeclarationFragmentContext, parse_declaration_fragment, parse_type_expression_fragment,
-    };
+    use bray_parser::{DeclarationFragmentContext, parse_declaration_fragment, parse_type_expression_fragment};
     use bray_source::{SourceIdentity, SourceOrigin, SourceStore, SourceVersion};
 
     use super::{CatalogFragmentValidator, build_catalog};
     use crate::catalog::generation::declaration_kind;
     use crate::catalog::{
-        CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDiagnostic,
-        CatalogDiagnosticKind, CatalogDiagnostics, CatalogField, CatalogKind, CatalogMetadataKind,
-        CatalogScopeLocation, CatalogSource, CatalogSourceAnchor, CatalogSourceId,
-        CatalogSourceInventory, CatalogSurfaceContext, CatalogTypeSurface,
+        CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDiagnostic, CatalogDiagnosticKind,
+        CatalogDiagnostics, CatalogField, CatalogKind, CatalogMetadataKind, CatalogScopeLocation, CatalogSource,
+        CatalogSourceAnchor, CatalogSourceId, CatalogSourceInventory, CatalogSurfaceContext, CatalogTypeSurface,
         CompilerKnownDeclarationOwner, RecognizedStandardLibraryDeclarationIdentity,
         RecognizedStandardLibraryDeclarationOwner, generator_input_inventory,
     };
@@ -515,9 +461,7 @@ mod tests {
         ),
     ];
 
-    static VALID_INVENTORY: CatalogSourceInventory = CatalogSourceInventory {
-        sources: &VALID_SOURCES,
-    };
+    static VALID_INVENTORY: CatalogSourceInventory = CatalogSourceInventory { sources: &VALID_SOURCES };
 
     #[test]
     fn representative_generator_inputs_build_with_real_bray_fragments() {
@@ -533,10 +477,7 @@ mod tests {
         assert_eq!(catalog.compiler_known_values().len(), 4);
         assert_eq!(catalog.recognized_standard_library_scopes().len(), 16);
 
-        assert_eq!(
-            catalog.recognized_standard_library_declarations().len(),
-            163
-        );
+        assert_eq!(catalog.recognized_standard_library_declarations().len(), 163);
 
         let raw_pointer = declaration(&catalog, "DataPointer");
         let element = declaration(&catalog, "DataPointerElement");
@@ -554,57 +495,26 @@ mod tests {
 
         assert_eq!(raw_pointer.kind(), CatalogDeclarationKind::Struct);
 
-        assert_eq!(
-            element.owner(),
-            CompilerKnownDeclarationOwner::Declaration(raw_pointer.id())
-        );
+        assert_eq!(element.owner(), CompilerKnownDeclarationOwner::Declaration(raw_pointer.id()));
 
         assert_eq!(storage.kind(), CatalogDeclarationKind::Trait);
         assert_eq!(callable.kind(), CatalogDeclarationKind::CallableContract);
 
-        assert_eq!(
-            storage_create.owner(),
-            CompilerKnownDeclarationOwner::Declaration(storage.id())
-        );
+        assert_eq!(storage_create.owner(), CompilerKnownDeclarationOwner::Declaration(storage.id()));
 
-        assert_eq!(
-            implementation.kind(),
-            CatalogDeclarationKind::NamedTraitImplementation
-        );
+        assert_eq!(implementation.kind(), CatalogDeclarationKind::NamedTraitImplementation);
 
-        assert_eq!(
-            implementation_item.owner(),
-            CompilerKnownDeclarationOwner::Declaration(implementation.id())
-        );
+        assert_eq!(implementation_item.owner(), CompilerKnownDeclarationOwner::Declaration(implementation.id()));
 
-        assert_eq!(
-            memory_copy.implementation_hook(),
-            Some(ImplementationHook::MemoryCopy)
-        );
+        assert_eq!(memory_copy.implementation_hook(), Some(ImplementationHook::MemoryCopy));
 
         assert_eq!(memory_copy.availability_rule(), AvailabilityRule::RawMemory);
 
         let target_scalars = [
-            (
-                "TargetReal16",
-                AvailabilityRule::Real16,
-                RepresentationRole::ScalarR16,
-            ),
-            (
-                "TargetReal128",
-                AvailabilityRule::Real128,
-                RepresentationRole::ScalarR128,
-            ),
-            (
-                "TargetComplex32",
-                AvailabilityRule::Complex32,
-                RepresentationRole::ScalarC32,
-            ),
-            (
-                "TargetComplex256",
-                AvailabilityRule::Complex256,
-                RepresentationRole::ScalarC256,
-            ),
+            ("TargetReal16", AvailabilityRule::Real16, RepresentationRole::ScalarR16),
+            ("TargetReal128", AvailabilityRule::Real128, RepresentationRole::ScalarR128),
+            ("TargetComplex32", AvailabilityRule::Complex32, RepresentationRole::ScalarC32),
+            ("TargetComplex256", AvailabilityRule::Complex256, RepresentationRole::ScalarC256),
         ];
 
         for (key, availability, representation) in target_scalars {
@@ -614,47 +524,24 @@ mod tests {
             assert_eq!(target_scalar.representation_role(), Some(representation));
         }
 
-        assert_eq!(
-            future.representation_role(),
-            Some(RepresentationRole::Future)
-        );
+        assert_eq!(future.representation_role(), Some(RepresentationRole::Future));
 
-        assert_eq!(
-            future_start.owner(),
-            CompilerKnownDeclarationOwner::Declaration(future.id())
-        );
+        assert_eq!(future_start.owner(), CompilerKnownDeclarationOwner::Declaration(future.id()));
 
-        assert_eq!(
-            future_start.implementation_hook(),
-            Some(ImplementationHook::FutureStart)
-        );
+        assert_eq!(future_start.implementation_hook(), Some(ImplementationHook::FutureStart));
 
         assert_eq!(task.representation_role(), Some(RepresentationRole::Task));
 
-        assert_eq!(
-            task_join.owner(),
-            CompilerKnownDeclarationOwner::Declaration(task.id())
-        );
+        assert_eq!(task_join.owner(), CompilerKnownDeclarationOwner::Declaration(task.id()));
 
-        assert_eq!(
-            task_join.implementation_hook(),
-            Some(ImplementationHook::TaskJoin)
-        );
+        assert_eq!(task_join.implementation_hook(), Some(ImplementationHook::TaskJoin));
 
-        assert_eq!(
-            task_cancel.owner(),
-            CompilerKnownDeclarationOwner::Declaration(task.id())
-        );
+        assert_eq!(task_cancel.owner(), CompilerKnownDeclarationOwner::Declaration(task.id()));
 
-        assert_eq!(
-            task_cancel.implementation_hook(),
-            Some(ImplementationHook::TaskCancel)
-        );
+        assert_eq!(task_cancel.implementation_hook(), Some(ImplementationHook::TaskCancel));
 
-        let Some(core_memory) = catalog
-            .compiler_known_scopes()
-            .iter()
-            .find(|scope| scope.key().as_str() == "CoreMemory")
+        let Some(core_memory) =
+            catalog.compiler_known_scopes().iter().find(|scope| scope.key().as_str() == "CoreMemory")
         else {
             panic!("core memory scope should exist");
         };
@@ -663,10 +550,7 @@ mod tests {
             panic!("core memory should be a module scope");
         };
 
-        assert_eq!(
-            core_memory_path.segments().collect::<Vec<_>>(),
-            ["core", "memory"]
-        );
+        assert_eq!(core_memory_path.segments().collect::<Vec<_>>(), ["core", "memory"]);
 
         assert_eq!(
             catalog
@@ -708,29 +592,16 @@ mod tests {
 
         let read = &catalog.compiler_known_declarations()[1];
 
-        assert_eq!(
-            read.owner(),
-            CompilerKnownDeclarationOwner::Declaration(crate::CompilerKnownDeclarationId::new(2))
-        );
+        assert_eq!(read.owner(), CompilerKnownDeclarationOwner::Declaration(crate::CompilerKnownDeclarationId::new(2)));
 
         assert_eq!(read.kind(), CatalogDeclarationKind::Function);
         assert_eq!(read.availability_rule(), AvailabilityRule::RawMemory);
 
-        assert_eq!(
-            read.implementation_hook(),
-            Some(ImplementationHook::RawPointerRead)
-        );
+        assert_eq!(read.implementation_hook(), Some(ImplementationHook::RawPointerRead));
 
         let scope = &catalog.compiler_known_scopes()[0];
 
-        assert_eq!(
-            scope
-                .declaration_ids()
-                .iter()
-                .map(|id| id.raw())
-                .collect::<Vec<_>>(),
-            [0, 2]
-        );
+        assert_eq!(scope.declaration_ids().iter().map(|id| id.raw()).collect::<Vec<_>>(), [0, 2]);
 
         let value = &catalog.compiler_known_values()[0];
 
@@ -744,9 +615,7 @@ mod tests {
 
         assert_eq!(
             recognized.owner(),
-            RecognizedStandardLibraryDeclarationOwner::Scope(
-                crate::RecognizedStandardLibraryScopeId::new(0)
-            )
+            RecognizedStandardLibraryDeclarationOwner::Scope(crate::RecognizedStandardLibraryScopeId::new(0))
         );
 
         assert_eq!(recognized.identity().name(), Some("length"));
@@ -776,10 +645,7 @@ mod tests {
 
         let declaration = &catalog.recognized_standard_library_declarations()[0];
 
-        assert_eq!(
-            declaration.identity(),
-            &RecognizedStandardLibraryDeclarationIdentity::Ordinal(7)
-        );
+        assert_eq!(declaration.identity(), &RecognizedStandardLibraryDeclarationIdentity::Ordinal(7));
     }
 
     #[test]
@@ -803,9 +669,7 @@ mod tests {
 
         assert!(contains_kind(&recognized_diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::MissingField {
-                field: CatalogField::Identity
-            }
+            CatalogDiagnosticKind::MissingField { field: CatalogField::Identity }
         )));
 
         let compiler_known = inventory(
@@ -884,10 +748,7 @@ mod tests {
             Err(diagnostics) => panic!("reversed catalog should build: {diagnostics:?}"),
         };
 
-        assert_eq!(
-            declaration_identity(&forward),
-            declaration_identity(&reversed)
-        );
+        assert_eq!(declaration_identity(&forward), declaration_identity(&reversed));
     }
 
     #[test]
@@ -922,33 +783,21 @@ mod tests {
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::DuplicateField {
-                field: CatalogField::Availability
-            }
+            CatalogDiagnosticKind::DuplicateField { field: CatalogField::Availability }
         )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::DuplicateField {
-                field: CatalogField::Operation
-            }
+            CatalogDiagnosticKind::DuplicateField { field: CatalogField::Operation }
         )));
+
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::DuplicateKey { .. })));
+
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnknownMetadata { .. })));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::DuplicateKey { .. }
-        )));
-
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::UnknownMetadata { .. }
-        )));
-
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::MissingField {
-                field: CatalogField::Surface
-            }
+            CatalogDiagnosticKind::MissingField { field: CatalogField::Surface }
         )));
     }
 
@@ -996,26 +845,17 @@ mod tests {
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::UnknownMetadata {
-                metadata: CatalogMetadataKind::Availability,
-                ..
-            }
+            CatalogDiagnosticKind::UnknownMetadata { metadata: CatalogMetadataKind::Availability, .. }
         )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::UnknownMetadata {
-                metadata: CatalogMetadataKind::Implementation,
-                ..
-            }
+            CatalogDiagnosticKind::UnknownMetadata { metadata: CatalogMetadataKind::Implementation, .. }
         )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::UnknownMetadata {
-                metadata: CatalogMetadataKind::Operation,
-                ..
-            }
+            CatalogDiagnosticKind::UnknownMetadata { metadata: CatalogMetadataKind::Operation, .. }
         )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
@@ -1028,9 +868,7 @@ mod tests {
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::DuplicateRepresentationRole {
-                role: RepresentationRole::ScalarBool
-            }
+            CatalogDiagnosticKind::DuplicateRepresentationRole { role: RepresentationRole::ScalarBool }
         )));
     }
 
@@ -1127,9 +965,7 @@ mod tests {
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
-            CatalogDiagnosticKind::DuplicateOperationComponent {
-                role: crate::CompilerKnownOperationRole::BinaryAdd
-            }
+            CatalogDiagnosticKind::DuplicateOperationComponent { role: crate::CompilerKnownOperationRole::BinaryAdd }
         )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
@@ -1162,15 +998,9 @@ mod tests {
             Err(diagnostics) => diagnostics,
         };
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::UnknownOwner
-        )));
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnknownOwner)));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::OwnershipCycle
-        )));
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::OwnershipCycle)));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
@@ -1211,20 +1041,11 @@ mod tests {
             CatalogDiagnosticKind::UnsupportedScopeLocation { .. }
         )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::UnsupportedEntry { .. }
-        )));
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnsupportedEntry { .. })));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::RecognizedRepresentation
-        )));
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::RecognizedRepresentation)));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(
-            kind,
-            CatalogDiagnosticKind::RecognizedOperationRole
-        )));
+        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::RecognizedOperationRole)));
     }
 
     struct BrayFragmentValidator;
@@ -1252,11 +1073,7 @@ mod tests {
                 result.diagnostics()
             );
 
-            assert!(
-                !result.is_recovered(),
-                "{} contains recovered declaration syntax",
-                source.relative_path()
-            );
+            assert!(!result.is_recovered(), "{} contains recovered declaration syntax", source.relative_path());
 
             let Some(declaration) = result.declaration() else {
                 panic!("catalog surface should contain one declaration");
@@ -1286,11 +1103,7 @@ mod tests {
                 result.diagnostics()
             );
 
-            assert!(
-                !result.is_recovered(),
-                "{} contains recovered type syntax in {text:?}",
-                source.relative_path(),
-            );
+            assert!(!result.is_recovered(), "{} contains recovered type syntax in {text:?}", source.relative_path(),);
 
             Ok(())
         }
@@ -1324,18 +1137,12 @@ mod tests {
     fn parser_context(context: CatalogSurfaceContext) -> DeclarationFragmentContext {
         match context {
             CatalogSurfaceContext::Scope => DeclarationFragmentContext::Module,
-            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Struct) => {
-                DeclarationFragmentContext::Struct
-            }
-            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Union) => {
-                DeclarationFragmentContext::Union
-            }
+            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Struct) => DeclarationFragmentContext::Struct,
+            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Union) => DeclarationFragmentContext::Union,
             CatalogSurfaceContext::Declaration(CatalogDeclarationKind::UnionVariant) => {
                 DeclarationFragmentContext::UnionVariant
             }
-            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Trait) => {
-                DeclarationFragmentContext::Trait
-            }
+            CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Trait) => DeclarationFragmentContext::Trait,
             CatalogSurfaceContext::Declaration(
                 CatalogDeclarationKind::InherentImplementation
                 | CatalogDeclarationKind::UnnamedTraitImplementation
@@ -1351,10 +1158,8 @@ mod tests {
         catalog: &'catalog crate::CompilerKnownCatalog,
         key: &str,
     ) -> &'catalog crate::CompilerKnownDeclarationDescriptor {
-        let Some(declaration) = catalog
-            .compiler_known_declarations()
-            .iter()
-            .find(|declaration| declaration.key().as_str() == key)
+        let Some(declaration) =
+            catalog.compiler_known_declarations().iter().find(|declaration| declaration.key().as_str() == key)
         else {
             panic!("representative declaration should exist: {key}");
         };
@@ -1371,12 +1176,7 @@ mod tests {
             surface: CatalogDeclarationSurface,
             _context: CatalogSurfaceContext,
         ) -> Result<CatalogDeclarationKind, CatalogDiagnostics> {
-            let text = surface
-                .anchor()
-                .range()
-                .slice_str(source.text())
-                .unwrap_or_default()
-                .trim_start();
+            let text = surface.anchor().range().slice_str(source.text()).unwrap_or_default().trim_start();
 
             if text.starts_with("struct") {
                 Ok(CatalogDeclarationKind::Struct)
@@ -1396,14 +1196,8 @@ mod tests {
         }
     }
 
-    fn contains_kind(
-        diagnostics: &CatalogDiagnostics,
-        predicate: impl Fn(&CatalogDiagnosticKind) -> bool,
-    ) -> bool {
-        diagnostics
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| predicate(diagnostic.kind()))
+    fn contains_kind(diagnostics: &CatalogDiagnostics, predicate: impl Fn(&CatalogDiagnosticKind) -> bool) -> bool {
+        diagnostics.diagnostics().iter().any(|diagnostic| predicate(diagnostic.kind()))
     }
 
     fn inventory(kind: CatalogKind, text: &'static str) -> &'static CatalogSourceInventory {
@@ -1417,19 +1211,11 @@ mod tests {
         Box::leak(Box::new(CatalogSourceInventory { sources }))
     }
 
-    fn declaration_identity(
-        catalog: &crate::CompilerKnownCatalog,
-    ) -> Vec<(u32, &str, CompilerKnownDeclarationOwner)> {
+    fn declaration_identity(catalog: &crate::CompilerKnownCatalog) -> Vec<(u32, &str, CompilerKnownDeclarationOwner)> {
         catalog
             .compiler_known_declarations()
             .iter()
-            .map(|declaration| {
-                (
-                    declaration.id().raw(),
-                    declaration.key().as_str(),
-                    declaration.owner(),
-                )
-            })
+            .map(|declaration| (declaration.id().raw(), declaration.key().as_str(), declaration.owner()))
             .collect()
     }
 
@@ -1448,42 +1234,18 @@ mod tests {
     );
 
     const ORDERED_SOURCES: [CatalogSource; 2] = [
-        CatalogSource::new(
-            CatalogSourceId::new(0),
-            CatalogKind::CompilerKnown,
-            "catalog/test/a.braydef",
-            ORDER_A,
-        ),
-        CatalogSource::new(
-            CatalogSourceId::new(1),
-            CatalogKind::CompilerKnown,
-            "catalog/test/b.braydef",
-            ORDER_B,
-        ),
+        CatalogSource::new(CatalogSourceId::new(0), CatalogKind::CompilerKnown, "catalog/test/a.braydef", ORDER_A),
+        CatalogSource::new(CatalogSourceId::new(1), CatalogKind::CompilerKnown, "catalog/test/b.braydef", ORDER_B),
     ];
 
     const REVERSED_SOURCES: [CatalogSource; 2] = [
-        CatalogSource::new(
-            CatalogSourceId::new(0),
-            CatalogKind::CompilerKnown,
-            "catalog/test/b.braydef",
-            ORDER_B,
-        ),
-        CatalogSource::new(
-            CatalogSourceId::new(1),
-            CatalogKind::CompilerKnown,
-            "catalog/test/a.braydef",
-            ORDER_A,
-        ),
+        CatalogSource::new(CatalogSourceId::new(0), CatalogKind::CompilerKnown, "catalog/test/b.braydef", ORDER_B),
+        CatalogSource::new(CatalogSourceId::new(1), CatalogKind::CompilerKnown, "catalog/test/a.braydef", ORDER_A),
     ];
 
-    static ORDERED_INVENTORY: CatalogSourceInventory = CatalogSourceInventory {
-        sources: &ORDERED_SOURCES,
-    };
+    static ORDERED_INVENTORY: CatalogSourceInventory = CatalogSourceInventory { sources: &ORDERED_SOURCES };
 
-    static REVERSED_INVENTORY: CatalogSourceInventory = CatalogSourceInventory {
-        sources: &REVERSED_SOURCES,
-    };
+    static REVERSED_INVENTORY: CatalogSourceInventory = CatalogSourceInventory { sources: &REVERSED_SOURCES };
 
     #[test]
     fn fragment_validator_diagnostics_are_preserved() {
@@ -1498,9 +1260,7 @@ mod tests {
             ) -> Result<CatalogDeclarationKind, CatalogDiagnostics> {
                 Err(CatalogDiagnostic::new(
                     surface.anchor(),
-                    CatalogDiagnosticKind::UnexpectedEndOfFile {
-                        expected: crate::CatalogExpectation::EndOfFile,
-                    },
+                    CatalogDiagnosticKind::UnexpectedEndOfFile { expected: crate::CatalogExpectation::EndOfFile },
                 )
                 .into())
             }
@@ -1523,12 +1283,7 @@ mod tests {
 
         assert_eq!(diagnostics.diagnostics().len(), 2);
 
-        assert!(
-            diagnostics
-                .diagnostics()
-                .windows(2)
-                .all(|pair| pair[0] <= pair[1])
-        );
+        assert!(diagnostics.diagnostics().windows(2).all(|pair| pair[0] <= pair[1]));
     }
 
     #[test]

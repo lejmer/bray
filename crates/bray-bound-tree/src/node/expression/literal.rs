@@ -41,13 +41,7 @@ impl BoundLiteralExpression {
         ty: Option<TypeId>,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            origin,
-            spelling_range,
-            kind,
-            ty,
-            is_recovered,
-        }
+        Self { origin, spelling_range, kind, ty, is_recovered }
     }
 
     /// Returns the source or synthesized origin.

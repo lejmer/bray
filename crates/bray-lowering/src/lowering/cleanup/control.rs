@@ -1,7 +1,7 @@
 use bray_bound_tree::{AnyBoundNodeId, StorageScope};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
-    MirOperand, MirOperationKind, MirSourceAnchor, MirTaskTerminalState, MirTerminatorKind,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirOperand,
+    MirOperationKind, MirSourceAnchor, MirTaskTerminalState, MirTerminatorKind,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
@@ -60,9 +60,7 @@ impl<'unit> Lowerer<'unit> {
 
         let source = Self::retained_source(&lowered.source);
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let value = lowered
             .value
@@ -70,9 +68,7 @@ impl<'unit> Lowerer<'unit> {
             .map(|value| {
                 let ty = self.expression_type(expression);
 
-                let parameter =
-                    self.builder
-                        .push_block_parameter(join, Self::retained_source(&source), ty)?;
+                let parameter = self.builder.push_block_parameter(join, Self::retained_source(&source), ty)?;
 
                 Ok::<_, LoweringError>((value, ty, parameter))
             })
@@ -83,9 +79,7 @@ impl<'unit> Lowerer<'unit> {
             &source,
             self.active_scopes.len() - 1,
             join,
-            value
-                .as_ref()
-                .map(|(operand, ty, _)| (Self::retained_operand(operand), *ty)),
+            value.as_ref().map(|(operand, ty, _)| (Self::retained_operand(operand), *ty)),
             expression.into(),
         )?;
 
@@ -102,16 +96,11 @@ impl<'unit> Lowerer<'unit> {
         source: &MirSourceAnchor,
         exit: AnyBoundNodeId,
     ) -> Result<MirBlockId, LoweringError> {
-        if !matches!(
-            self.scope_cleanup_status(scope, exit),
-            ScopeExitCleanupStatus::Cleanup
-        ) {
+        if !matches!(self.scope_cleanup_status(scope, exit), ScopeExitCleanupStatus::Cleanup) {
             return Ok(current);
         }
 
-        let continuation = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.finish_cleanup(
             current,
@@ -154,23 +143,15 @@ impl<'unit> Lowerer<'unit> {
         exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
         let destination = if self.input.unit_kind().protected_frame().is_some() {
-            let result_type = self
-                .input
-                .expression_types()
-                .callable_result_type()
-                .unwrap_or_else(|| {
-                    panic!(
-                        "lowering cleanup contract violated: protected-frame exit {exit:?} has no callable result type"
-                    )
-                });
+            let result_type = self.input.expression_types().callable_result_type().unwrap_or_else(|| {
+                panic!("lowering cleanup contract violated: protected-frame exit {exit:?} has no callable result type")
+            });
 
             if value.is_none() {
                 value = Some((self.unit_operand(result_type), result_type));
             }
 
-            CleanupDestination::Goto(
-                self.terminal_state_block(source, TerminalState::Completed(result_type))?,
-            )
+            CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Completed(result_type))?)
         } else {
             CleanupDestination::Return
         };
@@ -200,9 +181,7 @@ impl<'unit> Lowerer<'unit> {
             return self.finish_return(current, source, value, exit);
         }
 
-        let continuation = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let parameter = self.cleanup_parameter(continuation, source, value.as_ref())?;
         let ty = value.as_ref().map(|(_, ty)| *ty);
@@ -252,9 +231,7 @@ impl<'unit> Lowerer<'unit> {
         }
 
         let current = if self.scope_cleanup_status(scope, exit) == ScopeExitCleanupStatus::Cleanup {
-            let continuation = self
-                .builder
-                .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+            let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
             self.finish_cleanup(
                 current,
@@ -293,10 +270,7 @@ impl<'unit> Lowerer<'unit> {
         lowered
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "panic cleanup requires the complete transfer and cleanup context"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "panic cleanup requires the complete transfer and cleanup context")]
     pub(in crate::lowering) fn finish_panic(
         &mut self,
         current: MirBlockId,
@@ -307,8 +281,7 @@ impl<'unit> Lowerer<'unit> {
         scope_depth: usize,
         exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
-        let destination =
-            catch.map_or(CleanupDestination::PropagatePanic, CleanupDestination::Goto);
+        let destination = catch.map_or(CleanupDestination::PropagatePanic, CleanupDestination::Goto);
 
         self.finish_cleanup(
             current,
@@ -328,8 +301,7 @@ impl<'unit> Lowerer<'unit> {
         exit: AnyBoundNodeId,
         report: Option<MirOperand>,
     ) -> Result<(), LoweringError> {
-        let report_type =
-            self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+        let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
         let report = report.unwrap_or(MirOperand::Immediate {
             value: bray_ir::MirImmediateValue::EmptyPanicReport,
@@ -356,17 +328,11 @@ impl<'unit> Lowerer<'unit> {
             return Ok(block);
         }
 
-        let block = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let block = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let state = match terminal {
             TerminalState::Completed(result_type) => {
-                let result = self.builder.push_block_parameter(
-                    block,
-                    Self::retained_source(source),
-                    result_type,
-                )?;
+                let result = self.builder.push_block_parameter(block, Self::retained_source(source), result_type)?;
 
                 MirTaskTerminalState::Completed {
                     value: MirOperand::Value(result),
@@ -374,23 +340,14 @@ impl<'unit> Lowerer<'unit> {
                 }
             }
             TerminalState::Panicked(report_type) => {
-                let report = self.builder.push_block_parameter(
-                    block,
-                    Self::retained_source(source),
-                    report_type,
-                )?;
+                let report = self.builder.push_block_parameter(block, Self::retained_source(source), report_type)?;
 
                 MirTaskTerminalState::Panicked(MirOperand::Value(report))
             }
             TerminalState::Cancelled => {
-                let report_type =
-                    self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
+                let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
-                let report = self.builder.push_block_parameter(
-                    block,
-                    Self::retained_source(source),
-                    report_type,
-                )?;
+                let report = self.builder.push_block_parameter(block, Self::retained_source(source), report_type)?;
 
                 MirTaskTerminalState::Cancelled(MirOperand::Value(report))
             }
@@ -409,10 +366,7 @@ impl<'unit> Lowerer<'unit> {
         self.set_terminator(
             block,
             Self::retained_source(source),
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
+            MirTerminatorKind::Return { value: None, report: None },
         )?;
 
         self.terminal_state_blocks.insert(terminal, block);
@@ -435,17 +389,14 @@ impl<'unit> Lowerer<'unit> {
         exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
         if scope_depth < self.active_scopes.len()
-            && self.active_scopes.last().is_some_and(|scope| {
-                self.scope_cleanup_status(*scope, exit) == ScopeExitCleanupStatus::Unreachable
-            })
+            && self
+                .active_scopes
+                .last()
+                .is_some_and(|scope| self.scope_cleanup_status(*scope, exit) == ScopeExitCleanupStatus::Unreachable)
         {
             // Constant propagation can leave a syntactic branch with no checked exit.
             // Consume that reachability result before requesting its cleanup plan.
-            self.set_terminator(
-                current,
-                Self::retained_source(source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
             return Ok(());
         }
@@ -458,8 +409,7 @@ impl<'unit> Lowerer<'unit> {
             CleanupEntry::Cancellation(_) => InputExit::All,
         };
 
-        if self.input_cleanup(input_exit).is_empty() && plans.iter().all(|plan| !plan.has_cleanup())
-        {
+        if self.input_cleanup(input_exit).is_empty() && plans.iter().all(|plan| !plan.has_cleanup()) {
             match &entry {
                 CleanupEntry::Ordinary(_) => {
                     return self.set_ordinary_destination(
@@ -472,10 +422,7 @@ impl<'unit> Lowerer<'unit> {
                     );
                 }
                 CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)
-                    if !self.has_pending_failure_reports(
-                        destination,
-                        matches!(entry, CleanupEntry::Panic(_)),
-                    ) =>
+                    if !self.has_pending_failure_reports(destination, matches!(entry, CleanupEntry::Panic(_))) =>
                 {
                     return self.set_direct_exit(current, source, entry, destination, value);
                 }
@@ -484,38 +431,27 @@ impl<'unit> Lowerer<'unit> {
         }
 
         match entry {
-            CleanupEntry::Panic(report) => {
-                self.finish_abnormal_cleanup(
-                    super::CleanupStart::Broadcast,
-                    current,
-                    source,
-                    crate::cleanup_outcome::CleanupFailure::Panic(report),
-                    destination,
-                    &plans,
-                    None,
-                )
-            }
-            CleanupEntry::Cancellation(report) => {
-                self.finish_abnormal_cleanup(
-                    super::CleanupStart::Broadcast,
-                    current,
-                    source,
-                    crate::cleanup_outcome::CleanupFailure::Cancellation(Some(report)),
-                    destination,
-                    &plans,
-                    None,
-                )
-            }
-            CleanupEntry::Ordinary(coverage) => self.finish_ordinary_cleanup(
+            CleanupEntry::Panic(report) => self.finish_abnormal_cleanup(
+                super::CleanupStart::Broadcast,
                 current,
                 source,
+                crate::cleanup_outcome::CleanupFailure::Panic(report),
                 destination,
-                value,
-                exit,
                 &plans,
-                input_exit,
-                coverage,
+                None,
             ),
+            CleanupEntry::Cancellation(report) => self.finish_abnormal_cleanup(
+                super::CleanupStart::Broadcast,
+                current,
+                source,
+                crate::cleanup_outcome::CleanupFailure::Cancellation(Some(report)),
+                destination,
+                &plans,
+                None,
+            ),
+            CleanupEntry::Ordinary(coverage) => {
+                self.finish_ordinary_cleanup(current, source, destination, value, exit, &plans, input_exit, coverage)
+            }
         }
     }
 
@@ -524,15 +460,10 @@ impl<'unit> Lowerer<'unit> {
         scope_depth: usize,
         exit: AnyBoundNodeId,
     ) -> Vec<&'unit bray_bound_tree::StorageExitDecision> {
-        self.input
-            .cleanup_plans(&self.active_scopes, scope_depth, exit)
+        self.input.cleanup_plans(&self.active_scopes, scope_depth, exit)
     }
 
-    fn scope_cleanup_status(
-        &self,
-        scope: StorageScope,
-        exit: AnyBoundNodeId,
-    ) -> ScopeExitCleanupStatus {
+    fn scope_cleanup_status(&self, scope: StorageScope, exit: AnyBoundNodeId) -> ScopeExitCleanupStatus {
         self.input.scope_cleanup_status(scope, exit)
     }
 
@@ -566,71 +497,42 @@ impl<'unit> Lowerer<'unit> {
     ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
         if phase == MirCleanupPhase::LifecycleResolution
             && self.receiver_cleanup.as_ref().is_some_and(|receiver| {
-                receiver.mode.is_none()
-                    && self.storages.get(&receiver.identity) == Some(&place.storage())
+                receiver.mode.is_none() && self.storages.get(&receiver.identity) == Some(&place.storage())
             })
         {
-            assert!(
-                value.is_none(),
-                "implicit receiver cleanup has no pending expression result"
-            );
+            assert!(value.is_none(), "implicit receiver cleanup has no pending expression result");
 
-            return self
-                .defer_receiver_cleanup(block, source, access, place, completed)
-                .map(|block| (block, None));
+            return self.defer_receiver_cleanup(block, source, access, place, completed).map(|block| (block, None));
         }
 
         let cleanup_source = self.cleanup_source(access);
         let state = self.initialization_guards.get(&place.storage());
         let guard = state.map(|state| Self::retained_place(&state.guard));
 
-        let parts = state
-            .map(|state| std::sync::Arc::clone(&state.parts))
-            .unwrap_or_default();
+        let parts = state.map(|state| std::sync::Arc::clone(&state.parts)).unwrap_or_default();
 
         if parts.is_empty() {
-            return self.push_guarded_cleanup(
+            return self.push_guarded_cleanup(block, &cleanup_source, phase, place, guard, None, completed, value);
+        }
+
+        self.guarded_cleanup_region(block, source, place, guard, value, |lowerer, block, place, value| {
+            lowerer.push_part_cleanup(
                 block,
                 &cleanup_source,
                 phase,
-                place,
-                guard,
-                None,
-                completed,
+                crate::lowering::arrays::CleanupPartCursor::new(access, place, parts, 0),
                 value,
-            );
-        }
-
-        self.guarded_cleanup_region(
-            block,
-            source,
-            place,
-            guard,
-            value,
-            |lowerer, block, place, value| {
-                lowerer.push_part_cleanup(
-                    block,
-                    &cleanup_source,
-                    phase,
-                    crate::lowering::arrays::CleanupPartCursor::new(access, place, parts, 0),
-                    value,
-                    None,
-                )
-            },
-        )
+                None,
+            )
+        })
     }
 
-    pub(super) fn cleanup_source(
-        &self,
-        access: bray_bound_tree::StorageAccessId,
-    ) -> MirSourceAnchor {
+    pub(super) fn cleanup_source(&self, access: bray_bound_tree::StorageAccessId) -> MirSourceAnchor {
         let source = self
             .input
             .storage_plan()
             .access(access)
-            .unwrap_or_else(|| {
-                panic!("lowering cleanup contract violated: missing storage access {access:?}")
-            })
+            .unwrap_or_else(|| panic!("lowering cleanup contract violated: missing storage access {access:?}"))
             .source();
 
         self.source(bray_bound_tree::BoundNodeOrigin::source(source))
@@ -651,25 +553,17 @@ impl<'unit> Lowerer<'unit> {
         completed: bool,
         value: Option<(bray_ir::MirValueId, TypeId)>,
     ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
-        self.guarded_cleanup_region(
-            block,
-            source,
-            place,
-            guard,
-            value,
-            |lowerer, block, place, value| {
-                let owner = place.ty();
+        self.guarded_cleanup_region(block, source, place, guard, value, |lowerer, block, place, value| {
+            let owner = place.ty();
 
-                let block =
-                    lowerer.push_cleanup_action(block, source, phase, place, release, completed)?;
+            let block = lowerer.push_cleanup_action(block, source, phase, place, release, completed)?;
 
-                if release.is_some() {
-                    lowerer.discharge_outgoing_owner(block, source, owner)?;
-                }
+            if release.is_some() {
+                lowerer.discharge_outgoing_owner(block, source, owner)?;
+            }
 
-                Ok((block, value))
-            },
-        )
+            Ok((block, value))
+        })
     }
 
     pub(in crate::lowering) fn guarded_cleanup_region(
@@ -684,39 +578,27 @@ impl<'unit> Lowerer<'unit> {
             MirBlockId,
             bray_ir::MirPlace,
             Option<(bray_ir::MirValueId, TypeId)>,
-        )
-            -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError>,
+        ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError>,
     ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
         if let Some(guard) = guard {
             let kind = self.builder.block_kind(block);
 
-            let perform = self
-                .builder
-                .push_block(Self::retained_source(source), kind)?;
+            let perform = self.builder.push_block(Self::retained_source(source), kind)?;
 
-            let continuation = self
-                .builder
-                .push_block(Self::retained_source(source), kind)?;
+            let continuation = self.builder.push_block(Self::retained_source(source), kind)?;
 
             let forwarded = value.map(|(value, ty)| (MirOperand::Value(value), ty));
             let perform_value = self.cleanup_parameter(perform, source, forwarded.as_ref())?;
 
-            let continuation_value =
-                self.cleanup_parameter(continuation, source, forwarded.as_ref())?;
+            let continuation_value = self.cleanup_parameter(continuation, source, forwarded.as_ref())?;
 
             self.set_terminator(
                 block,
                 Self::retained_source(source),
                 MirTerminatorKind::Branch {
                     condition: MirOperand::Copy(guard),
-                    then_edge: MirEdge::new(
-                        perform,
-                        value.map(|(value, _)| MirOperand::Value(value)),
-                    ),
-                    else_edge: MirEdge::new(
-                        continuation,
-                        value.map(|(value, _)| MirOperand::Value(value)),
-                    ),
+                    then_edge: MirEdge::new(perform, value.map(|(value, _)| MirOperand::Value(value))),
+                    else_edge: MirEdge::new(continuation, value.map(|(value, _)| MirOperand::Value(value))),
                 },
             )?;
 
@@ -739,10 +621,7 @@ impl<'unit> Lowerer<'unit> {
                 )),
             )?;
 
-            return Ok((
-                continuation,
-                continuation_value.zip(value.map(|(_, ty)| ty)),
-            ));
+            return Ok((continuation, continuation_value.zip(value.map(|(_, ty)| ty))));
         }
 
         body(self, block, place, value)
@@ -756,9 +635,7 @@ impl<'unit> Lowerer<'unit> {
     ) -> Result<Option<bray_ir::MirValueId>, LoweringError> {
         value
             .map(|(_, ty)| {
-                self.builder
-                    .push_block_parameter(block, Self::retained_source(source), *ty)
-                    .map_err(Into::into)
+                self.builder.push_block_parameter(block, Self::retained_source(source), *ty).map_err(Into::into)
             })
             .transpose()
     }
@@ -795,18 +672,13 @@ impl<'unit> Lowerer<'unit> {
                 self.set_destination(current, source, destination, value.map(|(value, _)| value))
             }
             entry @ (CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)) => {
-                let cancellation = self.builder.push_block(
-                    Self::retained_source(source),
-                    MirBlockKind::CleanupBroadcast,
-                )?;
+                let cancellation =
+                    self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-                let lifecycle = self.builder.push_block(
-                    Self::retained_source(source),
-                    MirBlockKind::LifecycleResolution,
-                )?;
+                let lifecycle =
+                    self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-                let cancellation_value =
-                    self.cleanup_parameter(cancellation, source, value.as_ref())?;
+                let cancellation_value = self.cleanup_parameter(cancellation, source, value.as_ref())?;
 
                 let lifecycle_value = self.cleanup_parameter(lifecycle, source, value.as_ref())?;
 
@@ -819,12 +691,7 @@ impl<'unit> Lowerer<'unit> {
                     )),
                 )?;
 
-                self.set_destination(
-                    lifecycle,
-                    source,
-                    destination,
-                    lifecycle_value.map(MirOperand::Value),
-                )?;
+                self.set_destination(lifecycle, source, destination, lifecycle_value.map(MirOperand::Value))?;
 
                 let edge = MirCleanupEdge::new(
                     MirCleanupPhase::TaskCancellation,
@@ -832,13 +699,8 @@ impl<'unit> Lowerer<'unit> {
                 );
 
                 let terminator = match entry {
-                    CleanupEntry::Panic(report) => MirTerminatorKind::Panic {
-                        report,
-                        cleanup: edge,
-                    },
-                    CleanupEntry::Cancellation(_) => {
-                        MirTerminatorKind::CancelCurrentRun { cleanup: edge }
-                    }
+                    CleanupEntry::Panic(report) => MirTerminatorKind::Panic { report, cleanup: edge },
+                    CleanupEntry::Cancellation(_) => MirTerminatorKind::CancelCurrentRun { cleanup: edge },
                     CleanupEntry::Ordinary(_) => unreachable!(),
                 };
 
@@ -861,17 +723,13 @@ impl<'unit> Lowerer<'unit> {
         {
             match destination {
                 CleanupDestination::PropagatePanic => {
-                    let report = self.representation_type(
-                        bray_compiler_known::RepresentationRole::PanicReport,
-                    )?;
+                    let report = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
-                    CleanupDestination::Goto(
-                        self.terminal_state_block(source, TerminalState::Panicked(report))?,
-                    )
+                    CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Panicked(report))?)
                 }
-                CleanupDestination::PropagateCancellation => CleanupDestination::Goto(
-                    self.terminal_state_block(source, TerminalState::Cancelled)?,
-                ),
+                CleanupDestination::PropagateCancellation => {
+                    CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Cancelled)?)
+                }
                 CleanupDestination::Goto(_) | CleanupDestination::Return => destination,
             }
         } else {

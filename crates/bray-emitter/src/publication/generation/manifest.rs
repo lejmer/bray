@@ -82,38 +82,24 @@ impl ManifestPermissions {
         })
     }
 
-    pub(super) fn validate(
-        &self,
-        path: &Path,
-        kind: ArtifactKind,
-    ) -> Result<(), crate::StorageError> {
+    pub(super) fn validate(&self, path: &Path, kind: ArtifactKind) -> Result<(), crate::StorageError> {
         use bray_diagnostics::DiagnosticRetainedGenerationProblem as Problem;
 
-        let actual = Self::read(path, kind).map_err(|error| {
-            crate::StorageError::io(path, crate::StorageOperation::Inspect, error)
-        })?;
+        let actual = Self::read(path, kind)
+            .map_err(|error| crate::StorageError::io(path, crate::StorageOperation::Inspect, error))?;
 
         let problem = if self.logical != actual.logical {
             Some(Problem::LogicalPermission)
         } else if self.read_only != actual.read_only {
-            Some(Problem::ReadOnly {
-                expected: self.read_only,
-                actual: actual.read_only,
-            })
+            Some(Problem::ReadOnly { expected: self.read_only, actual: actual.read_only })
         } else if self.unix_mode != actual.unix_mode {
-            Some(Problem::UnixMode {
-                expected: self.unix_mode,
-                actual: actual.unix_mode,
-            })
+            Some(Problem::UnixMode { expected: self.unix_mode, actual: actual.unix_mode })
         } else {
             None
         };
 
         match problem {
-            Some(problem) => Err(crate::StorageError::new(
-                path,
-                crate::StorageErrorKind::Generation(problem),
-            )),
+            Some(problem) => Err(crate::StorageError::new(path, crate::StorageErrorKind::Generation(problem))),
             None => Ok(()),
         }
     }
@@ -154,13 +140,9 @@ impl ManifestProducer {
             },
             ArtifactProducer::PackageInterface => Self::PackageInterface,
             ArtifactProducer::PackageImplementation => Self::PackageImplementation,
-            ArtifactProducer::DependencyMetadata(identity) => Self::DependencyMetadata {
-                ordinal: identity.ordinal(),
-            },
+            ArtifactProducer::DependencyMetadata(identity) => Self::DependencyMetadata { ordinal: identity.ordinal() },
             ArtifactProducer::TestCatalog => Self::TestCatalog,
-            ArtifactProducer::Linker(identity) => Self::Linker {
-                ordinal: identity.ordinal(),
-            },
+            ArtifactProducer::Linker(identity) => Self::Linker { ordinal: identity.ordinal() },
         }
     }
 }

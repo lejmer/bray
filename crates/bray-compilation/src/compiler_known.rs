@@ -6,8 +6,8 @@ use bray_symbols::{
 };
 
 use crate::{
-    CancellationToken, Compilation, CompilationLoadError, CompilationOptions, CompilationRequest,
-    FactQueryError, SymbolCompletionError, WorkerBudget, WorkerBudgetError,
+    CancellationToken, Compilation, CompilationLoadError, CompilationOptions, CompilationRequest, FactQueryError,
+    SymbolCompletionError, WorkerBudget, WorkerBudgetError,
 };
 
 /// Deterministic result of checking generated compiler-known semantic data.
@@ -24,12 +24,10 @@ impl CompilerKnownCatalogCheckReport {
 }
 
 /// Validates generated compiler-known identities, roles, target views, and semantic completion.
-pub fn check_compiler_known_catalog()
--> Result<CompilerKnownCatalogCheckReport, CompilerKnownCatalogCheckError> {
+pub fn check_compiler_known_catalog() -> Result<CompilerKnownCatalogCheckReport, CompilerKnownCatalogCheckError> {
     let serial_workers = WorkerBudget::serial();
 
-    let parallel_workers =
-        WorkerBudget::new(4).map_err(CompilerKnownCatalogCheckError::WorkerBudget)?;
+    let parallel_workers = WorkerBudget::new(4).map_err(CompilerKnownCatalogCheckError::WorkerBudget)?;
 
     let serial = check_compiler_known_catalog_with(serial_workers)?;
     let parallel = check_compiler_known_catalog_with(parallel_workers)?;
@@ -39,14 +37,10 @@ pub fn check_compiler_known_catalog()
     }
 
     if !serial.diagnostics.is_empty() {
-        return Err(CompilerKnownCatalogCheckError::SemanticDiagnostics(
-            serial.diagnostics,
-        ));
+        return Err(CompilerKnownCatalogCheckError::SemanticDiagnostics(serial.diagnostics));
     }
 
-    Ok(CompilerKnownCatalogCheckReport {
-        audit: serial.audit,
-    })
+    Ok(CompilerKnownCatalogCheckReport { audit: serial.audit })
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -62,29 +56,22 @@ fn check_compiler_known_catalog_with(
         return Err(CompilerKnownCatalogCheckError::InvalidPackageIdentity);
     };
 
-    let options = CompilationOptions::new(
-        workers,
-        bray_symbols::ProductKind::Library,
-        crate::SelectedTarget::baseline(),
-    );
+    let options =
+        CompilationOptions::new(workers, bray_symbols::ProductKind::Library, crate::SelectedTarget::baseline());
 
     // The private validation compilation has no source package because catalog symbols are its
     // only semantic roots.
     let request = CompilationRequest::with_options(package, Vec::new(), options);
 
-    let compilation =
-        Compilation::load(request).map_err(CompilerKnownCatalogCheckError::CompilationLoad)?;
+    let compilation = Compilation::load(request).map_err(CompilerKnownCatalogCheckError::CompilationLoad)?;
 
     if !compilation.declaration_diagnostics().is_empty() {
         return Err(CompilerKnownCatalogCheckError::DeclarationDiagnostics);
     }
 
-    let graph = compilation
-        .symbol_graph()
-        .map_err(CompilerKnownCatalogCheckError::Query)?;
+    let graph = compilation.symbol_graph().map_err(CompilerKnownCatalogCheckError::Query)?;
 
-    let mut audit =
-        CompilerKnownCatalogAudit::new(graph).map_err(CompilerKnownCatalogCheckError::Audit)?;
+    let mut audit = CompilerKnownCatalogAudit::new(graph).map_err(CompilerKnownCatalogCheckError::Audit)?;
 
     audit_target_views(&mut audit)?;
 
@@ -92,37 +79,22 @@ fn check_compiler_known_catalog_with(
     let cancellation = CancellationToken::new();
 
     let diagnostics = compilation
-        .complete_symbol(
-            root,
-            SymbolCompletionLevel::DeclarationSurface,
-            &cancellation,
-        )
+        .complete_symbol(root, SymbolCompletionLevel::DeclarationSurface, &cancellation)
         .map_err(CompilerKnownCatalogCheckError::Completion)?;
 
-    Ok(CompilerKnownCatalogCheckOutcome {
-        audit: audit.report(),
-        diagnostics,
-    })
+    Ok(CompilerKnownCatalogCheckOutcome { audit: audit.report(), diagnostics })
 }
 
-fn audit_target_views(
-    audit: &mut CompilerKnownCatalogAudit<'_>,
-) -> Result<(), CompilerKnownCatalogCheckError> {
+fn audit_target_views(audit: &mut CompilerKnownCatalogAudit<'_>) -> Result<(), CompilerKnownCatalogCheckError> {
     audit
-        .audit_target_view(CompilerKnownTargetProfile::Portable, |rule| {
-            rule == AvailabilityRule::Always
-        })
+        .audit_target_view(CompilerKnownTargetProfile::Portable, |rule| rule == AvailabilityRule::Always)
         .map_err(CompilerKnownCatalogCheckError::Audit)?;
 
     audit
         .audit_target_view(CompilerKnownTargetProfile::Complete, |_| true)
         .map_err(CompilerKnownCatalogCheckError::Audit)?;
 
-    for capability in AvailabilityRule::ALL
-        .iter()
-        .copied()
-        .filter(|rule| *rule != AvailabilityRule::Always)
-    {
+    for capability in AvailabilityRule::ALL.iter().copied().filter(|rule| *rule != AvailabilityRule::Always) {
         audit
             .audit_target_view(CompilerKnownTargetProfile::Capability(capability), |rule| {
                 rule == AvailabilityRule::Always || rule == capability
@@ -166,10 +138,7 @@ impl std::fmt::Display for CompilerKnownCatalogCheckError {
                 formatter.write_str("empty compiler-known validation package produced declarations")
             }
             Self::CompilationLoad(error) => {
-                write!(
-                    formatter,
-                    "compiler-known validation compilation failed: {error}"
-                )
+                write!(formatter, "compiler-known validation compilation failed: {error}")
             }
             Self::Query(error) => write!(formatter, "compiler-known query failed: {error}"),
             Self::Audit(error) => write!(formatter, "compiler-known audit failed: {error}"),
@@ -177,17 +146,12 @@ impl std::fmt::Display for CompilerKnownCatalogCheckError {
                 write!(formatter, "compiler-known completion failed: {error}")
             }
             Self::WorkerBudget(error) => {
-                write!(
-                    formatter,
-                    "compiler-known worker budget is invalid: {error}"
-                )
+                write!(formatter, "compiler-known worker budget is invalid: {error}")
             }
             Self::NondeterministicValidation => {
                 formatter.write_str("serial and parallel compiler-known validation disagree")
             }
-            Self::SemanticDiagnostics(_) => {
-                formatter.write_str("compiler-known completion produced diagnostics")
-            }
+            Self::SemanticDiagnostics(_) => formatter.write_str("compiler-known completion produced diagnostics"),
         }
     }
 }

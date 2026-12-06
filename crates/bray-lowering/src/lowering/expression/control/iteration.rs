@@ -1,14 +1,13 @@
 use bray_bound_tree::{
-    BoundExecutionSite, BoundExpression, BoundExpressionId, BoundForExpression,
-    BoundGeneratorExpression, BoundStructuredExpression, BoundStructuredExpressionKind,
-    CheckedMemoryOperationKind, IterationSourceMode, MemoryLayoutQueryKind, SelectedCall,
-    SemanticSelection, StorageAccessPurpose, StorageIdentity,
+    BoundExecutionSite, BoundExpression, BoundExpressionId, BoundForExpression, BoundGeneratorExpression,
+    BoundStructuredExpression, BoundStructuredExpressionKind, CheckedMemoryOperationKind, IterationSourceMode,
+    MemoryLayoutQueryKind, SelectedCall, SemanticSelection, StorageAccessPurpose, StorageIdentity,
 };
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge,
-    MirImmediateValue, MirMemoryOperation, MirOperand, MirOperationKind, MirPatternPredicate,
-    MirPlace, MirProjection, MirProjectionKind, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirImmediateValue,
+    MirMemoryOperation, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind,
+    MirStoreKind, MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode};
 
@@ -39,17 +38,16 @@ impl Lowerer<'_> {
         match selection.implementation_hook() {
             hook if is_range_iterate_hook(hook) => {
                 let receiver = selection.receiver().unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingSemanticSelection {value:?}",
-                        value = id
-                    )
+                    panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
                 });
 
                 let source = self.expression_source(id);
 
                 let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
 
-                let Some(current) = lowered.block else { return Ok(Some(lowered)); };
+                let Some(current) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
 
                 let operand = lowered.value.expect("range iteration retains its staged receiver");
 
@@ -61,18 +59,12 @@ impl Lowerer<'_> {
 
                 Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
             }
-            Some(ImplementationHook::RangeNext) => {
-                self.lower_range_next_call(id, current, selection).map(Some)
-            }
-            Some(
-                hook @ (ImplementationHook::GeneratorSharedIterate
-                | ImplementationHook::GeneratorMoveIterate),
-            ) => {
-                let receiver = selection
-                    .receiver()
-                    .expect("selected generator iterate retains its receiver");
+            Some(ImplementationHook::RangeNext) => self.lower_range_next_call(id, current, selection).map(Some),
+            Some(hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate)) => {
+                let receiver = selection.receiver().expect("selected generator iterate retains its receiver");
 
-                let (lowered, receiver_type) = self.lower_selected_receiver_input(id, receiver, current, &self.expression_source(id))?;
+                let (lowered, receiver_type) =
+                    self.lower_selected_receiver_input(id, receiver, current, &self.expression_source(id))?;
 
                 let Some(block) = lowered.block else {
                     return Ok(Some(lowered));
@@ -80,44 +72,27 @@ impl Lowerer<'_> {
 
                 let value = lowered.value.expect("generator receiver produces a value");
 
-                let generator = match self
-                    .input
-                    .semantic_values()
-                    .type_data(receiver_type)
-                {
+                let generator = match self.input.semantic_values().type_data(receiver_type) {
                     bray_symbols::TypeData::Borrow { target, .. } => *target,
                     bray_symbols::TypeData::Generator(_) => receiver_type,
                     _ => panic!("generator iterate retains its generator receiver"),
                 };
 
-                let (block, value) = self.generator_cursor(
-                    id,
-                    block,
-                    value,
-                    generator,
-                    self.expression_type(id),
-                    hook,
-                )?;
+                let (block, value) =
+                    self.generator_cursor(id, block, value, generator, self.expression_type(id), hook)?;
 
-                Ok(Some(LoweredExpression::continuing(
-                    block,
-                    Some(value),
-                    self.expression_source(id),
-                )))
+                Ok(Some(LoweredExpression::continuing(block, Some(value), self.expression_source(id))))
             }
-            Some(
-                hook @ (ImplementationHook::GeneratorSharedNext
-                | ImplementationHook::GeneratorMoveNext),
-            ) => {
-                let receiver = selection
-                    .receiver()
-                    .expect("selected generator next retains its receiver");
+            Some(hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext)) => {
+                let receiver = selection.receiver().expect("selected generator next retains its receiver");
 
                 let source = self.expression_source(id);
 
                 let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
 
-                let Some(current) = lowered.block else { return Ok(Some(lowered)); };
+                let Some(current) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
 
                 let operand = lowered.value.expect("generator next retains its staged receiver");
                 let cursor = self.staged_receiver_target(&operand, receiver.target_type());
@@ -140,41 +115,22 @@ impl Lowerer<'_> {
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
-        self.push_loop_target(
-            expression.origin().source_anchor().syntax(),
-            iteration.header,
-            join,
-            result_type,
-        );
+        self.push_loop_target(expression.origin().source_anchor().syntax(), iteration.header, join, result_type);
 
-        let pattern_subject = self.pattern_place_operand(
-            expression.pattern(),
-            Self::retained_place(&iteration.element),
-            iteration.item,
-        )?;
+        let pattern_subject =
+            self.pattern_place_operand(expression.pattern(), Self::retained_place(&iteration.element), iteration.item)?;
 
-        let item =
-            self.lower_pattern_bindings(expression.pattern(), pattern_subject, iteration.item)?;
+        let item = self.lower_pattern_bindings(expression.pattern(), pattern_subject, iteration.item)?;
 
         let body = self.lower_block(expression.body(), item)?;
 
         self.finish_edge(body, iteration.header)?;
 
-        self.finish_iteration_else(
-            expression.else_body(),
-            iteration.exhausted,
-            join,
-            result_type,
-            &iteration.source,
-        )?;
+        self.finish_iteration_else(expression.else_body(), iteration.exhausted, join, result_type, &iteration.source)?;
 
         self.loop_targets.pop();
 
-        Ok(LoweredExpression::continuing(
-            join,
-            Some(MirOperand::Value(result)),
-            iteration.source,
-        ))
+        Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), iteration.source))
     }
 
     pub(super) fn lower_boolean_fold(
@@ -188,42 +144,27 @@ impl Lowerer<'_> {
         }
 
         let [source_expression] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let Some(iteration) = self.begin_iteration(id, *source_expression, current)? else {
             return Ok(LoweredExpression::terminated(self.expression_source(id)));
         };
 
-        let join = self.builder.push_block(
-            Self::retained_source(&iteration.source),
-            MirBlockKind::Ordinary,
-        )?;
+        let join = self.builder.push_block(Self::retained_source(&iteration.source), MirBlockKind::Ordinary)?;
 
         let result_type = self.expression_type(id);
 
-        let result = self.builder.push_block_parameter(
-            join,
-            Self::retained_source(&iteration.source),
-            result_type,
-        )?;
+        let result = self.builder.push_block_parameter(join, Self::retained_source(&iteration.source), result_type)?;
 
         let (then_edge, else_edge) = match expression.kind() {
-            BoundStructuredExpressionKind::BooleanAllFold => (
-                MirEdge::new(iteration.header, []),
-                MirEdge::new(join, [self.boolean_operand(result_type, false)]),
-            ),
-            BoundStructuredExpressionKind::BooleanAnyFold => (
-                MirEdge::new(join, [self.boolean_operand(result_type, true)]),
-                MirEdge::new(iteration.header, []),
-            ),
-            _ => panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            ),
+            BoundStructuredExpressionKind::BooleanAllFold => {
+                (MirEdge::new(iteration.header, []), MirEdge::new(join, [self.boolean_operand(result_type, false)]))
+            }
+            BoundStructuredExpressionKind::BooleanAnyFold => {
+                (MirEdge::new(join, [self.boolean_operand(result_type, true)]), MirEdge::new(iteration.header, []))
+            }
+            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         };
 
         self.set_terminator(
@@ -241,18 +182,11 @@ impl Lowerer<'_> {
             Self::retained_source(&iteration.source),
             MirTerminatorKind::Goto(MirEdge::new(
                 join,
-                [self.boolean_operand(
-                    result_type,
-                    expression.kind() == BoundStructuredExpressionKind::BooleanAllFold,
-                )],
+                [self.boolean_operand(result_type, expression.kind() == BoundStructuredExpressionKind::BooleanAllFold)],
             )),
         )?;
 
-        Ok(LoweredExpression::continuing(
-            join,
-            Some(MirOperand::Value(result)),
-            iteration.source,
-        ))
+        Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), iteration.source))
     }
 
     pub(super) fn lower_generator(
@@ -364,33 +298,31 @@ impl Lowerer<'_> {
             .view()
             .expression(result_id)
             .map(BoundExpression::origin)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = result_id
-                )
-            })
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = result_id))
             .source_anchor()
             .syntax();
 
         let depth = self.active_scopes.len();
 
-        self.active_scopes.push(bray_bound_tree::StorageScope::AbandonedTransfer { transfer: result_id.into(), value: owner });
+        self.active_scopes
+            .push(bray_bound_tree::StorageScope::AbandonedTransfer { transfer: result_id.into(), value: owner });
 
-        let iteration = self.track_generator_input(current, &source, access, Self::retained_place(&destination), range).and_then(|()| {
-            self.yield_targets.push(YieldTarget::Generator {
-                syntax: result_syntax,
-                destination: Self::retained_place(&destination),
-                element_type,
-                array_count,
+        let iteration = self
+            .track_generator_input(current, &source, access, Self::retained_place(&destination), range)
+            .and_then(|()| {
+                self.yield_targets.push(YieldTarget::Generator {
+                    syntax: result_syntax,
+                    destination: Self::retained_place(&destination),
+                    element_type,
+                    array_count,
+                });
+
+                let iteration = self.lower_expression(iteration_id, current);
+
+                self.yield_targets.pop();
+
+                iteration
             });
-
-            let iteration = self.lower_expression(iteration_id, current);
-
-            self.yield_targets.pop();
-
-            iteration
-        });
 
         self.active_scopes.truncate(depth);
         self.input_temporaries.truncate(retained);
@@ -401,11 +333,7 @@ impl Lowerer<'_> {
 
         self.set_storage_initialized(completed, &source, &destination, true)?;
 
-        Ok(LoweredExpression::continuing(
-            completed,
-            Some(MirOperand::Move(destination)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(completed, Some(MirOperand::Move(destination)), source))
     }
 
     pub(in crate::lowering::expression) fn lower_generator_iteration(
@@ -422,16 +350,9 @@ impl Lowerer<'_> {
 
         let result_type = self.expression_type(id);
 
-        let break_block = self.builder.push_block(
-            Self::retained_source(&iteration.source),
-            MirBlockKind::Ordinary,
-        )?;
+        let break_block = self.builder.push_block(Self::retained_source(&iteration.source), MirBlockKind::Ordinary)?;
 
-        self.builder.push_block_parameter(
-            break_block,
-            Self::retained_source(&iteration.source),
-            result_type,
-        )?;
+        self.builder.push_block_parameter(break_block, Self::retained_source(&iteration.source), result_type)?;
 
         self.set_terminator(
             break_block,
@@ -447,14 +368,10 @@ impl Lowerer<'_> {
             scope_depth: self.active_scopes.len(),
         });
 
-        let pattern_subject = self.pattern_place_operand(
-            expression.pattern(),
-            Self::retained_place(&iteration.element),
-            iteration.item,
-        )?;
+        let pattern_subject =
+            self.pattern_place_operand(expression.pattern(), Self::retained_place(&iteration.element), iteration.item)?;
 
-        let item =
-            self.lower_pattern_bindings(expression.pattern(), pattern_subject, iteration.item)?;
+        let item = self.lower_pattern_bindings(expression.pattern(), pattern_subject, iteration.item)?;
 
         let body = self.lower_block(expression.body(), item)?;
 
@@ -462,11 +379,7 @@ impl Lowerer<'_> {
 
         self.loop_targets.pop();
 
-        Ok(LoweredExpression::continuing(
-            iteration.exhausted,
-            Some(self.unit_operand(result_type)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(iteration.exhausted, Some(self.unit_operand(result_type)), source))
     }
 
     pub(super) fn lower_generator_region(
@@ -477,19 +390,11 @@ impl Lowerer<'_> {
         kind: GeneratorKind,
     ) -> Result<LoweredExpression, LoweringError> {
         let [iteration_id] = expression.operands() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
-        let Some(BoundExpression::Generator(iteration)) =
-            self.input.unit().view().expression(*iteration_id)
-        else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+        let Some(BoundExpression::Generator(iteration)) = self.input.unit().view().expression(*iteration_id) else {
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let iteration = *iteration;
@@ -535,10 +440,7 @@ impl Lowerer<'_> {
         };
 
         let Some(source_operand) = source_value.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = source_expression
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = source_expression);
         };
 
         let iterate_hook = self
@@ -549,8 +451,7 @@ impl Lowerer<'_> {
         let cursor_value = if direct_range_source {
             source_operand
         } else if let Some(
-            hook @ (ImplementationHook::GeneratorSharedIterate
-            | ImplementationHook::GeneratorMoveIterate),
+            hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate),
         ) = iterate_hook
         {
             let (continuation, value) = self.generator_cursor(
@@ -571,10 +472,7 @@ impl Lowerer<'_> {
                 current,
                 Self::retained_source(&source),
                 MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(
-                        selection.iterate(),
-                        CallableAbi::Bray,
-                    )),
+                    MirCallTarget::Direct(MirCallableReference::new(selection.iterate(), CallableAbi::Bray)),
                     bray_bound_tree::BoundCallResult::Immediate(selection.cursor_type()),
                     [source_operand],
                     [bray_bound_tree::SelectedImplementationWitness::new(
@@ -608,19 +506,12 @@ impl Lowerer<'_> {
             .expect("checked next invocation owns its nullable result")
             .reached_type();
 
-        let step = self.iteration_place(
-            id,
-            StorageIdentity::InvocationResult(BoundExecutionSite::Next(id)),
-            step_type,
-        )?;
+        let step =
+            self.iteration_place(id, StorageIdentity::InvocationResult(BoundExecutionSite::Next(id)), step_type)?;
 
         let element = MirPlace::new(
             step.storage(),
-            [MirProjection::new(
-                MirProjectionKind::NullableValue,
-                step_type,
-                selection.element_type(),
-            )],
+            [MirProjection::new(MirProjectionKind::NullableValue, step_type, selection.element_type())],
             selection.element_type(),
         );
 
@@ -635,9 +526,7 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        let header = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -645,20 +534,15 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         )?;
 
-        let (completed, next_value) =
-            self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
+        let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
 
         if self.terminate_noncompleting_invocation(BoundExecutionSite::Next(id), completed, &source)? {
             return Ok(None);
         }
 
-        let item = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let item = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let exhausted = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.push_operation(
             completed,
@@ -682,13 +566,7 @@ impl Lowerer<'_> {
             },
         )?;
 
-        Ok(Some(Iteration {
-            header,
-            item,
-            exhausted,
-            element,
-            source,
-        }))
+        Ok(Some(Iteration { header, item, exhausted, element, source }))
     }
 
     fn next_iteration_value(
@@ -710,34 +588,21 @@ impl Lowerer<'_> {
                 step_type,
             )?;
 
-            (
-                next.block.expect("range next completes"),
-                next.value.expect("range next returns a nullable value"),
-            )
-        } else if let Some(
-            hook
-            @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext),
-        ) = self
-            .input
-            .available_compiler_known_symbols()
-            .symbol_implementation(selection.next().definition().symbol())
+            (next.block.expect("range next completes"), next.value.expect("range next returns a nullable value"))
+        } else if let Some(hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext)) =
+            self.input.available_compiler_known_symbols().symbol_implementation(selection.next().definition().symbol())
         {
-            let next =
-                self.generator_next(id, header, Self::retained_place(cursor), step_type, hook)?;
+            let next = self.generator_next(id, header, Self::retained_place(cursor), step_type, hook)?;
 
             (
                 next.block.expect("generator next completes"),
-                next.value
-                    .expect("generator next returns a nullable element"),
+                next.value.expect("generator next returns a nullable element"),
             )
         } else {
-            let receiver_type =
-                self.input
-                    .semantic_values()
-                    .intern_type(bray_symbols::TypeData::Borrow {
-                        kind: BorrowKind::Mutable,
-                        target: selection.cursor_type(),
-                    })?;
+            let receiver_type = self.input.semantic_values().intern_type(bray_symbols::TypeData::Borrow {
+                kind: BorrowKind::Mutable,
+                target: selection.cursor_type(),
+            })?;
 
             let receiver = self.push_typed_value_operation(
                 id,
@@ -755,10 +620,7 @@ impl Lowerer<'_> {
                 header,
                 Self::retained_source(&source),
                 MirCall::protocol(
-                    MirCallTarget::Direct(MirCallableReference::new(
-                        selection.next(),
-                        CallableAbi::Bray,
-                    )),
+                    MirCallTarget::Direct(MirCallableReference::new(selection.next(), CallableAbi::Bray)),
                     bray_bound_tree::BoundCallResult::Immediate(step_type),
                     [receiver],
                     [bray_bound_tree::SelectedImplementationWitness::new(
@@ -791,39 +653,27 @@ impl Lowerer<'_> {
             return self.lower_expression(expression, current);
         };
 
-        let decision = self.storage_decision(invocation, |purpose| {
-            purpose == StorageAccessPurpose::Borrow(kind)
-        });
+        let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
 
-        self.lower_materialized_access_place_with(
-            expression,
-            decision.access(),
-            current,
-            |lowerer, current, place| {
-                let source = lowerer.expression_source(expression);
+        self.lower_materialized_access_place_with(expression, decision.access(), current, |lowerer, current, place| {
+            let source = lowerer.expression_source(expression);
 
-                let ty = lowerer
-                    .input
-                    .semantic_values()
-                    .intern_type(bray_symbols::TypeData::Borrow { kind, target: ty })?;
+            let ty =
+                lowerer.input.semantic_values().intern_type(bray_symbols::TypeData::Borrow { kind, target: ty })?;
 
-                let commit = lowerer.push_operation(
-                    current,
-                    Self::retained_source(&source),
-                    MirOperationKind::Borrow { kind, place },
-                    Some(ty),
-                )?;
+            let commit = lowerer.push_operation(
+                current,
+                Self::retained_source(&source),
+                MirOperationKind::Borrow { kind, place },
+                Some(ty),
+            )?;
 
-                let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-                    panic!(
-                        "lowering contract violation: MissingOperationResult {value:?}",
-                        value = expression
-                    )
-                });
+            let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression)
+            });
 
-                Ok(LoweredExpression::continuing(current, Some(value), source))
-            },
-        )
+            Ok(LoweredExpression::continuing(current, Some(value), source))
+        })
     }
 
     fn lower_range_iteration_source(
@@ -843,24 +693,13 @@ impl Lowerer<'_> {
             IterationSourceMode::Move => return self.lower_expression(expression, current),
         };
 
-        let decision = self.storage_decision(invocation, |purpose| {
-            purpose == StorageAccessPurpose::Borrow(kind)
-        });
+        let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
 
-        self.lower_materialized_access_place_with(
-            expression,
-            decision.access(),
-            current,
-            |lowerer, current, place| {
-                let source = lowerer.expression_source(expression);
+        self.lower_materialized_access_place_with(expression, decision.access(), current, |lowerer, current, place| {
+            let source = lowerer.expression_source(expression);
 
-                Ok(LoweredExpression::continuing(
-                    current,
-                    Some(MirOperand::Copy(place)),
-                    source,
-                ))
-            },
-        )
+            Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
+        })
     }
 
     fn lower_range_next_call(
@@ -869,18 +708,17 @@ impl Lowerer<'_> {
         current: MirBlockId,
         selection: &SelectedCall,
     ) -> Result<LoweredExpression, LoweringError> {
-        let receiver = selection.receiver().unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = id
-            )
-        });
+        let receiver = selection
+            .receiver()
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
 
         let source = self.expression_source(id);
 
         let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
 
-        let Some(current) = lowered.block else { return Ok(lowered); };
+        let Some(current) = lowered.block else {
+            return Ok(lowered);
+        };
 
         let operand = lowered.value.expect("range next retains its staged receiver");
         let cursor = self.staged_receiver_target(&operand, receiver.target_type());
@@ -899,41 +737,20 @@ impl Lowerer<'_> {
         let element_type = self
             .input
             .available_compiler_known_symbols()
-            .unary_representation_argument(
-                self.input.semantic_values(),
-                RepresentationRole::Range,
-                cursor_type,
-            )
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = id
-                )
-            });
+            .unary_representation_argument(self.input.semantic_values(), RepresentationRole::Range, cursor_type)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
 
         let source = self.expression_source(id);
 
-        let item = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let item = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let exhausted = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let exhausted = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let item_value = self.builder.push_block_parameter(
-            item,
-            Self::retained_source(&source),
-            element_type,
-        )?;
+        let item_value = self.builder.push_block_parameter(item, Self::retained_source(&source), element_type)?;
 
-        let result =
-            self.builder
-                .push_block_parameter(join, Self::retained_source(&source), result_type)?;
+        let result = self.builder.push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
         self.set_terminator(
             current,
@@ -968,11 +785,7 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(join, [absent])),
         )?;
 
-        Ok(LoweredExpression::continuing(
-            join,
-            Some(MirOperand::Value(result)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(join, Some(MirOperand::Value(result)), source))
     }
 
     fn is_range_type(&self, ty: bray_symbols::TypeId) -> bool {
@@ -983,23 +796,18 @@ impl Lowerer<'_> {
         };
 
         let role = match definition {
-            bray_symbols::NamedTypeSymbolId::Struct(definition) => self
-                .input
-                .available_compiler_known_symbols()
-                .symbol_representation(*definition),
-            bray_symbols::NamedTypeSymbolId::Union(definition) => self
-                .input
-                .available_compiler_known_symbols()
-                .symbol_representation(*definition),
+            bray_symbols::NamedTypeSymbolId::Struct(definition) => {
+                self.input.available_compiler_known_symbols().symbol_representation(*definition)
+            }
+            bray_symbols::NamedTypeSymbolId::Union(definition) => {
+                self.input.available_compiler_known_symbols().symbol_representation(*definition)
+            }
         };
 
         role == Some(RepresentationRole::Range)
     }
 
-    fn iteration_selection(
-        &self,
-        expression: BoundExpressionId,
-    ) -> &bray_bound_tree::SelectedIterationSource {
+    fn iteration_selection(&self, expression: BoundExpressionId) -> &bray_bound_tree::SelectedIterationSource {
         self.input
             .semantic_selections()
             .expression(expression)
@@ -1008,10 +816,7 @@ impl Lowerer<'_> {
                 _ => None,
             })
             .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = expression
-                )
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
             })
     }
 
@@ -1021,29 +826,14 @@ impl Lowerer<'_> {
         identity: StorageIdentity,
         ty: bray_symbols::TypeId,
     ) -> Result<MirPlace, LoweringError> {
-        let (id, _) = self
-            .input
-            .storage_plan()
-            .identity_entries()
-            .find(|(_, candidate)| *candidate == identity)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingIterationStorage {value:?}",
-                    value = expression
-                )
-            });
+        let (id, _) =
+            self.input.storage_plan().identity_entries().find(|(_, candidate)| *candidate == identity).unwrap_or_else(
+                || panic!("lowering contract violation: MissingIterationStorage {value:?}", value = expression),
+            );
 
-        let origin = self
-            .input
-            .unit()
-            .view()
-            .expression(expression)
-            .map(BoundExpression::origin)
-            .unwrap_or_else(|| {
-                panic!(
-                    "lowering contract violation: MissingBoundNode {value:?}",
-                    value = expression
-                )
+        let origin =
+            self.input.unit().view().expression(expression).map(BoundExpression::origin).unwrap_or_else(|| {
+                panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression)
             });
 
         self.place_for_identity(id, ty, origin)
@@ -1085,21 +875,11 @@ impl Lowerer<'_> {
         self.finish_result_edge(completion, join, result_type)
     }
 
-    pub(in crate::lowering) fn boolean_operand(
-        &self,
-        ty: bray_symbols::TypeId,
-        value: bool,
-    ) -> MirOperand {
-        MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(value),
-            ty,
-        }
+    pub(in crate::lowering) fn boolean_operand(&self, ty: bray_symbols::TypeId, value: bool) -> MirOperand {
+        MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty }
     }
 }
 
 const fn is_range_iterate_hook(hook: Option<ImplementationHook>) -> bool {
-    matches!(
-        hook,
-        Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate)
-    )
+    matches!(hook, Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate))
 }

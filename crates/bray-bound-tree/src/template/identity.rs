@@ -24,10 +24,7 @@ define_template_id!(
     CheckedTemplateInputId,
     "Identifies one explicit contextual or generic input within a checked template."
 );
-define_template_id!(
-    CheckedTemplateNodeId,
-    "Identifies one operation within a source-independent checked template."
-);
+define_template_id!(CheckedTemplateNodeId, "Identifies one operation within a source-independent checked template.");
 define_template_id!(
     CheckedTemplateTemporaryId,
     "Identifies one explicitly materialized temporary within a checked template."

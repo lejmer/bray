@@ -1,9 +1,8 @@
 use bray_linker::{
-    DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode,
-    LinkInputProvenance, LinkInputSource, LinkPlan, LinkPlanBuilder, LinkPlanSelectionError,
-    LinkPolicy, LinkStartupMode, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind,
-    Linker, PlannedLinkedArtifact, SectionGarbageCollectionPolicy, StagingDestination,
-    StagingDestinationId, StagingPathKey,
+    DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance,
+    LinkInputSource, LinkPlan, LinkPlanBuilder, LinkPlanSelectionError, LinkPolicy, LinkStartupMode,
+    LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, Linker, PlannedLinkedArtifact,
+    SectionGarbageCollectionPolicy, StagingDestination, StagingDestinationId, StagingPathKey,
 };
 
 use super::{LinkPlanConstructionError, LinkStaging, ProductLinkInputs, StagedArtifact};
@@ -50,31 +49,25 @@ pub fn construct_package_archive_plan(
             );
 
             for (ordinal, member) in members.iter().enumerate() {
-                let planned = emission
-                    .artifact(member.artifact())
-                    .expect("archive member must belong to emission plan");
+                let planned =
+                    emission.artifact(member.artifact()).expect("archive member must belong to emission plan");
 
                 let kind = match planned.id().kind() {
                     ArtifactKind::RelocatableObject => LinkInputKind::RelocatableObject,
                     ArtifactKind::BackendBitcode => LinkInputKind::Bitcode,
                     _ => {
-                        return Err(LinkPlanConstructionError::UnsupportedStagedArtifact(
-                            member.artifact().clone(),
-                        ));
+                        return Err(LinkPlanConstructionError::UnsupportedStagedArtifact(member.artifact().clone()));
                     }
                 };
 
-                let ordinal = u32::try_from(ordinal)
-                    .map_err(|_| LinkPlanConstructionError::InputOrdinalOverflow)?;
+                let ordinal = u32::try_from(ordinal).map_err(|_| LinkPlanConstructionError::InputOrdinalOverflow)?;
 
                 builder.push_input(
                     LinkInput::try_new(
                         LinkInputId::new(ordinal),
                         kind,
                         LinkInputSource::file(member.path()),
-                        LinkInputProvenance::Package(
-                            emission.request().product().package().clone(),
-                        ),
+                        LinkInputProvenance::Package(emission.request().product().package().clone()),
                         LinkInputMode::Ordinary,
                     )
                     .map_err(LinkPlanConstructionError::InvalidInput)?,
@@ -87,9 +80,7 @@ pub fn construct_package_archive_plan(
                 destination.clone(),
             ));
 
-            builder
-                .finish()
-                .map_err(LinkPlanConstructionError::InvalidLinkPlan)
+            builder.finish().map_err(LinkPlanConstructionError::InvalidLinkPlan)
         })
         .map_err(|error| match error {
             LinkPlanSelectionError::Construction(error) => error,

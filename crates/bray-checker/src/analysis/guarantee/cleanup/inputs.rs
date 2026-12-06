@@ -18,7 +18,9 @@ impl Plan {
         let values = request.semantic_values();
 
         for (&scope, &expression) in graph.scoped_uses() {
-            let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) = expressions.selections().expression(expression) else {
+            let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
+                expressions.selections().expression(expression)
+            else {
                 unreachable!("planned scoped use retains its checked selection");
             };
 
@@ -28,7 +30,8 @@ impl Plan {
 
             let body_suspends = match expressions.types().expression(expression) {
                 Some(ty) if !ty.is_recovered() => {
-                    let ([body, _], _) = symbols.result_payloads(values, ty.ty())
+                    let ([body, _], _) = symbols
+                        .result_payloads(values, ty.ty())
                         .expect("a scope with a fallible exit retains its checked Result");
 
                     cleanup_shapes.requires_suspension(body)?
@@ -57,16 +60,15 @@ impl Plan {
                 continue;
             };
 
-            if !matches!(
-                call.resolution().result(),
-                bray_bound_tree::BoundCallResult::LazyFuture(_)
-            ) || !matches!(
-                call.target(),
-                bray_bound_tree::BoundCallableTarget::Declaration(_)
-                    | bray_bound_tree::BoundCallableTarget::TraitView { .. }
-                    | bray_bound_tree::BoundCallableTarget::Anonymous(_)
-                    | bray_bound_tree::BoundCallableTarget::Indirect(_)
-            ) {
+            if !matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_))
+                || !matches!(
+                    call.target(),
+                    bray_bound_tree::BoundCallableTarget::Declaration(_)
+                        | bray_bound_tree::BoundCallableTarget::TraitView { .. }
+                        | bray_bound_tree::BoundCallableTarget::Anonymous(_)
+                        | bray_bound_tree::BoundCallableTarget::Indirect(_)
+                )
+            {
                 continue;
             }
 
@@ -77,9 +79,7 @@ impl Plan {
             for input in entry.selection().inputs() {
                 let ty = input.ty(request.semantic_values());
 
-                if cleanup_shapes.requirement(ty)?
-                    != bray_bound_tree::AsyncStorageCleanupRequirement::None
-                {
+                if cleanup_shapes.requirement(ty)? != bray_bound_tree::AsyncStorageCleanupRequirement::None {
                     captures.push(ty);
                 }
             }
@@ -100,10 +100,7 @@ impl Plan {
             if let Some(ty) = released_buffer_type(selections, entry.expression(), values)
                 && let Some(calls) = cleanup.get(&ty)
             {
-                self.expression_cleanup_calls
-                    .entry(entry.expression())
-                    .or_default()
-                    .extend(calls.iter().cloned());
+                self.expression_cleanup_calls.entry(entry.expression()).or_default().extend(calls.iter().cloned());
             }
         }
     }
@@ -145,31 +142,29 @@ impl Plan {
             }
 
             let receiver = match (node, selections.expression(expression)) {
-                (bray_bound_tree::BoundExpression::Call(call), Some(bray_bound_tree::SemanticSelection::Call(selected))) => {
-                    selected.receiver().map(|receiver| (call.callee(), receiver.expression()))
-                }
+                (
+                    bray_bound_tree::BoundExpression::Call(call),
+                    Some(bray_bound_tree::SemanticSelection::Call(selected)),
+                ) => selected.receiver().map(|receiver| (call.callee(), receiver.expression())),
                 _ => None,
             };
 
             let mut pending = BTreeSet::new();
             let mut suspends = false;
 
-            for input in node.child_expressions().map(|input| {
-                receiver.filter(|(callee, _)| *callee == input)
-                    .map_or(input, |(_, receiver)| receiver)
-            }) {
+            for input in node
+                .child_expressions()
+                .map(|input| receiver.filter(|(callee, _)| *callee == input).map_or(input, |(_, receiver)| receiver))
+            {
                 // Earlier inputs remain owned while later inputs are evaluated.
                 if suspends {
                     let walked = bray_bound_tree::walk_bound_tree(unit.tree(), input, |event| {
-                        if let bray_bound_tree::BoundWalkEvent::Enter(
-                            bray_bound_tree::AnyBoundNodeId::Expression(input),
-                        ) = event
+                        if let bray_bound_tree::BoundWalkEvent::Enter(bray_bound_tree::AnyBoundNodeId::Expression(
+                            input,
+                        )) = event
                             && exits.contains(&input)
                         {
-                            selected
-                                .entry(input)
-                                .or_default()
-                                .extend(pending.iter().cloned());
+                            selected.entry(input).or_default().extend(pending.iter().cloned());
                         }
 
                         bray_bound_tree::BoundWalkControl::Continue
@@ -205,10 +200,7 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
     expressions: &bray_bound_tree::CheckedExpressionSemantics,
     lifecycles: &mut BTreeSet<TypeId>,
     diagnostics: &mut DiagnosticBag,
-) -> crate::CheckerQueryResult<
-    BTreeMap<TypeId, Vec<crate::asynchronous::ResolvedCleanupPart>>,
-    C::UpstreamError,
-> {
+) -> crate::CheckerQueryResult<BTreeMap<TypeId, Vec<crate::asynchronous::ResolvedCleanupPart>>, C::UpstreamError> {
     let mut inputs = BTreeMap::new();
 
     for (id, expression) in request.unit().tree().expressions() {
@@ -217,8 +209,7 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
             bray_bound_tree::BoundExpression::Call(_)
                 | bray_bound_tree::BoundExpression::StructConstruction(_)
                 | bray_bound_tree::BoundExpression::BoxConstruction(_)
-        )
-        {
+        ) {
             continue;
         }
 
@@ -235,9 +226,8 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
             Some((ty, source))
         });
 
-        let released =
-            released_buffer_type(expressions.selections(), id, request.semantic_values())
-                .map(|ty| (ty, expression.origin().source_anchor()));
+        let released = released_buffer_type(expressions.selections(), id, request.semantic_values())
+            .map(|ty| (ty, expression.origin().source_anchor()));
 
         for (ty, source) in arguments.chain(released) {
             if inputs.contains_key(&ty) {
@@ -245,8 +235,7 @@ pub(super) fn parts<C: CheckerRequestContext + ?Sized>(
             }
 
             let (parts, additional) =
-                crate::asynchronous::full_cleanup_parts(cleanup_shapes, ty, source, false)?
-                    .into_parts();
+                crate::asynchronous::full_cleanup_parts(cleanup_shapes, ty, source, false)?.into_parts();
 
             diagnostics.add_range(additional);
 
@@ -282,17 +271,10 @@ fn released_buffer_type(
         return None;
     }
 
-    let pointer = call
-        .arguments()
-        .iter()
-        .find_map(|argument| match argument {
-            bray_bound_tree::SelectedArgument::Explicit {
-                ordinal: 0,
-                conversion,
-                ..
-            } => Some(conversion.target_type()),
-            _ => None,
-        })?;
+    let pointer = call.arguments().iter().find_map(|argument| match argument {
+        bray_bound_tree::SelectedArgument::Explicit { ordinal: 0, conversion, .. } => Some(conversion.target_type()),
+        _ => None,
+    })?;
 
     match values.type_data(pointer) {
         bray_symbols::TypeData::Borrow { target, .. } => Some(*target),

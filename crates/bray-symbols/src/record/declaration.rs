@@ -4,16 +4,15 @@ use bray_compiler_known::{CatalogDeclarationSurface, CompilerKnownDeclarationId}
 use bray_declarations::{DeclarationId, SyntaxAnchor};
 
 use crate::relationship::{
-    BuildRelationships, CallableParameterRelationships, CallableRelationships,
-    GenericParameterRelationships, GenericRelationships, ImplementationRelationships,
-    LeafRelationships, OverloadRelationships, PredicateParameterRelationships,
-    PredicateRelationships, RelationshipIndex, RuntimeDefaultPresence, StructFieldRelationships,
-    StructRelationships, TraitRelationships, UnionPayloadFieldRelationships, UnionRelationships,
-    VariantRelationships,
+    BuildRelationships, CallableParameterRelationships, CallableRelationships, GenericParameterRelationships,
+    GenericRelationships, ImplementationRelationships, LeafRelationships, OverloadRelationships,
+    PredicateParameterRelationships, PredicateRelationships, RelationshipIndex, RuntimeDefaultPresence,
+    StructFieldRelationships, StructRelationships, TraitRelationships, UnionPayloadFieldRelationships,
+    UnionRelationships, VariantRelationships,
 };
 use crate::{
-    AnySymbolId, ImportedInterfaceId, ImportedSemanticKey, InterfaceSymbolId, MemberVisibility,
-    SymbolKey, SymbolName, SymbolOrigin,
+    AnySymbolId, ImportedInterfaceId, ImportedSemanticKey, InterfaceSymbolId, MemberVisibility, SymbolKey, SymbolName,
+    SymbolOrigin,
 };
 
 macro_rules! for_each_declaration_symbol {
@@ -191,46 +190,29 @@ impl DeclarationSymbolIdentity {
         backing: ImportedSymbolBacking,
         visibility: MemberVisibility,
     ) -> Self {
-        Self::Imported {
-            key,
-            containing_symbol,
-            backing,
-            visibility,
-        }
+        Self::Imported { key, containing_symbol, backing, visibility }
     }
 
     const fn visibility(&self) -> MemberVisibility {
         match self {
             Self::Source { visibility, .. } | Self::Imported { visibility, .. } => *visibility,
-            Self::InferredImplementationParameter { .. } | Self::CompilerKnown { .. } => {
-                MemberVisibility::Public
-            }
+            Self::InferredImplementationParameter { .. } | Self::CompilerKnown { .. } => MemberVisibility::Public,
         }
     }
 
     pub(crate) const fn containing_symbol(&self) -> AnySymbolId {
         match self {
-            Self::Source {
-                containing_symbol, ..
-            }
-            | Self::InferredImplementationParameter {
-                containing_symbol, ..
-            }
-            | Self::CompilerKnown {
-                containing_symbol, ..
-            }
-            | Self::Imported {
-                containing_symbol, ..
-            } => *containing_symbol,
+            Self::Source { containing_symbol, .. }
+            | Self::InferredImplementationParameter { containing_symbol, .. }
+            | Self::CompilerKnown { containing_symbol, .. }
+            | Self::Imported { containing_symbol, .. } => *containing_symbol,
         }
     }
 
     pub(crate) const fn source_declaration(&self) -> Option<DeclarationId> {
         match self {
             Self::Source { declaration, .. } => Some(*declaration),
-            Self::InferredImplementationParameter { .. }
-            | Self::CompilerKnown { .. }
-            | Self::Imported { .. } => None,
+            Self::InferredImplementationParameter { .. } | Self::CompilerKnown { .. } | Self::Imported { .. } => None,
         }
     }
 
@@ -255,9 +237,7 @@ impl DeclarationSymbolIdentity {
     const fn syntax_anchor(&self) -> Option<SyntaxAnchor> {
         match self {
             Self::Source { syntax, .. } => Some(*syntax),
-            Self::InferredImplementationParameter {
-                inference_sources, ..
-            } => inference_sources.first().copied(),
+            Self::InferredImplementationParameter { inference_sources, .. } => inference_sources.first().copied(),
             Self::CompilerKnown { .. } | Self::Imported { .. } => None,
         }
     }
@@ -265,9 +245,7 @@ impl DeclarationSymbolIdentity {
     fn imported_semantic_key<I: crate::ExactSymbolId>(&self) -> Option<ImportedSemanticKey<I>> {
         match self {
             Self::Imported { backing, .. } => Some(backing.semantic_key()),
-            Self::Source { .. }
-            | Self::InferredImplementationParameter { .. }
-            | Self::CompilerKnown { .. } => None,
+            Self::Source { .. } | Self::InferredImplementationParameter { .. } | Self::CompilerKnown { .. } => None,
         }
     }
 
@@ -281,9 +259,7 @@ impl DeclarationSymbolIdentity {
 
     fn inference_sources(&self) -> &[SyntaxAnchor] {
         match self {
-            Self::InferredImplementationParameter {
-                inference_sources, ..
-            } => inference_sources,
+            Self::InferredImplementationParameter { inference_sources, .. } => inference_sources,
             Self::Source { .. } | Self::CompilerKnown { .. } | Self::Imported { .. } => &[],
         }
     }
@@ -490,11 +466,7 @@ impl_callable_relationships!(
     TraitScopeExitFulfillmentSymbol,
 );
 
-impl_predicate_relationships!(
-    PredicateSymbol,
-    TraitPredicateMemberSymbol,
-    TraitPredicateFulfillmentSymbol,
-);
+impl_predicate_relationships!(PredicateSymbol, TraitPredicateMemberSymbol, TraitPredicateFulfillmentSymbol,);
 
 impl CallableOverloadSymbol {
     /// Returns unresolved overload-arm path anchors in source order.
@@ -850,9 +822,7 @@ impl CallableParameterSymbol {
     }
 
     /// Returns the synthesized provider identity when default syntax exists.
-    pub const fn default_provider(
-        &self,
-    ) -> Option<crate::CallableParameterDefaultProviderSymbolId> {
+    pub const fn default_provider(&self) -> Option<crate::CallableParameterDefaultProviderSymbolId> {
         self.relationships.default_provider
     }
 }
@@ -900,12 +870,7 @@ macro_rules! impl_defaultable_field {
     };
 }
 
-impl_defaultable_field!(
-    StructFieldSymbol,
-    structure,
-    crate::StructSymbolId,
-    crate::StructFieldDefaultProviderSymbolId
-);
+impl_defaultable_field!(StructFieldSymbol, structure, crate::StructSymbolId, crate::StructFieldDefaultProviderSymbolId);
 
 /// The synthesized receiver parameter of an instance-associated callable.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -922,12 +887,7 @@ impl ReceiverParameterSymbol {
         key: SymbolKey,
         owner: crate::CallableSymbolId,
     ) -> Self {
-        Self {
-            id,
-            key,
-            owner,
-            imported: None,
-        }
+        Self { id, key, owner, imported: None }
     }
 
     pub(crate) const fn new_imported(
@@ -936,12 +896,7 @@ impl ReceiverParameterSymbol {
         owner: crate::CallableSymbolId,
         imported: ImportedSymbolBacking,
     ) -> Self {
-        Self {
-            id,
-            key,
-            owner,
-            imported: Some(imported),
-        }
+        Self { id, key, owner, imported: Some(imported) }
     }
 
     /// Returns this receiver's exact compilation-local ID.
@@ -974,9 +929,7 @@ impl ReceiverParameterSymbol {
     }
 
     /// Returns the imported semantic key, when available.
-    pub fn imported_semantic_key(
-        &self,
-    ) -> Option<ImportedSemanticKey<crate::ReceiverParameterSymbolId>> {
+    pub fn imported_semantic_key(&self) -> Option<ImportedSemanticKey<crate::ReceiverParameterSymbolId>> {
         self.imported.map(ImportedSymbolBacking::semantic_key)
     }
 }

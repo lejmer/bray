@@ -153,12 +153,7 @@ impl CodegenCleanupRequirement {
         completion: TypeId,
         execution: CallableExecution,
     ) -> Self {
-        Self {
-            identity,
-            callable,
-            completion,
-            execution,
-        }
+        Self { identity, callable, completion, execution }
     }
 
     /// Returns the identity shared by admission and activation descriptors.
@@ -207,11 +202,7 @@ impl CodegenTerminatorMapping {
         block: MirBlockId,
         constants: impl IntoIterator<Item = ConstantValueId>,
     ) -> Self {
-        Self {
-            owner,
-            block,
-            constants: shared_slice(constants),
-        }
+        Self { owner, block, constants: shared_slice(constants) }
     }
 
     /// Returns the concrete definition containing the terminator.
@@ -247,10 +238,7 @@ impl CodegenOperationMapping {
     }
 
     /// Retains local requirements, with an empty slice representing a proven empty allowance.
-    pub fn with_outgoing_requirements(
-        mut self,
-        requirements: Option<Vec<CodegenCleanupRequirement>>,
-    ) -> Self {
+    pub fn with_outgoing_requirements(mut self, requirements: Option<Vec<CodegenCleanupRequirement>>) -> Self {
         self.outgoing_requirements = requirements.map(Arc::from);
 
         self
@@ -343,9 +331,7 @@ impl CodegenHelperMapping {
     }
 
     /// Returns checked requirements, distinguishing absent analysis from no effects.
-    pub const fn execution_requirements(
-        &self,
-    ) -> Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]> {
+    pub const fn execution_requirements(&self) -> Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]> {
         self.execution_requirements
     }
 

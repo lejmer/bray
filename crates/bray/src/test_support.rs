@@ -221,18 +221,13 @@ impl ProjectWorkspace {
 
         workspace.write("std/src/std.bray", "module std;\n");
 
-        workspace.write(
-            "std/tests/api/api.bray",
-            "module std.tests.api;\n\n@test\nfunc api_contract()\n{\n}\n",
-        );
+        workspace.write("std/tests/api/api.bray", "module std.tests.api;\n\n@test\nfunc api_contract()\n{\n}\n");
 
         workspace
     }
 
     fn new() -> Self {
-        Self {
-            directory: bray_testing::temporary_directory(),
-        }
+        Self { directory: bray_testing::temporary_directory() }
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -260,9 +255,8 @@ impl ProjectWorkspace {
     pub(crate) fn set_formatter_configuration(&self, configuration: &str) {
         let path = self.path().join("bray-workspace.json");
 
-        let source = std::fs::read_to_string(&path).unwrap_or_else(|error| {
-            panic!("test workspace manifest should be readable: {error:?}")
-        });
+        let source = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("test workspace manifest should be readable: {error:?}"));
 
         let mut manifest: serde_json::Value = serde_json::from_str(&source)
             .unwrap_or_else(|error| panic!("test workspace manifest should be valid: {error:?}"));
@@ -272,25 +266,18 @@ impl ProjectWorkspace {
         let source = serde_json::to_string_pretty(&manifest)
             .unwrap_or_else(|error| panic!("test workspace manifest should serialize: {error:?}"));
 
-        std::fs::write(path, source).unwrap_or_else(|error| {
-            panic!("test workspace manifest should be writable: {error:?}")
-        });
+        std::fs::write(path, source)
+            .unwrap_or_else(|error| panic!("test workspace manifest should be writable: {error:?}"));
     }
 
     pub(crate) fn write(&self, relative_path: &str, contents: &str) {
-        let path = relative_path
-            .split('/')
-            .fold(self.path().to_path_buf(), |path, part| path.join(part));
+        let path = relative_path.split('/').fold(self.path().to_path_buf(), |path, part| path.join(part));
 
-        let parent = path
-            .parent()
-            .unwrap_or_else(|| panic!("test file should have a parent"));
+        let parent = path.parent().unwrap_or_else(|| panic!("test file should have a parent"));
 
-        std::fs::create_dir_all(parent)
-            .unwrap_or_else(|error| panic!("test file parent should be created: {error:?}"));
+        std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("test file parent should be created: {error:?}"));
 
-        std::fs::write(path, contents)
-            .unwrap_or_else(|error| panic!("test file should be written: {error:?}"));
+        std::fs::write(path, contents).unwrap_or_else(|error| panic!("test file should be written: {error:?}"));
     }
 }
 

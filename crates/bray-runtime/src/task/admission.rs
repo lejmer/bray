@@ -45,8 +45,8 @@ impl TaskAdmission {
     pub fn new() -> Result<Self, TaskStartError> {
         let id = next_task_id()?;
 
-        let outgoing = crate::outgoing::OutgoingRecords::admit(6)
-            .map_err(|_| TaskStartError::OutgoingStorageUnavailable)?;
+        let outgoing =
+            crate::outgoing::OutgoingRecords::admit(6).map_err(|_| TaskStartError::OutgoingStorageUnavailable)?;
 
         Ok(Self { id, outgoing })
     }
@@ -59,7 +59,5 @@ fn next_task_id() -> Result<TaskId, TaskStartError> {
         })
         .map_err(|_| TaskStartError::IdentityExhausted)?;
 
-    NonZeroU64::new(id)
-        .map(TaskId)
-        .ok_or(TaskStartError::IdentityExhausted)
+    NonZeroU64::new(id).map(TaskId).ok_or(TaskStartError::IdentityExhausted)
 }

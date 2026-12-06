@@ -7,10 +7,7 @@ use bray_compilation::CompilationProfileReport;
 use super::super::compilation::external_invocation;
 use super::super::model::ToolInvocationReport;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the arguments record the exact application compiler inputs"
-)]
+#[expect(clippy::too_many_arguments, reason = "the arguments record the exact application compiler inputs")]
 pub(super) fn application_arguments(
     package: &str,
     product: &str,
@@ -87,10 +84,7 @@ fn arguments(input: BuildArguments<'_>) -> Vec<String> {
     }
 
     if let Some(standard_library) = input.standard_library {
-        arguments.extend([
-            "--standard-library-root".to_owned(),
-            crate::path::slash_separated(standard_library),
-        ]);
+        arguments.extend(["--standard-library-root".to_owned(), crate::path::slash_separated(standard_library)]);
     }
 
     arguments.extend([
@@ -109,17 +103,11 @@ fn arguments(input: BuildArguments<'_>) -> Vec<String> {
     ]);
 
     if let Some(runtime) = input.runtime {
-        arguments.extend([
-            "--runtime-artifact".to_owned(),
-            crate::path::slash_separated(runtime),
-        ]);
+        arguments.extend(["--runtime-artifact".to_owned(), crate::path::slash_separated(runtime)]);
     }
 
     if let Some(linker_map) = input.linker_map {
-        arguments.extend([
-            "--linker-map-output".to_owned(),
-            crate::path::slash_separated(linker_map),
-        ]);
+        arguments.extend(["--linker-map-output".to_owned(), crate::path::slash_separated(linker_map)]);
     }
 
     arguments.extend([
@@ -172,9 +160,8 @@ pub(super) fn run_profiled(
     command.args(arguments);
     xtask::command::require_success(command, description)?;
 
-    let profile_bytes = std::fs::read(profile)
-        .map_err(|error| format!("could not read {}: {error}", profile.display()))?;
+    let profile_bytes =
+        std::fs::read(profile).map_err(|error| format!("could not read {}: {error}", profile.display()))?;
 
-    serde_json::from_slice(&profile_bytes)
-        .map_err(|error| format!("could not decode compiler profile: {error}"))
+    serde_json::from_slice(&profile_bytes).map_err(|error| format!("could not decode compiler profile: {error}"))
 }

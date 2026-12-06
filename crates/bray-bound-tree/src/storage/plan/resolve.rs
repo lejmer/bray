@@ -25,8 +25,7 @@ pub(super) fn resolve_accesses(
                 resolve_storage_access(unit, access, root, identities, alternatives, &resolved)
             }
             crate::StorageAccessRoot::Recovery(_) => None,
-            borrow @ (crate::StorageAccessRoot::Borrow(_)
-            | crate::StorageAccessRoot::BorrowedStorage { .. }) => {
+            borrow @ (crate::StorageAccessRoot::Borrow(_) | crate::StorageAccessRoot::BorrowedStorage { .. }) => {
                 resolve_borrowed_access(unit, access, borrow, capabilities, &resolved)
             }
         };
@@ -57,33 +56,18 @@ fn resolve_borrowed_access(
         return None;
     }
 
-    let inherited = resolved
-        .get(capability.access().storage_index()?)?
-        .as_ref()?;
+    let inherited = resolved.get(capability.access().storage_index()?)?.as_ref()?;
 
     let (logical_root, logical_projections, paths) = match retained {
         None => (
             inherited.logical.root,
-            shared_slice(
-                inherited
-                    .logical
-                    .projections
-                    .iter()
-                    .chain(access.projections())
-                    .copied(),
-            ),
+            shared_slice(inherited.logical.projections.iter().chain(access.projections()).copied()),
             shared_slice(inherited.paths.iter().map(|path| StoragePath {
                 root: path.root,
-                projections: shared_slice(
-                    path.projections.iter().chain(access.projections()).copied(),
-                ),
+                projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
             })),
         ),
-        Some(storage) => (
-            storage,
-            shared_slice(access.projections().iter().copied()),
-            inherited.paths.clone(),
-        ),
+        Some(storage) => (storage, shared_slice(access.projections().iter().copied()), inherited.paths.clone()),
     };
 
     Some(ResolvedStorageAccess {
@@ -125,9 +109,7 @@ fn resolve_storage_access(
 
                 paths.extend(branch.paths.iter().map(|path| StoragePath {
                     root: path.root,
-                    projections: shared_slice(
-                        path.projections.iter().chain(access.projections()).copied(),
-                    ),
+                    projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
                 }));
             }
 

@@ -1,6 +1,6 @@
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition,
-    CallableTrust, ReceiverMode, TypeExpressionTemplate,
+    CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition, CallableTrust,
+    ReceiverMode, TypeExpressionTemplate,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

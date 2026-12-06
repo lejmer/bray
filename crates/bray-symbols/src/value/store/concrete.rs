@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 
 use super::super::{
-    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind,
-    DependencyContractTemplateId, GenericArgument, GenericSubstitutionId, SemanticValueStoreId,
-    TraitApplicationId, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, DependencyContractTemplateId,
+    GenericArgument, GenericSubstitutionId, SemanticValueStoreId, TraitApplicationId, TypeData, TypeId,
 };
 use super::table::SemanticTables;
 use crate::{SemanticReference, SemanticValue, SymbolIds};
@@ -16,11 +15,7 @@ pub(super) fn substitution_is_concrete(
     is_concrete(tables, store, ConcreteWork::Substitution(root))
 }
 
-pub(super) fn type_is_concrete(
-    tables: &SemanticTables,
-    store: SemanticValueStoreId,
-    root: TypeId,
-) -> bool {
+pub(super) fn type_is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: TypeId) -> bool {
     is_concrete(tables, store, ConcreteWork::Type(root))
 }
 
@@ -86,8 +81,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                 TypeData::Array { element, length } => {
                     if closed_terms {
                         pending.push(ConcreteWork::Term(*length, TermScope::Value));
-                    } else if !append_closed_array_length_type(tables, store, *length, &mut pending)
-                    {
+                    } else if !append_closed_array_length_type(tables, store, *length, &mut pending) {
                         return false;
                     }
 
@@ -103,9 +97,7 @@ fn is_concrete(tables: &SemanticTables, store: SemanticValueStoreId, root: Concr
                             pending.push(ConcreteWork::Term(term, TermScope::Value));
                         }
                         GenericArgument::Constant(term) => {
-                            let ConstantTermData::Value(value) =
-                                tables.constant_terms.get(store, term)
-                            else {
+                            let ConstantTermData::Value(value) = tables.constant_terms.get(store, term) else {
                                 return false;
                             };
 

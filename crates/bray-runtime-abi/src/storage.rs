@@ -10,11 +10,7 @@ pub struct NativeCleanupStorageShape {
 impl NativeCleanupStorageShape {
     /// Creates a boundary descriptor. Admission checks its layout before reserving bytes.
     pub const fn new(identity: [u8; 32], bytes: usize, alignment: usize) -> Self {
-        Self {
-            identity,
-            bytes,
-            alignment,
-        }
+        Self { identity, bytes, alignment }
     }
     /// Returns the immutable semantic identity described by this layout.
     pub const fn identity(self) -> [u8; 32] {
@@ -47,13 +43,7 @@ pub struct NativeCleanupStorageLease {
 impl NativeCleanupStorageLease {
     /// Creates caller-owned output storage with no live reservation.
     pub const fn empty() -> Self {
-        Self {
-            domain: 0,
-            shape: 0,
-            slot: 0,
-            epoch: 0,
-            address: 0,
-        }
+        Self { domain: 0, shape: 0, slot: 0, epoch: 0, address: 0 }
     }
 
     /// Returns the address carried by this lease, without granting access authority.

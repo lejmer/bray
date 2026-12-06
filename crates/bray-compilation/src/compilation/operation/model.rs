@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundOperator, BoundUnitKey, ConversionTarget, SelectedConversion,
-    SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    BoundExpressionId, BoundOperator, BoundUnitKey, ConversionTarget, SelectedConversion, SelectedOperation,
+    SemanticSelection, SemanticSelectionEntry,
 };
 use bray_checker::{
-    CompilerKnownOperationEvidence, ImplementationSelectionEvidence, OperationCandidate,
-    OperationCandidateState,
+    CompilerKnownOperationEvidence, ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState,
 };
 use bray_symbols::{SymbolKey, TypeId};
 
@@ -23,10 +22,7 @@ pub(in crate::compilation) struct OperationSubject {
 }
 
 impl OperationSubject {
-    pub(in crate::compilation) const fn new(
-        unit: BoundUnitKey,
-        expression: BoundExpressionId,
-    ) -> Self {
+    pub(in crate::compilation) const fn new(unit: BoundUnitKey, expression: BoundExpressionId) -> Self {
         Self { unit, expression }
     }
 
@@ -94,11 +90,7 @@ impl ConversionPlan {
         }
     }
 
-    pub(super) fn composite(
-        source: TypeId,
-        target: TypeId,
-        children: impl IntoIterator<Item = Self>,
-    ) -> Self {
+    pub(super) fn composite(source: TypeId, target: TypeId, children: impl IntoIterator<Item = Self>) -> Self {
         let mut conversions = Vec::new();
         let mut implementation_selections = Vec::new();
         let mut compiler_known_operations = Vec::new();
@@ -110,11 +102,7 @@ impl ConversionPlan {
         }
 
         Self {
-            conversion: SelectedConversion::new(
-                source,
-                target,
-                ConversionTarget::Composite(conversions.into()),
-            ),
+            conversion: SelectedConversion::new(source, target, ConversionTarget::Composite(conversions.into())),
             implementation_selections: unique_conversion_evidence(
                 implementation_selections,
                 ImplementationSelectionEvidence::requirement,
@@ -219,8 +207,6 @@ impl SemanticResolution {
 
     pub(in crate::compilation) fn selection_entry(&self) -> Option<SemanticSelectionEntry> {
         // The operation selection retains its result while the type input owns the table entry.
-        self.selection
-            .clone()
-            .map(|selection| SemanticSelectionEntry::new(self.expression, selection))
+        self.selection.clone().map(|selection| SemanticSelectionEntry::new(self.expression, selection))
     }
 }

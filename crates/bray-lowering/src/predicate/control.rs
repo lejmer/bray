@@ -1,8 +1,8 @@
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateShortCircuitKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
-    MirPlace, MirRuntimeReference, MirStorageKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
+    MirRuntimeReference, MirStorageKind, MirTerminatorKind,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
@@ -28,16 +28,16 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let (block, condition) = self.node(block, condition)?;
 
-        if let MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(selected),
-            ..
-        } = &condition
-        {
+        if let MirOperand::Immediate { value: MirImmediateValue::Boolean(selected), .. } = &condition {
             let mut outputs = Vec::with_capacity(states.len());
 
             let result = self.conditional_value(
                 block,
-                if *selected { when_true } else { when_false },
+                if *selected {
+                    when_true
+                } else {
+                    when_false
+                },
                 condition_node,
                 *selected,
                 states,
@@ -51,8 +51,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let excluded = |node: CheckedTemplateNodeId| {
             matches!(
-                self.template.nodes()[usize::try_from(node.raw()).expect("checked node fits host")]
-                    .operation(),
+                self.template.nodes()[usize::try_from(node.raw()).expect("checked node fits host")].operation(),
                 bray_bound_tree::CheckedTemplateOperation::Unreachable
             )
         };
@@ -60,10 +59,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let (true_excluded, false_excluded) = (excluded(when_true), excluded(when_false));
 
         if true_excluded || false_excluded {
-            assert!(
-                !(true_excluded && false_excluded),
-                "admitted predicate conditional retains a normal result path"
-            );
+            assert!(!(true_excluded && false_excluded), "admitted predicate conditional retains a normal result path");
 
             let (success, failure) = self.branch_blocks(block, condition)?;
 
@@ -77,14 +73,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             let mut outputs = Vec::with_capacity(states.len());
 
-            let result = self.conditional_value(
-                continued,
-                value,
-                condition_node,
-                !true_excluded,
-                states,
-                &mut outputs,
-            )?;
+            let result =
+                self.conditional_value(continued, value, condition_node, !true_excluded, states, &mut outputs)?;
 
             self.outputs.insert(owner, outputs);
 
@@ -99,24 +89,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             condition,
             ty,
             |lowerer, block| {
-                lowerer.conditional_value(
-                    block,
-                    when_true,
-                    condition_node,
-                    true,
-                    states,
-                    &mut true_states,
-                )
+                lowerer.conditional_value(block, when_true, condition_node, true, states, &mut true_states)
             },
             |lowerer, block| {
-                lowerer.conditional_value(
-                    block,
-                    when_false,
-                    condition_node,
-                    false,
-                    states,
-                    &mut false_states,
-                )
+                lowerer.conditional_value(block, when_false, condition_node, false, states, &mut false_states)
             },
         )?;
 
@@ -125,10 +101,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             .zip(false_states)
             .map(|(left, right)| match (left, right) {
                 (Some(left), Some(right)) => {
-                    assert_eq!(
-                        left, right,
-                        "conditional owner retains one private storage home"
-                    );
+                    assert_eq!(left, right, "conditional owner retains one private storage home");
 
                     Some(left)
                 }
@@ -163,7 +136,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let (mut block, value) = self.node(block, value)?;
 
         for (left, right) in states {
-            let state = if selected { left } else { right };
+            let state = if selected {
+                left
+            } else {
+                right
+            };
 
             outputs.push(if let Some(state) = state {
                 let (continued, state) = self.node(block, *state)?;
@@ -174,10 +151,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     panic!("changed owner retains its private storage: {state:?}");
                 };
 
-                assert!(
-                    self.private_homes.contains(&place.storage()),
-                    "owner state uses invocation-private storage"
-                );
+                assert!(self.private_homes.contains(&place.storage()), "owner state uses invocation-private storage");
 
                 Some(state)
             } else {
@@ -230,11 +204,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         when_true: impl FnOnce(&mut Self, MirBlockId) -> Result<(MirBlockId, MirOperand), C::Error>,
         when_false: impl FnOnce(&mut Self, MirBlockId) -> Result<(MirBlockId, MirOperand), C::Error>,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        if let MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(selected),
-            ..
-        } = &condition
-        {
+        if let MirOperand::Immediate { value: MirImmediateValue::Boolean(selected), .. } = &condition {
             return if *selected {
                 when_true(self, block)
             } else {
@@ -244,10 +214,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let (success, failure) = self.branch_blocks(block, condition)?;
 
-        let join = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let join = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
         let retained = self.inserted.len();
 
@@ -264,15 +231,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let when_false = self.convert(failure, when_false, common)?;
         let value = self.parameter(join, common)?;
 
-        self.terminate(
-            success,
-            MirTerminatorKind::Goto(MirEdge::new(join, [when_true])),
-        )?;
+        self.terminate(success, MirTerminatorKind::Goto(MirEdge::new(join, [when_true])))?;
 
-        self.terminate(
-            failure,
-            MirTerminatorKind::Goto(MirEdge::new(join, [when_false])),
-        )?;
+        self.terminate(failure, MirTerminatorKind::Goto(MirEdge::new(join, [when_false])))?;
 
         Ok((join, MirOperand::Value(value)))
     }
@@ -282,15 +243,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         block: MirBlockId,
         condition: MirOperand,
     ) -> Result<(MirBlockId, MirBlockId), C::Error> {
-        let success = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let success = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let failure = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let failure = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
         self.terminate(
             block,
@@ -306,16 +261,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
     pub(super) fn rewind_values(&mut self, retained: usize) {
         while self.inserted.len() > retained {
-            let id = self
-                .inserted
-                .pop()
-                .expect("branch cache contains its newly inserted value");
+            let id = self.inserted.pop().expect("branch cache contains its newly inserted value");
 
             self.outputs.remove(&id);
 
-            self.values
-                .remove(&id)
-                .expect("branch-local value is retained until its branch ends");
+            self.values.remove(&id).expect("branch-local value is retained until its branch ends");
         }
     }
 
@@ -334,10 +284,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         subject: MirOperand,
         variant: bray_symbols::UnionVariantSymbolId,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let join = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let join = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
         let result = self.parameter(join, self.boolean)?;
 
@@ -377,13 +324,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let mut parameters = parameters.into_iter();
 
         let call = call.try_map_inputs(|value| {
-            self.convert(
-                block,
-                value.clone(),
-                parameters
-                    .next()
-                    .expect("checked argument has its formal parameter"),
-            )
+            self.convert(block, value.clone(), parameters.next().expect("checked argument has its formal parameter"))
         })?;
 
         let fallible = call.may_propagate_panic();
@@ -393,46 +334,27 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return Ok((block, value));
         }
 
-        let report_type = self
-            .context
-            .representation_type(RepresentationRole::PanicReport)?;
+        let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
-        let storage = self
-            .builder
-            .push_storage(self.source.clone(), MirStorageKind::Temporary, report_type)
-            .map_err(capacity)?;
+        let storage =
+            self.builder.push_storage(self.source.clone(), MirStorageKind::Temporary, report_type).map_err(capacity)?;
 
         let report = MirPlace::new(storage, [], report_type);
 
-        let panicked = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let panicked = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let cancelled = self
-            .builder
-            .push_block(self.source.clone(), MirBlockKind::Ordinary)
-            .map_err(capacity)?;
+        let cancelled = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
 
-        let runtime = MirRuntimeReference::new(
-            RuntimeAbiRole::PanicPropagation,
-            self.builder.target().runtime_abi(),
-        );
+        let runtime = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, self.builder.target().runtime_abi());
 
         self.terminate(
             panicked,
-            MirTerminatorKind::PropagatePanic {
-                report: MirOperand::Move(report.clone()),
-                runtime,
-            },
+            MirTerminatorKind::PropagatePanic { report: MirOperand::Move(report.clone()), runtime },
         )?;
 
         self.terminate(
             cancelled,
-            MirTerminatorKind::PropagateCancellation {
-                report: MirOperand::Move(report.clone()),
-                runtime,
-            },
+            MirTerminatorKind::PropagateCancellation { report: MirOperand::Move(report.clone()), runtime },
         )?;
 
         let (continued, value) = crate::continuation::check_call_outcome(

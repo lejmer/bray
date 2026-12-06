@@ -72,12 +72,7 @@ impl TypeInferenceContext {
         Some(id)
     }
 
-    pub(super) fn add_evidence(
-        &mut self,
-        id: InferenceTypeId,
-        ty: TypeId,
-        expression: BoundExpressionId,
-    ) {
+    pub(super) fn add_evidence(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
         let root = self.find(id);
 
         let Some(index) = root.to_index() else {
@@ -104,12 +99,7 @@ impl TypeInferenceContext {
         }
     }
 
-    pub(super) fn add_expectation(
-        &mut self,
-        id: InferenceTypeId,
-        ty: TypeId,
-        expression: BoundExpressionId,
-    ) {
+    pub(super) fn add_expectation(&mut self, id: InferenceTypeId, ty: TypeId, expression: BoundExpressionId) {
         let root = self.find(id);
 
         let Some(index) = root.to_index() else {
@@ -118,11 +108,7 @@ impl TypeInferenceContext {
 
         let expectation = TypeExpectation { expression, ty };
 
-        if !self.nodes[index]
-            .expectations
-            .iter()
-            .any(|current| current.expression == expression && current.ty == ty)
-        {
+        if !self.nodes[index].expectations.iter().any(|current| current.expression == expression && current.ty == ty) {
             self.nodes[index].expectations.push(expectation);
             self.revision = self.revision.saturating_add(1);
         }
@@ -145,12 +131,7 @@ impl TypeInferenceContext {
         self.implicit_compatibilities.insert((expected, actual));
     }
 
-    pub(super) fn unify(
-        &mut self,
-        left: InferenceTypeId,
-        right: InferenceTypeId,
-        expression: BoundExpressionId,
-    ) {
+    pub(super) fn unify(&mut self, left: InferenceTypeId, right: InferenceTypeId, expression: BoundExpressionId) {
         let mut left = self.find(left);
         let mut right = self.find(right);
 
@@ -189,9 +170,7 @@ impl TypeInferenceContext {
         let right_expectations = std::mem::take(&mut self.nodes[right_index].expectations);
         let right_recovered = self.nodes[right_index].is_recovered;
 
-        self.nodes[left_index]
-            .expectations
-            .extend(right_expectations);
+        self.nodes[left_index].expectations.extend(right_expectations);
 
         self.nodes[left_index].is_recovered |= right_recovered;
 
@@ -281,24 +260,11 @@ impl TypeInferenceContext {
         }
     }
 
-    pub(super) fn add_directional_conflict(
-        &mut self,
-        expression: BoundExpressionId,
-        expected: TypeId,
-        actual: TypeId,
-    ) {
-        self.conflicts.push(TypeConflict {
-            expression,
-            expected,
-            actual,
-            is_directional: true,
-        });
+    pub(super) fn add_directional_conflict(&mut self, expression: BoundExpressionId, expected: TypeId, actual: TypeId) {
+        self.conflicts.push(TypeConflict { expression, expected, actual, is_directional: true });
     }
 
-    pub(super) fn check_expectations(
-        &mut self,
-        expressions: &[(BoundExpressionId, InferenceTypeId)],
-    ) {
+    pub(super) fn check_expectations(&mut self, expressions: &[(BoundExpressionId, InferenceTypeId)]) {
         let mut checked = vec![false; self.nodes.len()];
 
         for &(_, id) in expressions {
@@ -345,11 +311,7 @@ impl TypeInferenceContext {
     pub(super) fn finish(
         mut self,
         expressions: &[(BoundExpressionId, InferenceTypeId)],
-    ) -> (
-        Vec<(BoundExpressionId, ExpressionTypeResult)>,
-        Vec<TypeConflict>,
-        Vec<BoundExpressionId>,
-    ) {
+    ) -> (Vec<(BoundExpressionId, ExpressionTypeResult)>, Vec<TypeConflict>, Vec<BoundExpressionId>) {
         self.check_expectations(expressions);
 
         self.conflicts.sort_unstable();
@@ -382,12 +344,9 @@ impl TypeInferenceContext {
                 let index = root.to_index();
                 let node = index.and_then(|index| self.nodes.get(index));
 
-                let ty = node
-                    .and_then(|node| node.evidence)
-                    .unwrap_or(self.error_type);
+                let ty = node.and_then(|node| node.evidence).unwrap_or(self.error_type);
 
-                let recovered =
-                    node.is_none_or(|node| node.is_recovered || node.evidence.is_none());
+                let recovered = node.is_none_or(|node| node.is_recovered || node.evidence.is_none());
 
                 let status = if recovered {
                     ExpressionTypeStatus::Recovered
@@ -424,12 +383,7 @@ impl TypeInferenceContext {
         root
     }
 
-    fn merge_evidence(
-        &mut self,
-        current: TypeId,
-        incoming: TypeId,
-        expression: BoundExpressionId,
-    ) -> (TypeId, bool) {
+    fn merge_evidence(&mut self, current: TypeId, incoming: TypeId, expression: BoundExpressionId) -> (TypeId, bool) {
         if current == incoming || incoming == self.never_type {
             return (current, false);
         }

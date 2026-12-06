@@ -32,10 +32,7 @@ impl SemanticRecordIndex {
         validate: impl FnOnce() -> Result<RecordTableFrame, InterfaceValidationError>,
     ) -> Result<RecordTableFrame, InterfaceValidationError> {
         let table = {
-            let mut tables = self
-                .tables
-                .lock()
-                .expect("immutable semantic record index lock must remain available");
+            let mut tables = self.tables.lock().expect("immutable semantic record index lock must remain available");
 
             Arc::clone(tables.entry((section, offset)).or_default())
         };

@@ -2,16 +2,9 @@ use std::path::Path;
 
 use bray_codegen::{ArtifactContent, ArtifactDigest};
 
-use crate::{
-    ArtifactContribution, ArtifactKind, ArtifactProducer, EmissionOutcome, EmissionPlan,
-    EmissionStatus,
-};
+use crate::{ArtifactContribution, ArtifactKind, ArtifactProducer, EmissionOutcome, EmissionPlan, EmissionStatus};
 
-pub(super) fn contribution(
-    plan: &EmissionPlan,
-    bytes: &[u8],
-    digest: Option<ArtifactDigest>,
-) -> ArtifactContribution {
+pub(super) fn contribution(plan: &EmissionPlan, bytes: &[u8], digest: Option<ArtifactDigest>) -> ArtifactContribution {
     contribution_for(plan, ArtifactKind::DependencyMetadata, bytes, digest, None)
 }
 
@@ -22,10 +15,7 @@ pub(super) fn contribution_for(
     digest: Option<ArtifactDigest>,
     producer: Option<ArtifactProducer>,
 ) -> ArtifactContribution {
-    let Some(planned) = plan
-        .published_artifacts()
-        .find(|artifact| artifact.id().kind() == kind)
-    else {
+    let Some(planned) = plan.published_artifacts().find(|artifact| artifact.id().kind() == kind) else {
         panic!("test plan must publish the requested artifact kind");
     };
 
@@ -45,20 +35,14 @@ pub(super) fn assert_complete_artifact(outcome: &EmissionOutcome, expected: &[u8
         panic!("test artifact length must fit the publication contract");
     };
 
-    assert!(
-        matches!(outcome.status(), EmissionStatus::Complete),
-        "unexpected emission outcome: {outcome:#?}"
-    );
+    assert!(matches!(outcome.status(), EmissionStatus::Complete), "unexpected emission outcome: {outcome:#?}");
 
     assert!(outcome.diagnostics().is_empty());
 
     assert_eq!(artifacts.artifacts().len(), 1);
     assert_eq!(artifacts.artifacts()[0].byte_len(), expected_len);
 
-    assert_eq!(
-        artifacts.artifacts()[0].digest().bytes(),
-        blake3::hash(expected).as_bytes()
-    );
+    assert_eq!(artifacts.artifacts()[0].digest().bytes(), blake3::hash(expected).as_bytes());
 }
 
 pub(super) fn file_bytes(path: &Path) -> Vec<u8> {

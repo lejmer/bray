@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundPatternKind, BoundPatternLiteral, BoundPatternMode, BoundPatternTarget,
-};
+use bray_bound_tree::{BoundPatternKind, BoundPatternLiteral, BoundPatternMode, BoundPatternTarget};
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::SymbolName;
 use bray_syntax::{CasePatternSyntax, IrrefutablePatternSyntax, SourceSyntaxNode, SyntaxToken};
@@ -29,12 +27,7 @@ pub(super) fn pattern_kind(
         BoundPatternKind::Alternative
     } else if is_binding {
         BoundPatternKind::Binding
-    } else if matches!(
-        target,
-        Some(BoundPatternTarget::Surface(
-            bray_symbols::AnySymbolId::UnionVariant(_)
-        ))
-    ) {
+    } else if matches!(target, Some(BoundPatternTarget::Surface(bray_symbols::AnySymbolId::UnionVariant(_)))) {
         BoundPatternKind::Variant
     } else if target.is_some() {
         BoundPatternKind::Path
@@ -115,10 +108,7 @@ macro_rules! impl_pattern_syntax {
                     tokens.next().is_none().then_some(first)
                 });
 
-                self.dot_token()
-                    .is_none()
-                    .then(|| self.identifier_token().or(path_token))
-                    .flatten()
+                self.dot_token().is_none().then(|| self.identifier_token().or(path_token)).flatten()
             }
 
             fn first_path(&self) -> Option<bray_syntax::PathSyntax> {
@@ -126,14 +116,12 @@ macro_rules! impl_pattern_syntax {
             }
 
             fn pattern_name(&self) -> Option<SymbolName> {
-                self.identifier_token()
-                    .and_then(|token| symbol_name(self.source(), &token))
-                    .or_else(|| {
-                        self.paths()
-                            .next()
-                            .and_then(|path| path.identifier_tokens().last())
-                            .and_then(|token| symbol_name(self.source(), &token))
-                    })
+                self.identifier_token().and_then(|token| symbol_name(self.source(), &token)).or_else(|| {
+                    self.paths()
+                        .next()
+                        .and_then(|path| path.identifier_tokens().last())
+                        .and_then(|token| symbol_name(self.source(), &token))
+                })
             }
 
             fn pattern_literal(&self) -> Option<BoundPatternLiteral> {
@@ -211,9 +199,7 @@ pub(super) struct BindingOccurrence {
     pub(super) is_recovered: bool,
 }
 
-pub(super) fn case_alternative_binding_occurrences(
-    syntax: &CasePatternSyntax,
-) -> Vec<Vec<BindingOccurrence>> {
+pub(super) fn case_alternative_binding_occurrences(syntax: &CasePatternSyntax) -> Vec<Vec<BindingOccurrence>> {
     if syntax.alternative_separator_tokens().next().is_none() {
         return Vec::new();
     }
@@ -230,10 +216,7 @@ pub(super) fn case_alternative_binding_occurrences(
         .collect()
 }
 
-fn collect_case_binding_occurrences(
-    syntax: &CasePatternSyntax,
-    occurrences: &mut Vec<BindingOccurrence>,
-) {
+fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mut Vec<BindingOccurrence>) {
     if let Some(token) = syntax.simple_binding_token() {
         push_binding_occurrence(syntax, SyntaxAnchor::from_node(syntax), token, occurrences);
     }
@@ -276,9 +259,5 @@ fn push_binding_occurrence(
         return;
     };
 
-    occurrences.push(BindingOccurrence {
-        name,
-        anchor,
-        is_recovered: anchor.is_recovered(),
-    });
+    occurrences.push(BindingOccurrence { name, anchor, is_recovered: anchor.is_recovered() });
 }

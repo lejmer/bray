@@ -2,10 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause,
-    AsyncStorageRequirement,
-    StorageAccessId, StorageCleanupType, StorageIdentityId, StoragePlan, StorageScope,
-    storage_identity_transfers_at_unit_exit,
+    AsyncStorageCleanupRequirement, AsyncStorageExitRecoveryCause, AsyncStorageRequirement, StorageAccessId,
+    StorageCleanupType, StorageIdentityId, StoragePlan, StorageScope, storage_identity_transfers_at_unit_exit,
 };
 use bray_diagnostics::DiagnosticBag;
 
@@ -49,7 +47,12 @@ impl StorageCleanupRequirements {
             }
         }
 
-        Self { entries: entries.into(), early_retirement, replacements, scopes }
+        Self {
+            entries: entries.into(),
+            early_retirement,
+            replacements,
+            scopes,
+        }
     }
 
     pub(crate) fn entries(&self) -> &[AsyncStorageRequirement] {
@@ -57,7 +60,8 @@ impl StorageCleanupRequirements {
     }
 
     pub(crate) fn get(&self, identity: StorageIdentityId) -> Option<&AsyncStorageRequirement> {
-        self.entries.get(usize::try_from(identity.ordinal()).ok()?)
+        self.entries
+            .get(usize::try_from(identity.ordinal()).ok()?)
             .filter(|requirement| requirement.identity() == identity)
     }
 
@@ -77,10 +81,16 @@ impl StorageCleanupRequirements {
         self.replacements.keys().copied()
     }
 
-    pub(crate) fn scope_candidates(&self, scope: StorageScope) -> impl DoubleEndedIterator<Item = StorageIdentityId> + '_ {
+    pub(crate) fn scope_candidates(
+        &self,
+        scope: StorageScope,
+    ) -> impl DoubleEndedIterator<Item = StorageIdentityId> + '_ {
         let abandoned = match scope {
-            StorageScope::AbandonedTransfer { value, .. } if self.get(value)
-                .is_some_and(|owner| owner.cleanup() != AsyncStorageCleanupRequirement::None) => Some(value),
+            StorageScope::AbandonedTransfer { value, .. }
+                if self.get(value).is_some_and(|owner| owner.cleanup() != AsyncStorageCleanupRequirement::None) =>
+            {
+                Some(value)
+            }
             _ => None,
         };
 
@@ -119,7 +129,8 @@ where
     for requirement in requirements.entries() {
         if requirement.owner().is_some()
             && requirement.cleanup() == AsyncStorageCleanupRequirement::None
-            && let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) = storage.identity(requirement.identity())
+            && let Some(bray_bound_tree::StorageIdentity::Temporary(expression)) =
+                storage.identity(requirement.identity())
             && !matches!(
                 request.unit().tree().expression(expression),
                 Some(bray_bound_tree::BoundExpression::Assignment(_))
@@ -131,24 +142,16 @@ where
 
     let mut replacements = BTreeMap::new();
 
-    for plan in storage
-        .access_plans()
-        .iter()
-        .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
+    for plan in
+        storage.access_plans().iter().filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
     {
         let free = requirements.replacement(plan.access()) == AsyncStorageCleanupRequirement::None;
 
-        replacements
-            .entry(plan.expression())
-            .and_modify(|previous| *previous &= free)
-            .or_insert(free);
+        replacements.entry(plan.expression()).and_modify(|previous| *previous &= free).or_insert(free);
     }
 
-    cleanup_free_operations.extend(
-        replacements
-            .into_iter()
-            .filter_map(|(expression, free)| free.then_some(expression)),
-    );
+    cleanup_free_operations
+        .extend(replacements.into_iter().filter_map(|(expression, free)| free.then_some(expression)));
 
     // Lowering secures an owner's cleanup capacity before publishing the constructed value.
     // Static formation admits its materialized owners separately.
@@ -156,17 +159,16 @@ where
 
     if !request.unit().key().is_static_initializer() {
         for entry in selections.entries() {
-            let ty = match entry.selection() {
-                bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Construction(construction),
-                ) => construction.result_type(),
-                bray_bound_tree::SemanticSelection::Operation(
-                    bray_bound_tree::SelectedOperation::Member(member),
-                ) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)) => {
-                    member.result_type()
-                }
-                _ => continue,
-            };
+            let ty =
+                match entry.selection() {
+                    bray_bound_tree::SemanticSelection::Operation(
+                        bray_bound_tree::SelectedOperation::Construction(construction),
+                    ) => construction.result_type(),
+                    bray_bound_tree::SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(
+                        member,
+                    )) if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)) => member.result_type(),
+                    _ => continue,
+                };
 
             if cleanup_shapes.requirement(ty)? != AsyncStorageCleanupRequirement::None {
                 admitting_operations.insert(entry.expression());
@@ -177,11 +179,7 @@ where
     Ok((requirements, cleanup_free_operations, admitting_operations))
 }
 
-type PreparedCleanup = (
-    Arc<[AsyncStorageRequirement]>,
-    Vec<StorageCleanupType>,
-    DiagnosticBag,
-);
+type PreparedCleanup = (Arc<[AsyncStorageRequirement]>, Vec<StorageCleanupType>, DiagnosticBag);
 
 pub(in crate::asynchronous) fn prepare_cleanup<C>(
     cleanup_shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
@@ -189,10 +187,12 @@ pub(in crate::asynchronous) fn prepare_cleanup<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let requirements = cleanup_shapes.requirements.as_ref()
-        .expect("async analysis consumes the prepared storage requirements");
+    let requirements =
+        cleanup_shapes.requirements.as_ref().expect("async analysis consumes the prepared storage requirements");
 
-    let mut cleanup_types = cleanup_shapes.storage_cleanup_types.iter()
+    let mut cleanup_types = cleanup_shapes
+        .storage_cleanup_types
+        .iter()
         .filter(|(ty, _)| !cleanup_shapes.cleanup_types.contains_key(ty))
         .map(|(_, cleanup)| cleanup)
         .chain(cleanup_shapes.cleanup_types.values())
@@ -201,11 +201,7 @@ where
 
     cleanup_types.sort_unstable_by_key(StorageCleanupType::ty);
 
-    (
-        Arc::clone(&requirements.entries),
-        cleanup_types,
-        std::mem::take(&mut cleanup_shapes.diagnostics),
-    )
+    (Arc::clone(&requirements.entries), cleanup_types, std::mem::take(&mut cleanup_shapes.diagnostics))
 }
 
 fn storage_requirements<C>(
@@ -222,9 +218,7 @@ where
 
     for plan in storage.access_plans() {
         if plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment {
-            let ty = storage.access(plan.access())
-                .expect("assignment retains its checked destination")
-                .reached_type();
+            let ty = storage.access(plan.access()).expect("assignment retains its checked destination").reached_type();
 
             if let std::collections::btree_map::Entry::Vacant(entry) = replacements.entry(plan.access()) {
                 entry.insert(cleanup_shapes.requirement(ty)?);
@@ -235,10 +229,7 @@ where
             && !storage.is_root_access(plan.access())
             && let Some(identity) = storage.root_identity(plan.access())
         {
-            moved_by_identity
-                .entry(identity)
-                .or_default()
-                .insert(plan.access());
+            moved_by_identity.entry(identity).or_default().insert(plan.access());
         }
     }
 
@@ -255,15 +246,13 @@ where
         let owned = slot.is_invocation_owned(storage.kind());
 
         let mut cleanup = match (root, ty) {
-            (None, _) => AsyncStorageCleanupRequirement::Recovered(
-                AsyncStorageExitRecoveryCause::UnavailableRootAccess,
-            ),
-            (_, None) => AsyncStorageCleanupRequirement::Recovered(
-                AsyncStorageExitRecoveryCause::UnavailableCleanupShape,
-            ),
-            (Some(_), Some(_)) if !owned => {
-                AsyncStorageCleanupRequirement::None
+            (None, _) => {
+                AsyncStorageCleanupRequirement::Recovered(AsyncStorageExitRecoveryCause::UnavailableRootAccess)
             }
+            (_, None) => {
+                AsyncStorageCleanupRequirement::Recovered(AsyncStorageExitRecoveryCause::UnavailableCleanupShape)
+            }
+            (Some(_), Some(_)) if !owned => AsyncStorageCleanupRequirement::None,
             (Some(_), Some(ty)) => cleanup_shapes.requirement(ty)?,
         };
 
@@ -300,39 +289,32 @@ where
             .filter_map(|access| storage.resolved_projections(*access))
             .collect::<Vec<_>>();
 
-        let destructor = bray_bound_tree::storage_identity_is_destructor_receiver(
-            request.unit(),
-            storage,
-            identity,
-        );
+        let destructor = bray_bound_tree::storage_identity_is_destructor_receiver(request.unit(), storage, identity);
 
         let parts = match (ty, root.and_then(|access| storage.access(access))) {
-            (Some(ty), Some(root)) if destructor || !moved.is_empty() => cleanup_shapes
-                .represented_parts(
-                    ty,
-                    &moved,
-                    if destructor {
-                        CleanupExpansion::DestructorReceiver
-                    } else {
-                        CleanupExpansion::MovedPaths
-                    },
-                    root.source(),
-                )?,
+            (Some(ty), Some(root)) if destructor || !moved.is_empty() => cleanup_shapes.represented_parts(
+                ty,
+                &moved,
+                if destructor {
+                    CleanupExpansion::DestructorReceiver
+                } else {
+                    CleanupExpansion::MovedPaths
+                },
+                root.source(),
+            )?,
             _ => None,
         };
 
         if destructor {
             cleanup = match &parts {
                 Some(parts) => cleanup_requirement(CleanupShape {
-                    cancellation: parts
-                        .iter()
-                        .any(|part| part.phases().includes_cancellation()),
+                    cancellation: parts.iter().any(|part| part.phases().includes_cancellation()),
                     lifecycle: parts.iter().any(|part| part.phases().includes_lifecycle()),
                     ..CleanupShape::default()
                 }),
-                None => AsyncStorageCleanupRequirement::Recovered(
-                    AsyncStorageExitRecoveryCause::UnavailablePartialCleanup,
-                ),
+                None => {
+                    AsyncStorageCleanupRequirement::Recovered(AsyncStorageExitRecoveryCause::UnavailablePartialCleanup)
+                }
             };
         }
 
@@ -352,8 +334,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
     pub(crate) fn storage_requirements(
         &mut self,
         storage: &StoragePlan,
-    ) -> Result<Arc<StorageCleanupRequirements>, CheckerQueryError<C::UpstreamError>>
-    {
+    ) -> Result<Arc<StorageCleanupRequirements>, CheckerQueryError<C::UpstreamError>> {
         if let Some(requirements) = &self.requirements {
             return Ok(Arc::clone(requirements));
         }

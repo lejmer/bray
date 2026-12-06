@@ -2,9 +2,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRetainedGenerationProblem,
-    DiagnosticStorageOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRetainedGenerationProblem, DiagnosticStorageOperation, SeverityKind,
 };
 
 /// Filesystem operation that failed while maintaining managed build storage.
@@ -102,20 +101,11 @@ pub struct StorageError {
 
 impl StorageError {
     pub(crate) fn new(path: &Path, kind: StorageErrorKind) -> Self {
-        Self {
-            path: path.to_owned(),
-            kind,
-        }
+        Self { path: path.to_owned(), kind }
     }
 
     pub(crate) fn io(path: &Path, operation: StorageOperation, error: io::Error) -> Self {
-        Self::new(
-            path,
-            StorageErrorKind::Io {
-                operation,
-                cause: error.kind(),
-            },
-        )
+        Self::new(path, StorageErrorKind::Io { operation, cause: error.kind() })
     }
 
     pub(crate) fn json(path: &Path, error: serde_json::Error) -> Self {
@@ -129,32 +119,24 @@ impl StorageError {
         )
     }
 
-    pub(crate) fn content(
-        path: &Path,
-        error: crate::artifact::content::ContentValidationError,
-    ) -> Self {
+    pub(crate) fn content(path: &Path, error: crate::artifact::content::ContentValidationError) -> Self {
         use crate::artifact::content::ContentValidationError;
 
         match error {
             ContentValidationError::Cancelled => Self::new(path, StorageErrorKind::Cancelled),
-            ContentValidationError::Read(cause) => {
-                Self::io(path, StorageOperation::Read, cause.into())
+            ContentValidationError::Read(cause) => Self::io(path, StorageOperation::Read, cause.into()),
+            ContentValidationError::LengthOverflow => {
+                Self::io(path, StorageOperation::Read, io::ErrorKind::FileTooLarge.into())
             }
-            ContentValidationError::LengthOverflow => Self::io(
-                path,
-                StorageOperation::Read,
-                io::ErrorKind::FileTooLarge.into(),
-            ),
             ContentValidationError::LengthMismatch { expected, actual } => {
                 Self::new(path, StorageErrorKind::ArtifactLength { expected, actual })
             }
             ContentValidationError::DigestMismatch { expected, actual } => {
                 Self::new(path, StorageErrorKind::ArtifactDigest { expected, actual })
             }
-            ContentValidationError::DigestConstruction => Self::new(
-                path,
-                StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract),
-            ),
+            ContentValidationError::DigestConstruction => {
+                Self::new(path, StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract))
+            }
         }
     }
 
@@ -171,12 +153,8 @@ impl StorageError {
     /// Converts the failure to a locale-neutral diagnostic without losing its path or cause.
     pub fn into_diagnostic(self, id: DiagnosticId, severity: SeverityKind) -> Diagnostic {
         let kind = match self.kind {
-            StorageErrorKind::ArtifactLength { .. } => {
-                DiagnosticKind::RetainedArtifactLengthMismatch
-            }
-            StorageErrorKind::ArtifactDigest { .. } => {
-                DiagnosticKind::RetainedArtifactDigestMismatch
-            }
+            StorageErrorKind::ArtifactLength { .. } => DiagnosticKind::RetainedArtifactLengthMismatch,
+            StorageErrorKind::ArtifactDigest { .. } => DiagnosticKind::RetainedArtifactDigestMismatch,
             StorageErrorKind::Generation(_) => DiagnosticKind::RetainedGenerationInvalid,
             StorageErrorKind::Metadata { .. } => DiagnosticKind::BuildStorageMetadataInvalid,
             StorageErrorKind::Revision { .. } => DiagnosticKind::BuildStorageRevisionMismatch,
@@ -186,28 +164,19 @@ impl StorageError {
             StorageErrorKind::Cancelled => DiagnosticKind::BuildStorageCancelled,
         };
 
-        let diagnostic =
-            Diagnostic::new(id, kind, severity).with_arg(DiagnosticArg::file_path(self.path));
+        let diagnostic = Diagnostic::new(id, kind, severity).with_arg(DiagnosticArg::file_path(self.path));
 
         match self.kind {
             StorageErrorKind::ArtifactLength { expected, actual } => diagnostic
                 .with_arg(DiagnosticArg::expected_byte_count(expected))
                 .with_arg(DiagnosticArg::actual_byte_count(actual)),
             StorageErrorKind::ArtifactDigest { expected, actual } => diagnostic
-                .with_arg(DiagnosticArg::expected_artifact_digest(
-                    expected.diagnostic_digest(),
-                ))
-                .with_arg(DiagnosticArg::actual_artifact_digest(
-                    actual.diagnostic_digest(),
-                )),
+                .with_arg(DiagnosticArg::expected_artifact_digest(expected.diagnostic_digest()))
+                .with_arg(DiagnosticArg::actual_artifact_digest(actual.diagnostic_digest())),
             StorageErrorKind::Generation(problem) => {
                 diagnostic.with_arg(DiagnosticArg::retained_generation_problem(problem))
             }
-            StorageErrorKind::Metadata {
-                cause,
-                line,
-                column,
-            } => {
+            StorageErrorKind::Metadata { cause, line, column } => {
                 let diagnostic = diagnostic.with_arg(DiagnosticArg::document_parse_kind(cause));
 
                 if let (Some(line), Some(column)) = (line, column) {
@@ -226,9 +195,9 @@ impl StorageError {
             StorageErrorKind::Io { operation, cause } => diagnostic
                 .with_arg(DiagnosticArg::storage_operation(operation.diagnostic()))
                 .with_arg(DiagnosticArg::io_error_kind(cause.into())),
-            StorageErrorKind::Unavailable => diagnostic.with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::RebuildRetainedProduct,
-            )),
+            StorageErrorKind::Unavailable => {
+                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RebuildRetainedProduct))
+            }
             StorageErrorKind::UnsafePath | StorageErrorKind::Cancelled => diagnostic,
         }
     }
@@ -239,8 +208,8 @@ mod tests {
     use std::path::Path;
 
     use bray_diagnostics::{
-        DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind,
-        DiagnosticRetainedGenerationProblem, SeverityKind,
+        DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind, DiagnosticRetainedGenerationProblem,
+        SeverityKind,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -268,10 +237,7 @@ mod tests {
 
         let unavailable = diagnostic(StorageErrorKind::Unavailable);
 
-        assert_goal_state_diagnostic_kind(
-            &unavailable,
-            DiagnosticKind::RetainedBuildStateUnavailable,
-        );
+        assert_goal_state_diagnostic_kind(&unavailable, DiagnosticKind::RetainedBuildStateUnavailable);
 
         let cancelled = diagnostic(StorageErrorKind::Cancelled);
 
@@ -285,23 +251,16 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(&metadata, DiagnosticKind::BuildStorageMetadataInvalid);
 
-        let revision = diagnostic(StorageErrorKind::Revision {
-            expected: 1,
-            actual: 2,
-        });
+        let revision = diagnostic(StorageErrorKind::Revision { expected: 1, actual: 2 });
 
         assert_goal_state_diagnostic_kind(&revision, DiagnosticKind::BuildStorageRevisionMismatch);
 
-        let generation = diagnostic(StorageErrorKind::Generation(
-            DiagnosticRetainedGenerationProblem::ArtifactContract,
-        ));
+        let generation =
+            diagnostic(StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract));
 
         assert_goal_state_diagnostic_kind(&generation, DiagnosticKind::RetainedGenerationInvalid);
 
-        let length = diagnostic(StorageErrorKind::ArtifactLength {
-            expected: 1,
-            actual: 2,
-        });
+        let length = diagnostic(StorageErrorKind::ArtifactLength { expected: 1, actual: 2 });
 
         assert_goal_state_diagnostic_kind(&length, DiagnosticKind::RetainedArtifactLengthMismatch);
     }

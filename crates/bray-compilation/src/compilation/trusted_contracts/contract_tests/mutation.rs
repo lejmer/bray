@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
 use crate::test_support::{compilation, source_function_body_key};
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn sibling_writes_preserve_stored_shared_reference_evidence() {
@@ -10,7 +10,8 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
         ("access.lease = other;", "access.lease", false),
         ("selected = other;", "selected", false),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
 
             using std.memory;
@@ -48,10 +49,11 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
                 {mutation}
                 observe({observed});
             }}
-        "#);
+        "#
+        );
 
-        let application = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &source);
+        let application =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
         let key = source_function_body_key(&application, "caller");
         let source_id = key.source().syntax().source_id();
@@ -61,21 +63,26 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
         bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
 
         if !valid {
-            assert!(checked.diagnostics().iter().any(|diagnostic| {
-                diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, &format!("observe({observed})"))
-            }), "replacement must reject the final observation: {:#?}", checked.diagnostics());
+            assert!(
+                checked.diagnostics().iter().any(|diagnostic| {
+                    diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
+                        && super::fixtures::diagnostic_at_call(
+                            diagnostic,
+                            source_id,
+                            &source,
+                            &format!("observe({observed})"),
+                        )
+                }),
+                "replacement must reject the final observation: {:#?}",
+                checked.diagnostics()
+            );
         }
     }
 }
 
 #[test]
 fn sibling_mutation_preserves_a_returned_component_witness() {
-    for (mutation, valid) in [
-        ("", true),
-        ("access.payload = 1;", true),
-        ("access.lease.active = false;", false),
-    ] {
+    for (mutation, valid) in [("", true), ("access.payload = 1;", true), ("access.lease.active = false;", false)] {
         let source = format!(
             r#"
             trusted module app;
@@ -128,7 +135,8 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
         ("pair = replacement;", true),
         ("trusted change_owner(&mut left);", false),
     ] {
-        let source = format!(r#"
+        let source = format!(
+            r#"
             trusted module app;
             using std.memory;
 
@@ -205,10 +213,11 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
                 {continuation}
                 consume_marker(left);
             }}
-        "#);
+        "#
+        );
 
-        let application = crate::test_support::production_standard_library_compilation(
-            crate::SelectedTarget::baseline(), &source);
+        let application =
+            crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), &source);
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -266,15 +275,14 @@ fn replacement_guarantees_follow_the_remaining_partition() {
 
 #[test]
 fn input_postconditions_retain_the_complete_owner_after_replacement() {
-    for (input, replacement, subject) in [
-        ("Parent", "replace_child(&mut parent)", "parent.child"),
-        ("Child", "replace_root(&mut parent)", "parent"),
-    ] {
-        for (output, expression, valid) in [
-            ("Child", subject.to_owned(), true),
-            ("Marker", format!("{subject}.marker"), false),
-        ] {
-            let source = format!(r#"
+    for (input, replacement, subject) in
+        [("Parent", "replace_child(&mut parent)", "parent.child"), ("Child", "replace_root(&mut parent)", "parent")]
+    {
+        for (output, expression, valid) in
+            [("Child", subject.to_owned(), true), ("Marker", format!("{subject}.marker"), false)]
+        {
+            let source = format!(
+                r#"
                 trusted module app;
                 struct Marker
                 {{
@@ -304,7 +312,8 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
                     trusted {replacement};
                     return {expression};
                 }}
-            "#);
+            "#
+            );
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
@@ -317,10 +326,9 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
 
 #[test]
 fn field_mutation_preserves_only_independent_carrier_observations() {
-    for (ty, result, input, valid) in [
-        ("Marker", "&result.marker", "&guard.marker", true),
-        ("Guard", "&result", "guard", false),
-    ] {
+    for (ty, result, input, valid) in
+        [("Marker", "&result.marker", "&guard.marker", true), ("Guard", "&result", "guard", false)]
+    {
         for mutation in [
             "guard.payload = true;",
             "if flag { guard.payload = true; }",
@@ -370,10 +378,7 @@ fn field_mutation_preserves_only_independent_carrier_observations() {
 fn joined_mutated_values_do_not_inherit_their_entry_contents() {
     for (mutation, valid) in [
         ("if flag { value.ready = false; }", false),
-        (
-            "if flag { value.ready = false; } else { value.ready = false; }",
-            false,
-        ),
+        ("if flag { value.ready = false; } else { value.ready = false; }", false),
         ("if flag { value.ready = true; }", true),
     ] {
         let source = format!(
@@ -407,11 +412,7 @@ fn joined_mutated_values_do_not_inherit_their_entry_contents() {
             .execution_properties(source_function_body_key(&application, "update"))
             .expect("fixture callable must resolve its execution properties");
 
-        assert_eq!(
-            !checked.diagnostics().has_errors(),
-            valid,
-            "{source}: {checked:?}"
-        );
+        assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
     }
 }
 

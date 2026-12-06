@@ -75,16 +75,8 @@ impl CodegenUnitKey {
     }
 
     /// Returns the package, source, linkage, and visibility class of one definition.
-    pub fn compatibility(
-        &self,
-        instance: &CodegenInstanceKey,
-    ) -> Option<&CodegenPartitionCompatibility> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| &self.0.recipe.compatibilities[index])
+    pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
+        self.0.recipe.instances.binary_search(instance).ok().map(|index| &self.0.recipe.compatibilities[index])
     }
 
     /// Returns deterministic estimated generation work.
@@ -113,26 +105,13 @@ impl CodegenUnitKey {
     }
 
     /// Returns exact generated-definition dependencies for one named instance.
-    pub fn dependencies(
-        &self,
-        instance: &CodegenInstanceKey,
-    ) -> Option<&[CodegenInstanceDependency]> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| self.0.recipe.dependencies[index].as_ref())
+    pub fn dependencies(&self, instance: &CodegenInstanceKey) -> Option<&[CodegenInstanceDependency]> {
+        self.0.recipe.instances.binary_search(instance).ok().map(|index| self.0.recipe.dependencies[index].as_ref())
     }
 
     /// Returns the MIR unit identity used by one named concrete instance.
     pub fn mir_unit(&self, instance: &CodegenInstanceKey) -> Option<MirUnitId> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| self.0.recipe.mir_units[index])
+        self.0.recipe.instances.binary_search(instance).ok().map(|index| self.0.recipe.mir_units[index])
     }
 }
 
@@ -217,28 +196,18 @@ impl CodegenUnit {
 
         instances.sort_unstable_by(|left, right| left.key().cmp(right.key()));
 
-        if instances
-            .windows(2)
-            .any(|pair| pair[0].key() == pair[1].key())
-        {
+        if instances.windows(2).any(|pair| pair[0].key() == pair[1].key()) {
             return Err(CodegenUnitBuildError::DuplicateInstance);
         }
 
-        let Some(compatibilities) = instances
-            .iter()
-            .map(compatibility)
-            .collect::<Option<Vec<_>>>()
-        else {
+        let Some(compatibilities) = instances.iter().map(compatibility).collect::<Option<Vec<_>>>() else {
             return Err(CodegenUnitBuildError::MissingCompatibility);
         };
 
         // The unit owns target properties independently of its instance collection.
         let target = instances[0].key().target().clone();
 
-        if instances
-            .iter()
-            .any(|instance| instance.key().target() != &target)
-        {
+        if instances.iter().any(|instance| instance.key().target() != &target) {
             return Err(CodegenUnitBuildError::TargetMismatch);
         }
 
@@ -259,28 +228,18 @@ impl CodegenUnit {
         let compatibilities = shared_slice(compatibilities);
         let mir_units = shared_slice(instances.iter().map(|instance| instance.mir().unit()));
 
-        let dependencies = shared_slice(
-            instances
-                .iter()
-                .map(|instance| Arc::from(instance.dependencies())),
-        );
+        let dependencies = shared_slice(instances.iter().map(|instance| Arc::from(instance.dependencies())));
 
         let estimated_work = instances
             .iter()
-            .fold(CodegenWork::new(0), |work, instance| {
-                work.saturating_add(partition_policy.estimate(instance))
-            });
+            .fold(CodegenWork::new(0), |work, instance| work.saturating_add(partition_policy.estimate(instance)));
 
         let oversized = if estimated_work > partition_policy.upper_bound() {
             if !indivisible {
                 return Err(CodegenUnitBuildError::WorkBoundExceeded);
             }
 
-            Some(CodegenOversizedUnit::indivisible(
-                instances.len(),
-                estimated_work,
-                partition_policy.upper_bound(),
-            ))
+            Some(CodegenOversizedUnit::indivisible(instances.len(), estimated_work, partition_policy.upper_bound()))
         } else {
             None
         };
@@ -328,10 +287,7 @@ impl CodegenUnit {
     }
 
     /// Returns the package, source, linkage, and visibility class of one definition.
-    pub fn compatibility(
-        &self,
-        instance: &CodegenInstanceKey,
-    ) -> Option<&CodegenPartitionCompatibility> {
+    pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
         self.key.compatibility(instance)
     }
 
@@ -357,7 +313,9 @@ impl CodegenUnit {
 
     /// Returns the concrete nongeneric executable root retained by this unit.
     pub fn executable_root_instance(&self, root: &bray_ir::BoundUnitKey) -> &CodegenInstanceKey {
-        self.instances().iter().map(CodegenInstance::key)
+        self.instances()
+            .iter()
+            .map(CodegenInstance::key)
             .chain(self.external_instances())
             .find(|instance| matches!(instance.template(), bray_ir::MirUnitKey::Bound(candidate) if candidate == root))
             .unwrap_or_else(|| panic!("executable host unit does not retain root {root:?}"))
@@ -415,19 +373,16 @@ pub enum CodegenUnitBuildError {
 #[cfg(test)]
 mod tests {
     use bray_ir::{
-        MirBlockKind, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-        MirUnitKind,
+        MirBlockKind, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
     };
     use bray_testing::{
-        test_bound_unit_with_declaration, test_mir_content_identity, test_mir_target,
-        test_mir_type, test_mir_unit, test_mir_unit_with_declaration,
+        test_bound_unit_with_declaration, test_mir_content_identity, test_mir_target, test_mir_type, test_mir_unit,
+        test_mir_unit_with_declaration,
     };
 
     use super::{CodegenUnit, CodegenUnitBuildError};
     use crate::test_support::codegen_partition_compatibility;
-    use crate::{
-        CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenPartitionPolicy,
-    };
+    use crate::{CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenPartitionPolicy};
 
     #[test]
     fn units_reject_empty_and_duplicate_instance_membership() {
@@ -524,10 +479,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("storage-owning unit must validate: {error:?}"));
 
-        assert_ne!(
-            without_storage.key().content_identity(),
-            with_storage.key().content_identity()
-        );
+        assert_ne!(without_storage.key().content_identity(), with_storage.key().content_identity());
 
         assert_ne!(without_storage.key(), with_storage.key());
     }
@@ -603,14 +555,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("test storage must validate: {error:?}"));
         }
 
-        builder.set_terminator(
-            entry,
-            source,
-            MirTerminatorKind::Return {
-                value: None,
-                report: None,
-            },
-        );
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
         builder.finish(entry)
     }

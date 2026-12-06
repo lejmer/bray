@@ -17,10 +17,7 @@ pub struct RootCancellationHandle {
 
 impl RootCancellationHandle {
     pub(crate) fn new(cancellation: CancellationContext) -> Self {
-        Self {
-            cancellation,
-            source: Arc::new(AtomicU8::new(0)),
-        }
+        Self { cancellation, source: Arc::new(AtomicU8::new(0)) }
     }
 
     /// Requests cooperative cancellation of the executable root.
@@ -39,9 +36,7 @@ impl RootCancellationHandle {
     }
 
     fn request_with_source(&self, source: RootCancellationSource) -> bool {
-        let _ = self
-            .source
-            .compare_exchange(0, source.code(), Ordering::AcqRel, Ordering::Acquire);
+        let _ = self.source.compare_exchange(0, source.code(), Ordering::AcqRel, Ordering::Acquire);
 
         self.cancellation.request()
     }
@@ -110,9 +105,7 @@ pub(crate) fn contain_callback<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        RootCancellationSource, execute_synchronous_root, propagate_current_run_cancellation,
-    };
+    use super::{RootCancellationSource, execute_synchronous_root, propagate_current_run_cancellation};
     use crate::{RunOutcome, current_run_cancellation_observable};
 
     #[test]
@@ -122,13 +115,9 @@ mod tests {
         let mut admitted = crate::outgoing::OutgoingRecords::admit(1)
             .expect("fixture outgoing records must admit the supplied values");
 
-        assert!(matches!(
-            execute_synchronous_root(|| 17, |_| {}, &mut admitted),
-            RunOutcome::Completed(17)
-        ));
+        assert!(matches!(execute_synchronous_root(|| 17, |_| {}, &mut admitted), RunOutcome::Completed(17)));
 
-        let panicked =
-            execute_synchronous_root(|| -> i32 { panic!("root panic") }, |_| {}, &mut admitted);
+        let panicked = execute_synchronous_root(|| -> i32 { panic!("root panic") }, |_| {}, &mut admitted);
 
         assert!(matches!(panicked, RunOutcome::Panicked(_)));
     }
@@ -158,8 +147,7 @@ mod tests {
         let mut admitted = crate::outgoing::OutgoingRecords::admit(1)
             .expect("fixture outgoing records must admit the supplied values");
 
-        let outcome =
-            execute_synchronous_root(propagate_current_run_cancellation, |_| {}, &mut admitted);
+        let outcome = execute_synchronous_root(propagate_current_run_cancellation, |_| {}, &mut admitted);
 
         assert!(matches!(outcome, RunOutcome::Cancelled));
     }
@@ -186,9 +174,6 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(
-            cancellation.and_then(|cancellation| cancellation.source()),
-            Some(RootCancellationSource::Timeout)
-        );
+        assert_eq!(cancellation.and_then(|cancellation| cancellation.source()), Some(RootCancellationSource::Timeout));
     }
 }

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols::{
-    AnySymbolId, CurrentRunCancellation, LifecycleObligationKind, SemanticIds, SemanticValue,
-    SymbolIds, SymbolKind, SymbolOrdinal,
+    AnySymbolId, CurrentRunCancellation, LifecycleObligationKind, SemanticIds, SemanticValue, SymbolIds, SymbolKind,
+    SymbolOrdinal,
 };
 
 use super::{CheckedTemplateNodeId, CheckedTemplateOperation};
@@ -49,23 +49,17 @@ impl CheckedTemplateKind {
             ),
             Self::ConstantDefinition => matches!(
                 owner,
-                SymbolKind::Constant
-                    | SymbolKind::TraitConstantMember
-                    | SymbolKind::TraitConstantFulfillment
+                SymbolKind::Constant | SymbolKind::TraitConstantMember | SymbolKind::TraitConstantFulfillment
             ),
             Self::ProductStaticInitializer | Self::ThreadLocalStaticInitializer => {
                 matches!(owner, SymbolKind::Static)
             }
             Self::PredicateDefinition => matches!(
                 owner,
-                SymbolKind::Predicate
-                    | SymbolKind::TraitPredicateMember
-                    | SymbolKind::TraitPredicateFulfillment
+                SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
             ),
             Self::GenericConstraint => owner.can_be_source_declared(),
-            Self::CallableContract => {
-                matches!(owner, SymbolKind::CallableContract) || owner.is_callable()
-            }
+            Self::CallableContract => matches!(owner, SymbolKind::CallableContract) || owner.is_callable(),
             Self::ConstantCallableBody => owner.is_callable(),
         }
     }
@@ -102,11 +96,7 @@ pub struct CheckedTemplateInput<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> CheckedTemplateInput<I> {
     /// Creates an explicit typed template input.
     pub const fn new(kind: CheckedTemplateInputKind<I>, ty: I::Ty) -> Self {
-        Self {
-            kind,
-            ty,
-            state_output: None,
-        }
+        Self { kind, ty, state_output: None }
     }
 
     /// Retains the final value of a formal mutable referent interpreted as a value snapshot.
@@ -156,14 +146,8 @@ define_stable_requirement!(
     CheckedTemplateEffect,
     "One checked effect required or produced while evaluating a template."
 );
-define_stable_requirement!(
-    CheckedTemplateCapability,
-    "One checked capability required while evaluating a template."
-);
-define_stable_requirement!(
-    CheckedTemplateTrustedObligation,
-    "One checked trusted obligation retained by a template."
-);
+define_stable_requirement!(CheckedTemplateCapability, "One checked capability required while evaluating a template.");
+define_stable_requirement!(CheckedTemplateTrustedObligation, "One checked trusted obligation retained by a template.");
 define_stable_requirement!(
     CheckedTemplateExecutionRequirement,
     "One checked execution-lane predicate required while evaluating a template."
@@ -235,10 +219,7 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
         self.current_run_cancellation
     }
 }
-define_stable_requirement!(
-    CheckedTemplateWitness,
-    "One selected implementation required by a checked template."
-);
+define_stable_requirement!(CheckedTemplateWitness, "One selected implementation required by a checked template.");
 
 /// Portable checked behavior retained at a declaration boundary.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
@@ -359,11 +340,7 @@ pub struct CheckedTemplateConstantUsage {
 impl CheckedTemplateConstantUsage {
     /// Creates an explicit constant materialization summary.
     pub const fn new(aggregate_elements: u64, literal_bytes: u64, expansions: u64) -> Self {
-        Self {
-            aggregate_elements,
-            literal_bytes,
-            expansions,
-        }
+        Self { aggregate_elements, literal_bytes, expansions }
     }
 
     /// Returns aggregate elements materialized while producing the term.
@@ -394,21 +371,14 @@ pub struct CheckedTemplateNode<I: SemanticIds = SymbolIds> {
 impl<I: SemanticIds> CheckedTemplateNode<I> {
     /// Creates one typed checked-template operation.
     pub const fn new(operation: CheckedTemplateOperation<I>, ty: I::Ty) -> Self {
-        Self {
-            operation,
-            ty,
-            unsigned_integer_bits: None,
-        }
+        Self { operation, ty, unsigned_integer_bits: None }
     }
 
     /// Retains the owning analysis's unsigned value-width proof without changing the declared type.
     pub const fn with_unsigned_integer_bits(mut self, bits: Option<std::num::NonZeroU8>) -> Self {
         self.unsigned_integer_bits = bits;
 
-        assert!(
-            self.has_supported_integer_bits(),
-            "u64 value bounds require at most 64 unsigned bits"
-        );
+        assert!(self.has_supported_integer_bits(), "u64 value bounds require at most 64 unsigned bits");
 
         self
     }
@@ -565,28 +535,24 @@ impl<I: SemanticIds> CheckedTemplate<I> {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, LifecycleObligationKind,
-        SemanticValueStore, SymbolId,
+        AnySymbolId, DependencyContractTemplateData, FunctionSymbolId, LifecycleObligationKind, SemanticValueStore,
+        SymbolId,
     };
 
     use super::{
-        CheckedTemplateBehavior, CheckedTemplateCapability, CheckedTemplateEffect,
-        CheckedTemplateExecution, CheckedTemplateExecutionRequirement,
-        CheckedTemplateTrustedObligation, CheckedTemplateWitness,
+        CheckedTemplateBehavior, CheckedTemplateCapability, CheckedTemplateEffect, CheckedTemplateExecution,
+        CheckedTemplateExecutionRequirement, CheckedTemplateTrustedObligation, CheckedTemplateWitness,
     };
 
     #[test]
     fn behavior_sets_are_canonical_across_permutations_and_duplicates() {
         let dependencies = dependencies();
 
-        let [first, second] = [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
+        let [first, second] =
+            [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
 
         let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [
-                CheckedTemplateEffect::new(second),
-                CheckedTemplateEffect::new(first),
-                CheckedTemplateEffect::new(first),
-            ],
+            [CheckedTemplateEffect::new(second), CheckedTemplateEffect::new(first), CheckedTemplateEffect::new(first)],
             [
                 CheckedTemplateCapability::new(second),
                 CheckedTemplateCapability::new(first),
@@ -605,11 +571,7 @@ mod tests {
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [
-                LifecycleObligationKind::Joining,
-                LifecycleObligationKind::Destruction,
-                LifecycleObligationKind::Joining,
-            ],
+            [LifecycleObligationKind::Joining, LifecycleObligationKind::Destruction, LifecycleObligationKind::Joining],
             dependencies,
             dependencies,
             [
@@ -620,35 +582,17 @@ mod tests {
         );
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [
-                CheckedTemplateEffect::new(first),
-                CheckedTemplateEffect::new(second),
-            ],
-            [
-                CheckedTemplateCapability::new(first),
-                CheckedTemplateCapability::new(second),
-            ],
-            [
-                CheckedTemplateTrustedObligation::new(second),
-                CheckedTemplateTrustedObligation::new(first),
-            ],
+            [CheckedTemplateEffect::new(first), CheckedTemplateEffect::new(second)],
+            [CheckedTemplateCapability::new(first), CheckedTemplateCapability::new(second)],
+            [CheckedTemplateTrustedObligation::new(second), CheckedTemplateTrustedObligation::new(first)],
             CheckedTemplateExecution::new(
-                [
-                    CheckedTemplateExecutionRequirement::new(first),
-                    CheckedTemplateExecutionRequirement::new(second),
-                ],
+                [CheckedTemplateExecutionRequirement::new(first), CheckedTemplateExecutionRequirement::new(second)],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [
-                LifecycleObligationKind::Destruction,
-                LifecycleObligationKind::Joining,
-            ],
+            [LifecycleObligationKind::Destruction, LifecycleObligationKind::Joining],
             dependencies,
             dependencies,
-            [
-                CheckedTemplateWitness::new(first),
-                CheckedTemplateWitness::new(second),
-            ],
+            [CheckedTemplateWitness::new(first), CheckedTemplateWitness::new(second)],
         );
 
         assert_eq!(repeated, canonical);
@@ -665,8 +609,7 @@ mod tests {
             panic!("semantic value store identity must be available");
         };
 
-        let Ok(dependencies) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
+        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
         else {
             panic!("empty dependency contract must be valid");
         };

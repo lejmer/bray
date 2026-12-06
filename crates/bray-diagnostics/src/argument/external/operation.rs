@@ -3,10 +3,7 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an external-tool operation argument.
     pub const fn external_tool_operation(kind: DiagnosticExternalToolOperation) -> Self {
-        Self::new(
-            DiagnosticArgName::ExternalToolOperation,
-            DiagnosticArgValue::ExternalToolOperation(kind),
-        )
+        Self::new(DiagnosticArgName::ExternalToolOperation, DiagnosticArgValue::ExternalToolOperation(kind))
     }
 }
 

@@ -27,17 +27,14 @@ fn update(root: &Path, check: bool) -> Result<(), String> {
     let expected = reference();
 
     if check {
-        let actual = fs::read_to_string(&path)
-            .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        let actual =
+            fs::read_to_string(&path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
 
         if actual != expected {
-            return Err(
-                "formatter reference is stale, run cargo xtask format reference".to_owned(),
-            );
+            return Err("formatter reference is stale, run cargo xtask format reference".to_owned());
         }
     } else {
-        fs::write(&path, expected)
-            .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+        fs::write(&path, expected).map_err(|error| format!("could not write {}: {error}", path.display()))?;
     }
 
     Ok(())
@@ -97,44 +94,27 @@ fn write_rule(output: &mut String, rule: FormatterRule) {
     let decisions = descriptor.decisions.iter();
 
     for decision in decisions {
-        writeln!(output, "- Own `{decision:?}` in `{:?}`.", decision.stage())
-            .expect("writing to a string cannot fail");
+        writeln!(output, "- Own `{decision:?}` in `{:?}`.", decision.stage()).expect("writing to a string cannot fail");
     }
 
     for dependency in descriptor.dependencies {
-        writeln!(
-            output,
-            "- Require `{}` for `{:?}`.",
-            dependency.rule.as_str(),
-            dependency.decision
-        )
-        .expect("writing to a string cannot fail");
+        writeln!(output, "- Require `{}` for `{:?}`.", dependency.rule.as_str(), dependency.decision)
+            .expect("writing to a string cannot fail");
     }
 
     for parameter in descriptor.parameters {
         let schema = parameter.schema();
 
-        writeln!(
-            output,
-            "- Parameter `{}`: positive 16-bit integer, default `{}`.",
-            schema.name, schema.default
-        )
-        .expect("writing to a string cannot fail");
+        writeln!(output, "- Parameter `{}`: positive 16-bit integer, default `{}`.", schema.name, schema.default)
+            .expect("writing to a string cannot fail");
     }
 
     if !descriptor.conflicts.is_empty() {
-        let names = descriptor
-            .conflicts
-            .iter()
-            .map(|rule| format!("`{}`", rule.as_str()))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let names =
+            descriptor.conflicts.iter().map(|rule| format!("`{}`", rule.as_str())).collect::<Vec<_>>().join(", ");
 
-        writeln!(
-            output,
-            "- Resolve shared ownership with {names} by precedence."
-        )
-        .expect("writing to a string cannot fail");
+        writeln!(output, "- Resolve shared ownership with {names} by precedence.")
+            .expect("writing to a string cannot fail");
     }
 
     output.push('\n');
@@ -146,12 +126,9 @@ mod tests {
 
     #[test]
     fn checked_in_reference_matches_the_rule_registry() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("xtask has a workspace root");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask has a workspace root");
 
-        let actual = std::fs::read_to_string(root.join(REFERENCE_PATH))
-            .expect("formatter reference must exist");
+        let actual = std::fs::read_to_string(root.join(REFERENCE_PATH)).expect("formatter reference must exist");
 
         assert_eq!(actual, reference(), "run cargo xtask format reference");
     }

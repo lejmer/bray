@@ -1,9 +1,8 @@
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
-    AnySymbolId, CallableExecution, CallableSignatureQuery, CallableSignatureTemplate,
-    CallableSignatureTemplateError, CallableSymbolId, LocalScopeId, LocalSymbolRegionId,
-    SelfTypeContext, SymbolName, SymbolQueryRequest, TypeData,
+    AnySymbolId, CallableExecution, CallableSignatureQuery, CallableSignatureTemplate, CallableSignatureTemplateError,
+    CallableSymbolId, LocalScopeId, LocalSymbolRegionId, SelfTypeContext, SymbolName, SymbolQueryRequest, TypeData,
 };
 
 use super::BoundUnitBindingError;
@@ -14,9 +13,7 @@ use crate::unit::BoundUnitLocalBuilder;
 use crate::{BindingQueryContext, SymbolQueryProvider};
 
 pub(super) fn missing_syntax<Upstream>(key: &BoundUnitKey) -> BoundUnitBindingError<Upstream> {
-    BoundUnitBindingError::MissingSyntax {
-        source: key.source(),
-    }
+    BoundUnitBindingError::MissingSyntax { source: key.source() }
 }
 
 pub(super) fn missing_owner<Upstream>(
@@ -42,8 +39,7 @@ where
     let region = LocalSymbolRegionId::new(unit.raw());
     let start = key.source().syntax().full_range().start();
 
-    let unit = BoundUnitLocalBuilder::new(unit, key, region, start)
-        .map_err(BoundUnitBindingError::Construction)?;
+    let unit = BoundUnitLocalBuilder::new(unit, key, region, start).map_err(BoundUnitBindingError::Construction)?;
 
     Ok(Binder::new(binding_context, unit))
 }
@@ -68,11 +64,7 @@ where
         "source and imported bound owners retain their lexical module: {symbol:?}"
     );
 
-    PathBindingContext::without_module(
-        scope,
-        symbols.compiler_known_environment().id().into(),
-        NameAccess::Local,
-    )
+    PathBindingContext::without_module(scope, symbols.compiler_known_environment().id().into(), NameAccess::Local)
 }
 
 pub(crate) fn push_callable_inputs<C>(
@@ -131,10 +123,7 @@ pub(crate) fn push_callable_input_names_for<C>(
     let mut names = Vec::new();
 
     if let Some(receiver) = receiver {
-        names.push((
-            receiver.into(),
-            SymbolName::try_new("self").expect("receiver name is valid"),
-        ));
+        names.push((receiver.into(), SymbolName::try_new("self").expect("receiver name is valid")));
     }
 
     for parameter in parameters {
@@ -143,8 +132,7 @@ pub(crate) fn push_callable_input_names_for<C>(
         let name = context.symbols().member_name(symbol).cloned().or_else(|| {
             let anchor = context.symbols().declaration_syntax_anchor(symbol)?;
 
-            let parameter =
-                anchor.find_descendant::<bray_syntax::ParameterSyntax>(context.syntax())?;
+            let parameter = anchor.find_descendant::<bray_syntax::ParameterSyntax>(context.syntax())?;
 
             let token = parameter.identifier_token();
 
@@ -182,17 +170,9 @@ where
         .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
         .map_err(map_query_error)?;
 
-    insert_callable_inputs(
-        binder,
-        scope,
-        signature.value(),
-        signature.value().parameters().len(),
-    )?;
+    insert_callable_inputs(binder, scope, signature.value(), signature.value().parameters().len())?;
 
-    signature
-        .value()
-        .execution(binder.binding_context().semantic_values())
-        .map_err(map_signature_error)
+    signature.value().execution(binder.binding_context().semantic_values()).map_err(map_signature_error)
 }
 
 pub(super) fn insert_callable_inputs<C>(
@@ -217,20 +197,14 @@ where
         return Ok(());
     }
 
-    let parameter_types = signature
-        .parameter_type_templates(binder.binding_context().semantic_values())
-        .map_err(map_signature_error)?;
+    let parameter_types =
+        signature.parameter_type_templates(binder.binding_context().semantic_values()).map_err(map_signature_error)?;
 
-    let parameter_names = signature
-        .parameter_names(binder.binding_context().semantic_values())
-        .map_err(map_signature_error)?;
+    let parameter_names =
+        signature.parameter_names(binder.binding_context().semantic_values()).map_err(map_signature_error)?;
 
-    for ((parameter, name), ty) in signature
-        .parameters()
-        .iter()
-        .zip(parameter_names)
-        .zip(parameter_types)
-        .take(parameter_count)
+    for ((parameter, name), ty) in
+        signature.parameters().iter().zip(parameter_names).zip(parameter_types).take(parameter_count)
     {
         let parameter = (*parameter).into();
 
@@ -262,9 +236,7 @@ where
     values
         .intern_open_named_type(binder.binding_context().symbols(), *definition)
         .map_err(BoundUnitBindingError::SemanticValue)?
-        .ok_or(BoundUnitBindingError::Binding(
-            BindingError::SymbolRecordUnavailable((*definition).into_any()),
-        ))
+        .ok_or(BoundUnitBindingError::Binding(BindingError::SymbolRecordUnavailable((*definition).into_any())))
 }
 
 pub(super) fn insert_surface<C>(
@@ -280,12 +252,7 @@ where
         .symbols()
         .symbol_key(symbol)
         .and_then(bray_symbols::SymbolKey::source_declaration_id)
-        .and_then(|declaration| {
-            binder
-                .binding_context()
-                .declarations()
-                .declaration(declaration)
-        })
+        .and_then(|declaration| binder.binding_context().declarations().declaration(declaration))
         .and_then(bray_declarations::DeclarationRecord::name)
         .and_then(bray_declarations::DeclarationName::as_identifier)
     {
@@ -312,10 +279,8 @@ pub(super) fn insert_named_surface<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let name = SymbolName::try_new(name).ok_or(BoundUnitBindingError::InvalidSurfaceName {
-        source: binder.unit().key().source(),
-        symbol,
-    })?;
+    let name = SymbolName::try_new(name)
+        .ok_or(BoundUnitBindingError::InvalidSurfaceName { source: binder.unit().key().source(), symbol })?;
 
     binder.unit_mut().insert_surface_name(scope, name, symbol);
 
@@ -328,10 +293,7 @@ pub(super) fn error_type<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    binding_context
-        .semantic_values()
-        .intern_type(TypeData::Error)
-        .map_err(BoundUnitBindingError::SemanticValue)
+    binding_context.semantic_values().intern_type(TypeData::Error).map_err(BoundUnitBindingError::SemanticValue)
 }
 
 pub(super) fn anchored_descendant<C, T>(binding_context: &C, anchor: SyntaxAnchor) -> Option<T>
@@ -342,9 +304,7 @@ where
     anchor.find_descendant(binding_context.syntax())
 }
 
-pub(super) fn map_binding_error<Upstream>(
-    error: BindingError<Upstream>,
-) -> BoundUnitBindingError<Upstream> {
+pub(super) fn map_binding_error<Upstream>(error: BindingError<Upstream>) -> BoundUnitBindingError<Upstream> {
     match error {
         BindingError::Cancelled => BoundUnitBindingError::Cancelled,
         BindingError::SemanticValue(error) => BoundUnitBindingError::SemanticValue(error),
@@ -384,36 +344,22 @@ pub(super) fn map_binding_error<Upstream>(
     }
 }
 
-fn map_signature_error<Upstream>(
-    error: CallableSignatureTemplateError,
-) -> BoundUnitBindingError<Upstream> {
+fn map_signature_error<Upstream>(error: CallableSignatureTemplateError) -> BoundUnitBindingError<Upstream> {
     BoundUnitBindingError::Binding(BindingError::CallableSignature(error))
 }
 
-pub(super) fn map_query_error<Upstream>(
-    error: crate::BindingQueryError<Upstream>,
-) -> BoundUnitBindingError<Upstream> {
+pub(super) fn map_query_error<Upstream>(error: crate::BindingQueryError<Upstream>) -> BoundUnitBindingError<Upstream> {
     match error {
         crate::BindingQueryError::Cancelled => BoundUnitBindingError::Cancelled,
-        crate::BindingQueryError::SemanticValue(error) => {
-            BoundUnitBindingError::SemanticValue(error)
-        }
+        crate::BindingQueryError::SemanticValue(error) => BoundUnitBindingError::SemanticValue(error),
         crate::BindingQueryError::Upstream(error) => BoundUnitBindingError::Upstream(error),
         crate::BindingQueryError::DependencyUnavailable => {
             BoundUnitBindingError::Binding(BindingError::DependencyUnavailable)
         }
-        crate::BindingQueryError::MissingSyntax { source } => {
-            BoundUnitBindingError::MissingSyntax { source }
+        crate::BindingQueryError::MissingSyntax { source } => BoundUnitBindingError::MissingSyntax { source },
+        crate::BindingQueryError::MissingOwner { source, owner, symbol } => {
+            BoundUnitBindingError::MissingOwner { source, owner, symbol }
         }
-        crate::BindingQueryError::MissingOwner {
-            source,
-            owner,
-            symbol,
-        } => BoundUnitBindingError::MissingOwner {
-            source,
-            owner,
-            symbol,
-        },
         crate::BindingQueryError::MissingModule { source, owner } => {
             BoundUnitBindingError::MissingModule { source, owner }
         }
@@ -430,15 +376,13 @@ mod tests {
     use bray_bound_tree::BoundTreeBuildError;
 
     use super::{map_binding_error, map_query_error};
-    use crate::{
-        BindingError, BindingQueryError, BoundUnitBindingError, BoundUnitConstructionError,
-    };
+    use crate::{BindingError, BindingQueryError, BoundUnitBindingError, BoundUnitConstructionError};
 
     #[test]
     fn unit_binding_mappers_preserve_exact_local_causes() {
-        let construction = BoundUnitConstructionError::BoundTree(
-            BoundTreeBuildError::ArenaCapacityExceeded(bray_bound_tree::BoundNodeKind::Pattern),
-        );
+        let construction = BoundUnitConstructionError::BoundTree(BoundTreeBuildError::ArenaCapacityExceeded(
+            bray_bound_tree::BoundNodeKind::Pattern,
+        ));
 
         assert_eq!(
             map_binding_error::<u8>(BindingError::Construction(construction)),

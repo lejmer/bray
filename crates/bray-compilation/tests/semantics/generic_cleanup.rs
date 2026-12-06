@@ -1,5 +1,5 @@
-use bray_diagnostics::DiagnosticKind;
 use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn synchronous_generic_cleanup_rejects_suspending_instances() {
@@ -330,10 +330,9 @@ fn recursive_generic_destructor_cleanup_reaches_a_finite_summary() {
 
 #[test]
 fn recursive_generic_cleanup_preserves_certified_finalizers() {
-    for (finalizer, valid) in [
-        ("async finalize() executes(pure, total) {}", true),
-        ("async finalize() { await pause(); }", false),
-    ] {
+    for (finalizer, valid) in
+        [("async finalize() executes(pure, total) {}", true), ("async finalize() { await pause(); }", false)]
+    {
         let application = compilation(&format!(
             r#"
             module app;
@@ -363,11 +362,7 @@ fn recursive_generic_cleanup_preserves_certified_finalizers() {
 
 #[test]
 fn recursive_cleanup_normalizes_closed_constant_expressions() {
-    for (ty, expression, argument) in [
-        ("i32", "N + 0", "0"),
-        ("usize", "N + 0", "0"),
-        ("bool", "N && true", "true"),
-    ] {
+    for (ty, expression, argument) in [("i32", "N + 0", "0"), ("usize", "N + 0", "0"), ("bool", "N && true", "true")] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -811,10 +806,7 @@ fn certified_completion_omits_finalizer_body_cleanup_obligations() {
 
 #[test]
 fn recursive_cleanup_reports_the_configured_analysis_limit() {
-    for maximum in [
-        32,
-        bray_compilation::SemanticAnalysisLimits::default().recursion_depth(),
-    ] {
+    for maximum in [32, bray_compilation::SemanticAnalysisLimits::default().recursion_depth()] {
         let application = crate::test_support::compilation_with_options(
             r#"
         module app;
@@ -826,9 +818,8 @@ fn recursive_cleanup_reports_the_configured_analysis_limit() {
         }
         func main() { sink<i32, 0>(1, true); }
     "#,
-            bray_compilation::CompilationOptions::default().with_semantic_analysis_limits(
-                bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000),
-            ),
+            bray_compilation::CompilationOptions::default()
+                .with_semantic_analysis_limits(bray_compilation::SemanticAnalysisLimits::new(maximum, 100_000)),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(

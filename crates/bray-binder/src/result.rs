@@ -14,21 +14,11 @@ pub struct BoundUnitComputation {
 
 impl BoundUnitComputation {
     /// Creates a complete computation with canonical deterministic dependencies.
-    pub fn new(
-        result: DiagnosticResult<BoundUnit>,
-        dependencies: impl IntoIterator<Item = BinderDependency>,
-    ) -> Self {
-        let dependencies = dependencies
-            .into_iter()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+    pub fn new(result: DiagnosticResult<BoundUnit>, dependencies: impl IntoIterator<Item = BinderDependency>) -> Self {
+        let dependencies =
+            dependencies.into_iter().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().into_boxed_slice();
 
-        Self {
-            result,
-            dependencies,
-        }
+        Self { result, dependencies }
     }
 
     /// Returns the atomic diagnostic-bearing value.

@@ -1,31 +1,23 @@
 use super::WorkspaceError;
 use super::sources::{WorkspaceSource, absolute_path, workspace_source};
 use super::state::{ProductState, Workspace};
-use bray_compilation::{
-    Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput,
-};
+use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-    encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, encode_package_interface,
 };
 use bray_project::ProjectProduct;
 use bray_source::SourceOrigin;
 use bray_symbols::ProductIdentity;
 use bray_tooling::{
-    compilation_request_from_file_arguments, package_interface_export_request,
-    project_interface_path, selected_target,
+    compilation_request_from_file_arguments, package_interface_export_request, project_interface_path, selected_target,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 impl Workspace {
     pub(super) fn product_for_uri(&self, uri: &str) -> Result<&ProjectProduct, WorkspaceError> {
-        let document_path = SourceOrigin::path_from_document_uri(uri).map_err(|cause| {
-            WorkspaceError::InvalidDocumentUri {
-                uri: uri.to_owned(),
-                cause,
-            }
-        })?;
+        let document_path = SourceOrigin::path_from_document_uri(uri)
+            .map_err(|cause| WorkspaceError::InvalidDocumentUri { uri: uri.to_owned(), cause })?;
 
         if let Some(document_path) = document_path {
             let document_path = absolute_path(&document_path)?;
@@ -33,8 +25,7 @@ impl Workspace {
             if let Some(product) = self.graph.packages().iter().find_map(|package| {
                 package.products().iter().find(|product| {
                     product.sources().iter().any(|source| {
-                        absolute_path(&source.beneath(&self.root))
-                            .is_ok_and(|source| source == document_path)
+                        absolute_path(&source.beneath(&self.root)).is_ok_and(|source| source == document_path)
                     })
                 })
             }) {
@@ -51,18 +42,12 @@ impl Workspace {
             .ok_or(WorkspaceError::ProductNotFound)
     }
 
-    pub(super) fn ensure_product_loaded(
-        &mut self,
-        identity: &ProductIdentity,
-    ) -> Result<(), WorkspaceError> {
+    pub(super) fn ensure_product_loaded(&mut self, identity: &ProductIdentity) -> Result<(), WorkspaceError> {
         if self.products.contains_key(identity) {
             return Ok(());
         }
 
-        let product = self
-            .project_product(identity)
-            .cloned()
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let product = self.project_product(identity).cloned().ok_or(WorkspaceError::ProductNotFound)?;
 
         for dependency in self.product_dependencies(&product)? {
             self.ensure_product_loaded(&dependency)?;
@@ -76,38 +61,24 @@ impl Workspace {
     }
 
     fn load_product(&mut self, product: ProjectProduct) -> Result<ProductState, WorkspaceError> {
-        let selected_target =
-            selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?;
+        let selected_target = selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?;
 
         if !product.targets().contains(&self.target) {
             return Err(WorkspaceError::UnsupportedTarget);
         }
 
-        let files = product
-            .sources()
-            .iter()
-            .map(|source| source.beneath(&self.root))
-            .collect::<Vec<_>>();
+        let files = product.sources().iter().map(|source| source.beneath(&self.root)).collect::<Vec<_>>();
 
-        let options =
-            CompilationOptions::new(self.worker_budget, product.kind(), selected_target.clone());
+        let options = CompilationOptions::new(self.worker_budget, product.kind(), selected_target.clone());
 
-        let mut request = compilation_request_from_file_arguments(
-            product.identity().package().clone(),
-            files,
-            options,
-        )
-        .map_err(WorkspaceError::CompilationRequest)?;
+        let mut request = compilation_request_from_file_arguments(product.identity().package().clone(), files, options)
+            .map_err(WorkspaceError::CompilationRequest)?;
 
         request = self.configure_request(request, &product)?;
 
         let compilation = Compilation::load(request).map_err(WorkspaceError::CompilationLoad)?;
 
-        let sources = compilation
-            .sources()
-            .iter()
-            .map(workspace_source)
-            .collect::<Result<Vec<_>, _>>()?;
+        let sources = compilation.sources().iter().map(workspace_source).collect::<Result<Vec<_>, _>>()?;
 
         Ok(ProductState {
             compilation: Arc::new(compilation),
@@ -134,8 +105,7 @@ impl Workspace {
         let dependencies = products
             .iter()
             .map(|(identity, product)| {
-                self.product_dependencies(product)
-                    .map(|dependencies| (identity.clone(), dependencies))
+                self.product_dependencies(product).map(|dependencies| (identity.clone(), dependencies))
             })
             .collect::<Result<BTreeMap<_, _>, _>>()?;
 
@@ -145,11 +115,7 @@ impl Workspace {
             let next = dependencies
                 .iter()
                 .filter(|(identity, _)| !affected.contains(*identity))
-                .filter(|(_, dependencies)| {
-                    dependencies
-                        .iter()
-                        .any(|dependency| affected.contains(dependency))
-                })
+                .filter(|(_, dependencies)| dependencies.iter().any(|dependency| affected.contains(dependency)))
                 .map(|(identity, _)| identity.clone())
                 .collect::<Vec<_>>();
 
@@ -175,13 +141,9 @@ impl Workspace {
                         .all(|dependency| rebuilt.contains(dependency))
                 })
                 .cloned()
-                .ok_or_else(|| WorkspaceError::CompilationOrder {
-                    pending: pending.iter().cloned().collect(),
-                })?;
+                .ok_or_else(|| WorkspaceError::CompilationOrder { pending: pending.iter().cloned().collect() })?;
 
-            let product = products
-                .get(&identity)
-                .ok_or(WorkspaceError::ProductNotFound)?;
+            let product = products.get(&identity).ok_or(WorkspaceError::ProductNotFound)?;
 
             self.rebuild_product(product)?;
 
@@ -195,16 +157,9 @@ impl Workspace {
     fn rebuild_product(&mut self, product: &ProjectProduct) -> Result<(), WorkspaceError> {
         let identity = product.identity().clone();
 
-        let state = self
-            .products
-            .get(&identity)
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let state = self.products.get(&identity).ok_or(WorkspaceError::ProductNotFound)?;
 
-        let sources = state
-            .sources
-            .iter()
-            .map(WorkspaceSource::input)
-            .collect::<Vec<_>>();
+        let sources = state.sources.iter().map(WorkspaceSource::input).collect::<Vec<_>>();
 
         let options = CompilationOptions::new(
             self.worker_budget,
@@ -212,28 +167,17 @@ impl Workspace {
             selected_target(&self.target).ok_or(WorkspaceError::UnsupportedTarget)?,
         );
 
-        let request =
-            CompilationRequest::with_options(identity.package().clone(), sources, options);
+        let request = CompilationRequest::with_options(identity.package().clone(), sources, options);
 
         let request = self.configure_request(request, product)?;
 
-        let previous = self
-            .products
-            .get(&identity)
-            .ok_or(WorkspaceError::ProductNotFound)?
-            .compilation
-            .as_ref();
+        let previous = self.products.get(&identity).ok_or(WorkspaceError::ProductNotFound)?.compilation.as_ref();
 
-        let compilation = previous
-            .updated(request)
-            .map_err(WorkspaceError::CompilationLoad)?;
+        let compilation = previous.updated(request).map_err(WorkspaceError::CompilationLoad)?;
 
         let generation = self.next_generation()?;
 
-        let state = self
-            .products
-            .get_mut(&identity)
-            .ok_or(WorkspaceError::ProductNotFound)?;
+        let state = self.products.get_mut(&identity).ok_or(WorkspaceError::ProductNotFound)?;
 
         state.compilation = Arc::new(compilation);
         state.generation = generation;
@@ -262,10 +206,7 @@ impl Workspace {
         Ok(request)
     }
 
-    fn dependency_interfaces(
-        &self,
-        product: &ProjectProduct,
-    ) -> Result<Vec<DependencyInterfaceInput>, WorkspaceError> {
+    fn dependency_interfaces(&self, product: &ProjectProduct) -> Result<Vec<DependencyInterfaceInput>, WorkspaceError> {
         product
             .dependencies()
             .iter()
@@ -279,10 +220,8 @@ impl Workspace {
                 let path = project_interface_path(&self.graph, &self.root, identity, &self.target)
                     .ok_or_else(|| WorkspaceError::MissingDependencyPath(identity.clone()))?;
 
-                let dependency = self
-                    .products
-                    .get(identity)
-                    .ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
+                let dependency =
+                    self.products.get(identity).ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
 
                 let bundle = dependency
                     .compilation
@@ -295,10 +234,7 @@ impl Workspace {
                     })?;
 
                 let bytes = encode_package_interface(bundle)
-                    .map_err(|cause| WorkspaceError::DependencyEncoding {
-                        product: identity.clone(),
-                        cause,
-                    })?
+                    .map_err(|cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause })?
                     .shared_bytes();
 
                 Ok(DependencyInterfaceInput::new(
@@ -320,10 +256,7 @@ impl Workspace {
             .find(|product| product.identity() == identity)
     }
 
-    fn product_dependencies(
-        &self,
-        product: &ProjectProduct,
-    ) -> Result<Vec<ProductIdentity>, WorkspaceError> {
+    fn product_dependencies(&self, product: &ProjectProduct) -> Result<Vec<ProductIdentity>, WorkspaceError> {
         Ok(product
             .dependencies()
             .iter()

@@ -223,13 +223,9 @@ impl StorageIdentity {
     pub const fn definition_occurrence(&self) -> Option<crate::BoundExecutionSite> {
         match self {
             Self::InvocationResult(occurrence) => Some(*occurrence),
-            Self::InvocationInput {
-                expression,
-                ordinal,
-            } => Some(crate::BoundExecutionSite::CallInput {
-                expression: *expression,
-                ordinal: *ordinal,
-            }),
+            Self::InvocationInput { expression, ordinal } => {
+                Some(crate::BoundExecutionSite::CallInput { expression: *expression, ordinal: *ordinal })
+            }
             Self::ScopedCapability { expression, fallible_entry: false, .. } => {
                 Some(crate::BoundExecutionSite::ScopedEnter(*expression))
             }
@@ -277,15 +273,8 @@ impl StorageIdentity {
             | Self::CustomIndexBorrow(expression)
             | Self::ScopedResultReplacement(expression)
             | Self::Allocation(expression) => expression.unit() == unit,
-            Self::Alternative {
-                pattern,
-                alternative,
-            } => pattern.unit() == unit && alternative.unit() == unit,
-            Self::ScopedCapability {
-                expression,
-                pattern,
-                ..
-            } => expression.unit() == unit && pattern.unit() == unit,
+            Self::Alternative { pattern, alternative } => pattern.unit() == unit && alternative.unit() == unit,
+            Self::ScopedCapability { expression, pattern, .. } => expression.unit() == unit && pattern.unit() == unit,
             Self::AnonymousParameter(parameter) => parameter.region().raw() == unit.raw(),
             Self::ContractParameter(parameter) => parameter.region().raw() == unit.raw(),
             Self::Parameter(_)
@@ -329,13 +318,8 @@ impl StorageAccessRoot {
         match self {
             Self::Storage(storage) | Self::Recovery(storage) => storage.unit() == unit,
             Self::Borrow(capability) => capability.unit() == unit,
-            Self::BorrowedStorage {
-                capability,
-                storage,
-            } => capability.unit() == unit && storage.unit() == unit,
-            Self::OwnedIndirection { owner, storage } => {
-                owner.unit() == unit && storage.unit() == unit
-            }
+            Self::BorrowedStorage { capability, storage } => capability.unit() == unit && storage.unit() == unit,
+            Self::OwnedIndirection { owner, storage } => owner.unit() == unit && storage.unit() == unit,
         }
     }
 
@@ -350,10 +334,7 @@ impl StorageAccessRoot {
     pub(crate) const fn retained_borrow_storage(self) -> Option<StorageIdentityId> {
         match self {
             Self::BorrowedStorage { storage, .. } => Some(storage),
-            Self::Storage(_)
-            | Self::Borrow(_)
-            | Self::OwnedIndirection { .. }
-            | Self::Recovery(_) => None,
+            Self::Storage(_) | Self::Borrow(_) | Self::OwnedIndirection { .. } | Self::Recovery(_) => None,
         }
     }
 }
@@ -412,16 +393,21 @@ impl StorageProjection {
 
     /// Whether this selector is the only way to name one component of a value.
     pub const fn names_component(self) -> bool {
-        matches!(self, Self::ProductField(_) | Self::TupleElement(_) | Self::ElementFromStart(_)
-            | Self::ActiveUnionPayloadField { .. } | Self::NullableValue)
+        matches!(
+            self,
+            Self::ProductField(_)
+                | Self::TupleElement(_)
+                | Self::ElementFromStart(_)
+                | Self::ActiveUnionPayloadField { .. }
+                | Self::NullableValue
+        )
     }
 
     pub(super) fn is_valid_for(self, unit: BoundUnitId) -> bool {
         match self {
             Self::Element(selector) => selector.unit() == unit,
             Self::SliceRange { start, end } => {
-                optional_expression_is_valid_for(start, unit)
-                    && optional_expression_is_valid_for(end, unit)
+                optional_expression_is_valid_for(start, unit) && optional_expression_is_valid_for(end, unit)
             }
             Self::ProductField(_)
             | Self::TupleElement(_)
@@ -456,10 +442,7 @@ impl From<crate::PatternProjection> for StorageProjection {
     }
 }
 
-fn optional_expression_is_valid_for(
-    expression: Option<BoundExpressionId>,
-    unit: BoundUnitId,
-) -> bool {
+fn optional_expression_is_valid_for(expression: Option<BoundExpressionId>, unit: BoundUnitId) -> bool {
     match expression {
         Some(expression) => expression.unit() == unit,
         None => true,
@@ -524,11 +507,7 @@ impl StorageAccess {
     }
 
     pub(super) fn is_valid_for(&self, unit: BoundUnitId) -> bool {
-        self.root.is_valid_for(unit)
-            && self
-                .projections
-                .iter()
-                .all(|projection| projection.is_valid_for(unit))
+        self.root.is_valid_for(unit) && self.projections.iter().all(|projection| projection.is_valid_for(unit))
     }
 }
 
@@ -557,10 +536,7 @@ impl BoundUnitId {
     }
 
     /// Returns a storage alternative only when it belongs to this unit.
-    pub fn checked_storage_alternative(
-        self,
-        id: StorageAlternativeId,
-    ) -> Option<StorageAlternativeId> {
+    pub fn checked_storage_alternative(self, id: StorageAlternativeId) -> Option<StorageAlternativeId> {
         (id.unit() == self).then_some(id)
     }
 
@@ -573,8 +549,8 @@ impl BoundUnitId {
 #[cfg(test)]
 mod tests {
     use super::{
-        StorageAccess, StorageAccessId, StorageAccessRoot, StorageAlternativeId, StorageIdentity,
-        StorageIdentityId, StorageProjection, StorageRelationship,
+        StorageAccess, StorageAccessId, StorageAccessRoot, StorageAlternativeId, StorageIdentity, StorageIdentityId,
+        StorageProjection, StorageRelationship,
     };
     use crate::test_support::{error_type, source_anchor};
     use crate::{BoundExpressionId, BoundUnitId};
@@ -584,8 +560,7 @@ mod tests {
         use crate::PatternProjection;
 
         use bray_symbols::{
-            StructFieldSymbolId, SymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId,
-            UnionVariantSymbolId,
+            StructFieldSymbolId, SymbolId, SymbolOrdinal, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
         };
 
         let field = StructFieldSymbolId::from_symbol_id(SymbolId::new(3));
@@ -594,40 +569,16 @@ mod tests {
         let ordinal = SymbolOrdinal::new(u32::MAX);
 
         for (pattern, storage) in [
+            (PatternProjection::ProductField(field), StorageProjection::ProductField(field)),
+            (PatternProjection::TupleElement(ordinal), StorageProjection::TupleElement(ordinal)),
+            (PatternProjection::ElementFromStart(ordinal), StorageProjection::ElementFromStart(ordinal)),
+            (PatternProjection::ElementFromEnd(ordinal), StorageProjection::ElementFromEnd(ordinal)),
             (
-                PatternProjection::ProductField(field),
-                StorageProjection::ProductField(field),
+                PatternProjection::ActiveUnionPayloadField { variant, field: payload },
+                StorageProjection::ActiveUnionPayloadField { variant, field: payload },
             ),
-            (
-                PatternProjection::TupleElement(ordinal),
-                StorageProjection::TupleElement(ordinal),
-            ),
-            (
-                PatternProjection::ElementFromStart(ordinal),
-                StorageProjection::ElementFromStart(ordinal),
-            ),
-            (
-                PatternProjection::ElementFromEnd(ordinal),
-                StorageProjection::ElementFromEnd(ordinal),
-            ),
-            (
-                PatternProjection::ActiveUnionPayloadField {
-                    variant,
-                    field: payload,
-                },
-                StorageProjection::ActiveUnionPayloadField {
-                    variant,
-                    field: payload,
-                },
-            ),
-            (
-                PatternProjection::NullableValue,
-                StorageProjection::NullableValue,
-            ),
-            (
-                PatternProjection::OwnedTarget,
-                StorageProjection::OwnedTarget,
-            ),
+            (PatternProjection::NullableValue, StorageProjection::NullableValue),
+            (PatternProjection::OwnedTarget, StorageProjection::OwnedTarget),
         ] {
             assert_eq!(StorageProjection::from(pattern), storage);
         }
@@ -656,20 +607,11 @@ mod tests {
         let ty = error_type();
         let source = source_anchor();
 
-        let access = StorageAccess::new(
-            root,
-            [StorageProjection::Element(selector)],
-            ty,
-            source,
-            false,
-        );
+        let access = StorageAccess::new(root, [StorageProjection::Element(selector)], ty, source, false);
 
         assert_eq!(access.root(), root);
 
-        assert_eq!(
-            access.projections(),
-            &[StorageProjection::Element(selector)]
-        );
+        assert_eq!(access.projections(), &[StorageProjection::Element(selector)]);
 
         assert_eq!(access.reached_type(), ty);
         assert_eq!(access.source(), source);
@@ -690,10 +632,7 @@ mod tests {
 
         assert_eq!(outcomes.len(), 4);
 
-        assert_ne!(
-            StorageRelationship::Disjoint,
-            StorageRelationship::PotentiallyOverlapping
-        );
+        assert_ne!(StorageRelationship::Disjoint, StorageRelationship::PotentiallyOverlapping);
     }
 
     #[test]
@@ -706,9 +645,6 @@ mod tests {
         assert_eq!(unit.checked_storage_access(local), Some(local));
         assert_eq!(unit.checked_storage_access(foreign), None);
 
-        assert_eq!(
-            unit.checked_storage_alternative(alternative),
-            Some(alternative)
-        );
+        assert_eq!(unit.checked_storage_alternative(alternative), Some(alternative));
     }
 }

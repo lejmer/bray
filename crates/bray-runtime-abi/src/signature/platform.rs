@@ -165,43 +165,21 @@ mod tests {
         let symbol = crate::symbols::PLATFORM_STANDARD_OUTPUT_WRITE_SYMBOL;
         let parameters = [Type::PointerU8, Type::U64, Type::PointerU64];
 
-        assert!(platform_signature_matches(
-            symbol,
-            &parameters,
-            Type::Status
-        ));
+        assert!(platform_signature_matches(symbol, &parameters, Type::Status));
 
-        assert!(!platform_signature_matches(
-            symbol,
-            &parameters[..2],
-            Type::Status
-        ));
+        assert!(!platform_signature_matches(symbol, &parameters[..2], Type::Status));
 
-        assert!(!platform_signature_matches(
-            symbol,
-            &[Type::PointerU8, Type::U32, Type::PointerU64],
-            Type::Status
-        ));
+        assert!(!platform_signature_matches(symbol, &[Type::PointerU8, Type::U32, Type::PointerU64], Type::Status));
 
         assert!(!platform_signature_matches(symbol, &parameters, Type::U32));
 
-        assert!(!platform_signature_matches(
-            "bray_platform_unknown",
-            &parameters,
-            Type::Status
-        ));
+        assert!(!platform_signature_matches("bray_platform_unknown", &parameters, Type::Status));
     }
 
     #[test]
     fn pointer_authority_preserves_the_native_pointer_kind() {
-        assert_eq!(
-            <*const u8 as PlatformAbiValue>::ABI_TYPE,
-            <*mut u8 as PlatformAbiValue>::ABI_TYPE
-        );
+        assert_eq!(<*const u8 as PlatformAbiValue>::ABI_TYPE, <*mut u8 as PlatformAbiValue>::ABI_TYPE);
 
-        assert_ne!(
-            <*mut u8 as PlatformAbiValue>::ABI_TYPE,
-            <*mut u64 as PlatformAbiValue>::ABI_TYPE
-        );
+        assert_ne!(<*mut u8 as PlatformAbiValue>::ABI_TYPE, <*mut u64 as PlatformAbiValue>::ABI_TYPE);
     }
 }

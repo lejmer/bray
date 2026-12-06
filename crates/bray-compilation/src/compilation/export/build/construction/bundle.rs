@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceDependency, InterfaceProductKind, PackageInterfaceExportBundle,
-    build_package_interface_surface,
+    InterfaceDependency, InterfaceProductKind, PackageInterfaceExportBundle, build_package_interface_surface,
 };
 use bray_symbols::ProductKind;
 
@@ -26,9 +25,11 @@ impl Compilation {
                     .package_interface_export_request()
                     .unwrap_or_else(|| panic!("export semantics requires its configured request"));
 
-                let span = self.state.fact_runtime.profile().map(|profile| {
-                    profile.start(crate::profile::ProfileOperation::InterfaceExport, None)
-                });
+                let span = self
+                    .state
+                    .fact_runtime
+                    .profile()
+                    .map(|profile| profile.start(crate::profile::ProfileOperation::InterfaceExport, None));
 
                 let result = self.build_package_interface_export_bundle(request);
 
@@ -54,9 +55,7 @@ impl Compilation {
             ));
         }
 
-        let source_graph = self
-            .product_source_graph()
-            .map_err(super::super::super::fact_query_export_error)?;
+        let source_graph = self.product_source_graph().map_err(super::super::super::fact_query_export_error)?;
 
         if self.source_diagnostics().has_errors()
             || self.syntax_tree_result().diagnostics().has_errors()
@@ -71,18 +70,14 @@ impl Compilation {
             return Err(PackageInterfaceExportError::InvalidCompilation);
         }
 
-        let product = self
-            .product_semantics()
-            .map_err(super::super::super::fact_query_export_error)?;
+        let product = self.product_semantics().map_err(super::super::super::fact_query_export_error)?;
 
         if product.diagnostics().has_errors() || product.value().is_recovered() {
             // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
             return Err(PackageInterfaceExportError::InvalidCompilation);
         }
 
-        let symbols = self
-            .symbol_graph()
-            .map_err(super::super::super::fact_query_export_error)?;
+        let symbols = self.symbol_graph().map_err(super::super::super::fact_query_export_error)?;
 
         let dependencies = self
             .loaded_interface_views(&self.state.cancellation)
@@ -104,12 +99,7 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        let identity = build_identity_surface(
-            self,
-            symbols,
-            product.value().public_symbols(),
-            &dependencies,
-        )?;
+        let identity = build_identity_surface(self, symbols, product.value().public_symbols(), &dependencies)?;
 
         // Package-interface identities are Arc-backed and retained by the immutable surface.
         let package_identity = request.identity().clone();
@@ -134,11 +124,7 @@ impl Compilation {
 
         let implementation_configuration = self
             .package_implementation_configuration(None)
-            .map_err(|cause| {
-                super::super::super::fact_query_export_error(crate::fact::FactQueryError::from(
-                    cause,
-                ))
-            })?;
+            .map_err(|cause| super::super::super::fact_query_export_error(crate::fact::FactQueryError::from(cause)))?;
 
         PackageInterfaceExportBundle::try_new(
             surface,

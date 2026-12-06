@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    DiagnosticArgName, DiagnosticArgValue, DiagnosticFailureValue, DiagnosticKind,
-    DiagnosticNativeProductFailureKind, DiagnosticSemanticValueFailure,
+    DiagnosticArgName, DiagnosticArgValue, DiagnosticFailureValue, DiagnosticKind, DiagnosticNativeProductFailureKind,
+    DiagnosticSemanticValueFailure,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity, SemanticValueKind, SemanticValueStoreError};
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -16,13 +16,9 @@ use crate::fact::FactQueryError;
 
 #[test]
 fn absent_standard_library_is_preserved_through_native_product_diagnostics() {
-    let error =
-        NativeProductPlanningError::Codegen(crate::CodegenPreparationError::MissingStandardLibrary);
+    let error = NativeProductPlanningError::Codegen(crate::CodegenPreparationError::MissingStandardLibrary);
 
-    assert_eq!(
-        native_product_failure_kind(&error),
-        Some(DiagnosticNativeProductFailureKind::MissingStandardLibrary)
-    );
+    assert_eq!(native_product_failure_kind(&error), Some(DiagnosticNativeProductFailureKind::MissingStandardLibrary));
 
     let diagnostic = native_product_preparation_diagnostic(
         DiagnosticNativeProductFailureKind::MissingStandardLibrary,
@@ -34,24 +30,24 @@ fn absent_standard_library_is_preserved_through_native_product_diagnostics() {
         &bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("fixture target identity"),
     );
 
-    assert!(diagnostic.notes().iter().any(|note| {
-        note.kind() == bray_diagnostics::DiagnosticNoteKind::StandardLibraryDependencyRequired
-    }));
+    assert!(
+        diagnostic
+            .notes()
+            .iter()
+            .any(|note| { note.kind() == bray_diagnostics::DiagnosticNoteKind::StandardLibraryDependencyRequired })
+    );
 }
 
 #[test]
 fn runtime_selection_reports_unresolved_native_symbol() {
-    let error = NativeProductPlanningError::NativeResolution(
-        bray_native_artifact::NativeResolutionError::Unresolved(
-            bray_symbols::NativeSymbolContract::required_name(
-                bray_base::NonEmptySharedStr::try_new("runtime_missing")
-                    .expect("test symbol must be nonempty"),
-            ),
+    let error = NativeProductPlanningError::NativeResolution(bray_native_artifact::NativeResolutionError::Unresolved(
+        bray_symbols::NativeSymbolContract::required_name(
+            bray_base::NonEmptySharedStr::try_new("runtime_missing").expect("test symbol must be nonempty"),
         ),
-    );
+    ));
 
-    let failure = native_product_failure_kind(&error)
-        .unwrap_or_else(|| panic!("runtime selection failure must diagnose"));
+    let failure =
+        native_product_failure_kind(&error).unwrap_or_else(|| panic!("runtime selection failure must diagnose"));
 
     let DiagnosticNativeProductFailureKind::NativeResolution(detail) = failure else {
         panic!("native resolution must retain its exact diagnostic leaf");
@@ -67,11 +63,9 @@ fn runtime_selection_reports_unresolved_native_symbol() {
 
 #[test]
 fn codegen_preparation_reports_mir_capacity() {
-    let failure = codegen_preparation_failure_kind(
-        &crate::compilation::CodegenPreparationError::MirCapacity(
-            bray_ir::MirCapacityError::IdentityCapacityExceeded,
-        ),
-    )
+    let failure = codegen_preparation_failure_kind(&crate::compilation::CodegenPreparationError::MirCapacity(
+        bray_ir::MirCapacityError::IdentityCapacityExceeded,
+    ))
     .unwrap_or_else(|| panic!("codegen preparation failure must diagnose"));
 
     let DiagnosticNativeProductFailureKind::CodegenMirCapacityExceeded = failure else {
@@ -83,9 +77,7 @@ fn codegen_preparation_reports_mir_capacity() {
 fn native_product_evaluation_failures_preserve_specific_reasons() {
     use DiagnosticNativeProductFailureKind as Kind;
 
-    let capacity = SemanticValueStoreError::CapacityExhausted {
-        kind: SemanticValueKind::ConstantValue,
-    };
+    let capacity = SemanticValueStoreError::CapacityExhausted { kind: SemanticValueKind::ConstantValue };
 
     let cases = [
         (
@@ -94,9 +86,7 @@ fn native_product_evaluation_failures_preserve_specific_reasons() {
         ),
         (
             FactQueryError::SemanticValueStore(capacity),
-            Kind::EvaluationSemanticValue(DiagnosticSemanticValueFailure::CapacityExhausted {
-                kind: "constant_value",
-            }),
+            Kind::EvaluationSemanticValue(DiagnosticSemanticValueFailure::CapacityExhausted { kind: "constant_value" }),
         ),
     ];
 
@@ -107,18 +97,15 @@ fn native_product_evaluation_failures_preserve_specific_reasons() {
 
 #[test]
 fn native_link_input_failures_use_stable_leaf_fields() {
-    let failure =
-        diagnostic_native_link_input_failure(&NativeLinkInputPlanningError::InvalidRequirement {
-            requirement: bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("provider")
-                    .expect("fixture native name must be nonempty"),
-                bray_symbols::NativeLinkKind::Static,
-            ),
-            provenance: bray_linker::LinkInputProvenance::Package(
-                PackageIdentity::try_new("example.provider")
-                    .expect("fixture package identity must be valid"),
-            ),
-        });
+    let failure = diagnostic_native_link_input_failure(&NativeLinkInputPlanningError::InvalidRequirement {
+        requirement: bray_symbols::NativeLinkRequirement::new(
+            bray_base::NonEmptySharedStr::try_new("provider").expect("fixture native name must be nonempty"),
+            bray_symbols::NativeLinkKind::Static,
+        ),
+        provenance: bray_linker::LinkInputProvenance::Package(
+            PackageIdentity::try_new("example.provider").expect("fixture package identity must be valid"),
+        ),
+    });
 
     assert_eq!(
         failure,
@@ -133,8 +120,7 @@ fn native_link_input_failures_use_stable_leaf_fields() {
 
 #[test]
 fn native_product_failures_preserve_exact_product_target_and_reason() {
-    let package = PackageIdentity::try_new("example")
-        .unwrap_or_else(|| panic!("test package identity must be valid"));
+    let package = PackageIdentity::try_new("example").unwrap_or_else(|| panic!("test package identity must be valid"));
 
     let product = ProductIdentity::try_new(package, "application")
         .unwrap_or_else(|| panic!("test product identity must be valid"));
@@ -145,18 +131,13 @@ fn native_product_failures_preserve_exact_product_target_and_reason() {
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
 
-    let diagnostic = diagnostics
-        .iter()
-        .next()
-        .unwrap_or_else(|| panic!("test diagnostic must exist"));
+    let diagnostic = diagnostics.iter().next().unwrap_or_else(|| panic!("test diagnostic must exist"));
 
     assert!(diagnostic.args().iter().any(|arg| {
         arg.name() == DiagnosticArgName::NativeProductFailureKind
             && matches!(
                 arg.value(),
-                DiagnosticArgValue::NativeProductFailureKind(
-                    DiagnosticNativeProductFailureKind::MissingRuntime
-                )
+                DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::MissingRuntime)
             )
     }));
 
@@ -165,31 +146,22 @@ fn native_product_failures_preserve_exact_product_target_and_reason() {
 
 #[test]
 fn native_library_failures_preserve_product_target_and_exact_symbol() {
-    let package =
-        PackageIdentity::try_new("example").expect("fixture package identity must be valid");
+    let package = PackageIdentity::try_new("example").expect("fixture package identity must be valid");
 
-    let product = ProductIdentity::try_new(package, "application")
-        .expect("fixture product identity must be valid");
+    let product = ProductIdentity::try_new(package, "application").expect("fixture product identity must be valid");
 
-    let error = NativeProductPlanningError::NativeResolution(
-        bray_native_artifact::NativeResolutionError::Unresolved(
-            bray_symbols::NativeSymbolContract::required_name(
-                bray_base::NonEmptySharedStr::try_new("provider_entry")
-                    .expect("fixture non empty shared str must be valid"),
-            ),
+    let error = NativeProductPlanningError::NativeResolution(bray_native_artifact::NativeResolutionError::Unresolved(
+        bray_symbols::NativeSymbolContract::required_name(
+            bray_base::NonEmptySharedStr::try_new("provider_entry")
+                .expect("fixture non empty shared str must be valid"),
         ),
-    );
+    ));
 
-    let diagnostics = error
-        .diagnostic(&product, &windows_target())
-        .expect("fixture `diagnostic` call must succeed");
+    let diagnostics = error.diagnostic(&product, &windows_target()).expect("fixture `diagnostic` call must succeed");
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
 
-    let diagnostic = diagnostics
-        .iter()
-        .next()
-        .expect("fixture iterator must provide its expected item");
+    let diagnostic = diagnostics.iter().next().expect("fixture iterator must provide its expected item");
 
     assert!(diagnostic.args().iter().any(|arg| matches!(arg.value(),
         DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::NativeResolution(detail))
@@ -217,6 +189,5 @@ fn capacity_failures_do_not_claim_a_compiler_defect() {
 }
 
 fn windows_target() -> bray_target::TargetIdentity {
-    bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
-        .expect("fixture target identity must be valid")
+    bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc").expect("fixture target identity must be valid")
 }

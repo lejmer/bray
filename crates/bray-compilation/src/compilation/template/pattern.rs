@@ -36,22 +36,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &mut self,
         pattern: BoundPatternId,
         subject: CheckedTemplateNodeId,
-    ) -> Result<
-        std::collections::BTreeMap<BoundReferenceTarget, CheckedTemplateNodeId>,
-        FactQueryError,
-    > {
+    ) -> Result<std::collections::BTreeMap<BoundReferenceTarget, CheckedTemplateNodeId>, FactQueryError> {
         let value = self.projected_pattern_value(pattern, subject)?;
 
-        let bound = self
-            .unit
-            .view()
-            .pattern(pattern)
-            .expect("checked pattern exists");
+        let bound = self.unit.view().pattern(pattern).expect("checked pattern exists");
 
-        let checked = self
-            .patterns
-            .pattern(pattern)
-            .expect("checked pattern retains its semantics");
+        let checked = self.patterns.pattern(pattern).expect("checked pattern retains its semantics");
 
         let mut bindings = checked
             .bindings(bound)
@@ -63,17 +53,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         for child in bound.children().iter().rev() {
             let values = self.pattern_binding_values(*child, value)?;
 
-            let condition = alternative
-                .then(|| self.pattern_condition(*child, value))
-                .transpose()?;
+            let condition = alternative.then(|| self.pattern_condition(*child, value)).transpose()?;
 
             for (binding, selected) in values {
                 let selected = if let Some(condition) = condition
                     && let Some(previous) = bindings.get(&binding)
                 {
-                    let ty = self.nodes
-                        [usize::try_from(selected.raw()).expect("binding node fits")]
-                    .ty();
+                    let ty = self.nodes[usize::try_from(selected.raw()).expect("binding node fits")].ty();
 
                     self.push_node(
                         CheckedTemplateOperation::Conditional {
@@ -102,43 +88,23 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
         let subject = self.projected_pattern_value(pattern, subject)?;
 
-        let checked = self
-            .patterns
-            .pattern(pattern)
-            .expect("checked pattern retains its semantics");
+        let checked = self.patterns.pattern(pattern).expect("checked pattern retains its semantics");
 
-        let boolean = self
-            .context
-            .compilation()
-            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let alternative = self
-            .unit
-            .view()
-            .pattern(pattern)
-            .expect("checked pattern exists")
-            .kind()
+        let alternative = self.unit.view().pattern(pattern).expect("checked pattern exists").kind()
             == bray_bound_tree::BoundPatternKind::Alternative;
 
         let mut condition = match checked.test() {
-            Some(PatternPredicate::ActiveUnionVariant(variant)) => self.push_node(
-                CheckedTemplateOperation::VariantTest {
-                    subject,
-                    variant: variant.into(),
-                },
-                boolean,
-            ),
+            Some(PatternPredicate::ActiveUnionVariant(variant)) => {
+                self.push_node(CheckedTemplateOperation::VariantTest { subject, variant: variant.into() }, boolean)
+            }
             Some(PatternPredicate::Literal(literal)) => {
-                let value = self
-                    .context
-                    .semantic_values()
-                    .intern_constant_term(ConstantTermData::Value(literal.value()))?;
+                let value =
+                    self.context.semantic_values().intern_constant_term(ConstantTermData::Value(literal.value()))?;
 
                 let right = self.push_node(
-                    CheckedTemplateOperation::Constant {
-                        term: value,
-                        usage: Default::default(),
-                    },
+                    CheckedTemplateOperation::Constant { term: value, usage: Default::default() },
                     checked.input_type(),
                 );
 
@@ -162,10 +128,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
             Some(PatternPredicate::Constant(term)) => {
                 let right = self.push_node(
-                    CheckedTemplateOperation::Constant {
-                        term,
-                        usage: Default::default(),
-                    },
+                    CheckedTemplateOperation::Constant { term, usage: Default::default() },
                     checked.input_type(),
                 );
 
@@ -179,32 +142,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 )
             }
             _ => {
-                let value = self.context.semantic_values().intern_constant_value(
-                    ConstantValueData::new(boolean, ConstantValueKind::Boolean(!alternative)),
-                )?;
-
-                let term = self
+                let value = self
                     .context
                     .semantic_values()
-                    .intern_constant_term(ConstantTermData::Value(value))?;
+                    .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(!alternative)))?;
 
-                self.push_node(
-                    CheckedTemplateOperation::Constant {
-                        term,
-                        usage: Default::default(),
-                    },
-                    boolean,
-                )
+                let term = self.context.semantic_values().intern_constant_term(ConstantTermData::Value(value))?;
+
+                self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, boolean)
             }
         };
 
-        for child in self
-            .unit
-            .view()
-            .pattern(pattern)
-            .expect("checked pattern exists")
-            .children()
-        {
+        for child in self.unit.view().pattern(pattern).expect("checked pattern exists").children() {
             let right = self.pattern_condition(*child, subject)?;
 
             condition = self.push_node(
@@ -233,10 +182,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Ok(*value);
         }
 
-        let checked = self
-            .patterns
-            .pattern(pattern)
-            .expect("checked pattern retains its semantics");
+        let checked = self.patterns.pattern(pattern).expect("checked pattern retains its semantics");
 
         let Some(projection) = checked.projection() else {
             self.pattern_values.insert(pattern, subject);
@@ -245,9 +191,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         if projection == PatternProjection::OwnedTarget {
-            return Err(super::build::incomplete(
-                "unsupported const pattern projection",
-            ));
+            return Err(super::build::incomplete("unsupported const pattern projection"));
         }
 
         let operation = self.value_projection(subject, projection.into())?;

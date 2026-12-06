@@ -1,8 +1,7 @@
 use crate::{CodegenCallableSignature, CodegenInstanceKey, CodegenLinkage, CodegenUnitKey};
 use bray_ir::MirRuntimeReference;
 use bray_runtime_interface::{
-    BinarySymbolName, NativeEntryKind, ProtectedAsyncFrameId, ProtectedFrameOperation,
-    RuntimeAbiRole,
+    BinarySymbolName, NativeEntryKind, ProtectedAsyncFrameId, ProtectedFrameOperation, RuntimeAbiRole,
 };
 
 /// Runtime roles required by every native entry that invokes a Bray callable.
@@ -92,13 +91,7 @@ impl CodegenSymbolMapping {
         linkage: CodegenLinkage,
         signature: CodegenCallableSignature,
     ) -> Self {
-        Self {
-            key,
-            name,
-            linkage,
-            signature,
-            native_entry: None,
-        }
+        Self { key, name, linkage, signature, native_entry: None }
     }
 
     /// Adds the native entry through which external code invokes this Bray callable.
@@ -156,19 +149,8 @@ impl CodegenSymbolMapping {
     /// Consumes the mapping into its completed symbol contributions.
     pub fn into_parts(
         self,
-    ) -> (
-        CodegenSymbolKey,
-        BinarySymbolName,
-        CodegenLinkage,
-        CodegenCallableSignature,
-        Option<CodegenNativeEntryMapping>,
-    ) {
-        (
-            self.key,
-            self.name,
-            self.linkage,
-            self.signature,
-            self.native_entry,
-        )
+    ) -> (CodegenSymbolKey, BinarySymbolName, CodegenLinkage, CodegenCallableSignature, Option<CodegenNativeEntryMapping>)
+    {
+        (self.key, self.name, self.linkage, self.signature, self.native_entry)
     }
 }

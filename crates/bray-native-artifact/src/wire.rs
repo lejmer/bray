@@ -1,16 +1,16 @@
 use bray_base::NonEmptySharedStr;
 use bray_runtime_model::ExecutionLaneRequirement;
 use bray_symbols::{
-    NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract,
-    NativeSymbolIdentity, NativeSymbolPresence,
+    NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
+    NativeSymbolPresence,
 };
 use bray_target::{NativeTarget, ObjectFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::index::{NativeArtifactIndex, NativeIndexError};
 use crate::model::{
-    NativeCoRetentionGroup, NativeComdatSelection, NativeContentDigest, NativeDefinition,
-    NativeDefinitionSelection, NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
+    NativeCoRetentionGroup, NativeComdatSelection, NativeContentDigest, NativeDefinition, NativeDefinitionSelection,
+    NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
 };
 
 const FORMAT: &str = "bray_native_units";
@@ -52,9 +52,7 @@ impl IndexWire {
             target: index.target().as_str().to_owned(),
             object_format: object_format_name(index.object_format()).to_owned(),
             producer: index.producer().to_string(),
-            bitcode_toolchain: index
-                .bitcode_toolchain()
-                .map(|identity| identity.to_string()),
+            bitcode_toolchain: index.bitcode_toolchain().map(|identity| identity.to_string()),
             units: index.units().iter().map(UnitWire::from_unit).collect(),
             co_retention_groups: index
                 .co_retention_groups()
@@ -80,23 +78,15 @@ impl IndexWire {
 
         let producer = digest(&self.producer)?;
 
-        let units = self
-            .units
-            .into_iter()
-            .map(UnitWire::into_unit)
-            .collect::<Result<Vec<_>, _>>()?;
+        let units = self.units.into_iter().map(UnitWire::into_unit).collect::<Result<Vec<_>, _>>()?;
 
         let groups = self
             .co_retention_groups
             .into_iter()
             .map(|members| {
-                let members = members
-                    .iter()
-                    .map(|member| digest(member))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let members = members.iter().map(|member| digest(member)).collect::<Result<Vec<_>, _>>()?;
 
-                NativeCoRetentionGroup::try_new(members)
-                    .ok_or(NativeIndexError::InvalidCoRetentionGroup)
+                NativeCoRetentionGroup::try_new(members).ok_or(NativeIndexError::InvalidCoRetentionGroup)
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -127,35 +117,17 @@ impl UnitWire {
             digest: unit.digest().to_string(),
             kind: UnitKindWire::from_kind(unit.kind()),
             summary: SummaryWire::from_summary(unit.summary()),
-            native_links: unit
-                .native_links()
-                .iter()
-                .map(LinkWire::from_link)
-                .collect(),
+            native_links: unit.native_links().iter().map(LinkWire::from_link).collect(),
         }
     }
 
     fn into_unit(self) -> Result<NativeUnit, NativeIndexError> {
         let digest = digest(&self.digest)?;
 
-        let links = self
-            .native_links
-            .into_iter()
-            .map(LinkWire::into_link)
-            .collect::<Result<Vec<_>, _>>()?;
+        let links = self.native_links.into_iter().map(LinkWire::into_link).collect::<Result<Vec<_>, _>>()?;
 
-        Ok(NativeUnit::new(
-            digest,
-            self.kind.into_kind(),
-            self.summary.into_summary()?,
-            links,
-        )
-        .with_statics(
-            self.statics
-                .into_iter()
-                .map(StaticWire::into_static)
-                .collect::<Result<Vec<_>, _>>()?,
-        ))
+        Ok(NativeUnit::new(digest, self.kind.into_kind(), self.summary.into_summary()?, links)
+            .with_statics(self.statics.into_iter().map(StaticWire::into_static).collect::<Result<Vec<_>, _>>()?))
     }
 }
 
@@ -178,17 +150,9 @@ impl StaticWire {
             identity: NativeContentDigest::new(value.identity()).to_hex(),
             order_key: value.order_key().to_vec(),
             exact_thread: value.duration() == bray_symbols::StaticStorageDuration::ExactThread,
-            dependencies: value
-                .dependencies()
-                .iter()
-                .map(|id| NativeContentDigest::new(*id).to_hex())
-                .collect(),
+            dependencies: value.dependencies().iter().map(|id| NativeContentDigest::new(*id).to_hex()).collect(),
             cleanup_execution: value.cleanup_execution().map(ExecutionWire::from_execution),
-            cleanup_lanes: value
-                .cleanup_lanes()
-                .iter()
-                .map(|lane| LaneWire::from_lane(*lane))
-                .collect(),
+            cleanup_lanes: value.cleanup_lanes().iter().map(|lane| LaneWire::from_lane(*lane)).collect(),
         }
     }
 
@@ -320,41 +284,21 @@ struct ArchiveMemberWire {
 impl SummaryWire {
     fn from_summary(summary: &NativeUnitSummary) -> Self {
         match summary {
-            NativeUnitSummary::Exact {
-                definitions,
-                references,
-                roots,
-            } => Self::Exact {
-                definitions: definitions
-                    .iter()
-                    .map(DefinitionWire::from_definition)
-                    .collect(),
+            NativeUnitSummary::Exact { definitions, references, roots } => Self::Exact {
+                definitions: definitions.iter().map(DefinitionWire::from_definition).collect(),
                 references: references.iter().map(SymbolWire::from_symbol).collect(),
                 roots: roots.iter().copied().map(RootWire::from_root).collect(),
             },
-            NativeUnitSummary::Opaque {
-                provided,
-                references,
-            } => Self::Opaque {
+            NativeUnitSummary::Opaque { provided, references } => Self::Opaque {
                 provided: provided.iter().map(IdentityWire::from_identity).collect(),
                 references: references.iter().map(SymbolWire::from_symbol).collect(),
             },
-            NativeUnitSummary::LazyArchive {
-                members, imports, ..
-            } => Self::LazyArchive {
+            NativeUnitSummary::LazyArchive { members, imports, .. } => Self::LazyArchive {
                 members: members
                     .iter()
                     .map(|member| ArchiveMemberWire {
-                        provided: member
-                            .provided()
-                            .iter()
-                            .map(IdentityWire::from_identity)
-                            .collect(),
-                        references: member
-                            .references()
-                            .iter()
-                            .map(SymbolWire::from_symbol)
-                            .collect(),
+                        provided: member.provided().iter().map(IdentityWire::from_identity).collect(),
+                        references: member.references().iter().map(SymbolWire::from_symbol).collect(),
                     })
                     .collect(),
                 imports: imports.iter().map(IdentityWire::from_identity).collect(),
@@ -364,64 +308,38 @@ impl SummaryWire {
 
     fn into_summary(self) -> Result<NativeUnitSummary, NativeIndexError> {
         match self {
-            Self::Exact {
-                definitions,
-                references,
-                roots,
-            } => Ok(NativeUnitSummary::Exact {
+            Self::Exact { definitions, references, roots } => Ok(NativeUnitSummary::Exact {
                 definitions: definitions
                     .into_iter()
                     .map(DefinitionWire::into_definition)
                     .collect::<Result<Vec<_>, _>>()?
                     .into(),
-                references: references
-                    .into_iter()
-                    .map(SymbolWire::into_symbol)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into(),
-                roots: roots
-                    .into_iter()
-                    .map(RootWire::into_root)
-                    .collect::<Vec<_>>()
-                    .into(),
+                references: references.into_iter().map(SymbolWire::into_symbol).collect::<Result<Vec<_>, _>>()?.into(),
+                roots: roots.into_iter().map(RootWire::into_root).collect::<Vec<_>>().into(),
             }),
-            Self::Opaque {
-                provided,
-                references,
-            } => Ok(NativeUnitSummary::Opaque {
-                provided: provided
-                    .into_iter()
-                    .map(IdentityWire::into_identity)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into(),
-                references: references
-                    .into_iter()
-                    .map(SymbolWire::into_symbol)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into(),
+            Self::Opaque { provided, references } => Ok(NativeUnitSummary::Opaque {
+                provided: provided.into_iter().map(IdentityWire::into_identity).collect::<Result<Vec<_>, _>>()?.into(),
+                references: references.into_iter().map(SymbolWire::into_symbol).collect::<Result<Vec<_>, _>>()?.into(),
             }),
             Self::LazyArchive { members, imports } => Ok(NativeUnitSummary::lazy_archive(
                 members
                     .into_iter()
                     .map(|member| {
                         Ok(crate::NativeArchiveMember::new(
-                            member
-                                .provided
-                                .into_iter()
-                                .map(IdentityWire::into_identity)
-                                .collect::<Result<Vec<_>, NativeIndexError>>()?,
-                            member
-                                .references
-                                .into_iter()
-                                .map(SymbolWire::into_symbol)
-                                .collect::<Result<Vec<_>, NativeIndexError>>()?,
+                            member.provided.into_iter().map(IdentityWire::into_identity).collect::<Result<
+                                Vec<_>,
+                                NativeIndexError,
+                            >>(
+                            )?,
+                            member.references.into_iter().map(SymbolWire::into_symbol).collect::<Result<
+                                Vec<_>,
+                                NativeIndexError,
+                            >>(
+                            )?,
                         ))
                     })
                     .collect::<Result<Vec<_>, NativeIndexError>>()?,
-                imports
-                    .into_iter()
-                    .map(IdentityWire::into_identity)
-                    .collect::<Result<Vec<_>, NativeIndexError>>()?,
+                imports.into_iter().map(IdentityWire::into_identity).collect::<Result<Vec<_>, NativeIndexError>>()?,
             )),
         }
     }
@@ -466,10 +384,7 @@ impl DefinitionWire {
     }
 
     fn into_definition(self) -> Result<NativeDefinition, NativeIndexError> {
-        Ok(NativeDefinition::new(
-            self.symbol.into_symbol()?,
-            self.selection.into_selection()?,
-        ))
+        Ok(NativeDefinition::new(self.symbol.into_symbol()?, self.selection.into_selection()?))
     }
 }
 
@@ -490,11 +405,7 @@ impl SelectionWire {
         match selection {
             NativeDefinitionSelection::Ordinary => Self::Ordinary,
             NativeDefinitionSelection::Fallback => Self::Fallback,
-            NativeDefinitionSelection::Comdat {
-                group,
-                rule,
-                associative_with,
-            } => Self::Comdat {
+            NativeDefinitionSelection::Comdat { group, rule, associative_with } => Self::Comdat {
                 group: IdentityWire::from_identity(group),
                 rule: ComdatRuleWire::from_rule(*rule),
                 associative_with: associative_with.as_ref().map(IdentityWire::from_identity),
@@ -506,16 +417,10 @@ impl SelectionWire {
         match self {
             Self::Ordinary => Ok(NativeDefinitionSelection::Ordinary),
             Self::Fallback => Ok(NativeDefinitionSelection::Fallback),
-            Self::Comdat {
-                group,
-                rule,
-                associative_with,
-            } => Ok(NativeDefinitionSelection::Comdat {
+            Self::Comdat { group, rule, associative_with } => Ok(NativeDefinitionSelection::Comdat {
                 group: group.into_identity()?,
                 rule: rule.into_rule(),
-                associative_with: associative_with
-                    .map(IdentityWire::into_identity)
-                    .transpose()?,
+                associative_with: associative_with.map(IdentityWire::into_identity).transpose()?,
             }),
         }
     }
@@ -575,10 +480,7 @@ impl SymbolWire {
     fn into_symbol(self) -> Result<NativeSymbolContract, NativeIndexError> {
         let version = self
             .version
-            .map(|value| {
-                NonEmptySharedStr::try_new(value)
-                    .ok_or(NativeIndexError::Wire(WireError::InvalidSymbol))
-            })
+            .map(|value| NonEmptySharedStr::try_new(value).ok_or(NativeIndexError::Wire(WireError::InvalidSymbol)))
             .transpose()?;
 
         Ok(NativeSymbolContract::new(
@@ -591,12 +493,7 @@ impl SymbolWire {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(
-    tag = "kind",
-    content = "value",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case", deny_unknown_fields)]
 enum IdentityWire {
     Name(String),
     Ordinal(u64),
@@ -682,11 +579,9 @@ impl LinkWire {
     }
 
     fn into_link(self) -> Result<NativeLinkRequirement, NativeIndexError> {
-        let name = NonEmptySharedStr::try_new(self.name)
-            .ok_or(NativeIndexError::Wire(WireError::InvalidLink))?;
+        let name = NonEmptySharedStr::try_new(self.name).ok_or(NativeIndexError::Wire(WireError::InvalidLink))?;
 
-        let kind = NativeLinkKind::for_name(&self.kind)
-            .ok_or(NativeIndexError::Wire(WireError::InvalidLink))?;
+        let kind = NativeLinkKind::for_name(&self.kind).ok_or(NativeIndexError::Wire(WireError::InvalidLink))?;
 
         Ok(NativeLinkRequirement::new(name, kind))
     }

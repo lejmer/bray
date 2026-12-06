@@ -1,9 +1,7 @@
 use std::fmt::Write;
 
 use super::super::model::{InspectionMirOperation, InspectionMirSource, InspectionMirUnit};
-use super::support::{
-    attribute_text, operand_for, operand_text, place_for, place_text, source_annotation, type_for,
-};
+use super::support::{attribute_text, operand_for, operand_text, place_for, place_text, source_annotation, type_for};
 
 pub(super) fn render(
     output: &mut String,
@@ -28,11 +26,7 @@ pub(super) fn render(
 
     let source = source_annotation(&operation.source, block_source, include_source);
 
-    let _ = writeln!(
-        output,
-        "        {prefix}{};{source}",
-        operation_text(operation),
-    );
+    let _ = writeln!(output, "        {prefix}{};{source}", operation_text(operation),);
 }
 
 fn operation_text(operation: &InspectionMirOperation) -> String {
@@ -160,11 +154,7 @@ fn binary_operation(operation: &InspectionMirOperation) -> String {
 fn aggregate_operation(operation: &InspectionMirOperation) -> String {
     let kind = attribute_text(operation, "aggregate_kind").unwrap_or_else(|| "aggregate".into());
 
-    let operands = operation
-        .operands
-        .iter()
-        .map(|operand| operand_text(&operand.operand))
-        .collect::<Vec<_>>();
+    let operands = operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>();
 
     match kind.as_str() {
         "range" if operands.len() == 2 => format!("{}..{}", operands[0], operands[1]),
@@ -184,12 +174,7 @@ fn construct_operation(operation: &InspectionMirOperation) -> String {
         .map(|symbol| format!("@{}", symbol.symbol.display_name()))
         .unwrap_or_else(|| String::from("<target>"));
 
-    let inputs = operation
-        .operands
-        .iter()
-        .map(|operand| operand_text(&operand.operand))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let inputs = operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
 
     format!("construct {target}({inputs})")
 }
@@ -219,12 +204,10 @@ fn pattern_projection_operation(operation: &InspectionMirOperation) -> String {
         .find(|symbol| symbol.role == "projected_field")
         .map(|symbol| format!(".{}", symbol.symbol.display_name()))
         .or_else(|| {
-            attribute_text(operation, "projection_ordinal").map(|ordinal| {
-                match projection.as_str() {
-                    "tuple_element" => format!(".{ordinal}"),
-                    "element_from_end" => format!("[end - {ordinal}]"),
-                    _ => format!("[{ordinal}]"),
-                }
+            attribute_text(operation, "projection_ordinal").map(|ordinal| match projection.as_str() {
+                "tuple_element" => format!(".{ordinal}"),
+                "element_from_end" => format!("[end - {ordinal}]"),
+                _ => format!("[{ordinal}]"),
             })
         })
         .unwrap_or_default();
@@ -238,15 +221,11 @@ fn generator_operation(operation: &InspectionMirOperation) -> String {
 
     match step.as_str() {
         "begin" => {
-            let kind =
-                attribute_text(operation, "generator_kind").unwrap_or_else(|| "general".into());
+            let kind = attribute_text(operation, "generator_kind").unwrap_or_else(|| "general".into());
 
             format!("generator {kind} begin {destination}")
         }
-        "push" => format!(
-            "generator push {destination} <- {}",
-            operand_for(operation, "value")
-        ),
+        "push" => format!("generator push {destination} <- {}", operand_for(operation, "value")),
         "finish" => format!("generator finish {destination}"),
         "cleanup_broadcast" => format!("generator cleanup {destination}"),
         "destroy" => format!("generator destroy {destination}"),
@@ -295,12 +274,8 @@ fn memory_operation(operation: &InspectionMirOperation) -> String {
         other => other,
     };
 
-    let operands = operation
-        .operands
-        .iter()
-        .map(|operand| operand_text(&operand.operand))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let operands =
+        operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
 
     let order = if let Some(order) = attribute_text(operation, "memory_order") {
         format!(", order = {order}")
@@ -320,12 +295,8 @@ fn memory_operation(operation: &InspectionMirOperation) -> String {
 fn text_operation(operation: &InspectionMirOperation) -> String {
     let name = attribute_text(operation, "operation").unwrap_or_else(|| "operation".into());
 
-    let operands = operation
-        .operands
-        .iter()
-        .map(|operand| operand_text(&operand.operand))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let operands =
+        operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
 
     format!("text.{name}({operands})")
 }
@@ -361,12 +332,9 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
                 let completion = type_for(operation, "completion").unwrap_or("<completion>");
                 let result = type_for(operation, "result").unwrap_or("<result>");
 
-                let cancellation = attribute_text(operation, "request_cancellation")
-                    .unwrap_or_else(|| "false".into());
+                let cancellation = attribute_text(operation, "request_cancellation").unwrap_or_else(|| "false".into());
 
-                format!(
-                    "async observe_task {task} -> {result} completion {completion} cancel={cancellation}"
-                )
+                format!("async observe_task {task} -> {result} completion {completion} cancel={cancellation}")
             } else {
                 let target = operation
                     .symbols
@@ -378,11 +346,9 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
                 format!("async create_frame {target}")
             }
         }
-        "move_inactive_frame" => format!(
-            "async move_frame {} -> {}",
-            place_for(operation, "source"),
-            place_for(operation, "destination")
-        ),
+        "move_inactive_frame" => {
+            format!("async move_frame {} -> {}", place_for(operation, "source"), place_for(operation, "destination"))
+        }
         "resume_frame" => format!(
             "async resume_frame state {}",
             attribute_text(operation, "state").unwrap_or_else(|| "<missing>".into())
@@ -411,14 +377,10 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
         }
         "execute_cleanup_broadcast" => String::from("async execute_cleanup_broadcast"),
         "execute_lifecycle_resolution" => String::from("async execute_lifecycle_resolution"),
-        "transfer_cleanup_incident" => format!(
-            "async transfer_cleanup_incident {}",
-            operand_for(operation, "incident")
-        ),
-        "destroy_terminal_task" => format!(
-            "async destroy_terminal_task {}",
-            operand_for(operation, "task")
-        ),
+        "transfer_cleanup_incident" => {
+            format!("async transfer_cleanup_incident {}", operand_for(operation, "incident"))
+        }
+        "destroy_terminal_task" => format!("async destroy_terminal_task {}", operand_for(operation, "task")),
         _ => generic_operation(operation),
     }
 }
@@ -457,32 +419,15 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
     let mut details = Vec::new();
 
     details.extend(
-        operation
-            .operands
-            .iter()
-            .map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
+        operation.operands.iter().map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
     );
 
-    details.extend(
-        operation
-            .places
-            .iter()
-            .map(|place| format!("{}: {}", place.role, place_text(&place.place))),
-    );
+    details.extend(operation.places.iter().map(|place| format!("{}: {}", place.role, place_text(&place.place))));
 
-    details.extend(
-        operation
-            .symbols
-            .iter()
-            .map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())),
-    );
+    details
+        .extend(operation.symbols.iter().map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())));
 
-    details.extend(
-        operation
-            .types
-            .iter()
-            .map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())),
-    );
+    details.extend(operation.types.iter().map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())));
 
     details.extend(
         operation
@@ -491,12 +436,8 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
             .map(|value| format!("{}: {}", value.role, super::support::semantic_text(value))),
     );
 
-    details.extend(
-        operation
-            .attributes
-            .iter()
-            .map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())),
-    );
+    details
+        .extend(operation.attributes.iter().map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())));
 
     details
 }
@@ -504,8 +445,8 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::super::super::model::{
-        InspectionMirAttribute, InspectionMirNamedOperand, InspectionMirOperand,
-        InspectionMirOperation, InspectionMirSource,
+        InspectionMirAttribute, InspectionMirNamedOperand, InspectionMirOperand, InspectionMirOperation,
+        InspectionMirSource,
     };
     use super::operation_text;
 
@@ -529,10 +470,7 @@ mod tests {
     }
 
     fn attribute(name: &str, value: &str) -> InspectionMirAttribute {
-        InspectionMirAttribute {
-            name: name.into(),
-            value: value.into(),
-        }
+        InspectionMirAttribute { name: name.into(), value: value.into() }
     }
 
     fn value(role: &str, value: u32) -> InspectionMirNamedOperand {
@@ -554,10 +492,7 @@ mod tests {
             vec![value("subject", 7)],
         );
 
-        assert_eq!(
-            operation_text(&operation),
-            "observe %7[2] [element_from_start]"
-        );
+        assert_eq!(operation_text(&operation), "observe %7[2] [element_from_start]");
     }
 
     #[test]
@@ -595,11 +530,8 @@ mod tests {
 
     #[test]
     fn task_observation_frames_show_the_observed_task() {
-        let operation = operation(
-            "create_frame",
-            vec![attribute("initializer", "task_observation")],
-            vec![value("task", 4)],
-        );
+        let operation =
+            operation("create_frame", vec![attribute("initializer", "task_observation")], vec![value("task", 4)]);
 
         assert_eq!(
             operation_text(&operation),
@@ -609,11 +541,7 @@ mod tests {
 
     #[test]
     fn message_less_assertions_have_no_placeholder_operand() {
-        let operation = operation(
-            "panic_report",
-            vec![attribute("cause", "assertion")],
-            Vec::new(),
-        );
+        let operation = operation("panic_report", vec![attribute("cause", "assertion")], Vec::new());
 
         assert_eq!(operation_text(&operation), "panic_report assertion");
     }

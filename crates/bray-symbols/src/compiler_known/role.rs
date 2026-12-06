@@ -1,15 +1,14 @@
 use std::collections::BTreeMap;
 
 use bray_compiler_known::{
-    CompilerKnownCatalog, CompilerKnownDeclarationId, CompilerKnownIterationRole,
-    CompilerKnownOperationRole, CompilerKnownRepresentationTarget, CompilerKnownValueId,
-    ImplementationHook, RepresentationRole,
+    CompilerKnownCatalog, CompilerKnownDeclarationId, CompilerKnownIterationRole, CompilerKnownOperationRole,
+    CompilerKnownRepresentationTarget, CompilerKnownValueId, ImplementationHook, RepresentationRole,
 };
 
 use super::CompilerKnownSymbolBuildError;
 use crate::{
-    AnySymbolId, ExactSymbolId, NamedTypeSymbolId, TraitCallableMemberSymbolId, TraitSymbolId,
-    TraitTypeMemberSymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    AnySymbolId, ExactSymbolId, NamedTypeSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -261,10 +260,7 @@ impl CompilerKnownOperationContract {
     pub(super) fn symbols(self) -> impl Iterator<Item = AnySymbolId> {
         std::iter::once(self.trait_definition.into())
             .chain(self.result_type_member.map(Into::into))
-            .chain(
-                self.fixed_callable_result_type
-                    .map(NamedTypeSymbolId::into_any),
-            )
+            .chain(self.fixed_callable_result_type.map(NamedTypeSymbolId::into_any))
             .chain(self.callable.map(Into::into))
     }
 }
@@ -316,10 +312,7 @@ impl CompilerKnownSymbolRoleRegistry {
             let declaration = binding.declaration();
             let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
 
-            implementations
-                .entry(binding.hook())
-                .or_default()
-                .push(symbol);
+            implementations.entry(binding.hook()).or_default().push(symbol);
 
             symbol_implementations.insert(symbol, binding.hook());
         }
@@ -327,14 +320,11 @@ impl CompilerKnownSymbolRoleRegistry {
         let mut operations = BTreeMap::new();
 
         for binding in catalog.role_registry().operations() {
-            let trait_definition =
-                role_symbol::<TraitSymbolId>(declaration_symbols, binding.trait_definition())?;
+            let trait_definition = role_symbol::<TraitSymbolId>(declaration_symbols, binding.trait_definition())?;
 
             let result_type_member = binding
                 .result_type_member()
-                .map(|declaration| {
-                    role_symbol::<TraitTypeMemberSymbolId>(declaration_symbols, declaration)
-                })
+                .map(|declaration| role_symbol::<TraitTypeMemberSymbolId>(declaration_symbols, declaration))
                 .transpose()?;
 
             let fixed_callable_result_type = binding
@@ -342,17 +332,14 @@ impl CompilerKnownSymbolRoleRegistry {
                 .map(|declaration| {
                     let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
 
-                    NamedTypeSymbolId::try_from_any(symbol).ok_or(
-                        CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration },
-                    )
+                    NamedTypeSymbolId::try_from_any(symbol)
+                        .ok_or(CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration })
                 })
                 .transpose()?;
 
             let callable = binding
                 .callable()
-                .map(|declaration| {
-                    role_symbol::<TraitCallableMemberSymbolId>(declaration_symbols, declaration)
-                })
+                .map(|declaration| role_symbol::<TraitCallableMemberSymbolId>(declaration_symbols, declaration))
                 .transpose()?;
 
             operations.insert(
@@ -424,18 +411,12 @@ impl CompilerKnownSymbolRoleRegistry {
     }
 
     /// Returns the implementation hook carried by a compiler-known symbol.
-    pub fn symbol_implementation(
-        &self,
-        symbol: impl Into<AnySymbolId>,
-    ) -> Option<ImplementationHook> {
+    pub fn symbol_implementation(&self, symbol: impl Into<AnySymbolId>) -> Option<ImplementationHook> {
         self.symbol_implementations.get(&symbol.into()).copied()
     }
 
     /// Resolves the exact symbols assigned to one expression operation role.
-    pub fn operation_contract(
-        &self,
-        role: CompilerKnownOperationRole,
-    ) -> Option<CompilerKnownOperationContract> {
+    pub fn operation_contract(&self, role: CompilerKnownOperationRole) -> Option<CompilerKnownOperationContract> {
         self.operations.get(&role).copied()
     }
 
@@ -444,10 +425,7 @@ impl CompilerKnownSymbolRoleRegistry {
         self.iteration
     }
 
-    pub(super) fn representation_target(
-        &self,
-        role: RepresentationRole,
-    ) -> Option<RepresentationTarget> {
+    pub(super) fn representation_target(&self, role: RepresentationRole) -> Option<RepresentationTarget> {
         self.representations.get(&role).copied()
     }
 
@@ -498,8 +476,7 @@ fn role_symbol<I: ExactSymbolId>(
 ) -> Result<I, CompilerKnownSymbolBuildError> {
     let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
 
-    I::try_from_any(symbol)
-        .ok_or(CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration })
+    I::try_from_any(symbol).ok_or(CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration })
 }
 
 fn untyped_role_symbol(
@@ -520,8 +497,8 @@ mod tests {
     use crate::compiler_known::test_support::{build_provider, declaration_key};
     use crate::{
         FunctionSymbolId, NamedTypeSymbolId, PredicateSymbolId, StructSymbolId, SymbolProvider,
-        TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId,
-        TypeCallableMemberSymbolId, UnionSymbolId, UnionVariantSymbolId,
+        TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeCallableMemberSymbolId, UnionSymbolId,
+        UnionVariantSymbolId,
     };
 
     #[test]
@@ -529,17 +506,12 @@ mod tests {
         let provider = build_provider();
         let roles = provider.role_registry();
 
-        let bool_symbol =
-            roles.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
+        let bool_symbol = roles.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
 
-        let memory_copy = roles
-            .implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy)
-            .collect::<Vec<_>>();
+        let memory_copy =
+            roles.implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy).collect::<Vec<_>>();
 
-        assert_eq!(
-            bool_symbol,
-            provider.declaration_symbol(&declaration_key("Bool"))
-        );
+        assert_eq!(bool_symbol, provider.declaration_symbol(&declaration_key("Bool")));
 
         assert_eq!(
             bool_symbol.and_then(|symbol| roles.symbol_representation(symbol)),
@@ -548,24 +520,15 @@ mod tests {
 
         assert_eq!(
             memory_copy,
-            provider
-                .declaration_symbol(&declaration_key("MemoryCopy"))
-                .into_iter()
-                .collect::<Vec<_>>()
+            provider.declaration_symbol(&declaration_key("MemoryCopy")).into_iter().collect::<Vec<_>>()
         );
 
         assert_eq!(
-            memory_copy
-                .first()
-                .copied()
-                .and_then(|symbol| roles.symbol_implementation(symbol)),
+            memory_copy.first().copied().and_then(|symbol| roles.symbol_implementation(symbol)),
             Some(ImplementationHook::MemoryCopy)
         );
 
-        assert_eq!(
-            roles.representation_symbol::<UnionSymbolId>(RepresentationRole::ScalarBool),
-            None
-        );
+        assert_eq!(roles.representation_symbol::<UnionSymbolId>(RepresentationRole::ScalarBool), None);
     }
 
     #[test]
@@ -580,15 +543,9 @@ mod tests {
             Some(RepresentationRole::BooleanTrue)
         );
 
-        assert_eq!(
-            roles.representation_symbol::<StructSymbolId>(RepresentationRole::BooleanTrue),
-            None
-        );
+        assert_eq!(roles.representation_symbol::<StructSymbolId>(RepresentationRole::BooleanTrue), None);
 
-        assert_eq!(
-            roles.representation_value(RepresentationRole::ScalarBool),
-            None
-        );
+        assert_eq!(roles.representation_value(RepresentationRole::ScalarBool), None);
     }
 
     #[test]
@@ -619,9 +576,7 @@ mod tests {
             provider.declaration_symbol::<TraitCallableMemberSymbolId>(&declaration_key("AddCall"))
         );
 
-        let Some(box_construction) =
-            roles.operation_contract(CompilerKnownOperationRole::BoxConstruction)
-        else {
+        let Some(box_construction) = roles.operation_contract(CompilerKnownOperationRole::BoxConstruction) else {
             panic!("box construction must have an operation contract");
         };
 
@@ -629,16 +584,13 @@ mod tests {
         assert_eq!(box_construction.fixed_callable_result_type(), None);
         assert_eq!(box_construction.callable(), None);
 
-        let Some(comparison) = roles.operation_contract(CompilerKnownOperationRole::Comparison)
-        else {
+        let Some(comparison) = roles.operation_contract(CompilerKnownOperationRole::Comparison) else {
             panic!("comparison must have an operation contract");
         };
 
         assert_eq!(
             comparison.fixed_callable_result_type(),
-            provider
-                .declaration_symbol::<UnionSymbolId>(&declaration_key("Ordering"))
-                .map(NamedTypeSymbolId::Union)
+            provider.declaration_symbol::<UnionSymbolId>(&declaration_key("Ordering")).map(NamedTypeSymbolId::Union)
         );
     }
 
@@ -667,27 +619,20 @@ mod tests {
             provider.declaration_symbol(&declaration_key("PanicReport"))
         );
 
-        let Some(run_result) =
-            roles.representation_symbol::<UnionSymbolId>(RepresentationRole::RunResult)
-        else {
+        let Some(run_result) = roles.representation_symbol::<UnionSymbolId>(RepresentationRole::RunResult) else {
             panic!("RunResult must carry the run-result representation role");
         };
 
-        let Some(run_result) = SymbolProvider::<UnionSymbolId>::symbol(&provider, run_result)
-        else {
+        let Some(run_result) = SymbolProvider::<UnionSymbolId>::symbol(&provider, run_result) else {
             panic!("RunResult union symbol must resolve");
         };
 
-        let variants = [
-            "RunResultVariant0Completed",
-            "RunResultVariant1Panicked",
-            "RunResultVariant2Cancelled",
-        ]
-        .map(|key| {
-            provider
-                .declaration_symbol::<UnionVariantSymbolId>(&declaration_key(key))
-                .unwrap_or_else(|| panic!("{key} must have a union-variant symbol"))
-        });
+        let variants =
+            ["RunResultVariant0Completed", "RunResultVariant1Panicked", "RunResultVariant2Cancelled"].map(|key| {
+                provider
+                    .declaration_symbol::<UnionVariantSymbolId>(&declaration_key(key))
+                    .unwrap_or_else(|| panic!("{key} must have a union-variant symbol"))
+            });
 
         assert_eq!(run_result.variants(), variants);
 
@@ -697,32 +642,19 @@ mod tests {
             (ImplementationHook::TaskCancel, "TaskCancel"),
         ] {
             assert_eq!(
-                roles
-                    .implementation_symbols::<TypeCallableMemberSymbolId>(hook)
-                    .collect::<Vec<_>>(),
-                provider
-                    .declaration_symbol(&declaration_key(key))
-                    .into_iter()
-                    .collect::<Vec<_>>()
+                roles.implementation_symbols::<TypeCallableMemberSymbolId>(hook).collect::<Vec<_>>(),
+                provider.declaration_symbol(&declaration_key(key)).into_iter().collect::<Vec<_>>()
             );
         }
 
         for (hook, key) in [
             (ImplementationHook::BlockingExecution, "BlockingExecution"),
             (ImplementationHook::ComputeExecution, "ComputeExecution"),
-            (
-                ImplementationHook::MainThreadExecution,
-                "MainThreadExecution",
-            ),
+            (ImplementationHook::MainThreadExecution, "MainThreadExecution"),
         ] {
             assert_eq!(
-                roles
-                    .implementation_symbols::<PredicateSymbolId>(hook)
-                    .collect::<Vec<_>>(),
-                provider
-                    .declaration_symbol(&declaration_key(key))
-                    .into_iter()
-                    .collect::<Vec<_>>()
+                roles.implementation_symbols::<PredicateSymbolId>(hook).collect::<Vec<_>>(),
+                provider.declaration_symbol(&declaration_key(key)).into_iter().collect::<Vec<_>>()
             );
         }
     }

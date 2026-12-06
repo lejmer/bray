@@ -1,20 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit,
-    BoundUnitRoot, BoundWalkControl, BoundWalkEvent, CheckedExpressionTypes,
-    CheckedSemanticSelections, CheckedTemplateOperation, ExpressionTypeEntry, ExpressionTypeResult,
-    SelectedOperation, SemanticSelection, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitRoot,
+    BoundWalkControl, BoundWalkEvent, CheckedExpressionTypes, CheckedSemanticSelections, CheckedTemplateOperation,
+    ExpressionTypeEntry, ExpressionTypeResult, SelectedOperation, SemanticSelection, walk_bound_unit_view,
 };
 use bray_checker::ConstantReferenceResolution;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, ConstantDefinition, ConstantDefinitionState,
-    ConstantInstanceKey, ConstantValueId, GenericSubstitutionId,
+    AnyConstantDefinitionId, AnySymbolId, ConstantDefinition, ConstantDefinitionState, ConstantInstanceKey,
+    ConstantValueId, GenericSubstitutionId,
 };
 
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
 pub(super) fn imported_constant_definition(
@@ -65,10 +62,7 @@ pub(super) fn imported_constant_definition(
         .into());
     };
 
-    Ok(ConstantDefinitionState::Defined(ConstantDefinition::new(
-        result.ty(),
-        *term,
-    )))
+    Ok(ConstantDefinitionState::Defined(ConstantDefinition::new(result.ty(), *term)))
 }
 
 pub(super) struct ConcreteReferenceContext<'parameters> {
@@ -142,24 +136,20 @@ pub(in crate::compilation) fn collect_constant_references_from(
 
         let target = match bound_expression {
             BoundExpression::Name(name) => match name.target() {
-                BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)) => {
-                    Some(name.target())
-                }
+                BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)) => Some(name.target()),
                 BoundReferenceTarget::Surface(
                     AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_),
                 ) => Some(name.target()),
-                BoundReferenceTarget::Surface(symbol)
-                    if AnyConstantDefinitionId::try_from_any(symbol).is_some() =>
-                {
+                BoundReferenceTarget::Surface(symbol) if AnyConstantDefinitionId::try_from_any(symbol).is_some() => {
                     Some(name.target())
                 }
                 BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Local(_) => None,
             },
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
                 match selections.expression(expression) {
-                    Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => member
-                        .constant_reference()
-                        .map(|_| BoundReferenceTarget::Surface(member.member())),
+                    Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => {
+                        member.constant_reference().map(|_| BoundReferenceTarget::Surface(member.member()))
+                    }
                     _ => None,
                 }
             }
@@ -171,9 +161,7 @@ pub(in crate::compilation) fn collect_constant_references_from(
         };
 
         let instance = match selections.expression(expression) {
-            Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => {
-                member.constant_reference()
-            }
+            Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => member.constant_reference(),
             _ => None,
         };
 
@@ -223,20 +211,15 @@ pub(in crate::compilation::constant) fn instantiate_expression_types(
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             let ty = match contextual_self {
-                Some((self_context, subject)) => {
-                    bray_checker::CheckerRequestContext::semantic_values(context)
-                        .substitute_contextual_self(ty, self_context, subject)
-                        .map_err(FactQueryError::SemanticValueStore)?
-                }
+                Some((self_context, subject)) => bray_checker::CheckerRequestContext::semantic_values(context)
+                    .substitute_contextual_self(ty, self_context, subject)
+                    .map_err(FactQueryError::SemanticValueStore)?,
                 None => ty,
             };
 
             let ty = normalizer.normalize_type(ty)?;
 
-            Ok(ExpressionTypeEntry::new(
-                entry.expression(),
-                ExpressionTypeResult::new(ty, result.status()),
-            ))
+            Ok(ExpressionTypeEntry::new(entry.expression(), ExpressionTypeResult::new(ty, result.status())))
         })
         .collect::<Result<Vec<_>, FactQueryError>>()?;
 

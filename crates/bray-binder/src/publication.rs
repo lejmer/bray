@@ -4,10 +4,7 @@ use bray_diagnostics::DiagnosticResult;
 use crate::binder::BinderOutput;
 use crate::{BinderDependency, BoundUnitComputation};
 
-pub(crate) fn assemble_bound_unit(
-    output: BinderOutput,
-    root: BoundUnitRoot,
-) -> BoundUnitComputation {
+pub(crate) fn assemble_bound_unit(output: BinderOutput, root: BoundUnitRoot) -> BoundUnitComputation {
     let (unit, diagnostics, dependencies) = output.into_parts();
 
     let (key, tree, local_symbols, _) = unit.into_parts();
@@ -18,10 +15,7 @@ pub(crate) fn assemble_bound_unit(
     BoundUnitComputation::new(DiagnosticResult::new(bound, diagnostics), dependencies)
 }
 
-pub(crate) fn direct_nested_units(
-    enclosing: &BoundUnitKey,
-    dependencies: &[BinderDependency],
-) -> Vec<BoundUnitKey> {
+pub(crate) fn direct_nested_units(enclosing: &BoundUnitKey, dependencies: &[BinderDependency]) -> Vec<BoundUnitKey> {
     dependencies
         .iter()
         .filter_map(|dependency| {
@@ -65,10 +59,7 @@ mod tests {
 
         let nested = direct_nested_units(
             &fixture.key,
-            &[
-                BinderDependency::Unit(first.clone()),
-                BinderDependency::Unit(second.clone()),
-            ],
+            &[BinderDependency::Unit(first.clone()), BinderDependency::Unit(second.clone())],
         );
 
         assert_eq!(nested, [first, second]);

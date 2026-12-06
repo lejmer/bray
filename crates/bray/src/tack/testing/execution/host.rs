@@ -7,15 +7,13 @@ use std::time::{Duration, Instant};
 
 use bray_base::StableDigestHasher;
 use bray_platform::{
-    NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand,
-    NativeStdio, RunOutputContext, RunOutputStream, begin_current_run_output_operation,
-    with_run_output_context,
+    NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand, NativeStdio,
+    RunOutputContext, RunOutputStream, begin_current_run_output_operation, with_run_output_context,
 };
 use bray_test_protocol::{
-    CapturedStream, TestAdmission, TestCapturePolicy, TestHostCommand, TestHostCommandId,
-    TestHostControl, TestHostResult, TestHostTermination, TestInfrastructureFailure,
-    TestInfrastructureFailureKind, TestInvocationPlan, TestInvocationResult, TestOutcome,
-    TestStreamFailure, TestStreamFailureKind, read_host_result, write_host_command,
+    CapturedStream, TestAdmission, TestCapturePolicy, TestHostCommand, TestHostCommandId, TestHostControl,
+    TestHostResult, TestHostTermination, TestInfrastructureFailure, TestInfrastructureFailureKind, TestInvocationPlan,
+    TestInvocationResult, TestOutcome, TestStreamFailure, TestStreamFailureKind, read_host_result, write_host_command,
     write_host_control,
 };
 
@@ -62,50 +60,33 @@ fn host_result(
     completion: HostProcessCompletion,
 ) -> TestInvocationResult {
     match completion {
-        HostProcessCompletion::Completed {
-            status,
+        HostProcessCompletion::Completed { status, stdout, stderr } => terminal_result(path, command)
+            .map(|result| result.into_invocation_result(admission.invocation().identity().clone()))
+            .unwrap_or_else(|kind| infrastructure_result_after_exit(admission, status, kind, stdout, stderr)),
+        HostProcessCompletion::ForcedTermination { stdout, stderr } => TestInvocationResult::after_cleanup(
+            admission.invocation().identity().clone(),
+            TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
+                TestInfrastructureFailureKind::ForcedTermination,
+                None,
+            )),
             stdout,
             stderr,
-        } => terminal_result(path, command)
-            .map(|result| result.into_invocation_result(admission.invocation().identity().clone()))
-            .unwrap_or_else(|kind| {
-                infrastructure_result_after_exit(admission, status, kind, stdout, stderr)
-            }),
-        HostProcessCompletion::ForcedTermination { stdout, stderr } => {
-            TestInvocationResult::after_cleanup(
-                admission.invocation().identity().clone(),
-                TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                    TestInfrastructureFailureKind::ForcedTermination,
-                    None,
-                )),
-                stdout,
-                stderr,
-            )
-        }
+        ),
     }
 }
 
-fn terminal_result(
-    path: &Path,
-    command: &TestHostCommand,
-) -> Result<TestHostResult, TestInfrastructureFailureKind> {
+fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostResult, TestInfrastructureFailureKind> {
     let mut file = fs::File::open(path).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => TestInfrastructureFailureKind::MissingOutcome,
         _ => TestInfrastructureFailureKind::Host,
     })?;
 
-    if file
-        .metadata()
-        .map_err(|_| TestInfrastructureFailureKind::Host)?
-        .len()
-        == 0
-    {
+    if file.metadata().map_err(|_| TestInfrastructureFailureKind::Host)?.len() == 0 {
         return Err(TestInfrastructureFailureKind::MissingOutcome);
     }
 
     // The protocol reader enforces its frame budget before allocating the payload.
-    let result =
-        read_host_result(&mut file).map_err(|_| TestInfrastructureFailureKind::Protocol)?;
+    let result = read_host_result(&mut file).map_err(|_| TestInfrastructureFailureKind::Protocol)?;
 
     if result.command_id() != command.id() || result.catalog_digest() != command.catalog_digest() {
         return Err(TestInfrastructureFailureKind::Protocol);
@@ -122,21 +103,14 @@ fn run_host_process(
 ) -> Result<HostProcessCompletion, ()> {
     let mut process = NativeProcessCommand::new(&location.executable).map_err(|_| ())?;
 
-    process
-        .current_dir(workspace_root)
-        .env("BRAY_TEST_RESULT_PATH", result_path)
-        .stdin(NativeStdio::Piped);
+    process.current_dir(workspace_root).env("BRAY_TEST_RESULT_PATH", result_path).stdin(NativeStdio::Piped);
 
     match command.capture() {
         TestCapturePolicy::Inherited => {
-            process
-                .stdout(NativeStdio::Inherit)
-                .stderr(NativeStdio::Inherit);
+            process.stdout(NativeStdio::Inherit).stderr(NativeStdio::Inherit);
         }
         TestCapturePolicy::Captured(_) => {
-            process
-                .stdout(NativeStdio::Piped)
-                .stderr(NativeStdio::Piped);
+            process.stdout(NativeStdio::Piped).stderr(NativeStdio::Piped);
         }
         TestCapturePolicy::Discarded => {
             process.stdout(NativeStdio::Null).stderr(NativeStdio::Null);
@@ -166,11 +140,7 @@ fn run_host_process(
         if let Some(status) = child.try_wait()? {
             let (stdout, stderr) = child.output(command.capture());
 
-            return Ok(HostProcessCompletion::Completed {
-                status,
-                stdout,
-                stderr,
-            });
+            return Ok(HostProcessCompletion::Completed { status, stdout, stderr });
         }
 
         if cancellation_deadline.is_none() && COMMAND_CANCELLED.load(Ordering::Acquire) {
@@ -209,27 +179,15 @@ impl ReapedChild {
                     usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
                 ),
                 pipes: [
-                    Some(
-                        process
-                            .take_stdout()
-                            .expect("captured host owns its configured stdout pipe"),
-                    ),
-                    Some(
-                        process
-                            .take_stderr()
-                            .expect("captured host owns its configured stderr pipe"),
-                    ),
+                    Some(process.take_stdout().expect("captured host owns its configured stdout pipe")),
+                    Some(process.take_stderr().expect("captured host owns its configured stderr pipe")),
                 ],
                 failures: [None, None],
             }),
             TestCapturePolicy::Inherited | TestCapturePolicy::Discarded => None,
         };
 
-        Self {
-            process,
-            reaped: false,
-            capture,
-        }
+        Self { process, reaped: false, capture }
     }
 
     fn drain_output(&mut self) {
@@ -239,15 +197,9 @@ impl ReapedChild {
     }
 
     fn output(&mut self, policy: TestCapturePolicy) -> (CapturedStream, CapturedStream) {
-        assert!(
-            self.reaped,
-            "host output is collected only after native termination"
-        );
+        assert!(self.reaped, "host output is collected only after native termination");
 
-        self.capture
-            .take()
-            .map(HostCapture::finish)
-            .unwrap_or_else(|| (empty_stream(policy), empty_stream(policy)))
+        self.capture.take().map(HostCapture::finish).unwrap_or_else(|| (empty_stream(policy), empty_stream(policy)))
     }
 
     fn take_stdin(&mut self) -> Option<NativePipeWriter> {
@@ -298,11 +250,11 @@ impl HostCapture {
 
         // The collector uses the same bounded sinks as ordinary test output.
         with_run_output_context(self.output.clone(), || {
-            for ((pipe, failure), stream) in
-                self.pipes.iter_mut().zip(self.failures.iter_mut()).zip([
-                    RunOutputStream::StandardOutput,
-                    RunOutputStream::StandardError,
-                ])
+            for ((pipe, failure), stream) in self
+                .pipes
+                .iter_mut()
+                .zip(self.failures.iter_mut())
+                .zip([RunOutputStream::StandardOutput, RunOutputStream::StandardError])
             {
                 let Some(reader) = pipe.as_mut() else {
                     continue;
@@ -346,32 +298,20 @@ impl HostCapture {
         while self.drain() {
             if Instant::now() >= deadline {
                 for failure in &mut self.failures {
-                    failure.get_or_insert(TestStreamFailure::new(
-                        TestStreamFailureKind::ResourceExhausted,
-                        None,
-                    ));
+                    failure.get_or_insert(TestStreamFailure::new(TestStreamFailureKind::ResourceExhausted, None));
                 }
 
                 break;
             }
         }
 
-        let [stdout, stderr] = [
-            (RunOutputStream::StandardOutput, self.failures[0]),
-            (RunOutputStream::StandardError, self.failures[1]),
-        ]
-        .map(|(stream, failure)| {
-            let captured = self
-                .output
-                .captured_stream(stream)
-                .expect("host output has bounded capture sinks");
+        let [stdout, stderr] =
+            [(RunOutputStream::StandardOutput, self.failures[0]), (RunOutputStream::StandardError, self.failures[1])]
+                .map(|(stream, failure)| {
+                    let captured = self.output.captured_stream(stream).expect("host output has bounded capture sinks");
 
-            CapturedStream::captured(
-                captured.bytes().iter().copied(),
-                captured.discarded_byte_count(),
-                failure,
-            )
-        });
+                    CapturedStream::captured(captured.bytes().iter().copied(), captured.discarded_byte_count(), failure)
+                });
 
         (stdout, stderr)
     }
@@ -412,11 +352,7 @@ fn infrastructure_result_after_exit(
     let termination = status
         .code()
         .map(|code| TestHostTermination::ExitCode { code })
-        .or_else(|| {
-            status
-                .target_termination()
-                .map(|signal| TestHostTermination::Signal { signal })
-        });
+        .or_else(|| status.target_termination().map(|signal| TestHostTermination::Signal { signal }));
 
     if let Some(termination) = termination {
         failure = failure.with_host_termination(termination);
@@ -472,15 +408,7 @@ fn command_id(result_path: &Path, admission: &TestAdmission) -> TestHostCommandI
 
     digest.write(result_path.as_os_str().to_string_lossy().as_bytes());
 
-    digest.write(
-        admission
-            .invocation()
-            .identity()
-            .declaration()
-            .name()
-            .as_str()
-            .as_bytes(),
-    );
+    digest.write(admission.invocation().identity().declaration().name().as_str().as_bytes());
 
     TestHostCommandId::from_bytes(digest.finalize())
 }
@@ -490,17 +418,14 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
-    use bray_symbols::{
-        CallableExecution, ModulePathKey, SymbolName, TestExecutionConstraint, TestResultShape,
-    };
+    use bray_symbols::{CallableExecution, ModulePathKey, SymbolName, TestExecutionConstraint, TestResultShape};
     use bray_test_protocol::{
-        CapturedStream, CapturedStreamPolicy, TestAdmission, TestAdmissionSchedule,
-        TestCaptureLimits, TestCapturePolicy, TestCatalog, TestCatalogDigest, TestCatalogEntryId,
-        TestCommandReport, TestDeclarationPath, TestDuration, TestEntryMetadata, TestExecutionMode,
-        TestExecutionPlan, TestHostCommand, TestHostCommandId, TestHostResult, TestHostTermination,
-        TestIdentity, TestInfrastructureFailureKind, TestInvocationPlan, TestOutcome,
-        TestProductReport, TestSelection, TestSelectionQuery, TestSelectionSummary,
-        TestSourceAnchor, TestTimeoutPolicy, write_host_result,
+        CapturedStream, CapturedStreamPolicy, TestAdmission, TestAdmissionSchedule, TestCaptureLimits,
+        TestCapturePolicy, TestCatalog, TestCatalogDigest, TestCatalogEntryId, TestCommandReport, TestDeclarationPath,
+        TestDuration, TestEntryMetadata, TestExecutionMode, TestExecutionPlan, TestHostCommand, TestHostCommandId,
+        TestHostResult, TestHostTermination, TestIdentity, TestInfrastructureFailureKind, TestInvocationPlan,
+        TestOutcome, TestProductReport, TestSelection, TestSelectionQuery, TestSelectionSummary, TestSourceAnchor,
+        TestTimeoutPolicy, write_host_result,
     };
 
     use super::super::super::report::{TestBuildProvenance, render_report};
@@ -519,8 +444,7 @@ mod tests {
 
         std::fs::write(&source, HOST).expect("write native host fixture");
 
-        std::fs::write(directory.path().join("scenario"), scenario)
-            .expect("select native host behavior");
+        std::fs::write(directory.path().join("scenario"), scenario).expect("select native host behavior");
 
         let compiled = std::process::Command::new("rustc")
             .arg("--edition=2024")
@@ -530,11 +454,7 @@ mod tests {
             .output()
             .expect("compile native host fixture");
 
-        assert!(
-            compiled.status.success(),
-            "{}",
-            String::from_utf8_lossy(&compiled.stderr)
-        );
+        assert!(compiled.status.success(), "{}", String::from_utf8_lossy(&compiled.stderr));
 
         (
             directory,
@@ -558,10 +478,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(
-                SourceId::new(0),
-                TextRange::new(TextSize::ZERO, TextSize::ZERO),
-            ),
+            SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
             SourceVersion::new(0),
         );
 
@@ -580,29 +497,19 @@ mod tests {
         let plan = TestExecutionPlan::try_new(
             &[selection],
             [TestInvocationPlan::new(identity, timeout, capture)],
-            TestExecutionMode::Parallel {
-                maximum_concurrency: NonZeroUsize::MIN,
-            },
+            TestExecutionMode::Parallel { maximum_concurrency: NonZeroUsize::MIN },
             4096,
         )
         .expect("fixture execution plan");
 
-        TestAdmissionSchedule::new(plan)
-            .admit_next()
-            .expect("fixture invocation is admitted")
+        TestAdmissionSchedule::new(plan).admit_next().expect("fixture invocation is admitted")
     }
 
     fn captured_admission() -> TestAdmission {
-        admission(
-            TestCapturePolicy::Captured(TestCaptureLimits::new(1024, 2048)),
-            TestTimeoutPolicy::Unlimited,
-        )
+        admission(TestCapturePolicy::Captured(TestCaptureLimits::new(1024, 2048)), TestTimeoutPolicy::Unlimited)
     }
 
-    fn assert_reports(
-        result: bray_test_protocol::TestInvocationResult,
-        termination: TestHostTermination,
-    ) {
+    fn assert_reports(result: bray_test_protocol::TestInvocationResult, termination: TestHostTermination) {
         let TestOutcome::InfrastructureFailed(failure) = result.outcome() else {
             panic!("native crash must be infrastructure failure");
         };
@@ -614,42 +521,22 @@ mod tests {
 
         let report = TestCommandReport::new(
             TestSelectionSummary::new(1, 1),
-            [TestProductReport::new(
-                product(),
-                TestCatalogDigest::from_bytes([4; 32]),
-                [result],
-            )],
+            [TestProductReport::new(product(), TestCatalogDigest::from_bytes([4; 32]), [result])],
         );
 
         let build = TestBuildProvenance::new(false);
 
-        let json = render_report(
-            &report,
-            &build,
-            bray_tooling::OutputFormat::Json,
-            false,
-            false,
-        )
-        .expect("render native JSON report");
+        let json = render_report(&report, &build, bray_tooling::OutputFormat::Json, false, false)
+            .expect("render native JSON report");
 
-        let json: serde_json::Value =
-            serde_json::from_str(&json).expect("native JSON report is valid");
+        let json: serde_json::Value = serde_json::from_str(&json).expect("native JSON report is valid");
 
         let actual = &json["products"][0]["tests"][0]["outcome"]["host_termination"];
 
-        assert_eq!(
-            actual,
-            &serde_json::to_value(termination).expect("native termination JSON")
-        );
+        assert_eq!(actual, &serde_json::to_value(termination).expect("native termination JSON"));
 
-        let text = render_report(
-            &report,
-            &build,
-            bray_tooling::OutputFormat::Text,
-            false,
-            false,
-        )
-        .expect("render native text report");
+        let text = render_report(&report, &build, bray_tooling::OutputFormat::Text, false, false)
+            .expect("render native text report");
 
         assert!(text.contains("app.crash"), "{text}");
         assert!(text.contains("fatal host startup"), "{text}");
@@ -695,19 +582,13 @@ mod tests {
 
         assert_eq!(failure.kind(), TestInfrastructureFailureKind::MissingOutcome);
 
-        let recorded = std::fs::read_to_string(directory.path().join("result-path"))
-            .expect("host records its result path");
+        let recorded =
+            std::fs::read_to_string(directory.path().join("result-path")).expect("host records its result path");
 
-        assert_eq!(
-            std::path::Path::new(&recorded).parent(),
-            Some(location.scratch.as_path())
-        );
+        assert_eq!(std::path::Path::new(&recorded).parent(), Some(location.scratch.as_path()));
 
         assert!(
-            std::fs::read_dir(&location.scratch)
-                .expect("scratch directory remains readable")
-                .next()
-                .is_none(),
+            std::fs::read_dir(&location.scratch).expect("scratch directory remains readable").next().is_none(),
             "the runner removes the result file after reading it"
         );
     }
@@ -728,10 +609,7 @@ mod tests {
 
             assert_eq!(failure.kind(), kind);
 
-            assert_eq!(
-                failure.host_termination(),
-                Some(TestHostTermination::ExitCode { code: 0 })
-            );
+            assert_eq!(failure.host_termination(), Some(TestHostTermination::ExitCode { code: 0 }));
 
             assert_eq!(result.standard_error().bytes(), b"fatal host startup\n");
         }
@@ -741,10 +619,8 @@ mod tests {
     fn concurrent_host_output_obeys_both_capture_budgets_without_blocking() {
         let (directory, location) = fixture("flood");
 
-        let admission = admission(
-            TestCapturePolicy::Captured(TestCaptureLimits::new(4, 6)),
-            TestTimeoutPolicy::Unlimited,
-        );
+        let admission =
+            admission(TestCapturePolicy::Captured(TestCaptureLimits::new(4, 6)), TestTimeoutPolicy::Unlimited);
 
         let result = run_host(directory.path(), &admission, &location);
         let stdout = result.standard_output();
@@ -753,39 +629,23 @@ mod tests {
         assert!(stdout.bytes().len() <= 4 && stderr.bytes().len() <= 4);
         assert_eq!(stdout.bytes().len() + stderr.bytes().len(), 6);
 
-        assert_eq!(
-            stdout.discarded_byte_count() + stderr.discarded_byte_count(),
-            262144 - 6
-        );
+        assert_eq!(stdout.discarded_byte_count() + stderr.discarded_byte_count(), 262144 - 6);
     }
 
     #[test]
     fn uncaptured_hosts_keep_the_selected_output_policy() {
         for (capture, expected) in [
-            (
-                TestCapturePolicy::Inherited,
-                CapturedStreamPolicy::Inherited,
-            ),
-            (
-                TestCapturePolicy::Discarded,
-                CapturedStreamPolicy::Discarded,
-            ),
+            (TestCapturePolicy::Inherited, CapturedStreamPolicy::Inherited),
+            (TestCapturePolicy::Discarded, CapturedStreamPolicy::Discarded),
         ] {
             let (directory, location) = fixture("exit");
 
-            let result = run_host(
-                directory.path(),
-                &admission(capture, TestTimeoutPolicy::Unlimited),
-                &location,
-            );
+            let result = run_host(directory.path(), &admission(capture, TestTimeoutPolicy::Unlimited), &location);
 
             assert_eq!(result.standard_output().policy(), expected);
             assert_eq!(result.standard_error().policy(), expected);
 
-            assert!(
-                result.standard_output().bytes().is_empty()
-                    && result.standard_error().bytes().is_empty()
-            );
+            assert!(result.standard_output().bytes().is_empty() && result.standard_error().bytes().is_empty());
         }
     }
 
@@ -804,10 +664,7 @@ mod tests {
             panic!("host must be forced to terminate");
         };
 
-        assert_eq!(
-            failure.kind(),
-            TestInfrastructureFailureKind::ForcedTermination
-        );
+        assert_eq!(failure.kind(), TestInfrastructureFailureKind::ForcedTermination);
 
         assert_eq!(failure.host_termination(), None);
     }
@@ -829,9 +686,7 @@ mod tests {
         // Release the descendant even if the bounded-completion assertion fails.
         std::fs::write(directory.path().join("release"), b"release").expect("release descendant");
 
-        worker
-            .join()
-            .expect("host worker finishes after descendant release");
+        worker.join().expect("host worker finishes after descendant release");
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
 
@@ -839,10 +694,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
-        assert!(
-            directory.path().join("finished").exists(),
-            "descendant completes before fixture cleanup"
-        );
+        assert!(directory.path().join("finished").exists(), "descendant completes before fixture cleanup");
 
         assert_reports(
             result.expect("host completion cannot wait for descendant EOF"),
@@ -869,11 +721,7 @@ mod tests {
 
         for (id, digest, authenticated) in [
             (command.id(), command.catalog_digest(), true),
-            (
-                TestHostCommandId::from_bytes([5; 32]),
-                command.catalog_digest(),
-                false,
-            ),
+            (TestHostCommandId::from_bytes([5; 32]), command.catalog_digest(), false),
             (command.id(), TestCatalogDigest::from_bytes([6; 32]), false),
         ] {
             let result = TestHostResult::after_cleanup(
@@ -888,8 +736,8 @@ mod tests {
 
             write_host_result(&mut file, &result).expect("write fixture terminal result");
 
-            let completion = run_host_process(directory.path(), &location, &command, &path)
-                .expect("native host process completes");
+            let completion =
+                run_host_process(directory.path(), &location, &command, &path).expect("native host process completes");
 
             let result = host_result(&admission, &command, &path, completion);
 
@@ -898,10 +746,7 @@ mod tests {
                 assert_eq!(result.standard_output().bytes(), b"per-test");
                 assert!(result.standard_error().bytes().is_empty());
             } else {
-                assert!(matches!(
-                    result.outcome(),
-                    TestOutcome::InfrastructureFailed(_)
-                ));
+                assert!(matches!(result.outcome(), TestOutcome::InfrastructureFailed(_)));
 
                 assert_eq!(result.standard_error().bytes(), b"fatal host startup\n");
             }

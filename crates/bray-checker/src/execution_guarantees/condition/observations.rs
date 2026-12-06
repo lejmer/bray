@@ -1,14 +1,15 @@
-use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use super::ExecutionCondition;
-use super::traversal::{NodeIdentity, visit_once};
 use super::retention::Set;
+use super::traversal::{NodeIdentity, visit_once};
+use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
 use std::collections::HashSet;
 
 impl ExecutionCondition {
     /// Names what the place that this value was selected from held initially.
     pub(crate) fn selector_name(&self) -> Option<crate::ValueName> {
         match self.kind() {
-            crate::ExecutionConditionKind::CapturedValue { value: origin, .. } | crate::ExecutionConditionKind::DeferredValue { value: origin, .. }
+            crate::ExecutionConditionKind::CapturedValue { value: origin, .. }
+            | crate::ExecutionConditionKind::DeferredValue { value: origin, .. }
             | crate::ExecutionConditionKind::ScalarValue(origin) => return origin.selector_name(),
             crate::ExecutionConditionKind::Joined(..)
             | crate::ExecutionConditionKind::PostState(..)
@@ -36,11 +37,7 @@ impl ExecutionCondition {
     }
 
     /// Reading a stored reference preserves its own referent instead of rebasing it on the container.
-    pub(super) fn projected_observation(
-        kind: ObservationKind,
-        selected: Self,
-        owner: impl FnOnce() -> Self,
-    ) -> Self {
+    pub(super) fn projected_observation(kind: ObservationKind, selected: Self, owner: impl FnOnce() -> Self) -> Self {
         if kind != ObservationKind::Owned
             && selected.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference)
         {
@@ -50,8 +47,13 @@ impl ExecutionCondition {
         match kind {
             ObservationKind::Owned => selected,
             ObservationKind::Scalar => Self::scalar_observation(owner(), selected),
-            ObservationKind::Reference if selected.observation_kind() == Some(ObservationKind::Scalar)
-                || matches!(selected.kind(), crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Literal(_)) => {
+            ObservationKind::Reference
+                if selected.observation_kind() == Some(ObservationKind::Scalar)
+                    || matches!(
+                        selected.kind(),
+                        crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Literal(_)
+                    ) =>
+            {
                 Self::scalar_observation(owner(), selected)
             }
             ObservationKind::Reference => Self::reference_value(owner().borrowed(), selected),
@@ -59,10 +61,7 @@ impl ExecutionCondition {
     }
 
     /// Expires one finite evaluation while retaining independent owned snapshots.
-    pub(crate) fn without_evaluation(
-        &self,
-        mutation: bray_bound_tree::StorageMutation,
-    ) -> Self {
+    pub(crate) fn without_evaluation(&self, mutation: bray_bound_tree::StorageMutation) -> Self {
         if !self.depends_on(mutation) {
             return self.clone();
         }
@@ -70,9 +69,14 @@ impl ExecutionCondition {
         use crate::ExecutionConditionKind as Kind;
 
         let rewritten = match self.kind() {
-            Kind::DeferredValue { .. } | Kind::CapturedValue { .. } | Kind::StorageValue(..)
-            | Kind::Constructed(..) | Kind::Discriminant(_) | Kind::Descriptor(..)
-            | Kind::Present(_) | Kind::Tagged(..) => self.map_children(|value| value.without_evaluation(mutation)),
+            Kind::DeferredValue { .. }
+            | Kind::CapturedValue { .. }
+            | Kind::StorageValue(..)
+            | Kind::Constructed(..)
+            | Kind::Discriminant(_)
+            | Kind::Descriptor(..)
+            | Kind::Present(_)
+            | Kind::Tagged(..) => self.map_children(|value| value.without_evaluation(mutation)),
             Kind::Observation { owner, kind, .. }
                 if *kind == ObservationKind::Owned
                     || *kind == ObservationKind::Reference && !owner.depends_on(mutation) =>
@@ -97,13 +101,12 @@ impl ExecutionCondition {
             crate::ExecutionConditionKind::Trusted(_) => {
                 self.map_children(|value| value.pointer_observations(predicates))
             }
-            crate::ExecutionConditionKind::Operation(operator, operands) => ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
-                *operator,
-                operands
-                    .iter()
-                    .map(|value| value.pointer_observations(predicates))
-                    .collect(),
-            )),
+            crate::ExecutionConditionKind::Operation(operator, operands) => {
+                ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
+                    *operator,
+                    operands.iter().map(|value| value.pointer_observations(predicates)).collect(),
+                ))
+            }
             crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments)
                 if let Some(pointers) = predicates.get(predicate) =>
             {
@@ -137,8 +140,13 @@ impl ExecutionCondition {
 
         loop {
             pointer = match pointer.kind() {
-                Kind::CapturedValue { value, .. } | Kind::DeferredValue { value, .. }
-                | Kind::Observation { contents: value, kind: ObservationKind::Owned | ObservationKind::Scalar, .. }
+                Kind::CapturedValue { value, .. }
+                | Kind::DeferredValue { value, .. }
+                | Kind::Observation {
+                    contents: value,
+                    kind: ObservationKind::Owned | ObservationKind::Scalar,
+                    ..
+                }
                 | Kind::Borrowed(value) => value,
                 _ => return pointer.owner_identity(),
             };
@@ -151,11 +159,20 @@ impl ExecutionCondition {
 
         loop {
             match value.kind() {
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
-                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => value = &values[0],
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => {
+                    value = &values[0]
+                }
                 crate::ExecutionConditionKind::Constructed(base, _) => value = base,
-                crate::ExecutionConditionKind::Observation { owner: base, .. } if **base != ExecutionCondition::unknown() => value = base,
-                crate::ExecutionConditionKind::Tagged(_, base) | crate::ExecutionConditionKind::Present(base) => value = base,
+                crate::ExecutionConditionKind::Observation { owner: base, .. }
+                    if **base != ExecutionCondition::unknown() =>
+                {
+                    value = base
+                }
+                crate::ExecutionConditionKind::Tagged(_, base) | crate::ExecutionConditionKind::Present(base) => {
+                    value = base
+                }
                 _ => {
                     if let Some(payload) = value.nullable_payload_snapshot() {
                         value = payload;
@@ -183,8 +200,11 @@ impl ExecutionCondition {
         loop {
             match value.kind() {
                 crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. } => return None,
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
-                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => value = &values[0],
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Inline, values) => {
+                    value = &values[0]
+                }
                 crate::ExecutionConditionKind::Observation { owner, kind: ObservationKind::Reference, .. } => {
                     role = ObservationKind::Reference;
                     value = owner;
@@ -202,10 +222,15 @@ impl ExecutionCondition {
                 }
                 // A constant has no storage. Each variable that starts as the constant is its own owner.
                 crate::ExecutionConditionKind::Input(name) if name.is_constant() => return None,
-                crate::ExecutionConditionKind::Input(_) | crate::ExecutionConditionKind::Expression(_) | crate::ExecutionConditionKind::ScopedCapability(_)
-                | crate::ExecutionConditionKind::PostState(_, _) | crate::ExecutionConditionKind::Joined(..) | crate::ExecutionConditionKind::Result
-                => return Some((role, identity)),
-                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Last, _) => return Some((role, identity)),
+                crate::ExecutionConditionKind::Input(_)
+                | crate::ExecutionConditionKind::Expression(_)
+                | crate::ExecutionConditionKind::ScopedCapability(_)
+                | crate::ExecutionConditionKind::PostState(_, _)
+                | crate::ExecutionConditionKind::Joined(..)
+                | crate::ExecutionConditionKind::Result => return Some((role, identity)),
+                crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Last, _) => {
+                    return Some((role, identity));
+                }
                 _ => return None,
             }
         }
@@ -225,15 +250,14 @@ impl ExecutionCondition {
         }
     }
 
-    pub(crate) fn observation_path(
-        &self,
-    ) -> Option<(Self, Vec<bray_bound_tree::StorageProjection>)> {
+    pub(crate) fn observation_path(&self) -> Option<(Self, Vec<bray_bound_tree::StorageProjection>)> {
         let mut value = self;
         let mut path = Vec::new();
 
         loop {
             match value.kind() {
-                crate::ExecutionConditionKind::CapturedValue { value: captured, .. } | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
+                crate::ExecutionConditionKind::CapturedValue { value: captured, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value: captured, .. } => value = captured,
                 crate::ExecutionConditionKind::Projection(component, parent) => {
                     path.push(*component);
                     value = parent;
@@ -251,8 +275,15 @@ impl ExecutionCondition {
 
                     return Some((ExecutionCondition::new(crate::ExecutionConditionKind::Input(root)), full_path));
                 }
-                crate::ExecutionConditionKind::Constructed(base, _) | crate::ExecutionConditionKind::Observation { owner: base, .. } if **base != ExecutionCondition::unknown() => value = base,
-                crate::ExecutionConditionKind::Tagged(_, base) | crate::ExecutionConditionKind::Present(base) => value = base,
+                crate::ExecutionConditionKind::Constructed(base, _)
+                | crate::ExecutionConditionKind::Observation { owner: base, .. }
+                    if **base != ExecutionCondition::unknown() =>
+                {
+                    value = base
+                }
+                crate::ExecutionConditionKind::Tagged(_, base) | crate::ExecutionConditionKind::Present(base) => {
+                    value = base
+                }
                 crate::ExecutionConditionKind::Expression(_)
                 | crate::ExecutionConditionKind::ScopedCapability(_)
                 | crate::ExecutionConditionKind::PostState(_, _)
@@ -270,17 +301,20 @@ impl ExecutionCondition {
     fn overlaps_observation(&self, other: &Self) -> bool {
         match (self.observation_path(), other.observation_path()) {
             (Some((root, path)), Some((other_root, other_path))) => {
-                root == other_root
-                    && (path.starts_with(&other_path) || other_path.starts_with(&path))
+                root == other_root && (path.starts_with(&other_path) || other_path.starts_with(&path))
             }
             _ => false,
         }
     }
 
     pub(crate) fn is_owned_projection_of(&self, owner: &Self) -> bool {
-        let Some((role, owner)) = owner.ownership_identity() else { return false; };
+        let Some((role, owner)) = owner.ownership_identity() else {
+            return false;
+        };
 
-        let Some((own_role, _)) = self.ownership_identity() else { return false; };
+        let Some((own_role, _)) = self.ownership_identity() else {
+            return false;
+        };
 
         if role != own_role {
             return false;
@@ -301,8 +335,7 @@ impl ExecutionCondition {
         std::iter::successors(Some(self.owner_identity()), |value| match value.kind() {
             crate::ExecutionConditionKind::Projection(_, parent)
             | crate::ExecutionConditionKind::Tagged(_, parent)
-            | crate::ExecutionConditionKind::Present(parent)
-            => Some(parent.owner_identity()),
+            | crate::ExecutionConditionKind::Present(parent) => Some(parent.owner_identity()),
             _ => None,
         })
     }
@@ -319,7 +352,8 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::StorageValue(_, operands)
                 | crate::ExecutionConditionKind::Predicate(_, _, operands)
                 | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => pending.extend(operands.iter()),
-                crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. }
+                crate::ExecutionConditionKind::CapturedValue { value, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value, .. }
                 | crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
                 | crate::ExecutionConditionKind::Projection(_, value)
@@ -327,11 +361,10 @@ impl ExecutionCondition {
                 | crate::ExecutionConditionKind::Borrowed(value)
                 | crate::ExecutionConditionKind::Descriptor(_, value)
                 | crate::ExecutionConditionKind::Present(value)
-                | crate::ExecutionConditionKind::Entry {
-                    condition: value, ..
+                | crate::ExecutionConditionKind::Entry { condition: value, .. } => pending.push(value),
+                crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
+                    pending.extend([owner.as_ref(), value.as_ref()])
                 }
-                => pending.push(value),
-                crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => pending.extend([owner.as_ref(), value.as_ref()]),
                 crate::ExecutionConditionKind::Constructed(base, fields) => {
                     pending.push(base);
 
@@ -355,8 +388,11 @@ impl ExecutionCondition {
         match value.kind() {
             crate::ExecutionConditionKind::Constructed(_, fields) => fields.iter().map(|(field, _)| *field).collect(),
             crate::ExecutionConditionKind::Present(_) => [bray_bound_tree::StorageProjection::NullableValue].into(),
-            crate::ExecutionConditionKind::Literal(value) if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent) =>
-                [bray_bound_tree::StorageProjection::NullableValue].into(),
+            crate::ExecutionConditionKind::Literal(value)
+                if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent) =>
+            {
+                [bray_bound_tree::StorageProjection::NullableValue].into()
+            }
             _ => Default::default(),
         }
     }
@@ -364,13 +400,19 @@ impl ExecutionCondition {
     pub(crate) fn owned_components(&self) -> impl Iterator<Item = &Self> {
         let present = match self.kind() {
             crate::ExecutionConditionKind::Observation { contents: value, kind: ObservationKind::Owned, .. }
-                if !self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference) => Some(value.as_ref()),
+                if !self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference) =>
+            {
+                Some(value.as_ref())
+            }
             crate::ExecutionConditionKind::Present(value)
-            | crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. }
+            | crate::ExecutionConditionKind::CapturedValue { value, .. }
+            | crate::ExecutionConditionKind::DeferredValue { value, .. }
             | crate::ExecutionConditionKind::Tagged(_, value) => Some(value.as_ref()),
             crate::ExecutionConditionKind::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
                 if self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Owned) =>
-                    self.nullable_payload_snapshot(),
+            {
+                self.nullable_payload_snapshot()
+            }
             _ => None,
         };
 
@@ -380,7 +422,10 @@ impl ExecutionCondition {
         };
 
         let prefix = match self.kind() {
-            crate::ExecutionConditionKind::StorageValue(bray_symbols::CapturedValueOperation::Append | bray_symbols::CapturedValueOperation::OwningStorage(_), values) => values.as_ref(),
+            crate::ExecutionConditionKind::StorageValue(
+                bray_symbols::CapturedValueOperation::Append | bray_symbols::CapturedValueOperation::OwningStorage(_),
+                values,
+            ) => values.as_ref(),
             _ => &[],
         };
 
@@ -391,9 +436,15 @@ impl ExecutionCondition {
         };
 
         let captures = match self.kind() {
-            crate::ExecutionConditionKind::DeferredValue { frame, .. } => Some(frame.producers.values()
-                .flat_map(|producer| producer.entry.owned_inputs.iter().filter_map(|ordinal|
-                    producer.entry.arguments.get(&crate::ValueName::argument(*ordinal))))),
+            crate::ExecutionConditionKind::DeferredValue { frame, .. } => {
+                Some(frame.producers.values().flat_map(|producer| {
+                    producer
+                        .entry
+                        .owned_inputs
+                        .iter()
+                        .filter_map(|ordinal| producer.entry.arguments.get(&crate::ValueName::argument(*ordinal)))
+                }))
+            }
             _ => None,
         };
 
@@ -430,27 +481,32 @@ impl ExecutionCondition {
         let mut visited = HashSet::new();
 
         while let Some(value) = pending.pop() {
-            if !visit_once(&mut visited, NodeIdentity(value), !pending.is_empty()) { continue; }
+            if !visit_once(&mut visited, NodeIdentity(value), !pending.is_empty()) {
+                continue;
+            }
 
             if stable(value) {
                 continue;
             }
 
             match value.kind() {
-                crate::ExecutionConditionKind::ValueAlias(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
+                crate::ExecutionConditionKind::ValueAlias(left, right) => {
+                    pending.extend([left.as_ref(), right.as_ref()])
+                }
                 crate::ExecutionConditionKind::Boolean(_)
                 | crate::ExecutionConditionKind::Literal(_)
                 | crate::ExecutionConditionKind::Variant(_)
                 | crate::ExecutionConditionKind::InitializedSnapshot(_, _, _)
                 | crate::ExecutionConditionKind::Entry { captured: true, .. }
                 | crate::ExecutionConditionKind::Descriptor(..) => {}
-                crate::ExecutionConditionKind::Entry {
-                    condition,
-                    captured: false,
-                } => pending.push(condition),
-                crate::ExecutionConditionKind::Borrowed(_) | crate::ExecutionConditionKind::Observation { kind: ObservationKind::Reference, .. } => return false,
-                crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => pending.extend([owner.as_ref(), value.as_ref()]),
-                crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. }
+                crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push(condition),
+                crate::ExecutionConditionKind::Borrowed(_)
+                | crate::ExecutionConditionKind::Observation { kind: ObservationKind::Reference, .. } => return false,
+                crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
+                    pending.extend([owner.as_ref(), value.as_ref()])
+                }
+                crate::ExecutionConditionKind::CapturedValue { value, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value, .. }
                 | crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
                 | crate::ExecutionConditionKind::Projection(_, value)
@@ -469,7 +525,8 @@ impl ExecutionCondition {
 
     fn push_observations<'a>(&'a self, pending: &mut Vec<&'a Self>) {
         match self.kind() {
-            crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. } => pending.push(value),
+            crate::ExecutionConditionKind::CapturedValue { value, .. }
+            | crate::ExecutionConditionKind::DeferredValue { value, .. } => pending.push(value),
             crate::ExecutionConditionKind::ValueAlias(left, right) => pending.extend([left.as_ref(), right.as_ref()]),
             crate::ExecutionConditionKind::Operation(_, operands)
             | crate::ExecutionConditionKind::StorageValue(_, operands)
@@ -484,11 +541,10 @@ impl ExecutionCondition {
             | crate::ExecutionConditionKind::Present(subject) => {
                 pending.push(subject);
             }
-            crate::ExecutionConditionKind::Entry {
-                condition,
-                captured: false,
-            } => pending.push(condition),
-            crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => pending.extend([owner.as_ref(), value.as_ref()]),
+            crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push(condition),
+            crate::ExecutionConditionKind::Observation { owner, contents: value, .. } => {
+                pending.extend([owner.as_ref(), value.as_ref()])
+            }
             crate::ExecutionConditionKind::Constructed(base, fields) => {
                 pending.push(base);
                 pending.extend(fields.iter().map(|(_, value)| value));
@@ -501,10 +557,7 @@ impl ExecutionCondition {
         self.observations_except(|_| false)
     }
 
-    pub(crate) fn observations_except(
-        &self,
-        exclude: impl Fn(&Self) -> bool,
-    ) -> impl Iterator<Item = &Self> {
+    pub(crate) fn observations_except(&self, exclude: impl Fn(&Self) -> bool) -> impl Iterator<Item = &Self> {
         let mut pending = vec![self];
         let mut visited = HashSet::new();
 
@@ -535,22 +588,21 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn observes(&self, value: &Self) -> bool {
-        self.observations()
-            .any(|condition| condition == value || condition.overlaps_observation(value))
+        self.observations().any(|condition| condition == value || condition.overlaps_observation(value))
     }
 
     /// Observes an access subject through trusted claims, excluding ordinary guards.
     pub(crate) fn observes_trusted(&self, value: &Self) -> bool {
-        self.observations()
-            .any(|condition| matches!(condition.kind(), crate::ExecutionConditionKind::Trusted(_)) && condition.observes(value))
+        self.observations().any(|condition| {
+            matches!(condition.kind(), crate::ExecutionConditionKind::Trusted(_)) && condition.observes(value)
+        })
     }
 
     /// Reports whether a completion clause observes its result. Unknown meaning
     /// conservatively retains result authority until the owning query resolves it.
     pub fn observes_completion_result(&self) -> bool {
-        self.observations().any(|condition| {
-            condition.is_unknown() || condition.is_owned_projection_of(&ExecutionCondition::result())
-        })
+        self.observations()
+            .any(|condition| condition.is_unknown() || condition.is_owned_projection_of(&ExecutionCondition::result()))
     }
 
     pub(crate) fn observes_live(&self, changed: Option<&Self>) -> bool {
@@ -558,19 +610,31 @@ impl ExecutionCondition {
     }
 
     /// Inspect live borrowed observations and uncaptured entry guards, retaining excluded contexts.
-    pub(crate) fn observes_live_where(&self, observes: impl Fn(&Self) -> bool, exclude: impl Fn(&Self) -> bool) -> bool {
-        if !self.may_observe_live_value() { return false; }
+    pub(crate) fn observes_live_where(
+        &self,
+        observes: impl Fn(&Self) -> bool,
+        exclude: impl Fn(&Self) -> bool,
+    ) -> bool {
+        if !self.may_observe_live_value() {
+            return false;
+        }
 
         let mut pending = vec![(self, false)];
         let mut visited = HashSet::new();
 
         while let Some((condition, live)) = pending.pop() {
-            if !live && !condition.may_observe_live_value() { continue; }
+            if !live && !condition.may_observe_live_value() {
+                continue;
+            }
 
             // A shared node reached through a loan must still be inspected as live.
-            if !visit_once(&mut visited, (NodeIdentity(condition), live), !pending.is_empty()) { continue; }
+            if !visit_once(&mut visited, (NodeIdentity(condition), live), !pending.is_empty()) {
+                continue;
+            }
 
-            if exclude(condition) { continue; }
+            if exclude(condition) {
+                continue;
+            }
 
             if live && condition.observation_path().is_some() {
                 if observes(condition) {
@@ -581,20 +645,20 @@ impl ExecutionCondition {
             }
 
             match condition.kind() {
-                crate::ExecutionConditionKind::Descriptor(..) => {},
-                crate::ExecutionConditionKind::ValueAlias(left, right) => pending.extend([(left.as_ref(), live), (right.as_ref(), live)]),
+                crate::ExecutionConditionKind::Descriptor(..) => {}
+                crate::ExecutionConditionKind::ValueAlias(left, right) => {
+                    pending.extend([(left.as_ref(), live), (right.as_ref(), live)])
+                }
                 crate::ExecutionConditionKind::Borrowed(value) => pending.push((value, true)),
-                crate::ExecutionConditionKind::Entry {
-                    condition,
-                    captured: false,
-                } => pending.push((condition, true)),
+                crate::ExecutionConditionKind::Entry { condition, captured: false } => pending.push((condition, true)),
                 crate::ExecutionConditionKind::Operation(_, operands)
                 | crate::ExecutionConditionKind::StorageValue(_, operands)
                 | crate::ExecutionConditionKind::Predicate(_, _, operands)
                 | crate::ExecutionConditionKind::Call(_, _, _, operands, _) => {
                     pending.extend(operands.iter().map(|value| (value, live)))
                 }
-                crate::ExecutionConditionKind::CapturedValue { value, .. } | crate::ExecutionConditionKind::DeferredValue { value, .. }
+                crate::ExecutionConditionKind::CapturedValue { value, .. }
+                | crate::ExecutionConditionKind::DeferredValue { value, .. }
                 | crate::ExecutionConditionKind::Tagged(_, value)
                 | crate::ExecutionConditionKind::VariantTest(_, value)
                 | crate::ExecutionConditionKind::Trusted(value)

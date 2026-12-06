@@ -66,11 +66,20 @@ impl StorageObservationKind {
             return;
         }
 
-        let retained = if matches!(self, Self::Discriminant | Self::Address | Self::InlineBits) { self } else { Self::Value };
+        let retained = if matches!(self, Self::Discriminant | Self::Address | Self::InlineBits) {
+            self
+        } else {
+            Self::Value
+        };
 
-        observations.entry(path).and_modify(|previous| {
-            if *previous == Self::Discriminant || retained == Self::Value { *previous = retained; }
-        }).or_insert(retained);
+        observations
+            .entry(path)
+            .and_modify(|previous| {
+                if *previous == Self::Discriminant || retained == Self::Value {
+                    *previous = retained;
+                }
+            })
+            .or_insert(retained);
     }
 
     /// Whether retaining this exact value preserves all of its observable contents.
@@ -84,7 +93,10 @@ impl StorageObservationKind {
         targets: impl IntoIterator<Item = &'a crate::StorageTarget>,
         ty: bray_symbols::TypeId,
         projections: &[crate::StorageProjection],
-        observations: &mut std::collections::BTreeMap<(crate::StorageTarget, bray_symbols::TypeId), std::collections::BTreeSet<(std::sync::Arc<[crate::StorageProjection]>, Self)>>,
+        observations: &mut std::collections::BTreeMap<
+            (crate::StorageTarget, bray_symbols::TypeId),
+            std::collections::BTreeSet<(std::sync::Arc<[crate::StorageProjection]>, Self)>,
+        >,
     ) {
         if self.is_ordinary_inline() {
             for target in targets {
@@ -120,16 +132,20 @@ pub enum StorageTaskOutcome {
 impl StorageTaskOutcome {
     /// Returns whether these observations can describe the same task result.
     pub fn overlaps(self, other: Self) -> bool {
-        let rows_overlap = |left: Option<usize>, right: Option<usize>| {
-            left == right || left.is_none() || right.is_none()
-        };
+        let rows_overlap =
+            |left: Option<usize>, right: Option<usize>| left == right || left.is_none() || right.is_none();
 
         match (self, other) {
             (Self::Widened, _) | (_, Self::Widened) => true,
             (Self::Completed { row: left }, Self::Completed { row: right }) => rows_overlap(left, right),
-            (Self::Abnormal { depth, kind, row }, Self::Abnormal {
-                depth: other_depth, kind: other_kind, row: other_row,
-            }) => depth == other_depth && kind == other_kind && rows_overlap(row, other_row),
+            (
+                Self::Abnormal { depth, kind, row },
+                Self::Abnormal {
+                    depth: other_depth,
+                    kind: other_kind,
+                    row: other_row,
+                },
+            ) => depth == other_depth && kind == other_kind && rows_overlap(row, other_row),
             _ => false,
         }
     }
@@ -232,9 +248,12 @@ impl StorageMutation {
             | Self::ScopedResult { occurrence, .. }
             | Self::InvocationFailure { occurrence, .. }
             | Self::TaskObservation { occurrence, .. } => occurrence,
-            Self::AssignmentInstall(expression) => crate::BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expression)),
-            Self::Cleanup(action) | Self::CleanupOutcome { action, .. }
-            | Self::CleanupFailure { action, .. } => action.occurrence,
+            Self::AssignmentInstall(expression) => {
+                crate::BoundExecutionSite::Node(crate::AnyBoundNodeId::Expression(expression))
+            }
+            Self::Cleanup(action) | Self::CleanupOutcome { action, .. } | Self::CleanupFailure { action, .. } => {
+                action.occurrence
+            }
             Self::ScopeCleanupOrder { point, .. } => crate::BoundExecutionSite::Cleanup(point.exit()),
         }
     }
@@ -242,7 +261,8 @@ impl StorageMutation {
     /// The invocation that admitted the inputs still owned by this transition.
     pub const fn invocation(self) -> Option<crate::BoundExecutionSite> {
         match self {
-            Self::Operation(occurrence) | Self::InvocationFailure { occurrence, .. }
+            Self::Operation(occurrence)
+            | Self::InvocationFailure { occurrence, .. }
             | Self::TaskObservation { occurrence, .. } => Some(occurrence),
             _ => None,
         }
@@ -301,15 +321,14 @@ impl StorageObservedTarget {
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct StorageCompletion {
     entry: Option<std::sync::Arc<CompletionEntry>>,
-    publications: std::collections::BTreeMap<crate::StorageValueDestination, std::sync::Arc<crate::StorageCapturedValue>>,
+    publications:
+        std::collections::BTreeMap<crate::StorageValueDestination, std::sync::Arc<crate::StorageCapturedValue>>,
     references: std::collections::BTreeMap<crate::StoragePath, StorageObservedTarget>,
 }
 
 impl StorageCompletion {
     /// Creates a completion from reached referent observations.
-    pub fn new(
-        references: std::collections::BTreeMap<crate::StoragePath, StorageObservedTarget>,
-    ) -> Self {
+    pub fn new(references: std::collections::BTreeMap<crate::StoragePath, StorageObservedTarget>) -> Self {
         Self {
             entry: None,
             publications: Default::default(),
@@ -318,7 +337,11 @@ impl StorageCompletion {
     }
 
     /// Retains the reached lifecycle receiver and the checked writes of its selected outcome.
-    pub fn record_lifecycle_receiver(&mut self, input: std::sync::Arc<crate::StorageCapturedValue>, transition: std::sync::Arc<crate::StorageValueTransition>) {
+    pub fn record_lifecycle_receiver(
+        &mut self,
+        input: std::sync::Arc<crate::StorageCapturedValue>,
+        transition: std::sync::Arc<crate::StorageValueTransition>,
+    ) {
         self.entry = Some(std::sync::Arc::new(CompletionEntry::Cleanup(input, transition)));
     }
 
@@ -344,19 +367,23 @@ impl StorageCompletion {
     }
 
     /// Records the physical snapshot that survived cleanup at this normal destination.
-    pub fn publish(&mut self, destination: crate::StorageValueDestination, value: std::sync::Arc<crate::StorageCapturedValue>) {
+    pub fn publish(
+        &mut self,
+        destination: crate::StorageValueDestination,
+        value: std::sync::Arc<crate::StorageCapturedValue>,
+    ) {
         self.publications.insert(destination, value);
     }
 
     /// Final physical publications paired with their current logical values.
-    pub fn publications(&self) -> &std::collections::BTreeMap<crate::StorageValueDestination, std::sync::Arc<crate::StorageCapturedValue>> {
+    pub fn publications(
+        &self,
+    ) -> &std::collections::BTreeMap<crate::StorageValueDestination, std::sync::Arc<crate::StorageCapturedValue>> {
         &self.publications
     }
 
     /// Returns established referents without discarding entry layers or returned origins.
-    pub fn references(
-        &self,
-    ) -> &std::collections::BTreeMap<crate::StoragePath, StorageObservedTarget> {
+    pub fn references(&self) -> &std::collections::BTreeMap<crate::StoragePath, StorageObservedTarget> {
         &self.references
     }
 
@@ -364,9 +391,12 @@ impl StorageCompletion {
     pub fn merge(&mut self, incoming: &Self) {
         if self.entry != incoming.entry {
             self.entry = match (self.entry.as_deref(), incoming.entry.as_deref()) {
-                (Some(CompletionEntry::Cleanup(left, recipe)), Some(CompletionEntry::Cleanup(right, other))) if recipe == other => {
+                (Some(CompletionEntry::Cleanup(left, recipe)), Some(CompletionEntry::Cleanup(right, other)))
+                    if recipe == other =>
+                {
                     Some(std::sync::Arc::new(CompletionEntry::Cleanup(
-                        std::sync::Arc::new(left.merged(right)), std::sync::Arc::clone(recipe),
+                        std::sync::Arc::new(left.merged(right)),
+                        std::sync::Arc::clone(recipe),
                     )))
                 }
                 (Some(CompletionEntry::Failure(left)), Some(CompletionEntry::Failure(right))) => {
@@ -379,15 +409,18 @@ impl StorageCompletion {
         }
 
         self.publications.retain(|destination, value| {
-            let Some(other) = incoming.publications.get(destination) else { return false; };
+            let Some(other) = incoming.publications.get(destination) else {
+                return false;
+            };
 
-            if value != other { *value = std::sync::Arc::new(value.merged(other)); }
+            if value != other {
+                *value = std::sync::Arc::new(value.merged(other));
+            }
 
             true
         });
 
-        self.references
-            .retain(|path, target| incoming.references.get(path) == Some(target));
+        self.references.retain(|path, target| incoming.references.get(path) == Some(target));
     }
 }
 
@@ -402,19 +435,20 @@ mod tests {
         let values = bray_symbols::SemanticValueStore::try_new().expect("fixture value store");
         let pointee = values.intern_type(bray_symbols::TypeData::tuple([])).expect("fixture pointee type");
 
-        let path = |slot| {
-            crate::StoragePath::root(crate::StorageIdentityId::from_storage_slot(unit, slot))
-        };
+        let path = |slot| crate::StoragePath::root(crate::StorageIdentityId::from_storage_slot(unit, slot));
 
         let publication = |slot| {
             let mut binding = crate::StorageValueBinding::default();
 
             binding.address = Some(crate::StorageAddressValue::one(StorageTarget::storage(path(slot))));
 
-            std::sync::Arc::new(crate::StorageCapturedValue::new(StorageTarget::storage(path(0)),
+            std::sync::Arc::new(crate::StorageCapturedValue::new(
+                StorageTarget::storage(path(0)),
                 crate::StorageCapturedTransition {
-                    values: [(StorageTarget::storage(path(0)), binding)].into(), ..Default::default()
-                }))
+                    values: [(StorageTarget::storage(path(0)), binding)].into(),
+                    ..Default::default()
+                },
+            ))
         };
 
         let observation = |slot| StorageObservedTarget::borrowed(StorageTarget::storage(path(slot)), pointee);
@@ -433,7 +467,11 @@ mod tests {
         let snapshot = &left.publications()[&crate::StorageValueDestination::Result];
 
         assert!(snapshot.known_address().is_none(), "alternative addresses do not establish one current actual target");
-        assert_eq!(snapshot.address_regions(), Some(vec![StorageTarget::storage(path(1)), StorageTarget::storage(path(2))]));
+
+        assert_eq!(
+            snapshot.address_regions(),
+            Some(vec![StorageTarget::storage(path(1)), StorageTarget::storage(path(2))])
+        );
 
         left.merge(&StorageCompletion::default());
         assert!(left.publications().is_empty(), "a missing outcome cannot preserve a guaranteed publication");

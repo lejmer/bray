@@ -1,30 +1,29 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundIterationSource, BoundOperator,
-    BoundStructuredExpressionKind, BoundUnit, BoundUnitKey, CheckedLiteralValues,
-    IterationSourceMode, SelectedIterationProtocolOperation, SelectedIterationSource,
-    SelectedIterationTypes,
+    BoundExpression, BoundExpressionId, BoundIterationSource, BoundOperator, BoundStructuredExpressionKind, BoundUnit,
+    BoundUnitKey, CheckedLiteralValues, IterationSourceMode, SelectedIterationProtocolOperation,
+    SelectedIterationSource, SelectedIterationTypes,
 };
+use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CandidateSelection, DefaultSemanticSelector, IterationSourceCandidate,
-    IterationSourceSelectionRequest, SemanticSelector,
+    CandidateSelection, DefaultSemanticSelector, IterationSourceCandidate, IterationSourceSelectionRequest,
+    SemanticSelector,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    BorrowKind, ConstantTermData, ConstantValueKind, ImplementationCandidate,
-    ImplementationInstanceData, ImplementationRequirementKey, IntegerConstant, IntegerSign,
-    TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
+    BorrowKind, ConstantTermData, ConstantValueKind, ImplementationCandidate, ImplementationInstanceData,
+    ImplementationRequirementKey, IntegerConstant, IntegerSign, TargetSizedIntegerType, TraitCallableMemberSymbolId,
+    TypeData, TypeId,
 };
 
 use super::Compilation;
 use super::binder::CompilationBindingContext;
 use super::checker::{CompilationCheckerContext, checker_result};
 use super::implementation::{
-    TypeValuedMemberResolution, callable_instance, implementation_callable_instance,
-    implementation_fulfillments, implementation_requirement, selected_type_valued_member,
+    TypeValuedMemberResolution, callable_instance, implementation_callable_instance, implementation_fulfillments,
+    implementation_requirement, selected_type_valued_member,
 };
 
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
@@ -70,10 +69,7 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::IterationSource(key.clone()),
             cancellation,
-            || {
-                self.compute_iteration_source(&key, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_iteration_source(&key, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(result))
@@ -84,31 +80,19 @@ impl Compilation {
         key: &IterationSourceQueryKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<SelectedIterationSource>>, FactQueryError> {
-        let semantics =
-            self.expression_semantics_with_cancellation(key.unit().clone(), cancellation)?;
+        let semantics = self.expression_semantics_with_cancellation(key.unit().clone(), cancellation)?;
 
-        let selected = semantics
-            .result()
-            .value()
-            .selections()
-            .entries()
-            .iter()
-            .find_map(|entry| {
-                if entry.expression() == key.expression() {
-                    if let bray_bound_tree::SemanticSelection::Iteration(selection) =
-                        entry.selection()
-                    {
-                        return Some(selection.clone());
-                    }
+        let selected = semantics.result().value().selections().entries().iter().find_map(|entry| {
+            if entry.expression() == key.expression() {
+                if let bray_bound_tree::SemanticSelection::Iteration(selection) = entry.selection() {
+                    return Some(selection.clone());
                 }
+            }
 
-                None
-            });
+            None
+        });
 
-        Ok(DiagnosticResult::new(
-            selected,
-            semantics.result().diagnostics().clone(),
-        ))
+        Ok(DiagnosticResult::new(selected, semantics.result().diagnostics().clone()))
     }
 
     pub(in crate::compilation) fn select_iteration_source(
@@ -125,10 +109,7 @@ impl Compilation {
 
         let source_type = types.expression(source).ok_or_else(|| {
             SemanticQueryFailure::contract(
-                SemanticQueryContext::Expression {
-                    unit: key.unit().clone(),
-                    expression: source,
-                },
+                SemanticQueryContext::Expression { unit: key.unit().clone(), expression: source },
                 SemanticQueryViolation::Missing(SemanticDataKind::Type),
             )
         })?;
@@ -139,20 +120,16 @@ impl Compilation {
 
         let binding_context = self.binding_context_for(key.unit(), cancellation)?;
 
-        let protocol = self
-            .available_compiler_known_symbols()
-            .iteration_protocol()
-            .ok_or_else(|| {
-                SemanticQueryFailure::contract(
-                    SemanticQueryContext::Fact(CompilationFactKey::IterationSource(key.clone())),
-                    SemanticQueryViolation::Missing(SemanticDataKind::IterationProtocol),
-                )
-            })?;
+        let protocol = self.available_compiler_known_symbols().iteration_protocol().ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Fact(CompilationFactKey::IterationSource(key.clone())),
+                SemanticQueryViolation::Missing(SemanticDataKind::IterationProtocol),
+            )
+        })?;
 
         let source_type = source_type.ty();
 
-        let subject_type =
-            iteration_subject_type(binding_context.semantic_values(), source_type, mode)?;
+        let subject_type = iteration_subject_type(binding_context.semantic_values(), source_type, mode)?;
 
         let input = IterationInput {
             expression: key.expression(),
@@ -171,13 +148,8 @@ impl Compilation {
             &mut diagnostics,
         )?;
 
-        let (candidates, is_deferred) = self.iteration_candidates(
-            &binding_context,
-            input,
-            &evidence,
-            cancellation,
-            &mut diagnostics,
-        )?;
+        let (candidates, is_deferred) =
+            self.iteration_candidates(&binding_context, input, &evidence, cancellation, &mut diagnostics)?;
 
         if is_deferred {
             return Ok(DiagnosticResult::new(None, diagnostics));
@@ -185,8 +157,7 @@ impl Compilation {
 
         let context = self.checker_context_for(key.unit(), cancellation)?;
 
-        let selection =
-            select_iteration(bound, key.expression(), source, mode, candidates, &context)?;
+        let selection = select_iteration(bound, key.expression(), source, mode, candidates, &context)?;
 
         let (selection, selection_diagnostics) = selection.into_parts();
 
@@ -230,10 +201,8 @@ impl Compilation {
             [],
         )?;
 
-        let iterable_candidates = self.implementation_candidate_set_result_with_cancellation(
-            iterable_requirement,
-            cancellation,
-        )?;
+        let iterable_candidates =
+            self.implementation_candidate_set_result_with_cancellation(iterable_requirement, cancellation)?;
 
         diagnostics.add_range(iterable_candidates.diagnostics().clone());
 
@@ -258,8 +227,7 @@ impl Compilation {
                 }
             }
 
-            let iterable_fulfillments =
-                implementation_fulfillments(binding_context, iterable.implementation())?;
+            let iterable_fulfillments = implementation_fulfillments(binding_context, iterable.implementation())?;
 
             let cursor_type = match selected_type_valued_member(
                 binding_context,
@@ -301,10 +269,8 @@ impl Compilation {
                 [],
             )?;
 
-            let iterator_candidates = self.implementation_candidate_set_result_with_cancellation(
-                iterator_requirement,
-                cancellation,
-            )?;
+            let iterator_candidates =
+                self.implementation_candidate_set_result_with_cancellation(iterator_requirement, cancellation)?;
 
             diagnostics.add_range(iterator_candidates.diagnostics().clone());
 
@@ -316,8 +282,7 @@ impl Compilation {
                     diagnostics,
                 )? {
                     bray_symbols::ProofOutcome::Proven => {}
-                    bray_symbols::ProofOutcome::Disproven
-                    | bray_symbols::ProofOutcome::Recovered => continue,
+                    bray_symbols::ProofOutcome::Disproven | bray_symbols::ProofOutcome::Recovered => continue,
                     bray_symbols::ProofOutcome::Unknown => {
                         is_deferred = true;
 
@@ -325,8 +290,7 @@ impl Compilation {
                     }
                 }
 
-                let iterator_fulfillments =
-                    implementation_fulfillments(binding_context, iterator.implementation())?;
+                let iterator_fulfillments = implementation_fulfillments(binding_context, iterator.implementation())?;
 
                 let iterator_element = match selected_type_valued_member(
                     binding_context,
@@ -387,9 +351,7 @@ fn iteration_exact_count(
 
     match source {
         TypeData::Array { length, .. } => Ok(Some(*length)),
-        TypeData::Named { .. } => {
-            range_literal_count(unit, literals, values, source_expression, machine)
-        }
+        TypeData::Named { .. } => range_literal_count(unit, literals, values, source_expression, machine),
         _ => Ok(None),
     }
 }
@@ -473,10 +435,7 @@ fn range_literal_integer(
                 IntegerSign::Negative => IntegerSign::NonNegative,
             };
 
-            Ok(Some(IntegerConstant::new(
-                sign,
-                integer.magnitude().iter().copied(),
-            )))
+            Ok(Some(IntegerConstant::new(sign, integer.magnitude().iter().copied())))
         }
         _ => Ok(None),
     }
@@ -484,24 +443,19 @@ fn range_literal_integer(
 
 fn half_open_integer_count(start: &IntegerConstant, end: &IntegerConstant) -> Option<u128> {
     let magnitude = |integer: &IntegerConstant| {
-        integer.magnitude().iter().try_fold(0_u128, |value, byte| {
-            value.checked_mul(256)?.checked_add(u128::from(*byte))
-        })
+        integer
+            .magnitude()
+            .iter()
+            .try_fold(0_u128, |value, byte| value.checked_mul(256)?.checked_add(u128::from(*byte)))
     };
 
     let start_magnitude = magnitude(start)?;
     let end_magnitude = magnitude(end)?;
 
     let count = match (start.sign(), end.sign()) {
-        (IntegerSign::NonNegative, IntegerSign::NonNegative) => {
-            end_magnitude.saturating_sub(start_magnitude)
-        }
-        (IntegerSign::Negative, IntegerSign::Negative) => {
-            start_magnitude.saturating_sub(end_magnitude)
-        }
-        (IntegerSign::Negative, IntegerSign::NonNegative) => {
-            start_magnitude.checked_add(end_magnitude)?
-        }
+        (IntegerSign::NonNegative, IntegerSign::NonNegative) => end_magnitude.saturating_sub(start_magnitude),
+        (IntegerSign::Negative, IntegerSign::Negative) => start_magnitude.saturating_sub(end_magnitude),
+        (IntegerSign::Negative, IntegerSign::NonNegative) => start_magnitude.checked_add(end_magnitude)?,
         (IntegerSign::NonNegative, IntegerSign::Negative) => 0,
     };
 
@@ -523,31 +477,20 @@ fn iteration_subject_type(
         return Ok(source_type);
     };
 
-    values
-        .intern_type(TypeData::Borrow {
-            kind,
-            target: source_type,
-        })
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_type(TypeData::Borrow { kind, target: source_type }).map_err(FactQueryError::SemanticValueStore)
 }
 
 fn iteration_source(
     unit: &BoundUnit,
     expression: BoundExpressionId,
 ) -> Result<(BoundExpressionId, IterationSourceMode), FactQueryError> {
-    unit.view()
-        .expression(expression)
-        .and_then(BoundExpression::iteration_source)
-        .ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Expression {
-                    unit: unit.key().clone(),
-                    expression,
-                },
-                SemanticQueryViolation::Missing(SemanticDataKind::IterationSource),
-            )
-            .into()
-        })
+    unit.view().expression(expression).and_then(BoundExpression::iteration_source).ok_or_else(|| {
+        SemanticQueryFailure::contract(
+            SemanticQueryContext::Expression { unit: unit.key().clone(), expression },
+            SemanticQueryViolation::Missing(SemanticDataKind::IterationSource),
+        )
+        .into()
+    })
 }
 
 fn iteration_candidate(
@@ -574,20 +517,13 @@ fn iteration_candidate(
         ))
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    let iterable_application =
-        values.trait_application_data(iterable.requirement.trait_application());
+    let iterable_application = values.trait_application_data(iterable.requirement.trait_application());
 
-    let iterator_application =
-        values.trait_application_data(iterator.requirement.trait_application());
+    let iterator_application = values.trait_application_data(iterator.requirement.trait_application());
 
-    let iterate_member = callable_instance(
-        values,
-        iterable.member.into(),
-        [iterable_application.substitution()],
-    )?;
+    let iterate_member = callable_instance(values, iterable.member.into(), [iterable_application.substitution()])?;
 
-    let iterable_fulfillments =
-        implementation_fulfillments(binding_context, iterable.candidate.implementation())?;
+    let iterable_fulfillments = implementation_fulfillments(binding_context, iterable.candidate.implementation())?;
 
     let Some(iterate_fulfillment) = implementation_callable_instance(
         binding_context,
@@ -602,14 +538,9 @@ fn iteration_candidate(
 
     let iterate_fulfillment = iterate_fulfillment.instance();
 
-    let next_member = callable_instance(
-        values,
-        iterator.member.into(),
-        [iterator_application.substitution()],
-    )?;
+    let next_member = callable_instance(values, iterator.member.into(), [iterator_application.substitution()])?;
 
-    let iterator_fulfillments =
-        implementation_fulfillments(binding_context, iterator.candidate.implementation())?;
+    let iterator_fulfillments = implementation_fulfillments(binding_context, iterator.candidate.implementation())?;
 
     let Some(next_fulfillment) = implementation_callable_instance(
         binding_context,
@@ -634,12 +565,7 @@ fn iteration_candidate(
             iterate_member,
             iterate_fulfillment,
         ),
-        SelectedIterationProtocolOperation::new(
-            iterator.requirement,
-            iterator_witness,
-            next_member,
-            next_fulfillment,
-        ),
+        SelectedIterationProtocolOperation::new(iterator.requirement, iterator_witness, next_member, next_fulfillment),
     );
 
     Ok(Some(IterationSourceCandidate::new(
@@ -672,16 +598,14 @@ mod tests {
 
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl,
-        BoundWalkEvent, BoundWalkOutcome, IterationSourceMode, SelectedIterationSource,
-        SemanticSelection, walk_bound_unit_view,
+        AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
+        BoundWalkOutcome, IterationSourceMode, SelectedIterationSource, SemanticSelection, walk_bound_unit_view,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_diagnostics::{DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticSelectionKind};
     use bray_symbols::{
-        BorrowKind, ConstantTermData, ImplementationCoherenceQuery, ImplementationSymbolId,
-        NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolKind, SymbolOrigin,
-        SymbolQueryRequest, TypeData,
+        BorrowKind, ConstantTermData, ImplementationCoherenceQuery, ImplementationSymbolId, NamedTypeSymbolId,
+        SemanticValueStore, StructSymbolId, SymbolKind, SymbolOrigin, SymbolQueryRequest, TypeData,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -744,9 +668,7 @@ mod tests {
 
         let key = source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .expect("generator consumer must bind");
+        let bound = compilation.bound_unit(key.clone()).expect("generator consumer must bind");
 
         let selected = compilation
             .iteration_source(key, iteration_expression(bound.value()))
@@ -755,9 +677,10 @@ mod tests {
         assert!(selected.value().is_none());
 
         assert!(
-            selected.diagnostics().iter().any(
-                |diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate
-            ),
+            selected
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -771,42 +694,26 @@ mod tests {
         let compilation = compilation(source);
         let key = source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .expect("generator consumer must bind");
+        let bound = compilation.bound_unit(key.clone()).expect("generator consumer must bind");
 
         let selected = compilation
             .iteration_source(key, iteration_expression(bound.value()))
             .expect("generator protocol selection must publish");
 
-        assert!(
-            selected.diagnostics().is_empty(),
-            "{:?}",
-            selected.diagnostics()
-        );
+        assert!(selected.diagnostics().is_empty(), "{:?}", selected.diagnostics());
 
-        let selected = selected.value().as_ref().unwrap_or_else(|| {
-            panic!(
-                "generator protocol must be selected: {:?}",
-                compilation.check_diagnostics()
-            )
-        });
+        let selected = selected
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("generator protocol must be selected: {:?}", compilation.check_diagnostics()));
 
         let symbols = compilation.available_compiler_known_symbols();
 
-        assert_eq!(
-            symbols.symbol_implementation(selected.iterate().definition().symbol()),
-            Some(iterate)
-        );
+        assert_eq!(symbols.symbol_implementation(selected.iterate().definition().symbol()), Some(iterate));
 
-        assert_eq!(
-            symbols.symbol_implementation(selected.next().definition().symbol()),
-            Some(next)
-        );
+        assert_eq!(symbols.symbol_implementation(selected.next().definition().symbol()), Some(next));
 
-        let values = compilation
-            .semantic_value_store()
-            .expect("selected element retains its semantic values");
+        let values = compilation.semantic_value_store().expect("selected element retains its semantic values");
 
         let source_type = values.type_data(selected.source_type());
 
@@ -836,11 +743,9 @@ mod tests {
 
         let target = compilation.selected_target().target();
 
-        let target =
-            bray_ir::MirTargetContract::new(target.profile().clone(), target.runtime_abi());
+        let target = bray_ir::MirTargetContract::new(target.profile().clone(), target.runtime_abi());
 
-        let receiver = if iterate == bray_compiler_known::ImplementationHook::GeneratorSharedIterate
-        {
+        let receiver = if iterate == bray_compiler_known::ImplementationHook::GeneratorSharedIterate {
             values
                 .intern_type(TypeData::Borrow {
                     kind: BorrowKind::Shared,
@@ -858,17 +763,11 @@ mod tests {
             })
             .expect("mutable cursor receiver type must intern");
 
-        let step = values
-            .intern_type(TypeData::Nullable(selected.element_type()))
-            .expect("iterator step type must intern");
+        let step =
+            values.intern_type(TypeData::Nullable(selected.element_type())).expect("iterator step type must intern");
 
         for (callable, hook, parameter, result) in [
-            (
-                selected.iterate(),
-                iterate,
-                receiver,
-                selected.cursor_type(),
-            ),
+            (selected.iterate(), iterate, receiver, selected.cursor_type()),
             (selected.next(), next, cursor_receiver, step),
         ] {
             let mir = bray_lowering::lower_generator_callable(
@@ -883,10 +782,7 @@ mod tests {
             )
             .expect("selected generator callable must realize");
 
-            assert!(
-                mir.is_valid(),
-                "standalone {hook:?} must establish valid MIR"
-            );
+            assert!(mir.is_valid(), "standalone {hook:?} must establish valid MIR");
         }
     }
 
@@ -912,26 +808,11 @@ mod tests {
             Err(error) => panic!("mutable subject must be available: {error:?}"),
         };
 
-        assert_eq!(
-            values.type_data(shared),
-            &TypeData::Borrow {
-                kind: BorrowKind::Shared,
-                target: source,
-            }
-        );
+        assert_eq!(values.type_data(shared), &TypeData::Borrow { kind: BorrowKind::Shared, target: source });
 
-        assert_eq!(
-            values.type_data(mutable),
-            &TypeData::Borrow {
-                kind: BorrowKind::Mutable,
-                target: source,
-            }
-        );
+        assert_eq!(values.type_data(mutable), &TypeData::Borrow { kind: BorrowKind::Mutable, target: source });
 
-        assert_eq!(
-            iteration_subject_type(&values, source, IterationSourceMode::Move),
-            Ok(source)
-        );
+        assert_eq!(iteration_subject_type(&values, source, IterationSourceMode::Move), Ok(source));
     }
 
     #[test]
@@ -975,23 +856,12 @@ mod tests {
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate);
 
         let Some(diagnostic) = diagnostic else {
-            panic!(
-                "iteration diagnostics must report unavailable protocols: {:?}",
-                first.diagnostics()
-            );
+            panic!("iteration diagnostics must report unavailable protocols: {:?}", first.diagnostics());
         };
 
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::selection_kind(
-                DiagnosticSelectionKind::IterationSource
-            )]
-        );
+        assert_eq!(diagnostic.args(), &[DiagnosticArg::selection_kind(DiagnosticSelectionKind::IterationSource)]);
 
-        assert_goal_state_diagnostic_kind(
-            first.diagnostics(),
-            DiagnosticKind::CheckingNoApplicableCandidate,
-        );
+        assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
     }
 
     #[test]
@@ -1006,17 +876,12 @@ mod tests {
             "}\n",
         ));
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
         let key = source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .unwrap_or_else(|error| panic!("range unit must bind: {error:?}"));
+        let bound =
+            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("range unit must bind: {error:?}"));
 
         let range = find_expression(bound.value(), |expression| {
             matches!(
@@ -1048,21 +913,18 @@ mod tests {
             .unwrap_or_else(|| panic!("range type must retain its element"));
 
         assert_eq!(
-            compilation
-                .available_compiler_known_symbols()
-                .symbol_representation(
-                    match compilation
-                        .semantic_value_store()
-                        .unwrap_or_else(|error| panic!("semantic values must publish: {error:?}"))
-                        .type_data(element)
-                    {
-                        TypeData::Named {
-                            definition: NamedTypeSymbolId::Struct(definition),
-                            ..
-                        } => *definition,
-                        _ => panic!("range element must be a named integer"),
-                    },
-                ),
+            compilation.available_compiler_known_symbols().symbol_representation(
+                match compilation
+                    .semantic_value_store()
+                    .unwrap_or_else(|error| panic!("semantic values must publish: {error:?}"))
+                    .type_data(element)
+                {
+                    TypeData::Named {
+                        definition: NamedTypeSymbolId::Struct(definition), ..
+                    } => *definition,
+                    _ => panic!("range element must be a named integer"),
+                },
+            ),
             Some(RepresentationRole::ScalarI32)
         );
 
@@ -1120,13 +982,8 @@ mod tests {
             DiagnosticKind::CheckingIncompatibleExpressionType,
         );
 
-        let invalid_type = compilation(concat!(
-            "module app;\n",
-            "struct InvalidRange\n",
-            "{\n",
-            "    value: Range<bool>;\n",
-            "}\n",
-        ));
+        let invalid_type =
+            compilation(concat!("module app;\n", "struct InvalidRange\n", "{\n", "    value: Range<bool>;\n", "}\n",));
 
         assert_goal_state_diagnostic_kind(
             invalid_type.check_diagnostics(),
@@ -1136,13 +993,9 @@ mod tests {
 
     #[test]
     fn empty_literal_ranges_publish_zero_exact_cardinality() {
-        for (bounds, expected) in [
-            ("4..4", 0),
-            ("4..0", 0),
-            ("-2..2", 4),
-            ("2..(-2)", 0),
-            ("-2147483648..2147483647", u64::from(u32::MAX)),
-        ] {
+        for (bounds, expected) in
+            [("4..4", 0), ("4..0", 0), ("-2..2", 4), ("2..(-2)", 0), ("-2147483648..2147483647", u64::from(u32::MAX))]
+        {
             let source = format!(
                 r#"
                 module app;
@@ -1157,17 +1010,12 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{bounds}: {:#?}",
-                compilation.check_diagnostics()
-            );
+            assert!(compilation.check_diagnostics().is_empty(), "{bounds}: {:#?}", compilation.check_diagnostics());
 
             let key = source_callable_body_key(&compilation);
 
-            let bound = compilation
-                .bound_unit(key.clone())
-                .unwrap_or_else(|error| panic!("{bounds} must bind: {error:?}"));
+            let bound =
+                compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("{bounds} must bind: {error:?}"));
 
             let selection = compilation
                 .iteration_source(key, iteration_expression(bound.value()))
@@ -1282,9 +1130,8 @@ mod tests {
 
         let element_type = named_type(&binding_context, boolean);
 
-        let subject_type =
-            iteration_subject_type(binding_context.semantic_values(), source_type, mode)
-                .unwrap_or_else(|error| panic!("iteration subject must be available: {error:?}"));
+        let subject_type = iteration_subject_type(binding_context.semantic_values(), source_type, mode)
+            .unwrap_or_else(|error| panic!("iteration subject must be available: {error:?}"));
 
         let protocol = compilation
             .available_compiler_known_symbols()
@@ -1304,11 +1151,7 @@ mod tests {
             ))
             .unwrap_or_else(|error| panic!("implementation coherence must publish: {error:?}"));
 
-        assert!(
-            coherence.diagnostics().is_empty(),
-            "{:?}",
-            coherence.diagnostics()
-        );
+        assert!(coherence.diagnostics().is_empty(), "{:?}", coherence.diagnostics());
 
         assert_eq!(coherence.value().subject(), subject_type);
 
@@ -1317,9 +1160,7 @@ mod tests {
             .trait_application()
             .unwrap_or_else(|| panic!("Iterable implementation must retain its trait"));
 
-        let application = binding_context
-            .semantic_values()
-            .trait_application_data(application);
+        let application = binding_context.semantic_values().trait_application_data(application);
 
         assert_eq!(application.definition(), protocol.iterable_trait());
 
@@ -1349,21 +1190,10 @@ mod tests {
             .checker_context_for(&key, &cancellation)
             .unwrap_or_else(|error| panic!("checker context must be available: {error:?}"));
 
-        let selected = select_iteration(
-            bound.value(),
-            iteration,
-            source,
-            mode,
-            candidates.0,
-            &context,
-        )
-        .unwrap_or_else(|error| panic!("iteration selection must complete: {error:?}"));
+        let selected = select_iteration(bound.value(), iteration, source, mode, candidates.0, &context)
+            .unwrap_or_else(|error| panic!("iteration selection must complete: {error:?}"));
 
-        assert!(
-            selected.diagnostics().is_empty(),
-            "{:?}",
-            selected.diagnostics()
-        );
+        assert!(selected.diagnostics().is_empty(), "{:?}", selected.diagnostics());
 
         let bray_checker::CandidateSelection::Selected(selected) = selected.value() else {
             panic!("valid iteration protocols must be selected");
@@ -1376,35 +1206,21 @@ mod tests {
         assert_eq!(selected.iterable_requirement().subject(), subject_type);
         assert_eq!(selected.iterator_requirement().subject(), cursor_type);
 
-        let iterable_witness = binding_context
-            .semantic_values()
-            .implementation_instance_data(selected.iterable_witness());
+        let iterable_witness =
+            binding_context.semantic_values().implementation_instance_data(selected.iterable_witness());
 
-        let iterator_witness = binding_context
-            .semantic_values()
-            .implementation_instance_data(selected.iterator_witness());
+        let iterator_witness =
+            binding_context.semantic_values().implementation_instance_data(selected.iterator_witness());
 
         assert_ne!(iterable_witness.definition(), iterator_witness.definition());
 
-        assert_eq!(
-            selected.iterate_member().definition().symbol().kind(),
-            SymbolKind::TraitCallableMember
-        );
+        assert_eq!(selected.iterate_member().definition().symbol().kind(), SymbolKind::TraitCallableMember);
 
-        assert_eq!(
-            selected.iterate().definition().symbol().kind(),
-            SymbolKind::TraitCallableFulfillment
-        );
+        assert_eq!(selected.iterate().definition().symbol().kind(), SymbolKind::TraitCallableFulfillment);
 
-        assert_eq!(
-            selected.next_member().definition().symbol().kind(),
-            SymbolKind::TraitCallableMember
-        );
+        assert_eq!(selected.next_member().definition().symbol().kind(), SymbolKind::TraitCallableMember);
 
-        assert_eq!(
-            selected.next().definition().symbol().kind(),
-            SymbolKind::TraitCallableFulfillment
-        );
+        assert_eq!(selected.next().definition().symbol().kind(), SymbolKind::TraitCallableFulfillment);
 
         let types = compilation
             .expression_types(key.clone())
@@ -1421,8 +1237,7 @@ mod tests {
                     && selection.next() == selected.next()
         ));
 
-        let boolean_all =
-            boolean_fold_expression(bound.value(), BoundStructuredExpressionKind::BooleanAllFold);
+        let boolean_all = boolean_fold_expression(bound.value(), BoundStructuredExpressionKind::BooleanAllFold);
 
         assert!(matches!(
             selections.value().expression(boolean_all),
@@ -1431,8 +1246,7 @@ mod tests {
                     && selection.next() == selected.next()
         ));
 
-        let boolean_any =
-            boolean_fold_expression(bound.value(), BoundStructuredExpressionKind::BooleanAnyFold);
+        let boolean_any = boolean_fold_expression(bound.value(), BoundStructuredExpressionKind::BooleanAnyFold);
 
         assert!(matches!(
             selections.value().expression(boolean_any),
@@ -1457,12 +1271,8 @@ mod tests {
         );
     }
 
-    fn iteration_expression(
-        unit: &bray_bound_tree::BoundUnit,
-    ) -> bray_bound_tree::BoundExpressionId {
-        find_expression(unit, |expression| {
-            matches!(expression, BoundExpression::For(_))
-        })
+    fn iteration_expression(unit: &bray_bound_tree::BoundUnit) -> bray_bound_tree::BoundExpressionId {
+        find_expression(unit, |expression| matches!(expression, BoundExpression::For(_)))
     }
 
     fn boolean_fold_expression(
@@ -1488,9 +1298,7 @@ mod tests {
             .unwrap_or_else(|| panic!("test source must bind the expected expression"))
     }
 
-    fn iteration_binding_reference_expression(
-        unit: &bray_bound_tree::BoundUnit,
-    ) -> bray_bound_tree::BoundExpressionId {
+    fn iteration_binding_reference_expression(unit: &bray_bound_tree::BoundUnit) -> bray_bound_tree::BoundExpressionId {
         let mut reference = None;
 
         let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
@@ -1499,20 +1307,15 @@ mod tests {
             };
 
             let is_binding_reference = match unit.view().expression(expression) {
-                Some(BoundExpression::PatternReference(reference)) => {
-                    reference.name().as_str() == "item"
-                }
+                Some(BoundExpression::PatternReference(reference)) => reference.name().as_str() == "item",
                 Some(BoundExpression::Name(name)) => {
-                    let bray_bound_tree::BoundReferenceTarget::Local(
-                        bray_symbols::AnyLocalSymbolId::Binding(binding),
-                    ) = name.target()
+                    let bray_bound_tree::BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) =
+                        name.target()
                     else {
                         return BoundWalkControl::Continue;
                     };
 
-                    unit.local_symbols()
-                        .binding(binding)
-                        .is_some_and(|binding| binding.name().as_str() == "item")
+                    unit.local_symbols().binding(binding).is_some_and(|binding| binding.name().as_str() == "item")
                 }
                 _ => false,
             };

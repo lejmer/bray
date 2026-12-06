@@ -1,20 +1,17 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceId, SourceSnapshot, SourceStore};
 use bray_syntax::{
-    CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax,
-    ConstantDeclarationSyntax, DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax,
-    FunctionDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
-    ImplementationTypeMemberBindingSyntax, InherentImplementationDeclarationSyntax,
-    NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax,
-    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceUnitSyntax,
-    StaticDeclarationSyntax, StructDeclarationSyntax, StructFieldDeclarationSyntax, SyntaxTree,
-    TraitCallableMemberDeclarationSyntax, TraitConstantMemberDeclarationSyntax,
-    TraitDeclarationSyntax, TraitDestructorRequirementDeclarationSyntax,
+    CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax,
+    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax, FunctionDeclarationSyntax,
+    ImplementationOverloadDeclarationSyntax, ImplementationTypeMemberBindingSyntax,
+    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax,
+    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceUnitSyntax, StaticDeclarationSyntax,
+    StructDeclarationSyntax, StructFieldDeclarationSyntax, SyntaxTree, TraitCallableMemberDeclarationSyntax,
+    TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax, TraitDestructorRequirementDeclarationSyntax,
     TraitFinalizerRequirementDeclarationSyntax, TraitPredicateMemberDeclarationSyntax,
     TraitScopeEnterRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntax,
-    TraitTypeMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
-    TypeConstructorMemberDeclarationSyntax, TypeExpressionSyntax, UnionDeclarationSyntax,
-    UnionPayloadFieldSyntax, UnionVariantDeclarationSyntax,
+    TraitTypeMemberDeclarationSyntax, TypeCallableMemberDeclarationSyntax, TypeConstructorMemberDeclarationSyntax,
+    TypeExpressionSyntax, UnionDeclarationSyntax, UnionPayloadFieldSyntax, UnionVariantDeclarationSyntax,
     UnnamedTraitImplementationDeclarationSyntax,
 };
 
@@ -29,18 +26,13 @@ pub struct SyntaxTreeResult {
 
 impl SyntaxTreeResult {
     pub(crate) fn new(syntax_tree: SyntaxTree, diagnostics: DiagnosticBag) -> Self {
-        Self {
-            syntax_tree,
-            diagnostics,
-        }
+        Self { syntax_tree, diagnostics }
     }
 
     /// Builds a syntax tree result from source-unit syntax results.
     ///
     /// The iterator order becomes the source-unit order in the syntax tree.
-    pub fn from_source_unit_results(
-        results: impl IntoIterator<Item = SourceUnitSyntaxResult>,
-    ) -> Self {
+    pub fn from_source_unit_results(results: impl IntoIterator<Item = SourceUnitSyntaxResult>) -> Self {
         let mut source_units = Vec::new();
         let mut diagnostic_bags = Vec::new();
 
@@ -51,10 +43,7 @@ impl SyntaxTreeResult {
             diagnostic_bags.push(diagnostics);
         }
 
-        Self::new(
-            SyntaxTree::compilation_unit(source_units),
-            DiagnosticBag::merged_all(&diagnostic_bags),
-        )
+        Self::new(SyntaxTree::compilation_unit(source_units), DiagnosticBag::merged_all(&diagnostic_bags))
     }
 
     /// Returns the immutable syntax tree.
@@ -87,16 +76,8 @@ pub struct SourceUnitSyntaxResult {
 }
 
 impl SourceUnitSyntaxResult {
-    pub(crate) const fn new(
-        source_id: SourceId,
-        source_unit: SourceUnitSyntax,
-        diagnostics: DiagnosticBag,
-    ) -> Self {
-        Self {
-            source_id,
-            source_unit,
-            diagnostics,
-        }
+    pub(crate) const fn new(source_id: SourceId, source_unit: SourceUnitSyntax, diagnostics: DiagnosticBag) -> Self {
+        Self { source_id, source_unit, diagnostics }
     }
 
     /// Returns the source ID for this syntax result.
@@ -270,11 +251,7 @@ impl DeclarationFragmentSyntaxResult {
         diagnostics: DiagnosticBag,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            declaration,
-            diagnostics,
-            is_recovered,
-        }
+        Self { declaration, diagnostics, is_recovered }
     }
 
     /// Returns the parsed declaration, or `None` when the fragment has no declaration in context.
@@ -327,11 +304,7 @@ impl TypeExpressionFragmentSyntaxResult {
         diagnostics: DiagnosticBag,
         is_recovered: bool,
     ) -> Self {
-        Self {
-            type_expression,
-            diagnostics,
-            is_recovered,
-        }
+        Self { type_expression, diagnostics, is_recovered }
     }
 
     /// Returns the parsed type expression.
@@ -356,9 +329,7 @@ impl TypeExpressionFragmentSyntaxResult {
 }
 
 /// Parses one exact source snapshot as a type-expression fragment.
-pub fn parse_type_expression_fragment(
-    snapshot: &SourceSnapshot,
-) -> TypeExpressionFragmentSyntaxResult {
+pub fn parse_type_expression_fragment(snapshot: &SourceSnapshot) -> TypeExpressionFragmentSyntaxResult {
     // Parser owns a snapshot handle. Cloning shares immutable source text.
     let mut parser = Parser::new(snapshot.clone());
 
@@ -434,10 +405,7 @@ mod tests {
         let result = parse_compilation_unit(&sources);
         let source_units = result.syntax_tree().root().source_units();
 
-        assert_eq!(
-            source_units[0].full_range(),
-            TextRange::new(TextSize::ZERO, TextSize::new(4))
-        );
+        assert_eq!(source_units[0].full_range(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
         assert_eq!(source_units[1].full_range(), TextRange::EMPTY);
     }
@@ -458,10 +426,7 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            source_unit.tokens().last().map(|token| token.kind()),
-            Some(SyntaxKind::EndOfFileToken)
-        );
+        assert_eq!(source_unit.tokens().last().map(|token| token.kind()), Some(SyntaxKind::EndOfFileToken));
     }
 
     #[test]
@@ -474,5 +439,4 @@ mod tests {
         assert_eq!(source_unit.full_text(), text);
         assert_eq!(result.syntax_tree().full_text(), text);
     }
-
 }

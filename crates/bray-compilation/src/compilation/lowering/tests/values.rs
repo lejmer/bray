@@ -58,15 +58,9 @@ fn negative_integer_literals_publish_representable_mir_constants() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("fixture compilation must provide its semantic value store");
+    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
 
     for (name, sign, magnitude) in [
         ("minimum", bray_symbols::IntegerSign::Negative, vec![128]),
@@ -94,11 +88,7 @@ fn negative_integer_literals_publish_representable_mir_constants() {
             &ConstantValueKind::Integer(bray_symbols::IntegerConstant::new(sign, magnitude))
         );
 
-        assert!(
-            !mir.operations()
-                .iter()
-                .any(|operation| matches!(operation.kind(), MirOperationKind::Unary { .. }))
-        );
+        assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Unary { .. })));
     }
 }
 
@@ -107,15 +97,9 @@ fn compile_time_units_are_classified_without_demanding_runtime_queries() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
     let key = declared_unit_key(&compilation, BoundUnitKind::ConstantTemplate);
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 
     let result = compilation
         .lowered_unit(key.clone())
@@ -127,15 +111,9 @@ fn compile_time_units_are_classified_without_demanding_runtime_queries() {
 
     assert_eq!(unit.key(), &key);
 
-    assert_eq!(
-        compilation.state.checked_control_flow.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
-    assert_eq!(
-        compilation.state.expression_semantics.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.expression_semantics.is_published(&key), Ok(false));
 }
 
 #[test]
@@ -143,15 +121,11 @@ fn runtime_default_expression_roots_lower_to_mir() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
     let key = declared_unit_key(&compilation, BoundUnitKind::RuntimeDefault);
 
-    let result = compilation
-        .lowered_unit(key)
-        .unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
+    let result =
+        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
 
     assert!(matches!(
-        lowered_mir(&result)
-            .blocks()
-            .last()
-            .map(|block| block.terminator().kind()),
+        lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
         Some(MirTerminatorKind::Return {
             value: Some(MirOperand::Constant { .. }),
             report: None
@@ -164,15 +138,11 @@ fn constant_references_lower_to_closed_mir_operands() {
     let compilation = compilation(CONSTANT_REFERENCE_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result = compilation
-        .lowered_unit(key)
-        .unwrap_or_else(|error| panic!("constant reference MIR must publish: {error:?}"));
+    let result =
+        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("constant reference MIR must publish: {error:?}"));
 
     assert!(matches!(
-        lowered_mir(&result)
-            .blocks()
-            .last()
-            .map(|block| block.terminator().kind()),
+        lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
         Some(MirTerminatorKind::Return {
             value: Some(MirOperand::Constant { .. }),
             report: None
@@ -197,21 +167,15 @@ fn anonymous_callable_values_and_nested_bodies_lower_independently() {
         })
         .unwrap_or_else(|| panic!("test source must contain one nested anonymous callable"));
 
-    let outer_result = compilation
-        .lowered_unit(outer)
-        .unwrap_or_else(|error| panic!("outer callable MIR must publish: {error:?}"));
+    let outer_result =
+        compilation.lowered_unit(outer).unwrap_or_else(|error| panic!("outer callable MIR must publish: {error:?}"));
 
-    assert!(
-        lowered_mir(&outer_result)
-            .operations()
-            .iter()
-            .any(|operation| matches!(
-                operation.kind(),
-                MirOperationKind::AnonymousCallable(
-                    bray_ir::MirAnonymousCallableReference::Bound(key)
-                ) if key == &nested
-            ))
-    );
+    assert!(lowered_mir(&outer_result).operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::AnonymousCallable(
+            bray_ir::MirAnonymousCallableReference::Bound(key)
+        ) if key == &nested
+    )));
 
     let nested_result = compilation
         .lowered_unit(nested.clone())
@@ -235,11 +199,7 @@ fn construction_inputs_lower_nullable_values_before_aggregate_transfer() {
     "#,
     );
 
-    assert!(
-        application.check_diagnostics().is_empty(),
-        "{:?}",
-        application.check_diagnostics()
-    );
+    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
 
     for name in ["structure", "variant"] {
         let lowered = crate::test_support::source_function_lowering(&application, name);
@@ -254,7 +214,8 @@ fn construction_inputs_lower_nullable_values_before_aggregate_transfer() {
 
 #[test]
 fn returned_temporary_is_borrowable_after_call_completion() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         struct Value
@@ -282,7 +243,8 @@ fn returned_temporary_is_borrowable_after_call_completion() {
         {
             return make().read();
         }
-    "#);
+    "#,
+    );
 
     assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
@@ -293,7 +255,8 @@ fn returned_temporary_is_borrowable_after_call_completion() {
 
 #[test]
 fn trust_boundary_preserves_a_completed_call_result() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         trusted module app;
 
         trusted predicate permitted(value: i32);
@@ -325,7 +288,8 @@ fn trust_boundary_preserves_a_completed_call_result() {
             let first = trusted identity(7);
             return trusted identity(first);
         }
-    "#);
+    "#,
+    );
 
     assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
@@ -337,20 +301,25 @@ fn trust_boundary_preserves_a_completed_call_result() {
 
     let forwarded = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "forward");
 
-    assert!(forwarded.borrows().iter().any(|relation| {
-        relation.is_exact()
-            && relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
-            && relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-            && relation.entry().is_some_and(|entry| {
-                entry.subject_root() == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
-                    && entry.projections().is_empty()
-            })
-    }), "{forwarded:?}");
+    assert!(
+        forwarded.borrows().iter().any(|relation| {
+            relation.is_exact()
+                && relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
+                && relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
+                && relation.entry().is_some_and(|entry| {
+                    entry.subject_root()
+                        == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
+                        && entry.projections().is_empty()
+                })
+        }),
+        "{forwarded:?}"
+    );
 }
 
 #[test]
 fn returned_borrow_survives_field_and_index_projection() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         struct Item
@@ -377,7 +346,8 @@ fn returned_borrow_survives_field_and_index_projection() {
         {
             return array_view(values)[0].value;
         }
-    "#);
+    "#,
+    );
 
     let diagnostics = compilation.check_diagnostics();
 

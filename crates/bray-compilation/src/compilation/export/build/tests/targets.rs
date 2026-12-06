@@ -423,9 +423,8 @@ fn other_system_consumer(provider: &Compilation, source: &str) -> Compilation {
     let identity = bray_target::TargetIdentity::try_new("alternate-test-target")
         .unwrap_or_else(|| panic!("alternate target identity must be valid"));
 
-    let profile =
-        bray_target::TargetProfile::try_new(identity, baseline.profile().machine().clone(), properties)
-            .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
+    let profile = bray_target::TargetProfile::try_new(identity, baseline.profile().machine().clone(), properties)
+        .unwrap_or_else(|error| panic!("alternate target profile must be valid: {error:?}"));
 
     consumer_on(provider, source, profile)
 }

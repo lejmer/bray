@@ -2,8 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use super::{
-    CapacityResource, CompilationFactKey, FactCell, FactQueryError, FactRuntimeFailure,
-    SynchronizationComponent,
+    CapacityResource, CompilationFactKey, FactCell, FactQueryError, FactRuntimeFailure, SynchronizationComponent,
 };
 
 const MAX_RETAINED_FACTS_PER_KIND: usize = 4_096;
@@ -58,15 +57,11 @@ where
 
         let access = state.next_access;
 
-        state.next_access =
-            state
-                .next_access
-                .checked_add(1)
-                .ok_or(FactRuntimeFailure::CapacityExhausted {
-                    resource: CapacityResource::CellMapAccessIdentity,
-                    fact: None,
-                    task: None,
-                })?;
+        state.next_access = state.next_access.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
+            resource: CapacityResource::CellMapAccessIdentity,
+            fact: None,
+            task: None,
+        })?;
 
         if let Some(entry) = state.cells.get_mut(&key) {
             let previous_access = entry.last_access;
@@ -75,10 +70,8 @@ where
 
             let cell = Arc::clone(&entry.cell);
 
-            let indexed_key = state
-                .accesses
-                .remove(&previous_access)
-                .expect("cached fact must have exactly one access identity");
+            let indexed_key =
+                state.accesses.remove(&previous_access).expect("cached fact must have exactly one access identity");
 
             state.accesses.insert(access, indexed_key);
             reclaim_entries(&mut state, self.retention_limit, Some(access));
@@ -95,13 +88,7 @@ where
 
         state.accesses.insert(access, Arc::clone(&key));
 
-        state.cells.insert(
-            key,
-            FactCellMapEntry {
-                cell: Arc::clone(&cell),
-                last_access: access,
-            },
-        );
+        state.cells.insert(key, FactCellMapEntry { cell: Arc::clone(&cell), last_access: access });
 
         Ok(cell)
     }
@@ -113,10 +100,7 @@ where
     ) -> Self {
         // Snapshot reuse has no fallible boundary. Poison here is a violated compiler invariant,
         // while ordinary query access reports the exact synchronization component.
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        let state = self.state.lock().unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         // The new map owns its keys while ready cells share their immutable publication storage.
         let mut cells = state
@@ -133,21 +117,13 @@ where
         cells.sort_by_key(|(_, access, _)| std::cmp::Reverse(*access));
         cells.truncate(self.retention_limit);
 
-        let accesses = cells
-            .iter()
-            .map(|(key, access, _)| (*access, Arc::clone(key)))
-            .collect();
+        let accesses = cells.iter().map(|(key, access, _)| (*access, Arc::clone(key))).collect();
 
         Self {
             retention_limit: self.retention_limit,
             state: Mutex::new(FactCellMapState {
                 accesses,
-                next_access: cells
-                    .iter()
-                    .map(|(_, access, _)| *access)
-                    .max()
-                    .unwrap_or(0)
-                    .saturating_add(1),
+                next_access: cells.iter().map(|(_, access, _)| *access).max().unwrap_or(0).saturating_add(1),
                 cells: cells
                     .into_iter()
                     .map(|(key, last_access, cell)| (key, FactCellMapEntry { cell, last_access }))
@@ -161,10 +137,7 @@ where
     where
         K: Clone,
     {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        let state = self.state.lock().unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         state.cells.keys().map(|key| (**key).clone()).collect()
     }
@@ -178,10 +151,7 @@ where
             )
         });
 
-        Ok(state
-            .cells
-            .get(key)
-            .is_some_and(|entry| entry.cell.get().is_some()))
+        Ok(state.cells.get(key).is_some_and(|entry| entry.cell.get().is_some()))
     }
 
     #[cfg(test)]
@@ -209,11 +179,8 @@ where
     }
 }
 
-fn reclaim_entries<K, V>(
-    state: &mut FactCellMapState<K, V>,
-    retained: usize,
-    protected_access: Option<u64>,
-) where
+fn reclaim_entries<K, V>(state: &mut FactCellMapState<K, V>, retained: usize, protected_access: Option<u64>)
+where
     K: Ord,
 {
     while state.cells.len() > retained {
@@ -225,13 +192,9 @@ fn reclaim_entries<K, V>(
                     return false;
                 }
 
-                let entry = state
-                    .cells
-                    .get(key.as_ref())
-                    .expect("indexed access must identify a cached fact");
+                let entry = state.cells.get(key.as_ref()).expect("indexed access must identify a cached fact");
 
-                entry.cell.get().is_some()
-                    || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant())
+                entry.cell.get().is_some() || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant())
             })
             .map(|(access, _)| *access);
 
@@ -239,20 +202,12 @@ fn reclaim_entries<K, V>(
             return;
         };
 
-        let key = state
-            .accesses
-            .remove(&oldest_access)
-            .expect("selected access must remain indexed until removal");
+        let key = state.accesses.remove(&oldest_access).expect("selected access must remain indexed until removal");
 
-        let entry = state
-            .cells
-            .remove(key.as_ref())
-            .expect("selected access must retain its cached fact until removal");
+        let entry =
+            state.cells.remove(key.as_ref()).expect("selected access must retain its cached fact until removal");
 
-        assert_eq!(
-            entry.last_access, oldest_access,
-            "fact access indexes must agree"
-        );
+        assert_eq!(entry.last_access, oldest_access, "fact access indexes must agree");
     }
 }
 
@@ -263,8 +218,7 @@ mod tests {
 
     use super::FactCellMap;
     use crate::fact::{
-        CancellationToken, CapacityResource, CompilationFactKey, FactQueryError, FactRuntime,
-        FactRuntimeFailure,
+        CancellationToken, CapacityResource, CompilationFactKey, FactQueryError, FactRuntime, FactRuntimeFailure,
     };
 
     #[test]
@@ -276,9 +230,7 @@ mod tests {
         publish(&cache, &runtime, &cancellation, 1);
         publish(&cache, &runtime, &cancellation, 2);
 
-        let _ = cache
-            .cell(1)
-            .unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
+        let _ = cache.cell(1).unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
 
         publish(&cache, &runtime, &cancellation, 3);
 
@@ -324,9 +276,8 @@ mod tests {
 
         let _ = cache.cell(1).expect("published fact must remain available");
 
-        let updated = cache.updated(&BTreeSet::from([CompilationFactKey::SyntaxTree]), |_| {
-            CompilationFactKey::SyntaxTree
-        });
+        let updated =
+            cache.updated(&BTreeSet::from([CompilationFactKey::SyntaxTree]), |_| CompilationFactKey::SyntaxTree);
 
         assert!(cache.shares_cell_with(&updated, &1));
         assert!(cache.shares_cell_with(&updated, &2));
@@ -340,18 +291,12 @@ mod tests {
     }
 
     fn assert_access_index(cache: &FactCellMap<u32, u32>) {
-        let state = cache
-            .state
-            .lock()
-            .expect("test cache state must be available");
+        let state = cache.state.lock().expect("test cache state must be available");
 
         assert_eq!(state.cells.len(), state.accesses.len());
 
         for (key, entry) in &state.cells {
-            let indexed = state
-                .accesses
-                .get(&entry.last_access)
-                .expect("every cached key must have an access entry");
+            let indexed = state.accesses.get(&entry.last_access).expect("every cached key must have an access entry");
 
             assert!(Arc::ptr_eq(key, indexed));
         }
@@ -363,25 +308,15 @@ mod tests {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
 
-        let cells = [1, 2, 3].map(|key| {
-            cache
-                .cell(key)
-                .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"))
-        });
+        let cells = [1, 2, 3]
+            .map(|key| cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}")));
 
         for (key, cell) in [1, 2, 3].into_iter().zip(cells) {
-            cell.get_or_compute(
-                &runtime,
-                CompilationFactKey::SyntaxTree,
-                &cancellation,
-                || Ok(key),
-            )
-            .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+            cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(key))
+                .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
         }
 
-        let _ = cache
-            .cell(3)
-            .unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
+        let _ = cache.cell(3).unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
 
         assert_eq!(cache.keys().len(), 2);
         assert!(cache.keys().contains(&3));
@@ -394,16 +329,11 @@ mod tests {
         let cancellation = CancellationToken::new();
 
         for key in 0..32 {
-            let cell = cache
-                .cell(key)
-                .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
+            let cell = cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
 
-            let result = cell.get_or_compute(
-                &runtime,
-                CompilationFactKey::SyntaxTree,
-                &cancellation,
-                || Err(FactQueryError::SymbolCapacity { index: 0 }),
-            );
+            let result = cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
+                Err(FactQueryError::SymbolCapacity { index: 0 })
+            });
 
             assert_eq!(result, Err(FactQueryError::SymbolCapacity { index: 0 }));
         }
@@ -415,11 +345,7 @@ mod tests {
     fn exhausted_access_identity_reports_the_bounded_resource() {
         let cache = FactCellMap::<u32, u32>::with_retention_limit(2);
 
-        cache
-            .state
-            .lock()
-            .unwrap_or_else(|_| panic!("test cell map should begin available"))
-            .next_access = u64::MAX;
+        cache.state.lock().unwrap_or_else(|_| panic!("test cell map should begin available")).next_access = u64::MAX;
 
         let error = match cache.cell(1) {
             Ok(_) => panic!("an exhausted access identity must reject another cell access"),
@@ -440,22 +366,10 @@ mod tests {
         ));
     }
 
-    fn publish(
-        cache: &FactCellMap<u32, u32>,
-        runtime: &FactRuntime,
-        cancellation: &CancellationToken,
-        key: u32,
-    ) {
-        let cell = cache
-            .cell(key)
-            .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
+    fn publish(cache: &FactCellMap<u32, u32>, runtime: &FactRuntime, cancellation: &CancellationToken, key: u32) {
+        let cell = cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
 
-        cell.get_or_compute(
-            runtime,
-            CompilationFactKey::SyntaxTree,
-            cancellation,
-            || Ok(key),
-        )
-        .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+        cell.get_or_compute(runtime, CompilationFactKey::SyntaxTree, cancellation, || Ok(key))
+            .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
     }
 }

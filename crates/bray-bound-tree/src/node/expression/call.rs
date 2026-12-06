@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
-    AnonymousCallableSymbolId, CallableDefinitionId, CallableInstanceData,
-    ImplementationInstanceId, PredicateInstanceData, SymbolName, TypeId,
+    AnonymousCallableSymbolId, CallableDefinitionId, CallableInstanceData, ImplementationInstanceId,
+    PredicateInstanceData, SymbolName, TypeId,
 };
 
 use crate::{BoundExpressionId, BoundNodeOrigin};
@@ -42,16 +42,8 @@ pub struct BoundArgument {
 
 impl BoundArgument {
     /// Creates a positional or named call argument.
-    pub const fn new(
-        expression: BoundExpressionId,
-        name: Option<SymbolName>,
-        is_recovered: bool,
-    ) -> Self {
-        Self {
-            expression,
-            name,
-            is_recovered,
-        }
+    pub const fn new(expression: BoundExpressionId, name: Option<SymbolName>, is_recovered: bool) -> Self {
+        Self { expression, name, is_recovered }
     }
 
     /// Returns the argument expression.
@@ -101,10 +93,7 @@ impl BoundCallableTarget {
     /// Returns the declaration identity when the target is statically declared.
     pub fn declaration(self) -> Option<CallableDefinitionId> {
         match self {
-            Self::Declaration(instance)
-            | Self::TraitView {
-                member: instance, ..
-            } => Some(instance.definition()),
+            Self::Declaration(instance) | Self::TraitView { member: instance, .. } => Some(instance.definition()),
             Self::Predicate(_) | Self::Anonymous(_) | Self::Indirect(_) => None,
         }
     }
@@ -120,10 +109,7 @@ pub struct BoundFutureConstruction {
 impl BoundFutureConstruction {
     /// Creates the result state for invocation of an async callable.
     pub const fn new(completion_type: TypeId, future_type: TypeId) -> Self {
-        Self {
-            completion_type,
-            future_type,
-        }
+        Self { completion_type, future_type }
     }
 
     /// Returns the result type declared by the async callable.
@@ -158,11 +144,7 @@ impl BoundCallResult {
             bray_symbols::CallableExecution::Synchronous => Self::Immediate(completion),
             bray_symbols::CallableExecution::Asynchronous => {
                 let future = symbols
-                    .unary_representation_type(
-                        values,
-                        bray_compiler_known::RepresentationRole::Future,
-                        completion,
-                    )?
+                    .unary_representation_type(values, bray_compiler_known::RepresentationRole::Future, completion)?
                     .expect("checked asynchronous invocation retains its Future representation");
 
                 Self::LazyFuture(BoundFutureConstruction::new(completion, future))
@@ -252,10 +234,7 @@ impl BoundResolvedCall {
 
     pub(crate) fn set_declaration_source(&mut self, callable: CallableInstanceData) {
         assert!(
-            matches!(
-                self.target,
-                BoundCallableTarget::Indirect(_) | BoundCallableTarget::TraitView { .. }
-            ),
+            matches!(self.target, BoundCallableTarget::Indirect(_) | BoundCallableTarget::TraitView { .. }),
             "only runtime dispatch needs a separate implementation source"
         );
 
@@ -263,11 +242,7 @@ impl BoundResolvedCall {
     }
 
     pub(crate) fn set_trait_view_source(&mut self, method: &crate::MemberTarget) {
-        self.set_declaration_source(
-            method
-                .callable_instance()
-                .expect("view entry retains its selected callable"),
-        );
+        self.set_declaration_source(method.callable_instance().expect("view entry retains its selected callable"));
 
         self.implementation_witnesses =
             sorted_unique_shared_slice(method.witnesses().iter().map(|witness| witness.witness()));
@@ -287,10 +262,7 @@ impl BoundResolvedCall {
     }
 
     /// Returns this call with dispatch supplied by one surrounding generic constraint.
-    pub const fn with_trait_dispatch(
-        mut self,
-        dispatch: bray_symbols::TraitConstraintDispatch,
-    ) -> Self {
+    pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::TraitConstraintDispatch) -> Self {
         self.trait_dispatch = Some(dispatch);
 
         self
@@ -372,13 +344,7 @@ impl BoundCallExpression {
         generic_arguments: impl IntoIterator<Item = BoundGenericArgument>,
         arguments: impl IntoIterator<Item = BoundArgument>,
     ) -> Self {
-        Self::new(
-            origin,
-            callee,
-            generic_arguments,
-            arguments,
-            BoundCallResolution::Pending,
-        )
+        Self::new(origin, callee, generic_arguments, arguments, BoundCallResolution::Pending)
     }
 
     /// Creates a checked call with its exact semantic selection.
@@ -389,13 +355,7 @@ impl BoundCallExpression {
         arguments: impl IntoIterator<Item = BoundArgument>,
         resolution: BoundResolvedCall,
     ) -> Self {
-        Self::new(
-            origin,
-            callee,
-            generic_arguments,
-            arguments,
-            BoundCallResolution::Resolved(resolution),
-        )
+        Self::new(origin, callee, generic_arguments, arguments, BoundCallResolution::Resolved(resolution))
     }
 
     fn new(
@@ -408,9 +368,7 @@ impl BoundCallExpression {
         let generic_arguments = shared_slice(generic_arguments);
         let arguments = shared_slice(arguments);
 
-        let operands = shared_slice(
-            std::iter::once(callee).chain(arguments.iter().map(BoundArgument::expression)),
-        );
+        let operands = shared_slice(std::iter::once(callee).chain(arguments.iter().map(BoundArgument::expression)));
 
         Self {
             origin,
@@ -465,14 +423,13 @@ impl BoundCallExpression {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        CallableDefinitionId, CallableInstanceData, FunctionSymbolId, GenericArgument,
-        GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, SemanticValueStore,
-        SymbolId, TypeData,
+        CallableDefinitionId, CallableInstanceData, FunctionSymbolId, GenericArgument, GenericOwnerId,
+        GenericParameterSymbolId, GenericSubstitutionData, SemanticValueStore, SymbolId, TypeData,
     };
 
     use super::{
-        BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundFutureConstruction,
-        BoundGenericArgument, BoundResolvedCall,
+        BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundFutureConstruction, BoundGenericArgument,
+        BoundResolvedCall,
     };
     use crate::{BoundExpressionId, BoundUnitId};
 
@@ -500,8 +457,7 @@ mod tests {
         let unit = BoundUnitId::new(3);
         let callee = BoundExpressionId::from_slot(unit, 0);
 
-        let generic_argument =
-            BoundGenericArgument::new(crate::test_support::source_anchor().syntax());
+        let generic_argument = BoundGenericArgument::new(crate::test_support::source_anchor().syntax());
 
         let expression = BoundCallExpression::resolved(
             crate::BoundNodeOrigin::source(crate::test_support::source_anchor()),
@@ -517,13 +473,7 @@ mod tests {
 
         assert_eq!(resolved.target().declaration(), Some(callable.definition()));
 
-        assert_eq!(
-            resolved
-                .target()
-                .declaration()
-                .map(|target| target.symbol()),
-            Some(definition.into())
-        );
+        assert_eq!(resolved.target().declaration().map(|target| target.symbol()), Some(definition.into()));
 
         assert_eq!(expression.ty(), Some(future_type));
         assert_eq!(expression.generic_arguments(), [generic_argument]);
@@ -536,19 +486,12 @@ mod tests {
         assert_eq!(construction.completion_type(), completion_type);
         assert_eq!(construction.future_type(), future_type);
 
-        let ordinary_future_return =
-            BoundResolvedCall::new(target, [], BoundCallResult::Immediate(future_type));
+        let ordinary_future_return = BoundResolvedCall::new(target, [], BoundCallResult::Immediate(future_type));
 
-        assert_eq!(
-            ordinary_future_return.result(),
-            BoundCallResult::Immediate(future_type)
-        );
+        assert_eq!(ordinary_future_return.result(), BoundCallResult::Immediate(future_type));
     }
 
-    fn callable_instance(
-        values: &SemanticValueStore,
-        definition: FunctionSymbolId,
-    ) -> CallableInstanceData {
+    fn callable_instance(values: &SemanticValueStore, definition: FunctionSymbolId) -> CallableInstanceData {
         let Some(owner) = GenericOwnerId::try_new(definition.into()) else {
             panic!("function must be a generic owner");
         };

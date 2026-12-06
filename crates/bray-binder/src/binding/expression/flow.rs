@@ -1,11 +1,6 @@
-use bray_bound_tree::{
-    BoundControlTransferExpression, BoundControlTransferKind, BoundExpression, BoundExpressionId,
-};
+use bray_bound_tree::{BoundControlTransferExpression, BoundControlTransferKind, BoundExpression, BoundExpressionId};
 use bray_symbols::LocalScopeId;
-use bray_syntax::{
-    ExpressionSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_syntax_node,
-};
+use bray_syntax::{ExpressionSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::ExpressionBinder;
 use crate::BindingQueryContext;
@@ -99,18 +94,13 @@ where
     C: BindingQueryContext + ?Sized,
 {
     let target = match kind {
-        BoundControlTransferKind::Yield => binder.control_target_of_kinds(&[
-            ControlTargetKind::GeneratorRegion,
-            ControlTargetKind::Block,
-        ]),
-        BoundControlTransferKind::Return => {
-            binder.control_target_of_kind(ControlTargetKind::Callable)
+        BoundControlTransferKind::Yield => {
+            binder.control_target_of_kinds(&[ControlTargetKind::GeneratorRegion, ControlTargetKind::Block])
         }
-        BoundControlTransferKind::Break | BoundControlTransferKind::Continue => binder
-            .control_target_of_kinds(&[
-                ControlTargetKind::GeneratorIteration,
-                ControlTargetKind::Loop,
-            ]),
+        BoundControlTransferKind::Return => binder.control_target_of_kind(ControlTargetKind::Callable),
+        BoundControlTransferKind::Break | BoundControlTransferKind::Continue => {
+            binder.control_target_of_kinds(&[ControlTargetKind::GeneratorIteration, ControlTargetKind::Loop])
+        }
     };
 
     target.map(ControlTarget::syntax)

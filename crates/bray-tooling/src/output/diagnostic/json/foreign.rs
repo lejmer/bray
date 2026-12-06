@@ -1,10 +1,12 @@
-use bray_diagnostics::{DiagnosticNativeLinkDirectiveProblem as LinkProblem, DiagnosticNativeSymbolDirectiveProblem as SymbolProblem, DiagnosticPlatformServiceSignatureProblem as ServiceProblem, DiagnosticPlatformAbiType as PlatformType, DiagnosticDirectiveArgumentProblem as ArgumentProblem};
+use bray_diagnostics::{
+    DiagnosticDirectiveArgumentProblem as ArgumentProblem, DiagnosticNativeLinkDirectiveProblem as LinkProblem,
+    DiagnosticNativeSymbolDirectiveProblem as SymbolProblem, DiagnosticPlatformAbiType as PlatformType,
+    DiagnosticPlatformServiceSignatureProblem as ServiceProblem,
+};
 use serde::Serialize;
 
 use super::DiagnosticTypeJson;
-use super::interface::{
-    DiagnosticProblemFieldJson, DiagnosticProblemFieldValueJson, problem_count_u64, problem_text,
-};
+use super::interface::{DiagnosticProblemFieldJson, DiagnosticProblemFieldValueJson, problem_count_u64, problem_text};
 
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticProblemJson {
@@ -27,24 +29,15 @@ pub(in crate::output::diagnostic::json) fn native_link_directive_problem_json(
             reason: "unsupported_kind",
             context: vec![problem_text("provided", provided.structured_output_source())],
         },
-        LinkProblem::AmbiguousInput {
-            name,
-            kind,
-            matches,
-        } => {
-            let mut context = vec![
-                problem_text("name", name.structured_output_source()),
-                problem_count_u64("matches", *matches),
-            ];
+        LinkProblem::AmbiguousInput { name, kind, matches } => {
+            let mut context =
+                vec![problem_text("name", name.structured_output_source()), problem_count_u64("matches", *matches)];
 
             if let Some(kind) = kind {
                 context.push(problem_text("link_kind", native_link_kind_key(*kind)));
             }
 
-            DiagnosticProblemJson {
-                reason: "ambiguous_input",
-                context,
-            }
+            DiagnosticProblemJson { reason: "ambiguous_input", context }
         }
     }
 }
@@ -58,10 +51,7 @@ pub(in crate::output::diagnostic::json) fn native_symbol_directive_problem_json(
         SymbolProblem::ConflictingIdentity => DiagnosticProblemJson::without_context("conflicting_identity"),
         SymbolProblem::UnsupportedValue { name, provided } => DiagnosticProblemJson {
             reason: "unsupported_value",
-            context: vec![
-                problem_text("name", name),
-                problem_text("provided", provided.structured_output_source()),
-            ],
+            context: vec![problem_text("name", name), problem_text("provided", provided.structured_output_source())],
         },
         SymbolProblem::UnsupportedTargetOption { name } => DiagnosticProblemJson {
             reason: "unsupported_target_option",
@@ -80,26 +70,13 @@ pub(in crate::output::diagnostic::json) fn platform_service_signature_problem_js
     match problem {
         ServiceProblem::CallableAbi { role, actual } => DiagnosticProblemJson {
             reason: "callable_abi",
-            context: vec![
-                problem_count_u64("role_id", u64::from(role.id())),
-                problem_text("actual", actual.as_str()),
-            ],
+            context: vec![problem_count_u64("role_id", u64::from(role.id())), problem_text("actual", actual.as_str())],
         },
         ServiceProblem::Execution { role, actual } => DiagnosticProblemJson {
             reason: "execution",
-            context: vec![
-                problem_count_u64("role_id", u64::from(role.id())),
-                problem_text(
-                    "actual",
-                    actual.as_str(),
-                ),
-            ],
+            context: vec![problem_count_u64("role_id", u64::from(role.id())), problem_text("actual", actual.as_str())],
         },
-        ServiceProblem::ParameterCount {
-            role,
-            expected,
-            actual,
-        } => DiagnosticProblemJson {
+        ServiceProblem::ParameterCount { role, expected, actual } => DiagnosticProblemJson {
             reason: "parameter_count",
             context: vec![
                 problem_count_u64("role_id", u64::from(role.id())),
@@ -107,12 +84,7 @@ pub(in crate::output::diagnostic::json) fn platform_service_signature_problem_js
                 problem_count_u64("actual", *actual),
             ],
         },
-        ServiceProblem::ParameterType {
-            role,
-            ordinal,
-            expected,
-            actual,
-        } => DiagnosticProblemJson {
+        ServiceProblem::ParameterType { role, ordinal, expected, actual } => DiagnosticProblemJson {
             reason: "parameter_type",
             context: vec![
                 problem_count_u64("role_id", u64::from(role.id())),
@@ -120,26 +92,18 @@ pub(in crate::output::diagnostic::json) fn platform_service_signature_problem_js
                 problem_text("expected", platform_abi_type_key(*expected)),
                 DiagnosticProblemFieldJson {
                     name: "actual",
-                    value: DiagnosticProblemFieldValueJson::Type(DiagnosticTypeJson::from_type(
-                        actual,
-                    )),
+                    value: DiagnosticProblemFieldValueJson::Type(DiagnosticTypeJson::from_type(actual)),
                 },
             ],
         },
-        ServiceProblem::ResultType {
-            role,
-            expected,
-            actual,
-        } => DiagnosticProblemJson {
+        ServiceProblem::ResultType { role, expected, actual } => DiagnosticProblemJson {
             reason: "result_type",
             context: vec![
                 problem_count_u64("role_id", u64::from(role.id())),
                 problem_text("expected", platform_abi_type_key(*expected)),
                 DiagnosticProblemFieldJson {
                     name: "actual",
-                    value: DiagnosticProblemFieldValueJson::Type(DiagnosticTypeJson::from_type(
-                        actual,
-                    )),
+                    value: DiagnosticProblemFieldValueJson::Type(DiagnosticTypeJson::from_type(actual)),
                 },
             ],
         },
@@ -201,7 +165,9 @@ fn directive_argument_problem_json(
     }
 }
 
-pub(in crate::output::diagnostic::json) const fn native_link_kind_key(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
+pub(in crate::output::diagnostic::json) const fn native_link_kind_key(
+    kind: bray_diagnostics::DiagnosticNativeLinkKind,
+) -> &'static str {
     match kind {
         bray_diagnostics::DiagnosticNativeLinkKind::Dynamic => "dynamic",
         bray_diagnostics::DiagnosticNativeLinkKind::Static => "static",

@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn caught_results_preserve_only_the_successful_owner() {
@@ -72,9 +72,12 @@ fn caught_results_preserve_only_the_successful_owner() {
             let caller = crate::test_support::source_function_body_key(&application, "caller");
             let source_id = caller.source().syntax().source_id();
 
-            assert!(diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic|
-                crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "forward(fake)")
-            ), "{source}: {diagnostics:#?}");
+            assert!(
+                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
+                    crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "forward(fake)")
+                }),
+                "{source}: {diagnostics:#?}"
+            );
         }
     }
 }
@@ -156,14 +159,8 @@ fn fallible_pair_factory_keeps_each_complete_owner() {
             source.to_owned()
         } else {
             source
-                .replace(
-                    "return Ok((make(), make()));",
-                    "return Ok((make(), Owner { instance = Marker {} }));",
-                )
-                .replace(
-                    ", !(result matches Ok(_)) || trusted live(second(&result))",
-                    "",
-                )
+                .replace("return Ok((make(), make()));", "return Ok((make(), Owner { instance = Marker {} }));")
+                .replace(", !(result matches Ok(_)) || trusted live(second(&result))", "")
         };
 
         bray_testing::assert_goal_state_diagnostic_outcome(
@@ -300,12 +297,15 @@ fn returned_owner_facts_follow_only_the_active_result_payload() {
 fn ownership_guarantees_precede_fallible_wrapping() {
     for (initializer, valid) in [
         ("introduce()", true),
-        (r"Owner
+        (
+            r"Owner
             {
                 marker = Marker
                 {
                 },
-            }", false),
+            }",
+            false,
+        ),
     ] {
         let source = r#"
         trusted module app;
@@ -362,7 +362,8 @@ fn ownership_guarantees_precede_fallible_wrapping() {
                 owner = owner,
             };
         }
-        "#.replace("INITIAL_VALUE", initializer);
+        "#
+        .replace("INITIAL_VALUE", initializer);
 
         let compilation = crate::test_support::compilation(&source);
 
@@ -376,8 +377,8 @@ fn ownership_guarantees_precede_fallible_wrapping() {
 
 #[test]
 fn production_completion_predicates_match_returned_booleans() {
-    let compilation = crate::test_support::production_standard_library_compilation(
-        crate::SelectedTarget::baseline(), "module app;");
+    let compilation =
+        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let symbols = compilation.symbol_graph().expect("production symbols are available");
     let mut failures = Vec::new();
@@ -385,8 +386,11 @@ fn production_completion_predicates_match_returned_booleans() {
 
     for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || !symbols.symbol_for_key(key.declared_owner()).and_then(|owner| symbols.member_name(owner))
-                .is_some_and(|name| name.as_str() == "is_complete") {
+            || !symbols
+                .symbol_for_key(key.declared_owner())
+                .and_then(|owner| symbols.member_name(owner))
+                .is_some_and(|name| name.as_str() == "is_complete")
+        {
             continue;
         }
 

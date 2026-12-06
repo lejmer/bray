@@ -36,30 +36,18 @@ pub(crate) fn execute(
         Query::CodeActions { range, context } => {
             serde_json::to_value(code_actions(document, range, &context, cancellation)?)
         }
-        Query::Completion(position) => {
-            serde_json::to_value(completion(document, position, cancellation)?)
-        }
-        Query::Definition(position) => {
-            serde_json::to_value(definition(document, position, cancellation)?)
-        }
+        Query::Completion(position) => serde_json::to_value(completion(document, position, cancellation)?),
+        Query::Definition(position) => serde_json::to_value(definition(document, position, cancellation)?),
         Query::Diagnostics => serde_json::to_value(diagnostics(document, cancellation)?),
         Query::DocumentSymbols => serde_json::to_value(document_symbols(document, cancellation)?),
         Query::Hover(position) => serde_json::to_value(hover(document, position, cancellation)?),
-        Query::References {
-            position,
-            include_declaration,
-        } => serde_json::to_value(references(
-            document,
-            position,
-            include_declaration,
-            cancellation,
-        )?),
+        Query::References { position, include_declaration } => {
+            serde_json::to_value(references(document, position, include_declaration, cancellation)?)
+        }
         Query::SemanticTokens { multiline_support } => {
             serde_json::to_value(semantic_tokens(document, cancellation, multiline_support)?)
         }
-        Query::SignatureHelp(position) => {
-            serde_json::to_value(signature_help(document, position, cancellation)?)
-        }
+        Query::SignatureHelp(position) => serde_json::to_value(signature_help(document, position, cancellation)?),
     };
 
     result.map_err(QueryError::Serialization)
@@ -72,18 +60,12 @@ mod tests {
         let document = document("module app; func main() { 1; }");
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let report =
-            diagnostics(&document, &cancellation).expect("fixture `diagnostics` call must succeed");
+        let report = diagnostics(&document, &cancellation).expect("fixture `diagnostics` call must succeed");
 
         let warning = report
             .items
             .iter()
-            .find(|item| {
-                item.code
-                    == bray_diagnostics::DiagnosticKind::CheckingIgnoredExpressionResult
-                        .code()
-                        .raw()
-            })
+            .find(|item| item.code == bray_diagnostics::DiagnosticKind::CheckingIgnoredExpressionResult.code().raw())
             .expect("fixture lookup must find its expected value");
 
         assert_eq!(warning.severity, 2);
@@ -105,23 +87,14 @@ mod tests {
 
         assert_eq!(actions.len(), 1);
 
-        assert_eq!(
-            actions[0].edit.changes["file:///test.bray"][0].new_text,
-            "_ = "
-        );
+        assert_eq!(actions[0].edit.changes["file:///test.bray"][0].new_text, "_ = ");
 
         let fixed = self::document("module app; func main() { _ = 1; }");
 
-        assert!(
-            diagnostics(&fixed, &cancellation)
-                .expect("fixture `diagnostics` call must succeed")
-                .items
-                .is_empty()
-        );
+        assert!(diagnostics(&fixed, &cancellation).expect("fixture `diagnostics` call must succeed").items.is_empty());
 
         assert!(!contains_symbol(
-            &document_symbols(&fixed, &cancellation)
-                .expect("fixed fixture source must resolve its document symbols"),
+            &document_symbols(&fixed, &cancellation).expect("fixed fixture source must resolve its document symbols"),
             "_"
         ));
     }
@@ -130,9 +103,7 @@ mod tests {
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 
-    use super::{
-        QueryError, completion, definition, document_symbols, hover, references, signature_help,
-    };
+    use super::{QueryError, completion, definition, document_symbols, hover, references, signature_help};
     use crate::model::Position;
     use crate::query::semantic::{diagnostics, semantic_tokens};
     use crate::workspace::{CompilationRevision, DocumentSnapshot};
@@ -142,20 +113,11 @@ mod tests {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let hover = hover(
-            &document,
-            Position {
-                line: 9,
-                character: 23,
-            },
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("hover should complete: {error:?}"));
+        let hover = hover(&document, Position { line: 9, character: 23 }, &cancellation)
+            .unwrap_or_else(|error| panic!("hover should complete: {error:?}"));
 
         assert!(
-            hover
-                .as_ref()
-                .is_some_and(|hover| !hover.contents.value.is_empty()),
+            hover.as_ref().is_some_and(|hover| !hover.contents.value.is_empty()),
             "hover should contain semantic information: {hover:?}"
         );
     }
@@ -165,15 +127,8 @@ mod tests {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let definition = definition(
-            &document,
-            Position {
-                line: 9,
-                character: 23,
-            },
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("definition should complete: {error:?}"));
+        let definition = definition(&document, Position { line: 9, character: 23 }, &cancellation)
+            .unwrap_or_else(|error| panic!("definition should complete: {error:?}"));
 
         assert!(
             definition.as_ref().is_some_and(|location| {
@@ -188,22 +143,16 @@ mod tests {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let references = references(
-            &document,
-            Position {
-                line: 9,
-                character: 23,
-            },
-            true,
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
+        let references = references(&document, Position { line: 9, character: 23 }, true, &cancellation)
+            .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
 
         assert_eq!(references.len(), 2, "unexpected references: {references:?}");
 
-        assert!(references.iter().all(|location| {
-            location.uri == "file:///test.bray" && location.range.start != location.range.end
-        }));
+        assert!(
+            references
+                .iter()
+                .all(|location| { location.uri == "file:///test.bray" && location.range.start != location.range.end })
+        );
 
         assert_ne!(references[0].range, references[1].range);
     }
@@ -227,26 +176,12 @@ mod tests {
 
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let references = references(
-            &document,
-            Position {
-                line: 9,
-                character: 13,
-            },
-            false,
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
+        let references = references(&document, Position { line: 9, character: 13 }, false, &cancellation)
+            .unwrap_or_else(|error| panic!("references should complete: {error:?}"));
 
         let ranges = references
             .iter()
-            .map(|location| {
-                (
-                    location.range.start.line,
-                    location.range.start.character,
-                    location.range.end.character,
-                )
-            })
+            .map(|location| (location.range.start.line, location.range.start.character, location.range.end.character))
             .collect::<Vec<_>>();
 
         // Each use is reported at `.helper`, not at the whole `app.helper<i32>` application.
@@ -259,15 +194,8 @@ mod tests {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let completion = completion(
-            &document,
-            Position {
-                line: 10,
-                character: 4,
-            },
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
+        let completion = completion(&document, Position { line: 10, character: 4 }, &cancellation)
+            .unwrap_or_else(|error| panic!("completion should complete: {error:?}"));
 
         assert!(completion.iter().any(|item| item.label == "add"));
         assert!(completion.iter().any(|item| item.label == "value"));
@@ -280,15 +208,8 @@ mod tests {
         let document = feature_document();
         let cancellation = bray_compilation::CancellationToken::new();
 
-        let signature = signature_help(
-            &document,
-            Position {
-                line: 9,
-                character: 29,
-            },
-            &cancellation,
-        )
-        .unwrap_or_else(|error| panic!("signature help should complete: {error:?}"));
+        let signature = signature_help(&document, Position { line: 9, character: 29 }, &cancellation)
+            .unwrap_or_else(|error| panic!("signature help should complete: {error:?}"));
 
         assert!(
             signature.as_ref().is_some_and(|signature| {
@@ -352,10 +273,7 @@ mod tests {
 
         cancellation.cancel();
 
-        assert!(matches!(
-            semantic_tokens(&document, &cancellation, false),
-            Err(QueryError::Cancelled)
-        ));
+        assert!(matches!(semantic_tokens(&document, &cancellation, false), Err(QueryError::Cancelled)));
     }
 
     #[test]
@@ -404,22 +322,10 @@ mod tests {
         );
 
         for position in [
-            Position {
-                line: 2,
-                character: 6,
-            },
-            Position {
-                line: 2,
-                character: 14,
-            },
-            Position {
-                line: 4,
-                character: 12,
-            },
-            Position {
-                line: 7,
-                character: 6,
-            },
+            Position { line: 2, character: 6 },
+            Position { line: 2, character: 14 },
+            Position { line: 4, character: 12 },
+            Position { line: 7, character: 6 },
         ] {
             hover(&document, position, &cancellation)
                 .unwrap_or_else(|error| panic!("hover should complete: {error:?}"));
@@ -476,34 +382,25 @@ mod tests {
             ),
         );
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation should load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation should load: {error:?}"));
 
         let product = ProductIdentity::try_new(package, "test")
             .unwrap_or_else(|| panic!("test product identity should be valid"));
 
-        let target = bray_compilation::SelectedTarget::baseline()
-            .profile()
-            .identity()
-            .clone();
+        let target = bray_compilation::SelectedTarget::baseline().profile().identity().clone();
 
         DocumentSnapshot {
             compilation: std::sync::Arc::new(compilation),
             source_id: SourceId::new(0),
             uri: String::from("file:///test.bray"),
             revision: 1,
-            compilation_revision: CompilationRevision {
-                product,
-                target,
-                generation: 1,
-            },
+            compilation_revision: CompilationRevision { product, target, generation: 1 },
         }
     }
 
     fn contains_symbol(symbols: &[crate::model::DocumentSymbol], name: &str) -> bool {
-        symbols
-            .iter()
-            .any(|symbol| symbol.name == name || contains_symbol(&symbol.children, name))
+        symbols.iter().any(|symbol| symbol.name == name || contains_symbol(&symbol.children, name))
     }
 
     fn absolute_tokens(data: &[u32]) -> Vec<(u32, u32, u32, u32)> {

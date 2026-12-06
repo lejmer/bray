@@ -93,10 +93,7 @@ pub struct TextRange {
 
 impl TextRange {
     /// Empty range at byte offset zero.
-    pub const EMPTY: Self = Self {
-        start: TextSize::ZERO,
-        end: TextSize::ZERO,
-    };
+    pub const EMPTY: Self = Self { start: TextSize::ZERO, end: TextSize::ZERO };
 
     /// Creates a half-open byte range.
     ///
@@ -119,10 +116,7 @@ impl TextRange {
 
     /// Creates an empty range at `offset`.
     pub const fn empty(offset: TextSize) -> Self {
-        Self {
-            start: offset,
-            end: offset,
-        }
+        Self { start: offset, end: offset }
     }
 
     /// Creates a range from a start offset and byte length.
@@ -225,10 +219,7 @@ mod tests {
             return;
         }
 
-        assert_eq!(
-            TextSize::try_from(too_large),
-            Err(TextSizeOverflow::new(too_large))
-        );
+        assert_eq!(TextSize::try_from(too_large), Err(TextSizeOverflow::new(too_large)));
     }
 
     #[test]
@@ -287,10 +278,7 @@ mod tests {
         assert!(outer.contains_range(inner));
         assert!(!outer.contains_range(after));
 
-        assert_eq!(
-            inner.cover(after),
-            TextRange::new(TextSize::new(4), TextSize::new(16))
-        );
+        assert_eq!(inner.cover(after), TextRange::new(TextSize::new(4), TextSize::new(16)));
     }
 
     #[test]
@@ -300,30 +288,18 @@ mod tests {
 
         assert_eq!(range.slice_str(text), Some("é"));
 
-        assert_eq!(
-            TextRange::new(TextSize::new(2), TextSize::new(3)).slice_str(text),
-            None
-        );
+        assert_eq!(TextRange::new(TextSize::new(2), TextSize::new(3)).slice_str(text), None);
 
-        assert_eq!(
-            TextRange::new(TextSize::new(0), TextSize::new(99)).slice_str(text),
-            None
-        );
+        assert_eq!(TextRange::new(TextSize::new(0), TextSize::new(99)).slice_str(text), None);
     }
 
     #[test]
     fn text_ranges_slice_bytes_by_raw_offsets() {
         let bytes = "aébc".as_bytes();
 
-        assert_eq!(
-            TextRange::new(TextSize::new(2), TextSize::new(4)).slice_bytes(bytes),
-            Some(&bytes[2..4])
-        );
+        assert_eq!(TextRange::new(TextSize::new(2), TextSize::new(4)).slice_bytes(bytes), Some(&bytes[2..4]));
 
-        assert_eq!(
-            TextRange::new(TextSize::new(0), TextSize::new(99)).slice_bytes(bytes),
-            None
-        );
+        assert_eq!(TextRange::new(TextSize::new(0), TextSize::new(99)).slice_bytes(bytes), None);
     }
 
     #[test]

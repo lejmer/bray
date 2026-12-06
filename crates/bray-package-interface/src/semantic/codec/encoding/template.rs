@@ -13,11 +13,7 @@ pub(super) fn encode_templates(semantics: &InterfaceSemantics) -> EncodedSemanti
 
     encode_record_table(&mut encoder, &semantics.declaration_templates, encode_value);
 
-    section(
-        InterfaceSectionTag::DeclarationTemplates,
-        semantics.declaration_templates.len(),
-        encoder,
-    )
+    section(InterfaceSectionTag::DeclarationTemplates, semantics.declaration_templates.len(), encoder)
 }
 
 pub(crate) fn encode_template_payload(template: &InterfaceCheckedTemplate) -> Vec<u8> {

@@ -1,6 +1,5 @@
 use crate::test_support::{
-    NULL_POINTER_SOURCE,
-    compilation_with_target_operations, only_call_selection, source_callable_body_key,
+    NULL_POINTER_SOURCE, compilation_with_target_operations, only_call_selection, source_callable_body_key,
 };
 use bray_bound_tree::{CheckedMemoryOperationKind, SemanticSelection};
 use bray_compiler_known::ImplementationHook;
@@ -12,10 +11,7 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
 
     let key = source_callable_body_key(&compilation);
 
-    assert_eq!(
-        compilation.state.memory_operations.is_published(&key),
-        Ok(false)
-    );
+    assert_eq!(compilation.state.memory_operations.is_published(&key), Ok(false));
 
     let selections = match compilation.semantic_selections(key.clone()) {
         Ok(selections) => selections,
@@ -33,9 +29,7 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
     };
 
     assert_eq!(
-        compilation
-            .available_compiler_known_symbols()
-            .symbol_implementation(definition.symbol()),
+        compilation.available_compiler_known_symbols().symbol_implementation(definition.symbol()),
         Some(ImplementationHook::RawPointerNull)
     );
 
@@ -54,10 +48,7 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
         panic!("null pointer call must publish one memory operation");
     };
 
-    assert!(matches!(
-        operation.kind(),
-        CheckedMemoryOperationKind::Null { .. }
-    ));
+    assert!(matches!(operation.kind(), CheckedMemoryOperationKind::Null { .. }));
 
     let repeated = match compilation.memory_operations(key) {
         Ok(operations) => operations,
@@ -75,8 +66,5 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
         panic!("storage flow must retain the null operation decision");
     };
 
-    assert_eq!(
-        decision.status(),
-        bray_bound_tree::MemoryOperationStatus::Valid
-    );
+    assert_eq!(decision.status(), bray_bound_tree::MemoryOperationStatus::Valid);
 }

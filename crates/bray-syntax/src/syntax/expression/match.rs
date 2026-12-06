@@ -203,16 +203,13 @@ mod tests {
         token_expression_from_token,
     };
     use crate::{
-        CasePatternSyntax, MatchArmSyntax, MatchBodySyntax, MatchExpressionSyntax,
-        MatchSubjectSyntax, SyntaxKind, SyntaxText,
+        CasePatternSyntax, MatchArmSyntax, MatchBodySyntax, MatchExpressionSyntax, MatchSubjectSyntax, SyntaxKind,
+        SyntaxText,
     };
 
     #[test]
     fn match_expressions_store_subject_body_and_arms() {
-        let snapshot = test_snapshot(
-            "syntax-match-expression-test",
-            "match value { case item {} }",
-        );
+        let snapshot = test_snapshot("syntax-match-expression-test", "match value { case item {} }");
 
         let mut subject = MatchSubjectSyntax::builder(snapshot.clone(), TextSize::new(6));
         let mut pattern = CasePatternSyntax::builder(snapshot.clone(), TextSize::new(19));
@@ -225,11 +222,7 @@ mod tests {
             keyword(SyntaxKind::IdentifierToken, 6, 11, true),
         ));
 
-        pattern.push_path(identifier_path_with_trailing_space(
-            snapshot.clone(),
-            19,
-            23,
-        ));
+        pattern.push_path(identifier_path_with_trailing_space(snapshot.clone(), 19, 23));
 
         arm.push_case_keyword(keyword(SyntaxKind::CaseKeyword, 14, 18, true));
         arm.push_case_pattern(pattern.build());
@@ -238,11 +231,7 @@ mod tests {
         body.push_open_brace_token(keyword(SyntaxKind::OpenBraceToken, 12, 13, true));
         body.push_match_arm(arm.build());
 
-        body.push_close_brace_token(crate::test_support::token(
-            SyntaxKind::CloseBraceToken,
-            27,
-            28,
-        ));
+        body.push_close_brace_token(crate::test_support::token(SyntaxKind::CloseBraceToken, 27, 28));
 
         expression.push_match_keyword(keyword(SyntaxKind::MatchKeyword, 0, 5, true));
         expression.push_match_subject(subject.build());

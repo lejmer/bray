@@ -40,10 +40,7 @@ fn generic_reference_arity_recovers_without_disabling_call_inference() {
         if valid {
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
         } else {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::BindingGenericArgumentCountMismatch,
-            );
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingGenericArgumentCountMismatch);
         }
     }
 }
@@ -71,10 +68,7 @@ fn compilation_calling_identity(call: &str) -> Compilation {
 fn generic_calls_reject_excess_explicit_arguments() {
     let application = compilation_calling_identity("identity<bool, bool>(true)");
 
-    assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::CheckingIncompatibleCandidate,
-    );
+    assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
 }
 
 #[test]
@@ -152,8 +146,9 @@ fn malformed_generic_applications_preserve_source_diagnostics() {
         let diagnostics = application.check_diagnostics();
 
         assert!(
-            diagnostics.iter().any(|diagnostic| diagnostic.kind()
-                == DiagnosticKind::BindingGenericArgumentCountMismatch),
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingGenericArgumentCountMismatch),
             "{source}\n{diagnostics:?}"
         );
 
@@ -189,9 +184,7 @@ fn malformed_generic_syntax_preserves_parser_diagnostics() {
 
         for diagnostic in syntax.iter() {
             assert!(
-                diagnostics
-                    .iter()
-                    .any(|published| published.kind() == diagnostic.kind()),
+                diagnostics.iter().any(|published| published.kind() == diagnostic.kind()),
                 "{source}\n{diagnostics:?}"
             );
         }
@@ -214,18 +207,11 @@ fn malformed_generic_tokens_do_not_abort_diagnostic_collection() {
     let application = compilation(source);
     let diagnostics = application.check_diagnostics();
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        diagnostics,
-        DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
-    );
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::LexicalInvalidOperatorOrPunctuation);
 
     let valid = compilation(&source.replace("Result<&bool, bool>", "Result<(&bool), bool>"));
 
-    assert!(
-        valid.check_diagnostics().is_empty(),
-        "{:?}",
-        valid.check_diagnostics()
-    );
+    assert!(valid.check_diagnostics().is_empty(), "{:?}", valid.check_diagnostics());
 }
 
 #[test]
@@ -301,10 +287,7 @@ fn malformed_generic_type_arguments_recover_without_syntax_contract_failures() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            diagnostics,
-            DiagnosticKind::BindingGenericArgumentMustBeType,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingGenericArgumentMustBeType);
     }
 }
 
@@ -317,10 +300,7 @@ fn unresolved_trait_constraints_preserve_source_diagnostics() {
         "#,
     );
 
-    assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::BindingUnresolvedName,
-    );
+    assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::BindingUnresolvedName);
 }
 
 #[test]
@@ -369,10 +349,7 @@ fn qualified_reference_diagnostics_cover_the_whole_expression() {
             .find(|diagnostic| diagnostic.kind() == kind)
             .unwrap_or_else(|| panic!("{source}\n{diagnostics:?}"));
 
-        let range = diagnostic
-            .primary_span()
-            .expect("the diagnostic has a source span")
-            .range();
+        let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
 
         let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
         let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");

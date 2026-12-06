@@ -22,10 +22,7 @@ impl Liveness {
 
         retained.extend(state.cleanup_retention().iter().chain(state.execution_retention()).copied());
 
-        retained
-            .into_iter()
-            .filter(|subject| retained_subject_has_storage(storage, *subject))
-            .collect()
+        retained.into_iter().filter(|subject| retained_subject_has_storage(storage, *subject)).collect()
     }
 }
 

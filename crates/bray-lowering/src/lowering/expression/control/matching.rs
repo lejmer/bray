@@ -20,44 +20,34 @@ impl Lowerer<'_> {
         };
 
         let Some(subject) = subject.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = expression.subject()
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression.subject());
         };
 
         let source = self.source(expression.origin());
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
-        let coverage = self.input.patterns().match_coverage(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            )
-        });
+        let coverage = self
+            .input
+            .patterns()
+            .match_coverage(id)
+            .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id));
 
         let mut candidate = current;
 
         for (index, arm) in expression.arms().iter().copied().enumerate() {
             let ordinal = match u32::try_from(index) {
                 Ok(ordinal) => ordinal,
-                Err(_) => panic!(
-                    "lowering contract violation: match arm {index} for {id:?} must fit the MIR ordinal"
-                ),
+                Err(_) => panic!("lowering contract violation: match arm {index} for {id:?} must fit the MIR ordinal"),
             };
 
             if coverage.unreachable_arms().contains(&ordinal) {
                 continue;
             }
 
-            let matched = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let matched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let next = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let next = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             let guarded = arm.guard().is_some();
 
@@ -65,13 +55,7 @@ impl Lowerer<'_> {
                 self.guard_bindings.push(std::collections::BTreeMap::new());
             }
 
-            self.lower_pattern_branch(
-                arm.pattern(),
-                Self::retained_operand(&subject),
-                candidate,
-                matched,
-                next,
-            )?;
+            self.lower_pattern_branch(arm.pattern(), Self::retained_operand(&subject), candidate, matched, next)?;
 
             let mut body_entry = match arm.guard() {
                 Some(guard) => self.lower_match_guard(guard, matched, next, &source)?,
@@ -81,9 +65,7 @@ impl Lowerer<'_> {
             if guarded {
                 self.guard_bindings.pop();
 
-                let committed = self
-                    .builder
-                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+                let committed = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
                 // Guards cannot change the subject, so the same structural branch selects
                 // the owning bindings without storing or consuming them on a rejected arm.
@@ -98,14 +80,8 @@ impl Lowerer<'_> {
                 body_entry = committed;
             }
 
-            let body = self.lower_yielding_block(
-                arm.body(),
-                body_entry,
-                join,
-                result_type,
-                self.active_scopes.len(),
-                None,
-            )?;
+            let body =
+                self.lower_yielding_block(arm.body(), body_entry, join, result_type, self.active_scopes.len(), None)?;
 
             self.finish_result_edge(body, join, result_type)?;
 
@@ -133,22 +109,14 @@ impl Lowerer<'_> {
         let guard_value = self.lower_expression(guard, current)?;
 
         let Some(current) = guard_value.block else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = guard
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = guard);
         };
 
         let Some(condition) = guard_value.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = guard
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = guard);
         };
 
-        let body = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let body = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,

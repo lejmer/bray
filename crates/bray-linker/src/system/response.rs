@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use super::SystemLinkerConfiguration;
 use crate::command::linker_visible_path;
 use crate::external_tool::{
-    ResponseFileEncoding, ResponseFileEncodingError, encode_response_arguments,
-    response_file_materialization_path, response_file_path, response_file_reference,
+    ResponseFileEncoding, ResponseFileEncodingError, encode_response_arguments, response_file_materialization_path,
+    response_file_path, response_file_reference,
 };
 use crate::{
     ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile,
@@ -22,11 +22,9 @@ pub(super) fn invocation(
 
     let (arguments, response_files) = match configuration.family().response_file_encoding() {
         Some(encoding) => {
-            let (response_file, reference_path) =
-                response_file(plan, &arguments, encoding, current_directory)?;
+            let (response_file, reference_path) = response_file(plan, &arguments, encoding, current_directory)?;
 
-            let reference =
-                response_file_reference(linker_visible_path(&reference_path, current_directory));
+            let reference = response_file_reference(linker_visible_path(&reference_path, current_directory));
 
             (vec![reference], vec![response_file])
         }
@@ -34,22 +32,12 @@ pub(super) fn invocation(
     };
 
     // Each process request owns its configuration so the immutable driver can serve concurrent links.
-    let environment = configuration
-        .environment()
-        .iter()
-        .chain(additional_environment)
-        .cloned();
+    let environment = configuration.environment().iter().chain(additional_environment).cloned();
 
     let current_directory = current_directory.map(std::path::Path::to_path_buf);
 
-    ExternalToolInvocation::try_new(
-        configuration.program(),
-        arguments,
-        environment,
-        current_directory,
-        response_files,
-    )
-    .map_err(SystemLinkerInvocationBuildError::Invocation)
+    ExternalToolInvocation::try_new(configuration.program(), arguments, environment, current_directory, response_files)
+        .map_err(SystemLinkerInvocationBuildError::Invocation)
 }
 
 fn response_file(
@@ -64,16 +52,11 @@ fn response_file(
 
     let reference_path = response_file_path(primary_output.destination().path(), ".bray-link.rsp");
 
-    let materialization_path =
-        response_file_materialization_path(&reference_path, current_directory);
+    let materialization_path = response_file_materialization_path(&reference_path, current_directory);
 
     let contents = encode_response_arguments(arguments, encoding).map_err(|error| match error {
-        ResponseFileEncodingError::NonUnicodeArgument => {
-            SystemLinkerInvocationBuildError::NonUnicodeArgument
-        }
-        ResponseFileEncodingError::UnsupportedArgument => {
-            SystemLinkerInvocationBuildError::UnsupportedArgument
-        }
+        ResponseFileEncodingError::NonUnicodeArgument => SystemLinkerInvocationBuildError::NonUnicodeArgument,
+        ResponseFileEncodingError::UnsupportedArgument => SystemLinkerInvocationBuildError::UnsupportedArgument,
     })?;
 
     let response_file = ExternalToolResponseFile::try_new(materialization_path, contents)
@@ -98,19 +81,13 @@ mod tests {
 
     use super::invocation;
     use crate::test_support::link_plan_with_driver;
-    use crate::{
-        LinkerDriverIdentity, LinkerDriverKind, SystemLinkerConfiguration, SystemLinkerFamily,
-    };
+    use crate::{LinkerDriverIdentity, LinkerDriverKind, SystemLinkerConfiguration, SystemLinkerFamily};
 
     #[test]
     fn relative_response_files_materialize_under_the_child_working_directory() {
-        let driver = LinkerDriverIdentity::try_new(
-            LinkerDriverKind::System,
-            "configured-system-linker",
-            "1",
-            "toolchain-1",
-        )
-        .unwrap_or_else(|| panic!("test linker identity must be valid"));
+        let driver =
+            LinkerDriverIdentity::try_new(LinkerDriverKind::System, "configured-system-linker", "1", "toolchain-1")
+                .unwrap_or_else(|| panic!("test linker identity must be valid"));
 
         let plan = link_plan_with_driver(driver);
 
@@ -134,15 +111,9 @@ mod tests {
         let invocation = invocation(&configuration, &plan, vec![OsString::from("main.o")], &[])
             .unwrap_or_else(|error| panic!("test invocation must be valid: {error:?}"));
 
-        assert_eq!(
-            invocation.arguments(),
-            [OsString::from("@application.stage.bray-link.rsp")]
-        );
+        assert_eq!(invocation.arguments(), [OsString::from("@application.stage.bray-link.rsp")]);
 
-        assert_eq!(
-            invocation.response_files()[0].path(),
-            Path::new("toolchain/application.stage.bray-link.rsp")
-        );
+        assert_eq!(invocation.response_files()[0].path(), Path::new("toolchain/application.stage.bray-link.rsp"));
     }
 
     #[test]
@@ -151,9 +122,6 @@ mod tests {
 
         let reference = crate::external_tool::response_file_reference(std::path::Path::new(path));
 
-        assert_eq!(
-            reference,
-            OsString::from("@stage/output with spaces.bray-link.rsp")
-        );
+        assert_eq!(reference, OsString::from("@stage/output with spaces.bray-link.rsp"));
     }
 }

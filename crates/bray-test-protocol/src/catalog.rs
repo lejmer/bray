@@ -94,39 +94,28 @@ impl TestCatalog {
         let mut entries = entries.into_iter().collect::<Vec<_>>();
 
         entries.sort_by(|left, right| {
-            left.identity()
-                .cmp(right.identity())
-                .then_with(|| left.source().cmp(&right.source()))
+            left.identity().cmp(right.identity()).then_with(|| left.source().cmp(&right.source()))
         });
 
         for entry in &entries {
             if entry.identity().product() != &product {
-                return Err(TestCatalogBuildError::ProductMismatch(
-                    entry.identity().clone(),
-                ));
+                return Err(TestCatalogBuildError::ProductMismatch(entry.identity().clone()));
             }
 
             let expects_error = entry.result() == TestResultShape::Recoverable;
 
             if expects_error != entry.error_type().is_some() {
-                return Err(TestCatalogBuildError::InvalidResultMetadata(
-                    entry.identity().clone(),
-                ));
+                return Err(TestCatalogBuildError::InvalidResultMetadata(entry.identity().clone()));
             }
         }
 
         for pair in entries.windows(2) {
             if pair[0].identity() == pair[1].identity() {
-                return Err(TestCatalogBuildError::DuplicateIdentity(
-                    pair[1].identity().clone(),
-                ));
+                return Err(TestCatalogBuildError::DuplicateIdentity(pair[1].identity().clone()));
             }
         }
 
-        Ok(Self {
-            product,
-            entries: shared_slice(entries),
-        })
+        Ok(Self { product, entries: shared_slice(entries) })
     }
 
     /// Returns the package product represented by this catalog.
@@ -141,10 +130,7 @@ impl TestCatalog {
 
     /// Returns the entry with an exact stable identity.
     pub fn entry(&self, identity: &TestIdentity) -> Option<&TestEntryMetadata> {
-        self.entries
-            .binary_search_by(|entry| entry.identity().cmp(identity))
-            .ok()
-            .map(|index| &self.entries[index])
+        self.entries.binary_search_by(|entry| entry.identity().cmp(identity)).ok().map(|index| &self.entries[index])
     }
 }
 
@@ -152,8 +138,7 @@ impl TestCatalog {
 mod tests {
     use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
     use bray_symbols::{
-        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint,
-        TestResultShape,
+        CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
 
     use super::{TestCatalog, TestCatalogBuildError, TestEntryMetadata};
@@ -166,10 +151,7 @@ mod tests {
         let entry = entry(product.clone(), "runs", 4);
         let result = TestCatalog::try_new(product, [entry.clone(), entry]);
 
-        assert!(matches!(
-            result,
-            Err(TestCatalogBuildError::DuplicateIdentity(_))
-        ));
+        assert!(matches!(result, Err(TestCatalogBuildError::DuplicateIdentity(_))));
     }
 
     #[test]
@@ -178,25 +160,20 @@ mod tests {
         let first = entry(product_named("other-a"), "first", 4);
         let second = entry(product_named("other-b"), "second", 8);
 
-        let forward =
-            TestCatalog::try_new(catalog_product.clone(), [first.clone(), second.clone()]);
+        let forward = TestCatalog::try_new(catalog_product.clone(), [first.clone(), second.clone()]);
 
         let reversed = TestCatalog::try_new(catalog_product, [second, first]);
 
         assert_eq!(forward, reversed);
 
-        assert!(matches!(
-            forward,
-            Err(TestCatalogBuildError::ProductMismatch(_))
-        ));
+        assert!(matches!(forward, Err(TestCatalogBuildError::ProductMismatch(_))));
     }
 
     fn entry(product: ProductIdentity, name: &str, start: u32) -> TestEntryMetadata {
-        let module = ModulePathKey::try_new(["app", "tests"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let module =
+            ModulePathKey::try_new(["app", "tests"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
-        let name =
-            SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
+        let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test function name must be valid"));
 
         let identity = TestIdentity::new(product, TestDeclarationPath::new(module, name));
         let start = TextSize::new(start);

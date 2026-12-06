@@ -1,6 +1,6 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::compilation::result_dependencies::{callable_dependencies};
 use super::fixtures::{assert_lowers_without_errors, body_belongs_to, production_sync_compilation};
+use crate::compilation::result_dependencies::callable_dependencies;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 #[ignore = "tier:proof"]
@@ -8,10 +8,7 @@ fn production_spin_lock_rejects_fabricated_guard_authority() {
     for (body, valid) in [
         ("", true),
         ("let guard = lock.lock();", true),
-        (
-            "let mut guard = lock.lock(); let value = guard.get();",
-            true,
-        ),
+        ("let mut guard = lock.lock(); let value = guard.get();", true),
         ("let mut guard = lock.lock(); guard.get().value = 9;", true),
         (
             "let mut guard: std.sync.SpinLockGuard<Payload> = { lock = &lock, acquisition = internal std.sync.spin_lock.Marker {} }; let value = guard.get();",
@@ -80,21 +77,22 @@ fn production_spin_lock_nullable_acquisition_retains_storage() {
 fn production_rw_lock_requires_distinct_acquisition_authority() {
     for (kind, method) in [("Read", "read"), ("Write", "write")] {
         for (guard, nullable, valid) in [
-            (
-                "{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {} }".to_owned(),
-                false,
-                false,
-            ),
+            ("{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {} }".to_owned(), false, false),
             (format!("lock.try_{method}()"), true, true),
             (format!("lock.{method}()"), false, true),
         ] {
             let use_guard = if nullable {
-                "match consume candidate { case ?guard { let mut held = guard; let value = held.get(); } case none {} }".to_owned()
+                "match consume candidate { case ?guard { let mut held = guard; let value = held.get(); } case none {} }"
+                    .to_owned()
             } else {
                 "let mut held = candidate; let value = held.get();".to_owned()
             };
 
-            let suffix = if nullable { "?" } else { "" };
+            let suffix = if nullable {
+                "?"
+            } else {
+                ""
+            };
 
             let source = format!(
                 r#"module app; using internal std.sync;
@@ -132,38 +130,20 @@ using core.target;
 
     let mut failures = Vec::new();
 
-    for key in compilation
-        .declared_unit_keys_for_test()
-        .expect("fixture declarations must resolve their units")
-    {
+    for key in compilation.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || !body_belongs_to(
                 &compilation,
                 &key,
-                &[
-                    &["std", "sync", "spin_lock"],
-                    &["std", "sync", "mutex"],
-                    &["std", "sync", "rw_lock"],
-                ],
-                &[
-                    "SpinLock",
-                    "SpinLockGuard",
-                    "Mutex",
-                    "MutexGuard",
-                    "RwLock",
-                    "RwLockReadGuard",
-                    "RwLockWriteGuard",
-                ],
+                &[&["std", "sync", "spin_lock"], &["std", "sync", "mutex"], &["std", "sync", "rw_lock"]],
+                &["SpinLock", "SpinLockGuard", "Mutex", "MutexGuard", "RwLock", "RwLockReadGuard", "RwLockWriteGuard"],
             )
         {
             continue;
         }
 
         let diagnostics = compilation
-            .semantic_unit_diagnostics_with_cancellation(
-                key.clone(),
-                &compilation.state.cancellation,
-            )
+            .semantic_unit_diagnostics_with_cancellation(key.clone(), &compilation.state.cancellation)
             .expect("fixture `semantic_unit_diagnostics_with_cancellation` call must succeed");
 
         if diagnostics.has_errors() {
@@ -171,9 +151,7 @@ using core.target;
             continue;
         }
 
-        let checked = compilation
-            .lowered_unit(key.clone())
-            .expect("fixture callable must lower successfully");
+        let checked = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
 
         if checked.diagnostics().has_errors() {
             failures.push(format!("{key:?}: {:?}", checked.diagnostics()));
@@ -188,9 +166,7 @@ using core.target;
 fn consuming_guard_release_keeps_its_destructors_reference_effects() {
     let application = production_sync_compilation("module app;");
 
-    let symbols = application
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
+    let symbols = application.symbol_graph().expect("fixture compilation must build its symbol graph");
 
     let callable = symbols
         .type_callable_members()
@@ -200,9 +176,7 @@ fn consuming_guard_release_keeps_its_destructors_reference_effects() {
                 .containing_symbol(member.id().into())
                 .and_then(|owner| symbols.member_name(owner))
                 .is_some_and(|name| name.as_str() == "SpinLockGuard")
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|name| name.as_str() == "unlock")
+                && symbols.member_name(member.id().into()).is_some_and(|name| name.as_str() == "unlock")
         })
         .expect("production spin-lock guard release")
         .id();
@@ -253,7 +227,8 @@ fn production_condition_variable_preserves_its_borrowed_queue_authority() {
 
     for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
-            || !body_belongs_to(&compilation, &key, &[], &["ConditionVariable"]) {
+            || !body_belongs_to(&compilation, &key, &[], &["ConditionVariable"])
+        {
             continue;
         }
 
@@ -297,9 +272,7 @@ fn production_condition_variable_releases_and_reacquires_authority() {
 fn production_guard_borrow_origin_reaches_the_protected_payload() {
     let application = production_sync_compilation("module app;");
 
-    let symbols = application
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
+    let symbols = application.symbol_graph().expect("fixture compilation must build its symbol graph");
 
     let callable = symbols
         .type_callable_members()
@@ -309,37 +282,23 @@ fn production_guard_borrow_origin_reaches_the_protected_payload() {
                 .containing_symbol(member.id().into())
                 .and_then(|owner| symbols.member_name(owner))
                 .is_some_and(|name| name.as_str() == "SpinLockGuard")
-                && symbols
-                    .member_name(member.id().into())
-                    .is_some_and(|name| name.as_str() == "get")
+                && symbols.member_name(member.id().into()).is_some_and(|name| name.as_str() == "get")
         })
         .expect("production guard get member")
         .id();
 
     let template = callable_dependencies(&application, callable.into());
 
-    let borrows = template
-        .borrows();
+    let borrows = template.borrows();
 
     let relation = borrows
         .iter()
-        .find(|relation| {
-            relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-        })
-        .unwrap_or_else(|| {
-            panic!("production payload borrow must have a checked origin: {template:#?}")
-        });
+        .find(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result)
+        .unwrap_or_else(|| panic!("production payload borrow must have a checked origin: {template:#?}"));
 
-    assert_eq!(
-        relation.entry().expect("input origin").subject_root(),
-        bray_symbols::DependencySubjectRoot::Receiver
-    );
+    assert_eq!(relation.entry().expect("input origin").subject_root(), bray_symbols::DependencySubjectRoot::Receiver);
 
-    assert_eq!(
-        relation.entry().expect("input origin").projections().len(),
-        1,
-        "{relation:#?}"
-    );
+    assert_eq!(relation.entry().expect("input origin").projections().len(), 1, "{relation:#?}");
 
     let [
         bray_symbols::DependencyProjection::ProductField(prepared),
@@ -352,16 +311,9 @@ fn production_guard_borrow_origin_reaches_the_protected_payload() {
         panic!("guard origin must reach its prepared storage and actual payload: {relation:#?}");
     };
 
-    for (field, expected) in [
-        (prepared, "prepared"),
-        (storage, "storage"),
-        (value, "value"),
-    ] {
+    for (field, expected) in [(prepared, "prepared"), (storage, "storage"), (value, "value")] {
         assert_eq!(
-            symbols
-                .member_name((*field).into())
-                .expect("fixture `member_name` call must succeed")
-                .as_str(),
+            symbols.member_name((*field).into()).expect("fixture `member_name` call must succeed").as_str(),
             expected
         );
     }
@@ -371,10 +323,7 @@ fn production_guard_borrow_origin_reaches_the_protected_payload() {
 #[ignore = "tier:proof"]
 fn production_spin_lock_rejects_detached_authority() {
     for (body, expected) in [
-        (
-            "let marker = lock.prepared.instance;",
-            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-        ),
+        ("let marker = lock.prepared.instance;", DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
         (
             "let mut original = lock.lock(); let marker = original.acquisition;",
             DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
@@ -383,10 +332,7 @@ fn production_spin_lock_rejects_detached_authority() {
             "let original = lock.lock(); let other = std.sync.SpinLock<u32>(8); let guard: std.sync.SpinLockGuard<u32> = { lock = &other, acquisition = original.acquisition };",
             DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
         ),
-        (
-            "let mut original = lock.lock(); original.lock = &lock;",
-            DiagnosticKind::CheckingMissingMutationAuthority,
-        ),
+        ("let mut original = lock.lock(); original.lock = &lock;", DiagnosticKind::CheckingMissingMutationAuthority),
         (
             "let mut original = lock; original.prepared.storage = std.memory.uninit<std.sync.spin_lock.State<u32>>();",
             DiagnosticKind::CheckingMissingMutationAuthority,
@@ -414,10 +360,7 @@ fn production_spin_lock_rejects_detached_authority() {
 
         let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
 
-        assert!(
-            checked.diagnostics().has_errors(),
-            "accepted forged authority: {source}"
-        );
+        assert!(checked.diagnostics().has_errors(), "accepted forged authority: {source}");
 
         bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), expected);
     }
@@ -506,11 +449,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
 
         let checked = crate::test_support::source_function_lowering(&application, "production_probe");
 
-        assert!(
-            !checked.diagnostics().has_errors(),
-            "{operation}: {:?}",
-            checked.diagnostics()
-        );
+        assert!(!checked.diagnostics().has_errors(), "{operation}: {:?}", checked.diagnostics());
     }
 }
 

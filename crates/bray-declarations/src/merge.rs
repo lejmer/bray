@@ -7,8 +7,8 @@ use crate::diagnostic::{DirectiveDiagnostics, declaration_diagnostics};
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::{DeclarationName, ModulePath};
 use crate::record::{
-    ContainerKind, ContainerRecord, ContainerRecordInput, DeclarationKind, DeclarationRecord,
-    DeclarationRecordInput, ModulePartRecord, ModulePartRecordInput,
+    ContainerKind, ContainerRecord, ContainerRecordInput, DeclarationKind, DeclarationRecord, DeclarationRecordInput,
+    ModulePartRecord, ModulePartRecordInput,
 };
 use crate::result::{DeclarationChunkResult, DeclarationTableResult};
 use crate::table::DeclarationTable;
@@ -17,12 +17,7 @@ use crate::table::DeclarationTable;
 pub fn merge_declaration_chunks<'chunk>(
     chunks: impl IntoIterator<Item = &'chunk DeclarationChunkResult>,
 ) -> DeclarationTableResult {
-    merge_declaration_chunks_with_selection(
-        chunks,
-        |_| true,
-        |_| true,
-        DirectiveDiagnostics::Indeterminate,
-    )
+    merge_declaration_chunks_with_selection(chunks, |_| true, |_| true, DirectiveDiagnostics::Indeterminate)
 }
 
 /// Merges selected module contributions into one deterministic table result.
@@ -52,15 +47,10 @@ fn merge_declaration_chunks_with_selection<'chunk>(
     let ordered_chunks = source_order_chunks(chunks);
 
     for result in &ordered_chunks {
-        builder.push_chunk(
-            result.chunk(),
-            &mut include_module_part,
-            &mut include_declaration,
-        );
+        builder.push_chunk(result.chunk(), &mut include_module_part, &mut include_declaration);
     }
 
-    let chunk_diagnostics =
-        DiagnosticBag::merged_all(ordered_chunks.iter().map(|result| result.diagnostics()));
+    let chunk_diagnostics = DiagnosticBag::merged_all(ordered_chunks.iter().map(|result| result.diagnostics()));
 
     let table = builder.finish();
     let table_diagnostics = declaration_diagnostics(&table, directives);
@@ -88,8 +78,7 @@ struct TableBuilder {
 
 impl TableBuilder {
     fn new() -> Self {
-        let root_container =
-            ContainerBuilder::new(ContainerId::from_index(0), ContainerKind::Root, None, None);
+        let root_container = ContainerBuilder::new(ContainerId::from_index(0), ContainerKind::Root, None, None);
 
         Self {
             declarations: Vec::new(),
@@ -136,9 +125,7 @@ impl TableBuilder {
             child_container: Some(module_container),
         });
 
-        self.container_mut(self.root_container_id())
-            .declarations
-            .push(module_declaration);
+        self.container_mut(self.root_container_id()).declarations.push(module_declaration);
 
         let mut part_declarations = Vec::with_capacity(part.declarations.len());
 
@@ -147,30 +134,23 @@ impl TableBuilder {
                 continue;
             }
 
-            let declaration_id = self.push_discovered_declaration(
-                module_container,
-                declaration,
-                include_declaration,
-            );
+            let declaration_id = self.push_discovered_declaration(module_container, declaration, include_declaration);
 
             part_declarations.push(declaration_id);
         }
 
         let module_part_id = self.next_module_part_id();
 
-        self.module_parts
-            .push(ModulePartRecord::new(ModulePartRecordInput {
-                id: module_part_id,
-                module_container,
-                declaration: module_declaration,
-                syntax: part.syntax,
-                surface: module_part_surface,
-                declarations: part_declarations.into_boxed_slice(),
-            }));
+        self.module_parts.push(ModulePartRecord::new(ModulePartRecordInput {
+            id: module_part_id,
+            module_container,
+            declaration: module_declaration,
+            syntax: part.syntax,
+            surface: module_part_surface,
+            declarations: part_declarations.into_boxed_slice(),
+        }));
 
-        self.container_mut(module_container)
-            .module_parts
-            .push(module_part_id);
+        self.container_mut(module_container).module_parts.push(module_part_id);
     }
 
     fn push_discovered_declaration(
@@ -179,8 +159,7 @@ impl TableBuilder {
         declaration: &DiscoveredDeclaration,
         include_declaration: &mut impl FnMut(&DiscoveredDeclaration) -> bool,
     ) -> DeclarationId {
-        let child_container =
-            self.child_container_for_declaration(declaration.kind, owning_container);
+        let child_container = self.child_container_for_declaration(declaration.kind, owning_container);
 
         // Cached chunks and table records have independent immutable ownership.
         let name = declaration.name.clone();
@@ -196,9 +175,7 @@ impl TableBuilder {
             child_container,
         });
 
-        self.container_mut(owning_container)
-            .declarations
-            .push(declaration_id);
+        self.container_mut(owning_container).declarations.push(declaration_id);
 
         if let Some(child_container) = child_container {
             for child in &declaration.children {
@@ -241,21 +218,12 @@ impl TableBuilder {
         container_id
     }
 
-    fn child_container_for_declaration(
-        &mut self,
-        kind: DeclarationKind,
-        parent: ContainerId,
-    ) -> Option<ContainerId> {
+    fn child_container_for_declaration(&mut self, kind: DeclarationKind, parent: ContainerId) -> Option<ContainerId> {
         let container_kind = kind.child_container_kind()?;
 
         let container_id = self.next_container_id();
 
-        self.containers.push(ContainerBuilder::new(
-            container_id,
-            container_kind,
-            Some(parent),
-            None,
-        ));
+        self.containers.push(ContainerBuilder::new(container_id, container_kind, Some(parent), None));
 
         Some(container_id)
     }
@@ -291,11 +259,7 @@ impl TableBuilder {
         DeclarationTable::new(
             self.root_container_id(),
             self.declarations.into_boxed_slice(),
-            self.containers
-                .into_iter()
-                .map(ContainerBuilder::finish)
-                .collect::<Vec<_>>()
-                .into_boxed_slice(),
+            self.containers.into_iter().map(ContainerBuilder::finish).collect::<Vec<_>>().into_boxed_slice(),
             self.module_parts.into_boxed_slice(),
             self.module_index,
         )
@@ -312,12 +276,7 @@ struct ContainerBuilder {
 }
 
 impl ContainerBuilder {
-    fn new(
-        id: ContainerId,
-        kind: ContainerKind,
-        parent: Option<ContainerId>,
-        module_path: Option<ModulePath>,
-    ) -> Self {
+    fn new(id: ContainerId, kind: ContainerKind, parent: Option<ContainerId>, module_path: Option<ModulePath>) -> Self {
         Self {
             id,
             kind,
@@ -351,24 +310,16 @@ mod tests {
     use crate::discover_source_unit_declarations;
     use crate::name::ModulePath;
     use crate::record::{ContainerKind, DeclarationKind};
-    use crate::test_support::{
-        parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test,
-    };
+    use crate::test_support::{parse_recovered_source_unit_for_test, parse_valid_source_unit_for_test};
 
     #[test]
     fn merge_combines_multiple_source_units_that_contribute_to_one_module() {
-        let sources = source_store([
-            "module core.io;\nfunc read() {}\n",
-            "module core.io {\nconst Size: Int = 1;\n}\n",
-        ]);
+        let sources =
+            source_store(["module core.io;\nfunc read() {}\n", "module core.io {\nconst Size: Int = 1;\n}\n"]);
 
-        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 1,
-        )));
+        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let forward = merge_table_for_test([&first, &second]);
         let reverse = merge_table_for_test([&second, &first]);
@@ -385,46 +336,25 @@ mod tests {
         assert_eq!(forward.module_containers().count(), 1);
         assert_eq!(module.module_parts().len(), 2);
 
-        let declaration_kinds = module
-            .declarations()
-            .iter()
-            .map(|id| declaration_kind(&forward, *id))
-            .collect::<Vec<_>>();
+        let declaration_kinds =
+            module.declarations().iter().map(|id| declaration_kind(&forward, *id)).collect::<Vec<_>>();
 
-        assert_eq!(
-            declaration_kinds,
-            [DeclarationKind::Function, DeclarationKind::Constant]
-        );
+        assert_eq!(declaration_kinds, [DeclarationKind::Function, DeclarationKind::Constant]);
 
-        let part_source_ids = module
-            .module_parts()
-            .iter()
-            .map(|id| module_part_source_id(&forward, *id))
-            .collect::<Vec<_>>();
+        let part_source_ids =
+            module.module_parts().iter().map(|id| module_part_source_id(&forward, *id)).collect::<Vec<_>>();
 
-        assert_eq!(
-            part_source_ids,
-            [
-                source(&sources, 0).source_id(),
-                source(&sources, 1).source_id()
-            ]
-        );
+        assert_eq!(part_source_ids, [source(&sources, 0).source_id(), source(&sources, 1).source_id()]);
     }
 
     #[test]
     fn selected_merge_retains_only_enabled_module_contributions() {
-        let sources = source_store([
-            "module app.enabled;\nfunc present() {}\n",
-            "module app.disabled;\nfunc absent() {}\n",
-        ]);
+        let sources =
+            source_store(["module app.enabled;\nfunc present() {}\n", "module app.disabled;\nfunc absent() {}\n"]);
 
-        let enabled = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let enabled = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let disabled = discover_source_unit_declarations(&parse_valid_source_unit_for_test(
-            source(&sources, 1),
-        ));
+        let disabled = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let result = merge_selected_declaration_chunks(
             [&disabled, &enabled],
@@ -444,12 +374,7 @@ mod tests {
 
         assert_eq!(names, ["present"]);
 
-        assert!(
-            result
-                .table()
-                .module_container(&ModulePath::new(["app", "disabled"]))
-                .is_none()
-        );
+        assert!(result.table().module_container(&ModulePath::new(["app", "disabled"])).is_none());
     }
 
     #[test]
@@ -462,18 +387,12 @@ mod tests {
             "func duplicate() {}\n",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.kind())
-                .collect::<Vec<_>>(),
+            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
             [DiagnosticKind::DeclarationDuplicateName]
         );
     }
@@ -485,9 +404,7 @@ mod tests {
             "module core { impl Point { func translate() {} } }",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let table = merge_table_for_test([&chunk]);
 
@@ -496,10 +413,7 @@ mod tests {
             None => panic!("expected core module container"),
         };
 
-        assert_eq!(
-            module.module_parts(),
-            [crate::ModulePartId::new(0), crate::ModulePartId::new(1)]
-        );
+        assert_eq!(module.module_parts(), [crate::ModulePartId::new(0), crate::ModulePartId::new(1)]);
 
         assert_eq!(
             module
@@ -507,22 +421,12 @@ mod tests {
                 .iter()
                 .map(|id| table.module_part(*id).map(|part| part.syntax_kind()))
                 .collect::<Vec<_>>(),
-            [
-                Some(SyntaxKind::BlockModuleDeclaration),
-                Some(SyntaxKind::BlockModuleDeclaration)
-            ]
+            [Some(SyntaxKind::BlockModuleDeclaration), Some(SyntaxKind::BlockModuleDeclaration)]
         );
 
         assert_eq!(
-            module
-                .declarations()
-                .iter()
-                .map(|id| declaration_kind(&table, *id))
-                .collect::<Vec<_>>(),
-            [
-                DeclarationKind::Struct,
-                DeclarationKind::InherentImplementation
-            ]
+            module.declarations().iter().map(|id| declaration_kind(&table, *id)).collect::<Vec<_>>(),
+            [DeclarationKind::Struct, DeclarationKind::InherentImplementation]
         );
     }
 
@@ -533,13 +437,9 @@ mod tests {
             "module core; union Maybe { Some(value: Int); }\n",
         ]);
 
-        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 1,
-        )));
+        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let forward = merge_table_for_test([&first, &second]);
         let reverse = merge_table_for_test([&second, &first]);
@@ -552,40 +452,22 @@ mod tests {
         };
 
         let [struct_id, union_id] = module.declarations() else {
-            panic!(
-                "expected struct and union declarations: {:?}",
-                module.declarations()
-            );
+            panic!("expected struct and union declarations: {:?}", module.declarations());
         };
 
-        assert_eq!(
-            child_container_kind(&forward, *struct_id),
-            Some(ContainerKind::Type)
-        );
+        assert_eq!(child_container_kind(&forward, *struct_id), Some(ContainerKind::Type));
 
-        assert_eq!(
-            child_declaration_kinds(&forward, *struct_id),
-            [DeclarationKind::StructField]
-        );
+        assert_eq!(child_declaration_kinds(&forward, *struct_id), [DeclarationKind::StructField]);
 
-        assert_eq!(
-            child_container_kind(&forward, *union_id),
-            Some(ContainerKind::Type)
-        );
+        assert_eq!(child_container_kind(&forward, *union_id), Some(ContainerKind::Type));
 
         let [variant_id] = child_declaration_ids(&forward, *union_id) else {
             panic!("expected one union variant");
         };
 
-        assert_eq!(
-            child_container_kind(&forward, *variant_id),
-            Some(ContainerKind::Variant)
-        );
+        assert_eq!(child_container_kind(&forward, *variant_id), Some(ContainerKind::Variant));
 
-        assert_eq!(
-            child_declaration_kinds(&forward, *variant_id),
-            [DeclarationKind::UnionPayloadField]
-        );
+        assert_eq!(child_declaration_kinds(&forward, *variant_id), [DeclarationKind::UnionPayloadField]);
     }
 
     #[test]
@@ -595,13 +477,10 @@ mod tests {
             "module core { union Maybe { Some(value: Int); } }\n",
         ]);
 
-        let source_unit_part = discover_source_unit_declarations(
-            &parse_valid_source_unit_for_test(source(&sources, 0)),
-        );
+        let source_unit_part =
+            discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let block_part = discover_source_unit_declarations(&parse_valid_source_unit_for_test(
-            source(&sources, 1),
-        ));
+        let block_part = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let forward = merge_table_for_test([&source_unit_part, &block_part]);
         let reverse = merge_table_for_test([&block_part, &source_unit_part]);
@@ -612,11 +491,7 @@ mod tests {
             forward
                 .declarations()
                 .iter()
-                .map(|declaration| (
-                    declaration.id().raw(),
-                    declaration.kind(),
-                    declaration.owning_container().raw()
-                ))
+                .map(|declaration| (declaration.id().raw(), declaration.kind(), declaration.owning_container().raw()))
                 .collect::<Vec<_>>(),
             [
                 (0, DeclarationKind::Module, 0),
@@ -634,11 +509,7 @@ mod tests {
                 .containers()
                 .iter()
                 .map(|container| {
-                    (
-                        container.id().raw(),
-                        container.kind(),
-                        container.parent().map(crate::ContainerId::raw),
-                    )
+                    (container.id().raw(), container.kind(), container.parent().map(crate::ContainerId::raw))
                 })
                 .collect::<Vec<_>>(),
             [
@@ -654,18 +525,9 @@ mod tests {
             forward
                 .module_parts()
                 .iter()
-                .map(|part| {
-                    (
-                        part.id().raw(),
-                        part.syntax_kind(),
-                        part.module_container().raw(),
-                    )
-                })
+                .map(|part| { (part.id().raw(), part.syntax_kind(), part.module_container().raw(),) })
                 .collect::<Vec<_>>(),
-            [
-                (0, SyntaxKind::SourceUnitModuleDeclaration, 1),
-                (1, SyntaxKind::BlockModuleDeclaration, 1),
-            ]
+            [(0, SyntaxKind::SourceUnitModuleDeclaration, 1), (1, SyntaxKind::BlockModuleDeclaration, 1),]
         );
     }
 
@@ -675,8 +537,7 @@ mod tests {
         let sources = source_store([source_text]);
         let snapshot = source(&sources, 0);
 
-        let chunk =
-            discover_source_unit_declarations(&parse_recovered_source_unit_for_test(snapshot));
+        let chunk = discover_source_unit_declarations(&parse_recovered_source_unit_for_test(snapshot));
 
         let table = merge_table_for_test([&chunk]);
 
@@ -686,10 +547,7 @@ mod tests {
         };
 
         let [struct_id, using_id] = module.declarations() else {
-            panic!(
-                "expected recovered struct and following using declaration: {:?}",
-                module.declarations()
-            );
+            panic!("expected recovered struct and following using declaration: {:?}", module.declarations());
         };
 
         let struct_declaration = match table.declaration(*struct_id) {
@@ -702,12 +560,7 @@ mod tests {
             None => panic!("using declaration ID should exist"),
         };
 
-        assert_eq!(
-            struct_declaration
-                .name()
-                .and_then(crate::DeclarationName::as_identifier),
-            Some("Point")
-        );
+        assert_eq!(struct_declaration.name().and_then(crate::DeclarationName::as_identifier), Some("Point"));
 
         assert_eq!(
             struct_declaration.syntax_anchor().full_range(),
@@ -717,10 +570,7 @@ mod tests {
         assert!(struct_declaration.is_recovered());
         assert_eq!(struct_declaration.owning_container(), module.id());
 
-        assert_eq!(
-            child_container_kind(&table, *struct_id),
-            Some(ContainerKind::Type)
-        );
+        assert_eq!(child_container_kind(&table, *struct_id), Some(ContainerKind::Type));
 
         assert_eq!(using_declaration.kind(), DeclarationKind::Using);
 
@@ -743,9 +593,7 @@ mod tests {
             "impl Resource { type Item = Element; const Size: Int = 1; construct() -> Self {} exit() {} func make() {} }",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let table = merge_table_for_test([&chunk]);
 
@@ -755,33 +603,17 @@ mod tests {
         };
 
         assert_eq!(
-            module
-                .declarations()
-                .iter()
-                .filter_map(|id| child_container_kind(&table, *id))
-                .collect::<Vec<_>>(),
-            [
-                ContainerKind::Type,
-                ContainerKind::Type,
-                ContainerKind::Trait,
-                ContainerKind::Implementation
-            ]
+            module.declarations().iter().filter_map(|id| child_container_kind(&table, *id)).collect::<Vec<_>>(),
+            [ContainerKind::Type, ContainerKind::Type, ContainerKind::Trait, ContainerKind::Implementation]
         );
 
         let [struct_id, union_id, trait_id, implementation_id] = module.declarations() else {
-            panic!(
-                "expected four module declarations: {:?}",
-                module.declarations()
-            );
+            panic!("expected four module declarations: {:?}", module.declarations());
         };
 
         assert_eq!(
             child_declaration_kinds(&table, *struct_id),
-            [
-                DeclarationKind::StructField,
-                DeclarationKind::TypeConstructorMember,
-                DeclarationKind::TypeCallableMember,
-            ]
+            [DeclarationKind::StructField, DeclarationKind::TypeConstructorMember, DeclarationKind::TypeCallableMember,]
         );
 
         assert_eq!(
@@ -810,10 +642,7 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            child_identifier_names(&table, *struct_id),
-            ["value", "make"]
-        );
+        assert_eq!(child_identifier_names(&table, *struct_id), ["value", "make"]);
 
         assert_eq!(
             child_keyword_names(&table, *implementation_id),
@@ -828,13 +657,9 @@ mod tests {
             "module core;\nimpl Point { func translate() {} }\n",
         ]);
 
-        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
-        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 1,
-        )));
+        let second = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 1)));
 
         let table = merge_table_for_test([&first, &second]);
 
@@ -844,23 +669,14 @@ mod tests {
         };
 
         let [struct_id, implementation_id] = module.declarations() else {
-            panic!(
-                "expected two module declarations: {:?}",
-                module.declarations()
-            );
+            panic!("expected two module declarations: {:?}", module.declarations());
         };
 
         assert_eq!(module.module_parts().len(), 2);
 
-        assert_eq!(
-            child_declaration_kinds(&table, *struct_id),
-            [DeclarationKind::StructField]
-        );
+        assert_eq!(child_declaration_kinds(&table, *struct_id), [DeclarationKind::StructField]);
 
-        assert_eq!(
-            child_declaration_kinds(&table, *implementation_id),
-            [DeclarationKind::TypeCallableMember]
-        );
+        assert_eq!(child_declaration_kinds(&table, *implementation_id), [DeclarationKind::TypeCallableMember]);
     }
 
     #[test]
@@ -872,9 +688,7 @@ mod tests {
             "union Maybe { Some(value: Int, fallback: Int); }",
         )]);
 
-        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(
-            &sources, 0,
-        )));
+        let chunk = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
         let table = merge_table_for_test([&chunk]);
 
@@ -884,21 +698,12 @@ mod tests {
         };
 
         let [function_id, predicate_id, union_id] = module.declarations() else {
-            panic!(
-                "expected three module declarations: {:?}",
-                module.declarations()
-            );
+            panic!("expected three module declarations: {:?}", module.declarations());
         };
 
-        assert_eq!(
-            child_container_kind(&table, *function_id),
-            Some(ContainerKind::Signature)
-        );
+        assert_eq!(child_container_kind(&table, *function_id), Some(ContainerKind::Signature));
 
-        assert_eq!(
-            child_container_kind(&table, *predicate_id),
-            Some(ContainerKind::Signature)
-        );
+        assert_eq!(child_container_kind(&table, *predicate_id), Some(ContainerKind::Signature));
 
         assert_eq!(
             child_declaration_kinds(&table, *function_id),
@@ -909,10 +714,7 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            child_identifier_names(&table, *function_id),
-            ["T", "N", "value"]
-        );
+        assert_eq!(child_identifier_names(&table, *function_id), ["T", "N", "value"]);
 
         assert_eq!(
             child_declaration_kinds(&table, *predicate_id),
@@ -923,32 +725,20 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            child_identifier_names(&table, *predicate_id),
-            ["T", "N", "value"]
-        );
+        assert_eq!(child_identifier_names(&table, *predicate_id), ["T", "N", "value"]);
 
         let [variant_id] = child_declaration_ids(&table, *union_id) else {
             panic!("expected one union variant");
         };
 
-        assert_eq!(
-            child_container_kind(&table, *variant_id),
-            Some(ContainerKind::Variant)
-        );
+        assert_eq!(child_container_kind(&table, *variant_id), Some(ContainerKind::Variant));
 
         assert_eq!(
             child_declaration_kinds(&table, *variant_id),
-            [
-                DeclarationKind::UnionPayloadField,
-                DeclarationKind::UnionPayloadField
-            ]
+            [DeclarationKind::UnionPayloadField, DeclarationKind::UnionPayloadField]
         );
 
-        assert_eq!(
-            child_identifier_names(&table, *variant_id),
-            ["value", "fallback"]
-        );
+        assert_eq!(child_identifier_names(&table, *variant_id), ["value", "fallback"]);
     }
 
     #[test]
@@ -981,38 +771,20 @@ mod tests {
             None => panic!("module declaration ID should exist"),
         };
 
-        assert_eq!(
-            module_part.syntax_anchor().source_id(),
-            snapshot.source_id()
-        );
+        assert_eq!(module_part.syntax_anchor().source_id(), snapshot.source_id());
 
-        assert_eq!(
-            module_part.syntax_anchor().syntax_kind(),
-            SyntaxKind::SourceUnitModuleDeclaration
-        );
+        assert_eq!(module_part.syntax_anchor().syntax_kind(), SyntaxKind::SourceUnitModuleDeclaration);
 
-        assert_eq!(
-            module_declaration.syntax_anchor(),
-            module_part.syntax_anchor()
-        );
+        assert_eq!(module_declaration.syntax_anchor(), module_part.syntax_anchor());
 
         assert_eq!(module_declaration.surface(), module_part.surface());
 
-        assert_eq!(
-            module_part.surface().visibility(),
-            Some(SyntaxKind::InternalKeyword)
-        );
+        assert_eq!(module_part.surface().visibility(), Some(SyntaxKind::InternalKeyword));
 
-        assert_eq!(
-            anchor_kinds(module_part.surface().directives()),
-            [SyntaxKind::TestDirective]
-        );
+        assert_eq!(anchor_kinds(module_part.surface().directives()), [SyntaxKind::TestDirective]);
 
         let [struct_id] = module.declarations() else {
-            panic!(
-                "expected one module declaration: {:?}",
-                module.declarations()
-            );
+            panic!("expected one module declaration: {:?}", module.declarations());
         };
 
         let struct_declaration = match table.declaration(*struct_id) {
@@ -1020,20 +792,11 @@ mod tests {
             None => panic!("struct declaration ID should exist"),
         };
 
-        assert_eq!(
-            struct_declaration.syntax_kind(),
-            SyntaxKind::StructDeclaration
-        );
+        assert_eq!(struct_declaration.syntax_kind(), SyntaxKind::StructDeclaration);
 
-        assert_eq!(
-            struct_declaration.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(struct_declaration.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(
-            anchor_kinds(struct_declaration.surface().directives()),
-            [SyntaxKind::CopyDirective]
-        );
+        assert_eq!(anchor_kinds(struct_declaration.surface().directives()), [SyntaxKind::CopyDirective]);
 
         let [field_id] = child_declaration_ids(&table, *struct_id) else {
             panic!("expected one struct field");
@@ -1044,28 +807,19 @@ mod tests {
             None => panic!("field declaration ID should exist"),
         };
 
-        assert_eq!(
-            field.surface().visibility(),
-            Some(SyntaxKind::PublicKeyword)
-        );
+        assert_eq!(field.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
         assert_eq!(field.surface().modifiers(), &[SyntaxKind::MutKeyword]);
     }
 
-    fn declaration_kind(
-        table: &crate::DeclarationTable,
-        id: crate::DeclarationId,
-    ) -> DeclarationKind {
+    fn declaration_kind(table: &crate::DeclarationTable, id: crate::DeclarationId) -> DeclarationKind {
         match table.declaration(id) {
             Some(declaration) => declaration.kind(),
             None => panic!("declaration ID should exist: {id:?}"),
         }
     }
 
-    fn module_part_source_id(
-        table: &crate::DeclarationTable,
-        id: crate::ModulePartId,
-    ) -> bray_source::SourceId {
+    fn module_part_source_id(table: &crate::DeclarationTable, id: crate::ModulePartId) -> bray_source::SourceId {
         match table.module_part(id) {
             Some(part) => part.source_id(),
             None => panic!("module part ID should exist: {id:?}"),
@@ -1093,26 +847,17 @@ mod tests {
         table: &crate::DeclarationTable,
         declaration_id: crate::DeclarationId,
     ) -> Vec<DeclarationKind> {
-        child_declaration_ids(table, declaration_id)
-            .iter()
-            .map(|id| declaration_kind(table, *id))
-            .collect()
+        child_declaration_ids(table, declaration_id).iter().map(|id| declaration_kind(table, *id)).collect()
     }
 
-    fn child_identifier_names(
-        table: &crate::DeclarationTable,
-        declaration_id: crate::DeclarationId,
-    ) -> Vec<&str> {
+    fn child_identifier_names(table: &crate::DeclarationTable, declaration_id: crate::DeclarationId) -> Vec<&str> {
         child_declaration_ids(table, declaration_id)
             .iter()
             .filter_map(|id| declaration_identifier_name(table, *id))
             .collect()
     }
 
-    fn child_keyword_names(
-        table: &crate::DeclarationTable,
-        declaration_id: crate::DeclarationId,
-    ) -> Vec<SyntaxKind> {
+    fn child_keyword_names(table: &crate::DeclarationTable, declaration_id: crate::DeclarationId) -> Vec<SyntaxKind> {
         child_declaration_ids(table, declaration_id)
             .iter()
             .filter_map(|id| declaration_keyword_name(table, *id))
@@ -1148,9 +893,7 @@ mod tests {
             None => panic!("declaration ID should exist: {declaration_id:?}"),
         };
 
-        declaration
-            .name()
-            .and_then(crate::DeclarationName::as_identifier)
+        declaration.name().and_then(crate::DeclarationName::as_identifier)
     }
 
     fn declaration_keyword_name(
@@ -1162,9 +905,7 @@ mod tests {
             None => panic!("declaration ID should exist: {declaration_id:?}"),
         };
 
-        declaration
-            .name()
-            .and_then(crate::DeclarationName::as_keyword)
+        declaration.name().and_then(crate::DeclarationName::as_keyword)
     }
 
     fn anchor_kinds(anchors: &[crate::SyntaxAnchor]) -> Vec<SyntaxKind> {

@@ -1,12 +1,10 @@
 use crate::record::{
     CallableParameterDefaultProviderSymbol, ModuleSymbol, PackageSymbol, ReceiverParameterSymbol,
-    StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
-    for_each_declaration_symbol,
+    StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol, for_each_declaration_symbol,
 };
 use crate::{
-    AnySymbolId, CallableParameterDefaultProviderSymbolId, ExactSymbolId, ModuleSymbolId,
-    PackageSymbolId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, SymbolKey,
-    UnionPayloadDefaultProviderSymbolId,
+    AnySymbolId, CallableParameterDefaultProviderSymbolId, ExactSymbolId, ModuleSymbolId, PackageSymbolId,
+    ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, SymbolKey, UnionPayloadDefaultProviderSymbolId,
 };
 
 /// Associates one exact symbol ID category with its canonical immutable record type.

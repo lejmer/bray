@@ -53,9 +53,11 @@ impl ExecutionOutput {
         storage: &bray_bound_tree::BoundCallStorage,
         rows: &[bray_symbols::CapturedValueOutcome],
     ) -> Vec<bray_bound_tree::BoundCallReference> {
-        storage.reference_outputs(rows.iter().enumerate().filter_map(|(index, row)| {
-            selected.is_none_or(|selected| selected.admits_source(index)).then_some(row)
-        }))
+        storage.reference_outputs(
+            rows.iter().enumerate().filter_map(|(index, row)| {
+                selected.is_none_or(|selected| selected.admits_source(index)).then_some(row)
+            }),
+        )
     }
 }
 
@@ -64,13 +66,19 @@ impl ExecutionOutput {
 pub(crate) struct ExecutionOutputs(pub(crate) Arc<[ExecutionOutput]>);
 
 impl ExecutionOutputs {
-    pub(crate) fn retire_storage(&mut self, retirements: &[(bray_bound_tree::StorageTarget, bray_bound_tree::StorageValueRetirement)]) {
-        if self.0.is_empty() || retirements.is_empty() { return; }
+    pub(crate) fn retire_storage(
+        &mut self,
+        retirements: &[(bray_bound_tree::StorageTarget, bray_bound_tree::StorageValueRetirement)],
+    ) {
+        if self.0.is_empty() || retirements.is_empty() {
+            return;
+        }
 
         let mut retire = Condition::retiring_storage(retirements);
 
         if self.conditions().any(|value| !std::ptr::eq(retire(value).kind(), value.kind())) {
-            *self = self.try_map(|value| Ok::<_, std::convert::Infallible>(retire(value)))
+            *self = self
+                .try_map(|value| Ok::<_, std::convert::Infallible>(retire(value)))
                 .expect("retirement of captured writes is infallible");
         }
     }
@@ -89,13 +97,27 @@ impl ExecutionOutputs {
     }
 
     pub(crate) fn try_map<E>(&self, mut map: impl FnMut(&Condition) -> Result<Condition, E>) -> Result<Self, E> {
-        Ok(Self(self.0.iter().map(|row| Ok(ExecutionOutput {
-            sources: row.sources.clone(),
-            guard: match &row.guard { OutputGuard::Bound(value) => OutputGuard::Bound(map(value)?), formal => formal.clone() },
-            carriers: Arc::clone(&row.carriers),
-            ownership: row.ownership.clone(),
-            writes: row.writes.iter().map(|(key, value)| Ok((key.clone(), map(value)?))).collect::<Result<_, E>>()?,
-        })).collect::<Result<_, E>>()?))
+        Ok(Self(
+            self.0
+                .iter()
+                .map(|row| {
+                    Ok(ExecutionOutput {
+                        sources: row.sources.clone(),
+                        guard: match &row.guard {
+                            OutputGuard::Bound(value) => OutputGuard::Bound(map(value)?),
+                            formal => formal.clone(),
+                        },
+                        carriers: Arc::clone(&row.carriers),
+                        ownership: row.ownership.clone(),
+                        writes: row
+                            .writes
+                            .iter()
+                            .map(|(key, value)| Ok((key.clone(), map(value)?)))
+                            .collect::<Result<_, E>>()?,
+                    })
+                })
+                .collect::<Result<_, E>>()?,
+        ))
     }
 
     pub(crate) fn reachable_rows(&self) -> impl Clone + Iterator<Item = &ExecutionOutput> {
@@ -120,18 +142,19 @@ impl ExecutionOutputs {
     }
 
     pub(crate) fn possible_region_values(&self) -> impl Iterator<Item = (&bray_bound_tree::StorageTarget, &Condition)> {
-        self.reachable_rows().flat_map(|row| &row.writes).filter_map(|(destination, value)| {
-            match destination {
-                Destination::Region { target, .. } => Some((target, value)),
-                _ => None,
-            }
+        self.reachable_rows().flat_map(|row| &row.writes).filter_map(|(destination, value)| match destination {
+            Destination::Region { target, .. } => Some((target, value)),
+            _ => None,
         })
     }
 
     pub(crate) fn destinations(&self) -> impl Iterator<Item = &Destination> {
         let mut rows = self.reachable_rows();
 
-        rows.next().into_iter().flat_map(|row| row.writes.keys()).filter(|key| !matches!(key, Destination::Region { .. }))
+        rows.next()
+            .into_iter()
+            .flat_map(|row| row.writes.keys())
+            .filter(|key| !matches!(key, Destination::Region { .. }))
             .filter(move |destination| rows.clone().all(|row| row.writes.contains_key(*destination)))
     }
 
@@ -145,7 +168,14 @@ impl ExecutionOutputs {
 
     pub(crate) fn publish(&mut self, destination: Destination, value: Condition) {
         if self.0.is_empty() {
-            self.0 = [ExecutionOutput { sources: None, guard: OutputGuard::Bound(Condition::boolean(true)), carriers: Arc::default(), ownership: Default::default(), writes: [(destination, value)].into() }].into();
+            self.0 = [ExecutionOutput {
+                sources: None,
+                guard: OutputGuard::Bound(Condition::boolean(true)),
+                carriers: Arc::default(),
+                ownership: Default::default(),
+                writes: [(destination, value)].into(),
+            }]
+            .into();
         } else {
             for row in Arc::make_mut(&mut self.0) {
                 row.writes.insert(destination.clone(), value.clone());
@@ -154,19 +184,30 @@ impl ExecutionOutputs {
     }
 
     pub(crate) fn intersect(&mut self, incoming: &Self, proofs: (&ExecutionProof<'_>, &ExecutionProof<'_>)) -> bool {
-        if self == incoming { return false; }
+        if self == incoming {
+            return false;
+        }
 
         // A join of distinct admissions retains only writes established on each path.
         // Rows with the same formal guard remain separate until their own completion.
         let mut rows = Vec::new();
 
-        if self.0.len() == incoming.0.len() && self.0.iter().zip(incoming.0.iter()).all(|(a,b)| a.guard == b.guard) {
+        if self.0.len() == incoming.0.len() && self.0.iter().zip(incoming.0.iter()).all(|(a, b)| a.guard == b.guard) {
             for (left, right) in self.0.iter().zip(incoming.0.iter()) {
-                let mut writes: BTreeMap<_, _> = left.writes.iter().filter_map(|(key, value)| {
-                    let other = right.writes.get(key)?;
+                let mut writes: BTreeMap<_, _> = left
+                    .writes
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        let other = right.writes.get(key)?;
 
-                    Some((key.clone(), common_components(value, other, None, proofs, &mut Vec::new(), &mut { Condition::WORK_LIMIT })))
-                }).collect();
+                        Some((
+                            key.clone(),
+                            common_components(value, other, None, proofs, &mut Vec::new(), &mut {
+                                Condition::WORK_LIMIT
+                            }),
+                        ))
+                    })
+                    .collect();
 
                 for (key, value) in left.writes.iter().chain(&right.writes) {
                     if matches!(key, Destination::Region { .. }) {
@@ -174,47 +215,78 @@ impl ExecutionOutputs {
                     }
                 }
 
-                let ownership = bray_symbols::DependencyOwnedResult::choice([left.ownership.clone(), right.ownership.clone()]);
-                let carriers = bray_symbols::DependencyWitnessCarrier::common([&left.carriers, &right.carriers].into_iter());
+                let ownership =
+                    bray_symbols::DependencyOwnedResult::choice([left.ownership.clone(), right.ownership.clone()]);
+
+                let carriers =
+                    bray_symbols::DependencyWitnessCarrier::common([&left.carriers, &right.carriers].into_iter());
 
                 let sources = merged_sources([left, right]);
 
-                rows.push(ExecutionOutput { sources, guard: left.guard.clone(), carriers, ownership, writes });
+                rows.push(ExecutionOutput {
+                    sources,
+                    guard: left.guard.clone(),
+                    carriers,
+                    ownership,
+                    writes,
+                });
             }
         } else {
             let common = |table: &Self, key: &Destination, proof| {
                 let mut values = table.reachable_rows().map(|row| row.writes.get(key));
 
-                values.next()?.cloned().and_then(|first| values.try_fold(first, |value, other|
-                    Some(common_components(&value, other?, None, (proof, proof), &mut Vec::new(), &mut { Condition::WORK_LIMIT }))))
+                values.next()?.cloned().and_then(|first| {
+                    values.try_fold(first, |value, other| {
+                        Some(common_components(&value, other?, None, (proof, proof), &mut Vec::new(), &mut {
+                            Condition::WORK_LIMIT
+                        }))
+                    })
+                })
             };
 
-            let mut writes: BTreeMap<_, _> = self.destinations().filter_map(|key| {
-                let left = common(self, key, proofs.0)?;
-                let right = common(incoming, key, proofs.1)?;
+            let mut writes: BTreeMap<_, _> = self
+                .destinations()
+                .filter_map(|key| {
+                    let left = common(self, key, proofs.0)?;
+                    let right = common(incoming, key, proofs.1)?;
 
-                Some((key.clone(), common_components(&left, &right, None, proofs, &mut Vec::new(), &mut { Condition::WORK_LIMIT })))
-            }).collect();
+                    Some((
+                        key.clone(),
+                        common_components(&left, &right, None, proofs, &mut Vec::new(), &mut { Condition::WORK_LIMIT }),
+                    ))
+                })
+                .collect();
 
-            for (row, proof) in self.reachable_rows().map(|row| (row, proofs.0))
-                .chain(incoming.reachable_rows().map(|row| (row, proofs.1))) {
+            for (row, proof) in self
+                .reachable_rows()
+                .map(|row| (row, proofs.0))
+                .chain(incoming.reachable_rows().map(|row| (row, proofs.1)))
+            {
                 for (key, value) in &row.writes {
                     if matches!(key, Destination::Region { .. }) {
-                        writes.entry(key.clone()).and_modify(|previous| {
-                            *previous = common_components(previous, value, None, (proof, proof), &mut Vec::new(), &mut { Condition::WORK_LIMIT });
-                        }).or_insert_with(|| value.clone());
+                        writes
+                            .entry(key.clone())
+                            .and_modify(|previous| {
+                                *previous =
+                                    common_components(previous, value, None, (proof, proof), &mut Vec::new(), &mut {
+                                        Condition::WORK_LIMIT
+                                    });
+                            })
+                            .or_insert_with(|| value.clone());
                     }
                 }
             }
 
-            let ownership = |table: &Self| bray_symbols::DependencyOwnedResult::choice(table.reachable_rows().map(|row| row.ownership.clone()));
+            let ownership = |table: &Self| {
+                bray_symbols::DependencyOwnedResult::choice(table.reachable_rows().map(|row| row.ownership.clone()))
+            };
 
             let carriers = if self.0.is_empty() || incoming.0.is_empty() {
                 // An opaque completion establishes no witness, even when every known row has one.
                 Arc::default()
             } else {
                 bray_symbols::DependencyWitnessCarrier::common(
-                    self.reachable_rows().chain(incoming.reachable_rows()).map(|row| &row.carriers)
+                    self.reachable_rows().chain(incoming.reachable_rows()).map(|row| &row.carriers),
                 )
             };
 
@@ -226,13 +298,20 @@ impl ExecutionOutputs {
 
             let guard = OutputGuard::Bound(Condition::boolean(sources.as_deref() != Some(&[])));
 
-            rows.push(ExecutionOutput { sources, guard, carriers,
-                ownership: bray_symbols::DependencyOwnedResult::choice([ownership(self), ownership(incoming)]), writes });
+            rows.push(ExecutionOutput {
+                sources,
+                guard,
+                carriers,
+                ownership: bray_symbols::DependencyOwnedResult::choice([ownership(self), ownership(incoming)]),
+                writes,
+            });
         }
 
         let changed = self.0.as_ref() != rows;
 
-        if changed { self.0 = rows.into(); }
+        if changed {
+            self.0 = rows.into();
+        }
 
         changed
     }
@@ -268,10 +347,7 @@ mod tests {
         let proof = cache.ordinary_proof(&assumptions);
         let mut outputs = ExecutionOutputs([row(0, false), row(1, true), row(2, false)].into());
 
-        outputs.intersect(
-            &ExecutionOutputs([row(0, false), row(1, false), row(2, true)].into()),
-            (&proof, &proof),
-        );
+        outputs.intersect(&ExecutionOutputs([row(0, false), row(1, false), row(2, true)].into()), (&proof, &proof));
 
         assert!(!outputs.is_admitted(0));
         assert!(outputs.is_admitted(1));
@@ -282,7 +358,8 @@ mod tests {
     fn an_opaque_outcome_does_not_carry_another_outcomes_witness() {
         let values = crate::test_support::semantic_values();
 
-        let condition = values.intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
+        let condition = values
+            .intern_constant_term(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
             .expect("fixture term belongs to its semantic store");
 
         let row = ExecutionOutput {

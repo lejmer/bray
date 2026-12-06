@@ -33,18 +33,13 @@ fn indexed_constant_templates_evaluate_after_import() {
 
         let provider = compilation(&format!("module api;\n{declaration}"));
 
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{expression}: {:?}",
-            provider.check_diagnostics()
-        );
+        assert!(!provider.check_diagnostics().has_errors(), "{expression}: {:?}", provider.check_diagnostics());
 
         let body = format!("const result: i32 = selected([19, 37], {start}, {end});");
         let source = compilation(&format!("module api;\n{declaration}\n{body}"));
         let bundle = export(&provider);
 
-        let interface =
-            encode_package_interface(bundle).expect("fixture package interface must encode");
+        let interface = encode_package_interface(bundle).expect("fixture package interface must encode");
 
         let implementation = PackageImplementationArtifact::try_from_export_bundle(
             &interface,
@@ -53,8 +48,8 @@ fn indexed_constant_templates_evaluate_after_import() {
         )
         .expect("fixture from export bundle must succeed");
 
-        let dependency = execution_dependency(&provider)
-            .with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
+        let dependency =
+            execution_dependency(&provider).with_implementation_artifact("provider.brayimpl", Arc::new(implementation));
 
         let imported = crate::test_support::compilation_with_dependencies(
             &format!(
@@ -80,10 +75,7 @@ fn indexed_constant_templates_evaluate_after_import() {
 
             let result = super::fixtures::source_constant_value(consumer, "result");
 
-            assert_eq!(
-                result.kind(),
-                &ConstantValueKind::Integer(IntegerConstant::from_u64(37))
-            );
+            assert_eq!(result.kind(), &ConstantValueKind::Integer(IntegerConstant::from_u64(37)));
         }
     }
 }
@@ -92,34 +84,10 @@ fn indexed_constant_templates_evaluate_after_import() {
 fn custom_index_templates_preserve_selected_calls_and_capabilities() {
     for (protocol, method, selector, cap, parameters) in [
         ("ElementIndex", "index", "start", "", "pos selector: &i32"),
-        (
-            "MutableElementIndex",
-            "index",
-            "start",
-            "mut ",
-            "pos selector: &i32",
-        ),
-        (
-            "SliceIndex",
-            "slice",
-            "start..",
-            "",
-            "pos start: i32?, pos end: i32?",
-        ),
-        (
-            "SliceIndex",
-            "slice",
-            "..end",
-            "",
-            "pos start: i32?, pos end: i32?",
-        ),
-        (
-            "MutableSliceIndex",
-            "slice",
-            "start..end",
-            "mut ",
-            "pos start: i32?, pos end: i32?",
-        ),
+        ("MutableElementIndex", "index", "start", "mut ", "pos selector: &i32"),
+        ("SliceIndex", "slice", "start..", "", "pos start: i32?, pos end: i32?"),
+        ("SliceIndex", "slice", "..end", "", "pos start: i32?, pos end: i32?"),
+        ("MutableSliceIndex", "slice", "start..end", "mut ", "pos start: i32?, pos end: i32?"),
     ] {
         let declaration = format!(
             r#"
@@ -135,11 +103,7 @@ fn custom_index_templates_preserve_selected_calls_and_capabilities() {
 
         let provider = compilation(&format!("module api;\n{declaration}"));
 
-        assert!(
-            !provider.check_diagnostics().has_errors(),
-            "{protocol}: {:?}",
-            provider.check_diagnostics()
-        );
+        assert!(!provider.check_diagnostics().has_errors(), "{protocol}: {:?}", provider.check_diagnostics());
 
         let operations = export(&provider)
             .semantics()
@@ -158,10 +122,7 @@ fn custom_index_templates_preserve_selected_calls_and_capabilities() {
             .next()
             .expect("fixture iterator must provide its expected item");
 
-        assert!(matches!(
-            call.dispatch,
-            bray_bound_tree::CheckedTemplateDispatch::Implementation(..)
-        ));
+        assert!(matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Implementation(..)));
 
         assert_eq!(
             call.borrow_kind,
@@ -172,9 +133,8 @@ fn custom_index_templates_preserve_selected_calls_and_capabilities() {
             }
         );
 
-        let source_body = format!(
-            "func check(pos values: &{cap}Values) -> &{cap}Item {{ return selected(values, 0, 1); }}"
-        );
+        let source_body =
+            format!("func check(pos values: &{cap}Values) -> &{cap}Item {{ return selected(values, 0, 1); }}");
 
         let source = compilation(&format!("module api;\n{declaration}\n{source_body}"));
 
@@ -183,17 +143,11 @@ fn custom_index_templates_preserve_selected_calls_and_capabilities() {
             .replace("Item", "example.package.api.Item")
             .replace("selected(", "example.package.api.selected(");
 
-        let imported = execution_consumer(
-            &provider,
-            &format!("module app;\nusing example.package.api;\n{imported_body}"),
-        );
+        let imported =
+            execution_consumer(&provider, &format!("module app;\nusing example.package.api;\n{imported_body}"));
 
         for consumer in [&source, &imported] {
-            assert!(
-                !consumer.check_diagnostics().has_errors(),
-                "{protocol}: {:?}",
-                consumer.check_diagnostics()
-            );
+            assert!(!consumer.check_diagnostics().has_errors(), "{protocol}: {:?}", consumer.check_diagnostics());
         }
     }
 }
@@ -212,11 +166,7 @@ fn indexed_declaration_templates_preserve_predicates_contracts_and_statics() {
 
     let provider = compilation(&format!("module api;\n{declarations}"));
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let _ = export(&provider);
 
@@ -231,11 +181,7 @@ fn indexed_declaration_templates_preserve_predicates_contracts_and_statics() {
     "#,
     );
 
-    assert!(
-        !imported.check_diagnostics().has_errors(),
-        "{:?}",
-        imported.check_diagnostics()
-    );
+    assert!(!imported.check_diagnostics().has_errors(), "{:?}", imported.check_diagnostics());
 }
 
 #[test]
@@ -249,16 +195,20 @@ fn constrained_index_defaults_preserve_abstract_dispatch() {
     "#,
     );
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    assert!(export(&provider).semantics().declaration_templates().iter().map(|declaration| declaration.template()).flat_map(|template| template.nodes()).any(|node| matches!(node.operation(),
-        InterfaceCheckedTemplateOperation::Index { call: Some(call), .. }
-            if matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Constraint { .. })
-    )));
+    assert!(
+        export(&provider)
+            .semantics()
+            .declaration_templates()
+            .iter()
+            .map(|declaration| declaration.template())
+            .flat_map(|template| template.nodes())
+            .any(|node| matches!(node.operation(),
+                InterfaceCheckedTemplateOperation::Index { call: Some(call), .. }
+                    if matches!(call.dispatch, bray_bound_tree::CheckedTemplateDispatch::Constraint { .. })
+            ))
+    );
 
     let consumer = execution_consumer(
         &provider,
@@ -274,11 +224,7 @@ fn constrained_index_defaults_preserve_abstract_dispatch() {
     "#,
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 }
 
 #[test]

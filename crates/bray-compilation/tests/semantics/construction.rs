@@ -1,9 +1,7 @@
 use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
-use bray_diagnostics::{
-    DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticSelectionRejectionReason,
-};
+use bray_diagnostics::{DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticSelectionRejectionReason};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -35,21 +33,14 @@ fn construction_selections_retain_struct_and_union_targets() {
     };
 
     let targets = selections.value().entries().iter().filter_map(|entry| {
-        let SemanticSelection::Operation(SelectedOperation::Construction(construction)) =
-            entry.selection()
-        else {
+        let SemanticSelection::Operation(SelectedOperation::Construction(construction)) = entry.selection() else {
             return None;
         };
 
         Some(construction.target())
     });
 
-    assert_eq!(
-        targets
-            .filter(|target| matches!(target, ConstructionTarget::Struct(_)))
-            .count(),
-        1
-    );
+    assert_eq!(targets.filter(|target| matches!(target, ConstructionTarget::Struct(_))).count(), 1);
 
     assert_eq!(
         selections
@@ -71,11 +62,7 @@ fn construction_selections_retain_struct_and_union_targets() {
         1
     );
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 }
 
 #[test]
@@ -100,19 +87,13 @@ fn invalid_source_construction_reports_incompatible_candidate() {
     };
 
     assert_eq!(
-        selections
-            .diagnostics()
-            .by_kind(DiagnosticKind::CheckingIncompatibleCandidate)
-            .count(),
+        selections.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleCandidate).count(),
         1,
         "{:?}",
         selections.diagnostics()
     );
 
-    assert_goal_state_diagnostic_kind(
-        selections.diagnostics(),
-        DiagnosticKind::CheckingIncompatibleCandidate,
-    );
+    assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
 
     let diagnostic = selections
         .diagnostics()
@@ -174,23 +155,15 @@ fn narrowing_integer_conversions_reach_the_user_as_conversion_diagnostics() {
         .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate)
         .unwrap_or_else(|| panic!("narrowing conversion diagnostic must be published"));
 
-    assert_eq!(
-        DiagnosticRenderer::english().render(diagnostic).message(),
-        "no applicable conversion candidate"
-    );
+    assert_eq!(DiagnosticRenderer::english().render(diagnostic).message(), "no applicable conversion candidate");
 
     assert!(diagnostic.primary_span().is_some());
 }
 
 #[test]
 fn box_construction_selection_retains_the_storage_implementation() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func main()\n",
-        "{\n",
-        "    let stored: box i32 = box(1);\n",
-        "}\n",
-    ));
+    let compilation =
+        compilation(concat!("module app;\n", "func main()\n", "{\n", "    let stored: box i32 = box(1);\n", "}\n",));
 
     let key = source_callable_body_key(&compilation);
 
@@ -207,11 +180,7 @@ fn box_construction_selection_retains_the_storage_implementation() {
         )
     }));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 }
 
 #[test]
@@ -234,11 +203,7 @@ fn construction_inputs_retain_identity_and_one_nullable_insertion() {
         "#,
     );
 
-    assert!(
-        application.check_diagnostics().is_empty(),
-        "{:?}",
-        application.check_diagnostics()
-    );
+    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
 
     let selections = application
         .semantic_selections(source_callable_body_key(&application))
@@ -249,23 +214,14 @@ fn construction_inputs_retain_identity_and_one_nullable_insertion() {
         .entries()
         .iter()
         .filter_map(|entry| {
-            let SemanticSelection::Operation(SelectedOperation::Construction(construction)) =
-                entry.selection()
-            else {
+            let SemanticSelection::Operation(SelectedOperation::Construction(construction)) = entry.selection() else {
                 return None;
             };
 
-            Some(
-                construction
-                    .inputs()
-                    .iter()
-                    .filter_map(|input| match input {
-                        bray_bound_tree::SelectedConstructionInput::Explicit {
-                            conversion, ..
-                        } => Some(conversion.target()),
-                        _ => None,
-                    }),
-            )
+            Some(construction.inputs().iter().filter_map(|input| match input {
+                bray_bound_tree::SelectedConstructionInput::Explicit { conversion, .. } => Some(conversion.target()),
+                _ => None,
+            }))
         })
         .flatten()
         .collect::<Vec<_>>();
@@ -316,11 +272,7 @@ fn construction_inputs_adapt_array_literals_to_their_field_types() {
         "#,
     );
 
-    assert!(
-        application.check_diagnostics().is_empty(),
-        "{:?}",
-        application.check_diagnostics()
-    );
+    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
 
     let selections = application
         .semantic_selections(source_callable_body_key(&application))

@@ -6,16 +6,14 @@ use bray_codegen::{ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm};
 
 use super::super::diagnostic::{PublicationDiagnostics, PublicationError, PublicationErrorKind};
 use super::super::link::PreparedLinkedArtifact;
-use super::failure::{
-    ArtifactPublicationFailure, artifact_failure, contribution_error, planned_error,
-};
+use super::failure::{ArtifactPublicationFailure, artifact_failure, contribution_error, planned_error};
 
 use crate::artifact::content::{
     ContentReader, ContentValidationError, open_content, open_linked_staging, validate_content,
 };
 use crate::{
-    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement,
-    EmissionPlan, OutputSink, PlannedArtifact, PlannedArtifactDestination,
+    ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, EmissionPlan, OutputSink,
+    PlannedArtifact, PlannedArtifactDestination,
 };
 
 pub(in crate::publication) fn copy_content(
@@ -28,21 +26,15 @@ pub(in crate::publication) fn copy_content(
         return Err(ArtifactPublicationFailure::Cancelled);
     }
 
-    let mut reader = content
-        .open()
-        .map_err(|kind| artifact_failure(planned, PublicationErrorKind::Read(kind)))?;
+    let mut reader = content.open().map_err(|kind| artifact_failure(planned, PublicationErrorKind::Read(kind)))?;
 
     crate::artifact::content::copy_reader(&mut reader, writer, cancellation).map_err(|error| {
         use crate::artifact::content::ContentCopyError;
 
         match error {
             ContentCopyError::Cancelled => ArtifactPublicationFailure::Cancelled,
-            ContentCopyError::Read(kind) => {
-                artifact_failure(planned, PublicationErrorKind::Read(kind))
-            }
-            ContentCopyError::Write(kind) => {
-                artifact_failure(planned, PublicationErrorKind::Write(kind))
-            }
+            ContentCopyError::Read(kind) => artifact_failure(planned, PublicationErrorKind::Read(kind)),
+            ContentCopyError::Write(kind) => artifact_failure(planned, PublicationErrorKind::Write(kind)),
         }
     })
 }
@@ -54,10 +46,7 @@ pub(in crate::publication) struct PreparedArtifact<'plan, 'link> {
 
 impl PreparedArtifact<'_, '_> {
     pub(super) fn is_managed(&self) -> bool {
-        matches!(
-            self.planned.destination(),
-            PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { .. })
-        )
+        matches!(self.planned.destination(), PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { .. }))
     }
 }
 
@@ -102,10 +91,7 @@ impl PreparedContent<'_, '_> {
         }
     }
 
-    pub(super) fn validate(
-        &self,
-        cancellation: &dyn Cancellation,
-    ) -> Result<ArtifactDigest, ContentValidationError> {
+    pub(super) fn validate(&self, cancellation: &dyn Cancellation) -> Result<ArtifactDigest, ContentValidationError> {
         match self {
             Self::Contribution(contribution) => {
                 validate_content(contribution.content(), contribution.digest(), cancellation)
@@ -124,10 +110,8 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     linked: impl IntoIterator<Item = PreparedLinkedArtifact<'plan, 'link>>,
     diagnostics: &mut PublicationDiagnostics,
 ) -> Result<Vec<PreparedArtifact<'plan, 'link>>, PublicationError> {
-    let mut contributions: Vec<_> = contributions
-        .into_iter()
-        .map(|contribution| PreparedContent::Contribution(Box::new(contribution)))
-        .collect();
+    let mut contributions: Vec<_> =
+        contributions.into_iter().map(|contribution| PreparedContent::Contribution(Box::new(contribution))).collect();
 
     if let Some(package_interface) = package_interface_contribution(plan)? {
         contributions.push(PreparedContent::Contribution(Box::new(package_interface)));
@@ -137,15 +121,8 @@ pub(super) fn prepare_contributions<'plan, 'link>(
 
     contributions.sort_unstable_by(|left, right| left.id().cmp(right.id()));
 
-    if let Some(pair) = contributions
-        .windows(2)
-        .find(|pair| pair[0].id() == pair[1].id())
-    {
-        return Err(contribution_error(
-            pair[0].id(),
-            plan,
-            PublicationErrorKind::InvalidContribution,
-        ));
+    if let Some(pair) = contributions.windows(2).find(|pair| pair[0].id() == pair[1].id()) {
+        return Err(contribution_error(pair[0].id(), plan, PublicationErrorKind::InvalidContribution));
     }
 
     for contribution in &contributions {
@@ -161,11 +138,7 @@ pub(super) fn prepare_contributions<'plan, 'link>(
                 Ordering::Equal => contributions.next(),
                 Ordering::Greater => None,
                 Ordering::Less => {
-                    return Err(contribution_error(
-                        contribution.id(),
-                        plan,
-                        PublicationErrorKind::InvalidContribution,
-                    ));
+                    return Err(contribution_error(contribution.id(), plan, PublicationErrorKind::InvalidContribution));
                 }
             },
             None => None,
@@ -173,21 +146,14 @@ pub(super) fn prepare_contributions<'plan, 'link>(
 
         let Some(contribution) = contribution else {
             if planned.requirement() == ArtifactRequirement::Required {
-                return Err(planned_error(
-                    planned,
-                    PublicationErrorKind::MissingContribution,
-                ));
+                return Err(planned_error(planned, PublicationErrorKind::MissingContribution));
             }
 
             continue;
         };
 
         if contribution.producer() != planned.producer() {
-            let error = contribution_error(
-                contribution.id(),
-                plan,
-                PublicationErrorKind::InvalidContribution,
-            );
+            let error = contribution_error(contribution.id(), plan, PublicationErrorKind::InvalidContribution);
 
             if planned.requirement() == ArtifactRequirement::Optional {
                 diagnostics.warning(error);
@@ -198,50 +164,30 @@ pub(super) fn prepare_contributions<'plan, 'link>(
             return Err(error);
         }
 
-        prepared.push(PreparedArtifact {
-            planned,
-            content: contribution,
-        });
+        prepared.push(PreparedArtifact { planned, content: contribution });
     }
 
     if let Some(contribution) = contributions.next() {
-        return Err(contribution_error(
-            contribution.id(),
-            plan,
-            PublicationErrorKind::InvalidContribution,
-        ));
+        return Err(contribution_error(contribution.id(), plan, PublicationErrorKind::InvalidContribution));
     }
 
     Ok(prepared)
 }
 
-fn package_interface_contribution(
-    plan: &EmissionPlan,
-) -> Result<Option<ArtifactContribution>, PublicationError> {
+fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<ArtifactContribution>, PublicationError> {
     let Some(interface) = plan.package_interface() else {
         return Ok(None);
     };
 
-    let Some(planned) = plan
-        .published_artifacts()
-        .find(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface)
+    let Some(planned) =
+        plan.published_artifacts().find(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface)
     else {
-        let id = ArtifactId::new(
-            plan.request().product().clone(),
-            ArtifactKind::PackageInterface,
-            0,
-        );
+        let id = ArtifactId::new(plan.request().product().clone(), ArtifactKind::PackageInterface, 0);
 
-        return Err(PublicationError::new(
-            id,
-            None,
-            PublicationErrorKind::InvalidContribution,
-        ));
+        return Err(PublicationError::new(id, None, PublicationErrorKind::InvalidContribution));
     };
 
-    interface
-        .validate_integrity()
-        .map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
+    interface.validate_integrity().map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
 
     let content = ArtifactContent::try_memory(interface.shared_bytes())
         .map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
@@ -256,41 +202,19 @@ fn package_interface_contribution(
         ));
     }
 
-    let digest = ArtifactDigest::try_new(
-        ArtifactDigestAlgorithm::Blake3,
-        blake3::hash(interface.bytes()).as_bytes(),
-    )
-    .ok_or_else(|| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
+    let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, blake3::hash(interface.bytes()).as_bytes())
+        .ok_or_else(|| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
 
-    Ok(Some(ArtifactContribution::new(
-        planned.id().clone(),
-        ArtifactProducer::PackageInterface,
-        content,
-        Some(digest),
-    )))
+    Ok(Some(ArtifactContribution::new(planned.id().clone(), ArtifactProducer::PackageInterface, content, Some(digest))))
 }
 
-fn validate_contribution_destination(
-    plan: &EmissionPlan,
-    artifact: &ArtifactId,
-) -> Result<(), PublicationError> {
+fn validate_contribution_destination(plan: &EmissionPlan, artifact: &ArtifactId) -> Result<(), PublicationError> {
     let Some(planned) = plan.artifact(artifact) else {
-        return Err(contribution_error(
-            artifact,
-            plan,
-            PublicationErrorKind::InvalidContribution,
-        ));
+        return Err(contribution_error(artifact, plan, PublicationErrorKind::InvalidContribution));
     };
 
-    if !matches!(
-        planned.destination(),
-        PlannedArtifactDestination::Publish(_)
-    ) {
-        return Err(contribution_error(
-            artifact,
-            plan,
-            PublicationErrorKind::InvalidContribution,
-        ));
+    if !matches!(planned.destination(), PlannedArtifactDestination::Publish(_)) {
+        return Err(contribution_error(artifact, plan, PublicationErrorKind::InvalidContribution));
     }
 
     Ok(())

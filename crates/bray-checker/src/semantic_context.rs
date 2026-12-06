@@ -1,10 +1,7 @@
-use bray_bound_tree::{
-    BoundSourceAnchor, BoundUnit, BoundUnitKey, BoundUnitKeyData, BoundUnitKind, BoundUnitRoot,
-};
+use bray_bound_tree::{BoundSourceAnchor, BoundUnit, BoundUnitKey, BoundUnitKeyData, BoundUnitKind, BoundUnitRoot};
 use bray_symbols::{
-    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnySymbolId,
-    CallableContractClauseKind, CallableExecution, PostconditionResultSymbolId, SymbolGraph,
-    SymbolKey, SymbolKind,
+    AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnySymbolId, CallableContractClauseKind,
+    CallableExecution, PostconditionResultSymbolId, SymbolGraph, SymbolKey, SymbolKind,
 };
 use bray_syntax::SyntaxKind;
 
@@ -19,11 +16,7 @@ pub struct DeclaredUnitContext {
 impl DeclaredUnitContext {
     /// Creates semantic context for one declaration-owned bound unit.
     pub fn new(key: BoundUnitKey, owner: AnySymbolId, declaration: AnySymbolId) -> Self {
-        Self {
-            key,
-            owner,
-            declaration,
-        }
+        Self { key, owner, declaration }
     }
 
     /// Returns the stable semantic unit key.
@@ -113,11 +106,7 @@ impl ContractClauseContext {
         kind: CallableContractClauseKind,
         result: Option<PostconditionResultSymbolId>,
     ) -> Self {
-        Self {
-            declaration,
-            kind,
-            result,
-        }
+        Self { declaration, kind, result }
     }
 
     /// Returns the declaration-owned entry data.
@@ -199,19 +188,9 @@ pub fn semantic_unit_context(symbols: &SymbolGraph, unit: &BoundUnit) -> Semanti
         (BoundUnitKeyData::CallableBody(_), BoundUnitRoot::CallableBody { .. }) => {
             SemanticUnitContext::CallableBody(declared_entry(symbols, unit))
         }
-        (
-            BoundUnitKeyData::AnonymousCallable(_),
-            BoundUnitRoot::AnonymousCallable {
-                callable,
-                execution,
-                ..
-            },
-        ) => {
+        (BoundUnitKeyData::AnonymousCallable(_), BoundUnitRoot::AnonymousCallable { callable, execution, .. }) => {
             let Some(callable) = unit.local_symbols().anonymous_callable(callable) else {
-                panic!(
-                    "anonymous callable {callable:?} must belong to bound unit {:?}",
-                    unit.key()
-                );
+                panic!("anonymous callable {callable:?} must belong to bound unit {:?}", unit.key());
             };
 
             // The context and bound unit share the same immutable key identity.
@@ -245,26 +224,14 @@ pub fn semantic_unit_context(symbols: &SymbolGraph, unit: &BoundUnit) -> Semanti
         ) => {
             let kind = contract_clause_kind(unit);
 
-            let result = unit
-                .local_symbols()
-                .scopes()
-                .iter()
-                .find_map(bray_symbols::LocalScope::postcondition_result);
+            let result = unit.local_symbols().scopes().iter().find_map(bray_symbols::LocalScope::postcondition_result);
 
-            SemanticUnitContext::ContractClause(ContractClauseContext::new(
-                declared_entry(symbols, unit),
-                kind,
-                result,
-            ))
+            SemanticUnitContext::ContractClause(ContractClauseContext::new(declared_entry(symbols, unit), kind, result))
         }
         (BoundUnitKeyData::TargetGate(_), BoundUnitRoot::Expression(_)) => {
             SemanticUnitContext::TargetGate(declared_entry(symbols, unit))
         }
-        _ => panic!(
-            "bound root {:?} must match semantic unit {:?}",
-            unit.root(),
-            unit.key()
-        ),
+        _ => panic!("bound root {:?} must match semantic unit {:?}", unit.root(), unit.key()),
     }
 }
 
@@ -275,27 +242,18 @@ fn contract_clause_kind(unit: &BoundUnit) -> CallableContractClauseKind {
         SyntaxKind::RequiresClause | SyntaxKind::WhenClause => CallableContractClauseKind::Requires,
         SyntaxKind::EnsuresClause => CallableContractClauseKind::Ensures,
         SyntaxKind::WithClause => CallableContractClauseKind::Static,
-        _ => panic!(
-            "contract clause unit {:?} must carry a clause syntax kind, found {actual:?}",
-            unit.key()
-        ),
+        _ => panic!("contract clause unit {:?} must carry a clause syntax kind, found {actual:?}", unit.key()),
     }
 }
 
 fn declared_entry(symbols: &SymbolGraph, unit: &BoundUnit) -> DeclaredUnitContext {
     let Some(owner) = symbols.symbol_for_key(unit.key().declared_owner()) else {
-        panic!(
-            "semantic unit {:?} must have an owner in its symbol graph",
-            unit.key()
-        );
+        panic!("semantic unit {:?} must have an owner in its symbol graph", unit.key());
     };
 
     let declaration = if is_runtime_default_provider(owner.kind()) {
         let Some(declaration) = symbols.containing_symbol(owner) else {
-            panic!(
-                "default provider {owner:?} for unit {:?} must have a containing declaration",
-                unit.key()
-            );
+            panic!("default provider {owner:?} for unit {:?} must have a containing declaration", unit.key());
         };
 
         declaration

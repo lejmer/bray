@@ -29,9 +29,7 @@ pub(crate) fn copy_reader(
             return Err(ContentCopyError::Cancelled);
         }
 
-        let count = reader
-            .read(&mut buffer)
-            .map_err(|error| ContentCopyError::Read(error.kind()))?;
+        let count = reader.read(&mut buffer).map_err(|error| ContentCopyError::Read(error.kind()))?;
 
         if count == 0 {
             return Ok(());
@@ -41,22 +39,16 @@ pub(crate) fn copy_reader(
             return Err(ContentCopyError::Cancelled);
         }
 
-        writer
-            .write_all(&buffer[..count])
-            .map_err(|error| ContentCopyError::Write(error.kind()))?;
+        writer.write_all(&buffer[..count]).map_err(|error| ContentCopyError::Write(error.kind()))?;
     }
 }
 
 pub(crate) fn open_content(content: &ArtifactContent) -> Result<ContentReader<'_>, io::ErrorKind> {
-    content
-        .open_reader()
-        .map_err(|error| error.source().map_or(io::ErrorKind::Other, io::Error::kind))
+    content.open_reader().map_err(|error| error.source().map_or(io::ErrorKind::Other, io::Error::kind))
 }
 
 pub(crate) fn open_linked_staging(path: &Path) -> Result<ContentReader<'static>, io::ErrorKind> {
-    File::open(path)
-        .map(ContentReader::CompilerSpool)
-        .map_err(|error| error.kind())
+    File::open(path).map(ContentReader::CompilerSpool).map_err(|error| error.kind())
 }
 
 pub(crate) fn validate_content(
@@ -96,8 +88,7 @@ fn validate_reader(
 ) -> Result<ArtifactDigest, ContentValidationError> {
     let mut canonical = blake3::Hasher::new();
 
-    let mut expected_hasher =
-        expected_digest.map(|digest| ExpectedDigestHasher::new(digest.algorithm()));
+    let mut expected_hasher = expected_digest.map(|digest| ExpectedDigestHasher::new(digest.algorithm()));
 
     let mut byte_len = 0_u64;
     let mut buffer = [0_u8; COPY_BUFFER_LEN];
@@ -107,9 +98,7 @@ fn validate_reader(
             return Err(ContentValidationError::Cancelled);
         }
 
-        let read = reader
-            .read(&mut buffer)
-            .map_err(|error| ContentValidationError::Read(error.kind()))?;
+        let read = reader.read(&mut buffer).map_err(|error| ContentValidationError::Read(error.kind()))?;
 
         if read == 0 {
             break;
@@ -135,10 +124,7 @@ fn validate_reader(
     }
 
     if byte_len != expected_byte_len {
-        return Err(ContentValidationError::LengthMismatch {
-            expected: expected_byte_len,
-            actual: byte_len,
-        });
+        return Err(ContentValidationError::LengthMismatch { expected: expected_byte_len, actual: byte_len });
     }
 
     if let (Some(expected), Some(hasher)) = (expected_digest, expected_hasher) {
@@ -159,8 +145,7 @@ fn validate_reader(
 
     let bytes = *canonical.finalize().as_bytes();
 
-    ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, bytes)
-        .ok_or(ContentValidationError::DigestConstruction)
+    ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, bytes).ok_or(ContentValidationError::DigestConstruction)
 }
 
 enum ExpectedDigestHasher {
@@ -224,9 +209,7 @@ mod tests {
             panic!("test artifact content must be valid");
         };
 
-        let Some(expected) =
-            ArtifactDigest::try_new(ArtifactDigestAlgorithm::Sha256, Sha256::digest(bytes))
-        else {
+        let Some(expected) = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Sha256, Sha256::digest(bytes)) else {
             panic!("test SHA-256 digest must be valid");
         };
 

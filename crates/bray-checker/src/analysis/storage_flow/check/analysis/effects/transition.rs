@@ -22,9 +22,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<EffectOutcomes> {
         let operation = point.kind();
 
-        if let bray_bound_tree::BoundExecutionSite::Node(
-            bray_bound_tree::AnyBoundNodeId::Expression(expression),
-        ) = operation.occurrence()
+        if let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) =
+            operation.occurrence()
             && self.memory.operation(expression).is_some()
         {
             if matches!(
@@ -59,7 +58,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     self.execution.semantics.selections().expression(expression),
                     Some(bray_bound_tree::SemanticSelection::Operation(_))
                 ) || self.request.view().expression(expression).is_some_and(|bound| {
-                    !matches!(bound, bray_bound_tree::BoundExpression::Call(_) | bray_bound_tree::BoundExpression::Await(_))
+                    !matches!(
+                        bound,
+                        bray_bound_tree::BoundExpression::Call(_) | bray_bound_tree::BoundExpression::Await(_)
+                    )
                 })
             })
         {
@@ -74,9 +76,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let executes_body = contracts.deferred_effect_outcomes().is_none();
 
-        let admitted = contracts.captured_values().iter().enumerate().filter(|(index, _)| {
-            executes_body && entry.is_none_or(|entry| entry.outputs.is_admitted(*index))
-        }).collect::<Vec<_>>();
+        let admitted = contracts
+            .captured_values()
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| executes_body && entry.is_none_or(|entry| entry.outputs.is_admitted(*index)))
+            .collect::<Vec<_>>();
 
         let admitted_values = admitted.iter().map(|(_, row)| *row);
 
@@ -84,8 +89,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let mut references = contracts.storage().reference_outputs(admitted_values.clone());
 
             self.stage_invocation_outputs(
-                state, invocation, super::super::references::InvocationOutputs::Call { contracts, entry, roots },
-                &mut references, admitted_values.clone(), Some(returned_referents),
+                state,
+                invocation,
+                super::super::references::InvocationOutputs::Call { contracts, entry, roots },
+                &mut references,
+                admitted_values.clone(),
+                Some(returned_referents),
             );
 
             self.stage_call_report_payloads(state, invocation, contracts, &admitted);
@@ -107,15 +116,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let body = frame.and_then(|frame| frame.effects(&proof));
             let scheduled = body.as_ref().map_or(&[Effect::Unknown][..], EffectOutcomes::possible);
 
-            let abandoned = frame.and_then(|frame| frame.cleanup_effects(false, &proof))
-                .unwrap_or_else(|| vec![Effect::Unknown]);
+            let abandoned =
+                frame.and_then(|frame| frame.cleanup_effects(false, &proof)).unwrap_or_else(|| vec![Effect::Unknown]);
 
             let failed = bray_base::sorted_unique_shared_slice(abandoned.into_iter().chain([Effect::Ambient]));
 
             // The scheduler must allow interference after publication. Before
             // publication fails, only the inactive capture environment runs cleanup.
-            return Some(EffectOutcomes::new(scheduled.iter().cloned().chain([Effect::Ambient]))
-                .with_failure_prefixes([failed.clone(), failed]));
+            return Some(
+                EffectOutcomes::new(scheduled.iter().cloned().chain([Effect::Ambient]))
+                    .with_failure_prefixes([failed.clone(), failed]),
+            );
         }
 
         let pure = contracts.has_pure_normal_effect_bound()
@@ -141,7 +152,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         let value = (|| {
-            let ordinal = self.execution.semantics.selections()
+            let ordinal = self
+                .execution
+                .semantics
+                .selections()
                 .expression(invocation.expression()?)?
                 .input_ordinal(subject.subject_root())?;
 
@@ -174,7 +188,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             // The suspended observer has yet to acquire a child result. If its
             // own run ends here, the child could already have executed any prefix.
-            let envelope = task.cleanup_effects(false, &proof)
+            let envelope = task
+                .cleanup_effects(false, &proof)
                 .and_then(|cleanup| task_effects(task.effects(&proof), cleanup))
                 .unwrap_or_else(|| EffectOutcomes::new([Effect::Unknown]));
 
@@ -201,9 +216,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let cancellation = DependencyFailureKind::Cancellation;
         let capture_cleanup = frame.cleanup_effects(false, &proof).unwrap_or_else(|| vec![Effect::Unknown]);
 
-        let cancelled = bray_base::sorted_unique_shared_slice(
-            effects.failure(cancellation).iter().cloned().chain(capture_cleanup),
-        );
+        let cancelled =
+            bray_base::sorted_unique_shared_slice(effects.failure(cancellation).iter().cloned().chain(capture_cleanup));
 
         let panicked = bray_base::sorted_unique_shared_slice(effects.failure(panic).iter().cloned());
 
@@ -218,11 +232,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         proof: &crate::execution_guarantees::ExecutionProof<'_>,
         depth: usize,
     ) {
-        let mut result = self.expression_result_storage(expression)
-            .expect("await retains its checked result storage");
+        let mut result = self.expression_result_storage(expression).expect("await retains its checked result storage");
 
         if depth > 0 {
-            result.projections = result.projections.iter().copied()
+            result.projections = result
+                .projections
+                .iter()
+                .copied()
                 .chain(std::iter::repeat_n(self.execution.task_completed_payload(), depth))
                 .collect();
         }
@@ -272,13 +288,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         let resolved = match outcome {
-            StorageTaskOutcome::Completed { .. } => body.as_ref().and_then(|(_, _, frame)| {
-                frame.effects(&proof).map(|effects| effects.normal().to_vec())
-            }),
-            StorageTaskOutcome::Abnormal { depth, kind, row } => self.execution.observed_task_at(execution, expression, depth)
+            StorageTaskOutcome::Completed { .. } => {
+                body.as_ref().and_then(|(_, _, frame)| frame.effects(&proof).map(|effects| effects.normal().to_vec()))
+            }
+            StorageTaskOutcome::Abnormal { depth, kind, row } => self
+                .execution
+                .observed_task_at(execution, expression, depth)
                 .and_then(|frame| frame.failure_effects(&proof, kind, row)),
-            StorageTaskOutcome::Widened => self.execution.awaited_task_frame(execution, expression)
-                .and_then(|frame| frame.effects(&proof)).map(|effects| effects.possible().to_vec()),
+            StorageTaskOutcome::Widened => self
+                .execution
+                .awaited_task_frame(execution, expression)
+                .and_then(|frame| frame.effects(&proof))
+                .map(|effects| effects.possible().to_vec()),
         };
 
         let mut resolved = resolved.unwrap_or_else(|| vec![Effect::Unknown]);
@@ -288,13 +309,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let roots = self.invocation_roots(&state.memory, execution.admitted_call(occurrence));
 
         let cells = if let StorageTaskOutcome::Abnormal { depth, kind, row } = outcome {
-            self.execution.observed_task_at(execution, expression, depth)
+            self.execution
+                .observed_task_at(execution, expression, depth)
                 .and_then(|frame| frame.cell_changes(&proof, Some((kind, row))))
         } else {
             None
         };
 
-        let effects = self.resolve_effect_prefix(state, operation, execution, Some(resolved.into()), cells, &roots)
+        let effects = self
+            .resolve_effect_prefix(state, operation, execution, Some(resolved.into()), cells, &roots)
             .expect("observing a running task has at least its scheduling effects");
 
         if let Some((_, depth, body)) = &body {
@@ -312,7 +335,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if self.publish {
             let guard = selection.guard();
 
-            self.publish_operation_retirements((point.id(), Some(&guard)), bray_bound_tree::StorageValueBoundary::Execution, retirements);
+            self.publish_operation_retirements(
+                (point.id(), Some(&guard)),
+                bray_bound_tree::StorageValueBoundary::Execution,
+                retirements,
+            );
+
             self.record_operation_invalidation(point.id(), guard, effects.invalidation);
         }
 
@@ -323,10 +351,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         if completed_depth.is_some() || !widened_panics.is_empty() {
-            let root = Target::storage(self.expression_result_storage(expression)
-                .expect("task observation retains its checked output"));
+            let root = Target::storage(
+                self.expression_result_storage(expression).expect("task observation retains its checked output"),
+            );
 
-            let representation = self.request.available_compiler_known_symbols().run_result_representation()
+            let representation = self
+                .request
+                .available_compiler_known_symbols()
+                .run_result_representation()
                 .expect("task observation retains the checked RunResult representation");
 
             let panic_payload = StorageProjection::ActiveUnionPayloadField {
@@ -350,7 +382,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
                     StorageTaskOutcome::Abnormal { kind: DependencyFailureKind::Panic, .. } => {
                         if let Some(report) = &panic_report {
-                            state.memory.stage_report(occurrence, root, selected.project(&[panic_payload]), std::sync::Arc::clone(report), true);
+                            state.memory.stage_report(
+                                occurrence,
+                                root,
+                                selected.project(&[panic_payload]),
+                                std::sync::Arc::clone(report),
+                                true,
+                            );
                         }
                     }
                     _ => {}
@@ -359,7 +397,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 for (depth, report) in widened_panics {
                     let route = std::iter::repeat_n(completed, depth).chain([panic_payload]).collect::<Vec<_>>();
 
-                    state.memory.stage_report(occurrence, root.clone(), root.project(&route), std::sync::Arc::clone(&report), true);
+                    state.memory.stage_report(
+                        occurrence,
+                        root.clone(),
+                        root.project(&route),
+                        std::sync::Arc::clone(&report),
+                        true,
+                    );
 
                     if let Some(previous) = &mut panic_report {
                         previous.merge(&report);
@@ -384,20 +428,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     crate::analysis::model::AnalysisSuspensionKind::Await
                     | crate::analysis::model::AnalysisSuspensionKind::Yield,
             } => Some(occurrence),
-            AnalysisOperationKind::Call {
-                invocation,
-                phase: AnalysisCallPhase::Attempt,
-            } => Some(invocation),
-            AnalysisOperationKind::Bound(bray_bound_tree::AnyBoundNodeId::Expression(
-                expression,
-            )) => {
+            AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } => Some(invocation),
+            AnalysisOperationKind::Bound(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
                 // Calls without an abnormal edge complete in one graph operation.
                 let occurrence = expression.into();
 
-                self.dependencies
-                    .calls()
-                    .contains_key(&occurrence)
-                    .then_some(occurrence)
+                self.dependencies.calls().contains_key(&occurrence).then_some(occurrence)
             }
             _ => None,
         }
@@ -409,11 +445,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         plan: bray_bound_tree::StorageAccessPlan,
         execution: &crate::analysis::guarantee::ExecutionState,
     ) -> DependencyMutationKind {
-        let ty = self
-            .storage
-            .access(plan.access())
-            .expect("assignment retains its checked access")
-            .reached_type();
+        let ty = self.storage.access(plan.access()).expect("assignment retains its checked access").reached_type();
 
         if matches!(operation, AnalysisOperationKind::AssignmentInstall(_))
             && matches!(self.request.semantic_values().type_data(ty), TypeData::Nullable(_))
@@ -443,12 +475,13 @@ pub(in crate::analysis::storage_flow::check::analysis) fn task_effects(
     let effects = effects?;
     let cleanup = cleanup.into_iter().chain([Effect::Ambient]).collect::<Vec<_>>();
 
-    let failed = bray_symbols::DependencyFailureKind::ALL.map(|kind| {
-        bray_base::sorted_unique_shared_slice(effects.failure(kind).iter().chain(&cleanup).cloned())
-    });
+    let failed = bray_symbols::DependencyFailureKind::ALL
+        .map(|kind| bray_base::sorted_unique_shared_slice(effects.failure(kind).iter().chain(&cleanup).cloned()));
 
     // Task scheduling and cleanup use the same captured descriptors on each outcome.
-    Some(EffectOutcomes::new(effects.possible().iter().chain(&cleanup).cloned())
-        .with_normal(effects.normal().iter().chain(&cleanup).cloned())
-        .with_failure_prefixes(failed))
+    Some(
+        EffectOutcomes::new(effects.possible().iter().chain(&cleanup).cloned())
+            .with_normal(effects.normal().iter().chain(&cleanup).cloned())
+            .with_failure_prefixes(failed),
+    )
 }

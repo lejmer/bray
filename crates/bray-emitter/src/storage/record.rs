@@ -94,10 +94,7 @@ impl StorageContext {
         product: Option<&StorageProduct>,
     ) -> Result<(), super::error::StorageError> {
         if product.is_some_and(|product| product.identity().is_none())
-            || self
-                .target
-                .as_deref()
-                .is_some_and(|target| bray_target::TargetIdentity::try_new(target).is_none())
+            || self.target.as_deref().is_some_and(|target| bray_target::TargetIdentity::try_new(target).is_none())
         {
             return Err(super::error::StorageError::new(
                 path,
@@ -116,9 +113,7 @@ impl StorageContext {
         Self {
             target: Some(plan.request().target().as_str().to_owned()),
             profile: plan.request().storage_profile().map(str::to_owned),
-            toolchain: plan
-                .backend()
-                .map(|backend| backend.toolchain_revision().to_owned()),
+            toolchain: plan.backend().map(|backend| backend.toolchain_revision().to_owned()),
         }
     }
 }

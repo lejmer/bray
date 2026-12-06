@@ -3,27 +3,23 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExecutionSite, BoundUnitKey, CheckedSemanticSelections,
-    CheckedTemplateInputKind,
-    ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion,
-    SelectedOperation, SemanticSelection, StorageFlow,
-};
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_ir::MirPredicateReference;
-use bray_lowering::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions,
-    EntryCheck,
+    BoundCallableTarget, BoundExecutionSite, BoundUnitKey, CheckedSemanticSelections, CheckedTemplateInputKind,
+    ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
+    SemanticSelection, StorageFlow,
 };
 use bray_diagnostics::DiagnosticName;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_ir::MirPredicateReference;
+use bray_lowering::{AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions, EntryCheck};
 use bray_symbols::{
-    CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
-    PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery, CallableSignatureQuery,
+    CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId, PredicateSemanticSummary, SymbolOrdinal,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::template::{argument_names, parameter_names};
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::template::{argument_names, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -32,10 +28,7 @@ impl Compilation {
         selections: &CheckedSemanticSelections,
         flow: &StorageFlow,
         cancellation: &CancellationToken,
-    ) -> Result<
-        DiagnosticResult<BTreeMap<CallableDefinitionId, DeclarationPreconditions>>,
-        FactQueryError,
-    > {
+    ) -> Result<DiagnosticResult<BTreeMap<CallableDefinitionId, DeclarationPreconditions>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut preconditions = BTreeMap::new();
         let mut visited = BTreeSet::new();
@@ -45,16 +38,10 @@ impl Compilation {
         for entry in selections.entries() {
             invocations.clear();
 
-            selected_invocations(
-                entry.expression().into(),
-                entry.selection(),
-                &mut invocations,
-            );
+            selected_invocations(entry.expression().into(), entry.selection(), &mut invocations);
 
             for (site, callable) in &invocations {
-                if flow.preconditions_proven(*site)
-                    && selections.invoked_callable(*site) == Some(*callable)
-                {
+                if flow.preconditions_proven(*site) && selections.invoked_callable(*site) == Some(*callable) {
                     continue;
                 }
 
@@ -65,22 +52,21 @@ impl Compilation {
                 let declaration = callable.definition();
 
                 let checked = context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
-                            declaration.callable_symbol(),
-                        ),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(
+                        declaration.callable_symbol(),
+                    ))
                     .map_err(binding_query_error)?;
 
                 diagnostics.add_range(checked.diagnostics().clone());
 
                 let mut clauses = Vec::new();
 
-                for clause in checked.value().iter().filter(|clause| {
-                    clause.kind() == bray_symbols::CallableContractClauseKind::Requires
-                }) {
-                    let Some(predicate) =
-                        clause.predicate().filter(|predicate| predicate.requires_runtime_check())
+                for clause in checked
+                    .value()
+                    .iter()
+                    .filter(|clause| clause.kind() == bray_symbols::CallableContractClauseKind::Requires)
+                {
+                    let Some(predicate) = clause.predicate().filter(|predicate| predicate.requires_runtime_check())
                     else {
                         continue;
                     };
@@ -150,10 +136,7 @@ impl Compilation {
                 .inputs()
                 .iter()
                 .filter(|input| {
-                    matches!(
-                        input.kind(),
-                        CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_)
-                    )
+                    matches!(input.kind(), CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_))
                 })
                 .enumerate()
                 .filter(|(_, input)| helper.contains(input.kind()))
@@ -190,15 +173,11 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
         let symbols = self.symbol_graph()?;
 
-        let owner = symbols
-            .symbol_for_key(key.declared_owner())
-            .expect("callable body retains its declaration");
+        let owner = symbols.symbol_for_key(key.declared_owner()).expect("callable body retains its declaration");
 
-        let callable =
-            CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
+        let callable = CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
 
-        let (asserted, mut diagnostics) =
-            self.asserted_postcondition_entries(callable, cancellation)?.into_parts();
+        let (asserted, mut diagnostics) = self.asserted_postcondition_entries(callable, cancellation)?.into_parts();
 
         if asserted.is_empty() || diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
@@ -212,8 +191,7 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        let definition = CallableDefinitionId::try_new(owner)
-            .expect("callable body belongs to a callable definition");
+        let definition = CallableDefinitionId::try_new(owner).expect("callable body belongs to a callable definition");
 
         let substitution = crate::compilation::substitution::identity_substitution(
             values,
@@ -232,23 +210,18 @@ impl Compilation {
             let mut guards = Vec::with_capacity(asserted.guards.len());
 
             for guard in asserted.guards {
-                let Some(guard) =
-                    self.clause_check(instance, guard, &mut diagnostics, cancellation)?
-                else {
+                let Some(guard) = self.clause_check(instance, guard, &mut diagnostics, cancellation)? else {
                     return Ok(DiagnosticResult::new(None, diagnostics));
                 };
 
                 guards.push(guard);
             }
 
-            let Some(entry) =
-                self.clause_check(instance, asserted.ordinal, &mut diagnostics, cancellation)?
-            else {
+            let Some(entry) = self.clause_check(instance, asserted.ordinal, &mut diagnostics, cancellation)? else {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             };
 
-            let message =
-                self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
+            let message = self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
 
             entries.push(AssertedPostcondition {
                 entry: EntryCheck { message, ..entry },
@@ -267,10 +240,7 @@ impl Compilation {
         diagnostics.add_range(signature.diagnostics().iter().cloned());
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(
-                entries,
-                signature.value().receiver().map(|receiver| receiver.mode()),
-            )),
+            Some(AssertedPostconditions::new(entries, signature.value().receiver().map(|receiver| receiver.mode()))),
             diagnostics,
         ))
     }
@@ -295,24 +265,15 @@ impl Compilation {
 
         let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
 
-        if anchors.is_empty()
-            || diagnostics.has_errors()
-            || certified.result().diagnostics().has_errors()
-        {
+        if anchors.is_empty() || diagnostics.has_errors() || certified.result().diagnostics().has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let declared_types =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        let template = declared_types
-            .result()
-            .value()
-            .callable_type()
-            .expect("anonymous unit owns its callable type");
+        let template = declared_types.result().value().callable_type().expect("anonymous unit owns its callable type");
 
-        let constants =
-            self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
+        let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
         diagnostics.add_range(declared_types.result().diagnostics().iter().cloned());
         diagnostics.add_range(constants.diagnostics().iter().cloned());
@@ -342,10 +303,9 @@ impl Compilation {
         let mut entries = Vec::new();
 
         for anchor in anchors {
-            let (clause, errors) =
-                crate::compilation::binder::callable_clause_entries(&context, owner, syntax, anchor)
-                    .map_err(binding_query_error)?
-                    .into_parts();
+            let (clause, errors) = crate::compilation::binder::callable_clause_entries(&context, owner, syntax, anchor)
+                .map_err(binding_query_error)?
+                .into_parts();
 
             diagnostics.add_range(errors);
 
@@ -365,9 +325,8 @@ impl Compilation {
                     .filter(|(_, input)| read.iter().any(|name| name.reference() == Some(**input)))
                     .unzip();
 
-                let term =
-                    bray_checker::execution_condition_term(values, condition, &references, boolean)?
-                        .expect("checked contract entry has a portable condition");
+                let term = bray_checker::execution_condition_term(values, condition, &references, boolean)?
+                    .expect("checked contract entry has a portable condition");
 
                 let types = inputs
                     .iter()
@@ -402,13 +361,9 @@ impl Compilation {
                 let message = match entry.message.expect("checked contract assertion is asserted") {
                     Some(message) => message,
                     None => {
-                        let term = bray_checker::execution_condition_term(
-                            values,
-                            &entry.condition,
-                            &clause.inputs,
-                            boolean,
-                        )?
-                        .expect("checked contract entry has a portable condition");
+                        let term =
+                            bray_checker::execution_condition_term(values, &entry.condition, &clause.inputs, boolean)?
+                                .expect("checked contract entry has a portable condition");
 
                         self.condition_report(
                             term,
@@ -419,11 +374,7 @@ impl Compilation {
                 };
 
                 entries.push(AssertedPostcondition {
-                    entry: check(
-                        &entry.condition,
-                        entry.condition.observes_completion_result(),
-                        Some(message),
-                    )?,
+                    entry: check(&entry.condition, entry.condition.observes_completion_result(), Some(message))?,
                     guards: Arc::clone(&guards),
                 });
             }
@@ -463,9 +414,8 @@ impl Compilation {
                     continue;
                 }
 
-                let condition = requirement
-                    .condition()
-                    .expect("asserted callable requirement retains its checked condition");
+                let condition =
+                    requirement.condition().expect("asserted callable requirement retains its checked condition");
 
                 if let std::collections::btree_map::Entry::Vacant(report) =
                     reports.entry((call.callable_type(), condition))
@@ -502,9 +452,7 @@ impl Compilation {
 
         let arguments = self.declared_condition_arguments(callable, cancellation)?;
 
-        let condition = predicate
-            .condition()
-            .expect("asserted contract entry retains its checked condition");
+        let condition = predicate.condition().expect("asserted contract entry retains its checked condition");
 
         self.condition_report(condition, &arguments, cancellation).map(Some)
     }
@@ -518,15 +466,15 @@ impl Compilation {
         arguments: &[Option<DiagnosticName>],
         cancellation: &CancellationToken,
     ) -> Result<ConstantValueId, FactQueryError> {
-        let condition =
-            bray_checker::portable_condition(&self.checker_context(cancellation)?, term, arguments)?;
+        let condition = bray_checker::portable_condition(&self.checker_context(cancellation)?, term, arguments)?;
 
         let text = bray_messages::DiagnosticRenderer::english().render_condition(&condition);
         let string = self.compiler_known_type(bray_compiler_known::RepresentationRole::String)?;
 
-        Ok(self.semantic_value_store()?.intern_constant_value(
-            bray_symbols::ConstantValueData::new(string, bray_symbols::ConstantValueKind::string(text)),
-        )?)
+        Ok(self.semantic_value_store()?.intern_constant_value(bray_symbols::ConstantValueData::new(
+            string,
+            bray_symbols::ConstantValueKind::string(text),
+        ))?)
     }
 }
 
@@ -563,14 +511,9 @@ fn selected_invocations(
             }
         }
         SemanticSelection::ScopedUse(scoped) => {
-            let expression = site
-                .expression()
-                .expect("selected scope has its source expression");
+            let expression = site.expression().expect("selected scope has its source expression");
 
-            result.push((
-                BoundExecutionSite::ScopedEnter(expression),
-                scoped.enter().0,
-            ));
+            result.push((BoundExecutionSite::ScopedEnter(expression), scoped.enter().0));
 
             result.push((BoundExecutionSite::ScopedExit(expression), scoped.exit().0));
         }

@@ -4,9 +4,7 @@ use bray_runtime_abi::NativeTaskReference;
 
 use crate::{CancellationObservation, TaskWakeCause};
 
-use super::host::{
-    CancellationWake, CancellationWakeRegistration, CancellationWakeRegistrationError, HostContext,
-};
+use super::host::{CancellationWake, CancellationWakeRegistration, CancellationWakeRegistrationError, HostContext};
 use super::native::NativeCancellation;
 
 /// Shared cancellation authority for a host run or a retained Bray task.
@@ -24,9 +22,7 @@ enum State {
 impl CancellationContext {
     /// Creates an uncancelled host run.
     pub fn root() -> Self {
-        Self {
-            state: State::Host(HostContext::root()),
-        }
+        Self { state: State::Host(HostContext::root()) }
     }
 
     pub(crate) fn native(reference: NativeTaskReference) -> Self {
@@ -52,9 +48,7 @@ impl CancellationContext {
     /// Creates a host child that observes its parent's cancellation requests.
     pub fn child(&self) -> Self {
         match &self.state {
-            State::Host(owner) => Self {
-                state: State::Host(owner.child()),
-            },
+            State::Host(owner) => Self { state: State::Host(owner.child()) },
             State::Native(_) => {
                 panic!("Bray tasks propagate through generated owned-task visitors")
             }
@@ -95,9 +89,7 @@ impl CancellationContext {
     pub fn shield(&self) -> CancellationShield {
         self.enter_shield();
 
-        CancellationShield {
-            context: self.clone(),
-        }
+        CancellationShield { context: self.clone() }
     }
 
     pub(crate) fn enter_shield(&self) {

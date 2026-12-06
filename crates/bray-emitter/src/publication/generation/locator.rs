@@ -10,8 +10,7 @@ impl GenerationLocator {
         let digest = if attempt == 0 {
             identity.as_bytes()
         } else {
-            let mut hasher =
-                blake3::Hasher::new_derive_key("bray managed product generation locator");
+            let mut hasher = blake3::Hasher::new_derive_key("bray managed product generation locator");
 
             hasher.update(&identity.as_bytes());
             hasher.update(&attempt.to_le_bytes());

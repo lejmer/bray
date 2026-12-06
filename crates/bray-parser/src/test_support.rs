@@ -15,10 +15,7 @@ pub(crate) fn token_kinds<Token>(tokens: impl IntoIterator<Item = Token>) -> Vec
 where
     Token: Borrow<SyntaxToken>,
 {
-    tokens
-        .into_iter()
-        .map(|token| token.borrow().kind())
-        .collect()
+    tokens.into_iter().map(|token| token.borrow().kind()).collect()
 }
 
 pub(crate) fn parse_diagnostic_kinds(result: &SyntaxTreeResult) -> Vec<DiagnosticKind> {
@@ -26,10 +23,7 @@ pub(crate) fn parse_diagnostic_kinds(result: &SyntaxTreeResult) -> Vec<Diagnosti
 }
 
 pub(crate) fn diagnostic_kinds(diagnostics: &DiagnosticBag) -> Vec<DiagnosticKind> {
-    diagnostics
-        .iter()
-        .map(|diagnostic| diagnostic.kind())
-        .collect()
+    diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect()
 }
 
 pub(crate) fn marker_offset(source: &str, marker: &str) -> TextSize {
@@ -53,22 +47,16 @@ pub(crate) fn assert_missing_semicolon_diagnostic(
     actual_text: &str,
     expected_kinds: &[DiagnosticKind],
 ) {
-    let expected_diagnostic = match result
-        .diagnostics()
-        .iter()
-        .find(|diagnostic| diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken)
-    {
-        Some(diagnostic) => diagnostic,
-        None => panic!("expected missing semicolon diagnostic"),
-    };
+    let expected_diagnostic =
+        match result.diagnostics().iter().find(|diagnostic| diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken) {
+            Some(diagnostic) => diagnostic,
+            None => panic!("expected missing semicolon diagnostic"),
+        };
 
     assert_eq!(parse_diagnostic_kinds(result).as_slice(), expected_kinds);
     assert_eq!(expected_diagnostic.severity(), SeverityKind::Error);
 
-    assert_eq!(
-        expected_diagnostic.primary_span().map(|span| span.range()),
-        Some(TextRange::empty(insertion))
-    );
+    assert_eq!(expected_diagnostic.primary_span().map(|span| span.range()), Some(TextRange::empty(insertion)));
 
     assert_eq!(
         expected_diagnostic.args(),

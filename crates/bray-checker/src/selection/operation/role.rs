@@ -43,13 +43,10 @@ const fn unary_operation_role(operator: BoundOperator) -> Option<CompilerKnownOp
 
 const fn binary_operation_role(operator: BoundOperator) -> Option<CompilerKnownOperationRole> {
     match operator {
-        BoundOperator::Equal | BoundOperator::NotEqual => {
-            Some(CompilerKnownOperationRole::Equality)
+        BoundOperator::Equal | BoundOperator::NotEqual => Some(CompilerKnownOperationRole::Equality),
+        BoundOperator::Less | BoundOperator::LessEqual | BoundOperator::Greater | BoundOperator::GreaterEqual => {
+            Some(CompilerKnownOperationRole::Comparison)
         }
-        BoundOperator::Less
-        | BoundOperator::LessEqual
-        | BoundOperator::Greater
-        | BoundOperator::GreaterEqual => Some(CompilerKnownOperationRole::Comparison),
         BoundOperator::BitwiseOr => Some(CompilerKnownOperationRole::BinaryBitOr),
         BoundOperator::BitwiseXor => Some(CompilerKnownOperationRole::BinaryBitXor),
         BoundOperator::BitwiseAnd => Some(CompilerKnownOperationRole::BinaryBitAnd),
@@ -78,83 +75,32 @@ mod tests {
 
     #[test]
     fn overloadable_operators_map_to_closed_compiler_known_roles() {
-        assert_eq!(
-            unary_operation_role(BoundOperator::Subtract),
-            Some(CompilerKnownOperationRole::UnaryNegate)
-        );
+        assert_eq!(unary_operation_role(BoundOperator::Subtract), Some(CompilerKnownOperationRole::UnaryNegate));
 
-        assert_eq!(
-            unary_operation_role(BoundOperator::BitwiseNot),
-            Some(CompilerKnownOperationRole::UnaryBitNot)
-        );
+        assert_eq!(unary_operation_role(BoundOperator::BitwiseNot), Some(CompilerKnownOperationRole::UnaryBitNot));
 
         assert_eq!(unary_operation_role(BoundOperator::Add), None);
         assert_eq!(unary_operation_role(BoundOperator::LogicalNot), None);
 
         for (operator, role) in [
             (BoundOperator::Add, CompilerKnownOperationRole::BinaryAdd),
-            (
-                BoundOperator::Subtract,
-                CompilerKnownOperationRole::BinarySubtract,
-            ),
-            (
-                BoundOperator::Multiply,
-                CompilerKnownOperationRole::BinaryMultiply,
-            ),
-            (
-                BoundOperator::Divide,
-                CompilerKnownOperationRole::BinaryDivide,
-            ),
-            (
-                BoundOperator::Remainder,
-                CompilerKnownOperationRole::BinaryRemainder,
-            ),
-            (
-                BoundOperator::Exponentiate,
-                CompilerKnownOperationRole::BinaryExponentiate,
-            ),
-            (
-                BoundOperator::MatrixMultiply,
-                CompilerKnownOperationRole::BinaryMatrixMultiply,
-            ),
-            (
-                BoundOperator::BitwiseAnd,
-                CompilerKnownOperationRole::BinaryBitAnd,
-            ),
-            (
-                BoundOperator::BitwiseOr,
-                CompilerKnownOperationRole::BinaryBitOr,
-            ),
-            (
-                BoundOperator::BitwiseXor,
-                CompilerKnownOperationRole::BinaryBitXor,
-            ),
-            (
-                BoundOperator::ShiftLeft,
-                CompilerKnownOperationRole::BinaryShiftLeft,
-            ),
-            (
-                BoundOperator::ShiftRight,
-                CompilerKnownOperationRole::BinaryShiftRight,
-            ),
+            (BoundOperator::Subtract, CompilerKnownOperationRole::BinarySubtract),
+            (BoundOperator::Multiply, CompilerKnownOperationRole::BinaryMultiply),
+            (BoundOperator::Divide, CompilerKnownOperationRole::BinaryDivide),
+            (BoundOperator::Remainder, CompilerKnownOperationRole::BinaryRemainder),
+            (BoundOperator::Exponentiate, CompilerKnownOperationRole::BinaryExponentiate),
+            (BoundOperator::MatrixMultiply, CompilerKnownOperationRole::BinaryMatrixMultiply),
+            (BoundOperator::BitwiseAnd, CompilerKnownOperationRole::BinaryBitAnd),
+            (BoundOperator::BitwiseOr, CompilerKnownOperationRole::BinaryBitOr),
+            (BoundOperator::BitwiseXor, CompilerKnownOperationRole::BinaryBitXor),
+            (BoundOperator::ShiftLeft, CompilerKnownOperationRole::BinaryShiftLeft),
+            (BoundOperator::ShiftRight, CompilerKnownOperationRole::BinaryShiftRight),
             (BoundOperator::Equal, CompilerKnownOperationRole::Equality),
-            (
-                BoundOperator::NotEqual,
-                CompilerKnownOperationRole::Equality,
-            ),
+            (BoundOperator::NotEqual, CompilerKnownOperationRole::Equality),
             (BoundOperator::Less, CompilerKnownOperationRole::Comparison),
-            (
-                BoundOperator::LessEqual,
-                CompilerKnownOperationRole::Comparison,
-            ),
-            (
-                BoundOperator::Greater,
-                CompilerKnownOperationRole::Comparison,
-            ),
-            (
-                BoundOperator::GreaterEqual,
-                CompilerKnownOperationRole::Comparison,
-            ),
+            (BoundOperator::LessEqual, CompilerKnownOperationRole::Comparison),
+            (BoundOperator::Greater, CompilerKnownOperationRole::Comparison),
+            (BoundOperator::GreaterEqual, CompilerKnownOperationRole::Comparison),
         ] {
             assert_eq!(binary_operation_role(operator), Some(role));
         }

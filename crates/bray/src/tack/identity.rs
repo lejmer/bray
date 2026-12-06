@@ -4,8 +4,7 @@ use std::path::{Path, PathBuf};
 
 use bray_base::StableDigestHasher;
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_emitter::ProductBuildIdentity;
 use bray_project::{ProjectGraph, ProjectProduct};
@@ -73,14 +72,8 @@ pub(super) fn test_product_build_evidence(
     toolchain: &Toolchain,
     executor: &dyn ToolExecutor,
 ) -> Result<TestProductBuildEvidence, DiagnosticBag> {
-    let (inputs, source_inputs) = input_digest(
-        workspace_root,
-        graph,
-        products,
-        target,
-        configuration,
-        native_link_inputs,
-    )?;
+    let (inputs, source_inputs) =
+        input_digest(workspace_root, graph, products, target, configuration, native_link_inputs)?;
 
     let compiler = executor
         .identity(Tool::Compiler, workspace_root)
@@ -88,23 +81,19 @@ pub(super) fn test_product_build_evidence(
 
     let standard_library_root = toolchain.standard_library_root();
 
-    let standard_library = bray_emitter::build_input_path_digest(&standard_library_root)
-        .map_err(identity_digest_diagnostics)?;
+    let standard_library =
+        bray_emitter::build_input_path_digest(&standard_library_root).map_err(identity_digest_diagnostics)?;
 
     let runtime_metadata = toolchain.runtime_metadata(target);
 
-    let runtime_root = runtime_metadata
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| runtime_metadata.clone());
+    let runtime_root = runtime_metadata.parent().map(Path::to_path_buf).unwrap_or_else(|| runtime_metadata.clone());
 
-    let runtime = bray_emitter::build_input_path_digest(&runtime_root)
-        .map_err(identity_digest_diagnostics)?;
+    let runtime = bray_emitter::build_input_path_digest(&runtime_root).map_err(identity_digest_diagnostics)?;
 
     let toolchain_root = toolchain.library_root();
 
-    let toolchain_identity = bray_emitter::toolchain_path_digest(&toolchain_root)
-        .map_err(identity_digest_diagnostics)?;
+    let toolchain_identity =
+        bray_emitter::toolchain_path_digest(&toolchain_root).map_err(identity_digest_diagnostics)?;
 
     let protocol = bray_test_protocol::protocol_version();
 
@@ -144,9 +133,7 @@ fn input_digest(
     }
 
     for product in products {
-        let package = graph
-            .package(product.identity().package())
-            .ok_or_else(identity_missing_product_diagnostics)?;
+        let package = graph.package(product.identity().package()).ok_or_else(identity_missing_product_diagnostics)?;
 
         package.identity().hash(&mut hasher);
         package.version().hash(&mut hasher);
@@ -164,14 +151,8 @@ fn input_digest(
     Ok((hasher.finalize(), source_inputs))
 }
 
-fn product_source_input_digest(
-    workspace_root: &Path,
-    product: &ProjectProduct,
-) -> Result<[u8; 32], DiagnosticBag> {
-    let paths = product
-        .sources()
-        .iter()
-        .map(|source| source.beneath(workspace_root));
+fn product_source_input_digest(workspace_root: &Path, product: &ProjectProduct) -> Result<[u8; 32], DiagnosticBag> {
+    let paths = product.sources().iter().map(|source| source.beneath(workspace_root));
 
     let sources = bray_tooling::source_inputs_from_file_arguments(paths)
         .map_err(bray_tooling::SourceInputError::into_diagnostic_bag)?;
@@ -180,10 +161,7 @@ fn product_source_input_digest(
 }
 
 fn identity_missing_product_diagnostics() -> DiagnosticBag {
-    panic!(
-        "validated project MissingResult contract failed: {:?}",
-        DiagnosticProjectOperation::ReusableBuildIdentity
-    )
+    panic!("validated project MissingResult contract failed: {:?}", DiagnosticProjectOperation::ReusableBuildIdentity)
 }
 
 fn identity_io_diagnostics(path: PathBuf, error: std::io::Error) -> DiagnosticBag {
@@ -211,8 +189,7 @@ mod tests {
         let runtime = directory.path().join("runtime");
         let standard_library = directory.path().join("standard-library");
 
-        fs::create_dir_all(&runtime)
-            .unwrap_or_else(|error| panic!("runtime directory should exist: {error}"));
+        fs::create_dir_all(&runtime).unwrap_or_else(|error| panic!("runtime directory should exist: {error}"));
 
         fs::create_dir_all(&standard_library)
             .unwrap_or_else(|error| panic!("standard library directory should exist: {error}"));

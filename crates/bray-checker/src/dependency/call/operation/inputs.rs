@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, SelectedConstructionInput, SelectedOperation};
 use bray_symbols::{
-    BorrowKind, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-    DependencySubjectRoot, SymbolOrdinal,
+    BorrowKind, DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
+    SymbolOrdinal,
 };
 
 #[derive(Clone, Copy)]
@@ -36,20 +36,12 @@ impl OperationInput {
         )
     }
 
-    pub(crate) fn access(
-        self,
-        storage: &bray_bound_tree::StoragePlan,
-    ) -> Option<bray_bound_tree::StorageAccessId> {
+    pub(crate) fn access(self, storage: &bray_bound_tree::StoragePlan) -> Option<bray_bound_tree::StorageAccessId> {
         match self {
             Self::Borrow(_, _) => self.borrow_plan(storage).map(|plan| plan.access()),
-            Self::Value(bray_bound_tree::BoundExecutionSite::CallInput {
-                expression,
-                ordinal,
-            }) => Some(
-                storage
-                    .invocation_input(expression, ordinal)
-                    .expect("staged operation input has its slot"),
-            ),
+            Self::Value(bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }) => {
+                Some(storage.invocation_input(expression, ordinal).expect("staged operation input has its slot"))
+            }
             _ => self.expression().map(|expression| {
                 super::super::instantiation::expression_access(storage, expression)
                     .expect("selected operation input has its source access")
@@ -59,9 +51,9 @@ impl OperationInput {
 
     pub(crate) fn expression(self) -> Option<BoundExpressionId> {
         match self {
-            Self::Value(bray_bound_tree::BoundExecutionSite::Node(
-                bray_bound_tree::AnyBoundNodeId::Expression(expression),
-            ))
+            Self::Value(bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(
+                expression,
+            )))
             | Self::Borrow(expression, _) => Some(expression),
             Self::Value(bray_bound_tree::BoundExecutionSite::CallInput { .. }) => None,
             Self::Value(other) => panic!("operation value has an evaluated value site: {other:?}"),
@@ -75,16 +67,11 @@ pub(crate) fn operation_inputs(
     expression: BoundExpressionId,
     operation: &SelectedOperation,
 ) -> Vec<(DependencySubjectRoot, OperationInput)> {
-    if matches!(
-        operation.operator_target(),
-        Some(bray_bound_tree::OperatorTarget::BuiltIn(_))
-    ) {
+    if matches!(operation.operator_target(), Some(bray_bound_tree::OperatorTarget::BuiltIn(_))) {
         return Vec::new();
     }
 
-    let node = view
-        .expression(expression)
-        .expect("selected operation retains its source operands");
+    let node = view.expression(expression).expect("selected operation retains its source operands");
 
     if let bray_bound_tree::BoundExpression::Structured(source) = node
         && matches!(operation, SelectedOperation::Index { .. })
@@ -100,44 +87,29 @@ pub(crate) fn operation_inputs(
             _ => unreachable!(),
         };
 
-        let receiver = *source
-            .operands()
-            .first()
-            .expect("indexing has its receiver");
+        let receiver = *source.operands().first().expect("indexing has its receiver");
 
-        let mut inputs = vec![(
-            DependencySubjectRoot::Receiver,
-            OperationInput::Borrow(receiver, kind),
-        )];
+        let mut inputs = vec![(DependencySubjectRoot::Receiver, OperationInput::Borrow(receiver, kind))];
 
         if let Some(bounds) = source.slice_bounds() {
             inputs.extend(
                 [bounds.lower(), bounds.upper()]
                     .into_iter()
                     .enumerate()
-                    .map(|(ordinal, bound)| {
-                        (parameter_root(ordinal), OperationInput::Nullable(bound))
-                    }),
+                    .map(|(ordinal, bound)| (parameter_root(ordinal), OperationInput::Nullable(bound))),
             );
         } else {
-            inputs.extend(source.operands().iter().skip(1).enumerate().map(
-                |(ordinal, operand)| {
-                    (
-                        parameter_root(ordinal),
-                        OperationInput::Borrow(*operand, BorrowKind::Shared),
-                    )
-                },
-            ));
+            inputs.extend(source.operands().iter().skip(1).enumerate().map(|(ordinal, operand)| {
+                (parameter_root(ordinal), OperationInput::Borrow(*operand, BorrowKind::Shared))
+            }));
         }
 
         return inputs;
     }
 
     if let SelectedOperation::Construction(construction) = operation {
-        let staged = construction
-            .inputs()
-            .iter()
-            .any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
+        let staged =
+            construction.inputs().iter().any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
 
         return construction
             .inputs()
@@ -149,10 +121,7 @@ pub(crate) fn operation_inputs(
                 let ordinal = SymbolOrdinal::new(*ordinal);
 
                 let source = if staged {
-                    bray_bound_tree::BoundExecutionSite::CallInput {
-                        expression,
-                        ordinal,
-                    }
+                    bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }
                 } else {
                     let SelectedConstructionInput::Explicit { expression, .. } = input else {
                         unreachable!("unstaged construction has no defaults");
@@ -161,10 +130,7 @@ pub(crate) fn operation_inputs(
                     (*expression).into()
                 };
 
-                (
-                    DependencySubjectRoot::Parameter(ordinal),
-                    OperationInput::Value(source),
-                )
+                (DependencySubjectRoot::Parameter(ordinal), OperationInput::Value(source))
             })
             .collect();
     }
@@ -206,9 +172,8 @@ pub(super) fn nullable_inputs(
             DependencyRequirement::Guarded(guarded) => {
                 if let bray_symbols::DependencyGuard::NullablePresent(subject) = guarded.guard()
                     && subject.projections().is_empty()
-                    && let Some((_, OperationInput::Nullable(bound))) = inputs
-                        .iter()
-                        .find(|(root, _)| *root == subject.subject_root())
+                    && let Some((_, OperationInput::Nullable(bound))) =
+                        inputs.iter().find(|(root, _)| *root == subject.subject_root())
                 {
                     return Some(if bound.is_some() {
                         nullable_inputs(guarded.requirements(), inputs)
@@ -218,9 +183,8 @@ pub(super) fn nullable_inputs(
                 }
             }
             DependencyRequirement::Direct { subject, kind } => {
-                if let Some((_, OperationInput::Nullable(bound))) = inputs
-                    .iter()
-                    .find(|(root, _)| *root == subject.subject_root())
+                if let Some((_, OperationInput::Nullable(bound))) =
+                    inputs.iter().find(|(root, _)| *root == subject.subject_root())
                 {
                     if *kind != DependencyRequirementKind::ValueDependencies {
                         return Some(Ok(vec![DependencyRequirement::direct(
@@ -259,12 +223,9 @@ pub(super) fn evaluation_dependencies(
 
     for requirement in requirements {
         match requirement {
-            DependencyRequirement::CleanupDependencies { ty, requirements } => {
-                result.push(DependencyRequirement::cleanup_dependencies(
-                    *ty,
-                    evaluation_dependencies(requirements, escaping)?,
-                ))
-            }
+            DependencyRequirement::CleanupDependencies { ty, requirements } => result.push(
+                DependencyRequirement::cleanup_dependencies(*ty, evaluation_dependencies(requirements, escaping)?),
+            ),
             DependencyRequirement::Direct { subject, kind }
                 if subject.subject_root() == DependencySubjectRoot::EvaluationStorage =>
             {

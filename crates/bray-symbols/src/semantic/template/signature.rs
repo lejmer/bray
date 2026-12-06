@@ -26,11 +26,7 @@ impl<I: SemanticIds> PredicateParameterTemplate<I> {
         name: CallableParameterName,
         ty: I::DeclaredType,
     ) -> Self {
-        Self {
-            parameter,
-            name,
-            ty,
-        }
+        Self { parameter, name, ty }
     }
 
     /// Returns the exact parameter symbol.
@@ -153,10 +149,7 @@ pub struct OverloadSignatureTemplate {
 impl OverloadSignatureTemplate {
     /// Creates one overload signature in declaration order.
     pub fn new(owner: AnySymbolId, arms: impl IntoIterator<Item = OverloadArmTemplate>) -> Self {
-        Self {
-            owner,
-            arms: shared_slice(arms),
-        }
+        Self { owner, arms: shared_slice(arms) }
     }
 
     /// Returns the overload declaration.

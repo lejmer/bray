@@ -3,8 +3,8 @@ use std::sync::OnceLock;
 
 use bray_bound_tree::StorageProjection;
 
-use super::{ExecutionCondition, RetainedSnapshots};
 use super::memo::{ConditionMemo, cached_condition};
+use super::{ExecutionCondition, RetainedSnapshots};
 
 type ObservationPaths = BTreeMap<ExecutionCondition, BTreeSet<Vec<StorageProjection>>>;
 
@@ -33,9 +33,15 @@ impl Set {
         !self.allocation_addresses.is_empty()
     }
 
-    pub(crate) fn insert_classified(&mut self, value: ExecutionCondition, kind: bray_bound_tree::StorageObservationKind) {
+    pub(crate) fn insert_classified(
+        &mut self,
+        value: ExecutionCondition,
+        kind: bray_bound_tree::StorageObservationKind,
+    ) {
         if kind == bray_bound_tree::StorageObservationKind::Discriminant {
-            if self.discriminants.insert(value.discriminant()) { self.clear_preserved(); }
+            if self.discriminants.insert(value.discriminant()) {
+                self.clear_preserved();
+            }
         } else if kind.is_immutable_inline() {
             self.insert(value);
         }
@@ -44,7 +50,9 @@ impl Set {
     /// Retained scalar data preserves value facts independently of its former storage.
     /// A retained tag supports only presence and variant observations.
     pub(crate) fn preserves(&self, value: &ExecutionCondition) -> bool {
-        if self.values.is_empty() && self.copies.is_empty() && self.discriminants.is_empty() { return false; }
+        if self.values.is_empty() && self.copies.is_empty() && self.discriminants.is_empty() {
+            return false;
+        }
 
         cached_condition(&self.preserved, value, || self.preserves_uncached(value))
     }
@@ -93,11 +101,15 @@ impl Set {
             changed |= self.copies.insert(copy);
         }
 
-        if changed { self.clear_preserved(); }
+        if changed {
+            self.clear_preserved();
+        }
     }
 
     pub(crate) fn contains(&self, value: &ExecutionCondition) -> bool {
-        if self.values.is_empty() { return false; }
+        if self.values.is_empty() {
+            return false;
+        }
 
         cached_condition(&self.contained, value, || {
             if self.values.contains(value) {
@@ -117,7 +129,9 @@ impl Set {
     }
 
     pub(crate) fn overlaps(&self, value: &ExecutionCondition) -> bool {
-        if self.values.is_empty() { return false; }
+        if self.values.is_empty() {
+            return false;
+        }
 
         if self.contains(value) {
             return true;
@@ -128,10 +142,7 @@ impl Set {
         };
 
         self.paths().get(&root).is_some_and(|paths| {
-            paths
-                .range(path.clone()..)
-                .next()
-                .is_some_and(|candidate| candidate.starts_with(&path))
+            paths.range(path.clone()..).next().is_some_and(|candidate| candidate.starts_with(&path))
         })
     }
 
@@ -147,12 +158,7 @@ impl Set {
         })
     }
 
-    pub(super) fn indexed_path(
-        value: &ExecutionCondition,
-    ) -> Option<(
-        ExecutionCondition,
-        Vec<StorageProjection>,
-    )> {
+    pub(super) fn indexed_path(value: &ExecutionCondition) -> Option<(ExecutionCondition, Vec<StorageProjection>)> {
         match value.kind() {
             // Retaining a borrow preserves that view and its projections. It
             // cannot retain or retire the referent's ownership on its own.
@@ -173,7 +179,9 @@ impl FromIterator<ExecutionCondition> for Set {
     fn from_iter<T: IntoIterator<Item = ExecutionCondition>>(values: T) -> Self {
         let mut set = Self::default();
 
-        for value in values { set.insert(value); }
+        for value in values {
+            set.insert(value);
+        }
 
         set
     }

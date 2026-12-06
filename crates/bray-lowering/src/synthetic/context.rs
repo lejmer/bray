@@ -1,8 +1,7 @@
 use bray_compiler_known::RepresentationRole;
 use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId, NamedTypeSymbolId,
-    SemanticValueStore, TypeId,
+    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantTermId, NamedTypeSymbolId, SemanticValueStore, TypeId,
 };
 
 use super::SyntheticLoweringError;
@@ -16,8 +15,7 @@ pub struct DestructionBody {
     /// Concrete semantic types in this specialization.
     pub types: std::collections::BTreeMap<TypeId, TypeId>,
     /// Concrete protocol targets retained by the receiver tail.
-    pub callables:
-        std::collections::BTreeMap<bray_ir::MirCallableReference, bray_ir::MirCallableReference>,
+    pub callables: std::collections::BTreeMap<bray_ir::MirCallableReference, bray_ir::MirCallableReference>,
 }
 
 /// Demanded semantic inputs for compiler-generated bodies. Implementations resolve queries only.
@@ -55,26 +53,17 @@ pub trait SyntheticLoweringContext {
     fn array_length(&self, length: ConstantTermId) -> Result<u64, Self::Error>;
 
     /// Resolves one recognized standard-library helper under its existing authority checks.
-    fn standard_library_callable(
-        &self,
-        helper: MirStandardLibraryHelper,
-    ) -> Result<CallableInstanceData, Self::Error>;
+    fn standard_library_callable(&self, helper: MirStandardLibraryHelper) -> Result<CallableInstanceData, Self::Error>;
 
     /// Returns whether the standard deallocation is total, so generated backing
     /// releases complete without an outcome.
     fn standard_deallocation_completes(&self) -> Result<bool, Self::Error>;
 
     /// Returns whether this selected callable can transfer a normal owned report.
-    fn callable_completion_reports(
-        &self,
-        callable: CallableInstanceData,
-    ) -> Result<bool, Self::Error>;
+    fn callable_completion_reports(&self, callable: CallableInstanceData) -> Result<bool, Self::Error>;
 
     /// Demands the checked body and substitutions for a selected consuming source destructor.
-    fn destruction_body(
-        &self,
-        callable: CallableInstanceData,
-    ) -> Result<std::sync::Arc<DestructionBody>, Self::Error>;
+    fn destruction_body(&self, callable: CallableInstanceData) -> Result<std::sync::Arc<DestructionBody>, Self::Error>;
 }
 
 pub(crate) struct SyntheticLowerer<'context, C: SyntheticLoweringContext + ?Sized> {

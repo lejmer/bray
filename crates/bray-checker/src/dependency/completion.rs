@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, CheckedSemanticSelections, SemanticSelection,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedSemanticSelections, SemanticSelection};
 
 use super::ValueInputs;
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -43,21 +41,23 @@ impl ValueInputs {
         let mut sources = BTreeSet::new();
         let mut opaque = BTreeSet::new();
 
-        let is_deferred = |value| types.expression(value).is_some_and(|ty| matches!(
-            crate::representation::type_representation(request, ty.ty()),
-            Some(bray_compiler_known::RepresentationRole::Future | bray_compiler_known::RepresentationRole::Task)
-        ));
+        let is_deferred = |value| {
+            types.expression(value).is_some_and(|ty| {
+                matches!(
+                    crate::representation::type_representation(request, ty.ty()),
+                    Some(
+                        bray_compiler_known::RepresentationRole::Future | bray_compiler_known::RepresentationRole::Task
+                    )
+                )
+            })
+        };
 
         while let Some(value) = pending.pop() {
             if !visited.insert(value) {
                 continue;
             }
 
-            let assigned = self
-                .writes
-                .values(value)
-                .map(|assigned| assigned.value)
-                .collect::<Vec<_>>();
+            let assigned = self.writes.values(value).map(|assigned| assigned.value).collect::<Vec<_>>();
 
             let has_assignment = !assigned.is_empty();
 
@@ -77,27 +77,22 @@ impl ValueInputs {
                             | bray_compiler_known::ImplementationHook::TaskCancel
                     )
                 ) {
-                    pending.push(
-                        call.receiver()
-                            .expect("task operations retain their consumed receiver")
-                            .expression(),
-                    );
+                    pending.push(call.receiver().expect("task operations retain their consumed receiver").expression());
 
                     continue;
                 }
 
-                if !matches!(
-                    call.resolution().result(),
-                    bray_bound_tree::BoundCallResult::LazyFuture(_)
-                ) {
-                    if !is_deferred(value) { return None; }
+                if !matches!(call.resolution().result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+                    if !is_deferred(value) {
+                        return None;
+                    }
+
                     opaque.insert(value);
                 } else {
                     sources.insert(value);
                 }
-            } else if let Some(initializer) = self
-                .projected_initializer(value)
-                .or_else(|| self.initializers.get(&value).copied())
+            } else if let Some(initializer) =
+                self.projected_initializer(value).or_else(|| self.initializers.get(&value).copied())
             {
                 pending.push(initializer);
             } else {
@@ -106,7 +101,10 @@ impl ValueInputs {
                 pending.extend(self.operands(value));
 
                 if pending.len() == previous && !has_assignment {
-                    if !is_deferred(value) { return None; }
+                    if !is_deferred(value) {
+                        return None;
+                    }
+
                     opaque.insert(value);
                 }
             }
@@ -115,12 +113,9 @@ impl ValueInputs {
         (!sources.is_empty() || !opaque.is_empty()).then_some((sources, opaque))
     }
 
-    pub(crate) fn deferred_sources(
-        &self,
-    ) -> impl Iterator<Item = (BoundExpressionId, BoundExpressionId)> {
+    pub(crate) fn deferred_sources(&self) -> impl Iterator<Item = (BoundExpressionId, BoundExpressionId)> {
         self.deferred_sources
             .iter()
             .flat_map(|(expression, sources)| sources.iter().map(|source| (*expression, *source)))
     }
-
 }

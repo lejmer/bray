@@ -3,9 +3,7 @@ use std::hash::Hash;
 use std::path::Path;
 use std::time::SystemTime;
 
-use bray_base::{
-    Cancellation, StableDigestHasher, atomic_rename_exclusive, lowercase_hex,
-};
+use bray_base::{Cancellation, StableDigestHasher, atomic_rename_exclusive, lowercase_hex};
 
 use super::error::{StorageError, StorageOperation};
 use super::files::{create_managed_path, managed_directory_exists};
@@ -38,12 +36,7 @@ impl ManagedStore {
             .entries
             .keys()
             .filter(|key| start.is_none_or(|start| key.as_str() > start))
-            .chain(
-                self.index
-                    .entries
-                    .keys()
-                    .filter(|key| start.is_some_and(|start| key.as_str() <= start)),
-            )
+            .chain(self.index.entries.keys().filter(|key| start.is_some_and(|start| key.as_str() <= start)))
             .take(limit)
             .cloned()
             .collect();
@@ -96,13 +89,7 @@ impl ManagedStore {
         };
 
         if record.kind == EntryKind::Product && !expired {
-            crate::publication::generation::maintain_product(
-                self,
-                &path,
-                key,
-                false,
-                cancellation,
-            )?;
+            crate::publication::generation::maintain_product(self, &path, key, false, cancellation)?;
         }
 
         let measured = tree_bytes(&path, cancellation)?;
@@ -151,13 +138,8 @@ impl ManagedStore {
             }
         }
 
-        let candidates = cache_budget_reclaimable(
-            &self.index,
-            policy.cache_max_bytes,
-            &BTreeMap::new(),
-            &active,
-            &self.metadata,
-        )?;
+        let candidates =
+            cache_budget_reclaimable(&self.index, policy.cache_max_bytes, &BTreeMap::new(), &active, &self.metadata)?;
 
         for key in candidates.into_iter().take(limit) {
             check_cancelled(&self.metadata, cancellation)?;
@@ -167,9 +149,7 @@ impl ManagedStore {
                 continue;
             }
 
-            let Some(lease) =
-                StorageLease::try_exclusive(&self.metadata.join(&key).join("entry.lock"))?
-            else {
+            let Some(lease) = StorageLease::try_exclusive(&self.metadata.join(&key).join("entry.lock"))? else {
                 continue;
             };
 
@@ -190,9 +170,7 @@ impl ManagedStore {
 
         key.hash(&mut digest);
 
-        self.metadata
-            .join("retired")
-            .join(lowercase_hex(&digest.finalize()))
+        self.metadata.join("retired").join(lowercase_hex(&digest.finalize()))
     }
 
     pub(super) fn entry_path(&self, key: &str) -> Result<std::path::PathBuf, StorageError> {
@@ -204,9 +182,8 @@ impl ManagedStore {
 
         let retired = self.retirement_path(key);
 
-        let relative = retired
-            .strip_prefix(&self.metadata)
-            .expect("retirement path must be constructed beneath managed metadata");
+        let relative =
+            retired.strip_prefix(&self.metadata).expect("retirement path must be constructed beneath managed metadata");
 
         if managed_directory_exists(&self.metadata, relative)? {
             return Ok(retired);
@@ -216,11 +193,7 @@ impl ManagedStore {
         Ok(source)
     }
 
-    pub(super) fn finish_retirement(
-        &mut self,
-        key: &str,
-        cancellation: &dyn Cancellation,
-    ) -> Result<(), StorageError> {
+    pub(super) fn finish_retirement(&mut self, key: &str, cancellation: &dyn Cancellation) -> Result<(), StorageError> {
         let source = self.metadata.join(key);
 
         // Retirement renames the entry into this directory.
@@ -236,13 +209,7 @@ impl ManagedStore {
         {
             let store = self.entry_path(key)?;
 
-            crate::publication::generation::maintain_product(
-                self,
-                &store,
-                key,
-                true,
-                cancellation,
-            )?;
+            crate::publication::generation::maintain_product(self, &store, key, true, cancellation)?;
         }
 
         if managed_directory_exists(&self.metadata, Path::new(key))? {
@@ -267,16 +234,10 @@ impl ManagedStore {
     }
 
     fn forget_entry(&mut self, key: &str) {
-        let record = self
-            .index
-            .entries
-            .remove(key)
-            .expect("entry must remain indexed until its ownership is retired");
+        let record = self.index.entries.remove(key).expect("entry must remain indexed until its ownership is retired");
 
         if record.kind == EntryKind::Product {
-            self.index
-                .public_paths
-                .retain(|_, claim| claim.owner != key);
+            self.index.public_paths.retain(|_, claim| claim.owner != key);
         }
     }
 }
@@ -294,33 +255,17 @@ pub(super) fn cache_budget_reclaimable(
         .entries
         .iter()
         .filter(|(key, record)| {
-            record.kind == EntryKind::Cache
-                && record.state == EntryState::Live
-                && !active.contains(*key)
+            record.kind == EntryKind::Cache && record.state == EntryState::Live && !active.contains(*key)
         })
-        .map(|(key, record)| {
-            (
-                record.last_used,
-                key.to_owned(),
-                effective_bytes(key, record.bytes),
-            )
-        })
+        .map(|(key, record)| (record.last_used, key.to_owned(), effective_bytes(key, record.bytes)))
         .collect();
 
     let mut bytes = index
         .entries
         .iter()
         .filter(|(_, record)| record.kind == EntryKind::Cache)
-        .try_fold(0_u64, |sum, (key, record)| {
-            sum.checked_add(effective_bytes(key, record.bytes))
-        })
-        .ok_or_else(|| {
-            StorageError::io(
-                path,
-                StorageOperation::Inspect,
-                std::io::ErrorKind::FileTooLarge.into(),
-            )
-        })?;
+        .try_fold(0_u64, |sum, (key, record)| sum.checked_add(effective_bytes(key, record.bytes)))
+        .ok_or_else(|| StorageError::io(path, StorageOperation::Inspect, std::io::ErrorKind::FileTooLarge.into()))?;
 
     candidates.sort_unstable();
 

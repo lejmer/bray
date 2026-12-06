@@ -312,36 +312,24 @@ fn decode_surface_inspection_records(
             let strings = decode_strings_index(interface, strings, budget)?;
             let dependencies = crate::surface::decode_dependencies(section, strings, budget)?;
 
-            (
-                InterfaceInspectionRecordKind::Dependencies,
-                dependencies.len(),
-            )
+            (InterfaceInspectionRecordKind::Dependencies, dependencies.len())
         }
         InterfaceSectionTag::SymbolIdentities => {
             let strings = decode_strings_index(interface, strings, budget)?;
             let symbols = crate::surface::decode_symbols(section, strings, budget)?;
 
-            (
-                InterfaceInspectionRecordKind::SymbolIdentities,
-                symbols.len(),
-            )
+            (InterfaceInspectionRecordKind::SymbolIdentities, symbols.len())
         }
         InterfaceSectionTag::Relationships => {
             let relationships = crate::surface::decode_relationships(section, budget)?;
 
-            (
-                InterfaceInspectionRecordKind::Relationships,
-                relationships.len(),
-            )
+            (InterfaceInspectionRecordKind::Relationships, relationships.len())
         }
         InterfaceSectionTag::ExportedLookup => {
             let strings = decode_strings_index(interface, strings, budget)?;
             let exports = crate::surface::decode_exports(section, strings, budget)?;
 
-            (
-                InterfaceInspectionRecordKind::ExportedLookups,
-                exports.len(),
-            )
+            (InterfaceInspectionRecordKind::ExportedLookups, exports.len())
         }
         InterfaceSectionTag::SemanticRecordDirectory
         | InterfaceSectionTag::SemanticTypes
@@ -361,10 +349,7 @@ fn decode_surface_inspection_records(
         }
     };
 
-    Ok(vec![InterfaceInspectionRecord::new(
-        kind,
-        usize_to_u64(count),
-    )])
+    Ok(vec![InterfaceInspectionRecord::new(kind, usize_to_u64(count))])
 }
 
 fn decode_strings_index<'strings>(
@@ -373,26 +358,22 @@ fn decode_strings_index<'strings>(
     budget: &mut DecodeBudget,
 ) -> Result<&'strings [Arc<str>], InterfaceValidationError> {
     if strings.is_none() {
-        let section = interface.section(InterfaceSectionTag::Strings)?.ok_or(
-            InterfaceValidationError::Malformed {
-                context: crate::InterfaceValidationContext::Section(InterfaceSectionTag::Strings),
-                cause: crate::InterfaceMalformedCause::Missing {
-                    field: crate::InterfaceValidationField::RecordPayload,
-                },
-            },
-        )?;
-
-        *strings = Some(crate::surface::decode_strings(section, budget)?);
-    }
-
-    strings
-        .as_deref()
-        .ok_or(InterfaceValidationError::Malformed {
+        let section = interface.section(InterfaceSectionTag::Strings)?.ok_or(InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Section(InterfaceSectionTag::Strings),
             cause: crate::InterfaceMalformedCause::Missing {
                 field: crate::InterfaceValidationField::RecordPayload,
             },
-        })
+        })?;
+
+        *strings = Some(crate::surface::decode_strings(section, budget)?);
+    }
+
+    strings.as_deref().ok_or(InterfaceValidationError::Malformed {
+        context: crate::InterfaceValidationContext::Section(InterfaceSectionTag::Strings),
+        cause: crate::InterfaceMalformedCause::Missing {
+            field: crate::InterfaceValidationField::RecordPayload,
+        },
+    })
 }
 
 const fn is_semantic_section(section: InterfaceSectionTag) -> bool {
@@ -420,10 +401,7 @@ mod tests {
     use crate::artifact::{EncodedArtifactSection, assemble_sections};
     use crate::surface::encode_surface;
     use crate::test_support::package_interface_export_bundle;
-    use crate::{
-        InterfaceLanguageRevision, InterfaceSectionTag, InterfaceValidationPolicy,
-        ValidatedPackageInterface,
-    };
+    use crate::{InterfaceLanguageRevision, InterfaceSectionTag, InterfaceValidationPolicy, ValidatedPackageInterface};
 
     #[test]
     fn inspection_reports_every_current_section_in_canonical_order() {
@@ -433,18 +411,11 @@ mod tests {
             .inspect(&InterfaceSectionTag::ALL)
             .unwrap_or_else(|error| panic!("test interface must inspect: {error:?}"));
 
-        let sections = inspection
-            .sections()
-            .iter()
-            .map(|section| section.section())
-            .collect::<Vec<_>>();
+        let sections = inspection.sections().iter().map(|section| section.section()).collect::<Vec<_>>();
 
         assert_eq!(sections, InterfaceSectionTag::ALL);
 
-        assert_eq!(
-            inspection.section_index().len(),
-            InterfaceSectionTag::ALL.len()
-        );
+        assert_eq!(inspection.section_index().len(), InterfaceSectionTag::ALL.len());
 
         assert_eq!(inspection.section_count(), InterfaceSectionTag::ALL.len());
     }
@@ -453,10 +424,7 @@ mod tests {
     fn selected_section_order_and_duplicates_do_not_change_inspection() {
         let interface = validated_test_interface();
 
-        let forward = interface.inspect(&[
-            InterfaceSectionTag::Strings,
-            InterfaceSectionTag::TargetDependencies,
-        ]);
+        let forward = interface.inspect(&[InterfaceSectionTag::Strings, InterfaceSectionTag::TargetDependencies]);
 
         let reordered = interface.inspect(&[
             InterfaceSectionTag::TargetDependencies,
@@ -476,11 +444,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("declaration semantics must inspect: {error:?}"));
 
         assert_eq!(
-            inspection.sections()[0]
-                .records()
-                .iter()
-                .map(|record| record.kind())
-                .collect::<Vec<_>>(),
+            inspection.sections()[0].records().iter().map(|record| record.kind()).collect::<Vec<_>>(),
             [
                 InterfaceInspectionRecordKind::CallableSignatures,
                 InterfaceInspectionRecordKind::GenericDeclarations,
@@ -500,12 +464,8 @@ mod tests {
             EncodedArtifactSection::new(InterfaceSectionTag::Constants, 0, vec![0; 4]),
         ];
 
-        let artifact = assemble_sections(
-            &sections,
-            bundle.surface().identity().clone(),
-            bundle.language_revision(),
-        )
-        .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
+        let artifact = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
+            .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
 
         let limits = crate::InterfaceValidationLimits::default().with_decoded_allocation(64);
 
@@ -515,10 +475,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test interface envelope must validate: {error:?}"));
 
-        let error = match interface.inspect(&[
-            InterfaceSectionTag::SemanticTypes,
-            InterfaceSectionTag::Constants,
-        ]) {
+        let error = match interface.inspect(&[InterfaceSectionTag::SemanticTypes, InterfaceSectionTag::Constants]) {
             Ok(_) => panic!("aggregate semantic allocation must be rejected"),
             Err(error) => error,
         };
@@ -545,12 +502,8 @@ mod tests {
 
         template_section.payload_mut().fill(u8::MAX);
 
-        let artifact = assemble_sections(
-            &sections,
-            bundle.surface().identity().clone(),
-            bundle.language_revision(),
-        )
-        .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
+        let artifact = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
+            .unwrap_or_else(|error| panic!("test sections must assemble: {error:?}"));
 
         let interface = ValidatedPackageInterface::try_new(
             artifact.shared_bytes(),
@@ -565,11 +518,7 @@ mod tests {
         assert_eq!(inspection.sections().len(), 1);
 
         assert_eq!(
-            inspection.sections()[0]
-                .records()
-                .iter()
-                .map(|record| record.kind())
-                .collect::<Vec<_>>(),
+            inspection.sections()[0].records().iter().map(|record| record.kind()).collect::<Vec<_>>(),
             [
                 InterfaceInspectionRecordKind::TargetProperties,
                 InterfaceInspectionRecordKind::AbiDependencies,
@@ -577,11 +526,7 @@ mod tests {
             ]
         );
 
-        assert!(
-            interface
-                .inspect(&[InterfaceSectionTag::DeclarationTemplates])
-                .is_err()
-        );
+        assert!(interface.inspect(&[InterfaceSectionTag::DeclarationTemplates]).is_err());
 
         assert!(interface.validate_complete().is_err());
     }
@@ -599,9 +544,7 @@ mod tests {
         .unwrap_or_else(|error| panic!("test interface must validate: {error:?}"))
     }
 
-    fn encoded_sections(
-        bundle: &crate::PackageInterfaceExportBundle,
-    ) -> Vec<EncodedArtifactSection> {
+    fn encoded_sections(bundle: &crate::PackageInterfaceExportBundle) -> Vec<EncodedArtifactSection> {
         let mut sections = encode_surface(bundle.surface())
             .into_iter()
             .map(EncodedArtifactSection::from_surface)

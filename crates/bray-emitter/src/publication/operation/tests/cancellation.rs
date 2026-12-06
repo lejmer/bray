@@ -2,12 +2,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::fixtures::{
-    always_cancelled, assert_complete_artifact, contribution, contribution_for, file_bytes,
-    never_cancelled,
+    always_cancelled, assert_complete_artifact, contribution, contribution_for, file_bytes, never_cancelled,
 };
 use super::plans::{
-    filesystem_artifact_plan, filesystem_plan, package_interface_spec,
-    required_dependency_metadata_spec, test_generation_store,
+    filesystem_artifact_plan, filesystem_plan, package_interface_spec, required_dependency_metadata_spec,
+    test_generation_store,
 };
 
 use crate::{ArtifactKind, ArtifactPublisher, EmissionStatus, ReplacementPolicy};
@@ -29,8 +28,7 @@ fn cancellation_observed_after_reference_commit_cannot_retract_success() {
 
     let plan = filesystem_plan(output.path(), ReplacementPolicy::ReplaceExisting);
 
-    let outcome = ArtifactPublisher::new(&cancellation)
-        .publish(&plan, [contribution(&plan, b"complete", None)]);
+    let outcome = ArtifactPublisher::new(&cancellation).publish(&plan, [contribution(&plan, b"complete", None)]);
 
     assert_complete_artifact(&outcome, b"complete");
     assert!(observed.into_inner(), "cancellation must be observed after reference commit");
@@ -43,8 +41,7 @@ fn cancellation_preserves_the_published_generation() {
 
     let plan = filesystem_plan(directory.path(), ReplacementPolicy::ReplaceExisting);
 
-    let existing = ArtifactPublisher::new(&never_cancelled)
-        .publish(&plan, [contribution(&plan, b"existing", None)]);
+    let existing = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"existing", None)]);
 
     assert_complete_artifact(&existing, b"existing");
 
@@ -53,9 +50,7 @@ fn cancellation_preserves_the_published_generation() {
 
     let existing_artifact = existing
         .generation()
-        .and_then(|generation| {
-            generation.published_artifact_path(existing.artifacts().artifacts()[0].id())
-        })
+        .and_then(|generation| generation.published_artifact_path(existing.artifacts().artifacts()[0].id()))
         .unwrap_or_else(|| panic!("stable existing artifact path must resolve"));
 
     let contribution = contribution(&plan, b"replacement", None);
@@ -80,13 +75,7 @@ fn cancellation_discards_private_generation_without_partial_records() {
         (required_dependency_metadata_spec(), metadata_path.clone()),
     ]);
 
-    let metadata = contribution_for(
-        &plan,
-        ArtifactKind::DependencyMetadata,
-        b"metadata",
-        None,
-        None,
-    );
+    let metadata = contribution_for(&plan, ArtifactKind::DependencyMetadata, b"metadata", None, None);
 
     let store = test_generation_store(directory.path());
     let staged = Mutex::new(None);
@@ -114,7 +103,9 @@ fn cancellation_discards_private_generation_without_partial_records() {
     assert!(outcome.artifacts().artifacts().is_empty());
     assert!(outcome.generation().is_none());
 
-    let private = staged.into_inner().expect("private generation observation must be available")
+    let private = staged
+        .into_inner()
+        .expect("private generation observation must be available")
         .expect("cancellation must occur after the private generation is created");
 
     assert!(!private.exists());

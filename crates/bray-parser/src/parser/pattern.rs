@@ -1,7 +1,7 @@
 use bray_syntax::{
-    CasePatternEntrySyntax, CasePatternEntrySyntaxBuilder, CasePatternSyntax,
-    CasePatternSyntaxBuilder, IrrefutablePatternEntrySyntax, IrrefutablePatternEntrySyntaxBuilder,
-    IrrefutablePatternSyntax, IrrefutablePatternSyntaxBuilder, PathSyntax, SyntaxKind, SyntaxToken,
+    CasePatternEntrySyntax, CasePatternEntrySyntaxBuilder, CasePatternSyntax, CasePatternSyntaxBuilder,
+    IrrefutablePatternEntrySyntax, IrrefutablePatternEntrySyntaxBuilder, IrrefutablePatternSyntax,
+    IrrefutablePatternSyntaxBuilder, PathSyntax, SyntaxKind, SyntaxToken,
 };
 
 use super::recovery::RecoverySyntaxSink;
@@ -123,11 +123,9 @@ impl Parser {
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> CasePatternSyntax {
-        let PatternNode::Case(pattern) = self
-            .parse_pattern_primary_until(PatternContext::Case, &mut |parser| {
-                parser.at(SyntaxKind::PipeToken) || at_boundary(parser)
-            })
-        else {
+        let PatternNode::Case(pattern) = self.parse_pattern_primary_until(PatternContext::Case, &mut |parser| {
+            parser.at(SyntaxKind::PipeToken) || at_boundary(parser)
+        }) else {
             unreachable!();
         };
 
@@ -140,9 +138,7 @@ impl Parser {
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> PatternNode {
         match context {
-            PatternContext::Irrefutable => {
-                PatternNode::Irrefutable(self.parse_irrefutable_pattern_until(at_boundary))
-            }
+            PatternContext::Irrefutable => PatternNode::Irrefutable(self.parse_irrefutable_pattern_until(at_boundary)),
             PatternContext::Case => PatternNode::Case(self.parse_case_pattern_until(at_boundary)),
         }
     }
@@ -152,9 +148,7 @@ impl Parser {
         context: PatternContext,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> PatternNode {
-        if (!self.at(SyntaxKind::OpenBraceToken) && at_boundary(self))
-            || at_pattern_hard_boundary(self.peek().kind())
-        {
+        if (!self.at(SyntaxKind::OpenBraceToken) && at_boundary(self)) || at_pattern_hard_boundary(self.peek().kind()) {
             return self.missing_pattern(context);
         }
 
@@ -171,9 +165,7 @@ impl Parser {
             SyntaxKind::BoxKeyword => self.parse_box_pattern(context, at_boundary),
             SyntaxKind::DotToken => self.parse_leading_dot_pattern(context, at_boundary),
             SyntaxKind::IdentifierToken => self.parse_path_pattern(context, at_boundary),
-            SyntaxKind::OpenBraceToken => {
-                self.parse_expected_type_product_pattern(context, at_boundary)
-            }
+            SyntaxKind::OpenBraceToken => self.parse_expected_type_product_pattern(context, at_boundary),
             SyntaxKind::OpenParenToken => self.parse_parenthesized_pattern(context, at_boundary),
             SyntaxKind::OpenBracketToken => self.parse_array_pattern(context, at_boundary),
             SyntaxKind::DotDotToken => self.parse_remaining_pattern(context),
@@ -256,9 +248,11 @@ impl Parser {
         builder.push_box_keyword(self.expect(SyntaxKind::BoxKeyword));
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        builder.push_pattern(self.parse_pattern_until(context, &mut |parser| {
-            parser.at(SyntaxKind::CloseParenToken) || at_boundary(parser)
-        }));
+        builder.push_pattern(
+            self.parse_pattern_until(context, &mut |parser| {
+                parser.at(SyntaxKind::CloseParenToken) || at_boundary(parser)
+            }),
+        );
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
 
@@ -306,8 +300,7 @@ impl Parser {
 
     fn product_pattern_precedes_continuation(&mut self, context: PatternContext) -> bool {
         self.scan_ahead(|scan| {
-            let recovered = match scan.parse_expected_type_product_pattern(context, &mut |_| false)
-            {
+            let recovered = match scan.parse_expected_type_product_pattern(context, &mut |_| false) {
                 PatternNode::Irrefutable(pattern) => pattern.is_recovered(),
                 PatternNode::Case(pattern) => pattern.is_recovered(),
             };
@@ -350,9 +343,9 @@ impl Parser {
 
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        builder.push_pattern(self.parse_pattern_until(context, &mut |parser| {
-            parser.at_parenthesized_pattern_boundary(at_boundary)
-        }));
+        builder.push_pattern(
+            self.parse_pattern_until(context, &mut |parser| parser.at_parenthesized_pattern_boundary(at_boundary)),
+        );
 
         while self.at(SyntaxKind::CommaToken) {
             builder.push_separator_token(self.expect(SyntaxKind::CommaToken));
@@ -361,9 +354,9 @@ impl Parser {
                 break;
             }
 
-            builder.push_pattern(self.parse_pattern_until(context, &mut |parser| {
-                parser.at_parenthesized_pattern_boundary(at_boundary)
-            }));
+            builder.push_pattern(
+                self.parse_pattern_until(context, &mut |parser| parser.at_parenthesized_pattern_boundary(at_boundary)),
+            );
         }
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
@@ -441,13 +434,9 @@ impl Parser {
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) {
         while !self.at_pattern_entry_sequence_boundary(close_kind, at_boundary) {
-            builder.push_entry(
-                self.parse_pattern_entry(context, entry_context, &mut |parser| {
-                    parser.at(close_kind)
-                        || parser.at(SyntaxKind::CommaToken)
-                        || at_boundary(parser)
-                }),
-            );
+            builder.push_entry(self.parse_pattern_entry(context, entry_context, &mut |parser| {
+                parser.at(close_kind) || parser.at(SyntaxKind::CommaToken) || at_boundary(parser)
+            }));
 
             if self.at(SyntaxKind::CommaToken) {
                 builder.push_separator_token(self.expect(SyntaxKind::CommaToken));
@@ -482,8 +471,7 @@ impl Parser {
                 self.parse_product_pattern_entry(&mut builder, context, at_boundary);
             }
             PatternEntryContext::Payload
-                if self.at(SyntaxKind::IdentifierToken)
-                    && self.lookahead(1).kind() == SyntaxKind::EqualsToken =>
+                if self.at(SyntaxKind::IdentifierToken) && self.lookahead(1).kind() == SyntaxKind::EqualsToken =>
             {
                 self.parse_named_pattern_entry(&mut builder, context, at_boundary);
             }
@@ -567,10 +555,7 @@ impl Parser {
         builder.build()
     }
 
-    fn at_parenthesized_pattern_boundary(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> bool {
+    fn at_parenthesized_pattern_boundary(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> bool {
         self.at(SyntaxKind::CommaToken) || self.at(SyntaxKind::CloseParenToken) || at_boundary(self)
     }
 
@@ -589,13 +574,10 @@ impl Parser {
 impl PatternBuilder {
     fn new(context: PatternContext, parser: &mut Parser, start: bray_source::TextSize) -> Self {
         match context {
-            PatternContext::Irrefutable => Self::Irrefutable(IrrefutablePatternSyntax::builder(
-                parser.syntax_source(),
-                start,
-            )),
-            PatternContext::Case => {
-                Self::Case(CasePatternSyntax::builder(parser.syntax_source(), start))
+            PatternContext::Irrefutable => {
+                Self::Irrefutable(IrrefutablePatternSyntax::builder(parser.syntax_source(), start))
             }
+            PatternContext::Case => Self::Case(CasePatternSyntax::builder(parser.syntax_source(), start)),
         }
     }
 
@@ -652,13 +634,10 @@ impl_context_recovery_sink!(PatternBuilder);
 impl PatternEntryBuilder {
     fn new(context: PatternContext, parser: &mut Parser, start: bray_source::TextSize) -> Self {
         match context {
-            PatternContext::Irrefutable => Self::Irrefutable(
-                IrrefutablePatternEntrySyntax::builder(parser.syntax_source(), start),
-            ),
-            PatternContext::Case => Self::Case(CasePatternEntrySyntax::builder(
-                parser.syntax_source(),
-                start,
-            )),
+            PatternContext::Irrefutable => {
+                Self::Irrefutable(IrrefutablePatternEntrySyntax::builder(parser.syntax_source(), start))
+            }
+            PatternContext::Case => Self::Case(CasePatternEntrySyntax::builder(parser.syntax_source(), start)),
         }
     }
 
@@ -817,10 +796,7 @@ mod tests {
         assert_eq!(pattern.irrefutable_pattern_entries().count(), 3);
         assert_eq!(pattern.skipped_syntax().count(), 1);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     #[test]
@@ -838,10 +814,7 @@ mod tests {
 
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -859,11 +832,7 @@ mod tests {
             assert_eq!(pattern.full_text(), source_text);
             assert_eq!(pattern.skipped_syntax().count(), 1, "{source_text}");
 
-            assert_eq!(
-                diagnostic_kinds(&diagnostics),
-                [DiagnosticKind::SyntaxExpectedToken],
-                "{source_text}"
-            );
+            assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken], "{source_text}");
         }
     }
 }

@@ -31,8 +31,7 @@ pub(in crate::compilation::product) fn cancellation_free_lifecycles<'a>(
             .iter()
             .filter(|key| {
                 lifecycles[*key].dependencies().iter().any(|dependency| {
-                    lifecycles.contains_key(dependency.instance())
-                        && !free.contains(dependency.instance())
+                    lifecycles.contains_key(dependency.instance()) && !free.contains(dependency.instance())
                 })
             })
             .cloned()
@@ -76,9 +75,7 @@ fn enters_cancellation_locally(mir: &MirUnit) -> bool {
             | MirTerminatorKind::PropagatePanic { .. } => false,
             // Lowering leaves the cancelled route of a call that cannot cancel unreachable.
             MirTerminatorKind::CheckCallOutcome { cancelled, .. } => {
-                let target = mir
-                    .block(cancelled.target())
-                    .expect("checked call outcome retains its cancelled route");
+                let target = mir.block(cancelled.target()).expect("checked call outcome retains its cancelled route");
 
                 !(target.operations().is_empty()
                     && matches!(target.terminator().kind(), MirTerminatorKind::Unreachable))

@@ -54,10 +54,7 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::Reinterpret { .. }
         | Operation::CallableFromPointer { .. }
         | Operation::PointerFromCallable { .. }
-        | Operation::Read {
-            kind: MemoryReadKind::Copy,
-            ..
-        }
+        | Operation::Read { kind: MemoryReadKind::Copy, .. }
         | Operation::LayoutQuery { .. }
         | Operation::RawBufferCapacity
         | Operation::RawBufferInitializedCount
@@ -72,10 +69,7 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         // In particular, committing or extracting Uninit contents is not disposal.
         Operation::UninitWrite { .. }
         | Operation::UninitMove { .. }
-        | Operation::Read {
-            kind: MemoryReadKind::Move,
-            ..
-        }
+        | Operation::Read { kind: MemoryReadKind::Move, .. }
         | Operation::Write { .. }
         | Operation::Copy { .. }
         | Operation::RawBufferPush { .. }
@@ -226,10 +220,7 @@ mod tests {
             assert!(guarantees(&operation, ExecutionProperty::Total));
         }
 
-        for operation in [
-            Operation::UninitWrite { element },
-            Operation::UninitMove { element },
-        ] {
+        for operation in [Operation::UninitWrite { element }, Operation::UninitMove { element }] {
             assert!(!guarantees(&operation, ExecutionProperty::Pure));
             assert!(guarantees(&operation, ExecutionProperty::Total));
         }
@@ -247,37 +238,19 @@ mod tests {
         assert_eq!(storage_effect(&load), StorageEffect::None);
         assert!(!guarantees(&load, ExecutionProperty::Pure));
 
-        let read = |kind| Operation::Read {
-            pointee: element,
-            kind,
-        };
+        let read = |kind| Operation::Read { pointee: element, kind };
 
-        assert_eq!(
-            storage_effect(&read(bray_bound_tree::MemoryReadKind::Copy)),
-            StorageEffect::None
-        );
+        assert_eq!(storage_effect(&read(bray_bound_tree::MemoryReadKind::Copy)), StorageEffect::None);
 
-        assert_eq!(
-            storage_effect(&read(bray_bound_tree::MemoryReadKind::Move)),
-            StorageEffect::Contents
-        );
+        assert_eq!(storage_effect(&read(bray_bound_tree::MemoryReadKind::Move)), StorageEffect::Contents);
 
-        assert!(guarantees(
-            &read(bray_bound_tree::MemoryReadKind::Move),
-            ExecutionProperty::Total
-        ));
+        assert!(guarantees(&read(bray_bound_tree::MemoryReadKind::Move), ExecutionProperty::Total));
 
-        assert_eq!(
-            storage_effect(&Operation::UninitMove { element }),
-            StorageEffect::Contents
-        );
+        assert_eq!(storage_effect(&Operation::UninitMove { element }), StorageEffect::Contents);
 
         for (kind, effect) in [
             (bray_bound_tree::MemoryReadKind::Copy, StorageEffect::None),
-            (
-                bray_bound_tree::MemoryReadKind::Move,
-                StorageEffect::Contents,
-            ),
+            (bray_bound_tree::MemoryReadKind::Move, StorageEffect::Contents),
         ] {
             let operation = Operation::VolatileRead {
                 pointee: element,
@@ -291,10 +264,7 @@ mod tests {
 
         assert_eq!(storage_effect(&Operation::RawAllocate), StorageEffect::None);
 
-        assert_eq!(
-            storage_effect(&Operation::RawDeallocate),
-            StorageEffect::Unknown
-        );
+        assert_eq!(storage_effect(&Operation::RawDeallocate), StorageEffect::Unknown);
     }
 
     #[test]

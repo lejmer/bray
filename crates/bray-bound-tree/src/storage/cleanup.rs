@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{
-    AsyncStorageCleanupRequirement, AsyncStorageExitDisposition,
-    AsyncStorageExitRecoveryCause, BoundDependencyContract, BoundDependencySubject, BoundExecutionSite,
-    CheckedDependencyContracts,
-    StorageAccessId, StorageCleanupSchedule, StorageIdentityId, StoragePlan,
+    AsyncStorageCleanupRequirement, AsyncStorageExitDisposition, AsyncStorageExitRecoveryCause,
+    BoundDependencyContract, BoundDependencySubject, BoundExecutionSite, CheckedDependencyContracts, StorageAccessId,
+    StorageCleanupSchedule, StorageIdentityId, StoragePlan,
 };
 
 impl CheckedDependencyContracts {
@@ -18,11 +17,16 @@ impl CheckedDependencyContracts {
 
         accesses.sort_unstable_by_key(|access| std::cmp::Reverse(root(*access)));
 
-        let consumers = accesses.iter().map(|access| {
-            self.lifecycle_consumers.get(&root(*access)).into_iter()
-                .flat_map(|owners| accesses.iter().copied().filter(|candidate| owners.contains(&root(*candidate))))
-                .collect::<std::sync::Arc<[_]>>()
-        }).collect();
+        let consumers = accesses
+            .iter()
+            .map(|access| {
+                self.lifecycle_consumers
+                    .get(&root(*access))
+                    .into_iter()
+                    .flat_map(|owners| accesses.iter().copied().filter(|candidate| owners.contains(&root(*candidate))))
+                    .collect::<std::sync::Arc<[_]>>()
+            })
+            .collect();
 
         StorageCleanupSchedule::Conditional { priority: accesses.into(), consumers }
     }
@@ -35,9 +39,7 @@ impl CheckedDependencyContracts {
     ) -> impl Iterator<Item = StorageIdentityId> + 'a {
         self.lifecycle_consumers
             .iter()
-            .filter_map(move |(dependency, owners)| {
-                (!owners.is_disjoint(consumers)).then_some(*dependency)
-            })
+            .filter_map(move |(dependency, owners)| (!owners.is_disjoint(consumers)).then_some(*dependency))
     }
 
     /// Orders lifecycle consumers before the storage they depend on.
@@ -72,7 +74,8 @@ impl CheckedDependencyContracts {
 
         while !remaining.is_empty() {
             let next = remaining.iter().position(|(_, identity)| {
-                self.lifecycle_consumers.get(identity)
+                self.lifecycle_consumers
+                    .get(identity)
                     .is_none_or(|required| !required.iter().any(|consumer| pending.contains_key(consumer)))
             });
 
@@ -85,7 +88,10 @@ impl CheckedDependencyContracts {
             let remaining_accesses = pending.get_mut(&identity).expect("selected access has a pending root");
 
             *remaining_accesses -= 1;
-            if *remaining_accesses == 0 { pending.remove(&identity); }
+
+            if *remaining_accesses == 0 {
+                pending.remove(&identity);
+            }
 
             ordered.push(access);
         }
@@ -105,10 +111,7 @@ impl CheckedDependencyContracts {
 
         for (access, _) in storage.access_entries() {
             if let Some(identity) = storage.root_identity(access) {
-                contracts
-                    .entry(identity)
-                    .or_default()
-                    .extend(bound(self.access(access)));
+                contracts.entry(identity).or_default().extend(bound(self.access(access)));
             }
         }
 
@@ -130,8 +133,12 @@ impl CheckedDependencyContracts {
             }
         }
 
-        let sources = bindings.into_iter().flat_map(|(site, owners)| owners.into_iter().map(move |owner| (site, owner)))
-            .chain(storage.identity_entries().filter_map(|(owner, identity)| Some((identity.definition_occurrence()?, owner))));
+        let sources =
+            bindings.into_iter().flat_map(|(site, owners)| owners.into_iter().map(move |owner| (site, owner))).chain(
+                storage
+                    .identity_entries()
+                    .filter_map(|(owner, identity)| Some((identity.definition_occurrence()?, owner))),
+            );
 
         for (site, owner) in sources {
             let entries = contracts.entry(owner).or_default();
@@ -157,12 +164,10 @@ impl CheckedDependencyContracts {
                     .flat_map(|contract| contract.required_subjects())
                     .filter_map(|subject| match subject {
                         BoundDependencySubject::Storage(identity) => Some(identity),
-                        BoundDependencySubject::StorageAccess(access) => {
-                            storage.root_identity(access)
+                        BoundDependencySubject::StorageAccess(access) => storage.root_identity(access),
+                        BoundDependencySubject::BorrowCapability(borrow) => {
+                            storage.borrow_capability(borrow).and_then(|borrow| storage.root_identity(borrow.access()))
                         }
-                        BoundDependencySubject::BorrowCapability(borrow) => storage
-                            .borrow_capability(borrow)
-                            .and_then(|borrow| storage.root_identity(borrow.access())),
                         _ => None,
                     })
                     .collect::<BTreeSet<_>>();
@@ -215,9 +220,9 @@ impl crate::AsyncStorageRequirement {
 
         if self.parts().is_some_and(|parts| {
             parts.iter().all(|part| {
-                definitely_absent.clone().any(|access| {
-                    access.root == self.identity() && part.is_fully_moved_by(&access.projections)
-                })
+                definitely_absent
+                    .clone()
+                    .any(|access| access.root == self.identity() && part.is_fully_moved_by(&access.projections))
             })
         }) {
             return AsyncStorageExitDisposition::NoCleanup;
@@ -227,34 +232,21 @@ impl crate::AsyncStorageRequirement {
 
         if is_partial && self.parts().is_none() {
             return match self.cleanup() {
-                AsyncStorageCleanupRequirement::Recovered(cause) => {
-                    AsyncStorageExitDisposition::Recovered(cause)
-                }
+                AsyncStorageCleanupRequirement::Recovered(cause) => AsyncStorageExitDisposition::Recovered(cause),
                 AsyncStorageCleanupRequirement::None => AsyncStorageExitDisposition::NoCleanup,
                 AsyncStorageCleanupRequirement::Cleanup(_) => {
-                    AsyncStorageExitDisposition::Recovered(
-                        AsyncStorageExitRecoveryCause::UnavailablePartialCleanup,
-                    )
+                    AsyncStorageExitDisposition::Recovered(AsyncStorageExitRecoveryCause::UnavailablePartialCleanup)
                 }
             };
         }
 
         match self.cleanup() {
             AsyncStorageCleanupRequirement::None => AsyncStorageExitDisposition::NoCleanup,
-            AsyncStorageCleanupRequirement::Cleanup(phases) => {
-                match storage.root_access(self.identity()) {
-                    Some(access) => AsyncStorageExitDisposition::Cleanup {
-                        access,
-                        phases,
-                    },
-                    None => AsyncStorageExitDisposition::Recovered(
-                        AsyncStorageExitRecoveryCause::UnavailableRootAccess,
-                    ),
-                }
-            }
-            AsyncStorageCleanupRequirement::Recovered(cause) => {
-                AsyncStorageExitDisposition::Recovered(cause)
-            }
+            AsyncStorageCleanupRequirement::Cleanup(phases) => match storage.root_access(self.identity()) {
+                Some(access) => AsyncStorageExitDisposition::Cleanup { access, phases },
+                None => AsyncStorageExitDisposition::Recovered(AsyncStorageExitRecoveryCause::UnavailableRootAccess),
+            },
+            AsyncStorageCleanupRequirement::Recovered(cause) => AsyncStorageExitDisposition::Recovered(cause),
         }
     }
 }

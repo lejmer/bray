@@ -10,10 +10,7 @@ pub struct DiagnosticNote {
 impl DiagnosticNote {
     /// Creates a note with no message arguments.
     pub fn new(kind: DiagnosticNoteKind) -> Self {
-        Self {
-            kind,
-            args: Vec::new(),
-        }
+        Self { kind, args: Vec::new() }
     }
 
     /// Adds one typed argument to the note.
@@ -205,31 +202,21 @@ impl DiagnosticNoteKind {
             Self::IdentifiersMustBeAscii => "identifiers_must_be_ascii",
             Self::IdentifierSpellingMustBeValid => "identifier_spelling_must_be_valid",
             Self::OnlyImaginaryNumericSuffix => "only_imaginary_numeric_suffix",
-            Self::CharacterLiteralMustContainOneScalar => {
-                "character_literal_must_contain_one_scalar"
-            }
+            Self::CharacterLiteralMustContainOneScalar => "character_literal_must_contain_one_scalar",
             Self::CharacterLiteralNeedsTerminator => "character_literal_needs_terminator",
             Self::StringLiteralNeedsTerminator => "string_literal_needs_terminator",
             Self::EscapeMustBeKnown => "escape_must_be_known",
             Self::UnicodeEscapeMustBeScalar => "unicode_escape_must_be_scalar",
             Self::BlockCommentNeedsTerminator => "block_comment_needs_terminator",
-            Self::CallableAbiDirectiveMustNameSupportedAbi => {
-                "callable_abi_directive_must_name_supported_abi"
-            }
-            Self::DirectiveArgumentMustHaveCompleteForm => {
-                "directive_argument_must_have_complete_form"
-            }
+            Self::CallableAbiDirectiveMustNameSupportedAbi => "callable_abi_directive_must_name_supported_abi",
+            Self::DirectiveArgumentMustHaveCompleteForm => "directive_argument_must_have_complete_form",
             Self::GenericArgumentCountMustMatch => "generic_argument_count_must_match",
             Self::PanicRequiresOneMessage => "panic_requires_one_message",
-            Self::PanicMessageRequiresPositionalArgument => {
-                "panic_message_requires_positional_argument"
-            }
+            Self::PanicMessageRequiresPositionalArgument => "panic_message_requires_positional_argument",
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
-            Self::GenericApplicationRequiresDeclaredName => {
-                "generic_application_requires_declared_name"
-            }
+            Self::GenericApplicationRequiresDeclaredName => "generic_application_requires_declared_name",
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
@@ -242,13 +229,9 @@ impl DiagnosticNoteKind {
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
-            Self::ArrayGeneratorMustYieldOncePerElement => {
-                "array_generator_must_yield_once_per_element"
-            }
+            Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
             Self::CallbackStateRequirements => "callback_state_requirements",
-            Self::RefutablePatternRequiresConditionalContext => {
-                "refutable_pattern_requires_conditional_context"
-            }
+            Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",
             Self::SelectionMustBeDisambiguated => "selection_must_be_disambiguated",
             Self::InterfaceDependencyContext => "interface_dependency_context",
@@ -260,9 +243,7 @@ impl DiagnosticNoteKind {
             Self::EscapingStorageDependencyResolution => "escaping_storage_dependency_resolution",
             Self::AsynchronousCallableRequired => "asynchronous_callable_required",
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
-            Self::EntrypointDirectiveRequiresExecutableProduct => {
-                "entrypoint_directive_requires_executable_product"
-            }
+            Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
             Self::ProductEntryRequirements => "product_entry_requirements",
             Self::TestDirectiveRequirements => "test_directive_requirements",
             Self::UniqueTestIdentityRequired => "unique_test_identity_required",
@@ -272,9 +253,7 @@ impl DiagnosticNoteKind {
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
             Self::StartOnCompatibleLane => "start_on_compatible_lane",
-            Self::ConstantCallArgumentsMustSatisfyRequirements => {
-                "constant_call_arguments_must_satisfy_requirements"
-            }
+            Self::ConstantCallArgumentsMustSatisfyRequirements => "constant_call_arguments_must_satisfy_requirements",
             Self::TrustedWitnessTransferRequired => "trusted_witness_transfer_required",
             Self::FalseAssertedCondition => "false_asserted_condition",
         }
@@ -288,21 +267,12 @@ mod tests {
 
     #[test]
     fn notes_carry_kind_and_typed_args() {
-        let note =
-            DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8).with_arg(DiagnosticArg::new(
-                DiagnosticArgName::ByteCount,
-                DiagnosticArgValue::ByteCount(2),
-            ));
+        let note = DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8)
+            .with_arg(DiagnosticArg::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(2)));
 
         assert_eq!(note.kind(), DiagnosticNoteKind::SourceMustBeUtf8);
         assert_eq!(note.kind().as_str(), "source_must_be_utf8");
 
-        assert_eq!(
-            note.args(),
-            &[DiagnosticArg::new(
-                DiagnosticArgName::ByteCount,
-                DiagnosticArgValue::ByteCount(2)
-            )]
-        );
+        assert_eq!(note.args(), &[DiagnosticArg::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(2))]);
     }
 }

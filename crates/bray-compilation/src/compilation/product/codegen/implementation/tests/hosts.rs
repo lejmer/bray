@@ -1,7 +1,9 @@
 use super::support::artifacts::{
     generated_artifacts, generated_artifacts_of_kind, generated_artifacts_of_kind_with_options,
 };
-use super::support::compilation::{codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity};
+use super::support::compilation::{
+    codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity,
+};
 use super::support::linker::test_linker;
 use super::support::runtime::{
     runtime_artifact, runtime_native_plan, runtime_native_plan_for_sources_target,
@@ -12,8 +14,8 @@ use bray_base::NonEmptySharedStr;
 use bray_codegen::{BackendArtifactKind, CodegenResultMapping, OptimizationLevel};
 use bray_ir::MirHelperReference;
 use bray_runtime_interface::{
-    ExecutableEntryResult, ProtectedFrameOperation, RootExecution, RuntimeAbiRole,
-    RuntimeRoleBinding, RuntimeRoleImplementation,
+    ExecutableEntryResult, ProtectedFrameOperation, RootExecution, RuntimeAbiRole, RuntimeRoleBinding,
+    RuntimeRoleImplementation,
 };
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, ProductKind};
 use bray_target::NativeTarget;
@@ -22,13 +24,10 @@ use bray_testing::TemporaryFile;
 #[test]
 #[ignore = "tier:native"]
 fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
-    let (backend, plan) = runtime_native_plan(include_str!(
-        "../../../../../../../../xtask/fixtures/native-execution/async-i32.bray"
-    ));
+    let (backend, plan) =
+        runtime_native_plan(include_str!("../../../../../../../../xtask/fixtures/native-execution/async-i32.bray"));
 
-    let host = plan
-        .executable_host()
-        .unwrap_or_else(|| panic!("async executable must own a host"));
+    let host = plan.executable_host().unwrap_or_else(|| panic!("async executable must own a host"));
 
     let RootExecution::Asynchronous { frame } = host.entries()[0].root() else {
         panic!("async executable host must retain a protected root frame");
@@ -46,11 +45,7 @@ fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
     let frame_unit = plan
         .units()
         .iter()
-        .find(|unit| {
-            unit.instances()
-                .iter()
-                .any(|instance| instance.protected_frame_identity() == Some(frame))
-        })
+        .find(|unit| unit.instances().iter().any(|instance| instance.protected_frame_identity() == Some(frame)))
         .unwrap_or_else(|| panic!("concrete root frame unit must be retained"));
 
     let frame_mapping = plan
@@ -61,11 +56,7 @@ fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
         .unwrap_or_else(|| panic!("root frame mappings must be retained"));
 
     for operation in ProtectedFrameOperation::ALL {
-        assert!(
-            frame_mapping
-                .symbol(&bray_codegen::CodegenSymbolKey::ProtectedFrame { frame, operation })
-                .is_some()
-        );
+        assert!(frame_mapping.symbol(&bray_codegen::CodegenSymbolKey::ProtectedFrame { frame, operation }).is_some());
     }
 
     for role in [
@@ -84,8 +75,7 @@ fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
         RuntimeAbiRole::ExecutionShutdown,
     ] {
         assert_eq!(
-            host.role_binding(role)
-                .map(RuntimeRoleBinding::implementation),
+            host.role_binding(role).map(RuntimeRoleBinding::implementation),
             Some(RuntimeRoleImplementation::BrayRuntime)
         );
     }
@@ -121,11 +111,7 @@ fn independently_started_tasks_emit_native_units() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Executable,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
@@ -141,58 +127,31 @@ fn independently_started_tasks_emit_native_units() {
         )
         .unwrap_or_else(|error| panic!("started tasks must realize: {error:?}"));
 
-    assert!(
-        generated_artifacts(&backend, &plan)
-            .iter()
-            .all(|artifact| !artifact.is_empty())
-    );
+    assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
 
     let options = plan.options().with_optimization(OptimizationLevel::None);
 
-    let ir = generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        &options,
-    )
-    .into_iter()
-    .map(|bytes| String::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
-    .collect::<String>();
+    let ir = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options)
+        .into_iter()
+        .map(|bytes| String::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
+        .collect::<String>();
 
-    assert!(
-        ir.contains("frame.terminal.broadcast:"),
-        "completed source frames skip retained-state broadcast"
-    );
+    assert!(ir.contains("frame.terminal.broadcast:"), "completed source frames skip retained-state broadcast");
 
     let callbacks = ir
         .split("define ")
-        .filter(|body| {
-            body.lines()
-                .next()
-                .is_some_and(|line| line.contains(".frame.cleanup("))
-        })
+        .filter(|body| body.lines().next().is_some_and(|line| line.contains(".frame.cleanup(")))
         .collect::<Vec<_>>();
 
-    assert!(
-        !callbacks.is_empty(),
-        "task observation must retain explicit-outcome cleanup callbacks"
-    );
+    assert!(!callbacks.is_empty(), "task observation must retain explicit-outcome cleanup callbacks");
 
     for callback in callbacks {
         assert_eq!(
-            callback
-                .lines()
-                .next()
-                .expect("fixture iterator must provide its expected item")
-                .matches("ptr ")
-                .count(),
+            callback.lines().next().expect("fixture iterator must provide its expected item").matches("ptr ").count(),
             2
         );
 
-        let body = callback
-            .split("\n}")
-            .next()
-            .expect("fixture iterator must provide its expected item");
+        let body = callback.split("\n}").next().expect("fixture iterator must provide its expected item");
 
         assert!(!body.contains("@bray_runtime_panic_propagation("));
         assert!(body.contains("@bray_runtime_cleanup_shield_enter("));
@@ -211,29 +170,16 @@ fn independently_started_tasks_emit_native_units() {
 #[ignore = "tier:native"]
 fn asynchronous_unit_and_result_error_roots_emit_native_hosts() {
     let cases = [
-        (
-            include_str!("../../../../../../../../xtask/fixtures/native-execution/async-unit.bray"),
-            false,
-        ),
-        (
-            include_str!(
-                "../../../../../../../../xtask/fixtures/native-execution/async-result-error.bray"
-            ),
-            true,
-        ),
+        (include_str!("../../../../../../../../xtask/fixtures/native-execution/async-unit.bray"), false),
+        (include_str!("../../../../../../../../xtask/fixtures/native-execution/async-result-error.bray"), true),
     ];
 
     for (source, fallible) in cases {
         let (backend, plan) = runtime_native_plan(source);
 
-        let host = plan
-            .executable_host()
-            .unwrap_or_else(|| panic!("async executable must own a host"));
+        let host = plan.executable_host().unwrap_or_else(|| panic!("async executable must own a host"));
 
-        assert!(matches!(
-            host.entries()[0].root(),
-            RootExecution::Asynchronous { .. }
-        ));
+        assert!(matches!(host.entries()[0].root(), RootExecution::Asynchronous { .. }));
 
         if fallible {
             let ExecutableEntryResult::Fallible { error, .. } = host.entries()[0].result() else {
@@ -258,8 +204,7 @@ fn asynchronous_unit_and_result_error_roots_emit_native_hosts() {
                 .flatten()
                 .collect::<Vec<_>>();
 
-            let ir = String::from_utf8(ir)
-                .unwrap_or_else(|error| panic!("LLVM IR must be UTF-8: {error}"));
+            let ir = String::from_utf8(ir).unwrap_or_else(|error| panic!("LLVM IR must be UTF-8: {error}"));
 
             assert!(ir.contains("entry.failure"));
             assert!(ir.contains("bray_runtime_entry_failure_reporting"));
@@ -267,53 +212,35 @@ fn asynchronous_unit_and_result_error_roots_emit_native_hosts() {
             assert_eq!(host.entries()[0].result(), ExecutableEntryResult::Unit);
         }
 
-        assert!(
-            generated_artifacts(&backend, &plan)
-                .iter()
-                .all(|artifact| !artifact.is_empty())
-        );
+        assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
     }
 }
 
 #[test]
 #[ignore = "tier:exhaustive"]
 fn synchronous_panics_emit_a_runtime_owned_host_boundary() {
-    for target in [
-        SelectedTarget::baseline(),
-        SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
-    ] {
+    for target in [SelectedTarget::baseline(), SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc)] {
         let (backend, plan) = runtime_native_plan_for_sources_target(
-            &[include_str!(
-                "../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray"
-            )],
+            &[include_str!("../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray")],
             ProductKind::Executable,
             target,
             &[],
         );
 
-        let host = plan
-            .executable_host()
-            .unwrap_or_else(|| panic!("executable must own a host"));
+        let host = plan.executable_host().unwrap_or_else(|| panic!("executable must own a host"));
 
         assert_eq!(host.entries()[0].root(), RootExecution::Synchronous);
 
-        for role in [
-            RuntimeAbiRole::SynchronousRootExecution,
-            RuntimeAbiRole::PanicReporting,
-            RuntimeAbiRole::PanicPropagation,
-        ] {
+        for role in
+            [RuntimeAbiRole::SynchronousRootExecution, RuntimeAbiRole::PanicReporting, RuntimeAbiRole::PanicPropagation]
+        {
             assert_eq!(
-                host.role_binding(role)
-                    .map(RuntimeRoleBinding::implementation),
+                host.role_binding(role).map(RuntimeRoleBinding::implementation),
                 Some(RuntimeRoleImplementation::BrayRuntime)
             );
         }
 
-        assert!(
-            generated_artifacts(&backend, &plan)
-                .iter()
-                .all(|artifact| !artifact.is_empty())
-        );
+        assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
     }
 }
 
@@ -354,11 +281,7 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
 
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[source],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     let plan = development_native_plan(&compilation)
@@ -371,34 +294,20 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
         .map(|artifact| std::str::from_utf8(artifact).expect("fixture text must be valid UTF-8"))
         .collect::<String>();
 
-    assert!(
-        ir.contains("call.outcome.state"),
-        "checked calls must remain in the emitted IR: {ir}"
-    );
+    assert!(ir.contains("call.outcome.state"), "checked calls must remain in the emitted IR: {ir}");
 
-    assert!(
-        !ir.contains("call.outcome.report"),
-        "direct propagation must not copy the report: {ir}"
-    );
+    assert!(!ir.contains("call.outcome.report"), "direct propagation must not copy the report: {ir}");
 
     let options = plan.options().with_optimization(OptimizationLevel::None);
 
-    let artifacts = generated_artifacts_of_kind_with_options(
-        &backend,
-        &plan,
-        BackendArtifactKind::BackendIr,
-        &options,
-    );
+    let artifacts = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options);
 
     let ir = artifacts
         .iter()
         .map(|artifact| std::str::from_utf8(artifact).expect("fixture text must be valid UTF-8"))
         .collect::<String>();
 
-    assert!(
-        !ir.contains("call.outcome.report"),
-        "unoptimized propagation must not copy the report: {ir}"
-    );
+    assert!(!ir.contains("call.outcome.report"), "unoptimized propagation must not copy the report: {ir}");
 
     assert!(
         !ir.lines().any(|line| line.trim() == "unreachable"),
@@ -414,29 +323,18 @@ fn direct_checked_calls_forward_outcomes_without_copying_reports() {
             .filter(|line| line.starts_with("outcome.propagated:"))
             .count();
 
-        assert!(
-            count <= 1,
-            "propagation exits must share one epilogue: {function}"
-        );
+        assert!(count <= 1, "propagation exits must share one epilogue: {function}");
 
         shared_returns += count;
     }
 
-    assert!(
-        shared_returns >= 3,
-        "void, scalar and indirect callers must emit their shared epilogues: {ir}"
-    );
+    assert!(shared_returns >= 3, "void, scalar and indirect callers must emit their shared epilogues: {ir}");
 
     assert!(
         plan.mappings()
             .iter()
             .flat_map(|mappings| mappings.symbols())
-            .any(|symbol| {
-                matches!(
-                    symbol.signature().result(),
-                    CodegenResultMapping::Indirect { .. }
-                )
-            }),
+            .any(|symbol| { matches!(symbol.signature().result(), CodegenResultMapping::Indirect { .. }) }),
         "the fixture must exercise an indirect result"
     );
 }
@@ -459,8 +357,7 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
     );
 
     let native_link = NativeLinkRequirement::new(
-        NonEmptySharedStr::try_new("native")
-            .unwrap_or_else(|| panic!("native link name must be valid")),
+        NonEmptySharedStr::try_new("native").unwrap_or_else(|| panic!("native link name must be valid")),
         NativeLinkKind::Dynamic,
     );
 
@@ -494,27 +391,20 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
     assert!(callback.contains("root.performance.succeeded"));
     assert!(callback.contains("root.performance.state.value"));
 
-    let interval_end = callback
-        .find(bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL)
-        .expect("timed callback ends its interval");
+    let interval_end =
+        callback.find(bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL).expect("timed callback ends its interval");
 
     let result_stores = callback
         .match_indices("store i32 ")
         .filter(|(offset, _)| {
-            callback[*offset..]
-                .lines()
-                .next()
-                .is_some_and(|line| line.contains("ptr %root.result.storage,"))
+            callback[*offset..].lines().next().is_some_and(|line| line.contains("ptr %root.result.storage,"))
         })
         .map(|(offset, _)| offset)
         .collect::<Vec<_>>();
 
     assert!(!result_stores.is_empty(), "{callback}");
 
-    assert!(
-        result_stores.iter().all(|offset| *offset > interval_end),
-        "{callback}"
-    );
+    assert!(result_stores.iter().all(|offset| *offset > interval_end), "{callback}");
 
     let root_execution_symbol = RuntimeAbiRole::SynchronousRootExecution
         .native_symbol()
@@ -522,10 +412,8 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
 
     assert!(!callback.contains(root_execution_symbol));
 
-    let root_executions = backend_ir
-        .lines()
-        .filter(|line| line.contains(" call ") && line.contains(root_execution_symbol))
-        .count();
+    let root_executions =
+        backend_ir.lines().filter(|line| line.contains(" call ") && line.contains(root_execution_symbol)).count();
 
     assert_eq!(root_executions, 1);
 }
@@ -583,16 +471,10 @@ fn erased_async_factories_preserve_constructor_backing() {
     assert!(ir.contains("frame_factory"));
     assert!(ir.contains("bray_runtime_outgoing_admission"));
 
-    assert!(
-        !plan
-            .mappings()
-            .iter()
-            .flat_map(|mapping| mapping.symbols())
-            .any(|symbol| {
-                matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
+    assert!(!plan.mappings().iter().flat_map(|mapping| mapping.symbols()).any(|symbol| {
+        matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
             if runtime.role() == RuntimeAbiRole::FrameCreation)
-            })
-    );
+    }));
 }
 
 #[test]
@@ -621,10 +503,7 @@ fn frame_backing_and_adapter_preserve_concrete_specialization_identity() {
                 continue;
             };
 
-            specializations
-                .entry(instance.key().template())
-                .or_insert_with(Vec::new)
-                .push(identity);
+            specializations.entry(instance.key().template()).or_insert_with(Vec::new).push(identity);
 
             let bytes = identity
                 .digest()
@@ -643,9 +522,7 @@ fn frame_backing_and_adapter_preserve_concrete_specialization_identity() {
             let encoded = format!("c\"{bytes}\"");
 
             let backing = mappings
-                .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(
-                    instance.key().clone(),
-                ))
+                .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(instance.key().clone()))
                 .expect("fixture `symbol` call must succeed");
 
             let declaration = ir
@@ -653,16 +530,11 @@ fn frame_backing_and_adapter_preserve_concrete_specialization_identity() {
                 .find(|line| line.starts_with(&format!("@{} =", backing.name().as_str())))
                 .expect("fixture lookup must find its expected value");
 
-            assert!(
-                declaration.contains(&encoded),
-                "backing must identify its concrete specialization: {declaration}"
-            );
+            assert!(declaration.contains(&encoded), "backing must identify its concrete specialization: {declaration}");
 
             let descriptor = ir
                 .lines()
-                .find(|line| {
-                    line.starts_with(&format!("@{}.activation =", backing.name().as_str()))
-                })
+                .find(|line| line.starts_with(&format!("@{}.activation =", backing.name().as_str())))
                 .expect("fixture lookup must find its expected value");
 
             assert!(
@@ -677,10 +549,7 @@ fn frame_backing_and_adapter_preserve_concrete_specialization_identity() {
         .find(|identities| identities.len() == 2)
         .expect("fixture lookup must find its expected value");
 
-    assert_ne!(
-        siblings[0], siblings[1],
-        "same-sized specializations need distinct authority identities"
-    );
+    assert_ne!(siblings[0], siblings[1], "same-sized specializations need distinct authority identities");
 }
 
 #[test]
@@ -718,11 +587,7 @@ fn failed_frame_resolution_selects_cancellation_before_source_entry() {
 
             let body = ir
                 .split("define ")
-                .find(|body| {
-                    body.lines()
-                        .next()
-                        .is_some_and(|line| line.contains(&resolution))
-                })
+                .find(|body| body.lines().next().is_some_and(|line| line.contains(&resolution)))
                 .expect("fixture lookup must find its expected value")
                 .split("\n}")
                 .next()
@@ -733,9 +598,7 @@ fn failed_frame_resolution_selects_cancellation_before_source_entry() {
             if !body.contains(&cancellation) {
                 // LLVM may inline the small cancellation adapter. Its flag must
                 // still be established before resuming the checked state entry.
-                let request = body
-                    .find("store i8 1,")
-                    .expect("inlined cancellation requests delivery");
+                let request = body.find("store i8 1,").expect("inlined cancellation requests delivery");
 
                 let resume = body
                     .find(&format!("@{}(", symbol(ProtectedFrameOperation::Resume)))
@@ -748,10 +611,7 @@ fn failed_frame_resolution_selects_cancellation_before_source_entry() {
         }
     }
 
-    assert!(
-        checked >= 2,
-        "both parent and child failure entries must be checked"
-    );
+    assert!(checked >= 2, "both parent and child failure entries must be checked");
 }
 
 #[test]
@@ -792,10 +652,7 @@ fn owned_completion_emits_a_resumable_disposal_entry() {
         .filter(|frame| frame.completion_state().is_some())
         .count();
 
-    assert_eq!(
-        completions, 1,
-        "only the owned child result requires disposal"
-    );
+    assert_eq!(completions, 1, "only the owned child result requires disposal");
 }
 #[test]
 #[ignore = "tier:native"]
@@ -851,11 +708,7 @@ fn generic_completed_results_retain_concrete_cleanup_lanes() {
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(
-            completions.len(),
-            1,
-            "the concrete owned result must retain its disposal state"
-        );
+        assert_eq!(completions.len(), 1, "the concrete owned result must retain its disposal state");
 
         assert_eq!(
             completions[0].retention().lane_requirements(),
@@ -923,8 +776,7 @@ fn inactive_cancellation_does_not_require_unentered_body_lanes() {
     let blocking = states
         .iter()
         .filter(|state| {
-            state.retention().lane_requirements()
-                == [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
+            state.retention().lane_requirements() == [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
         })
         .count();
 
@@ -955,14 +807,9 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
         "#,
     );
 
-    let host = plan
-        .executable_host()
-        .unwrap_or_else(|| panic!("async executable must own a host"));
+    let host = plan.executable_host().unwrap_or_else(|| panic!("async executable must own a host"));
 
-    assert_eq!(
-        host.lane_requirements(),
-        [bray_runtime_interface::ExecutionLaneRequirement::Blocking]
-    );
+    assert_eq!(host.lane_requirements(), [bray_runtime_interface::ExecutionLaneRequirement::Blocking]);
 
     let RootExecution::Asynchronous { frame } = host.entries()[0].root() else {
         panic!("async executable host must retain a protected root frame");
@@ -977,10 +824,7 @@ fn started_task_lanes_reach_the_scheduler_without_binding_the_root() {
         .unwrap_or_else(|| panic!("the root frame must be reachable"));
 
     assert!(
-        root.states()
-            .iter()
-            .flat_map(|state| state.retention().operation_requirements())
-            .all(|lanes| lanes.is_empty()),
+        root.states().iter().flat_map(|state| state.retention().operation_requirements()).all(|lanes| lanes.is_empty()),
         "starting a blocking task must not require a blocking root lane"
     );
 }
@@ -1020,12 +864,18 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
     "#,
     );
 
-    let observations = plan.mappings().iter()
+    let observations = plan
+        .mappings()
+        .iter()
         .flat_map(bray_codegen::CodegenMappings::operations)
-        .filter(|operation| operation.helpers().iter().any(|helper| matches!(
-            helper.symbol(), Some(bray_codegen::CodegenSymbolKey::Runtime(reference))
-                if reference.role() == bray_runtime_interface::RuntimeAbiRole::TaskObservationCreation
-        )))
+        .filter(|operation| {
+            operation.helpers().iter().any(|helper| {
+                matches!(
+                    helper.symbol(), Some(bray_codegen::CodegenSymbolKey::Runtime(reference))
+                        if reference.role() == bray_runtime_interface::RuntimeAbiRole::TaskObservationCreation
+                )
+            })
+        })
         .collect::<Vec<_>>();
 
     // Only observing the task that owns a Guard result retains its blocking cleanup lane.
@@ -1033,18 +883,16 @@ fn task_observation_retains_concrete_cleanup_lanes_without_executing_them_at_con
         .iter()
         .filter(|observation| {
             observation.helpers().iter().any(|helper| {
-                helper.execution_requirements().is_some_and(|lanes| {
-                    lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::Blocking)
-                })
+                helper
+                    .execution_requirements()
+                    .is_some_and(|lanes| lanes.contains(&bray_runtime_interface::ExecutionLaneRequirement::Blocking))
             })
         })
         .count();
 
     assert_eq!((observations.len(), blocking), (2, 1));
 
-    assert!(
-        !generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty()
-    );
+    assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
 }
 
 #[test]
@@ -1077,17 +925,13 @@ fn task_observation_resolves_returned_futures_through_cleanup_frames() {
             .any(|helper| matches!(
                 helper.reference(),
                 MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                        bray_ir::MirCleanupPhase::LifecycleResolution
-                    ),
+                    role: bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
                     ..
                 }
             ))
     );
 
-    assert!(
-        !generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty()
-    );
+    assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
 }
 
 #[test]
@@ -1122,7 +966,5 @@ fn task_admission_failure_retains_cleanup_after_a_suspension() {
         "#,
     );
 
-    assert!(
-        !generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty()
-    );
+    assert!(!generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr).is_empty());
 }

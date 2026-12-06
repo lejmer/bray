@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallablePosition, ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface,
-    InterfaceSymbolId, MemberVisibility, SymbolName, SymbolRelationshipKind,
+    CallablePosition, ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, InterfaceSymbolId,
+    MemberVisibility, SymbolName, SymbolRelationshipKind,
 };
 
 /// One owner-relative relationship in an imported interface surface.
@@ -98,12 +98,7 @@ impl ImportedLookupEdge {
         target: ExternalSymbolKey,
         visibility: MemberVisibility,
     ) -> Self {
-        Self {
-            owner,
-            name,
-            target,
-            visibility,
-        }
+        Self { owner, name, target, visibility }
     }
 
     /// Returns the interface-local lookup owner.
@@ -176,8 +171,8 @@ impl ImportedSymbolSkeletonInput {
 #[cfg(test)]
 mod tests {
     use crate::{
-        ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship,
-        ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship, ImportedSymbolSkeletonInput,
+        InterfaceSymbolId, SymbolRelationshipKind,
     };
 
     use super::super::test_support::{interface_fixture, symbol_name};
@@ -188,10 +183,7 @@ mod tests {
 
         assert_eq!(fixture.input.interface(), ImportedInterfaceId::new(6));
 
-        assert_eq!(
-            fixture.input.symbols().package_symbol_id(),
-            InterfaceSymbolId::new(0)
-        );
+        assert_eq!(fixture.input.symbols().package_symbol_id(), InterfaceSymbolId::new(0));
 
         assert_eq!(
             fixture.input.relationships(),

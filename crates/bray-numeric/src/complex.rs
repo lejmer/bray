@@ -7,10 +7,7 @@ const INPUT_PRECISION: usize = 128;
 /// Multiplies two complex values, rounding each exact finite component once to the selected format.
 /// NaN results use the format's positive quiet NaN. Inputs contain the selected IEEE component bits.
 pub fn multiply(format: BinaryFormat, left: [u128; 2], right: [u128; 2]) -> [u128; 2] {
-    let infinite = left
-        .into_iter()
-        .chain(right)
-        .any(|bits| format.is_infinite(bits));
+    let infinite = left.into_iter().chain(right).any(|bits| format.is_infinite(bits));
 
     let left = decode(format, left, infinite);
     let right = decode(format, right, infinite);
@@ -43,15 +40,9 @@ pub fn divide(format: BinaryFormat, left: [u128; 2], right: [u128; 2]) -> [u128;
     let numerator = decode(format, left, left_infinite);
     let denominator = decode(format, right, right_infinite);
 
-    let real = sum(
-        &product(&numerator[0], &denominator[0]),
-        &product(&numerator[1], &denominator[1]),
-    );
+    let real = sum(&product(&numerator[0], &denominator[0]), &product(&numerator[1], &denominator[1]));
 
-    let imaginary = difference(
-        &product(&numerator[1], &denominator[0]),
-        &product(&numerator[0], &denominator[1]),
-    );
+    let imaginary = difference(&product(&numerator[1], &denominator[0]), &product(&numerator[0], &denominator[1]));
 
     if left_infinite || right_infinite {
         let scale = if left_infinite {
@@ -63,10 +54,7 @@ pub fn divide(format: BinaryFormat, left: [u128; 2], right: [u128; 2]) -> [u128;
         return encode(format, [real, imaginary], Some(scale));
     }
 
-    let divisor = sum(
-        &product(&denominator[0], &denominator[0]),
-        &product(&denominator[1], &denominator[1]),
-    );
+    let divisor = sum(&product(&denominator[0], &denominator[0]), &product(&denominator[1], &denominator[1]));
 
     // Both exact operands contribute to midpoint separation. A tiny numerator
     // term can decide a subnormal tie even when the divisor is a power of two.
@@ -163,12 +151,14 @@ pub(crate) fn rounded_difference(left: &BigFloat, right: &BigFloat, precision: u
     let mut result = left.sub(right, precision, RoundingMode::ToEven);
 
     if result.is_zero() {
-        let negative = left.is_zero()
-            && right.is_zero()
-            && left.sign() == Some(Sign::Neg)
-            && right.sign() == Some(Sign::Pos);
+        let negative =
+            left.is_zero() && right.is_zero() && left.sign() == Some(Sign::Neg) && right.sign() == Some(Sign::Pos);
 
-        result.set_sign(if negative { Sign::Neg } else { Sign::Pos });
+        result.set_sign(if negative {
+            Sign::Neg
+        } else {
+            Sign::Pos
+        });
     }
 
     result
@@ -183,14 +173,9 @@ fn sum_precision(left: &BigFloat, right: &BigFloat) -> usize {
         return left.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION);
     }
 
-    let gap = left
-        .exponent()
-        .unwrap_or(0)
-        .abs_diff(right.exponent().unwrap_or(0));
+    let gap = left.exponent().unwrap_or(0).abs_diff(right.exponent().unwrap_or(0));
 
-    left.mantissa_max_bit_len()
-        .unwrap_or(INPUT_PRECISION)
-        .max(right.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION))
+    left.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION).max(right.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION))
         + usize::try_from(gap).expect("IEEE exponent gap fits usize")
         + 1
 }
@@ -211,20 +196,11 @@ mod tests {
         assert_eq!(divide(format, [large, large], [large, large]), [one, 0]);
         assert_eq!(divide(format, [small, small], [small, small]), [one, 0]);
 
-        assert_eq!(
-            divide(format, [one, small], [small, 0]),
-            [format.infinity(), one]
-        );
+        assert_eq!(divide(format, [one, small], [small, 0]), [format.infinity(), one]);
 
-        assert_eq!(
-            multiply(format, [large, one], [one, small]),
-            [large, one + 4]
-        );
+        assert_eq!(multiply(format, [large, one], [one, small]), [large, one + 4]);
 
-        assert_eq!(
-            multiply(format, [large, large], [large, large]),
-            [0, format.infinity()]
-        );
+        assert_eq!(multiply(format, [large, large], [large, large]), [0, format.infinity()]);
 
         assert_eq!(multiply(format, [one, one], [one, one]), [0, two]);
     }
@@ -240,15 +216,9 @@ mod tests {
         assert_eq!(divide(format, [0, 0], [0, 0]), [nan, nan]);
         assert_eq!(divide(format, [one, one], [infinity, infinity]), [0, 0]);
 
-        assert_eq!(
-            divide(format, [infinity, infinity], [one, 0]),
-            [infinity, infinity]
-        );
+        assert_eq!(divide(format, [infinity, infinity], [one, 0]), [infinity, infinity]);
 
-        assert_eq!(
-            multiply(format, [infinity, nan], [one, one]),
-            [infinity, infinity]
-        );
+        assert_eq!(multiply(format, [infinity, nan], [one, one]), [infinity, infinity]);
     }
 
     #[test]
@@ -261,10 +231,7 @@ mod tests {
 
         assert_eq!(divide(format, [a, tiny], [c, c]), [1, negative]);
 
-        assert_eq!(
-            divide(format, [a, negative | tiny], [c, c]),
-            [0, negative | 1]
-        );
+        assert_eq!(divide(format, [a, negative | tiny], [c, c]), [0, negative | 1]);
     }
 
     #[test]
@@ -273,25 +240,16 @@ mod tests {
             (BinaryFormat::Binary16, 0x3c00),
             (BinaryFormat::Binary32, 0x3f80_0000),
             (BinaryFormat::Binary64, 0x3ff0_0000_0000_0000),
-            (
-                BinaryFormat::Binary128,
-                0x3fff_0000_0000_0000_0000_0000_0000_0000,
-            ),
+            (BinaryFormat::Binary128, 0x3fff_0000_0000_0000_0000_0000_0000_0000),
         ] {
             let largest = format.infinity() - 1;
 
-            assert_eq!(
-                divide(format, [largest, largest], [largest, largest]),
-                [one, 0]
-            );
+            assert_eq!(divide(format, [largest, largest], [largest, largest]), [one, 0]);
 
             assert_eq!(divide(format, [1, 1], [1, 1]), [one, 0]);
             assert_eq!(divide(format, [one, 1], [1, 0]), [format.infinity(), one]);
 
-            assert_eq!(
-                multiply(format, [largest, largest], [largest, largest]),
-                [0, format.infinity()]
-            );
+            assert_eq!(multiply(format, [largest, largest], [largest, largest]), [0, format.infinity()]);
 
             assert_eq!(multiply(format, [one | 1, 0], [one, 0]), [one | 1, 0]);
         }
@@ -310,11 +268,7 @@ mod tests {
                 bits
             };
 
-            assert_eq!(
-                format.encode(&format.decode(bits, 128)),
-                expected,
-                "{bits:x}"
-            );
+            assert_eq!(format.encode(&format.decode(bits, 128)), expected, "{bits:x}");
         }
     }
 }

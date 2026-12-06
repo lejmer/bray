@@ -54,21 +54,9 @@ impl BindingQueryError {
             Self::SemanticValue(error) => BindingQueryError::SemanticValue(error),
             Self::DependencyUnavailable => BindingQueryError::DependencyUnavailable,
             Self::MissingSyntax { source } => BindingQueryError::MissingSyntax { source },
-            Self::MissingOwner {
-                source,
-                owner,
-                symbol,
-            } => BindingQueryError::MissingOwner {
-                source,
-                owner,
-                symbol,
-            },
-            Self::MissingModule { source, owner } => {
-                BindingQueryError::MissingModule { source, owner }
-            }
-            Self::InvalidSurfaceName { source, symbol } => {
-                BindingQueryError::InvalidSurfaceName { source, symbol }
-            }
+            Self::MissingOwner { source, owner, symbol } => BindingQueryError::MissingOwner { source, owner, symbol },
+            Self::MissingModule { source, owner } => BindingQueryError::MissingModule { source, owner },
+            Self::InvalidSurfaceName { source, symbol } => BindingQueryError::InvalidSurfaceName { source, symbol },
             Self::Construction(error) => BindingQueryError::Construction(error),
             Self::Binding(error) => BindingQueryError::Binding(error.with_upstream()),
             Self::Upstream(error) => match error {},
@@ -77,8 +65,7 @@ impl BindingQueryError {
 }
 
 /// The outer result of binding-query access or evaluation.
-pub type BindingQueryResult<T, Upstream = std::convert::Infallible> =
-    Result<T, BindingQueryError<Upstream>>;
+pub type BindingQueryResult<T, Upstream = std::convert::Infallible> = Result<T, BindingQueryError<Upstream>>;
 
 #[cfg(test)]
 mod tests {
@@ -91,9 +78,7 @@ mod tests {
 
     #[test]
     fn semantic_value_failures_survive_upstream_widening() {
-        let error = SemanticValueStoreError::CapacityExhausted {
-            kind: SemanticValueKind::Type,
-        };
+        let error = SemanticValueStoreError::CapacityExhausted { kind: SemanticValueKind::Type };
 
         assert_eq!(
             BindingQueryError::SemanticValue(error).with_upstream::<u8>(),
@@ -103,9 +88,9 @@ mod tests {
 
     #[test]
     fn local_binding_failures_survive_upstream_widening() {
-        let construction = BoundUnitConstructionError::BoundTree(
-            BoundTreeBuildError::ArenaCapacityExceeded(bray_bound_tree::BoundNodeKind::Pattern),
-        );
+        let construction = BoundUnitConstructionError::BoundTree(BoundTreeBuildError::ArenaCapacityExceeded(
+            bray_bound_tree::BoundNodeKind::Pattern,
+        ));
 
         assert_eq!(
             BindingQueryError::Construction(construction).with_upstream::<u8>(),
@@ -117,14 +102,11 @@ mod tests {
             BindingQueryError::Binding(BindingError::ControlTargetMismatch)
         );
 
-        let substitution = GenericSubstitutionShapeError::ArgumentCountMismatch {
-            parameter_count: 2,
-            argument_count: 1,
-        };
+        let substitution =
+            GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 2, argument_count: 1 };
 
         assert_eq!(
-            BindingQueryError::Binding(BindingError::GenericSubstitution(substitution))
-                .with_upstream::<u8>(),
+            BindingQueryError::Binding(BindingError::GenericSubstitution(substitution)).with_upstream::<u8>(),
             BindingQueryError::Binding(BindingError::GenericSubstitution(substitution))
         );
     }
@@ -137,19 +119,8 @@ mod tests {
         // Unit keys and symbol keys are Arc-backed stable identities.
         let owner = fixture.key.declared_owner().clone();
 
-        let error = BindingQueryError::MissingOwner {
-            source,
-            owner: owner.clone(),
-            symbol: None,
-        };
+        let error = BindingQueryError::MissingOwner { source, owner: owner.clone(), symbol: None };
 
-        assert_eq!(
-            error.with_upstream::<u8>(),
-            BindingQueryError::MissingOwner {
-                source,
-                owner,
-                symbol: None,
-            },
-        );
+        assert_eq!(error.with_upstream::<u8>(), BindingQueryError::MissingOwner { source, owner, symbol: None },);
     }
 }

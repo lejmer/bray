@@ -6,9 +6,7 @@ use bray_symbols::{ForeignCallableDirection, NativeSymbolBinding, SymbolKey, Sym
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::realization::symbols::NativeBoundaryMapping;
 
-pub(in crate::compilation::product::realization) fn source_backed_symbol_key(
-    key: &SymbolKey,
-) -> bool {
+pub(in crate::compilation::product::realization) fn source_backed_symbol_key(key: &SymbolKey) -> bool {
     match key.data() {
         SymbolKeyData::SourceDeclaration { .. } => true,
         SymbolKeyData::Synthesized(synthesized) => source_backed_symbol_key(synthesized.subject()),
@@ -24,8 +22,8 @@ pub(in crate::compilation::product::realization) fn native_boundary_mapping(
     direction: ForeignCallableDirection,
     binding: NativeSymbolBinding,
 ) -> Result<NativeBoundaryMapping, CodegenPreparationError> {
-    let name = BinarySymbolName::try_new(symbol)
-        .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
+    let name =
+        BinarySymbolName::try_new(symbol).unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
 
     let linkage = match (direction, binding) {
         (ForeignCallableDirection::Import, NativeSymbolBinding::Strong) => CodegenLinkage::Import,
@@ -50,19 +48,14 @@ pub(in crate::compilation::product::realization) fn helper_runtime_symbol(
     owner: &CodegenInstance,
     role: RuntimeAbiRole,
 ) -> CodegenSymbolKey {
-    CodegenSymbolKey::Runtime(MirRuntimeReference::new(
-        role,
-        owner.key().target().runtime_abi(),
-    ))
+    CodegenSymbolKey::Runtime(MirRuntimeReference::new(role, owner.key().target().runtime_abi()))
 }
 
 pub(in crate::compilation::product::realization) fn direct_helper_symbol(
     owner: &CodegenInstance,
     reference: &MirHelperReference,
 ) -> Option<CodegenSymbolKey> {
-    reference
-        .runtime_role()
-        .map(|role| helper_runtime_symbol(owner, role))
+    reference.runtime_role().map(|role| helper_runtime_symbol(owner, role))
 }
 
 pub(in crate::compilation::product::realization) fn dependency_symbol(
@@ -75,10 +68,5 @@ pub(in crate::compilation::product::realization) fn dependency_symbol(
         .iter()
         .find(|dependency| dependency.instance() == instance)
         .map(|dependency| CodegenSymbolKey::Instance(dependency.instance().clone()))
-        .ok_or_else(|| {
-            panic!(
-                "checked native MissingHelperInstance contract failed: {:?}",
-                reference
-            )
-        })
+        .ok_or_else(|| panic!("checked native MissingHelperInstance contract failed: {:?}", reference))
 }

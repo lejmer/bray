@@ -5,7 +5,8 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn lazy_result_cleanup_participates_in_recursive_summary_discovery() {
-    let compilation = compilation(r#"
+    let compilation = compilation(
+        r#"
         module app;
 
         struct Resource
@@ -25,7 +26,8 @@ fn lazy_result_cleanup_participates_in_recursive_summary_discovery() {
         {
             let pending = create();
         }
-    "#);
+    "#,
+    );
 
     let diagnostics = compilation.check_diagnostics();
 
@@ -415,25 +417,13 @@ fn awaiting_a_future_consumes_it_and_unawaited_frames_remain_owned() {
     "#,
     );
 
-    assert!(
-        !valid.check_diagnostics().has_errors(),
-        "{:?}",
-        valid.check_diagnostics()
-    );
+    assert!(!valid.check_diagnostics().has_errors(), "{:?}", valid.check_diagnostics());
 
     let key = crate::test_support::source_function_body_key(&valid, "caller");
 
-    let flow = valid
-        .storage_flow(key)
-        .expect("fixture callable must publish reached cleanup");
+    let flow = valid.storage_flow(key).expect("fixture callable must publish reached cleanup");
 
-    assert!(
-        flow
-            .value()
-            .exits()
-            .iter()
-            .any(|exit| !exit.lifecycle_resolution().is_empty())
-    );
+    assert!(flow.value().exits().iter().any(|exit| !exit.lifecycle_resolution().is_empty()));
 }
 
 #[test]
@@ -452,8 +442,9 @@ fn recovered_inline_type_cycles_do_not_expand_reference_demands() {
     let diagnostics = compilation.check_diagnostics();
 
     assert!(
-        diagnostics.iter().any(|diagnostic| diagnostic.kind()
-            == bray_diagnostics::DiagnosticKind::CheckingRecursiveTypeRepresentation),
+        diagnostics.iter().any(
+            |diagnostic| diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingRecursiveTypeRepresentation
+        ),
         "{diagnostics:?}"
     );
 }
@@ -461,14 +452,8 @@ fn recovered_inline_type_cycles_do_not_expand_reference_demands() {
 #[test]
 fn starting_a_task_transfers_the_future_borrow_until_join_completes() {
     for (body, valid) in [
-        (
-            "let task = work(&value).start(); value.number = 1; try await task.join();",
-            false,
-        ),
-        (
-            "let task = work(&value).start(); try await task.join(); value.number = 1;",
-            true,
-        ),
+        ("let task = work(&value).start(); value.number = 1; try await task.join();", false),
+        ("let task = work(&value).start(); try await task.join(); value.number = 1;", true),
     ] {
         let application = compilation(&format!(
             r#"

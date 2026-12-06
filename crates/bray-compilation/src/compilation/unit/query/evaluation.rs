@@ -1,41 +1,31 @@
 use std::sync::Arc;
 
-use bray_checker::semantic_unit_context;
 use bray_binder::{BinderDependency, BoundUnitComputation};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, CheckedControlFlow, CheckedExpressionSemantics, CheckedMemoryOperations,
-    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, StoragePlan,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
+    CheckedControlFlow, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
+    CheckedSemanticSelections, DeclaredValueTypeTemplates, StoragePlan, walk_bound_unit_view,
 };
+use bray_checker::semantic_unit_context;
 use bray_checker::{
-    DefaultExpressionSemanticChecker, ExpressionSemanticChecker, PatternCheckInput,
-    PatternSubjectType,
+    DefaultExpressionSemanticChecker, ExpressionSemanticChecker, PatternCheckInput, PatternSubjectType,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use super::super::support::{
-    bind_unit, check_control_flow, check_patterns, expression_candidates, map_binding_error,
-    unit_walk_failure,
+    bind_unit, check_control_flow, check_patterns, expression_candidates, map_binding_error, unit_walk_failure,
 };
 use super::super::view::{
-    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView,
-    LivenessView, RefinementsView, SemanticSelectionsView, StorageFlowView,
+    AsyncAnalysisView, DependencyContractsView, ExpressionTypesView, LiteralValuesView, LivenessView, RefinementsView,
+    SemanticSelectionsView, StorageFlowView,
 };
 use crate::compilation::binder::{bind_declared_value_type_templates, binding_query_error};
 use crate::compilation::checker::checker_result;
-use crate::compilation::operation::{
-    SemanticResolution, operation_expressions, selection_type_input,
-};
+use crate::compilation::operation::{SemanticResolution, operation_expressions, selection_type_input};
 use crate::compilation::state::Compilation;
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority};
 
-type ExpressionSemanticComputation = (
-    DiagnosticResult<CheckedExpressionSemantics>,
-    Box<[BinderDependency]>,
-);
+type ExpressionSemanticComputation = (DiagnosticResult<CheckedExpressionSemantics>, Box<[BinderDependency]>);
 
 impl Compilation {
     pub(in crate::compilation) fn bound_source(
@@ -51,17 +41,11 @@ impl Compilation {
             )
         })?;
 
-        Ok(bray_bound_tree::BoundSourceAnchor::new(
-            anchor,
-            source.version(),
-        ))
+        Ok(bray_bound_tree::BoundSourceAnchor::new(anchor, source.version()))
     }
 
     /// Returns one bound semantic unit and its diagnostics.
-    pub fn bound_unit(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<Arc<DiagnosticResult<BoundUnit>>, FactQueryError> {
+    pub fn bound_unit(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<BoundUnit>>, FactQueryError> {
         let published = self.bound_unit_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
@@ -97,67 +81,48 @@ impl Compilation {
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<Arc<DiagnosticResult<BoundUnit>>, FactQueryError> {
-        let published =
-            self.bound_unit_with_cancellation_and_priority(key, cancellation, priority)?;
+        let published = self.bound_unit_with_cancellation_and_priority(key, cancellation, priority)?;
 
         Ok(Arc::clone(published.result()))
     }
 
     /// Returns the control-flow analysis and diagnostics for one bound semantic unit.
-    pub fn control_flow(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<Arc<DiagnosticResult<CheckedControlFlow>>, FactQueryError> {
+    pub fn control_flow(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<CheckedControlFlow>>, FactQueryError> {
         let published = self.control_flow_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
     }
 
     /// Returns final expression types and their diagnostics for one bound semantic unit.
-    pub fn expression_types(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<ExpressionTypesView, FactQueryError> {
-        let published =
-            self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
+    pub fn expression_types(&self, key: BoundUnitKey) -> Result<ExpressionTypesView, FactQueryError> {
+        let published = self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(ExpressionTypesView::new(Arc::clone(published.result())))
     }
 
     /// Returns final source-literal values and their diagnostics for one bound semantic unit.
     pub fn literal_values(&self, key: BoundUnitKey) -> Result<LiteralValuesView, FactQueryError> {
-        let published =
-            self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
+        let published = self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(LiteralValuesView::new(Arc::clone(published.result())))
     }
 
     /// Returns checked pattern and match-coverage analysis for one bound semantic unit.
-    pub fn patterns(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<Arc<DiagnosticResult<CheckedPatterns>>, FactQueryError> {
+    pub fn patterns(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<CheckedPatterns>>, FactQueryError> {
         let published = self.patterns_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
     }
 
     /// Returns exact semantic selections and their diagnostics for one bound semantic unit.
-    pub fn semantic_selections(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<SemanticSelectionsView, FactQueryError> {
-        let published =
-            self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
+    pub fn semantic_selections(&self, key: BoundUnitKey) -> Result<SemanticSelectionsView, FactQueryError> {
+        let published = self.expression_semantics_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(SemanticSelectionsView::new(Arc::clone(published.result())))
     }
 
     /// Returns storage identities, evaluated access plans, and their diagnostics for one unit.
-    pub fn storage_plan(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<Arc<DiagnosticResult<StoragePlan>>, FactQueryError> {
+    pub fn storage_plan(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<StoragePlan>>, FactQueryError> {
         let published = self.storage_plan_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
@@ -185,10 +150,7 @@ impl Compilation {
     }
 
     /// Returns normalized dependency contracts for semantic occurrences in one unit.
-    pub fn dependency_contracts(
-        &self,
-        key: BoundUnitKey,
-    ) -> Result<DependencyContractsView, FactQueryError> {
+    pub fn dependency_contracts(&self, key: BoundUnitKey) -> Result<DependencyContractsView, FactQueryError> {
         let published = self.body_semantics_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(DependencyContractsView::new(Arc::clone(published.result())))
@@ -216,8 +178,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
     ) -> Result<Arc<DiagnosticResult<DeclaredValueTypeTemplates>>, FactQueryError> {
-        let published =
-            self.declared_value_type_templates_with_cancellation(key, &self.state.cancellation)?;
+        let published = self.declared_value_type_templates_with_cancellation(key, &self.state.cancellation)?;
 
         Ok(Arc::clone(published.result()))
     }
@@ -227,11 +188,7 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<PublishedUnitResult<BoundUnit>>, FactQueryError> {
-        let priority = self
-            .state
-            .fact_runtime
-            .current_priority()?
-            .unwrap_or(QueryPriority::Normal);
+        let priority = self.state.fact_runtime.current_priority()?.unwrap_or(QueryPriority::Normal);
 
         self.bound_unit_with_cancellation_and_priority(key, cancellation, priority)
     }
@@ -252,9 +209,7 @@ impl Compilation {
                 let binding_context = self.binding_context_for(&key, cancellation)?;
                 let unit = self.bound_unit_id(&key)?;
 
-                bind_unit(&binding_context, unit, key)
-                    .map(BoundUnitComputation::into_parts)
-                    .map_err(map_binding_error)
+                bind_unit(&binding_context, unit, key).map(BoundUnitComputation::into_parts).map_err(map_binding_error)
             },
         )
     }
@@ -274,8 +229,7 @@ impl Compilation {
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context =
-                    semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
                 check_control_flow(bound.result().value(), &semantic_context, &context)
             },
@@ -293,28 +247,22 @@ impl Compilation {
             key.clone(),
             cancellation,
             |cancellation| {
-                let provisional = self.provisional_expression_semantics_with_cancellation(
-                    key.clone(),
-                    cancellation,
-                )?;
+                let provisional = self.provisional_expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let (mut pattern_input, mut iteration_sources, _, has_iterations) = self
-                    .iteration_inputs(
-                        &key,
-                        bound.result().value(),
-                        provisional.result().value(),
-                        cancellation,
-                    )?;
+                let (mut pattern_input, mut iteration_sources, _, has_iterations) =
+                    self.iteration_inputs(&key, bound.result().value(), provisional.result().value(), cancellation)?;
 
                 let binding_context = self.binding_context_for(&key, cancellation)?;
 
-                let operations =
-                    operation_expressions(&binding_context, bound.result().value(), cancellation)?;
+                let operations = operation_expressions(&binding_context, bound.result().value(), cancellation)?;
 
                 let repetitions = self.repeated_array_lengths(
-                    &key, bound.result().value(), provisional.result().value(), &pattern_input,
+                    &key,
+                    bound.result().value(),
+                    provisional.result().value(),
+                    &pattern_input,
                     cancellation,
                 )?;
 
@@ -322,7 +270,8 @@ impl Compilation {
 
                 let (mut repeated_lengths, _) = repetitions.unwrap_or_default();
 
-                if !has_repetitions && !has_iterations
+                if !has_repetitions
+                    && !has_iterations
                     && operations.is_empty()
                     && crate::compilation::operation::trait_view_borrows(
                         &binding_context,
@@ -344,29 +293,22 @@ impl Compilation {
 
                 let mut operation_resolutions = Vec::<SemanticResolution>::new();
 
-                let mut apply_repeated_lengths = !has_repetitions
-                    || (operations.is_empty() && !has_iterations);
+                let mut apply_repeated_lengths = !has_repetitions || (operations.is_empty() && !has_iterations);
 
                 loop {
                     let selected_patterns = scoped_pattern_subjects(
                         bound.result().value(),
-                        operation_resolutions
-                            .iter()
-                            .filter_map(SemanticResolution::selection),
+                        operation_resolutions.iter().filter_map(SemanticResolution::selection),
                     );
 
-                    let selected_pattern_input = pattern_input.clone().with_subject_types(
-                        pattern_input
-                            .subject_types()
-                            .iter()
-                            .copied()
-                            .chain(selected_patterns),
-                    );
+                    let selected_pattern_input = pattern_input
+                        .clone()
+                        .with_subject_types(pattern_input.subject_types().iter().copied().chain(selected_patterns));
 
                     let operation_input = selection_type_input(&operation_resolutions)
                         .with_iteration_sources(iteration_sources.iter().cloned())
                         .with_repeated_array_lengths(
-                            repeated_lengths.iter().copied().filter(|_| apply_repeated_lengths)
+                            repeated_lengths.iter().copied().filter(|_| apply_repeated_lengths),
                         );
 
                     let mut result = self.compute_expression_semantics(
@@ -386,27 +328,25 @@ impl Compilation {
                     )?;
 
                     let (next_pattern_input, next_iteration_sources, iteration_diagnostics, _) =
-                        self.iteration_inputs(
+                        self.iteration_inputs(&key, bound.result().value(), result.0.value(), cancellation)?;
+
+                    let (next_lengths, count_diagnostics) = self
+                        .repeated_array_lengths(
                             &key,
                             bound.result().value(),
                             result.0.value(),
+                            &selected_pattern_input,
                             cancellation,
-                        )?;
+                        )?
+                        .unwrap_or_default();
 
-                    let (next_lengths, count_diagnostics) = self.repeated_array_lengths(
-                        &key, bound.result().value(), result.0.value(), &selected_pattern_input,
-                        cancellation,
-                    )?.unwrap_or_default();
-
-                    let context_complete = next == operation_resolutions
-                        && next_iteration_sources == iteration_sources;
+                    let context_complete = next == operation_resolutions && next_iteration_sources == iteration_sources;
 
                     // Resolve contextual element types before concrete extents make
                     // provisional literal defaults look like fixed argument types.
                     if !apply_repeated_lengths && context_complete {
                         apply_repeated_lengths = true;
-                    } else if context_complete && next_lengths == repeated_lengths
-                    {
+                    } else if context_complete && next_lengths == repeated_lengths {
                         let (semantics, diagnostics) = result.0.into_parts();
 
                         result.0 = DiagnosticResult::new(
@@ -419,12 +359,8 @@ impl Compilation {
                             ]),
                         );
 
-                        result.0 = self.finish_expression_diagnostics(
-                            &key,
-                            bound.result().value(),
-                            result.0,
-                            cancellation,
-                        )?;
+                        result.0 =
+                            self.finish_expression_diagnostics(&key, bound.result().value(), result.0, cancellation)?;
 
                         return Ok(result);
                     }
@@ -468,8 +404,7 @@ impl Compilation {
     ) -> Result<ExpressionSemanticComputation, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-        let declared =
-            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+        let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let supplemental = self.nested_callable_evidence(bound.result().value(), cancellation)?;
 
@@ -480,8 +415,7 @@ impl Compilation {
 
         let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-        let unit =
-            bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
         let result = checker_result(DefaultExpressionSemanticChecker.check_expression_semantics(
             unit,
@@ -506,21 +440,17 @@ impl Compilation {
         let selections = CheckedSemanticSelections::try_new(
             bound.result().value(),
             &types,
-            selections
-                .entries()
-                .iter()
-                .cloned()
-                .chain(reference_selections),
-        ).unwrap_or_else(|error| panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}"));
+            selections.entries().iter().cloned().chain(reference_selections),
+        )
+        .unwrap_or_else(|error| {
+            panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
+        });
 
-        let value =
-            CheckedExpressionSemantics::try_new(types, selections, literals).unwrap_or_else(|error| panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}"));
+        let value = CheckedExpressionSemantics::try_new(types, selections, literals).unwrap_or_else(|error| {
+            panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
+        });
 
-        let diagnostics = DiagnosticBag::merged_all([
-            candidates.diagnostics(),
-            &diagnostics,
-            &reference_diagnostics,
-        ]);
+        let diagnostics = DiagnosticBag::merged_all([candidates.diagnostics(), &diagnostics, &reference_diagnostics]);
 
         let result = DiagnosticResult::new(value, diagnostics);
 
@@ -541,52 +471,29 @@ impl Compilation {
             |cancellation| {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let expressions =
-                    self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 // Each cached query owns its key while this branch retains it for later queries.
-                let declared = self
-                    .declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+                let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-                let (input, _, iteration_diagnostics, _) = self.iteration_inputs(
-                    &key,
-                    bound.result().value(),
-                    expressions.result().value(),
-                    cancellation,
-                )?;
+                let (input, _, iteration_diagnostics, _) =
+                    self.iteration_inputs(&key, bound.result().value(), expressions.result().value(), cancellation)?;
 
                 let selected_patterns = scoped_pattern_subjects(
                     bound.result().value(),
-                    expressions
-                        .result()
-                        .value()
-                        .selections()
-                        .entries()
-                        .iter()
-                        .map(|entry| entry.selection()),
+                    expressions.result().value().selections().entries().iter().map(|entry| entry.selection()),
                 );
 
                 let input = input
                     .clone()
-                    .with_subject_types(
-                        input
-                            .subject_types()
-                            .iter()
-                            .copied()
-                            .chain(selected_patterns),
-                    )
+                    .with_subject_types(input.subject_types().iter().copied().chain(selected_patterns))
                     .with_declared_pattern_types(declared.result().value());
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context =
-                    semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-                let unit = bray_checker::CheckerUnitView::new(
-                    bound.result().value(),
-                    &semantic_context,
-                    &context,
-                );
+                let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
 
                 let (input, constant_diagnostics) = self.add_constant_pattern_evidence(
                     unit,
@@ -606,11 +513,8 @@ impl Compilation {
 
                 let (patterns, pattern_diagnostics) = result.into_parts();
 
-                let diagnostics = DiagnosticBag::merged_all([
-                    &iteration_diagnostics,
-                    &constant_diagnostics,
-                    &pattern_diagnostics,
-                ]);
+                let diagnostics =
+                    DiagnosticBag::merged_all([&iteration_diagnostics, &constant_diagnostics, &pattern_diagnostics]);
 
                 Ok((DiagnosticResult::new(patterns, diagnostics), Box::new([])))
             },
@@ -623,15 +527,8 @@ impl Compilation {
         bound: &BoundUnit,
         semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
-    ) -> Result<
-        (
-            PatternCheckInput,
-            Vec<bray_bound_tree::SelectedIterationSource>,
-            DiagnosticBag,
-            bool,
-        ),
-        FactQueryError,
-    > {
+    ) -> Result<(PatternCheckInput, Vec<bray_bound_tree::SelectedIterationSource>, DiagnosticBag, bool), FactQueryError>
+    {
         let mut iterations = Vec::new();
         let mut cancellation_failure = None;
         let mut missing_expression = None;
@@ -706,11 +603,7 @@ impl Compilation {
             match selection.value() {
                 Some(selection) => {
                     if let Some(pattern) = pattern {
-                        inputs.push(PatternSubjectType::new(
-                            pattern,
-                            selection.element_type(),
-                            false,
-                        ));
+                        inputs.push(PatternSubjectType::new(pattern, selection.element_type(), false));
                     }
 
                     sources.push(selection.clone());
@@ -723,12 +616,7 @@ impl Compilation {
             }
         }
 
-        Ok((
-            PatternCheckInput::new().with_subject_types(inputs),
-            sources,
-            diagnostics,
-            has_iterations,
-        ))
+        Ok((PatternCheckInput::new().with_subject_types(inputs), sources, diagnostics, has_iterations))
     }
 
     pub(in crate::compilation) fn declared_value_type_templates_with_cancellation(
@@ -745,9 +633,8 @@ impl Compilation {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
                 let binding_context = self.binding_context_for(&key, cancellation)?;
 
-                let result =
-                    bind_declared_value_type_templates(&binding_context, bound.result().value())
-                        .map_err(binding_query_error)?;
+                let result = bind_declared_value_type_templates(&binding_context, bound.result().value())
+                    .map_err(binding_query_error)?;
 
                 Ok((result, Box::new([])))
             },
@@ -765,9 +652,7 @@ fn scoped_pattern_subjects<'view>(
             _ => None,
         })
         .flat_map(|scoped| {
-            let Some(BoundExpression::Structured(expression)) =
-                unit.view().expression(scoped.expression())
-            else {
+            let Some(BoundExpression::Structured(expression)) = unit.view().expression(scoped.expression()) else {
                 unreachable!("selected scoped use retains its actual with occurrence");
             };
 

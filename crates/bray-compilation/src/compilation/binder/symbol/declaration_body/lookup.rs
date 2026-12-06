@@ -1,8 +1,7 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError};
 use bray_symbols::{
-    AnySymbolId, CallableParameterSymbolId, StructFieldSymbolId, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    AnySymbolId, CallableParameterSymbolId, StructFieldSymbolId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -20,18 +19,15 @@ pub(in crate::compilation) fn runtime_default_provider(
     };
 
     Ok(match owner {
-        AnySymbolId::CallableParameter(owner) => imported
-            .callable_parameter(owner)
-            .and_then(|record| record.default_provider())
-            .map(Into::into),
-        AnySymbolId::StructField(owner) => imported
-            .struct_field(owner)
-            .and_then(|record| record.default_provider())
-            .map(Into::into),
-        AnySymbolId::UnionPayloadField(owner) => imported
-            .union_payload_field(owner)
-            .and_then(|record| record.default_provider())
-            .map(Into::into),
+        AnySymbolId::CallableParameter(owner) => {
+            imported.callable_parameter(owner).and_then(|record| record.default_provider()).map(Into::into)
+        }
+        AnySymbolId::StructField(owner) => {
+            imported.struct_field(owner).and_then(|record| record.default_provider()).map(Into::into)
+        }
+        AnySymbolId::UnionPayloadField(owner) => {
+            imported.union_payload_field(owner).and_then(|record| record.default_provider()).map(Into::into)
+        }
         _ => None,
     })
 }
@@ -47,9 +43,7 @@ pub(super) fn callable_parameter<'binding>(
     context
         .imported_symbols()?
         .and_then(|symbols| symbols.callable_parameter(owner))
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner.into()),
-        ))
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner.into())))
 }
 
 pub(super) fn struct_field<'binding>(
@@ -63,9 +57,7 @@ pub(super) fn struct_field<'binding>(
     context
         .imported_symbols()?
         .and_then(|symbols| symbols.struct_field(owner))
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner.into()),
-        ))
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner.into())))
 }
 
 pub(super) fn union_payload_field<'binding>(
@@ -79,9 +71,7 @@ pub(super) fn union_payload_field<'binding>(
     context
         .imported_symbols()?
         .and_then(|symbols| symbols.union_payload_field(owner))
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner.into()),
-        ))
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner.into())))
 }
 
 pub(super) fn union_variant<'binding>(
@@ -95,7 +85,5 @@ pub(super) fn union_variant<'binding>(
     context
         .imported_symbols()?
         .and_then(|symbols| symbols.union_variant(owner))
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(owner.into()),
-        ))
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner.into())))
 }

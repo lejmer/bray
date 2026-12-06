@@ -1,6 +1,6 @@
 use crate::{
-    AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId,
-    BoundExpression, BoundExpressionId, BoundPattern, BoundPatternId, BoundTree, BoundUnitView,
+    AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundExpression,
+    BoundExpressionId, BoundPattern, BoundPatternId, BoundTree, BoundUnitView,
 };
 
 /// Controls deterministic traversal after one bound-tree event.
@@ -106,11 +106,7 @@ fn contains(source: &impl BoundNodeSource, node: AnyBoundNodeId) -> bool {
     }
 }
 
-fn push_children(
-    source: &impl BoundNodeSource,
-    node: AnyBoundNodeId,
-    pending: &mut Vec<PendingEvent>,
-) {
+fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &mut Vec<PendingEvent>) {
     match node {
         AnyBoundNodeId::Expression(id) => {
             if let Some(expression) = source.expression(id) {
@@ -144,13 +140,7 @@ fn push_children(
         }
         AnyBoundNodeId::Pattern(id) => {
             if let Some(pattern) = source.pattern(id) {
-                pending.extend(
-                    pattern
-                        .children()
-                        .iter()
-                        .rev()
-                        .map(|pattern| PendingEvent::Enter((*pattern).into())),
-                );
+                pending.extend(pattern.children().iter().rev().map(|pattern| PendingEvent::Enter((*pattern).into())));
             }
         }
         AnyBoundNodeId::Block(id) => {
@@ -222,8 +212,8 @@ mod tests {
     use super::{BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_tree};
     use crate::test_support::{error_type, source_anchor};
     use crate::{
-        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression,
-        BoundExpression, BoundNodeOrigin, BoundTreeBuilder, BoundUnitId,
+        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression, BoundExpression,
+        BoundNodeOrigin, BoundTreeBuilder, BoundUnitId,
     };
 
     #[test]
@@ -265,9 +255,7 @@ mod tests {
             events.push(event);
 
             match event {
-                BoundWalkEvent::Enter(node) if node == AnyBoundNodeId::from(block) => {
-                    BoundWalkControl::SkipChildren
-                }
+                BoundWalkEvent::Enter(node) if node == AnyBoundNodeId::from(block) => BoundWalkControl::SkipChildren,
                 _ => BoundWalkControl::Continue,
             }
         });
@@ -298,10 +286,7 @@ mod tests {
 
         let outcome = walk_bound_tree(&tree, foreign, |_| BoundWalkControl::Continue);
 
-        assert_eq!(
-            outcome,
-            BoundWalkOutcome::MissingNode(AnyBoundNodeId::from(foreign))
-        );
+        assert_eq!(outcome, BoundWalkOutcome::MissingNode(AnyBoundNodeId::from(foreign)));
     }
 
     fn tree_with_two_expressions() -> (
@@ -321,10 +306,7 @@ mod tests {
 
         let Ok(block) = builder.push_block(BoundBlock::new(
             origin,
-            [
-                BoundBlockItem::Expression(first),
-                BoundBlockItem::Expression(second),
-            ],
+            [BoundBlockItem::Expression(first), BoundBlockItem::Expression(second)],
             true,
         )) else {
             panic!("test expressions belong to the test builder");
@@ -337,10 +319,7 @@ mod tests {
         (builder.finish(), root, first, second, block)
     }
 
-    fn push_error_expression(
-        builder: &mut BoundTreeBuilder,
-        origin: BoundNodeOrigin,
-    ) -> crate::BoundExpressionId {
+    fn push_error_expression(builder: &mut BoundTreeBuilder, origin: BoundNodeOrigin) -> crate::BoundExpressionId {
         let expression = BoundExpression::Error(BoundErrorExpression::new(origin, error_type()));
 
         let Ok(id) = builder.push_expression(expression) else {

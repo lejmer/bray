@@ -22,8 +22,7 @@ define_source_syntax_node! {
 impl OverloadModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 
@@ -329,19 +328,15 @@ mod tests {
     use crate::test_support::{identifier_path, snapshot as test_snapshot, token};
     use crate::{
         CallableOverloadDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
-        ImplementationOverloadSubjectSyntax, OverloadArmListSyntax, OverloadArmSyntax,
-        OverloadModifiersSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
+        ImplementationOverloadSubjectSyntax, OverloadArmListSyntax, OverloadArmSyntax, OverloadModifiersSyntax,
+        SyntaxKind, SyntaxText, SyntaxTrivia,
     };
 
     #[test]
     fn callable_overload_declarations_store_modifiers_name_and_arms() {
-        let snapshot = test_snapshot(
-            "syntax-overload-test",
-            "public overload draw = {fast,slow,}",
-        );
+        let snapshot = test_snapshot("syntax-overload-test", "public overload draw = {fast,slow,}");
 
-        let mut builder =
-            CallableOverloadDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = CallableOverloadDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_overload_modifiers(overload_modifiers(snapshot.clone()));
         builder.push_overload_keyword(keyword(SyntaxKind::OverloadKeyword, 7, 15, true));
@@ -351,40 +346,25 @@ mod tests {
 
         let declaration = builder.build();
 
-        assert_eq!(
-            declaration.full_text(),
-            "public overload draw = {fast,slow,}"
-        );
+        assert_eq!(declaration.full_text(), "public overload draw = {fast,slow,}");
 
         assert_eq!(
-            declaration
-                .overload_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.overload_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(declaration.overload_arm_list().overload_arms().count(), 2);
 
-        assert_eq!(
-            declaration.overload_arm_list().separator_tokens().count(),
-            2
-        );
+        assert_eq!(declaration.overload_arm_list().separator_tokens().count(), 2);
     }
 
     #[test]
     fn implementation_overload_declarations_store_subject_trait_and_arms() {
-        let snapshot = test_snapshot(
-            "syntax-overload-test",
-            "overload (&mut Point)(Shape) = {point_shape}",
-        );
+        let snapshot = test_snapshot("syntax-overload-test", "overload (&mut Point)(Shape) = {point_shape}");
 
-        let mut builder =
-            ImplementationOverloadDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut builder = ImplementationOverloadDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_overload_modifiers(
-            OverloadModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-        );
+        builder.push_overload_modifiers(OverloadModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_overload_keyword(keyword(SyntaxKind::OverloadKeyword, 0, 8, true));
         builder.push_implementation_overload_subject(implementation_subject(snapshot.clone()));
@@ -397,10 +377,7 @@ mod tests {
         let declaration = builder.build();
         let subject = declaration.implementation_overload_subject();
 
-        assert_eq!(
-            declaration.full_text(),
-            "overload (&mut Point)(Shape) = {point_shape}"
-        );
+        assert_eq!(declaration.full_text(), "overload (&mut Point)(Shape) = {point_shape}");
 
         assert!(subject.open_paren_token().is_some());
         assert!(subject.ampersand_token().is_some());
@@ -417,8 +394,7 @@ mod tests {
     }
 
     fn implementation_subject(snapshot: SourceSnapshot) -> ImplementationOverloadSubjectSyntax {
-        let mut builder =
-            ImplementationOverloadSubjectSyntax::builder(snapshot.clone(), TextSize::new(9));
+        let mut builder = ImplementationOverloadSubjectSyntax::builder(snapshot.clone(), TextSize::new(9));
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 9, 10));
         builder.push_ampersand_token(token(SyntaxKind::AmpersandToken, 10, 11));
@@ -466,12 +442,7 @@ mod tests {
         builder.build()
     }
 
-    fn keyword(
-        kind: SyntaxKind,
-        start: u32,
-        end: u32,
-        has_trailing_space: bool,
-    ) -> crate::SyntaxToken {
+    fn keyword(kind: SyntaxKind, start: u32, end: u32, has_trailing_space: bool) -> crate::SyntaxToken {
         let token = token(kind, start, end);
 
         if has_trailing_space {

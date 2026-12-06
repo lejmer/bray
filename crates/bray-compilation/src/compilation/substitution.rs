@@ -1,14 +1,12 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
     AnySymbolId, GenericArgument, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionData, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
-    SemanticValueStore, SymbolQueryRequest, TypeData, TypeId,
+    GenericSubstitutionData, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticValueStore,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::binder::CompilationBindingContext;
-use super::{
-    SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
-};
+use super::{SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
 pub(super) fn empty_substitution(
@@ -25,16 +23,10 @@ pub(super) fn empty_substitution(
         )
     })?;
 
-    let substitution = GenericSubstitutionData::try_new(owner, [], []).map_err(|cause| {
-        SemanticQueryFailure::GenericSubstitution {
-            owner: Some(owner),
-            cause,
-        }
-    })?;
+    let substitution = GenericSubstitutionData::try_new(owner, [], [])
+        .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values
-        .intern_generic_substitution(substitution)
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn substitution_for_owner(
@@ -66,26 +58,17 @@ pub(super) fn substitution_for_owner(
         }
     }
 
-    let substitution =
-        GenericSubstitutionData::try_new(owner, parameters, arguments).map_err(|cause| {
-            SemanticQueryFailure::GenericSubstitution {
-                owner: Some(owner),
-                cause,
-            }
-        })?;
+    let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
+        .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values
-        .intern_generic_substitution(substitution)
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn generic_parameter_argument(
     values: &SemanticValueStore,
     parameter: GenericParameterSymbolId,
 ) -> Result<GenericArgument, FactQueryError> {
-    values
-        .intern_generic_parameter_argument(parameter)
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_generic_parameter_argument(parameter).map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn identity_substitution(
@@ -99,17 +82,10 @@ pub(super) fn identity_substitution(
         .map(|parameter| generic_parameter_argument(values, parameter))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let substitution =
-        GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments).map_err(
-            |cause| SemanticQueryFailure::GenericSubstitution {
-                owner: Some(owner),
-                cause,
-            },
-        )?;
+    let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
+        .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values
-        .intern_generic_substitution(substitution)
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn contextual_self_type(
@@ -137,30 +113,26 @@ pub(super) fn open_named_type(
 ) -> Result<TypeId, FactQueryError> {
     let values = binding_context.semantic_values();
 
-    if let Some(ty) = values.intern_open_named_type(binding_context.symbols(), definition)
-        .map_err(FactQueryError::SemanticValueStore)? {
+    if let Some(ty) = values
+        .intern_open_named_type(binding_context.symbols(), definition)
+        .map_err(FactQueryError::SemanticValueStore)?
+    {
         return Ok(ty);
     }
 
     let owner = GenericOwnerId::try_new(definition.into_any()).expect("named types own generic parameters");
 
-    let declaration = binding_context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+    let declaration = binding_context
+        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
         .map_err(super::binder::binding_query_error)?;
 
-    values.intern_open_named_type_from_parameters(definition, declaration.value().parameters())
+    values
+        .intern_open_named_type_from_parameters(definition, declaration.value().parameters())
         .map_err(FactQueryError::SemanticValueStore)
 }
 
-pub(super) fn named_type(
-    values: &SemanticValueStore,
-    definition: NamedTypeSymbolId,
-) -> Result<TypeId, FactQueryError> {
+pub(super) fn named_type(values: &SemanticValueStore, definition: NamedTypeSymbolId) -> Result<TypeId, FactQueryError> {
     let substitution = empty_substitution(values, definition.into_any())?;
 
-    values
-        .intern_type(TypeData::Named {
-            definition,
-            substitution,
-        })
-        .map_err(FactQueryError::SemanticValueStore)
+    values.intern_type(TypeData::Named { definition, substitution }).map_err(FactQueryError::SemanticValueStore)
 }

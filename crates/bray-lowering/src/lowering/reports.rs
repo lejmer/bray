@@ -17,13 +17,9 @@ impl Lowerer<'_> {
         Some(
             self.catch_targets
                 .last()
-                .map_or(self.pending_reports.as_ref(), |catch| {
-                    catch.reports.as_ref()
-                })
+                .map_or(self.pending_reports.as_ref(), |catch| catch.reports.as_ref())
                 .unwrap_or_else(|| {
-                    panic!(
-                        "report-producing completion retains its checked collection: {occurrence:?}"
-                    )
+                    panic!("report-producing completion retains its checked collection: {occurrence:?}")
                 }),
         )
     }
@@ -39,9 +35,7 @@ impl Lowerer<'_> {
         let outcome = self.completion_report_outcome(occurrence).cloned();
 
         match outcome {
-            Some(outcome) => outcome
-                .take_completed_report(&mut self.builder, block, source, value)
-                .map_err(Into::into),
+            Some(outcome) => outcome.take_completed_report(&mut self.builder, block, source, value).map_err(Into::into),
             None => Ok(block),
         }
     }
@@ -64,10 +58,7 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn pending_report(&self) -> Option<MirOperand> {
-        self.pending_reports
-            .as_ref()
-            .filter(|_| self.completion_cleanup.is_none())
-            .map(CleanupOutcome::report)
+        self.pending_reports.as_ref().filter(|_| self.completion_cleanup.is_none()).map(CleanupOutcome::report)
     }
 
     pub(super) fn forward_cleanup_incidents(
@@ -80,16 +71,10 @@ impl Lowerer<'_> {
         let target = if self.completion_cleanup.is_some() {
             None
         } else {
-            self.catch_targets
-                .last()
-                .map_or(self.pending_reports.as_ref(), |catch| {
-                    catch.reports.as_ref()
-                })
+            self.catch_targets.last().map_or(self.pending_reports.as_ref(), |catch| catch.reports.as_ref())
         };
 
-        outcome
-            .forward_incidents(&mut self.builder, block, source, target, value)
-            .map_err(Into::into)
+        outcome.forward_incidents(&mut self.builder, block, source, target, value).map_err(Into::into)
     }
     pub(in crate::lowering) fn set_ordinary_destination(
         &mut self,
@@ -100,14 +85,10 @@ impl Lowerer<'_> {
         scope_depth: usize,
         exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
-        let start = if self.completion_cleanup.is_some() || matches!(exit, AnyBoundNodeId::Block(_))
-        {
+        let start = if self.completion_cleanup.is_some() || matches!(exit, AnyBoundNodeId::Block(_)) {
             self.catch_targets.len()
         } else if let CleanupDestination::Goto(target) = destination
-            && let Some(index) = self
-                .catch_targets
-                .iter()
-                .position(|catch| catch.success == target)
+            && let Some(index) = self.catch_targets.iter().position(|catch| catch.success == target)
         {
             index + 1
         } else {
@@ -127,29 +108,18 @@ impl Lowerer<'_> {
 
         for catch in &self.catch_targets[start..] {
             if let Some(reports) = &catch.reports {
-                block = reports.forward_incidents(
-                    &mut self.builder,
-                    block,
-                    source,
-                    target,
-                    &mut value,
-                )?;
+                block = reports.forward_incidents(&mut self.builder, block, source, target, &mut value)?;
             }
         }
 
         self.set_destination(block, source, destination, value)
     }
 
-    fn pending_failure_target(
-        &self,
-        destination: CleanupDestination,
-        panicking: bool,
-    ) -> Option<usize> {
+    fn pending_failure_target(&self, destination: CleanupDestination, panicking: bool) -> Option<usize> {
         match destination {
-            CleanupDestination::Goto(target) if panicking => self
-                .catch_targets
-                .iter()
-                .position(|catch| catch.block == target),
+            CleanupDestination::Goto(target) if panicking => {
+                self.catch_targets.iter().position(|catch| catch.block == target)
+            }
             CleanupDestination::Goto(_)
             | CleanupDestination::Return
             | CleanupDestination::PropagatePanic
@@ -169,9 +139,7 @@ impl Lowerer<'_> {
         let target = self.pending_failure_target(destination, panicking);
 
         (target.is_none() && self.pending_reports.is_some())
-            || self.catch_targets[target.unwrap_or(0)..]
-                .iter()
-                .any(|catch| catch.reports.is_some())
+            || self.catch_targets[target.unwrap_or(0)..].iter().any(|catch| catch.reports.is_some())
     }
 
     pub(in crate::lowering) fn seed_pending_failure(
@@ -186,9 +154,7 @@ impl Lowerer<'_> {
 
         if !self.has_pending_failure_reports(destination, panicking) {
             match failure {
-                CleanupFailure::Panic(report) => {
-                    outcome.initialize_panic(&mut self.builder, block, source, report)?
-                }
+                CleanupFailure::Panic(report) => outcome.initialize_panic(&mut self.builder, block, source, report)?,
                 CleanupFailure::Cancellation(report) => {
                     outcome.initialize_cancellation(&mut self.builder, block, source, report)?
                 }
@@ -213,19 +179,9 @@ impl Lowerer<'_> {
         // The failure seeds the outcome first, so its report moves straight into the slot.
         // Pending incidents then join it as suppressed entries, as they would have absorbed
         // it, without carrying the failure report across the incident transfer.
-        let completed = self.builder.push_block(
-            Self::retained_source(source),
-            self.builder.block_kind(block),
-        )?;
+        let completed = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-        outcome.retain_report(
-            &mut self.builder,
-            block,
-            source,
-            bray_ir::MirEdge::new(completed, []),
-            state,
-            report,
-        )?;
+        outcome.retain_report(&mut self.builder, block, source, bray_ir::MirEdge::new(completed, []), state, report)?;
 
         let mut block = completed;
         let mut value = None;
@@ -234,27 +190,12 @@ impl Lowerer<'_> {
             && target.is_none()
             && let Some(reports) = &self.pending_reports
         {
-            block = reports.forward_incidents(
-                &mut self.builder,
-                block,
-                source,
-                Some(outcome),
-                &mut value,
-            )?;
+            block = reports.forward_incidents(&mut self.builder, block, source, Some(outcome), &mut value)?;
         }
 
-        for catch in self.catch_targets[target.unwrap_or(0)..]
-            .iter()
-            .filter(|_| self.completion_cleanup.is_none())
-        {
+        for catch in self.catch_targets[target.unwrap_or(0)..].iter().filter(|_| self.completion_cleanup.is_none()) {
             if let Some(reports) = &catch.reports {
-                block = reports.forward_incidents(
-                    &mut self.builder,
-                    block,
-                    source,
-                    Some(outcome),
-                    &mut value,
-                )?;
+                block = reports.forward_incidents(&mut self.builder, block, source, Some(outcome), &mut value)?;
             }
         }
 

@@ -12,18 +12,15 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::model::{
-    CancellationParams, DidChangeParams, DidCloseParams, DidOpenParams, DocumentParams,
-    InitializeParams, ReferenceParams, TextDocumentPositionParams,
+    CancellationParams, DidChangeParams, DidCloseParams, DidOpenParams, DocumentParams, InitializeParams,
+    ReferenceParams, TextDocumentPositionParams,
 };
 use crate::protocol::{
-    CONTENT_MODIFIED, INTERNAL_ERROR, INVALID_PARAMS, IncomingMessage, METHOD_NOT_FOUND,
-    REQUEST_CANCELLED, read_messages, write_error, write_error_with_data, write_notification,
-    write_result,
+    CONTENT_MODIFIED, INTERNAL_ERROR, INVALID_PARAMS, IncomingMessage, METHOD_NOT_FOUND, REQUEST_CANCELLED,
+    read_messages, write_error, write_error_with_data, write_notification, write_result,
 };
 use crate::query::{Query, QueryError, execute};
-use crate::workspace::{
-    CompilationRevision, DocumentSnapshot, Workspace, WorkspaceError, WorkspaceUpdate,
-};
+use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceError, WorkspaceUpdate};
 
 const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
 const SHOW_MESSAGE: &str = "window/showMessage";
@@ -54,12 +51,8 @@ impl LanguageServer {
 
     /// Serves Language Server Protocol messages until the peer exits or closes input.
     pub fn run(self, input: Box<dyn Read + Send>, output: &mut dyn Write) -> io::Result<()> {
-        let mut workspace = Workspace::new(
-            self.workspace_root,
-            Arc::clone(&self.graph),
-            self.target,
-            self.worker_budget,
-        );
+        let mut workspace =
+            Workspace::new(self.workspace_root, Arc::clone(&self.graph), self.target, self.worker_budget);
 
         run_event_loop(input, output, &mut workspace, self.worker_budget.get())
     }
@@ -150,12 +143,9 @@ fn run_event_loop(
             break;
         }
 
-        let event = receiver.recv().map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "language_server_event_channel_closed",
-            )
-        })?;
+        let event = receiver
+            .recv()
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "language_server_event_channel_closed"))?;
 
         match event {
             Event::Incoming(message) => {
@@ -179,9 +169,7 @@ fn run_event_loop(
                 }
 
                 if let Some(id) = task.diagnostic_id
-                    && diagnostics
-                        .get(&task.uri)
-                        .is_some_and(|diagnostic| diagnostic.id == id)
+                    && diagnostics.get(&task.uri).is_some_and(|diagnostic| diagnostic.id == id)
                 {
                     diagnostics.remove(&task.uri);
                 }
@@ -278,13 +266,7 @@ fn handle_message(
                 return write_result(output, id, Value::Null);
             }
 
-            let task = match prepare_request(
-                workspace,
-                id.clone(),
-                &method,
-                params,
-                client.multiline_semantic_tokens,
-            ) {
+            let task = match prepare_request(workspace, id.clone(), &method, params, client.multiline_semantic_tokens) {
                 Ok(task) => task,
                 Err(RequestPreparationError::InvalidParams(cause)) => {
                     return write_error_with_data(
@@ -362,14 +344,7 @@ fn handle_message(
                     params.text_document.text,
                 ) {
                     Ok(update) => {
-                        queue_workspace_update(
-                            update,
-                            workspace,
-                            pending,
-                            requests,
-                            diagnostics,
-                            next_diagnostic_id,
-                        );
+                        queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
                     Err(error) => publish_workspace_error(output, error, client.renderer)?,
                 }
@@ -385,14 +360,7 @@ fn handle_message(
                     &params.content_changes,
                 ) {
                     Ok(update) => {
-                        queue_workspace_update(
-                            update,
-                            workspace,
-                            pending,
-                            requests,
-                            diagnostics,
-                            next_diagnostic_id,
-                        );
+                        queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
                     }
                     Err(error) => publish_workspace_error(output, error, client.renderer)?,
                 }
@@ -472,21 +440,12 @@ fn prepare_request(
         "textDocument/codeAction" => {
             let params = parameters::<crate::model::CodeActionParams>(params)?;
 
-            (
-                params.text_document.uri,
-                Query::CodeActions {
-                    range: params.range,
-                    context: params.context,
-                },
-            )
+            (params.text_document.uri, Query::CodeActions { range: params.range, context: params.context })
         }
         "textDocument/signatureHelp" => {
             let params = parameters::<TextDocumentPositionParams>(params)?;
 
-            (
-                params.text_document.uri,
-                Query::SignatureHelp(params.position),
-            )
+            (params.text_document.uri, Query::SignatureHelp(params.position))
         }
         "textDocument/documentSymbol" => {
             let params = parameters::<DocumentParams>(params)?;
@@ -496,12 +455,7 @@ fn prepare_request(
         "textDocument/semanticTokens/full" => {
             let params = parameters::<DocumentParams>(params)?;
 
-            (
-                params.text_document.uri,
-                Query::SemanticTokens {
-                    multiline_support: multiline_semantic_tokens,
-                },
-            )
+            (params.text_document.uri, Query::SemanticTokens { multiline_support: multiline_semantic_tokens })
         }
         "textDocument/diagnostic" => {
             let params = parameters::<DocumentParams>(params)?;
@@ -511,11 +465,8 @@ fn prepare_request(
         _ => return Err(RequestPreparationError::MethodNotFound),
     };
 
-    let document = workspace
-        .document(&uri)
-        .ok_or(RequestPreparationError::Workspace(
-            WorkspaceError::DocumentNotFound,
-        ))?;
+    let document =
+        workspace.document(&uri).ok_or(RequestPreparationError::Workspace(WorkspaceError::DocumentNotFound))?;
 
     Ok(PendingTask {
         id: Some(id),
@@ -544,13 +495,7 @@ fn publish_completed(
 ) -> io::Result<()> {
     if task.cancellation.is_cancelled() || matches!(task.result, Err(QueryError::Cancelled)) {
         if let Some(id) = task.id {
-            return write_error(
-                output,
-                id,
-                REQUEST_CANCELLED,
-                LanguageServerMessage::RequestCancelled,
-                renderer,
-            );
+            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled, renderer);
         }
 
         return Ok(());
@@ -558,13 +503,7 @@ fn publish_completed(
 
     if !workspace.is_current(&task.compilation_revision) {
         if let Some(id) = task.id {
-            return write_error(
-                output,
-                id,
-                CONTENT_MODIFIED,
-                LanguageServerMessage::ContentModified,
-                renderer,
-            );
+            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified, renderer);
         }
 
         return Ok(());
@@ -602,16 +541,11 @@ fn cancel_stale_work(
     requests: &BTreeMap<String, InFlightRequest>,
     diagnostics: &BTreeMap<String, InFlightDiagnostics>,
 ) {
-    for request in requests
-        .values()
-        .filter(|request| !workspace.is_current(&request.compilation_revision))
-    {
+    for request in requests.values().filter(|request| !workspace.is_current(&request.compilation_revision)) {
         request.cancellation.cancel();
     }
 
-    for diagnostic in diagnostics
-        .values()
-        .filter(|diagnostic| !workspace.is_current(&diagnostic.compilation_revision))
+    for diagnostic in diagnostics.values().filter(|diagnostic| !workspace.is_current(&diagnostic.compilation_revision))
     {
         diagnostic.cancellation.cancel();
     }
@@ -637,12 +571,7 @@ fn queue_workspace_update(
     diagnostics: &mut BTreeMap<String, InFlightDiagnostics>,
     next_diagnostic_id: &mut u64,
 ) {
-    debug_assert!(
-        update
-            .affected
-            .iter()
-            .any(|document| document.uri == update.current.uri)
-    );
+    debug_assert!(update.affected.iter().any(|document| document.uri == update.current.uri));
 
     cancel_stale_work(workspace, requests, diagnostics);
 
@@ -808,15 +737,10 @@ mod tests {
     fn protocol_advertises_and_answers_every_editor_feature() {
         let fixture = ProjectFixture::new();
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
@@ -846,34 +770,17 @@ mod tests {
                 }),
             ),
             request(5, "textDocument/completion", position_params(&uri, 9, 4)),
-            request(
-                6,
-                "textDocument/signatureHelp",
-                position_params(&uri, 9, 29),
-            ),
-            request(
-                7,
-                "textDocument/documentSymbol",
-                json!({ "textDocument": { "uri": uri } }),
-            ),
-            request(
-                8,
-                "textDocument/semanticTokens/full",
-                json!({ "textDocument": { "uri": uri } }),
-            ),
-            request(
-                9,
-                "textDocument/diagnostic",
-                json!({ "textDocument": { "uri": uri } }),
-            ),
+            request(6, "textDocument/signatureHelp", position_params(&uri, 9, 29)),
+            request(7, "textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } })),
+            request(8, "textDocument/semanticTokens/full", json!({ "textDocument": { "uri": uri } })),
+            request(9, "textDocument/diagnostic", json!({ "textDocument": { "uri": uri } })),
         ];
 
         let server = LanguageServer::new(
             fixture.path(),
             Arc::new(graph),
             target,
-            WorkerBudget::new(2)
-                .unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
         );
 
         let responses = std::thread::scope(|scope| {
@@ -888,7 +795,8 @@ mod tests {
 
             let mut receive = |count| {
                 while responses.len() < count {
-                    let message = read_message(&mut output).expect("server response must parse")
+                    let message = read_message(&mut output)
+                        .expect("server response must parse")
                         .expect("server must reply before the transport closes");
 
                     if let Some(id) = message["id"].as_u64() {
@@ -901,7 +809,8 @@ mod tests {
                 }
             };
 
-            client.write_all(&framed([request(1, "initialize", json!({"capabilities": {}}))]))
+            client
+                .write_all(&framed([request(1, "initialize", json!({"capabilities": {}}))]))
                 .expect("client sends initialization");
 
             receive(1);
@@ -909,8 +818,7 @@ mod tests {
             client.write_all(&framed(requests)).expect("client sends editor requests");
             receive(9);
 
-            client.write_all(&framed([request(10, "shutdown", Value::Null)]))
-                .expect("client requests shutdown");
+            client.write_all(&framed([request(10, "shutdown", Value::Null)])).expect("client requests shutdown");
 
             receive(10);
 
@@ -929,7 +837,8 @@ mod tests {
             assert_eq!(capabilities[provider], true, "{provider}");
         }
 
-        for provider in ["completionProvider", "signatureHelpProvider", "semanticTokensProvider", "diagnosticProvider"] {
+        for provider in ["completionProvider", "signatureHelpProvider", "semanticTokensProvider", "diagnosticProvider"]
+        {
             assert!(capabilities[provider].is_object(), "{provider}");
         }
 
@@ -948,15 +857,10 @@ mod tests {
     fn exit_stops_before_reading_from_a_blocked_transport_again() {
         let fixture = ProjectFixture::new();
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let input = framed([
             request(1, "initialize", json!({"capabilities": {}})),
@@ -997,10 +901,7 @@ mod tests {
             changed.notify_all();
         }
 
-        assert!(
-            result.is_ok(),
-            "exit should not wait for another transport read"
-        );
+        assert!(result.is_ok(), "exit should not wait for another transport read");
 
         assert!(!read_after_exit.load(Ordering::Acquire));
     }
@@ -1009,25 +910,15 @@ mod tests {
     fn queuing_new_diagnostics_cancels_the_superseded_task() {
         let fixture = ProjectFixture::new();
 
-        let graph = load_project_graph(fixture.path())
-            .unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let graph =
+            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
 
-        let mut workspace = Workspace::new(
-            fixture.path(),
-            Arc::new(graph),
-            target,
-            WorkerBudget::serial(),
-        );
+        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, WorkerBudget::serial());
 
         let document = workspace
             .open_document(uri, 1, fixture.source_text.to_owned())
@@ -1074,9 +965,7 @@ mod tests {
             let mut released = released.lock().unwrap_or_else(|error| error.into_inner());
 
             while !*released {
-                released = changed
-                    .wait(released)
-                    .unwrap_or_else(|error| error.into_inner());
+                released = changed.wait(released).unwrap_or_else(|error| error.into_inner());
             }
 
             Ok(0)
@@ -1114,11 +1003,10 @@ mod tests {
         let mut output = Vec::new();
 
         for message in messages {
-            let content = serde_json::to_vec(&message)
-                .unwrap_or_else(|error| panic!("test message should serialize: {error}"));
+            let content =
+                serde_json::to_vec(&message).unwrap_or_else(|error| panic!("test message should serialize: {error}"));
 
-            output
-                .extend_from_slice(format!("Content-Length: {}\r\n\r\n", content.len()).as_bytes());
+            output.extend_from_slice(format!("Content-Length: {}\r\n\r\n", content.len()).as_bytes());
 
             output.extend_from_slice(&content);
         }

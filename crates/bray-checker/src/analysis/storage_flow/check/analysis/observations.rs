@@ -2,8 +2,8 @@ use crate::analysis::storage_flow::memory::Effect;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    StorageInvalidation, StorageObservationKind, StorageObservedTarget, StoragePath,
-    StorageProjection, StorageRelationship, StorageSnapshotRoot,
+    StorageInvalidation, StorageObservationKind, StorageObservedTarget, StoragePath, StorageProjection,
+    StorageRelationship, StorageSnapshotRoot,
 };
 
 use super::core::StorageFlowCollector;
@@ -20,29 +20,24 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         effects: Option<&[Effect]>,
         invalidation: &mut StorageInvalidation,
     ) {
-        let (producer, entry, storage) = if let Some((_, source, producer)) =
-            self.execution.direct_await_body(execution, occurrence)
-        {
-            let Some((storage, _)) = self.execution.frame_storage_outcomes(source, producer) else {
+        let (producer, entry, storage) =
+            if let Some((_, source, producer)) = self.execution.direct_await_body(execution, occurrence) {
+                let Some((storage, _)) = self.execution.frame_storage_outcomes(source, producer) else {
+                    return;
+                };
+
+                (Some(source), producer.entry.as_ref(), storage)
+            } else if let Some(entry) = execution.admitted_call(occurrence)
+                && let Some(contracts) = self.dependencies.calls().get(&occurrence)
+            {
+                (None, entry, contracts.storage())
+            } else {
                 return;
             };
 
-            (Some(source), producer.entry.as_ref(), storage)
-        } else if let Some(entry) = execution.admitted_call(occurrence)
-            && let Some(contracts) = self.dependencies.calls().get(&occurrence)
-        {
-            (None, entry, contracts.storage())
-        } else {
-            return;
-        };
-
         let snapshots = match invalidation {
-            StorageInvalidation::All {
-                normal_snapshots, ..
-            }
-            | StorageInvalidation::Observed {
-                normal_snapshots, ..
-            } => normal_snapshots,
+            StorageInvalidation::All { normal_snapshots, .. }
+            | StorageInvalidation::Observed { normal_snapshots, .. } => normal_snapshots,
             StorageInvalidation::Unchanged => return,
         };
 
@@ -56,56 +51,44 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            let (root, prefix, value) =
-                if let Some(value) = entry.extracted_values.get(&transfer.input()) {
-                    (
-                        StorageSnapshotRoot::Extracted {
-                            producer: producer.cloned(),
-                            term: transfer.input(),
-                        },
-                        &[][..],
-                        value.clone(),
-                    )
-                } else {
-                    if producer.is_some() {
-                        continue;
-                    }
+            let (root, prefix, value) = if let Some(value) = entry.extracted_values.get(&transfer.input()) {
+                (
+                    StorageSnapshotRoot::Extracted {
+                        producer: producer.cloned(),
+                        term: transfer.input(),
+                    },
+                    &[][..],
+                    value.clone(),
+                )
+            } else {
+                if producer.is_some() {
+                    continue;
+                }
 
-                    let Some(ordinal) = occurrence
-                        .expression()
-                        .and_then(|expression| {
-                            self.execution.semantics.selections().expression(expression)
-                        })
-                        .and_then(|selection| {
-                            selection.invocation_input_ordinal(occurrence, route.input_root())
-                        })
-                    else {
-                        continue;
-                    };
-
-                    let Some(argument) = entry
-                        .arguments
-                        .get(&crate::ValueName::argument(ordinal))
-                    else {
-                        continue;
-                    };
-
-                    let prefix = route.input_path().projections();
-
-                    let value = prefix.iter().copied().fold(
-                        argument.clone().into_referent(),
-                        crate::ExecutionCondition::project,
-                    );
-
-                    (StorageSnapshotRoot::Argument(ordinal), prefix, value)
+                let Some(ordinal) = occurrence
+                    .expression()
+                    .and_then(|expression| self.execution.semantics.selections().expression(expression))
+                    .and_then(|selection| selection.invocation_input_ordinal(occurrence, route.input_root()))
+                else {
+                    continue;
                 };
+
+                let Some(argument) = entry.arguments.get(&crate::ValueName::argument(ordinal)) else {
+                    continue;
+                };
+
+                let prefix = route.input_path().projections();
+
+                let value =
+                    prefix.iter().copied().fold(argument.clone().into_referent(), crate::ExecutionCondition::project);
+
+                (StorageSnapshotRoot::Argument(ordinal), prefix, value)
+            };
 
             if matches!(root, StorageSnapshotRoot::Extracted { .. })
                 && transfer.preservation().preserves_value()
                 && transfer.preservation().children().is_empty()
-                && value
-                    .inline_captured_storage()
-                    .is_some_and(|capture| retained_capture(memory, capture, effects))
+                && value.inline_captured_storage().is_some_and(|capture| retained_capture(memory, capture, effects))
             {
                 snapshots.insert((root, [].into()), StorageObservationKind::Value);
                 continue;
@@ -146,28 +129,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         let (stable, snapshots) = match invalidation {
-            StorageInvalidation::All {
-                stable_values,
-                normal_snapshots,
-                ..
+            StorageInvalidation::All { stable_values, normal_snapshots, .. }
+            | StorageInvalidation::Observed { stable_values, normal_snapshots, .. } => {
+                (stable_values, normal_snapshots)
             }
-            | StorageInvalidation::Observed {
-                stable_values,
-                normal_snapshots,
-                ..
-            } => (stable_values, normal_snapshots),
             StorageInvalidation::Unchanged => return,
         };
 
         for &ordinal in entry.owned_inputs.iter() {
-            let staged = self
-                .storage
-                .invocation_input(expression, ordinal)
-                .and_then(|access| self.storage.logical_path(access));
+            let staged =
+                self.storage.invocation_input(expression, ordinal).and_then(|access| self.storage.logical_path(access));
 
-            let captured = entry
-                .argument_storage(ordinal)
-                .and_then(bray_bound_tree::StorageCapturedValue::storage_coordinate);
+            let captured =
+                entry.argument_storage(ordinal).and_then(bray_bound_tree::StorageCapturedValue::storage_coordinate);
 
             let Some(source) = staged.into_iter().chain(captured).find(|source| {
                 self.storage
@@ -177,13 +151,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             };
 
-            for (path, kind) in stable
-                .range(source.clone()..)
-                .take_while(|(path, _)| source.contains(path))
-            {
+            for (path, kind) in stable.range(source.clone()..).take_while(|(path, _)| source.contains(path)) {
                 if source.contains_storage(path)
-                    && (kind.is_immutable_inline()
-                        || *kind == bray_bound_tree::StorageObservationKind::Discriminant)
+                    && (kind.is_immutable_inline() || *kind == bray_bound_tree::StorageObservationKind::Discriminant)
                 {
                     snapshots
                         .entry((
@@ -202,13 +172,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         roots: impl IntoIterator<Item = Target>,
         backing_scope_known: bool,
     ) -> StorageInvalidation {
-        self.opaque_observations_with_escapes(
-            memory,
-            (roots, false),
-            &Default::default(),
-            &[],
-            backing_scope_known,
-        )
+        self.opaque_observations_with_escapes(memory, (roots, false), &Default::default(), &[], backing_scope_known)
     }
 
     pub(super) fn opaque_observations_with_escapes(
@@ -223,8 +187,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut stable_values = BTreeMap::new();
         let mut stable_allocation_addresses = std::collections::BTreeSet::new();
 
-        let mut reached =
-            memory.reachable_regions(roots.into_iter().chain(escaped.iter().cloned()));
+        let mut reached = memory.reachable_regions(roots.into_iter().chain(escaped.iter().cloned()));
 
         let exposed = memory.raw_exposed_regions();
 
@@ -234,9 +197,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             if !inline_writes.is_empty() {
                 let target = Target::storage(path.clone());
 
-                if inline_writes.iter().any(|write| {
-                    memory.target_relationship(write, &target) != StorageRelationship::Disjoint
-                }) {
+                if inline_writes
+                    .iter()
+                    .any(|write| memory.target_relationship(write, &target) != StorageRelationship::Disjoint)
+                {
                     continue;
                 }
             }
@@ -263,11 +227,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             if *kind == StorageObservationKind::Discriminant
                 && memory.retains_discriminant(path, &reached, inline_writes)
             {
-                kind.record_preservation(
-                    path.clone(),
-                    &mut stable_descriptors,
-                    &mut stable_values,
-                );
+                kind.record_preservation(path.clone(), &mut stable_descriptors, &mut stable_values);
             }
         }
 
@@ -281,28 +241,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .any(|raw| memory.target_relationship(raw, target) != StorageRelationship::Disjoint)
         };
 
-        let static_observation = |kind| {
-            matches!(
-                kind,
-                StorageObservationKind::Identity | StorageObservationKind::Marker(_)
-            )
-        };
+        let static_observation =
+            |kind| matches!(kind, StorageObservationKind::Identity | StorageObservationKind::Marker(_));
 
         for (root, observations) in &self.input.footprint.owned_observations {
-            if matches!(
-                self.storage.identity(*root),
-                Some(bray_bound_tree::StorageIdentity::Static(_))
-            ) && protected(&Target::storage(StoragePath::root(*root)))
+            if matches!(self.storage.identity(*root), Some(bray_bound_tree::StorageIdentity::Static(_)))
+                && protected(&Target::storage(StoragePath::root(*root)))
             {
                 stable_descriptors.insert(StoragePath::root(*root));
 
                 for (path, observation) in observations {
                     if static_observation(*observation) {
-                        observation.record_preservation(
-                            path.clone(),
-                            &mut stable_descriptors,
-                            &mut stable_values,
-                        );
+                        observation.record_preservation(path.clone(), &mut stable_descriptors, &mut stable_values);
                     }
                 }
             }
@@ -326,12 +276,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }) {
             for (path, observation) in self.input.footprint.typed_observations(ty) {
                 if static_observation(observation) && protected(&target.project(path)) {
-                    observation.record_pointee_preservation(
-                        [target],
-                        ty,
-                        path,
-                        &mut stable_pointees,
-                    );
+                    observation.record_pointee_preservation([target], ty, path, &mut stable_pointees);
                 }
             }
         }
@@ -351,28 +296,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         loans: &std::collections::BTreeSet<bray_bound_tree::BorrowCapabilityId>,
         memory: &crate::analysis::storage_flow::memory::State,
-        survives: &impl Fn(
-            &Target,
-            bray_bound_tree::StorageObservationKind,
-            bray_symbols::TypeId,
-            bool,
-        ) -> bool,
+        survives: &impl Fn(&Target, bray_bound_tree::StorageObservationKind, bray_symbols::TypeId, bool) -> bool,
         invalidation: &mut StorageInvalidation,
     ) {
         let mut references = Vec::new();
 
         let (stable_descriptors, stable_values, stable_pointees) = match invalidation {
             StorageInvalidation::All {
-                stable_descriptors,
-                stable_values,
-                stable_pointees,
-                ..
+                stable_descriptors, stable_values, stable_pointees, ..
             }
             | StorageInvalidation::Observed {
-                stable_descriptors,
-                stable_values,
-                stable_pointees,
-                ..
+                stable_descriptors, stable_values, stable_pointees, ..
             } => (stable_descriptors, stable_values, stable_pointees),
             StorageInvalidation::Unchanged => return,
         };
@@ -380,10 +314,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let exposed = memory.raw_exposed_regions();
 
         for borrow in loans {
-            let capability = self
-                .storage
-                .borrow_capability(*borrow)
-                .expect("active borrow retains its plan");
+            let capability = self.storage.borrow_capability(*borrow).expect("active borrow retains its plan");
 
             let referent = memory.borrow_observation(*borrow);
 
@@ -399,29 +330,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             // a current owner, and one possible target cannot protect its siblings.
             let source = Source::Borrow(*borrow);
 
-            let Some(targets) = source.regions(memory).filter(|targets| {
-                !targets.is_empty() && targets.iter().all(|target| !target.previous)
-            }) else {
+            let Some(targets) = source
+                .regions(memory)
+                .filter(|targets| !targets.is_empty() && targets.iter().all(|target| !target.previous))
+            else {
                 continue;
             };
 
-            let exact_targets = source
-                .targets(memory)
-                .filter(|targets| targets.len() == 1)
-                .unwrap_or_default();
+            let exact_targets = source.targets(memory).filter(|targets| targets.len() == 1).unwrap_or_default();
 
             let exposed_referent = targets.iter().any(|target| {
-                exposed.iter().any(|raw| {
-                    memory.target_relationship(raw, target) != StorageRelationship::Disjoint
-                })
+                exposed.iter().any(|raw| memory.target_relationship(raw, target) != StorageRelationship::Disjoint)
             });
 
-            for path in self
-                .storage
-                .logical_path(capability.access())
-                .into_iter()
-                .chain(referent.as_ref())
-            {
+            for path in self.storage.logical_path(capability.access()).into_iter().chain(referent.as_ref()) {
                 if capability.kind() == bray_symbols::BorrowKind::Mutable {
                     self.preserve_mutable_borrow(
                         memory,
@@ -441,11 +363,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let mut observed = false;
 
                 if !exposed_referent {
-                    for (value, observation) in self
-                        .input
-                        .opaque_values
-                        .range(path.clone()..)
-                        .take_while(|(value, _)| path.contains(value))
+                    for (value, observation) in
+                        self.input.opaque_values.range(path.clone()..).take_while(|(value, _)| path.contains(value))
                     {
                         if targets.iter().all(|target| {
                             survives(
@@ -455,11 +374,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                                 true,
                             )
                         }) {
-                            observation.record_preservation(
-                                value.clone(),
-                                stable_descriptors,
-                                stable_values,
-                            );
+                            observation.record_preservation(value.clone(), stable_descriptors, stable_values);
 
                             observation.record_pointee_preservation(
                                 &exact_targets,
@@ -485,11 +400,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                                 true,
                             )
                         }) {
-                            observation.record_preservation(
-                                value.clone(),
-                                stable_descriptors,
-                                stable_values,
-                            );
+                            observation.record_preservation(value.clone(), stable_descriptors, stable_values);
 
                             observation.record_pointee_preservation(
                                 &exact_targets,
@@ -499,10 +410,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             );
 
                             references.extend(targets.iter().map(|target| {
-                                (
-                                    value.clone(),
-                                    target.project(&value.projections[path.projections.len()..]),
-                                )
+                                (value.clone(), target.project(&value.projections[path.projections.len()..]))
                             }));
 
                             observed = true;
@@ -512,12 +420,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
 
                     let survives = targets.iter().all(|target| {
-                        survives(
-                            &target.project(&value.projections[path.projections.len()..]),
-                            observation,
-                            ty,
-                            true,
-                        )
+                        survives(&target.project(&value.projections[path.projections.len()..]), observation, ty, true)
                     });
 
                     // The shared loan keeps the referent unchanged. Only mutable
@@ -525,14 +428,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     // storage, and state the loan doesn't cover, such as a pointee
                     // behind a raw pointer field.
                     if survives
-                        && (!exposed_referent
-                            || observation != bray_bound_tree::StorageObservationKind::Mutable)
+                        && (!exposed_referent || observation != bray_bound_tree::StorageObservationKind::Mutable)
                     {
-                        observation.record_preservation(
-                            value.clone(),
-                            stable_descriptors,
-                            stable_values,
-                        );
+                        observation.record_preservation(value.clone(), stable_descriptors, stable_values);
 
                         observation.record_pointee_preservation(
                             &exact_targets,
@@ -553,11 +451,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 // referent still retains the complete owner for this shared loan.
                 stable_descriptors.insert(path.clone());
 
-                for descriptor in discriminants
-                    .into_iter()
-                    .flatten()
-                    .filter(|descriptor| path.contains(descriptor))
-                {
+                for descriptor in discriminants.into_iter().flatten().filter(|descriptor| path.contains(descriptor)) {
                     if targets.iter().all(|target| {
                         !target.previous
                             && survives(
@@ -573,13 +467,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             stable_values,
                         );
 
-                        bray_bound_tree::StorageObservationKind::Discriminant
-                            .record_pointee_preservation(
-                                &exact_targets,
-                                ty,
-                                &descriptor.projections[path.projections.len()..],
-                                stable_pointees,
-                            );
+                        bray_bound_tree::StorageObservationKind::Discriminant.record_pointee_preservation(
+                            &exact_targets,
+                            ty,
+                            &descriptor.projections[path.projections.len()..],
+                            stable_pointees,
+                        );
                     }
                 }
             }
@@ -615,19 +508,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         for (value, observation) in self.input.footprint.observations(path) {
             if observation.is_ordinary_inline()
                 && targets.iter().all(|target| {
-                    survives(
-                        &target.project(&value.projections[path.projections.len()..]),
-                        observation,
-                        ty,
-                        false,
-                    )
+                    survives(&target.project(&value.projections[path.projections.len()..]), observation, ty, false)
                 })
             {
-                observation.record_preservation(
-                    value.clone(),
-                    stable_descriptors,
-                    stable_values,
-                );
+                observation.record_preservation(value.clone(), stable_descriptors, stable_values);
 
                 observation.record_pointee_preservation(
                     exact_targets,
@@ -639,18 +523,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         if !exposed_referent {
-            for descriptor in self.input.footprint.discriminants.get(&path.root).into_iter().flatten().filter(|descriptor| {
-                descriptor.contains(path)
-                    && matches!(path.projections.get(descriptor.projections.len()), Some(bray_bound_tree::StorageProjection::NullableValue | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }))
-            }) {
+            for descriptor in
+                self.input.footprint.discriminants.get(&path.root).into_iter().flatten().filter(|descriptor| {
+                    descriptor.contains(path)
+                        && matches!(
+                            path.projections.get(descriptor.projections.len()),
+                            Some(
+                                bray_bound_tree::StorageProjection::NullableValue
+                                    | bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }
+                            )
+                        )
+                })
+            {
                 let target = descriptor.access_id(self.storage).and_then(|access| {
                     self.input.reference_target(self.request.semantic_values(), memory, self.storage, access)
                 });
 
-                if target.is_some_and(|target| !target.previous && survives(
-                    &target, bray_bound_tree::StorageObservationKind::Discriminant, ty, false,
-                )) {
-                    bray_bound_tree::StorageObservationKind::Discriminant.record_preservation(descriptor.clone(), stable_descriptors, stable_values);
+                if target.is_some_and(|target| {
+                    !target.previous
+                        && survives(&target, bray_bound_tree::StorageObservationKind::Discriminant, ty, false)
+                }) {
+                    bray_bound_tree::StorageObservationKind::Discriminant.record_preservation(
+                        descriptor.clone(),
+                        stable_descriptors,
+                        stable_values,
+                    );
                 }
             }
         }
@@ -659,11 +556,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(super) fn preserve_shared_views(
         &self,
         memory: &crate::analysis::storage_flow::memory::State,
-        survives: &impl Fn(
-            &Target,
-            bray_bound_tree::StorageObservationKind,
-            bray_symbols::TypeId,
-        ) -> bool,
+        survives: &impl Fn(&Target, bray_bound_tree::StorageObservationKind, bray_symbols::TypeId) -> bool,
         slot_survives: &impl Fn(&Target) -> bool,
         invalidation: &mut StorageInvalidation,
     ) {
@@ -681,9 +574,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let access = reference.access_id(self.storage);
 
-            let locations = if let Some((slot, _, _)) =
-                self.input.entry_references.get(&(reference.clone(), 1))
-            {
+            let locations = if let Some((slot, _, _)) = self.input.entry_references.get(&(reference.clone(), 1)) {
                 memory.reference_locations(
                     self.request.semantic_values(),
                     Target::storage(StoragePath::root(reference.root)),
@@ -692,21 +583,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 )
             } else {
                 match access {
-                    _ if reference.projections.is_empty() => {
-                        Some(Target::storage(reference.clone()))
+                    _ if reference.projections.is_empty() => Some(Target::storage(reference.clone())),
+                    Some(access) => {
+                        self.input.reference_target(self.request.semantic_values(), memory, self.storage, access)
                     }
-                    Some(access) => self.input.reference_target(
-                        self.request.semantic_values(),
-                        memory,
-                        self.storage,
-                        access,
-                    ),
                     None if self
                         .storage
                         .identity(reference.root)
-                        .is_some_and(|identity| {
-                            identity.is_invocation_owned(self.storage.kind())
-                        }) =>
+                        .is_some_and(|identity| identity.is_invocation_owned(self.storage.kind())) =>
                     {
                         Some(Target::storage(reference.clone()))
                     }
@@ -728,10 +612,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             // Classify the actual descriptor before following its shared referent.
             // The loan protects reached data, not replacement of its containing slot.
             if location.previous
-                || !crate::analysis::storage_flow::memory::State::stable_reference_slot(
-                    &location,
-                    invalidation,
-                ) && !slot_survives(&location)
+                || !crate::analysis::storage_flow::memory::State::stable_reference_slot(&location, invalidation)
+                    && !slot_survives(&location)
             {
                 continue;
             }
@@ -740,16 +622,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let (stable_descriptors, stable_values, stable_pointees) = match invalidation {
                 StorageInvalidation::All {
-                    stable_descriptors,
-                    stable_values,
-                    stable_pointees,
-                    ..
+                    stable_descriptors, stable_values, stable_pointees, ..
                 }
                 | StorageInvalidation::Observed {
-                    stable_descriptors,
-                    stable_values,
-                    stable_pointees,
-                    ..
+                    stable_descriptors, stable_values, stable_pointees, ..
                 } => (stable_descriptors, stable_values, stable_pointees),
                 StorageInvalidation::Unchanged => return,
             };
@@ -762,10 +638,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let exact = source.is_exact(memory);
 
-            let exact_targets = source
-                .targets(memory)
-                .filter(|targets| targets.len() == 1)
-                .unwrap_or_default();
+            let exact_targets = source.targets(memory).filter(|targets| targets.len() == 1).unwrap_or_default();
 
             for (path, observation) in observations {
                 // A whole-value frame must not hide a retired marker inside it.
@@ -774,8 +647,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 if !targets.is_empty()
                     && targets.iter().all(|target| {
-                        let target =
-                            target.project(&path.projections[reference.projections.len()..]);
+                        let target = target.project(&path.projections[reference.projections.len()..]);
 
                         if target.previous || !survives(&target, *observation, *ty) {
                             return false;
@@ -791,18 +663,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             | bray_bound_tree::StorageOrigin::Returned { .. }
                             | bray_bound_tree::StorageOrigin::Static { .. } => {
                                 *observation != bray_bound_tree::StorageObservationKind::Mutable
-                                    || stable_values.get(path).is_some_and(|kind| {
-                                        *kind == *observation || kind.is_immutable_inline()
-                                    })
+                                    || stable_values
+                                        .get(path)
+                                        .is_some_and(|kind| *kind == *observation || kind.is_immutable_inline())
                                     || !exposed.iter().any(|raw| {
-                                        memory.target_relationship(raw, &target)
-                                            != StorageRelationship::Disjoint
+                                        memory.target_relationship(raw, &target) != StorageRelationship::Disjoint
                                     })
                             }
                             _ => target.storage_path().is_some_and(|path| {
-                                stable_values.get(path).is_some_and(|kind| {
-                                    *kind == *observation || kind.is_immutable_inline()
-                                }) || address && stable_descriptors.contains(path)
+                                stable_values
+                                    .get(path)
+                                    .is_some_and(|kind| *kind == *observation || kind.is_immutable_inline())
+                                    || address && stable_descriptors.contains(path)
                             }),
                         }
                     })
@@ -816,23 +688,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     // The copied logical path shares immutable projection metadata.
                     if address {
-                        observation.record_preservation(
-                            path.clone(),
-                            stable_descriptors,
-                            stable_values,
-                        );
+                        observation.record_preservation(path.clone(), stable_descriptors, stable_values);
 
                         references.extend(targets.iter().map(|target| {
-                            (
-                                path.clone(),
-                                target.project(&path.projections[reference.projections.len()..]),
-                            )
+                            (path.clone(), target.project(&path.projections[reference.projections.len()..]))
                         }));
 
                         if exact
-                            && let Some(physical) = targets[0]
-                                .project(&path.projections[reference.projections.len()..])
-                                .observation_path()
+                            && let Some(physical) =
+                                targets[0].project(&path.projections[reference.projections.len()..]).observation_path()
                         {
                             bray_bound_tree::StorageObservationKind::Address.record_preservation(
                                 physical,
@@ -841,11 +705,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             );
                         }
                     } else {
-                        observation.record_preservation(
-                            path.clone(),
-                            stable_descriptors,
-                            stable_values,
-                        );
+                        observation.record_preservation(path.clone(), stable_descriptors, stable_values);
                     }
                 }
             }
@@ -864,16 +724,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         contents: bool,
     ) {
         let (stable_descriptors, stable_values) = match invalidation {
-            StorageInvalidation::All {
-                stable_descriptors,
-                stable_values,
-                ..
+            StorageInvalidation::All { stable_descriptors, stable_values, .. }
+            | StorageInvalidation::Observed { stable_descriptors, stable_values, .. } => {
+                (stable_descriptors, stable_values)
             }
-            | StorageInvalidation::Observed {
-                stable_descriptors,
-                stable_values,
-                ..
-            } => (stable_descriptors, stable_values),
             StorageInvalidation::Unchanged => return,
         };
 
@@ -892,18 +746,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         .storage
                         .root_access(**root)
                         .and_then(|access| {
-                            self.input.reference_target(
-                                self.request.semantic_values(),
-                                memory,
-                                self.storage,
-                                access,
-                            )
+                            self.input.reference_target(self.request.semantic_values(), memory, self.storage, access)
                         })
                         .unwrap_or_else(|| Target::storage(StoragePath::root(**root)));
 
-                    !exposed.iter().any(|raw| {
-                        memory.target_relationship(raw, &target) != StorageRelationship::Disjoint
-                    })
+                    !exposed.iter().any(|raw| memory.target_relationship(raw, &target) != StorageRelationship::Disjoint)
                 })
                 .flat_map(|(_, paths)| paths)
             {
@@ -942,12 +789,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         reference: &Source,
         replaced: bool,
     ) {
-        let StorageInvalidation::Observed {
-            accesses,
-            snapshots,
-            ..
-        } = invalidation
-        else {
+        let StorageInvalidation::Observed { accesses, snapshots, .. } = invalidation else {
             return;
         };
 
@@ -959,12 +801,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         };
 
-        if !replaced
-            && !effects
-                .iter()
-                .filter_map(Effect::mutation)
-                .any(|(changed, _)| target.contains(changed))
-        {
+        if !replaced && !effects.iter().filter_map(Effect::mutation).any(|(changed, _)| target.contains(changed)) {
             return;
         }
 
@@ -979,10 +816,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        snapshots.insert(
-            observed,
-            StorageObservedTarget::borrowed(target.clone(), pointee),
-        );
+        snapshots.insert(observed, StorageObservedTarget::borrowed(target.clone(), pointee));
     }
 
     pub(super) fn resolved_observations(
@@ -1004,21 +838,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let ambient = effects.iter().any(Effect::is_ambient);
 
         let atomic = if !all_inputs && effects.iter().any(Effect::is_atomic) {
-            let frame = self
-                .input
-                .footprint
-                .atomic
-                .as_ref()
-                .expect("atomic effects prepare their observation frame");
+            let frame = self.input.footprint.atomic.as_ref().expect("atomic effects prepare their observation frame");
 
             let targets = if effects.contains(&Effect::Atomic) {
-                self.opaque_observations_with_escapes(
-                    memory,
-                    (roots.clone(), false),
-                    escaped,
-                    &[],
-                    false,
-                )
+                self.opaque_observations_with_escapes(memory, (roots.clone(), false), escaped, &[], false)
             } else {
                 self.target_observations(
                     memory,
@@ -1107,16 +930,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         effects: Option<&[Effect]>,
         receiver: Option<&Target>,
     ) -> StorageInvalidation {
-        if receiver.is_none()
-            && effects.is_none_or(|effects| effects.iter().any(Effect::may_reach_all_inputs))
-        {
+        if receiver.is_none() && effects.is_none_or(|effects| effects.iter().any(Effect::may_reach_all_inputs)) {
             return StorageInvalidation::unknown();
         }
 
         match effects {
-            Some(effects) => {
-                self.resolved_observations(memory, effects, receiver.cloned(), &Default::default())
-            }
+            Some(effects) => self.resolved_observations(memory, effects, receiver.cloned(), &Default::default()),
             None => self.opaque_observations(memory, receiver.cloned(), false),
         }
     }
@@ -1128,23 +947,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         observations: &mut BTreeMap<StoragePath, StorageObservedTarget>,
     ) {
         for (path, ty) in self.input.footprint.references_below(root) {
-            let Some(pointee) =
-                crate::representation::borrow_target_type(self.request.semantic_values(), ty)
-            else {
+            let Some(pointee) = crate::representation::borrow_target_type(self.request.semantic_values(), ty) else {
                 continue;
             };
 
-            if state
-                .no_payload_paths(path.root)
-                .any(|absent| absent.contains(path))
-            {
+            if state.no_payload_paths(path.root).any(|absent| absent.contains(path)) {
                 continue;
             }
 
-            let Some(targets) = state
-                .memory
-                .value_targets(&Target::storage(path.clone()))
-            else {
+            let Some(targets) = state.memory.value_targets(&Target::storage(path.clone())) else {
                 continue;
             };
 
@@ -1152,10 +963,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             };
 
-            observations.insert(
-                path.clone(),
-                StorageObservedTarget::borrowed(target, pointee),
-            );
+            observations.insert(path.clone(), StorageObservedTarget::borrowed(target, pointee));
         }
     }
 
@@ -1171,13 +979,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if !matches!(
             operation,
-            AnalysisOperationKind::Call {
-                phase: AnalysisCallPhase::Completion,
-                ..
-            } | AnalysisOperationKind::Result {
-                phase: crate::analysis::model::AnalysisResultPhase::Completion,
-                ..
-            }
+            AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }
+                | AnalysisOperationKind::Result {
+                    phase: crate::analysis::model::AnalysisResultPhase::Completion,
+                    ..
+                }
         ) && self.execution.single_phase_invocation(operation).is_none()
         {
             return None;
@@ -1185,19 +991,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let mut observations = BTreeMap::new();
 
-        let entry = state
-            .execution
-            .as_ref()
-            .and_then(|execution| execution.admitted_call(occurrence));
+        let entry = state.execution.as_ref().and_then(|execution| execution.admitted_call(occurrence));
 
         // Read the current referent through the descriptor admitted at input evaluation.
-        for (subject, ty, _) in contracts
-            .into_iter()
-            .flat_map(|call| call.storage().subjects())
-        {
-            let Some(pointee) =
-                crate::representation::borrow_target_type(self.request.semantic_values(), ty)
-            else {
+        for (subject, ty, _) in contracts.into_iter().flat_map(|call| call.storage().subjects()) {
+            let Some(pointee) = crate::representation::borrow_target_type(self.request.semantic_values(), ty) else {
                 continue;
             };
 
@@ -1205,8 +1003,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             };
 
-            let Some(sources) = self.admitted_reference_sources(state, occurrence, entry, subject)
-            else {
+            let Some(sources) = self.admitted_reference_sources(state, occurrence, entry, subject) else {
                 continue;
             };
 
@@ -1226,10 +1023,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            observations.insert(
-                observed,
-                StorageObservedTarget::borrowed(target.clone(), pointee),
-            );
+            observations.insert(observed, StorageObservedTarget::borrowed(target.clone(), pointee));
         }
 
         if let Some(entry) = entry {
@@ -1281,37 +1075,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         // A symbolic target can have a precise physical effect without an ordinary
         // observation of its bytes. Such a target must not produce an empty invalidation.
-        let mut unrepresented = mutations
-            .clone()
-            .filter(|target| target.storage_path().is_none())
-            .collect::<Vec<_>>();
+        let mut unrepresented = mutations.clone().filter(|target| target.storage_path().is_none()).collect::<Vec<_>>();
 
-        self.observed_reference_aliases(
-            memory,
-            mutations.clone(),
-            &mut unrepresented,
-            &mut referents,
-        );
+        self.observed_reference_aliases(memory, mutations.clone(), &mut unrepresented, &mut referents);
 
         let candidates = self.local_observation_accesses(mutations.clone());
 
-        let all_accesses = candidates
-            .is_none()
-            .then(|| self.storage.access_entries().map(|(access, _)| access));
+        let all_accesses = candidates.is_none().then(|| self.storage.access_entries().map(|(access, _)| access));
 
-        for access in candidates
-            .into_iter()
-            .flatten()
-            .chain(all_accesses.into_iter().flatten())
-        {
+        for access in candidates.into_iter().flatten().chain(all_accesses.into_iter().flatten()) {
             let Some(logical) = self.storage.logical_path(access) else {
                 continue;
             };
 
-            let access_data = self
-                .storage
-                .access(access)
-                .expect("observation indexes retain checked accesses");
+            let access_data = self.storage.access(access).expect("observation indexes retain checked accesses");
 
             let direct = self.input.direct_reference_target(self.storage, access);
             let indirect;
@@ -1319,26 +1096,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let observed = if let Some(direct) = &direct {
                 Some(std::slice::from_ref(direct))
             } else {
-                indirect = self.input.reference_targets(
-                    self.request.semantic_values(),
-                    memory,
-                    self.storage,
-                    access,
-                );
+                indirect = self.input.reference_targets(self.request.semantic_values(), memory, self.storage, access);
 
                 indirect.as_deref()
             };
 
             // Stored borrows observe their reached contents. Borrow-capability routes
             // already name their target. Raw-address accesses observe descriptor slots.
-            let pointee = if matches!(
-                access_data.root(),
-                bray_bound_tree::StorageAccessRoot::Storage(_)
-            ) {
-                crate::representation::borrow_target_type(
-                    self.request.semantic_values(),
-                    access_data.reached_type(),
-                )
+            let pointee = if matches!(access_data.root(), bray_bound_tree::StorageAccessRoot::Storage(_)) {
+                crate::representation::borrow_target_type(self.request.semantic_values(), access_data.reached_type())
             } else {
                 None
             };
@@ -1353,17 +1119,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 // The access names a stored loan. A pointee write changes reached
                 // data, while a disjoint descriptor retains the evaluated loan.
                 if slots.iter().all(|slot| {
-                    mutations.clone().all(|mutation| {
-                        memory.target_relationship(slot, mutation) == StorageRelationship::Disjoint
-                    })
+                    mutations
+                        .clone()
+                        .all(|mutation| memory.target_relationship(slot, mutation) == StorageRelationship::Disjoint)
                 }) {
                     stable_descriptors.insert(logical.clone());
                 }
 
-                let Some(targets) = slots
-                    .iter()
-                    .map(|slot| memory.value_targets(slot))
-                    .collect::<Option<Vec<_>>>()
+                let Some(targets) = slots.iter().map(|slot| memory.value_targets(slot)).collect::<Option<Vec<_>>>()
                 else {
                     continue;
                 };
@@ -1380,17 +1143,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 observed
             };
 
-            self.stable_descriptors(
-                memory,
-                access,
-                logical.root,
-                mutations.clone(),
-                &mut stable_descriptors,
-            );
+            self.stable_descriptors(memory, access, logical.root, mutations.clone(), &mut stable_descriptors);
 
             if let Some(observed) = &observed {
-                unrepresented
-                    .retain(|mutation| !observed.iter().any(|target| target.contains(mutation)));
+                unrepresented.retain(|mutation| !observed.iter().any(|target| target.contains(mutation)));
             }
 
             let mut changed = Vec::new();
@@ -1399,18 +1155,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 // Possible origin bounds revoke evidence independently. They do
                 // not establish a particular new snapshot through another loan.
                 if pointee.is_some()
-                    && !observed.as_ref().is_some_and(|observed| {
-                        observed.iter().any(|target| target.contains(mutation))
-                    })
+                    && !observed
+                        .as_ref()
+                        .is_some_and(|observed| observed.iter().any(|target| target.contains(mutation)))
                 {
                     continue;
                 }
 
                 if observed.as_ref().is_some_and(|observed| {
-                    observed.iter().all(|target| {
-                        memory.target_relationship(target, mutation)
-                            == StorageRelationship::Disjoint
-                    })
+                    observed
+                        .iter()
+                        .all(|target| memory.target_relationship(target, mutation) == StorageRelationship::Disjoint)
                 }) {
                     continue;
                 }
@@ -1428,8 +1183,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         let mut suffix = None;
 
                         for target in targets.iter().filter(|target| {
-                            memory.target_relationship(target, mutation)
-                                != StorageRelationship::Disjoint
+                            memory.target_relationship(target, mutation) != StorageRelationship::Disjoint
                         }) {
                             if !target.contains(mutation) {
                                 return None;
@@ -1448,10 +1202,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     })
                     .unwrap_or_default();
 
-                let path = observable_path(
-                    logical.root,
-                    logical.projections.iter().chain(suffix).copied(),
-                );
+                let path = observable_path(logical.root, logical.projections.iter().chain(suffix).copied());
 
                 if unique.is_some_and(|observed| observed.contains(mutation))
                     && path.projections.len() == logical.projections.len() + suffix.len()
@@ -1462,7 +1213,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         path.clone(),
                         StorageObservedTarget {
                             target: mutation.clone(),
-                            pointee: if suffix.is_empty() { pointee } else { None },
+                            pointee: if suffix.is_empty() {
+                                pointee
+                            } else {
+                                None
+                            },
                         },
                     );
                 }
@@ -1505,9 +1260,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         unrepresented: &mut Vec<&'target Target>,
         referents: &mut std::collections::BTreeSet<StoragePath>,
     ) {
-        let unknown_referents_affected = mutations
-            .clone()
-            .any(|target| memory.unknown_reference_may_reach(target));
+        let unknown_referents_affected = mutations.clone().any(|target| memory.unknown_reference_may_reach(target));
 
         for (target, targets, unknown) in memory.observed_references() {
             let Some(slot) = target.value_observation_path() else {
@@ -1518,27 +1271,24 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            unrepresented
-                .retain(|mutation| !targets.iter().any(|target| target.contains(mutation)));
+            unrepresented.retain(|mutation| !targets.iter().any(|target| target.contains(mutation)));
 
             if unknown && unknown_referents_affected {
                 referents.insert(slot.clone());
             }
 
             for target in targets {
-                for mutation in mutations.clone().filter(|mutation| {
-                    memory.target_relationship(target, mutation) != StorageRelationship::Disjoint
-                }) {
+                for mutation in mutations
+                    .clone()
+                    .filter(|mutation| memory.target_relationship(target, mutation) != StorageRelationship::Disjoint)
+                {
                     let suffix = if target.contains(mutation) {
                         &mutation.projections()[target.projections().len()..]
                     } else {
                         &[]
                     };
 
-                    referents.insert(observable_path(
-                        slot.root,
-                        slot.projections.iter().chain(suffix).copied(),
-                    ));
+                    referents.insert(observable_path(slot.root, slot.projections.iter().chain(suffix).copied()));
                 }
             }
         }
@@ -1586,13 +1336,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut accesses = self.input.indirect_observation_accesses.clone();
 
         for root in roots {
-            accesses.extend(
-                self.input
-                    .direct_observation_accesses
-                    .get(&root)
-                    .into_iter()
-                    .flatten(),
-            );
+            accesses.extend(self.input.direct_observation_accesses.get(&root).into_iter().flatten());
         }
 
         accesses.sort_unstable();
@@ -1613,10 +1357,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         for (step, index, ty, _) in path.reads() {
-            if !matches!(
-                self.request.semantic_values().type_data(ty),
-                bray_symbols::TypeData::Slice(_)
-            ) {
+            if !matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Slice(_)) {
                 continue;
             }
 
@@ -1632,9 +1373,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             };
 
             if locations.iter().all(|location| {
-                mutations.clone().all(|mutation| {
-                    memory.target_relationship(location, mutation) == StorageRelationship::Disjoint
-                })
+                mutations
+                    .clone()
+                    .all(|mutation| memory.target_relationship(location, mutation) == StorageRelationship::Disjoint)
             }) {
                 descriptors.insert(StoragePath {
                     root,
@@ -1654,10 +1395,7 @@ fn retained_capture(
         return false;
     };
 
-    if effects
-        .iter()
-        .any(|effect| effect.is_ambient() || effect.is_atomic() || effect.may_reach_all_inputs())
-    {
+    if effects.iter().any(|effect| effect.is_ambient() || effect.is_atomic() || effect.may_reach_all_inputs()) {
         return false;
     }
 
@@ -1665,18 +1403,12 @@ fn retained_capture(
         return false;
     };
 
-    let (reached, unknown) =
-        memory.transitive_regions(regions, |region, slot| region.contains_storage(slot));
+    let (reached, unknown) = memory.transitive_regions(regions, |region, slot| region.contains_storage(slot));
 
     !unknown
-        && effects
-            .iter()
-            .filter_map(Effect::mutation)
-            .all(|(changed, _)| {
-                reached.iter().all(|region| {
-                    memory.target_relationship(region, changed) == StorageRelationship::Disjoint
-                })
-            })
+        && effects.iter().filter_map(Effect::mutation).all(|(changed, _)| {
+            reached.iter().all(|region| memory.target_relationship(region, changed) == StorageRelationship::Disjoint)
+        })
 }
 
 fn observable_path(
@@ -1688,9 +1420,7 @@ fn observable_path(
     StoragePath {
         root,
         projections: projections
-            .take_while(|projection| {
-                projection.is_exact() && *projection != StorageProjection::UninitPayload
-            })
+            .take_while(|projection| projection.is_exact() && *projection != StorageProjection::UninitPayload)
             .collect(),
     }
 }

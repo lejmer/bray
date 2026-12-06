@@ -1,12 +1,12 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionPlanError,
-    SymbolCompletionQuery, SymbolGraph,
+    AnySymbolId, SymbolCompletionEvaluator, SymbolCompletionLevel, SymbolCompletionPlanError, SymbolCompletionQuery,
+    SymbolGraph,
 };
 
 use super::{
-    BatchCompletionError, BatchWork, CancellationToken, DiagnosticPublicationOrder, FactQueryError,
-    FactRuntime, OrderedDiagnosticCollection, publish_diagnostics,
+    BatchCompletionError, BatchWork, CancellationToken, DiagnosticPublicationOrder, FactQueryError, FactRuntime,
+    OrderedDiagnosticCollection, publish_diagnostics,
 };
 
 /// An outer symbol-completion outcome that is not a source diagnostic.
@@ -39,12 +39,9 @@ impl<E: std::fmt::Display> std::fmt::Display for SymbolCompletionError<E> {
             Self::Evaluator(error) => {
                 write!(formatter, "symbol completion evaluator failed: {error}")
             }
-            Self::Query { request, error } => write!(
-                formatter,
-                "symbol query {:?} for {:?} failed: {error}",
-                request.kind(),
-                request.symbol()
-            ),
+            Self::Query { request, error } => {
+                write!(formatter, "symbol query {:?} for {:?} failed: {error}", request.kind(), request.symbol())
+            }
             Self::Scheduler(error) => {
                 write!(formatter, "symbol completion scheduling failed: {error}")
             }
@@ -110,15 +107,10 @@ where
     Ok(publish_diagnostics(runtime.profile(), diagnostics))
 }
 
-fn symbol_completion_error<E>(
-    error: BatchCompletionError<SymbolCompletionQuery, E>,
-) -> SymbolCompletionError<E> {
+fn symbol_completion_error<E>(error: BatchCompletionError<SymbolCompletionQuery, E>) -> SymbolCompletionError<E> {
     match error {
         BatchCompletionError::Cancelled => SymbolCompletionError::Cancelled,
-        BatchCompletionError::Evaluation { key, error } => SymbolCompletionError::Query {
-            request: key,
-            error,
-        },
+        BatchCompletionError::Evaluation { key, error } => SymbolCompletionError::Query { request: key, error },
         BatchCompletionError::Scheduler(error) => SymbolCompletionError::Scheduler(error),
     }
 }
@@ -128,25 +120,19 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::{Condvar, Mutex};
 
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
-    };
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion, TextSize};
-    use bray_symbols::{
-        AnySymbolId, SymbolCompletionLevel, SymbolCompletionQuery, SymbolGraph, SymbolQueryKind,
-    };
+    use bray_symbols::{AnySymbolId, SymbolCompletionLevel, SymbolCompletionQuery, SymbolGraph, SymbolQueryKind};
 
     use super::{SymbolCompletionError, complete_symbol, symbol_completion_error};
     use crate::fact::{
-        BatchCompletionError, CompilationFactKey, FactRuntime, FactRuntimeFailure,
-        SharedCancellation, SymbolQueryKey,
+        BatchCompletionError, CompilationFactKey, FactRuntime, FactRuntimeFailure, SharedCancellation, SymbolQueryKey,
     };
     use crate::{CancellationToken, Compilation, FactCycle, FactQueryError, WorkerBudget};
 
     #[test]
     fn serial_and_parallel_completion_merge_diagnostics_in_plan_order() {
-        let graph =
-            graph("module app; struct Config<T> { value: T = 1; func read() {} } func main() {}");
+        let graph = graph("module app; struct Config<T> { value: T = 1; func read() {} } func main() {}");
 
         let package = AnySymbolId::from(graph.packages()[0].id());
 
@@ -183,12 +169,8 @@ mod tests {
             };
 
             Ok(DiagnosticBag::single(
-                Diagnostic::new(
-                    diagnostic_id,
-                    DiagnosticKind::DeclarationDuplicateName,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::text_offset(offset)),
+                Diagnostic::new(diagnostic_id, DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::text_offset(offset)),
             ))
         };
 
@@ -198,10 +180,7 @@ mod tests {
         assert_eq!(serial, parallel);
 
         assert_eq!(
-            serial
-                .iter()
-                .map(|diagnostic| diagnostic.id())
-                .collect::<Vec<_>>(),
+            serial.iter().map(|diagnostic| diagnostic.id()).collect::<Vec<_>>(),
             (0..plan.requests().len())
                 .filter_map(|index| u32::try_from(index).ok())
                 .map(DiagnosticId::new)
@@ -332,8 +311,7 @@ mod tests {
 
         let failing = |request: SymbolCompletionQuery| {
             if request.kind() == SymbolQueryKind::GenericDeclarationTemplate {
-                let key =
-                    CompilationFactKey::from(SymbolQueryKey::new(request.symbol(), request.kind()));
+                let key = CompilationFactKey::from(SymbolQueryKey::new(request.symbol(), request.kind()));
 
                 return Err(FactQueryError::Cycle(FactCycle::new([key.clone(), key])));
             }
@@ -377,28 +355,20 @@ mod tests {
 
     #[test]
     fn scheduler_runtime_failures_survive_completion_unchanged() {
-        let failure = FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted {
-            source_count: usize::MAX,
-        });
+        let failure =
+            FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted { source_count: usize::MAX });
 
-        let completion =
-            symbol_completion_error::<()>(BatchCompletionError::Scheduler(failure.clone()));
+        let completion = symbol_completion_error::<()>(BatchCompletionError::Scheduler(failure.clone()));
 
-        assert!(
-            matches!(completion, SymbolCompletionError::Scheduler(actual) if actual == failure)
-        );
+        assert!(matches!(completion, SymbolCompletionError::Scheduler(actual) if actual == failure));
     }
 
     #[test]
     fn compiler_domain_failure_survives_completion_unchanged() {
-        let completion = symbol_completion_error::<()>(BatchCompletionError::Scheduler(
-            FactQueryError::SymbolCapacity { index: 0 },
-        ));
+        let completion =
+            symbol_completion_error::<()>(BatchCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 }));
 
-        assert_eq!(
-            completion,
-            SymbolCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 })
-        );
+        assert_eq!(completion, SymbolCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 }));
     }
 
     #[test]
@@ -437,13 +407,9 @@ mod tests {
         let first = SharedCancellation::new();
         let second = SharedCancellation::new();
 
-        let _first = first
-            .register(second.token())
-            .expect("fixture `register` call must succeed");
+        let _first = first.register(second.token()).expect("fixture `register` call must succeed");
 
-        let _second = second
-            .register(first.token())
-            .expect("fixture `register` call must succeed");
+        let _second = second.register(first.token()).expect("fixture `register` call must succeed");
 
         let evaluator = |_request: SymbolCompletionQuery| Ok::<_, ()>(DiagnosticBag::new());
 
@@ -459,10 +425,7 @@ mod tests {
         }))
         .expect_err("compiler invariant must panic");
 
-        assert!(
-            bray_testing::panic_payload_text(panic.as_ref())
-                .contains("RecursiveCancellationInterest")
-        );
+        assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("RecursiveCancellationInterest"));
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -501,10 +464,8 @@ mod tests {
 
         fn evaluate(&self, request: SymbolCompletionQuery) -> Result<DiagnosticBag, Self::Error> {
             if request == self.first_request {
-                let mut later_completed = self
-                    .later_completed
-                    .lock()
-                    .map_err(|_| CompletionEvaluationError::Coordination)?;
+                let mut later_completed =
+                    self.later_completed.lock().map_err(|_| CompletionEvaluationError::Coordination)?;
 
                 while !*later_completed {
                     later_completed = self
@@ -517,10 +478,8 @@ mod tests {
             }
 
             if request == self.later_request {
-                let mut later_completed = self
-                    .later_completed
-                    .lock()
-                    .map_err(|_| CompletionEvaluationError::Coordination)?;
+                let mut later_completed =
+                    self.later_completed.lock().map_err(|_| CompletionEvaluationError::Coordination)?;
 
                 *later_completed = true;
 
@@ -533,12 +492,7 @@ mod tests {
         }
     }
 
-    fn complete<F>(
-        graph: &SymbolGraph,
-        root: AnySymbolId,
-        workers: WorkerBudget,
-        evaluator: &F,
-    ) -> DiagnosticBag
+    fn complete<F>(graph: &SymbolGraph, root: AnySymbolId, workers: WorkerBudget, evaluator: &F) -> DiagnosticBag
     where
         F: bray_symbols::SymbolCompletionEvaluator,
         F::Error: std::fmt::Debug + Send,
@@ -570,22 +524,13 @@ mod tests {
 
         let compilation = match Compilation::load_sources(
             package.clone(),
-            vec![SourceInput::virtual_text(
-                SourceIdentity::new(0),
-                "completion.bray",
-                SourceVersion::new(0),
-                text,
-            )],
+            vec![SourceInput::virtual_text(SourceIdentity::new(0), "completion.bray", SourceVersion::new(0), text)],
         ) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),
         };
 
-        match SymbolGraph::build_source(
-            package,
-            compilation.declaration_table(),
-            compilation.syntax_tree(),
-        ) {
+        match SymbolGraph::build_source(package, compilation.declaration_table(), compilation.syntax_tree()) {
             Ok(graph) => graph,
             Err(error) => panic!("test symbol graph should build: {error:?}"),
         }

@@ -47,11 +47,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         coercion: &CodegenAggregateCoercion,
         pieces: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        assert_eq!(
-            coercion.pieces().len(),
-            pieces.len(),
-            "ABI register pieces match their mapping"
-        );
+        assert_eq!(coercion.pieces().len(), pieces.len(), "ABI register pieces match their mapping");
 
         let mapped = self.types.map(ty)?;
         let storage = self.allocate_temporary(mapped, "abi.value")?;
@@ -106,11 +102,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         } else {
             (0..coercion.pieces().len())
                 .map(|index| {
-                    extract_value(
-                        &self.builder,
-                        value,
-                        crate::conversion::resource_limit(index, "ABI result piece")?,
-                    )
+                    extract_value(&self.builder, value, crate::conversion::resource_limit(index, "ABI result piece")?)
                 })
                 .collect::<Result<Vec<_>, _>>()?
         };

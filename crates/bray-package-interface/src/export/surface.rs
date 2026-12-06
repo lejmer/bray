@@ -31,10 +31,7 @@ pub fn build_package_interface_surface(
 fn canonical_symbols(
     symbols: impl IntoIterator<Item = ExportSymbolInput>,
 ) -> Result<
-    (
-        Vec<ImportedSymbolIdentityInput>,
-        BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
-    ),
+    (Vec<ImportedSymbolIdentityInput>, BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>),
     PackageInterfaceExportSurfaceError,
 > {
     // External keys are Arc-backed stable identities shared by inputs, indexes, and records.
@@ -64,10 +61,7 @@ fn canonical_symbols(
         .map(|symbol| {
             let id = resolve_symbol(&symbol_ids, symbol.key())?;
 
-            let containing = symbol
-                .containing_symbol()
-                .map(|owner| resolve_symbol(&symbol_ids, owner))
-                .transpose()?;
+            let containing = symbol.containing_symbol().map(|owner| resolve_symbol(&symbol_ids, owner)).transpose()?;
 
             Ok(ImportedSymbolIdentityInput::new(
                 id,
@@ -122,10 +116,7 @@ fn resolve_exports(
                     InterfaceSymbolReference::Local(resolve_symbol(symbols, key)?)
                 }
                 ExportSymbolReferenceInput::Dependency { dependency, key } => {
-                    InterfaceSymbolReference::Dependency {
-                        dependency: *dependency,
-                        key: key.clone(),
-                    }
+                    InterfaceSymbolReference::Dependency { dependency: *dependency, key: key.clone() }
                 }
             };
 
@@ -144,10 +135,7 @@ fn resolve_symbol(
     symbols: &BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
     key: &bray_symbols::ExternalSymbolKey,
 ) -> Result<InterfaceSymbolId, PackageInterfaceExportSurfaceError> {
-    symbols
-        .get(key)
-        .copied()
-        .ok_or_else(|| PackageInterfaceExportSurfaceError::MissingSymbol(key.clone()))
+    symbols.get(key).copied().ok_or_else(|| PackageInterfaceExportSurfaceError::MissingSymbol(key.clone()))
 }
 
 #[cfg(test)]
@@ -157,11 +145,10 @@ mod tests {
     use super::build_package_interface_surface;
     use crate::test_support::package_version;
     use crate::{
-        ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput,
-        ExportedLookupKind, InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision,
-        InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
-        PackageInterfaceExportBundle, PackageInterfaceIdentity, SymbolRelationshipKind,
-        encode_package_interface,
+        ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
+        InterfaceContentHash, InterfaceDependency, InterfaceLanguageRevision, InterfaceProductIdentity,
+        InterfaceProductKind, InterfaceSemantics, PackageInterfaceExportBundle, PackageInterfaceIdentity,
+        SymbolRelationshipKind, encode_package_interface,
     };
 
     #[test]
@@ -238,11 +225,7 @@ mod tests {
                     Some(package_key.clone()),
                     bray_symbols::MemberVisibility::Public,
                 ),
-                ExportSymbolInput::new(
-                    package_key.clone(),
-                    None,
-                    bray_symbols::MemberVisibility::Public,
-                ),
+                ExportSymbolInput::new(package_key.clone(), None, bray_symbols::MemberVisibility::Public),
                 ExportSymbolInput::new(
                     app_key.clone(),
                     Some(package_key.clone()),
@@ -283,13 +266,11 @@ mod tests {
     }
 
     fn package(value: &str) -> PackageIdentity {
-        PackageIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test package identity must be valid"))
+        PackageIdentity::try_new(value).unwrap_or_else(|| panic!("test package identity must be valid"))
     }
 
     fn product(value: &str) -> InterfaceProductIdentity {
-        InterfaceProductIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test product identity must be valid"))
+        InterfaceProductIdentity::try_new(value).unwrap_or_else(|| panic!("test product identity must be valid"))
     }
 
     fn name(value: &str) -> SymbolName {
@@ -297,11 +278,9 @@ mod tests {
     }
 
     fn module_key(package: ExternalSymbolKey, segment: &str) -> ExternalSymbolKey {
-        let path = ModulePathKey::try_new([segment])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new([segment]).unwrap_or_else(|| panic!("test module path must be valid"));
 
-        ExternalSymbolKey::module(package, path)
-            .unwrap_or_else(|| panic!("test module key must be valid"))
+        ExternalSymbolKey::module(package, path).unwrap_or_else(|| panic!("test module key must be valid"))
     }
 
     fn encode(surface: crate::PackageInterfaceSurface) -> crate::InterfaceArtifact {
@@ -313,7 +292,6 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test export bundle must be valid: {error:?}"));
 
-        encode_package_interface(&bundle)
-            .unwrap_or_else(|error| panic!("test export bundle must encode: {error:?}"))
+        encode_package_interface(&bundle).unwrap_or_else(|error| panic!("test export bundle must encode: {error:?}"))
     }
 }

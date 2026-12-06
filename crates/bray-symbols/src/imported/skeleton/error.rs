@@ -1,6 +1,6 @@
 use crate::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity,
-    SymbolKind, SymbolName, SymbolRelationshipKind,
+    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity, SymbolKind, SymbolName,
+    SymbolRelationshipKind,
 };
 
 /// Describes why validated interface surfaces cannot form one imported symbol skeleton.

@@ -4,9 +4,7 @@ use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, StableDigestHasher, shared_slice};
 
-use crate::{
-    AnySymbolId, CallableExecution, FunctionSymbolId, ModulePathKey, PackageIdentity, SymbolName,
-};
+use crate::{AnySymbolId, CallableExecution, FunctionSymbolId, ModulePathKey, PackageIdentity, SymbolName};
 
 /// Stable package-layer identity of one selected product.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -46,12 +44,7 @@ impl ProductIdentity {
 
 impl fmt::Display for ProductIdentity {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}/{}",
-            self.package.as_str(),
-            self.name.as_str()
-        )
+        write!(formatter, "{}/{}", self.package.as_str(), self.name.as_str())
     }
 }
 
@@ -236,16 +229,11 @@ mod tests {
         assert_eq!(product.package(), &package);
         assert_eq!(product.name(), "application");
 
-        assert_eq!(
-            product.source_namespace(),
-            product.clone().source_namespace()
-        );
+        assert_eq!(product.source_namespace(), product.clone().source_namespace());
 
         assert_ne!(
             product.source_namespace(),
-            ProductIdentity::try_new(package, "other")
-                .expect("test product identity must be valid")
-                .source_namespace()
+            ProductIdentity::try_new(package, "other").expect("test product identity must be valid").source_namespace()
         );
     }
 }

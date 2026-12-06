@@ -20,11 +20,7 @@ impl ForeignQueryError {
 
 impl std::fmt::Display for ForeignQueryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "compiler foreign-query failure: {:?}",
-            self.cause()
-        )
+        write!(formatter, "compiler foreign-query failure: {:?}", self.cause())
     }
 }
 
@@ -33,9 +29,7 @@ impl std::error::Error for ForeignQueryError {}
 impl From<ForeignQueryFailure> for ForeignQueryError {
     #[track_caller]
     fn from(cause: ForeignQueryFailure) -> Self {
-        Self {
-            cause: Box::new(cause),
-        }
+        Self { cause: Box::new(cause) }
     }
 }
 
@@ -137,10 +131,7 @@ mod tests {
     use bray_source::SourceId;
     use bray_symbols::{FunctionSymbolId, SymbolId};
 
-    use super::{
-        ForeignIntegerWidth, ForeignQueryContext, ForeignQueryError, ForeignQueryFailure,
-        ForeignSourceRole,
-    };
+    use super::{ForeignIntegerWidth, ForeignQueryContext, ForeignQueryError, ForeignQueryFailure, ForeignSourceRole};
     use crate::fact::FactQueryError;
 
     #[test]
@@ -165,10 +156,7 @@ mod tests {
             },
         ];
 
-        assert_eq!(
-            std::mem::size_of::<ForeignQueryError>(),
-            std::mem::size_of::<usize>()
-        );
+        assert_eq!(std::mem::size_of::<ForeignQueryError>(), std::mem::size_of::<usize>());
 
         for cause in cases {
             let error = ForeignQueryError::from(cause.clone());

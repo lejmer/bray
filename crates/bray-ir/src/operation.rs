@@ -2,16 +2,16 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_bound_tree::{
-    BoundCallResult, BoundUnitKey, CheckedMemoryOperationKind, ConstructionInputId,
-    ConstructionTarget, PatternProjection, SelectedConversion,
+    BoundCallResult, BoundUnitKey, CheckedMemoryOperationKind, ConstructionInputId, ConstructionTarget,
+    PatternProjection, SelectedConversion,
 };
 use bray_runtime_interface::{ExecutableHostEntryId, ProtectedAsyncFrameId, RootExecution};
 use bray_symbols::{BorrowKind, TypeId};
 
 use crate::{
-    MirAnonymousCallableReference, MirCall, MirCallableReference, MirCleanupPhase,
-    MirFrameReference, MirFrameStateId, MirNullableQuery, MirOperand, MirOperationId, MirPlace,
-    MirRuntimeReference, MirSourceAnchor, MirStorageId, MirValueId,
+    MirAnonymousCallableReference, MirCall, MirCallableReference, MirCleanupPhase, MirFrameReference, MirFrameStateId,
+    MirNullableQuery, MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageId,
+    MirValueId,
 };
 
 /// The checked semantic role of one store operation.
@@ -264,10 +264,7 @@ impl MirMemoryOperation {
     }
 
     /// Retains closed callable symbols referenced by assembly operands in descriptor order.
-    pub fn with_inline_assembly_symbols(
-        mut self,
-        symbols: impl IntoIterator<Item = MirCallableReference>,
-    ) -> Self {
+    pub fn with_inline_assembly_symbols(mut self, symbols: impl IntoIterator<Item = MirCallableReference>) -> Self {
         self.inline_assembly_symbols = shared_slice(symbols);
 
         self
@@ -279,12 +276,8 @@ impl MirMemoryOperation {
 
         match self.kind {
             CheckedMemoryOperationKind::AtomicWait { .. } => Some(RuntimeAbiRole::AtomicWordWait),
-            CheckedMemoryOperationKind::AtomicNotify { all: true, .. } => {
-                Some(RuntimeAbiRole::AtomicWordNotifyAll)
-            }
-            CheckedMemoryOperationKind::AtomicNotify { all: false, .. } => {
-                Some(RuntimeAbiRole::AtomicWordNotifyOne)
-            }
+            CheckedMemoryOperationKind::AtomicNotify { all: true, .. } => Some(RuntimeAbiRole::AtomicWordNotifyAll),
+            CheckedMemoryOperationKind::AtomicNotify { all: false, .. } => Some(RuntimeAbiRole::AtomicWordNotifyOne),
             _ => None,
         }
     }
@@ -330,10 +323,7 @@ pub struct MirAggregate {
 impl MirAggregate {
     /// Creates one normalized aggregate construction.
     pub fn new(kind: MirAggregateKind, operands: impl IntoIterator<Item = MirOperand>) -> Self {
-        Self {
-            kind,
-            operands: shared_slice(operands),
-        }
+        Self { kind, operands: shared_slice(operands) }
     }
 
     /// Returns the aggregate representation.
@@ -358,11 +348,7 @@ pub struct MirConstructionInput {
 impl MirConstructionInput {
     /// Retains an evaluated input whose default and failure handling are already explicit.
     pub const fn new(input: ConstructionInputId, ordinal: u32, value: MirOperand) -> Self {
-        Self {
-            input,
-            ordinal,
-            value,
-        }
+        Self { input, ordinal, value }
     }
 
     /// Returns the initialized field or parameter.
@@ -390,14 +376,8 @@ pub struct MirConstruction {
 
 impl MirConstruction {
     /// Creates one construction from its checked target and ordered inputs.
-    pub fn new(
-        target: ConstructionTarget,
-        inputs: impl IntoIterator<Item = MirConstructionInput>,
-    ) -> Self {
-        Self {
-            target,
-            inputs: shared_slice(inputs),
-        }
+    pub fn new(target: ConstructionTarget, inputs: impl IntoIterator<Item = MirConstructionInput>) -> Self {
+        Self { target, inputs: shared_slice(inputs) }
     }
 
     /// Returns the exact construction target.
@@ -882,16 +862,8 @@ pub struct MirOperation {
 }
 
 impl MirOperation {
-    pub(crate) const fn new(
-        source: MirSourceAnchor,
-        kind: MirOperationKind,
-        result: Option<MirValueId>,
-    ) -> Self {
-        Self {
-            source,
-            kind,
-            result,
-        }
+    pub(crate) const fn new(source: MirSourceAnchor, kind: MirOperationKind, result: Option<MirValueId>) -> Self {
+        Self { source, kind, result }
     }
 
     /// Returns the operation's source provenance.
@@ -917,7 +889,8 @@ impl MirOperationKind {
         match self {
             Self::Async(MirAsyncOperation::StartTask { value, .. }) => Some(value),
             Self::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::TaskObservation { task, .. }, ..
+                initializer: MirFrameInitializer::TaskObservation { task, .. },
+                ..
             }) => Some(task),
             _ => None,
         }
@@ -946,9 +919,7 @@ impl MirOperationKind {
         }
     }
 
-    pub(crate) fn cleanup_collection_slot(
-        &mut self,
-    ) -> Option<&mut Option<Box<crate::MirCleanupCollection>>> {
+    pub(crate) fn cleanup_collection_slot(&mut self) -> Option<&mut Option<Box<crate::MirCleanupCollection>>> {
         match self {
             Self::Quiesce { collection, .. }
             | Self::ReleaseBuffer { collection, .. }

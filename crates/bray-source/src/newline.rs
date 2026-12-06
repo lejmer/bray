@@ -44,11 +44,7 @@ impl SourceNewlinePolicy {
     }
 
     /// Returns the source line break spelling beginning at `character`.
-    pub fn line_break_kind(
-        self,
-        character: char,
-        next_character: Option<char>,
-    ) -> Option<SourceLineBreakKind> {
+    pub fn line_break_kind(self, character: char, next_character: Option<char>) -> Option<SourceLineBreakKind> {
         match self {
             Self::PreserveExactText => match (character, next_character) {
                 ('\r', Some('\n')) => Some(SourceLineBreakKind::CarriageReturnLineFeed),
@@ -86,10 +82,7 @@ mod tests {
     fn newline_policy_preserves_exact_text() {
         let text = String::from("a\r\nb\rc\n");
 
-        assert_eq!(
-            SourceNewlinePolicy::DEFAULT.normalize_text(text),
-            "a\r\nb\rc\n"
-        );
+        assert_eq!(SourceNewlinePolicy::DEFAULT.normalize_text(text), "a\r\nb\rc\n");
 
         assert!(SourceNewlinePolicy::DEFAULT.preserves_exact_text());
         assert_eq!(SourceNewlinePolicy::DEFAULT.as_str(), "preserve_exact_text");
@@ -99,15 +92,9 @@ mod tests {
     fn newline_policy_recognizes_lf_and_crlf_only() {
         let policy = SourceNewlinePolicy::DEFAULT;
 
-        assert_eq!(
-            policy.line_break_kind('\n', None),
-            Some(SourceLineBreakKind::LineFeed)
-        );
+        assert_eq!(policy.line_break_kind('\n', None), Some(SourceLineBreakKind::LineFeed));
 
-        assert_eq!(
-            policy.line_break_kind('\r', Some('\n')),
-            Some(SourceLineBreakKind::CarriageReturnLineFeed)
-        );
+        assert_eq!(policy.line_break_kind('\r', Some('\n')), Some(SourceLineBreakKind::CarriageReturnLineFeed));
 
         assert_eq!(policy.line_break_kind('\r', None), None);
         assert_eq!(policy.line_break_kind('\r', Some('x')), None);

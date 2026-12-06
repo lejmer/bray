@@ -2,26 +2,21 @@ use bray_bound_tree::{AnyBoundNodeId, BoundUnitId};
 
 use super::id::{AnalysisBlockId, AnalysisEdgeId, AnalysisOperationId, ProgramPointId};
 use super::model::{
-    AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisEdgeKind, AnalysisExit,
-    AnalysisExitKind, AnalysisOperation, AnalysisOperationKind, AnalysisRefinement,
-    AnalysisScopeExitPhase, AnalysisSuspensionKind, ControlFlowGraph,
+    AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisEdgeKind, AnalysisExit, AnalysisExitKind,
+    AnalysisOperation, AnalysisOperationKind, AnalysisRefinement, AnalysisScopeExitPhase, AnalysisSuspensionKind,
+    ControlFlowGraph,
 };
 
 pub(super) struct ControlFlowGraphAssembler {
     unit: BoundUnitId,
-    blocks: Vec<(
-        Option<bray_bound_tree::BoundExpressionId>,
-        Vec<AnalysisOperationId>,
-    )>,
+    blocks: Vec<(Option<bray_bound_tree::BoundExpressionId>, Vec<AnalysisOperationId>)>,
     edges: Vec<AnalysisEdge>,
     operations: Vec<AnalysisOperation>,
     exits: Vec<AnalysisExit>,
     loop_expressions: std::collections::BTreeMap<AnalysisBlockId, bray_bound_tree::BoundExpressionId>,
     report_boundary: Option<bray_bound_tree::BoundExpressionId>,
-    report_parents: std::collections::BTreeMap<
-        bray_bound_tree::BoundExpressionId,
-        Option<bray_bound_tree::BoundExpressionId>,
-    >,
+    report_parents:
+        std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, Option<bray_bound_tree::BoundExpressionId>>,
 }
 
 #[derive(Clone, Copy)]
@@ -99,10 +94,7 @@ impl ControlFlowGraphAssembler {
         occurrence: bray_bound_tree::BoundExecutionSite,
         kind: AnalysisSuspensionKind,
     ) {
-        self.push_operation(
-            block,
-            AnalysisOperationKind::Suspension { occurrence, kind },
-        );
+        self.push_operation(block, AnalysisOperationKind::Suspension { occurrence, kind });
     }
 
     pub(super) fn push_scope_broadcast(
@@ -154,8 +146,12 @@ impl ControlFlowGraphAssembler {
             self.push_call(entered, invocation, AnalysisCallPhase::Input);
             self.mark_scoped_exit(scope, exit, preserves_exit_value);
 
-            self.push_edge(entered, attempt, AnalysisEdgeKind::Sequential,
-                Some(AnalysisRefinement::InvocationEntry { invocation, admitted: true }));
+            self.push_edge(
+                entered,
+                attempt,
+                AnalysisEdgeKind::Sequential,
+                Some(AnalysisRefinement::InvocationEntry { invocation, admitted: true }),
+            );
 
             self.push_call(attempt, invocation, AnalysisCallPhase::Attempt);
             self.mark_scoped_exit(scope, exit, preserves_exit_value);
@@ -175,12 +171,7 @@ impl ControlFlowGraphAssembler {
                 (attempt, AnalysisEdgeKind::Sequential)
             };
 
-            self.push_edge(
-                preceding,
-                completed,
-                edge,
-                Some(AnalysisRefinement::InvocationCompletion(invocation)),
-            );
+            self.push_edge(preceding, completed, edge, Some(AnalysisRefinement::InvocationCompletion(invocation)));
 
             self.push_call(completed, invocation, AnalysisCallPhase::Completion);
             self.mark_scoped_exit(scope, exit, preserves_exit_value);
@@ -207,7 +198,9 @@ impl ControlFlowGraphAssembler {
                     );
                 }
 
-                for (kind, continuation) in bray_symbols::DependencyFailureKind::ALL.into_iter().zip([panic, cancellation]) {
+                for (kind, continuation) in
+                    bray_symbols::DependencyFailureKind::ALL.into_iter().zip([panic, cancellation])
+                {
                     self.push_edge(
                         attempt,
                         continuation,
@@ -236,23 +229,39 @@ impl ControlFlowGraphAssembler {
             return lifecycle;
         };
 
-        for (kind, target) in bray_symbols::DependencyFailureKind::ALL.into_iter().zip([failures.panic, failures.cancellation]) {
-            self.push_edge(lifecycle, target, AnalysisEdgeKind::Sequential,
-                Some(AnalysisRefinement::CleanupOutcome { scope, exit, failure: Some(kind) }));
+        for (kind, target) in
+            bray_symbols::DependencyFailureKind::ALL.into_iter().zip([failures.panic, failures.cancellation])
+        {
+            self.push_edge(
+                lifecycle,
+                target,
+                AnalysisEdgeKind::Sequential,
+                Some(AnalysisRefinement::CleanupOutcome { scope, exit, failure: Some(kind) }),
+            );
         }
 
         let resolved = self.push_block();
 
-        self.push_edge(lifecycle, resolved, AnalysisEdgeKind::Sequential,
-            Some(AnalysisRefinement::CleanupOutcome { scope, exit, failure: None }));
+        self.push_edge(
+            lifecycle,
+            resolved,
+            AnalysisEdgeKind::Sequential,
+            Some(AnalysisRefinement::CleanupOutcome { scope, exit, failure: None }),
+        );
 
         resolved
     }
 
-    fn mark_scoped_exit(&mut self, scope: bray_bound_tree::StorageScope, exit: AnyBoundNodeId, preserves_exit_value: bool) {
+    fn mark_scoped_exit(
+        &mut self,
+        scope: bray_bound_tree::StorageScope,
+        exit: AnyBoundNodeId,
+        preserves_exit_value: bool,
+    ) {
         let operation = self.operations.last_mut().expect("scoped call phase was just emitted");
 
-        *operation = operation.with_scoped_exit(bray_bound_tree::StorageExitPoint::new(scope, exit), preserves_exit_value);
+        *operation =
+            operation.with_scoped_exit(bray_bound_tree::StorageExitPoint::new(scope, exit), preserves_exit_value);
     }
 
     fn push_scoped_exit_results(
@@ -263,16 +272,27 @@ impl ControlFlowGraphAssembler {
         transfers: [super::model::ScopedResultTransfer; 2],
         failures: Option<ScopeFailureTargets>,
     ) {
-        for (transfer, kind) in transfers.into_iter().zip([AnalysisEdgeKind::ResultSuccess, AnalysisEdgeKind::ResultErrorPropagation]) {
+        for (transfer, kind) in
+            transfers.into_iter().zip([AnalysisEdgeKind::ResultSuccess, AnalysisEdgeKind::ResultErrorPropagation])
+        {
             let selected = self.push_block();
 
-            self.push_edge(completed, selected, kind,
-                Some(AnalysisRefinement::InvocationVariant(transfer.invocation, transfer.selected_variant())));
+            self.push_edge(
+                completed,
+                selected,
+                kind,
+                Some(AnalysisRefinement::InvocationVariant(transfer.invocation, transfer.selected_variant())),
+            );
 
             self.push_operation(selected, AnalysisOperationKind::ScopedResult(transfer));
 
-            let after = if matches!(transfer.destination, super::model::ScopedResultDestination::Region { displaced: Some(_), .. }) {
-                let expression = transfer.invocation.expression().expect("scoped replacement retains its with expression");
+            let after = if matches!(
+                transfer.destination,
+                super::model::ScopedResultDestination::Region { displaced: Some(_), .. }
+            ) {
+                let expression =
+                    transfer.invocation.expression().expect("scoped replacement retains its with expression");
+
                 let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
                 let broadcast = self.push_scope_broadcast(selected, scope, exit, true);
 
@@ -309,8 +329,7 @@ impl ControlFlowGraphAssembler {
             return;
         };
 
-        self.edges
-            .push(AnalysisEdge::new(id, source, target, kind, refinement));
+        self.edges.push(AnalysisEdge::new(id, source, target, kind, refinement));
     }
 
     pub(super) fn push_exit(&mut self, block: AnalysisBlockId, kind: AnalysisExitKind, node: AnyBoundNodeId) {
@@ -326,19 +345,11 @@ impl ControlFlowGraphAssembler {
         let mut successors = vec![Vec::new(); self.blocks.len()];
 
         for edge in &self.edges {
-            if let Some(source) = edge
-                .source()
-                .to_index()
-                .and_then(|index| successors.get_mut(index))
-            {
+            if let Some(source) = edge.source().to_index().and_then(|index| successors.get_mut(index)) {
                 source.push(edge.id());
             }
 
-            if let Some(target) = edge
-                .target()
-                .to_index()
-                .and_then(|index| predecessors.get_mut(index))
-            {
+            if let Some(target) = edge.target().to_index().and_then(|index| predecessors.get_mut(index)) {
                 target.push(edge.id());
             }
         }
@@ -362,16 +373,8 @@ impl ControlFlowGraphAssembler {
             })
             .collect::<Box<[_]>>();
 
-        ControlFlowGraph::new(
-            self.unit,
-            entry,
-            blocks,
-            self.edges,
-            self.operations,
-            self.exits,
-            self.loop_expressions,
-        )
-        .with_report_parents(self.report_parents)
+        ControlFlowGraph::new(self.unit, entry, blocks, self.edges, self.operations, self.exits, self.loop_expressions)
+            .with_report_parents(self.report_parents)
     }
 
     pub(super) fn push_operation(&mut self, block: AnalysisBlockId, kind: AnalysisOperationKind) {
@@ -397,13 +400,9 @@ impl ControlFlowGraphAssembler {
             return;
         };
 
-        self.operations
-            .push(AnalysisOperation::new(id, kind, before, after));
+        self.operations.push(AnalysisOperation::new(id, kind, before, after));
 
-        if let Some((_, operations)) = block
-            .to_index()
-            .and_then(|index| self.blocks.get_mut(index))
-        {
+        if let Some((_, operations)) = block.to_index().and_then(|index| self.blocks.get_mut(index)) {
             operations.push(id);
         }
     }
@@ -425,13 +424,13 @@ const fn exit_edge_kind(kind: AnalysisExitKind) -> AnalysisEdgeKind {
 #[cfg(test)]
 mod tests {
     use super::{
-        AnalysisCallPhase, AnalysisExitKind, AnalysisOperationKind, AnalysisScopeExitPhase,
-        BoundUnitId, ControlFlowGraphAssembler,
+        AnalysisCallPhase, AnalysisExitKind, AnalysisOperationKind, AnalysisScopeExitPhase, BoundUnitId,
+        ControlFlowGraphAssembler,
     };
     use crate::test_support::{callable_key, error_type, push_block, push_expression};
     use bray_bound_tree::{
-        BoundCallResult, BoundErrorExpression, BoundExpression, BoundFutureConstruction,
-        BoundNodeOrigin, BoundTreeBuilder,
+        BoundCallResult, BoundErrorExpression, BoundExpression, BoundFutureConstruction, BoundNodeOrigin,
+        BoundTreeBuilder,
     };
 
     #[test]
@@ -440,10 +439,8 @@ mod tests {
         let origin = BoundNodeOrigin::source(callable_key().source());
         let mut tree = BoundTreeBuilder::new(unit);
 
-        let expression = push_expression(
-            &mut tree,
-            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-        );
+        let expression =
+            push_expression(&mut tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
 
         let scope = push_block(&mut tree, origin, []);
 
@@ -455,12 +452,8 @@ mod tests {
                 let mut assembler = ControlFlowGraphAssembler::new(unit);
                 let entry = assembler.push_block();
 
-                let broadcast = assembler.push_scope_broadcast(
-                    entry,
-                    scope.into(),
-                    expression.into(),
-                    preserves_exit_value,
-                );
+                let broadcast =
+                    assembler.push_scope_broadcast(entry, scope.into(), expression.into(), preserves_exit_value);
 
                 let end = assembler.push_scope_lifecycle(
                     broadcast,
@@ -475,10 +468,7 @@ mod tests {
 
                 let graph = assembler.finish(entry);
 
-                for failed in [false, true]
-                    .into_iter()
-                    .filter(|failed| !*failed || !preserves_exit_value)
-                {
+                for failed in [false, true].into_iter().filter(|failed| !*failed || !preserves_exit_value) {
                     let mut cursor = graph.entry();
                     let mut events = Vec::new();
 
@@ -486,11 +476,7 @@ mod tests {
                         let block = graph.block(cursor).expect("fixture MIR block must exist");
 
                         for operation in block.operations() {
-                            match graph
-                                .operation(*operation)
-                                .expect("fixture MIR operation must exist")
-                                .kind()
-                            {
+                            match graph.operation(*operation).expect("fixture MIR operation must exist").kind() {
                                 AnalysisOperationKind::Call { phase, .. } => {
                                     if phase == AnalysisCallPhase::Input {
                                         continue;
@@ -502,19 +488,11 @@ mod tests {
                                         AnalysisCallPhase::Completion => "exit complete",
                                     })
                                 }
-                                AnalysisOperationKind::ScopeExit { phase, .. } => {
-                                    events.push(match phase {
-                                        AnalysisScopeExitPhase::TaskCancellationBroadcast => {
-                                            "cancel tasks"
-                                        }
-                                        AnalysisScopeExitPhase::LifecycleResolution => {
-                                            "destroy locals"
-                                        }
-                                    })
-                                }
-                                AnalysisOperationKind::Suspension { .. } => {
-                                    events.push("await exit")
-                                }
+                                AnalysisOperationKind::ScopeExit { phase, .. } => events.push(match phase {
+                                    AnalysisScopeExitPhase::TaskCancellationBroadcast => "cancel tasks",
+                                    AnalysisScopeExitPhase::LifecycleResolution => "destroy locals",
+                                }),
+                                AnalysisOperationKind::Suspension { .. } => events.push("await exit"),
                                 operation => panic!("unexpected cleanup operation: {operation:?}"),
                             }
                         }
@@ -528,19 +506,19 @@ mod tests {
                         let failure = successors.iter().find(|edge| {
                             matches!(
                                 edge.refinement(),
-                                Some(
-                                    crate::analysis::model::AnalysisRefinement::InvocationFailure(..)
-                                )
+                                Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..))
                             )
                         });
 
-                        let admission_failure =
-                            successors.iter().any(|edge| {
-                                matches!(
-                            edge.refinement(),
-                            Some(crate::analysis::model::AnalysisRefinement::InvocationEntry { admitted: false, .. })
-                        )
-                            });
+                        let admission_failure = successors.iter().any(|edge| {
+                            matches!(
+                                edge.refinement(),
+                                Some(crate::analysis::model::AnalysisRefinement::InvocationEntry {
+                                    admitted: false,
+                                    ..
+                                })
+                            )
+                        });
 
                         if failure.is_some() {
                             assert!(!preserves_exit_value);
@@ -552,30 +530,30 @@ mod tests {
                             assert!(successors.len() <= 1);
                         }
 
-                        let Some(edge) = failure.filter(|_| failed).copied().or_else(|| successors.iter().copied().find(|edge| !matches!(
-                            edge.refinement(),
-                            Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..)
-                                | crate::analysis::model::AnalysisRefinement::InvocationEntry { admitted: false, .. })
-                        ))) else { break; };
+                        let Some(edge) = failure.filter(|_| failed).copied().or_else(|| {
+                            successors.iter().copied().find(|edge| {
+                                !matches!(
+                                    edge.refinement(),
+                                    Some(
+                                        crate::analysis::model::AnalysisRefinement::InvocationFailure(..)
+                                            | crate::analysis::model::AnalysisRefinement::InvocationEntry {
+                                                admitted: false,
+                                                ..
+                                            }
+                                    )
+                                )
+                            })
+                        }) else {
+                            break;
+                        };
 
                         cursor = edge.target();
                     }
 
                     let mut expected = if matches!(result, BoundCallResult::LazyFuture(_)) {
-                        vec![
-                            "cancel tasks",
-                            "exit attempt",
-                            "await exit",
-                            "exit complete",
-                            "destroy locals",
-                        ]
+                        vec!["cancel tasks", "exit attempt", "await exit", "exit complete", "destroy locals"]
                     } else {
-                        vec![
-                            "cancel tasks",
-                            "exit attempt",
-                            "exit complete",
-                            "destroy locals",
-                        ]
+                        vec!["cancel tasks", "exit attempt", "exit complete", "destroy locals"]
                     };
 
                     if failed {

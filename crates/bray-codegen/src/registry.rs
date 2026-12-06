@@ -5,9 +5,8 @@ use std::sync::Arc;
 use bray_diagnostics::DiagnosticBag;
 
 use crate::{
-    BackendArtifactKind, BackendArtifactRequirement, BackendBitcodeTargetContract,
-    BackendCapabilities, BackendIdentity, CodeGenerator, CodegenFailure, CodegenOutcome,
-    CodegenRequest, CodegenTarget,
+    BackendArtifactKind, BackendArtifactRequirement, BackendBitcodeTargetContract, BackendCapabilities,
+    BackendIdentity, CodeGenerator, CodegenFailure, CodegenOutcome, CodegenRequest, CodegenTarget,
 };
 
 /// Immutable code generators available to one compiler composition.
@@ -33,10 +32,7 @@ impl CodegenConfiguration {
             return Err(BackendSelectionError::Unavailable(selected));
         }
 
-        Ok(Self {
-            generators,
-            selected,
-        })
+        Ok(Self { generators, selected })
     }
 
     /// Returns the selected backend identity.
@@ -64,14 +60,9 @@ impl CodegenConfiguration {
     }
 
     /// Validates and executes one request through the selected backend.
-    pub fn generate(
-        &self,
-        request: CodegenRequest<'_>,
-    ) -> Result<CodegenOutcome, BackendSelectionError> {
+    pub fn generate(&self, request: CodegenRequest<'_>) -> Result<CodegenOutcome, BackendSelectionError> {
         if request.backend() != &self.selected {
-            return Err(BackendSelectionError::NotSelected(
-                request.backend().clone(),
-            ));
+            return Err(BackendSelectionError::NotSelected(request.backend().clone()));
         }
 
         self.generators.generate(request)
@@ -93,9 +84,7 @@ impl CodeGeneratorRegistry {
             }
         }
 
-        Ok(Self {
-            generators: Arc::new(entries),
-        })
+        Ok(Self { generators: Arc::new(entries) })
     }
 
     /// Returns whether an exact backend identity is available.
@@ -113,30 +102,17 @@ impl CodeGeneratorRegistry {
     }
 
     /// Validates and executes one request through its selected backend.
-    pub fn generate(
-        &self,
-        request: CodegenRequest<'_>,
-    ) -> Result<CodegenOutcome, BackendSelectionError> {
+    pub fn generate(&self, request: CodegenRequest<'_>) -> Result<CodegenOutcome, BackendSelectionError> {
         let Some(generator) = self.generators.get(request.backend()) else {
-            return Err(BackendSelectionError::Unavailable(
-                request.backend().clone(),
-            ));
+            return Err(BackendSelectionError::Unavailable(request.backend().clone()));
         };
 
         if let Err(failure) = validate_capabilities(generator.as_ref(), request) {
-            return Ok(CodegenOutcome::failed(
-                request,
-                failure,
-                DiagnosticBag::new(),
-            ));
+            return Ok(CodegenOutcome::failed(request, failure, DiagnosticBag::new()));
         }
 
         if let Err(failure) = generator.validate_target(request.target()) {
-            return Ok(CodegenOutcome::failed(
-                request,
-                failure,
-                DiagnosticBag::new(),
-            ));
+            return Ok(CodegenOutcome::failed(request, failure, DiagnosticBag::new()));
         }
 
         Ok(generator.generate(request))
@@ -168,15 +144,10 @@ pub enum BackendSelectionError {
     NotSelected(BackendIdentity),
 }
 
-fn validate_capabilities(
-    generator: &dyn CodeGenerator,
-    request: CodegenRequest<'_>,
-) -> Result<(), CodegenFailure> {
+fn validate_capabilities(generator: &dyn CodeGenerator, request: CodegenRequest<'_>) -> Result<(), CodegenFailure> {
     let capabilities = generator.capabilities();
 
-    if capabilities.revision() != request.capability_revision()
-        || !capabilities.supports_product(request.product())
-    {
+    if capabilities.revision() != request.capability_revision() || !capabilities.supports_product(request.product()) {
         return Err(CodegenFailure::InvalidConfiguration);
     }
 
@@ -192,28 +163,18 @@ fn validate_capabilities(
         }
     }
 
-    let protected_frames = request
-        .unit()
-        .mir_units()
-        .any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
+    let protected_frames =
+        request.unit().mir_units().any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
 
-    let executable_hosts = request
-        .unit()
-        .mir_units()
-        .any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ExecutableHost(_)));
+    let executable_hosts =
+        request.unit().mir_units().any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ExecutableHost(_)));
 
-    if !capabilities.runtime().supports(
-        request.unit().target().runtime_abi(),
-        protected_frames,
-        executable_hosts,
-    ) {
+    if !capabilities.runtime().supports(request.unit().target().runtime_abi(), protected_frames, executable_hosts) {
         return Err(CodegenFailure::InvalidConfiguration);
     }
 
-    if !capabilities.optimization().supports(
-        request.options().optimization(),
-        request.options().size_preference(),
-    ) || capabilities.reproducibility() < request.options().reproducibility()
+    if !capabilities.optimization().supports(request.options().optimization(), request.options().size_preference())
+        || capabilities.reproducibility() < request.options().reproducibility()
     {
         return Err(CodegenFailure::InvalidConfiguration);
     }
@@ -239,11 +200,8 @@ fn validate_capabilities(
 
     let bitcode_semantics = request.artifacts().serialization().bitcode_semantics();
 
-    let requests_bitcode = request
-        .artifacts()
-        .entries()
-        .iter()
-        .any(|entry| entry.id().kind() == BackendArtifactKind::BackendBitcode);
+    let requests_bitcode =
+        request.artifacts().entries().iter().any(|entry| entry.id().kind() == BackendArtifactKind::BackendBitcode);
 
     if requests_bitcode && !capabilities.supports_bitcode_semantics(bitcode_semantics) {
         return Err(CodegenFailure::InvalidConfiguration);
@@ -260,8 +218,8 @@ mod tests {
 
     use super::{CodeGeneratorRegistry, CodeGeneratorRegistryBuildError, CodegenConfiguration};
     use crate::{
-        BackendCapabilities, BackendCapabilityRevision, BackendIdentity, CodeGenerator,
-        CodegenFailure, CodegenOutcome, CodegenRequest, CodegenStatus,
+        BackendCapabilities, BackendCapabilityRevision, BackendIdentity, CodeGenerator, CodegenFailure, CodegenOutcome,
+        CodegenRequest, CodegenStatus,
     };
 
     #[test]
@@ -269,9 +227,8 @@ mod tests {
         let generator = Arc::new(TestCodeGenerator::new("one"));
         let identity = generator.identity().clone();
 
-        let registry =
-            CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
-                .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
+        let registry = CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
+            .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
 
         assert!(registry.contains(&identity));
         assert_eq!(registry.identities().collect::<Vec<_>>(), [&identity]);
@@ -283,10 +240,8 @@ mod tests {
         let second = Arc::new(TestCodeGenerator::new("same"));
         let identity = first.identity().clone();
 
-        let result = CodeGeneratorRegistry::try_new([
-            first as Arc<dyn CodeGenerator>,
-            second as Arc<dyn CodeGenerator>,
-        ]);
+        let result =
+            CodeGeneratorRegistry::try_new([first as Arc<dyn CodeGenerator>, second as Arc<dyn CodeGenerator>]);
 
         assert!(matches!(
             result,
@@ -299,42 +254,32 @@ mod tests {
     fn registries_validate_capabilities_before_invoking_backends() {
         let generator = Arc::new(TestCodeGenerator::without_target("unsupported"));
 
-        let fixture =
-            crate::test_support::codegen_request_for_backend(generator.identity().clone());
+        let fixture = crate::test_support::codegen_request_for_backend(generator.identity().clone());
 
-        let registry =
-            CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
-                .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
+        let registry = CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
+            .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
 
         let outcome = registry
             .generate(fixture.request())
             .unwrap_or_else(|error| panic!("registered backend must be selected: {error:?}"));
 
-        assert!(matches!(
-            outcome.status(),
-            CodegenStatus::Failed(CodegenFailure::UnsupportedTarget)
-        ));
+        assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::UnsupportedTarget)));
     }
 
     #[test]
     fn registries_reject_stale_capability_contracts_before_invoking_backends() {
         let generator = Arc::new(TestCodeGenerator::with_capability_revision("stale", 2));
 
-        let fixture =
-            crate::test_support::codegen_request_for_backend(generator.identity().clone());
+        let fixture = crate::test_support::codegen_request_for_backend(generator.identity().clone());
 
-        let registry =
-            CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
-                .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
+        let registry = CodeGeneratorRegistry::try_new([Arc::clone(&generator) as Arc<dyn CodeGenerator>])
+            .unwrap_or_else(|error| panic!("unique backend must register: {error:?}"));
 
         let outcome = registry
             .generate(fixture.request())
             .unwrap_or_else(|error| panic!("registered backend must be selected: {error:?}"));
 
-        assert!(matches!(
-            outcome.status(),
-            CodegenStatus::Failed(CodegenFailure::InvalidConfiguration)
-        ));
+        assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::InvalidConfiguration)));
     }
 
     #[test]
@@ -342,8 +287,7 @@ mod tests {
         let selected = Arc::new(TestCodeGenerator::new("selected"));
         let unselected = Arc::new(TestCodeGenerator::new("unselected"));
 
-        let fixture =
-            crate::test_support::codegen_request_for_backend(unselected.identity().clone());
+        let fixture = crate::test_support::codegen_request_for_backend(unselected.identity().clone());
 
         let registry = CodeGeneratorRegistry::try_new([
             Arc::clone(&selected) as Arc<dyn CodeGenerator>,
@@ -368,8 +312,7 @@ mod tests {
 
     impl TestCodeGenerator {
         fn new(revision: &str) -> Self {
-            let Some(identity) = BackendIdentity::try_new("test", revision, "test-toolchain")
-            else {
+            let Some(identity) = BackendIdentity::try_new("test", revision, "test-toolchain") else {
                 panic!("test backend identity must be valid");
             };
 
@@ -437,10 +380,7 @@ mod tests {
                 DiagnosticBag::new(),
             );
 
-            assert!(matches!(
-                outcome.status(),
-                CodegenStatus::Failed(CodegenFailure::BackendLibrary { .. })
-            ));
+            assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::BackendLibrary { .. })));
 
             outcome
         }

@@ -3,17 +3,14 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCandidate,
-    ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationCoherenceEvidence,
-    ImplementationCoherenceParticipant, ImplementationCoherenceQuery,
-    ImplementationHeadTemplateQuery, ImplementationRequirementKey, SymbolQueryRequest,
+    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCandidate, ImplementationCandidateSet,
+    ImplementationCoherenceDomainKey, ImplementationCoherenceEvidence, ImplementationCoherenceParticipant,
+    ImplementationCoherenceQuery, ImplementationHeadTemplateQuery, ImplementationRequirementKey, SymbolQueryRequest,
 };
 
 use super::index::{ImplementationHeader, ImplementationHeaderIndex};
 use super::matching::{implementation_match_query_error, match_implementation_header};
-use crate::compilation::source_graph::{
-    source_declaration_module_parts, source_symbol_contribution_gate,
-};
+use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl super::super::Compilation {
@@ -36,10 +33,7 @@ impl super::super::Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ImplementationCandidateSet(key),
             cancellation,
-            || {
-                self.compute_implementation_candidate_set(key, cancellation)
-                    .map(Arc::new)
-            },
+            || self.compute_implementation_candidate_set(key, cancellation).map(Arc::new),
         )?;
 
         // Exact results are Arc-backed so callers do not retain the cache-cell map lock.
@@ -73,8 +67,7 @@ impl super::super::Compilation {
         // The coherence-domain key owns its package identity beyond this compilation borrow.
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
 
-        let participation =
-            self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
         let mut headers = Vec::new();
 
@@ -87,9 +80,8 @@ impl super::super::Compilation {
                 .imported_semantic_address(implementation.into_any())
                 .map_err(super::super::binder::binding_query_error)?
             {
-                let imported =
-                    super::super::binder::imported_implementation(&binding_context, address)
-                        .map_err(super::super::binder::binding_query_error)?;
+                let imported = super::super::binder::imported_implementation(&binding_context, address)
+                    .map_err(super::super::binder::binding_query_error)?;
 
                 let symbol = implementation.into_any();
 
@@ -104,9 +96,7 @@ impl super::super::Compilation {
                 })?;
 
                 let generic = binding_context
-                    .resolve_symbol_query(
-                        SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner),
-                    )
+                    .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
                     .map_err(super::super::binder::binding_query_error)?;
 
                 let Some(trait_application) = imported.value().trait_application() else {
@@ -130,27 +120,18 @@ impl super::super::Compilation {
                 continue;
             }
 
-            let contribution_gate = source_symbol_contribution_gate(
-                source_graph,
-                symbols,
-                &source_module_parts,
-                implementation.into_any(),
-            );
+            let contribution_gate =
+                source_symbol_contribution_gate(source_graph, symbols, &source_module_parts, implementation.into_any());
 
             let head = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationHeadTemplateQuery>::new(
-                    implementation,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<ImplementationHeadTemplateQuery>::new(implementation))
                 .map_err(super::super::binder::binding_query_error)?;
 
             let coherence = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
-                    implementation,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
                 .map_err(super::super::binder::binding_query_error)?;
 
-            let diagnostics =
-                DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]);
+            let diagnostics = DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]);
 
             let Some(trait_application) = coherence.value().trait_application() else {
                 continue;
@@ -174,10 +155,7 @@ impl super::super::Compilation {
         }
 
         let diagnostics = DiagnosticBag::merged_all(
-            headers
-                .iter()
-                .map(ImplementationHeader::diagnostics)
-                .chain([participation.diagnostics()]),
+            headers.iter().map(ImplementationHeader::diagnostics).chain([participation.diagnostics()]),
         );
 
         let index = ImplementationHeaderIndex::new(headers, values);
@@ -195,13 +173,9 @@ impl super::super::Compilation {
 
         let trait_application = values.trait_application_data(key.trait_application());
 
-        let compatible =
-            index
-                .value()
-                .compatible_headers(key.subject(), trait_application.definition(), values);
+        let compatible = index.value().compatible_headers(key.subject(), trait_application.definition(), values);
 
-        let diagnostics =
-            DiagnosticBag::merged_all(compatible.iter().map(|header| header.diagnostics()));
+        let diagnostics = DiagnosticBag::merged_all(compatible.iter().map(|header| header.diagnostics()));
 
         let mut matched = Vec::new();
 
@@ -212,19 +186,12 @@ impl super::super::Compilation {
                 continue;
             }
 
-            let substitution = match match_implementation_header(
-                header,
-                key.subject(),
-                key.trait_application(),
-                values,
-            ) {
+            let substitution = match match_implementation_header(header, key.subject(), key.trait_application(), values)
+            {
                 Ok(Some(substitution)) => substitution,
                 Ok(None) => continue,
                 Err(error) => {
-                    return Err(implementation_match_query_error(
-                        header.implementation(),
-                        error,
-                    ));
+                    return Err(implementation_match_query_error(header.implementation(), error));
                 }
             };
 
@@ -233,21 +200,24 @@ impl super::super::Compilation {
 
         let candidates = if matched.is_empty() {
             ImplementationCandidateSet::try_new(key, []).unwrap_or_else(|cause| {
-                panic!("semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}", key, cause)
+                panic!(
+                    "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
+                    key, cause
+                )
             })
         } else {
             let coherence = ImplementationCoherenceEvidence::try_new(
                 key,
                 matched.iter().map(|(header, _)| {
                     // Coherence evidence owns stable keys beyond the borrowed index traversal.
-                    ImplementationCoherenceParticipant::new(
-                        header.key().clone(),
-                        header.implementation(),
-                    )
+                    ImplementationCoherenceParticipant::new(header.key().clone(), header.implementation())
                 }),
             )
             .unwrap_or_else(|cause| {
-                panic!("semantic ImplementationCoherenceEvidence construction failed: requirement={:?}, cause={:?}", key, cause)
+                panic!(
+                    "semantic ImplementationCoherenceEvidence construction failed: requirement={:?}, cause={:?}",
+                    key, cause
+                )
             });
 
             let candidates = matched.into_iter().map(|(header, substitution)| {
@@ -270,7 +240,10 @@ impl super::super::Compilation {
             let candidates = candidates.collect::<Vec<_>>();
 
             ImplementationCandidateSet::try_new(key, candidates).unwrap_or_else(|cause| {
-                panic!("semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}", key, cause)
+                panic!(
+                    "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
+                    key, cause
+                )
             })
         };
 
@@ -286,15 +259,13 @@ mod tests {
     use bray_symbols::{
         GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
         ImplementationCoherenceDomainKey, ImplementationRequirementKey, ImplementationSelection,
-        ImplementationSymbolId, NamedTraitImplementationSymbolId, NamedTypeSymbolId,
-        StructSymbolId, SymbolOrigin, TraitApplicationData, TypeData,
+        ImplementationSymbolId, NamedTraitImplementationSymbolId, NamedTypeSymbolId, StructSymbolId, SymbolOrigin,
+        TraitApplicationData, TypeData,
     };
     use bray_target::TargetPropertyKind;
 
     use crate::fact::CompilationFactKey;
-    use crate::test_support::{
-        compilation, encoded_semantic_dependency, package_identity, source_input,
-    };
+    use crate::test_support::{compilation, encoded_semantic_dependency, package_identity, source_input};
     use crate::{CancellationToken, Compilation, CompilationRequest};
 
     const IMPLEMENTATIONS: &str = r#"module app;
@@ -361,9 +332,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
 
         let second = accepted
             .implementation_selection_result(fixture.requirement)
-            .unwrap_or_else(|error| {
-                panic!("implementation selection must remain available: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("implementation selection must remain available: {error:?}"));
 
         assert!(Arc::ptr_eq(&first, &second));
         assert!(first.diagnostics().is_empty());
@@ -409,10 +378,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         };
 
         assert_eq!(
-            compilation
-                .available_compiler_known_symbols()
-                .provider()
-                .symbol_target_property(dependency.property()),
+            compilation.available_compiler_known_symbols().provider().symbol_target_property(dependency.property()),
             Some(TargetPropertyKind::ScalarU64)
         );
     }
@@ -430,16 +396,10 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         assert!(candidates.diagnostics().is_empty());
         assert!(candidates.value().candidates().is_empty());
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
-        assert!(
-            symbols
-                .named_trait_implementations()
-                .iter()
-                .all(|symbol| symbol.origin() != SymbolOrigin::Source)
-        );
+        assert!(symbols.named_trait_implementations().iter().all(|symbol| symbol.origin() != SymbolOrigin::Source));
     }
 
     #[test]
@@ -447,17 +407,12 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         let compilation = compilation(IMPLEMENTATIONS);
         let fixture = CandidateFixture::new(&compilation);
 
-        let unrelated = ImplementationRequirementKey::new(
-            fixture.boolean,
-            fixture.requirement.trait_application(),
-        );
+        let unrelated = ImplementationRequirementKey::new(fixture.boolean, fixture.requirement.trait_application());
 
         let results = std::thread::scope(|scope| {
-            let first = scope
-                .spawn(|| compilation.implementation_candidate_set_result(fixture.requirement));
+            let first = scope.spawn(|| compilation.implementation_candidate_set_result(fixture.requirement));
 
-            let second = scope
-                .spawn(|| compilation.implementation_candidate_set_result(fixture.requirement));
+            let second = scope.spawn(|| compilation.implementation_candidate_set_result(fixture.requirement));
 
             [first, second].map(|thread| {
                 thread
@@ -486,20 +441,11 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         cancellation.cancel();
 
         assert_eq!(
-            compilation.implementation_candidate_set_result_with_cancellation(
-                fixture.requirement,
-                &cancellation,
-            ),
+            compilation.implementation_candidate_set_result_with_cancellation(fixture.requirement, &cancellation,),
             Err(crate::FactQueryError::Cancelled)
         );
 
-        assert_eq!(
-            compilation
-                .state
-                .implementation_candidate_sets
-                .is_published(&fixture.requirement),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.implementation_candidate_sets.is_published(&fixture.requirement), Ok(false));
     }
 
     #[test]
@@ -510,9 +456,8 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
             panic!("HeapStorageImplementation must be a valid declaration key");
         };
 
-        let Some(implementation) = compilation
-            .available_compiler_known_symbols()
-            .declaration_symbol::<NamedTraitImplementationSymbolId>(&key)
+        let Some(implementation) =
+            compilation.available_compiler_known_symbols().declaration_symbol::<NamedTraitImplementationSymbolId>(&key)
         else {
             panic!("catalog must expose the HeapStorage implementation");
         };
@@ -523,9 +468,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
 
         let participation = compilation
             .implementation_participation(domain)
-            .unwrap_or_else(|error| {
-                panic!("implementation participation must complete: {error:?}")
-            });
+            .unwrap_or_else(|error| panic!("implementation participation must complete: {error:?}"));
 
         assert!(
             participation
@@ -540,31 +483,18 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
     fn candidate_indexes_depend_on_participation_without_demanding_dependency_interfaces() {
         let interface = bray_package_interface::test_support::encoded_semantic_test_interface();
 
-        let request =
-            CompilationRequest::new(package_identity(), vec![source_input(IMPLEMENTATIONS, 0)])
-                .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
+        let request = CompilationRequest::new(package_identity(), vec![source_input(IMPLEMENTATIONS, 0)])
+            .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation =
+            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
         let fixture = CandidateFixture::new(&compilation);
         let domain = ImplementationCoherenceDomainKey::new(package_identity());
 
-        assert_eq!(
-            compilation
-                .state
-                .implementation_participation
-                .is_published(&domain),
-            Ok(false)
-        );
+        assert_eq!(compilation.state.implementation_participation.is_published(&domain), Ok(false));
 
-        assert!(
-            compilation
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
+        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
 
         let candidates = compilation
             .implementation_candidate_set_result(fixture.requirement)
@@ -572,21 +502,9 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
 
         assert_eq!(candidates.value().candidates().len(), 1);
 
-        assert_eq!(
-            compilation
-                .state
-                .implementation_participation
-                .is_published(&domain),
-            Ok(true)
-        );
+        assert_eq!(compilation.state.implementation_participation.is_published(&domain), Ok(true));
 
-        assert!(
-            compilation
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
+        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
 
         let dependencies = compilation
             .state
@@ -609,9 +527,8 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         fn new(compilation: &Compilation) -> Self {
             let requirement = candidate_requirement(compilation);
 
-            let symbols = compilation
-                .symbol_graph()
-                .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+            let symbols =
+                compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
             let implementations = symbols
                 .named_trait_implementations()
@@ -642,29 +559,22 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
     }
 
     fn candidate_requirement(compilation: &Compilation) -> CandidateRequirement {
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let values = compilation
             .semantic_value_store()
             .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
 
-        let structures = symbols
-            .structures()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let structures =
+            symbols.structures().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
         let [structure] = structures.as_slice() else {
             panic!("fixture must declare one source structure: {structures:?}");
         };
 
-        let traits = symbols
-            .traits()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let traits =
+            symbols.traits().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
         let [trait_symbol] = traits.as_slice() else {
             panic!("fixture must declare one source trait: {traits:?}");
@@ -681,30 +591,19 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         let subject = named_type(
             values,
             structure.id(),
-            structure
-                .generic_type_parameters()
-                .iter()
-                .copied()
-                .map(GenericParameterSymbolId::Type),
+            structure.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
             [GenericArgument::Type(boolean)],
         );
 
         let trait_substitution = substitution(
             values,
             trait_symbol.id().into(),
-            trait_symbol
-                .generic_type_parameters()
-                .iter()
-                .copied()
-                .map(GenericParameterSymbolId::Type),
+            trait_symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
             [GenericArgument::Type(boolean)],
         );
 
         let trait_application = values
-            .intern_trait_application(TraitApplicationData::new(
-                trait_symbol.id(),
-                trait_substitution,
-            ))
+            .intern_trait_application(TraitApplicationData::new(trait_symbol.id(), trait_substitution))
             .unwrap_or_else(|error| panic!("trait application must be valid: {error:?}"));
 
         CandidateRequirement {
@@ -735,8 +634,8 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         parameters: impl IntoIterator<Item = GenericParameterSymbolId>,
         arguments: impl IntoIterator<Item = GenericArgument>,
     ) -> bray_symbols::GenericSubstitutionId {
-        let owner = GenericOwnerId::try_new(owner)
-            .unwrap_or_else(|| panic!("fixture substitution owner must be generic"));
+        let owner =
+            GenericOwnerId::try_new(owner).unwrap_or_else(|| panic!("fixture substitution owner must be generic"));
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
             .unwrap_or_else(|error| panic!("fixture substitution must be valid: {error:?}"));

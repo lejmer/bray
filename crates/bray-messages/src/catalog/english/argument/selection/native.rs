@@ -12,14 +12,9 @@ pub(crate) fn format_english_native_link_directive_problem(
         Problem::UnsupportedKind { provided } => {
             format!("link kind {provided} is not supported")
         }
-        Problem::AmbiguousInput {
-            name,
-            kind,
-            matches,
-        } => {
-            let kind = kind.map_or_else(String::new, |kind| {
-                format!(" with kind {}", format_english_native_link_kind(kind))
-            });
+        Problem::AmbiguousInput { name, kind, matches } => {
+            let kind =
+                kind.map_or_else(String::new, |kind| format!(" with kind {}", format_english_native_link_kind(kind)));
 
             format!("native input {name}{kind} matches {matches} configured inputs")
         }
@@ -34,9 +29,7 @@ pub(crate) fn format_english_native_symbol_directive_problem(
     match problem {
         Problem::Argument(problem) => format_english_directive_argument_problem(problem),
         Problem::MissingIdentity => String::from("one of name or ordinal is required"),
-        Problem::ConflictingIdentity => {
-            String::from("name and ordinal select different identities")
-        }
+        Problem::ConflictingIdentity => String::from("name and ordinal select different identities"),
         Problem::UnsupportedValue { name, provided } => {
             format!("argument {name} has unsupported value {provided}")
         }
@@ -49,16 +42,13 @@ pub(crate) fn format_english_native_symbol_directive_problem(
     }
 }
 
-fn format_english_directive_argument_problem(
-    problem: &bray_diagnostics::DiagnosticDirectiveArgumentProblem,
-) -> String {
+fn format_english_directive_argument_problem(problem: &bray_diagnostics::DiagnosticDirectiveArgumentProblem) -> String {
     use bray_diagnostics::DiagnosticDirectiveArgumentProblem as Problem;
 
     match problem {
-        Problem::Positional { ordinal } => format!(
-            "argument {} is positional but must be named",
-            ordinal.saturating_add(1)
-        ),
+        Problem::Positional { ordinal } => {
+            format!("argument {} is positional but must be named", ordinal.saturating_add(1))
+        }
         Problem::Unknown { name } => format!("argument name {name} is not accepted"),
         Problem::Duplicate { name } => format!("argument {name} is supplied more than once"),
         Problem::Missing { name } => format!("required argument {name} is missing"),
@@ -66,9 +56,7 @@ fn format_english_directive_argument_problem(
     }
 }
 
-const fn format_english_native_link_kind(
-    kind: bray_diagnostics::DiagnosticNativeLinkKind,
-) -> &'static str {
+const fn format_english_native_link_kind(kind: bray_diagnostics::DiagnosticNativeLinkKind) -> &'static str {
     use bray_diagnostics::DiagnosticNativeLinkKind;
 
     match kind {
@@ -95,31 +83,17 @@ pub(crate) fn format_english_platform_service_signature_problem(
             format_english_platform_service_role(*role),
             format_english_callable_execution(*actual)
         ),
-        Problem::ParameterCount {
-            role,
-            expected,
-            actual,
-        } => format!(
-            "{} has {actual} parameters but requires {expected}",
-            format_english_platform_service_role(*role)
-        ),
-        Problem::ParameterType {
-            role,
-            ordinal,
-            expected,
-            actual,
-        } => format!(
+        Problem::ParameterCount { role, expected, actual } => {
+            format!("{} has {actual} parameters but requires {expected}", format_english_platform_service_role(*role))
+        }
+        Problem::ParameterType { role, ordinal, expected, actual } => format!(
             "{} parameter {} has type {} but requires {}",
             format_english_platform_service_role(*role),
             ordinal.saturating_add(1),
             format_english_type(actual),
             format_english_platform_abi_type(*expected)
         ),
-        Problem::ResultType {
-            role,
-            expected,
-            actual,
-        } => format!(
+        Problem::ResultType { role, expected, actual } => format!(
             "{} result has type {} but requires {}",
             format_english_platform_service_role(*role),
             format_english_type(actual),
@@ -128,9 +102,7 @@ pub(crate) fn format_english_platform_service_signature_problem(
     }
 }
 
-fn format_english_platform_service_role(
-    role: bray_diagnostics::DiagnosticPlatformServiceRole,
-) -> &'static str {
+fn format_english_platform_service_role(role: bray_diagnostics::DiagnosticPlatformServiceRole) -> &'static str {
     use bray_diagnostics::DiagnosticPlatformServiceRole as Role;
 
     match role {
@@ -206,9 +178,7 @@ fn format_english_platform_service_role(
     }
 }
 
-const fn format_english_platform_abi_type(
-    ty: bray_diagnostics::DiagnosticPlatformAbiType,
-) -> &'static str {
+const fn format_english_platform_abi_type(ty: bray_diagnostics::DiagnosticPlatformAbiType) -> &'static str {
     use bray_diagnostics::DiagnosticPlatformAbiType as Type;
 
     match ty {

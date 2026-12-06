@@ -3,9 +3,9 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    AnySymbolId, GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticIds,
-    SemanticValue, SemanticValueStore, StructFieldSymbolId, SymbolIds, TypeData,
-    TypeExpressionTemplate, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    AnySymbolId, GenericTypeParameterSymbolId, IntegerConstant, NamedTypeSymbolId, SemanticIds, SemanticValue,
+    SemanticValueStore, StructFieldSymbolId, SymbolIds, TypeData, TypeExpressionTemplate, UnionPayloadFieldSymbolId,
+    UnionVariantSymbolId,
 };
 
 /// One product-type storage member retained for layout realization.
@@ -69,10 +69,7 @@ impl<I: SemanticIds> DeclaredUnionStorageVariant<I> {
         variant: I::Symbol<UnionVariantSymbolId>,
         members: impl IntoIterator<Item = DeclaredUnionStorageMember<I>>,
     ) -> Self {
-        Self {
-            variant,
-            members: shared_slice(members),
-        }
+        Self { variant, members: shared_slice(members) }
     }
 
     /// Returns the represented variant.
@@ -105,12 +102,10 @@ impl<I: SemanticIds> DeclaredStorageShape<I> {
             Self::Union(variants) => (&[][..], variants.as_ref()),
         };
 
-        members.iter().map(DeclaredStructStorageMember::ty).chain(
-            variants
-                .iter()
-                .flat_map(DeclaredUnionStorageVariant::members)
-                .map(DeclaredUnionStorageMember::ty),
-        )
+        members
+            .iter()
+            .map(DeclaredStructStorageMember::ty)
+            .chain(variants.iter().flat_map(DeclaredUnionStorageVariant::members).map(DeclaredUnionStorageMember::ty))
     }
 }
 
@@ -195,10 +190,13 @@ pub struct DeclaredTypeRepresentation<I: SemanticIds = SymbolIds> {
 impl DeclaredTypeRepresentation {
     /// Creates the default contract for one named type.
     pub fn new(subject: NamedTypeSymbolId) -> Self {
-        Self::with_storage(subject, match subject {
-            NamedTypeSymbolId::Struct(_) => DeclaredStorageShape::Structure(Arc::from([])),
-            NamedTypeSymbolId::Union(_) => DeclaredStorageShape::Union(Arc::from([])),
-        })
+        Self::with_storage(
+            subject,
+            match subject {
+                NamedTypeSymbolId::Struct(_) => DeclaredStorageShape::Structure(Arc::from([])),
+                NamedTypeSymbolId::Union(_) => DeclaredStorageShape::Union(Arc::from([])),
+            },
+        )
     }
 
     /// Returns this contract without the identities of fields that `is_visible` rejects.
@@ -309,10 +307,7 @@ impl<I: SemanticIds> DeclaredTypeRepresentation<I> {
     }
 
     /// Returns this contract with union tags in declaration order.
-    pub fn with_union_tags(
-        mut self,
-        union_tags: impl IntoIterator<Item = DeclaredUnionTag<I>>,
-    ) -> Self {
+    pub fn with_union_tags(mut self, union_tags: impl IntoIterator<Item = DeclaredUnionTag<I>>) -> Self {
         self.union_tags = shared_slice(union_tags);
 
         self

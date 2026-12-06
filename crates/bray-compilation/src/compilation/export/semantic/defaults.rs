@@ -5,21 +5,19 @@ use bray_package_interface::{
     InterfaceCheckedTemplate, InterfaceDeclarationTemplate, InterfaceTargetPropertyDependency,
 };
 use bray_symbols::{
-    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    StaticStorageDuration, SymbolQueryRequest, TargetDependency, TargetPropertyDependency,
+    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, StaticStorageDuration,
+    SymbolQueryRequest, TargetDependency, TargetPropertyDependency,
 };
 use bray_target::TargetPropertyKind;
 
 use super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::source_graph::{
-    source_declaration_module_parts, source_symbol_contribution_gate,
-};
+use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 
 use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
-use super::templates::{incomplete};
+use super::templates::incomplete;
 
 pub(super) fn target_dependencies(
     compilation: &Compilation,
@@ -27,17 +25,13 @@ pub(super) fn target_dependencies(
     selected: &BTreeSet<AnySymbolId>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceTargetPropertyDependency>, PackageInterfaceExportError> {
-    let source_graph = compilation
-        .product_source_graph()
-        .map_err(super::super::fact_query_export_error)?;
+    let source_graph = compilation.product_source_graph().map_err(super::super::fact_query_export_error)?;
 
     let module_parts = source_declaration_module_parts(source_graph.declarations());
     let mut dependencies = Vec::new();
 
     for owner in selected.iter().copied() {
-        if let Some(gate) =
-            source_symbol_contribution_gate(source_graph, graph, &module_parts, owner)
-        {
+        if let Some(gate) = source_symbol_contribution_gate(source_graph, graph, &module_parts, owner) {
             for dependency in gate.dependencies() {
                 dependencies.push(InterfaceTargetPropertyDependency::new(
                     export.symbol_reference(owner)?,
@@ -54,9 +48,7 @@ pub(super) fn target_dependencies(
 
         let targets = match published {
             Some(targets) => targets,
-            None => compilation
-                .result_target_inputs(owner)
-                .map_err(super::super::fact_query_export_error)?,
+            None => compilation.result_target_inputs(owner).map_err(super::super::fact_query_export_error)?,
         };
 
         for input in targets.as_slice() {
@@ -75,38 +67,29 @@ pub(super) fn target_dependencies(
             continue;
         };
 
-        let template = compilation
-            .static_instance_template(declaration)
-            .map_err(super::super::fact_query_export_error)?;
+        let template =
+            compilation.static_instance_template(declaration).map_err(super::super::fact_query_export_error)?;
 
-        if template.diagnostics().has_errors()
-            || template.value().duration() != StaticStorageDuration::ExactThread
-        {
+        if template.diagnostics().has_errors() || template.value().duration() != StaticStorageDuration::ExactThread {
             continue;
         }
 
         let property = TargetPropertyKind::PlatformNativeThreads;
 
-        let property_symbol = compilation
-            .available_compiler_known_symbols()
-            .provider()
-            .target_property_symbol(property)
-            .ok_or_else(|| {
-                super::super::export_contract_error(
-                    super::super::PackageInterfaceExportContract::MissingCompilerKnownTargetProperty,
-                )
-            })?;
+        let property_symbol =
+            compilation.available_compiler_known_symbols().provider().target_property_symbol(property).ok_or_else(
+                || {
+                    super::super::export_contract_error(
+                        super::super::PackageInterfaceExportContract::MissingCompilerKnownTargetProperty,
+                    )
+                },
+            )?;
 
-        let value = compilation
-            .target_property_value(property)
-            .map_err(super::super::fact_query_export_error)?;
+        let value = compilation.target_property_value(property).map_err(super::super::fact_query_export_error)?;
 
         dependencies.push(InterfaceTargetPropertyDependency::new(
             export.symbol_reference(owner)?,
-            export.value(&TargetDependency::Property(TargetPropertyDependency::new(
-                property_symbol,
-                value,
-            )))?,
+            export.value(&TargetDependency::Property(TargetPropertyDependency::new(property_symbol, value)))?,
         ));
     }
 
@@ -125,9 +108,7 @@ pub(super) fn generic_parameters(
     };
 
     let generic = binder
-        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-            owner,
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
         .map_err(super::super::binding_query_export_error)?;
 
     if generic.diagnostics().has_errors() {

@@ -1,6 +1,5 @@
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintSet, GenericSubstitutionId, SemanticValueStore,
-    TraitApplicationId, TypeId,
+    CheckedConstraintKind, GenericConstraintSet, GenericSubstitutionId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::fact::FactQueryError;
@@ -23,28 +22,24 @@ pub(super) fn constraints_are_compatible(
         }));
     }
 
-    for (index, (requirement, fulfillment)) in requirement
-        .constraints()
-        .iter()
-        .zip(fulfillment.constraints())
-        .enumerate()
+    for (index, (requirement, fulfillment)) in
+        requirement.constraints().iter().zip(fulfillment.constraints()).enumerate()
     {
         if requirement.ordinal() != fulfillment.ordinal() {
             return Ok(Some(GenericConstraintMismatch::Ordinal { index }));
         }
 
         let mismatch = match (requirement.kind(), fulfillment.kind()) {
-            (
-                CheckedConstraintKind::Predicate(requirement),
-                CheckedConstraintKind::Predicate(fulfillment),
-            ) => (!dependency_contracts_are_compatible(
-                values,
-                trait_application,
-                Some(generic_substitution),
-                requirement.dependency_contract(),
-                fulfillment.dependency_contract(),
-            )?)
-            .then_some(GenericConstraintMismatch::PredicateDependencies { index }),
+            (CheckedConstraintKind::Predicate(requirement), CheckedConstraintKind::Predicate(fulfillment)) => {
+                (!dependency_contracts_are_compatible(
+                    values,
+                    trait_application,
+                    Some(generic_substitution),
+                    requirement.dependency_contract(),
+                    fulfillment.dependency_contract(),
+                )?)
+                .then_some(GenericConstraintMismatch::PredicateDependencies { index })
+            }
             (
                 CheckedConstraintKind::TraitSatisfaction {
                     subject: requirement_subject,
@@ -69,14 +64,8 @@ pub(super) fn constraints_are_compatible(
                 )? == fulfillment_application))
                 .then_some(GenericConstraintMismatch::TraitSatisfaction { index }),
             (
-                CheckedConstraintKind::TypeEquality {
-                    left: required_left,
-                    right: required_right,
-                },
-                CheckedConstraintKind::TypeEquality {
-                    left: provided_left,
-                    right: provided_right,
-                },
+                CheckedConstraintKind::TypeEquality { left: required_left, right: required_right },
+                CheckedConstraintKind::TypeEquality { left: provided_left, right: provided_right },
             ) => (!(substitute_requirement_type(
                 values,
                 subject,
@@ -121,18 +110,16 @@ pub(super) fn substitute_requirement_trait_application(
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: TraitApplicationId,
 ) -> Result<TraitApplicationId, FactQueryError> {
-    let trait_substitution = values
-        .trait_application_data(containing_trait)
-        .substitution();
+    let trait_substitution = values.trait_application_data(containing_trait).substitution();
 
     let requirement = values
         .substitute_trait_application(requirement, trait_substitution)
         .map_err(FactQueryError::SemanticValueStore)?;
 
     match generic_substitution {
-        Some(substitution) => values
-            .substitute_trait_application(requirement, substitution)
-            .map_err(FactQueryError::SemanticValueStore),
+        Some(substitution) => {
+            values.substitute_trait_application(requirement, substitution).map_err(FactQueryError::SemanticValueStore)
+        }
         None => Ok(requirement),
     }
 }

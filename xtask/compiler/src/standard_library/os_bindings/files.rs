@@ -65,30 +65,20 @@ fn read_description() -> Result<DescriptionFile, String> {
 
     let (description, digest) = read_input(&input)?;
 
-    Ok(DescriptionFile {
-        root,
-        description,
-        digest,
-    })
+    Ok(DescriptionFile { root, description, digest })
 }
 
 fn read_input(input: &Path) -> Result<(Description, String), String> {
-    let manifest_bytes =
-        std::fs::read(input).map_err(|error| workspace::io_error("read", input, error))?;
+    let manifest_bytes = std::fs::read(input).map_err(|error| workspace::io_error("read", input, error))?;
 
     let manifest = serde_json::from_slice::<Manifest>(&manifest_bytes)
         .map_err(|error| format!("could not parse {}: {error}", input.display()))?;
 
     if manifest.sources.is_empty() {
-        return Err(format!(
-            "OS binding manifest {} has no sources",
-            input.display()
-        ));
+        return Err(format!("OS binding manifest {} has no sources", input.display()));
     }
 
-    let parent = input
-        .parent()
-        .ok_or_else(|| format!("{} has no parent", input.display()))?;
+    let parent = input.parent().ok_or_else(|| format!("{} has no parent", input.display()))?;
 
     let mut names = BTreeSet::new();
     let mut sources = Vec::with_capacity(manifest.sources.len());
@@ -99,17 +89,10 @@ fn read_input(input: &Path) -> Result<(Description, String), String> {
     for name in &manifest.sources {
         let relative = Path::new(name);
 
-        if relative
-            .extension()
-            .and_then(|extension| extension.to_str())
-            != Some("json")
-            || relative
-                .components()
-                .any(|component| !matches!(component, Component::Normal(_)))
+        if relative.extension().and_then(|extension| extension.to_str()) != Some("json")
+            || relative.components().any(|component| !matches!(component, Component::Normal(_)))
         {
-            return Err(format!(
-                "OS binding source path {name} must be a relative JSON path"
-            ));
+            return Err(format!("OS binding source path {name} must be a relative JSON path"));
         }
 
         if !names.insert(relative.to_path_buf()) {
@@ -118,8 +101,7 @@ fn read_input(input: &Path) -> Result<(Description, String), String> {
 
         let path = parent.join(relative);
 
-        let bytes =
-            std::fs::read(&path).map_err(|error| workspace::io_error("read", &path, error))?;
+        let bytes = std::fs::read(&path).map_err(|error| workspace::io_error("read", &path, error))?;
 
         let source = serde_json::from_slice::<Source>(&bytes)
             .map_err(|error| format!("could not parse {}: {error}", path.display()))?;
@@ -170,22 +152,12 @@ struct DescriptionFile {
 
 impl LoadedDescription {
     pub(super) fn probe(&self, target: &str) -> Option<ProbeFile<'_>> {
-        let rendered = self
-            .rendered
-            .iter()
-            .find(|rendered| rendered.target == target)?;
+        let rendered = self.rendered.iter().find(|rendered| rendered.target == target)?;
 
-        let target = self
-            .description
-            .targets
-            .iter()
-            .find(|description| description.target == target)?;
+        let target = self.description.targets.iter().find(|description| description.target == target)?;
 
         Some(ProbeFile {
-            source: self
-                .root
-                .join(PROBE_OUTPUT_ROOT)
-                .join(format!("{}.c", rendered.file_stem)),
+            source: self.root.join(PROBE_OUTPUT_ROOT).join(format!("{}.c", rendered.file_stem)),
             target,
         })
     }
@@ -196,17 +168,11 @@ impl LoadedDescription {
             .flat_map(|target| {
                 [
                     GeneratedFile {
-                        path: self
-                            .root
-                            .join(BRAY_OUTPUT_ROOT)
-                            .join(format!("{}.bray", target.file_stem)),
+                        path: self.root.join(BRAY_OUTPUT_ROOT).join(format!("{}.bray", target.file_stem)),
                         contents: target.bray.clone(),
                     },
                     GeneratedFile {
-                        path: self
-                            .root
-                            .join(PROBE_OUTPUT_ROOT)
-                            .join(format!("{}.c", target.file_stem)),
+                        path: self.root.join(PROBE_OUTPUT_ROOT).join(format!("{}.c", target.file_stem)),
                         contents: target.probe.clone(),
                     },
                 ]
@@ -230,9 +196,7 @@ fn check_files(files: &[GeneratedFile]) -> Result<(), String> {
 
     for file in files {
         match std::fs::read(&file.path) {
-            Ok(actual)
-                if normalize_line_endings(&actual)
-                    == normalize_line_endings(file.contents.as_bytes()) => {}
+            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(file.contents.as_bytes()) => {}
             Ok(_) => stale.push(file.path.display().to_string()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 stale.push(file.path.display().to_string());
@@ -241,11 +205,7 @@ fn check_files(files: &[GeneratedFile]) -> Result<(), String> {
         }
     }
 
-    stale.extend(
-        obsolete_managed_files(files)?
-            .iter()
-            .map(|path| path.display().to_string()),
-    );
+    stale.extend(obsolete_managed_files(files)?.iter().map(|path| path.display().to_string()));
 
     if stale.is_empty() {
         return Ok(());
@@ -256,22 +216,18 @@ fn check_files(files: &[GeneratedFile]) -> Result<(), String> {
 
 fn synchronize_files(files: &[GeneratedFile]) -> Result<(), String> {
     for file in files {
-        let parent = file
-            .path
-            .parent()
-            .ok_or_else(|| format!("{} has no parent", file.path.display()))?;
+        let parent = file.path.parent().ok_or_else(|| format!("{} has no parent", file.path.display()))?;
 
-        std::fs::create_dir_all(parent)
-            .map_err(|error| workspace::io_error("create", parent, error))?;
+        std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
 
-        if std::fs::read(&file.path).ok().is_some_and(|actual| {
-            normalize_line_endings(&actual) == normalize_line_endings(file.contents.as_bytes())
-        }) {
+        if std::fs::read(&file.path)
+            .ok()
+            .is_some_and(|actual| normalize_line_endings(&actual) == normalize_line_endings(file.contents.as_bytes()))
+        {
             continue;
         }
 
-        std::fs::write(&file.path, &file.contents)
-            .map_err(|error| workspace::io_error("write", &file.path, error))?;
+        std::fs::write(&file.path, &file.contents).map_err(|error| workspace::io_error("write", &file.path, error))?;
     }
 
     for path in obsolete_managed_files(files)? {
@@ -282,15 +238,9 @@ fn synchronize_files(files: &[GeneratedFile]) -> Result<(), String> {
 }
 
 fn obsolete_managed_files(files: &[GeneratedFile]) -> Result<Vec<PathBuf>, String> {
-    let roots = files
-        .iter()
-        .filter_map(|file| file.path.parent())
-        .collect::<BTreeSet<_>>();
+    let roots = files.iter().filter_map(|file| file.path.parent()).collect::<BTreeSet<_>>();
 
-    let expected = files
-        .iter()
-        .map(|file| file.path.as_path())
-        .collect::<BTreeSet<_>>();
+    let expected = files.iter().map(|file| file.path.as_path()).collect::<BTreeSet<_>>();
 
     let mut obsolete = Vec::new();
 
@@ -305,10 +255,8 @@ fn obsolete_managed_files(files: &[GeneratedFile]) -> Result<Vec<PathBuf>, Strin
             let entry = entry.map_err(|error| workspace::io_error("read", root, error))?;
             let path = entry.path();
 
-            if matches!(
-                path.extension().and_then(|extension| extension.to_str()),
-                Some("bray" | "c")
-            ) && !expected.contains(path.as_path())
+            if matches!(path.extension().and_then(|extension| extension.to_str()), Some("bray" | "c"))
+                && !expected.contains(path.as_path())
             {
                 obsolete.push(path);
             }
@@ -326,8 +274,7 @@ mod tests {
 
     #[test]
     fn checked_in_description_covers_every_native_target() {
-        read_description()
-            .unwrap_or_else(|error| panic!("binding description must be valid: {error}"));
+        read_description().unwrap_or_else(|error| panic!("binding description must be valid: {error}"));
     }
 
     #[test]
@@ -343,10 +290,7 @@ mod tests {
             assert!(target.usings.contains("std.dynamic"));
             assert!(target.usings.contains("std.ffi"));
 
-            assert_eq!(
-                target.usings.contains("std.numeric"),
-                target.system != "windows"
-            );
+            assert_eq!(target.usings.contains("std.numeric"), target.system != "windows");
 
             for dependency in &target.usings {
                 assert!(rendered.bray.contains(&format!("using {dependency};")));
@@ -373,17 +317,11 @@ mod tests {
         let manifest = directory.path().join("os-bindings.json");
         let source = directory.path().join("shared.json");
 
-        std::fs::write(
-            &manifest,
-            r#"{"format":1,"sources":["shared.json","shared.json"]}"#,
-        )
-        .unwrap_or_else(|error| panic!("manifest must be written: {error}"));
+        std::fs::write(&manifest, r#"{"format":1,"sources":["shared.json","shared.json"]}"#)
+            .unwrap_or_else(|error| panic!("manifest must be written: {error}"));
 
-        std::fs::write(
-            &source,
-            r#"{"groups":[{"name":"shared","targets":["first","second"]}]}"#,
-        )
-        .unwrap_or_else(|error| panic!("source must be written: {error}"));
+        std::fs::write(&source, r#"{"groups":[{"name":"shared","targets":["first","second"]}]}"#)
+            .unwrap_or_else(|error| panic!("source must be written: {error}"));
 
         assert!(read_input(&manifest).is_err());
     }
@@ -397,10 +335,7 @@ mod tests {
         std::fs::write(&path, "first\r\nsecond\r\n")
             .unwrap_or_else(|error| panic!("generated output must be written: {error}"));
 
-        let files = [GeneratedFile {
-            path,
-            contents: "first\nsecond\n".to_owned(),
-        }];
+        let files = [GeneratedFile { path, contents: "first\nsecond\n".to_owned() }];
 
         assert!(check_files(&files).is_ok());
     }
@@ -425,8 +360,7 @@ mod tests {
 
         assert!(check_files(&files).is_err());
 
-        synchronize_files(&files)
-            .unwrap_or_else(|error| panic!("outputs must synchronize: {error}"));
+        synchronize_files(&files).unwrap_or_else(|error| panic!("outputs must synchronize: {error}"));
 
         assert!(!obsolete.exists());
         assert!(check_files(&files).is_ok());

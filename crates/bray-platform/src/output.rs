@@ -51,10 +51,7 @@ impl RunOutputContext {
         let budget = Arc::new(Mutex::new(invocation_byte_limit));
 
         Self {
-            standard_output: RunOutputDestination::redirected_capture(
-                per_stream_byte_limit,
-                Arc::clone(&budget),
-            ),
+            standard_output: RunOutputDestination::redirected_capture(per_stream_byte_limit, Arc::clone(&budget)),
             standard_error: RunOutputDestination::redirected_capture(per_stream_byte_limit, budget),
         }
     }
@@ -160,29 +157,20 @@ struct RunOutputLock {
 
 impl RunOutputLock {
     const fn new() -> Self {
-        Self {
-            owner: Mutex::new(None),
-            available: Condvar::new(),
-        }
+        Self { owner: Mutex::new(None), available: Condvar::new() }
     }
 
     fn lock(&self) -> Result<(), RunOutputOperationError> {
         let owner = std::thread::current().id();
 
-        let mut held_by = self
-            .owner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut held_by = self.owner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         while let Some(current) = *held_by {
             if current == owner {
                 return Err(RunOutputOperationError::Reentrant);
             }
 
-            held_by = self
-                .available
-                .wait(held_by)
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            held_by = self.available.wait(held_by).unwrap_or_else(std::sync::PoisonError::into_inner);
         }
 
         *held_by = Some(owner);
@@ -193,10 +181,7 @@ impl RunOutputLock {
     fn unlock(&self) {
         let owner = std::thread::current().id();
 
-        let mut held_by = self
-            .owner
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut held_by = self.owner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         debug_assert_eq!(*held_by, Some(owner));
 
@@ -214,15 +199,9 @@ struct BoundedCapture {
 
 impl BoundedCapture {
     fn write(&self, bytes: &[u8]) {
-        let mut invocation_budget = self
-            .invocation_budget
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut invocation_budget = self.invocation_budget.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let retained = self.byte_limit.saturating_sub(state.bytes.len());
         let retained = retained.min(*invocation_budget).min(bytes.len());
@@ -237,10 +216,7 @@ impl BoundedCapture {
     }
 
     fn snapshot(&self) -> CapturedRunStream {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         CapturedRunStream {
             bytes: Arc::from(state.bytes.clone()),
@@ -326,18 +302,11 @@ pub fn begin_current_run_output_operation(
 
     output.operation.lock()?;
 
-    Ok(Some(RunOutputOperation {
-        output,
-        stream,
-        exact_thread: PhantomData,
-    }))
+    Ok(Some(RunOutputOperation { output, stream, exact_thread: PhantomData }))
 }
 
 /// Installs optional standard-stream routing for the duration of a callback.
-pub fn with_optional_run_output_context<T>(
-    output: Option<RunOutputContext>,
-    callback: impl FnOnce() -> T,
-) -> T {
+pub fn with_optional_run_output_context<T>(output: Option<RunOutputContext>, callback: impl FnOnce() -> T) -> T {
     let previous = CURRENT_RUN_OUTPUT.with(|current| current.replace(output));
     let _guard = RunOutputGuard(previous);
 
@@ -359,8 +328,7 @@ impl Drop for RunOutputGuard {
 #[cfg(test)]
 mod tests {
     use super::{
-        CapturedRunStream, RunOutputContext, RunOutputOperationError, RunOutputStream,
-        with_run_output_context,
+        CapturedRunStream, RunOutputContext, RunOutputOperationError, RunOutputStream, with_run_output_context,
     };
 
     fn write_current(stream: RunOutputStream, bytes: &[u8]) -> usize {
@@ -412,18 +380,12 @@ mod tests {
         });
 
         assert_eq!(
-            first
-                .captured_stream(RunOutputStream::StandardError)
-                .as_ref()
-                .map(CapturedRunStream::bytes),
+            first.captured_stream(RunOutputStream::StandardError).as_ref().map(CapturedRunStream::bytes),
             Some(&b"first"[..])
         );
 
         assert_eq!(
-            second
-                .captured_stream(RunOutputStream::StandardError)
-                .as_ref()
-                .map(CapturedRunStream::bytes),
+            second.captured_stream(RunOutputStream::StandardError).as_ref().map(CapturedRunStream::bytes),
             Some(&b"second"[..])
         );
     }
@@ -436,10 +398,9 @@ mod tests {
 
         with_run_output_context(output, || {
             let panic = std::panic::catch_unwind(|| {
-                let _operation =
-                    super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
-                        .unwrap_or_else(|error| panic!("operation must begin: {error:?}"))
-                        .unwrap_or_else(|| panic!("discarded output must be redirected"));
+                let _operation = super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
+                    .unwrap_or_else(|error| panic!("operation must begin: {error:?}"))
+                    .unwrap_or_else(|| panic!("discarded output must be redirected"));
 
                 assert!(matches!(
                     super::begin_current_run_output_operation(RunOutputStream::StandardOutput),
@@ -451,10 +412,9 @@ mod tests {
 
             assert!(panic.is_err_and(|payload| payload.is::<OperationPanic>()));
 
-            let operation =
-                super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
-                    .unwrap_or_else(|error| panic!("operation must begin after panic: {error:?}"))
-                    .unwrap_or_else(|| panic!("discarded output must be redirected"));
+            let operation = super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
+                .unwrap_or_else(|error| panic!("operation must begin after panic: {error:?}"))
+                .unwrap_or_else(|| panic!("discarded output must be redirected"));
 
             drop(operation);
         });
@@ -471,10 +431,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("first output must be redirected"));
 
             with_run_output_context(second, || {
-                let second =
-                    super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
-                        .unwrap_or_else(|error| panic!("second operation must begin: {error:?}"))
-                        .unwrap_or_else(|| panic!("second output must be redirected"));
+                let second = super::begin_current_run_output_operation(RunOutputStream::StandardOutput)
+                    .unwrap_or_else(|error| panic!("second operation must begin: {error:?}"))
+                    .unwrap_or_else(|| panic!("second output must be redirected"));
 
                 drop(second);
             });

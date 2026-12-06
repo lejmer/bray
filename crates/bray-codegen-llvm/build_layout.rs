@@ -43,24 +43,18 @@ pub(crate) fn artifact_profile_directory(
     build_profile_directory: &Path,
     target: &OsStr,
 ) -> PathBuf {
-    let mut target_directory = match configured_target_directory
-        .filter(|directory| !directory.is_empty())
-        .map(PathBuf::from)
-    {
-        Some(directory) if directory.is_absolute() => directory,
-        Some(directory) => workspace_directory.join(directory),
-        None => workspace_directory.join("target"),
-    };
+    let mut target_directory =
+        match configured_target_directory.filter(|directory| !directory.is_empty()).map(PathBuf::from) {
+            Some(directory) if directory.is_absolute() => directory,
+            Some(directory) => workspace_directory.join(directory),
+            None => workspace_directory.join("target"),
+        };
 
     if build_profile_directory.parent().and_then(Path::file_name) == Some(target) {
         target_directory.push(target);
     }
 
-    target_directory.push(
-        build_profile_directory
-            .file_name()
-            .expect("the build profile directory has a name"),
-    );
+    target_directory.push(build_profile_directory.file_name().expect("the build profile directory has a name"));
 
     target_directory
 }
@@ -82,18 +76,12 @@ mod tests {
         std::fs::write(&source, b"first library").expect("source library");
         copy_dynamic_library(&source, &destination_directory).expect("initial staging");
 
-        assert_eq!(
-            std::fs::read(&destination).expect("staged library"),
-            b"first library"
-        );
+        assert_eq!(std::fs::read(&destination).expect("staged library"), b"first library");
 
         std::fs::write(&source, b"other library").expect("replacement library");
         copy_dynamic_library(&source, &destination_directory).expect("replacement staging");
 
-        assert_eq!(
-            std::fs::read(&destination).expect("replaced library"),
-            b"other library"
-        );
+        assert_eq!(std::fs::read(&destination).expect("replaced library"), b"other library");
     }
 
     #[cfg(windows)]
@@ -115,10 +103,7 @@ mod tests {
             .open(&destination)
             .expect("lock staged library against writes");
 
-        assert!(
-            std::fs::copy(&source, &destination).is_err(),
-            "the destination must be locked"
-        );
+        assert!(std::fs::copy(&source, &destination).is_err(), "the destination must be locked");
 
         copy_dynamic_library(&source, &destination_directory).expect("reuse locked library");
 
@@ -136,11 +121,7 @@ mod tests {
         let absolute_target = Path::new(env!("CARGO_MANIFEST_DIR")).join("bray-cargo-target");
 
         let cases = [
-            (
-                None,
-                PathBuf::from("workspace/target/cargo/release"),
-                PathBuf::from("workspace/target/release"),
-            ),
+            (None, PathBuf::from("workspace/target/cargo/release"), PathBuf::from("workspace/target/release")),
             (
                 Some(OsString::from("artifacts")),
                 PathBuf::from("workspace/target/cargo/release"),
@@ -156,23 +137,11 @@ mod tests {
                 PathBuf::from(format!("workspace/target/cargo/{target}/release")),
                 PathBuf::from(format!("workspace/target/{target}/release")),
             ),
-            (
-                None,
-                PathBuf::from("workspace/target/cargo/ci"),
-                PathBuf::from("workspace/target/ci"),
-            ),
+            (None, PathBuf::from("workspace/target/cargo/ci"), PathBuf::from("workspace/target/ci")),
         ];
 
         for (configured, build_profile, expected) in cases {
-            assert_eq!(
-                artifact_profile_directory(
-                    workspace,
-                    configured,
-                    &build_profile,
-                    target.as_ref(),
-                ),
-                expected
-            );
+            assert_eq!(artifact_profile_directory(workspace, configured, &build_profile, target.as_ref(),), expected);
         }
     }
 
@@ -182,10 +151,7 @@ mod tests {
             "target/cargo/ci/build/bray-codegen-llvm/1906740c944dd3f4/out",
             "target/cargo/ci/build/bray-codegen-llvm-1906740c944dd3f4/out",
         ] {
-            assert_eq!(
-                build_profile_directory(Path::new(output)),
-                Some(Path::new("target/cargo/ci"))
-            );
+            assert_eq!(build_profile_directory(Path::new(output)), Some(Path::new("target/cargo/ci")));
         }
 
         assert_eq!(build_profile_directory(Path::new("target/out")), None);

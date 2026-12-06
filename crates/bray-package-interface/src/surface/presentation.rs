@@ -1,18 +1,15 @@
 use bray_diagnostics::{
-    DiagnosticCallablePosition, DiagnosticInterfaceIdentitySurfaceProblem,
-    DiagnosticInterfaceRelationship, DiagnosticInterfaceSymbolGraphProblem,
+    DiagnosticCallablePosition, DiagnosticInterfaceIdentitySurfaceProblem, DiagnosticInterfaceRelationship,
+    DiagnosticInterfaceSymbolGraphProblem,
 };
 use bray_symbols::{
-    CallablePosition, ImportedIdentitySurfaceError, diagnostic_symbol_kind,
-    diagnostic_symbol_relationship_kind,
+    CallablePosition, ImportedIdentitySurfaceError, diagnostic_symbol_kind, diagnostic_symbol_relationship_kind,
 };
 
 use super::{PackageInterfaceSurfaceBuildError, SymbolRelationship};
 
 /// Projects a surface-build failure into its exact locale-neutral diagnostic payload.
-pub fn diagnostic_surface_problem(
-    error: &PackageInterfaceSurfaceBuildError,
-) -> DiagnosticInterfaceSymbolGraphProblem {
+pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> DiagnosticInterfaceSymbolGraphProblem {
     match error {
         PackageInterfaceSurfaceBuildError::NonLibraryProduct => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceNonLibraryProduct
@@ -32,24 +29,20 @@ pub fn diagnostic_surface_problem(
             }
         }
         PackageInterfaceSurfaceBuildError::Identity(error) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceIdentity(diagnostic_identity_problem(
-                *error,
-            ))
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceIdentity(diagnostic_identity_problem(*error))
         }
         PackageInterfaceSurfaceBuildError::RelationshipSymbolOutOfBounds(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceRelationshipSymbolOutOfBounds(
-                diagnostic_relationship(*relationship),
-            )
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceRelationshipSymbolOutOfBounds(diagnostic_relationship(
+                *relationship,
+            ))
         }
         PackageInterfaceSurfaceBuildError::InvalidRelationship(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationship(
-                diagnostic_relationship(*relationship),
-            )
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidRelationship(diagnostic_relationship(*relationship))
         }
         PackageInterfaceSurfaceBuildError::DuplicateRelationshipPosition(relationship) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateRelationshipPosition(
-                diagnostic_relationship(*relationship),
-            )
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateRelationshipPosition(diagnostic_relationship(
+                *relationship,
+            ))
         }
         PackageInterfaceSurfaceBuildError::ExportOwnerOutOfBounds(owner) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceExportOwnerOutOfBounds(owner.raw())
@@ -64,22 +57,18 @@ pub fn diagnostic_surface_problem(
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDependencyOutOfBounds(dependency.raw())
         }
         PackageInterfaceSurfaceBuildError::DependencyKeyPackageMismatch(dependency) => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceDependencyKeyPackageMismatch(
-                dependency.raw(),
-            )
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceDependencyKeyPackageMismatch(dependency.raw())
         }
         PackageInterfaceSurfaceBuildError::InvalidDirectExportTarget(target) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceInvalidDirectExportTarget(target.raw())
         }
-        PackageInterfaceSurfaceBuildError::DirectExportVisibilityMismatch {
-            name,
-            expected,
-            actual,
-        } => DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
-            name: bray_diagnostics::DiagnosticName::of(name),
-            expected_public: expected.is_public(),
-            actual_public: actual.is_public(),
-        },
+        PackageInterfaceSurfaceBuildError::DirectExportVisibilityMismatch { name, expected, actual } => {
+            DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
+                name: bray_diagnostics::DiagnosticName::of(name),
+                expected_public: expected.is_public(),
+                actual_public: actual.is_public(),
+            }
+        }
         PackageInterfaceSurfaceBuildError::DuplicateExportName { owner, name } => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceDuplicateExportName {
                 owner: owner.raw(),
@@ -89,9 +78,7 @@ pub fn diagnostic_surface_problem(
     }
 }
 
-const fn diagnostic_identity_problem(
-    error: ImportedIdentitySurfaceError,
-) -> DiagnosticInterfaceIdentitySurfaceProblem {
+const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> DiagnosticInterfaceIdentitySurfaceProblem {
     match error {
         ImportedIdentitySurfaceError::Empty => DiagnosticInterfaceIdentitySurfaceProblem::Empty,
         ImportedIdentitySurfaceError::SymbolCountOverflow => {
@@ -104,29 +91,21 @@ const fn diagnostic_identity_problem(
             }
         }
         ImportedIdentitySurfaceError::MissingPackageRoot { actual } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::MissingPackageRoot {
-                actual: diagnostic_symbol_kind(actual),
-            }
+            DiagnosticInterfaceIdentitySurfaceProblem::MissingPackageRoot { actual: diagnostic_symbol_kind(actual) }
         }
         ImportedIdentitySurfaceError::PackageRootHasContainer { container } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::PackageRootHasContainer {
-                container: container.raw(),
-            }
+            DiagnosticInterfaceIdentitySurfaceProblem::PackageRootHasContainer { container: container.raw() }
         }
         ImportedIdentitySurfaceError::PackageIdentityMismatch { symbol } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::PackageIdentityMismatch {
+            DiagnosticInterfaceIdentitySurfaceProblem::PackageIdentityMismatch { symbol: symbol.raw() }
+        }
+        ImportedIdentitySurfaceError::SymbolKindMismatch { symbol, declared, keyed } => {
+            DiagnosticInterfaceIdentitySurfaceProblem::SymbolKindMismatch {
                 symbol: symbol.raw(),
+                declared: diagnostic_symbol_kind(declared),
+                keyed: diagnostic_symbol_kind(keyed),
             }
         }
-        ImportedIdentitySurfaceError::SymbolKindMismatch {
-            symbol,
-            declared,
-            keyed,
-        } => DiagnosticInterfaceIdentitySurfaceProblem::SymbolKindMismatch {
-            symbol: symbol.raw(),
-            declared: diagnostic_symbol_kind(declared),
-            keyed: diagnostic_symbol_kind(keyed),
-        },
         ImportedIdentitySurfaceError::DuplicateExternalKey { first, duplicate } => {
             DiagnosticInterfaceIdentitySurfaceProblem::DuplicateExternalKey {
                 first: first.raw(),
@@ -134,9 +113,7 @@ const fn diagnostic_identity_problem(
             }
         }
         ImportedIdentitySurfaceError::MissingContainer { symbol } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::MissingContainer {
-                symbol: symbol.raw(),
-            }
+            DiagnosticInterfaceIdentitySurfaceProblem::MissingContainer { symbol: symbol.raw() }
         }
         ImportedIdentitySurfaceError::InvalidContainer { symbol, container } => {
             DiagnosticInterfaceIdentitySurfaceProblem::InvalidContainer {
@@ -159,9 +136,7 @@ const fn diagnostic_identity_problem(
     }
 }
 
-const fn diagnostic_relationship(
-    relationship: SymbolRelationship,
-) -> DiagnosticInterfaceRelationship {
+const fn diagnostic_relationship(relationship: SymbolRelationship) -> DiagnosticInterfaceRelationship {
     DiagnosticInterfaceRelationship::new(
         diagnostic_symbol_relationship_kind(relationship.kind()),
         relationship.owner().raw(),

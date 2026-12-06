@@ -3,8 +3,7 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{resolve_callable_signature_template, resolve_type_expression_template};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableInstanceData, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest,
-    TypeId,
+    CallableInstanceData, CallableSignatureQuery, ImplementationSubjectQuery, SymbolQueryRequest, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -16,101 +15,63 @@ impl Compilation {
         &self,
         binding: &CompilationBindingContext<'_>,
         instance: CallableInstanceData,
-    ) -> Result<
-        bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>,
-        FactQueryError,
-    > {
+    ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>, FactQueryError> {
         let values = binding.semantic_values();
 
-        let owner = binding
-            .containing_symbol(instance.definition().symbol())
-            .map_err(binding_query_error)?;
+        let owner = binding.containing_symbol(instance.definition().symbol()).map_err(binding_query_error)?;
 
         let Some(bray_symbols::AnySymbolId::InherentImplementation(implementation)) = owner else {
-            return Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-                Some(instance.substitution()),
-            ));
+            return Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(instance.substitution())));
         };
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let pattern = self.resolve_implementation_self_type(
-            binding,
-            implementation.into(),
-            &mut diagnostics,
-        )?;
+        let pattern = self.resolve_implementation_self_type(binding, implementation.into(), &mut diagnostics)?;
 
         let data = values.type_data(pattern);
 
         let bray_symbols::TypeData::Named { definition, .. } = data else {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                Some(instance.substitution()),
-                diagnostics,
-            ));
+            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
         };
 
-        let named_owner = bray_symbols::GenericOwnerId::try_new(definition.into_any())
-            .expect("named type is a generic owner");
+        let named_owner =
+            bray_symbols::GenericOwnerId::try_new(definition.into_any()).expect("named type is a generic owner");
 
         let named = binding
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::GenericDeclarationTemplateQuery,
-            >::new(named_owner))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(named_owner))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(named.diagnostics().iter().cloned());
 
         let incoming = values.generic_substitution_data(instance.substitution());
 
-        if !incoming
-            .bindings()
-            .iter()
-            .any(|binding| named.value().parameters().contains(&binding.parameter()))
-        {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                Some(instance.substitution()),
-                diagnostics,
-            ));
+        if !incoming.bindings().iter().any(|binding| named.value().parameters().contains(&binding.parameter())) {
+            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
         }
 
         let implementation_owner = bray_symbols::GenericOwnerId::try_new(implementation.into())
             .expect("inherent implementation is a generic owner");
 
         let generic = binding
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::GenericDeclarationTemplateQuery,
-            >::new(implementation_owner))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
+                implementation_owner,
+            ))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(generic.diagnostics().iter().cloned());
 
-        if incoming
-            .bindings()
-            .iter()
-            .any(|binding| generic.value().parameters().contains(&binding.parameter()))
-        {
-            return Ok(bray_diagnostics::DiagnosticResult::new(
-                Some(instance.substitution()),
-                diagnostics,
-            ));
+        if incoming.bindings().iter().any(|binding| generic.value().parameters().contains(&binding.parameter())) {
+            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
         }
 
-        let open = super::substitution::identity_substitution(
-            values,
-            named_owner,
-            named.value().parameters(),
-        )?;
+        let open = super::substitution::identity_substitution(values, named_owner, named.value().parameters())?;
 
         let actual = values
-            .intern_type(bray_symbols::TypeData::Named {
-                definition: *definition,
-                substitution: open,
-            })
+            .intern_type(bray_symbols::TypeData::Named { definition: *definition, substitution: open })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let actual = values
-            .substitute_type(actual, instance.substitution())
-            .map_err(FactQueryError::SemanticValueStore)?;
+        let actual =
+            values.substitute_type(actual, instance.substitution()).map_err(FactQueryError::SemanticValueStore)?;
 
         let matched = super::implementation::match_implementation_subject(
             implementation.into(),
@@ -119,9 +80,7 @@ impl Compilation {
             actual,
             values,
         )
-        .map_err(|error| {
-            super::implementation::implementation_match_query_error(implementation.into(), error)
-        })?;
+        .map_err(|error| super::implementation::implementation_match_query_error(implementation.into(), error))?;
 
         let substitution = matched
             .map(|matched| {
@@ -133,10 +92,7 @@ impl Compilation {
             })
             .transpose()?;
 
-        Ok(bray_diagnostics::DiagnosticResult::new(
-            substitution,
-            diagnostics,
-        ))
+        Ok(bray_diagnostics::DiagnosticResult::new(substitution, diagnostics))
     }
 
     pub(in crate::compilation) fn resolve_implementation_self_type(
@@ -146,9 +102,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<TypeId, FactQueryError> {
         let subject = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(
-                implementation,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(subject.diagnostics());
@@ -160,18 +114,14 @@ impl Compilation {
 
         *diagnostics = diagnostics.merged(checked.diagnostics());
 
-        resolve_type_expression_template(
-            binding_context.semantic_values(),
-            subject.value().ty(),
-            checked.value(),
-        )
-        .ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(implementation.into_any()),
-                SemanticQueryViolation::Unsupported(SemanticDataKind::Type),
-            )
-            .into()
-        })
+        resolve_type_expression_template(binding_context.semantic_values(), subject.value().ty(), checked.value())
+            .ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::Symbol(implementation.into_any()),
+                    SemanticQueryViolation::Unsupported(SemanticDataKind::Type),
+                )
+                .into()
+            })
     }
 
     pub(in crate::compilation) fn resolve_callable_instance_signature(
@@ -193,19 +143,13 @@ impl Compilation {
         let callable = instance.definition().callable_symbol();
 
         let predicates = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<
-                bray_symbols::CallablePredicateContractsQuery,
-            >::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(predicates.diagnostics().iter().cloned());
 
         let signature = signature
-            .with_predicate_contracts(
-                binding_context.semantic_values(),
-                predicates.value(),
-                instance.substitution(),
-            )
+            .with_predicate_contracts(binding_context.semantic_values(), predicates.value(), instance.substitution())
             .map_err(FactQueryError::from)?;
 
         bray_checker::normalize_numeric_requirements(
@@ -249,13 +193,9 @@ impl Compilation {
             return Ok(None);
         };
 
-        let signature = bray_checker::normalize_callable_signature(
-            checker,
-            signature,
-            Some(instance.substitution()),
-            diagnostics,
-        )
-        .map_err(FactQueryError::from)?;
+        let signature =
+            bray_checker::normalize_callable_signature(checker, signature, Some(instance.substitution()), diagnostics)
+                .map_err(FactQueryError::from)?;
 
         Ok(Some(signature))
     }
@@ -272,12 +212,25 @@ mod tests {
         for (source_mode, target_mode, source_type, target_type, body, failure) in [
             ("mut ", "", "i32", "i32", "value += 1; return value;", None),
             ("", "mut ", "i32", "i32", "return value;", None),
-            ("", "mut ", "i32", "i32", "value += 1; return value;",
-                Some(DiagnosticKind::CheckingMissingMutationAuthority)),
-            ("", "", "&mut Counter", "&Counter", "value.value += 1; return value.value;",
-                Some(DiagnosticKind::CheckingIncompatibleExpressionType)),
+            (
+                "",
+                "mut ",
+                "i32",
+                "i32",
+                "value += 1; return value;",
+                Some(DiagnosticKind::CheckingMissingMutationAuthority),
+            ),
+            (
+                "",
+                "",
+                "&mut Counter",
+                "&Counter",
+                "value.value += 1; return value.value;",
+                Some(DiagnosticKind::CheckingIncompatibleExpressionType),
+            ),
         ] {
-            let source = format!(r#"
+            let source = format!(
+                r#"
                 module app;
 
                 struct Counter
@@ -297,7 +250,8 @@ mod tests {
                     let action: Action = supplied;
                     return action;
                 }}
-            "#);
+            "#
+            );
 
             let application = compilation(&source);
             let diagnostics = application.check_diagnostics();
@@ -315,14 +269,13 @@ mod tests {
         for (subject, construct_result, call, caller_result) in [
             ("Value", "Self", "Value(true)", "Value"),
             ("Value<T>", "Self", "Value<bool>(true)", "Value<bool>"),
-            (
-                "Value<T>",
-                "Result<Self, bool>",
-                "Value<bool>(true)",
-                "Result<Value<bool>, bool>",
-            ),
+            ("Value<T>", "Result<Self, bool>", "Value<bool>(true)", "Result<Value<bool>, bool>"),
         ] {
-            let field = if subject == "Value" { "bool" } else { "T" };
+            let field = if subject == "Value" {
+                "bool"
+            } else {
+                "T"
+            };
 
             let result = if construct_result == "Self" {
                 "value"
@@ -348,20 +301,14 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{source}: {:?}",
-                compilation.check_diagnostics()
-            );
+            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
         }
     }
 
     #[test]
     fn callable_conversions_forget_but_cannot_invent_execution_properties() {
-        for (source_contract, target_contract, valid) in [
-            ("executes(total)", "", true),
-            ("", "executes(total)", false),
-        ] {
+        for (source_contract, target_contract, valid) in [("executes(total)", "", true), ("", "executes(total)", false)]
+        {
             let source = r#"
                 module app;
 
@@ -407,11 +354,9 @@ mod tests {
 
     #[test]
     fn indirect_execution_uses_purity_but_does_not_invent_termination_evidence() {
-        for (supplied, promised, valid) in [
-            ("executes(pure)", "pure", true),
-            ("", "pure", false),
-            ("executes(total)", "total", false),
-        ] {
+        for (supplied, promised, valid) in
+            [("executes(pure)", "pure", true), ("", "pure", false), ("executes(total)", "total", false)]
+        {
             let source = r#"
                 module app;
                 callable Action = func() -> bool SUPPLIED;
@@ -444,11 +389,7 @@ mod tests {
         "#,
         );
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
     }
 
     #[test]
@@ -467,10 +408,12 @@ mod tests {
             (get, "number.get()", true),
             (get, "flag.get()", false),
         ] {
-            let source = format!("module app;
+            let source = format!(
+                "module app;
 struct Owner<T> {{ value: u32; }}
 impl Owner<u32> {{ {member} }}
-func f(number: &Owner<u32>, flag: &Owner<bool>) {{ let result = {call}; }}");
+func f(number: &Owner<u32>, flag: &Owner<bool>) {{ let result = {call}; }}"
+            );
 
             bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), available, &source);
         }

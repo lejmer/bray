@@ -4,9 +4,7 @@ use std::num::{NonZeroU16, NonZeroU64};
 use bray_codegen::{CodegenTarget, CodegenTypeKind, CodegenTypeMapping, TargetAddressSpaceKind};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{DeclaredLayoutMode, TypeData, TypeId};
-use bray_target::{
-    TargetAtomicRepresentation, TargetLayoutContract, TargetScalarKind, TargetValueLayout,
-};
+use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetScalarKind, TargetValueLayout};
 
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
@@ -28,16 +26,11 @@ pub(in crate::compilation::product::realization) fn atomic_storage_is_padding_fr
             let mut end = 0_u64;
 
             for field in fields.iter() {
-                let Some(field_layout) = mappings
-                    .get(&field.ty())
-                    .and_then(CodegenTypeMapping::layout)
-                else {
+                let Some(field_layout) = mappings.get(&field.ty()).and_then(CodegenTypeMapping::layout) else {
                     return false;
                 };
 
-                if field.offset_bytes() != end
-                    || !atomic_storage_is_padding_free(field.ty(), mappings)
-                {
+                if field.offset_bytes() != end || !atomic_storage_is_padding_free(field.ty(), mappings) {
                     return false;
                 }
 
@@ -51,16 +44,12 @@ pub(in crate::compilation::product::realization) fn atomic_storage_is_padding_fr
             end == layout.size()
         }
         CodegenTypeKind::Array { element, length } => {
-            let Some(element_layout) = mappings.get(element).and_then(CodegenTypeMapping::layout)
-            else {
+            let Some(element_layout) = mappings.get(element).and_then(CodegenTypeMapping::layout) else {
                 return false;
             };
 
             atomic_storage_is_padding_free(*element, mappings)
-                && element_layout
-                    .size()
-                    .checked_mul(*length)
-                    .is_some_and(|size| size == layout.size())
+                && element_layout.size().checked_mul(*length).is_some_and(|size| size == layout.size())
         }
         CodegenTypeKind::Opaque
         | CodegenTypeKind::Union { .. }
@@ -92,31 +81,24 @@ pub(in crate::compilation::product::realization) fn atomic_representation_for_ty
 
     let role = crate::compilation::foreign::compiler_known_representation(compilation, *definition);
 
-    if let Some(representation) = role.and_then(|role| {
-        bray_checker::atomic_target_representation(
-            role,
-            target.machine().pointer_width_bits().get(),
-        )
-    }) {
+    if let Some(representation) = role
+        .and_then(|role| bray_checker::atomic_target_representation(role, target.machine().pointer_width_bits().get()))
+    {
         return Ok(Some(representation));
     }
 
-    let representation =
-        compilation.declared_type_representation_with_cancellation(*definition, cancellation)?;
+    let representation = compilation.declared_type_representation_with_cancellation(*definition, cancellation)?;
 
     let representation = representation.value();
 
     if representation.is_recovered()
         || !representation.has_finite_size()
-        || (!representation.is_plain_storage()
-            && representation.layout() != DeclaredLayoutMode::Transparent)
+        || (!representation.is_plain_storage() && representation.layout() != DeclaredLayoutMode::Transparent)
     {
         return Ok(None);
     }
 
-    compilation
-        .plain_storage_atomic_representation(ty, cancellation)
-        .map_err(CodegenPreparationError::from)
+    compilation.plain_storage_atomic_representation(ty, cancellation).map_err(CodegenPreparationError::from)
 }
 
 pub(in crate::compilation::product::realization) const fn atomic_storage_role(
@@ -168,14 +150,7 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
             ty,
             [(None, component), (None, component)],
             TargetLayoutContract::Default,
-            Some(
-                target
-                    .profile()
-                    .properties()
-                    .scalars()
-                    .alignment(scalar)
-                    .get(),
-            ),
+            Some(target.profile().properties().scalars().alignment(scalar).get()),
             None,
             target,
             cancellation,
@@ -199,22 +174,17 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
         TargetScalarKind::U32 => (4, CodegenTypeKind::UnsignedInteger(nonzero_width(32))),
         TargetScalarKind::U64 => (8, CodegenTypeKind::UnsignedInteger(nonzero_width(64))),
         TargetScalarKind::U128 => (16, CodegenTypeKind::UnsignedInteger(nonzero_width(128))),
-        TargetScalarKind::Isize => (
-            u64::from(pointer_width.div_ceil(8)),
-            CodegenTypeKind::SignedInteger(nonzero_width(pointer_width)),
-        ),
-        TargetScalarKind::Usize => (
-            u64::from(pointer_width.div_ceil(8)),
-            CodegenTypeKind::UnsignedInteger(nonzero_width(pointer_width)),
-        ),
+        TargetScalarKind::Isize => {
+            (u64::from(pointer_width.div_ceil(8)), CodegenTypeKind::SignedInteger(nonzero_width(pointer_width)))
+        }
+        TargetScalarKind::Usize => {
+            (u64::from(pointer_width.div_ceil(8)), CodegenTypeKind::UnsignedInteger(nonzero_width(pointer_width)))
+        }
         TargetScalarKind::R16 => (2, CodegenTypeKind::Float(nonzero_width(16))),
         TargetScalarKind::R32 => (4, CodegenTypeKind::Float(nonzero_width(32))),
         TargetScalarKind::R64 => (8, CodegenTypeKind::Float(nonzero_width(64))),
         TargetScalarKind::R128 => (16, CodegenTypeKind::Float(nonzero_width(128))),
-        TargetScalarKind::C32
-        | TargetScalarKind::C64
-        | TargetScalarKind::C128
-        | TargetScalarKind::C256 => {
+        TargetScalarKind::C32 | TargetScalarKind::C64 | TargetScalarKind::C128 | TargetScalarKind::C256 => {
             panic!("checked native UnresolvedType contract failed: {:?}", ty)
         }
     };
@@ -236,19 +206,10 @@ pub(in crate::compilation::product::realization) fn pointer_mapping(
     target: &CodegenTarget,
     address_space: TargetAddressSpaceKind,
 ) -> CodegenTypeMapping {
-    CodegenTypeMapping::new(
-        ty,
-        pointer_layout(target),
-        CodegenTypeKind::Pointer {
-            target: pointee,
-            address_space,
-        },
-    )
+    CodegenTypeMapping::new(ty, pointer_layout(target), CodegenTypeKind::Pointer { target: pointee, address_space })
 }
 
-pub(in crate::compilation::product::realization) fn pointer_layout(
-    target: &CodegenTarget,
-) -> TargetValueLayout {
+pub(in crate::compilation::product::realization) fn pointer_layout(target: &CodegenTarget) -> TargetValueLayout {
     TargetValueLayout::new(
         u64::from(target.machine().pointer_width_bits().get().div_ceil(8)),
         NonZeroU64::from(target.machine().pointer_alignment_bytes()),
@@ -263,12 +224,7 @@ pub(in crate::compilation::product::realization) fn sized_layout(
     mappings
         .get(&ty)
         .and_then(CodegenTypeMapping::layout)
-        .ok_or_else(|| {
-            panic!(
-                "checked native UnsizedTypeByValue contract failed: {:?}",
-                ty
-            )
-        })
+        .ok_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty))
 }
 
 pub(in crate::compilation::product::realization) fn ensure_target_alignment(
@@ -283,10 +239,7 @@ pub(in crate::compilation::product::realization) fn ensure_target_alignment(
     Ok(())
 }
 
-pub(in crate::compilation::product::realization) fn align_to(
-    value: u64,
-    alignment: NonZeroU64,
-) -> Option<u64> {
+pub(in crate::compilation::product::realization) fn align_to(value: u64, alignment: NonZeroU64) -> Option<u64> {
     let mask = alignment.get().checked_sub(1)?;
 
     value.checked_add(mask).map(|value| value & !mask)

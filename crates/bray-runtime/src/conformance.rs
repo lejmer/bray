@@ -10,11 +10,10 @@ use bray_runtime_model::{ExecutionLaneRequirement, ProtectedFrameStateId, Runtim
 use crate::context::with_task_execution_context;
 use crate::test_support::{TestFrame, register_task};
 use crate::{
-    CancellationContext, CancellationObservation, CleanupIncidentOrigin, CleanupIncidentProducer,
-    CleanupReportSink, ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError,
-    ExecutionWorkload, FrameContext, FrameProgress, RunOutcome, RunOutcomeKind, Scheduler,
-    SchedulerError, SchedulerLimits, TaskControlBlock, TaskExecutionContext, TaskStartSite,
-    TaskWakeCause, erase_protected_frame, finish_product_shutdown, resume_direct,
+    CancellationContext, CancellationObservation, CleanupIncidentOrigin, CleanupIncidentProducer, CleanupReportSink,
+    ExecutionLane, ExecutionLanePlacement, ExecutionLaneSelectionError, ExecutionWorkload, FrameContext, FrameProgress,
+    RunOutcome, RunOutcomeKind, Scheduler, SchedulerError, SchedulerLimits, TaskControlBlock, TaskExecutionContext,
+    TaskStartSite, TaskWakeCause, erase_protected_frame, finish_product_shutdown, resume_direct,
 };
 
 trait RuntimeConformance {
@@ -92,21 +91,9 @@ fn assert_runtime_conformance(runtime: &impl RuntimeConformance) {
 
     runtime.reset_costs();
 
-    assert_eq!(
-        runtime.run_started_task(17),
-        TaskRun {
-            result: 17,
-            storage_stable: true,
-        }
-    );
+    assert_eq!(runtime.run_started_task(17), TaskRun { result: 17, storage_stable: true });
 
-    assert_eq!(
-        runtime.costs(),
-        RuntimeCosts {
-            task_starts: 1,
-            ..RuntimeCosts::default()
-        }
-    );
+    assert_eq!(runtime.costs(), RuntimeCosts { task_starts: 1, ..RuntimeCosts::default() });
 
     assert!(runtime.capture_task_panic());
     assert!(runtime.resolve_unobserved_result(19));
@@ -160,10 +147,7 @@ fn assert_runtime_conformance(runtime: &impl RuntimeConformance) {
 
     assert!(runtime.observe_nested_task().is_some());
 
-    assert_eq!(
-        runtime.reject_missing_lane_capability(),
-        Some(RuntimeCapability::BlockingLanes)
-    );
+    assert_eq!(runtime.reject_missing_lane_capability(), Some(RuntimeCapability::BlockingLanes));
 
     assert!(runtime.enforce_task_limit());
 
@@ -194,9 +178,7 @@ impl RuntimeConformance for BrayRuntime {
     fn direct_await(&self, value: i32) -> i32 {
         let mut frame = pin!(TestFrame::completing(value));
 
-        let FrameProgress::Completed(result) =
-            resume_direct(frame.as_mut(), FrameContext::new(false))
-        else {
+        let FrameProgress::Completed(result) = resume_direct(frame.as_mut(), FrameContext::new(false)) else {
             panic!("direct await must complete");
         };
 
@@ -206,9 +188,7 @@ impl RuntimeConformance for BrayRuntime {
     fn erased_direct_await(&self, value: i32) -> i32 {
         let mut frame = erase_protected_frame(TestFrame::completing(value));
 
-        let FrameProgress::Completed(result) =
-            resume_direct(frame.as_mut(), FrameContext::new(false))
-        else {
+        let FrameProgress::Completed(result) = resume_direct(frame.as_mut(), FrameContext::new(false)) else {
             panic!("erased direct await must complete");
         };
 
@@ -218,49 +198,35 @@ impl RuntimeConformance for BrayRuntime {
     fn run_started_task(&self, value: i32) -> TaskRun {
         self.record_cost(|costs| costs.task_starts += 1);
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::completing(value),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(value));
 
         let before = Arc::as_ptr(&task);
 
-        task.resume()
-            .unwrap_or_else(|error| panic!("task must complete: {error:?}"));
+        task.resume().unwrap_or_else(|error| panic!("task must complete: {error:?}"));
 
         let after = Arc::as_ptr(&task);
 
-        let RunOutcome::Completed(result) = task
-            .take_outcome()
-            .unwrap_or_else(|error| panic!("task outcome must be available: {error:?}"))
+        let RunOutcome::Completed(result) =
+            task.take_outcome().unwrap_or_else(|error| panic!("task outcome must be available: {error:?}"))
         else {
             panic!("task must complete normally");
         };
 
-        TaskRun {
-            result,
-            storage_stable: before == after,
-        }
+        TaskRun { result, storage_stable: before == after }
     }
 
     fn capture_task_panic(&self) -> bool {
-        let task =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::panicking());
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::panicking());
 
-        task.resume()
-            .unwrap_or_else(|error| panic!("task panic must be captured: {error:?}"));
+        task.resume().unwrap_or_else(|error| panic!("task panic must be captured: {error:?}"));
 
         matches!(task.take_outcome(), Ok(RunOutcome::Panicked(_)))
     }
 
     fn resolve_unobserved_result(&self, value: i32) -> bool {
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::completing(value),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(value));
 
-        task.resume()
-            .unwrap_or_else(|error| panic!("unobserved task must complete: {error:?}"));
+        task.resume().unwrap_or_else(|error| panic!("unobserved task must complete: {error:?}"));
 
         let resolved = Cell::new(None);
 
@@ -298,10 +264,7 @@ impl RuntimeConformance for BrayRuntime {
         let runtime = runtime_thread();
         let scheduler = scheduler(runtime.runtime().id(), 2);
 
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::cancellation_aware(),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::cancellation_aware());
 
         let _registration = register_task(&scheduler, &task, runtime.runtime().id());
 
@@ -309,13 +272,10 @@ impl RuntimeConformance for BrayRuntime {
 
         task.request_cancellation();
 
-        let task_snapshot = task
-            .snapshot()
-            .unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
+        let task_snapshot = task.snapshot().unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
 
-        let scheduler_snapshot = scheduler
-            .snapshot()
-            .unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
+        let scheduler_snapshot =
+            scheduler.snapshot().unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
 
         let [scheduled] = scheduler_snapshot.tasks() else {
             panic!("scheduler snapshot must contain one task");
@@ -337,10 +297,7 @@ impl RuntimeConformance for BrayRuntime {
         let runtime = runtime_thread();
 
         let scheduler = Scheduler::new_observed(
-            [
-                RuntimeCapability::CooperativeExecution,
-                RuntimeCapability::MigratableLanes,
-            ],
+            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(4), nonzero(4)),
         )
@@ -348,11 +305,9 @@ impl RuntimeConformance for BrayRuntime {
 
         self.record_cost(|costs| costs.task_starts += 2);
 
-        let first =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let first = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
-        let second =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2));
+        let second = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2));
 
         self.record_cost(|costs| costs.scheduler_registrations += 1);
 
@@ -364,18 +319,12 @@ impl RuntimeConformance for BrayRuntime {
 
         let first_wake = first_registration.wake_handle();
 
-        let first_queued = first_wake
-            .wake()
-            .unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
+        let first_queued = first_wake.wake().unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
 
-        let duplicate_coalesced = !first_wake
-            .wake()
-            .unwrap_or_else(|error| panic!("duplicate wake must coalesce: {error:?}"));
+        let duplicate_coalesced =
+            !first_wake.wake().unwrap_or_else(|error| panic!("duplicate wake must coalesce: {error:?}"));
 
-        second_registration
-            .wake_handle()
-            .wake()
-            .unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
+        second_registration.wake_handle().wake().unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
 
         self.record_cost(|costs| costs.scheduler_dispatches += 1);
 
@@ -392,20 +341,15 @@ impl RuntimeConformance for BrayRuntime {
             .unwrap_or_else(|| panic!("second task must be ready"));
 
         SchedulingObservation {
-            ready_order_stable: first_ready.task() == first.id()
-                && second_ready.task() == second.id(),
+            ready_order_stable: first_ready.task() == first.id() && second_ready.task() == second.id(),
             duplicate_wake_coalesced: first_queued && duplicate_coalesced,
             wake_cause: first_ready.wake_cause(),
-            queue_timing_available: first_ready.queue_latency().is_some()
-                && second_ready.queue_latency().is_some(),
+            queue_timing_available: first_ready.queue_latency().is_some() && second_ready.queue_latency().is_some(),
         }
     }
 
     fn observe_join_cancellation(&self) -> JoinCancellationObservation {
-        let task = TaskControlBlock::start(
-            crate::test_support::admit_task(),
-            TestFrame::cancellation_aware(),
-        );
+        let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::cancellation_aware());
 
         let waiter_wakes = Arc::new(AtomicUsize::new(0));
         let observed_wakes = Arc::clone(&waiter_wakes);
@@ -418,8 +362,7 @@ impl RuntimeConformance for BrayRuntime {
 
         task.request_cancellation();
 
-        task.resume()
-            .unwrap_or_else(|error| panic!("cancelled task must terminate: {error:?}"));
+        task.resume().unwrap_or_else(|error| panic!("cancelled task must terminate: {error:?}"));
 
         JoinCancellationObservation {
             outcome: task
@@ -434,8 +377,7 @@ impl RuntimeConformance for BrayRuntime {
         let runtime = runtime_thread();
         let scheduler = scheduler(runtime.runtime().id(), 2);
 
-        let parent =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let parent = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
         let registration = register_task(&scheduler, &parent, runtime.runtime().id());
 
@@ -452,10 +394,7 @@ impl RuntimeConformance for BrayRuntime {
             TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2))
         });
 
-        child
-            .snapshot()
-            .unwrap_or_else(|error| panic!("child snapshot must succeed: {error:?}"))
-            .start_site()
+        child.snapshot().unwrap_or_else(|error| panic!("child snapshot must succeed: {error:?}")).start_site()
     }
 
     fn reject_missing_lane_capability(&self) -> Option<RuntimeCapability> {
@@ -468,18 +407,13 @@ impl RuntimeConformance for BrayRuntime {
         );
 
         let error = scheduler
-            .register_task(
-                task.id(),
-                task.execution_state(),
-                runtime.runtime().id(),
-                task.cancellation_context(),
-            )
+            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), task.cancellation_context())
             .err();
 
         match error {
-            Some(SchedulerError::LaneSelection(
-                ExecutionLaneSelectionError::MissingCapability(capability),
-            )) => Some(capability),
+            Some(SchedulerError::LaneSelection(ExecutionLaneSelectionError::MissingCapability(capability))) => {
+                Some(capability)
+            }
             _ => None,
         }
     }
@@ -488,28 +422,18 @@ impl RuntimeConformance for BrayRuntime {
         let runtime = runtime_thread();
         let scheduler = scheduler(runtime.runtime().id(), 1);
 
-        let first =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
+        let first = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
-        let second =
-            TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2));
+        let second = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2));
 
         let first_registration = register_task(&scheduler, &first, runtime.runtime().id());
         let second_registration = register_task(&scheduler, &second, runtime.runtime().id());
 
-        first_registration
-            .wake_handle()
-            .wake()
-            .expect("first task wakes");
+        first_registration.wake_handle().wake().expect("first task wakes");
 
-        second_registration
-            .wake_handle()
-            .wake()
-            .expect("second task wakes");
+        second_registration.wake_handle().wake().expect("second task wakes");
 
-        let running = scheduler
-            .take_ready(runtime.runtime(), [cooperative_lane()])
-            .expect("first dispatch succeeds");
+        let running = scheduler.take_ready(runtime.runtime(), [cooperative_lane()]).expect("first dispatch succeeds");
 
         let bounded = running.is_some()
             && scheduler
@@ -539,24 +463,14 @@ impl RuntimeConformance for BrayRuntime {
 
         let first = crate::RuntimePanic::new("first", &mut first_admitted);
 
-        reports.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            first,
-            &mut first_admitted,
-        );
+        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, first, &mut first_admitted);
 
         let mut second_admitted = crate::outgoing::OutgoingRecords::admit(1)
             .expect("fixture outgoing records must admit the supplied values");
 
         let second = crate::RuntimePanic::new("second", &mut second_admitted);
 
-        reports.transfer(
-            CleanupIncidentProducer::SynchronousRoot,
-            origin,
-            second,
-            &mut second_admitted,
-        );
+        reports.transfer(CleanupIncidentProducer::SynchronousRoot, origin, second, &mut second_admitted);
 
         let cleanup_ordinals = RefCell::new(Vec::new());
         let events = RefCell::new(Vec::new());
@@ -606,16 +520,12 @@ impl BrayRuntime {
 }
 
 fn runtime_thread() -> RuntimeThreadScope {
-    RuntimeThreadScope::enter()
-        .unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"))
+    RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"))
 }
 
 fn scheduler(main_thread: bray_platform::RuntimeThreadId, task_limit: usize) -> Scheduler {
     Scheduler::new(
-        [
-            RuntimeCapability::CooperativeExecution,
-            RuntimeCapability::MigratableLanes,
-        ],
+        [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
         main_thread,
         SchedulerLimits::new(nonzero(task_limit), nonzero(4)),
     )
@@ -623,10 +533,7 @@ fn scheduler(main_thread: bray_platform::RuntimeThreadId, task_limit: usize) -> 
 }
 
 fn cooperative_lane() -> ExecutionLane {
-    ExecutionLane::new(
-        ExecutionLanePlacement::Migratable,
-        ExecutionWorkload::Cooperative,
-    )
+    ExecutionLane::new(ExecutionLanePlacement::Migratable, ExecutionWorkload::Cooperative)
 }
 
 fn nonzero(value: usize) -> NonZeroUsize {

@@ -35,11 +35,7 @@ impl NativeProductHostDescriptor {
     }
 
     /// Selects the execution-resource provider required by async or exact-thread consumers.
-    pub const fn with_execution(
-        mut self,
-        factory: crate::NativeProductExecutionFactory,
-        asynchronous: bool,
-    ) -> Self {
+    pub const fn with_execution(mut self, factory: crate::NativeProductExecutionFactory, asynchronous: bool) -> Self {
         self.execution = Some(factory);
         self.asynchronous = asynchronous as u32;
 

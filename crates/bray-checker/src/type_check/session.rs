@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeEntry,
-    ExpressionTypeResult, ExpressionTypeStatus, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundWalkControl, BoundWalkEvent,
+    BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus,
+    walk_bound_unit_view,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -13,8 +13,8 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::array::array_length;
 use super::constraints::{
-    add_expectations, add_intrinsic_constraints, add_relationship_constraints,
-    add_semantic_context_constraints, block_expectations,
+    add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
+    block_expectations,
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, TypeConflict, TypeInferenceContext};
@@ -86,20 +86,9 @@ where
         let mut variables = BTreeMap::new();
         let mut block_variables = BTreeMap::new();
 
-        initialize_expression_variables(
-            request,
-            &nodes.expressions,
-            &types,
-            &mut variables,
-            &mut inference,
-        );
+        initialize_expression_variables(request, &nodes.expressions, &types, &mut variables, &mut inference);
 
-        initialize_non_value_expressions(
-            &nodes.non_value_expressions,
-            &variables,
-            types.error,
-            &mut inference,
-        );
+        initialize_non_value_expressions(&nodes.non_value_expressions, &variables, types.error, &mut inference);
 
         if request.is_cancelled() {
             return SessionProgress::Cancelled;
@@ -107,8 +96,7 @@ where
 
         initialize_block_variables(request, &nodes.blocks, &mut block_variables, &mut inference);
 
-        let block_owners =
-            crate::unit::expression_block_owners(request, nodes.expressions.iter().copied());
+        let block_owners = crate::unit::expression_block_owners(request, nodes.expressions.iter().copied());
 
         if request.is_cancelled() {
             return SessionProgress::Cancelled;
@@ -140,8 +128,7 @@ where
 
         let mut inferred_byte_initializers = Vec::new();
 
-        let Some(local_expectations) =
-            block_expectations(request, &nodes.blocks, &mut inferred_byte_initializers)
+        let Some(local_expectations) = block_expectations(request, &nodes.blocks, &mut inferred_byte_initializers)
         else {
             return SessionProgress::Cancelled;
         };
@@ -191,9 +178,7 @@ where
         let mut applied_replacements = BTreeSet::new();
 
         for evidence in input.evidence() {
-            if replacements.contains(&evidence.expression())
-                && applied_replacements.insert(evidence.expression())
-            {
+            if replacements.contains(&evidence.expression()) && applied_replacements.insert(evidence.expression()) {
                 self.replace_evidence(evidence.expression(), evidence.ty());
             } else {
                 self.apply_evidence(*evidence);
@@ -212,10 +197,7 @@ where
 
     pub(crate) fn add_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
         let Some(variable) = self.variables.get(&expression).copied() else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         self.inference.add_evidence(variable, ty, expression);
@@ -223,10 +205,7 @@ where
 
     fn replace_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
         let Some(variable) = self.variables.get(&expression).copied() else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         self.inference.replace_evidence(variable, ty);
@@ -252,10 +231,7 @@ where
         ) {}
     }
 
-    pub(crate) fn expression_type(
-        &mut self,
-        expression: BoundExpressionId,
-    ) -> Option<ExpressionTypeResult> {
+    pub(crate) fn expression_type(&mut self, expression: BoundExpressionId) -> Option<ExpressionTypeResult> {
         let variable = self.variables.get(&expression).copied()?;
 
         self.inference.result(variable)
@@ -268,8 +244,7 @@ where
     ) -> Option<TypeId> {
         let variable = self.variables.get(&expression).copied()?;
 
-        self.inference
-            .unique_matching_expectation(variable, is_match)
+        self.inference.unique_matching_expectation(variable, is_match)
     }
 
     pub(crate) fn preview(&mut self) -> CheckedExpressionTypes {
@@ -279,18 +254,12 @@ where
                 .get(expression)
                 .copied()
                 .and_then(|variable| self.inference.result(variable))
-                .unwrap_or_else(|| {
-                    ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered)
-                });
+                .unwrap_or_else(|| ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered));
 
             ExpressionTypeEntry::new(*expression, result)
         });
 
-        let types = CheckedExpressionTypes::new(
-            self.request.view().unit(),
-            self.request.view().kind(),
-            entries,
-        );
+        let types = CheckedExpressionTypes::new(self.request.view().unit(), self.request.view().kind(), entries);
 
         match self.callable_result_type {
             Some(ty) => types.with_callable_result_type(ty),
@@ -324,12 +293,9 @@ where
                 return SessionProgress::Cancelled;
             };
 
-            let Some(adapted) = adapt_contextual_literals(
-                self.request,
-                &self.expressions,
-                &self.variables,
-                &mut self.inference,
-            ) else {
+            let Some(adapted) =
+                adapt_contextual_literals(self.request, &self.expressions, &self.variables, &mut self.inference)
+            else {
                 return SessionProgress::Cancelled;
             };
 
@@ -342,13 +308,8 @@ where
     }
 
     pub(crate) fn apply_literal_defaults(&mut self) -> SessionProgress<()> {
-        match apply_literal_defaults(
-            self.request,
-            &self.expressions,
-            &self.variables,
-            &self.types,
-            &mut self.inference,
-        ) {
+        match apply_literal_defaults(self.request, &self.expressions, &self.variables, &self.types, &mut self.inference)
+        {
             Some(_) => SessionProgress::Complete(()),
             None => SessionProgress::Cancelled,
         }
@@ -358,12 +319,7 @@ where
         let ordered_variables = self
             .expressions
             .iter()
-            .filter_map(|expression| {
-                self.variables
-                    .get(expression)
-                    .copied()
-                    .map(|variable| (*expression, variable))
-            })
+            .filter_map(|expression| self.variables.get(expression).copied().map(|variable| (*expression, variable)))
             .collect::<Vec<_>>();
 
         let (results, conflicts, unresolved) = self.inference.finish(&ordered_variables);
@@ -402,11 +358,7 @@ where
                         continue;
                     };
 
-                    self.inference.add_directional_conflict(
-                        expression,
-                        result_type,
-                        self.types.unit,
-                    );
+                    self.inference.add_directional_conflict(expression, result_type, self.types.unit);
 
                     self.inference.mark_recovered(variable);
                 }
@@ -467,10 +419,7 @@ where
         BoundWalkOutcome::Completed => {}
         BoundWalkOutcome::Stopped => return None,
         BoundWalkOutcome::MissingNode(node) => {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                node
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", node);
         }
     }
 
@@ -512,10 +461,7 @@ fn initialize_expression_variables<C>(
         }
 
         let Some(bound) = request.view().expression(expression) else {
-            panic!(
-                "expression {:?} must have a committed node and inference input",
-                expression
-            );
+            panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
         let Some(variable) = inference.fresh(bound.is_recovered()) else {
@@ -538,22 +484,14 @@ fn initialize_expression_variables<C>(
         {
             let source = request.source(literal.origin().source_anchor());
 
-            let spelling = source
-                .text_for_range(literal.spelling_range())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "byte literal {:?} has an invalid source range {:?}",
-                        expression,
-                        literal.spelling_range()
-                    )
-                });
-
-            let bytes = parse_byte_string(spelling).unwrap_or_else(|error| {
-                panic!("lexed byte literal {:?} must decode: {error:?}", expression)
+            let spelling = source.text_for_range(literal.spelling_range()).unwrap_or_else(|| {
+                panic!("byte literal {:?} has an invalid source range {:?}", expression, literal.spelling_range())
             });
 
-            let element =
-                representation_type(request, bray_compiler_known::RepresentationRole::ScalarU8);
+            let bytes = parse_byte_string(spelling)
+                .unwrap_or_else(|error| panic!("lexed byte literal {:?} must decode: {error:?}", expression));
+
+            let element = representation_type(request, bray_compiler_known::RepresentationRole::ScalarU8);
 
             let length = array_length(request, bytes.len());
 
@@ -572,8 +510,7 @@ fn intrinsic_expression_type(expression: &BoundExpression) -> Option<TypeId> {
             if matches!(
                 name.target(),
                 bray_bound_tree::BoundReferenceTarget::Surface(
-                    bray_symbols::AnySymbolId::ReceiverParameter(_)
-                        | bray_symbols::AnySymbolId::CallableParameter(_)
+                    bray_symbols::AnySymbolId::ReceiverParameter(_) | bray_symbols::AnySymbolId::CallableParameter(_)
                 )
             ) =>
         {
@@ -597,10 +534,7 @@ fn initialize_block_variables<C>(
         }
 
         let Some(bound) = request.view().block(block) else {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                AnyBoundNodeId::from(block)
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", AnyBoundNodeId::from(block));
         };
 
         let Some(variable) = inference.fresh(bound.is_recovered()) else {

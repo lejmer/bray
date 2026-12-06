@@ -1,7 +1,7 @@
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, DefaultValueProvider, DependencyContractTemplateData,
-    DependencyContractTemplateId, GenericArgument, GenericSubstitutionData, GenericSubstitutionId,
-    SelfTypeContext, TypeId,
+    DependencyContractTemplateId, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SelfTypeContext,
+    TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
@@ -40,45 +40,23 @@ impl CleanupKey {
                 callable: CallableInstanceData::new(key.callable.definition(), substitution),
                 ..key
             }),
-            Self::Default {
-                provider,
-                contextual_self,
-                ..
-            } => Self::Default {
-                provider,
-                substitution,
-                contextual_self,
-            },
+            Self::Default { provider, contextual_self, .. } => {
+                Self::Default { provider, substitution, contextual_self }
+            }
         }
     }
 
     pub(super) fn contextual_self(self) -> Option<(SelfTypeContext, TypeId)> {
         match self {
             Self::Callable(key) => key.contextual_self,
-            Self::Default {
-                contextual_self, ..
-            } => contextual_self,
+            Self::Default { contextual_self, .. } => contextual_self,
         }
     }
 
-    pub(super) fn with_contextual_self(
-        self,
-        contextual_self: Option<(SelfTypeContext, TypeId)>,
-    ) -> Self {
+    pub(super) fn with_contextual_self(self, contextual_self: Option<(SelfTypeContext, TypeId)>) -> Self {
         match self {
-            Self::Callable(key) => Self::Callable(ResultKey {
-                contextual_self,
-                ..key
-            }),
-            Self::Default {
-                provider,
-                substitution,
-                ..
-            } => Self::Default {
-                provider,
-                substitution,
-                contextual_self,
-            },
+            Self::Callable(key) => Self::Callable(ResultKey { contextual_self, ..key }),
+            Self::Default { provider, substitution, .. } => Self::Default { provider, substitution, contextual_self },
         }
     }
 
@@ -97,17 +75,11 @@ impl CleanupKey {
             .iter()
             .map(|binding| match binding.argument() {
                 GenericArgument::Type(ty) => {
-                    crate::type_normalization::normalize_type_valued_members(
-                        request.context(),
-                        ty,
-                        diagnostics,
-                    )
-                    .map(GenericArgument::Type)
+                    crate::type_normalization::normalize_type_valued_members(request.context(), ty, diagnostics)
+                        .map(GenericArgument::Type)
                 }
                 GenericArgument::Constant(term) => {
-                    let bray_symbols::GenericParameterSymbolId::Const(parameter) =
-                        binding.parameter()
-                    else {
+                    let bray_symbols::GenericParameterSymbolId::Const(parameter) = binding.parameter() else {
                         panic!("constant cleanup binding retains its parameter kind");
                     };
 
@@ -139,11 +111,8 @@ impl CleanupKey {
         );
 
         if let Some((context, subject)) = self.contextual_self() {
-            let subject = crate::type_normalization::normalize_type_valued_members(
-                request.context(),
-                subject,
-                diagnostics,
-            )?;
+            let subject =
+                crate::type_normalization::normalize_type_valued_members(request.context(), subject, diagnostics)?;
 
             self = self.with_contextual_self(Some((context, subject)));
         }
@@ -154,20 +123,19 @@ impl CleanupKey {
     pub(super) fn template<C: CheckerRequestContext + ?Sized>(
         self,
         request: CheckerUnitView<'_, C>,
-    ) -> Result<std::sync::Arc<DependencyContractTemplateData>, CheckerQueryError<C::UpstreamError>>
-    {
+    ) -> Result<std::sync::Arc<DependencyContractTemplateData>, CheckerQueryError<C::UpstreamError>> {
         let template = match self {
-            Self::Callable(key) => {
-                request.callable_result_dependencies(key.callable.definition().callable_symbol())?
-            }
+            Self::Callable(key) => request.callable_result_dependencies(key.callable.definition().callable_symbol())?,
             Self::Default { provider, .. } => request.default_result_dependencies(provider)?,
         };
 
         let data = self.instantiate(request, template)?;
 
-        if !data.synchronous_cleanup().iter().any(|item| {
-            matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. })
-        }) {
+        if !data
+            .synchronous_cleanup()
+            .iter()
+            .any(|item| matches!(item, bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }))
+        {
             return Ok(data);
         }
 
@@ -194,17 +162,10 @@ impl CleanupKey {
         self,
         request: CheckerUnitView<'_, C>,
         template: DependencyContractTemplateId,
-    ) -> Result<std::sync::Arc<DependencyContractTemplateData>, CheckerQueryError<C::UpstreamError>>
-    {
+    ) -> Result<std::sync::Arc<DependencyContractTemplateData>, CheckerQueryError<C::UpstreamError>> {
         match self {
-            Self::Callable(key) => {
-                super::super::witness::instantiate_template(request, template, key)
-            }
-            Self::Default {
-                substitution,
-                contextual_self,
-                ..
-            } => {
+            Self::Callable(key) => super::super::witness::instantiate_template(request, template, key),
+            Self::Default { substitution, contextual_self, .. } => {
                 let values = request.semantic_values();
 
                 let template = values
@@ -213,9 +174,7 @@ impl CleanupKey {
 
                 let template = match contextual_self {
                     Some((context, subject)) => values
-                        .substitute_contextual_self_in_dependency_contract(
-                            template, context, subject,
-                        )
+                        .substitute_contextual_self_in_dependency_contract(template, context, subject)
                         .expect("selected default cleanup retains its lexical Self context"),
                     None => template,
                 };

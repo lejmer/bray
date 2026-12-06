@@ -2,19 +2,17 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bray_parser::{
-    DeclarationFragmentContext, DeclarationFragmentSyntax, parse_declaration_fragment,
-    parse_type_expression_fragment,
+    DeclarationFragmentContext, DeclarationFragmentSyntax, parse_declaration_fragment, parse_type_expression_fragment,
 };
 use bray_source::{SourceIdentity, SourceOrigin, SourceStore, SourceVersion};
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, walk_syntax_node};
 
 use super::rendering::render_catalog;
 use super::{
-    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax,
-    CatalogDiagnostic, CatalogDiagnosticKind, CatalogDiagnostics, CatalogFragmentValidator,
-    CatalogSource, CatalogSourceAnchor, CatalogSurfaceContext, CatalogSurfaceElement,
-    CatalogSurfaceToken, CatalogTypeSurface, CatalogTypeSurfaceSyntax, build_catalog,
-    generator_input_inventory,
+    CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogDiagnostic,
+    CatalogDiagnosticKind, CatalogDiagnostics, CatalogFragmentValidator, CatalogSource, CatalogSourceAnchor,
+    CatalogSurfaceContext, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurface, CatalogTypeSurfaceSyntax,
+    build_catalog, generator_input_inventory,
 };
 use crate::catalog_digest::source_digest;
 
@@ -82,9 +80,7 @@ impl GeneratedCatalogOutput {
 /// Parses, validates, and deterministically renders the selected catalog.
 ///
 /// The directory's inputs must match this executable's embedded inventory.
-pub fn generate_catalog_output(
-    catalog_directory: &Path,
-) -> Result<GeneratedCatalogOutput, CatalogGenerationError> {
+pub fn generate_catalog_output(catalog_directory: &Path) -> Result<GeneratedCatalogOutput, CatalogGenerationError> {
     let manifest_path = catalog_directory.join("catalog.braydef-manifest");
 
     if read_input(&manifest_path)? != MANIFEST.as_bytes() {
@@ -94,23 +90,16 @@ pub fn generate_catalog_output(
     let inventory = generator_input_inventory();
     let mut sources = inventory.sources().iter();
 
-    let digest = source_digest(
-        crate::CatalogGrammarRevision::SUPPORTED,
-        MANIFEST,
-        |relative_path| {
-            let path = catalog_directory.join(relative_path);
-            let contents = read_input(&path)?;
+    let digest = source_digest(crate::CatalogGrammarRevision::SUPPORTED, MANIFEST, |relative_path| {
+        let path = catalog_directory.join(relative_path);
+        let contents = read_input(&path)?;
 
-            if sources
-                .next()
-                .is_none_or(|source| source.text().as_bytes() != contents)
-            {
-                return Err(CatalogGenerationError::InputMismatch(path));
-            }
+        if sources.next().is_none_or(|source| source.text().as_bytes() != contents) {
+            return Err(CatalogGenerationError::InputMismatch(path));
+        }
 
-            Ok(contents)
-        },
-    )?;
+        Ok(contents)
+    })?;
 
     let mut validator = BrayFragmentValidator::default();
     let mut catalog = build_catalog(inventory, &mut validator)?;
@@ -128,10 +117,7 @@ pub fn generate_catalog_output(
 }
 
 fn read_input(path: &Path) -> Result<Vec<u8>, CatalogGenerationError> {
-    std::fs::read(path).map_err(|error| CatalogGenerationError::Io {
-        path: path.to_owned(),
-        error,
-    })
+    std::fs::read(path).map_err(|error| CatalogGenerationError::Io { path: path.to_owned(), error })
 }
 
 #[derive(Default)]
@@ -141,16 +127,8 @@ struct BrayFragmentValidator {
 }
 
 impl BrayFragmentValidator {
-    fn into_surfaces(
-        self,
-    ) -> (
-        Vec<CatalogDeclarationSurfaceSyntax>,
-        Vec<CatalogTypeSurfaceSyntax>,
-    ) {
-        (
-            self.declaration_surfaces.into_values().collect(),
-            self.type_surfaces.into_values().collect(),
-        )
+    fn into_surfaces(self) -> (Vec<CatalogDeclarationSurfaceSyntax>, Vec<CatalogTypeSurfaceSyntax>) {
+        (self.declaration_surfaces.into_values().collect(), self.type_surfaces.into_values().collect())
     }
 }
 
@@ -162,66 +140,39 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
         context: CatalogSurfaceContext,
     ) -> Result<CatalogDeclarationKind, CatalogDiagnostics> {
         let Some(text) = surface.anchor().range().slice_str(source.text()) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
         let Some(sources) = fragment_sources(source.relative_path(), text) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
         let Some(snapshot) = sources.iter().next() else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
         let Some(context) = parser_context(context) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
         let result = parse_declaration_fragment(snapshot, context);
 
         if !result.diagnostics().is_empty() || result.is_recovered() {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         }
 
         let Some(declaration) = result.declaration() else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
         let kind = declaration_kind(declaration);
 
         let Some(elements) = declaration_elements(declaration, text) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidDeclarationSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
         };
 
-        self.declaration_surfaces.insert(
-            surface.anchor(),
-            CatalogDeclarationSurfaceSyntax {
-                surface,
-                kind,
-                elements: elements.into(),
-            },
-        );
+        self.declaration_surfaces
+            .insert(surface.anchor(), CatalogDeclarationSurfaceSyntax { surface, kind, elements: elements.into() });
 
         Ok(kind)
     }
@@ -232,49 +183,28 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
         surface: CatalogTypeSurface,
     ) -> Result<(), CatalogDiagnostics> {
         let Some(text) = surface.anchor().range().slice_str(source.text()) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidTypeSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         };
 
         let Some(sources) = fragment_sources(source.relative_path(), text) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidTypeSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         };
 
         let Some(snapshot) = sources.iter().next() else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidTypeSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         };
 
         let result = parse_type_expression_fragment(snapshot);
 
         if !result.diagnostics().is_empty() || result.is_recovered() {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidTypeSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         }
 
         let Some(elements) = collect_surface_elements(result.type_expression(), text) else {
-            return Err(invalid_surface(
-                surface.anchor(),
-                CatalogDiagnosticKind::InvalidTypeSurface,
-            ));
+            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         };
 
-        self.type_surfaces.insert(
-            surface.anchor(),
-            CatalogTypeSurfaceSyntax {
-                surface,
-                elements: elements.into(),
-            },
-        );
+        self.type_surfaces.insert(surface.anchor(), CatalogTypeSurfaceSyntax { surface, elements: elements.into() });
 
         Ok(())
     }
@@ -288,12 +218,7 @@ fn fragment_sources(name: &str, text: &str) -> Option<SourceStore> {
     let mut sources = SourceStore::new();
 
     sources
-        .insert(
-            SourceIdentity::new(0),
-            SourceOrigin::test_fixture(name),
-            SourceVersion::new(0),
-            text.to_owned(),
-        )
+        .insert(SourceIdentity::new(0), SourceOrigin::test_fixture(name), SourceVersion::new(0), text.to_owned())
         .ok()?;
 
     Some(sources)
@@ -302,18 +227,12 @@ fn fragment_sources(name: &str, text: &str) -> Option<SourceStore> {
 fn parser_context(context: CatalogSurfaceContext) -> Option<DeclarationFragmentContext> {
     match context {
         CatalogSurfaceContext::Scope => Some(DeclarationFragmentContext::Module),
-        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Struct) => {
-            Some(DeclarationFragmentContext::Struct)
-        }
-        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Union) => {
-            Some(DeclarationFragmentContext::Union)
-        }
+        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Struct) => Some(DeclarationFragmentContext::Struct),
+        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Union) => Some(DeclarationFragmentContext::Union),
         CatalogSurfaceContext::Declaration(CatalogDeclarationKind::UnionVariant) => {
             Some(DeclarationFragmentContext::UnionVariant)
         }
-        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Trait) => {
-            Some(DeclarationFragmentContext::Trait)
-        }
+        CatalogSurfaceContext::Declaration(CatalogDeclarationKind::Trait) => Some(DeclarationFragmentContext::Trait),
         CatalogSurfaceContext::Declaration(
             CatalogDeclarationKind::InherentImplementation
             | CatalogDeclarationKind::UnnamedTraitImplementation
@@ -333,58 +252,30 @@ pub(super) fn declaration_kind(declaration: &DeclarationFragmentSyntax) -> Catal
         DeclarationFragmentSyntax::Predicate(_) => CatalogDeclarationKind::Predicate,
         DeclarationFragmentSyntax::CallableContract(_) => CatalogDeclarationKind::CallableContract,
         DeclarationFragmentSyntax::CallableOverload(_) => CatalogDeclarationKind::CallableOverload,
-        DeclarationFragmentSyntax::ImplementationOverload(_) => {
-            CatalogDeclarationKind::ImplementationOverload
-        }
+        DeclarationFragmentSyntax::ImplementationOverload(_) => CatalogDeclarationKind::ImplementationOverload,
         DeclarationFragmentSyntax::Struct(_) => CatalogDeclarationKind::Struct,
         DeclarationFragmentSyntax::Union(_) => CatalogDeclarationKind::Union,
         DeclarationFragmentSyntax::Trait(_) => CatalogDeclarationKind::Trait,
-        DeclarationFragmentSyntax::InherentImplementation(_) => {
-            CatalogDeclarationKind::InherentImplementation
-        }
-        DeclarationFragmentSyntax::UnnamedTraitImplementation(_) => {
-            CatalogDeclarationKind::UnnamedTraitImplementation
-        }
-        DeclarationFragmentSyntax::NamedTraitImplementation(_) => {
-            CatalogDeclarationKind::NamedTraitImplementation
-        }
+        DeclarationFragmentSyntax::InherentImplementation(_) => CatalogDeclarationKind::InherentImplementation,
+        DeclarationFragmentSyntax::UnnamedTraitImplementation(_) => CatalogDeclarationKind::UnnamedTraitImplementation,
+        DeclarationFragmentSyntax::NamedTraitImplementation(_) => CatalogDeclarationKind::NamedTraitImplementation,
         DeclarationFragmentSyntax::StructField(_) => CatalogDeclarationKind::StructField,
         DeclarationFragmentSyntax::UnionVariant(_) => CatalogDeclarationKind::UnionVariant,
-        DeclarationFragmentSyntax::UnionPayloadField(_) => {
-            CatalogDeclarationKind::UnionPayloadField
-        }
-        DeclarationFragmentSyntax::TypeConstructorMember(_) => {
-            CatalogDeclarationKind::TypeConstructorMember
-        }
-        DeclarationFragmentSyntax::TypeCallableMember(_) => {
-            CatalogDeclarationKind::TypeCallableMember
-        }
+        DeclarationFragmentSyntax::UnionPayloadField(_) => CatalogDeclarationKind::UnionPayloadField,
+        DeclarationFragmentSyntax::TypeConstructorMember(_) => CatalogDeclarationKind::TypeConstructorMember,
+        DeclarationFragmentSyntax::TypeCallableMember(_) => CatalogDeclarationKind::TypeCallableMember,
         DeclarationFragmentSyntax::FinalizerMember(_) => CatalogDeclarationKind::FinalizerMember,
         DeclarationFragmentSyntax::DestructorMember(_) => CatalogDeclarationKind::DestructorMember,
         DeclarationFragmentSyntax::ScopeEnterMember(_) => CatalogDeclarationKind::ScopeEnterMember,
         DeclarationFragmentSyntax::ScopeExitMember(_) => CatalogDeclarationKind::ScopeExitMember,
-        DeclarationFragmentSyntax::TraitConstantMember(_) => {
-            CatalogDeclarationKind::TraitConstantMember
-        }
+        DeclarationFragmentSyntax::TraitConstantMember(_) => CatalogDeclarationKind::TraitConstantMember,
         DeclarationFragmentSyntax::TraitTypeMember(_) => CatalogDeclarationKind::TraitTypeMember,
-        DeclarationFragmentSyntax::TraitPredicateMember(_) => {
-            CatalogDeclarationKind::TraitPredicateMember
-        }
-        DeclarationFragmentSyntax::TraitCallableMember(_) => {
-            CatalogDeclarationKind::TraitCallableMember
-        }
-        DeclarationFragmentSyntax::TraitFinalizerRequirement(_) => {
-            CatalogDeclarationKind::TraitFinalizerRequirement
-        }
-        DeclarationFragmentSyntax::TraitDestructorRequirement(_) => {
-            CatalogDeclarationKind::TraitDestructorRequirement
-        }
-        DeclarationFragmentSyntax::TraitScopeEnterRequirement(_) => {
-            CatalogDeclarationKind::TraitScopeEnterRequirement
-        }
-        DeclarationFragmentSyntax::TraitScopeExitRequirement(_) => {
-            CatalogDeclarationKind::TraitScopeExitRequirement
-        }
+        DeclarationFragmentSyntax::TraitPredicateMember(_) => CatalogDeclarationKind::TraitPredicateMember,
+        DeclarationFragmentSyntax::TraitCallableMember(_) => CatalogDeclarationKind::TraitCallableMember,
+        DeclarationFragmentSyntax::TraitFinalizerRequirement(_) => CatalogDeclarationKind::TraitFinalizerRequirement,
+        DeclarationFragmentSyntax::TraitDestructorRequirement(_) => CatalogDeclarationKind::TraitDestructorRequirement,
+        DeclarationFragmentSyntax::TraitScopeEnterRequirement(_) => CatalogDeclarationKind::TraitScopeEnterRequirement,
+        DeclarationFragmentSyntax::TraitScopeExitRequirement(_) => CatalogDeclarationKind::TraitScopeExitRequirement,
         DeclarationFragmentSyntax::ImplementationTypeMemberBinding(_) => {
             CatalogDeclarationKind::ImplementationTypeMemberBinding
         }
@@ -436,10 +327,7 @@ fn declaration_elements(
     }
 }
 
-fn collect_surface_elements(
-    node: &impl SyntaxWalkRoot,
-    source_text: &str,
-) -> Option<Vec<CatalogSurfaceElement>> {
+fn collect_surface_elements(node: &impl SyntaxWalkRoot, source_text: &str) -> Option<Vec<CatalogSurfaceElement>> {
     let mut elements = Vec::new();
     let mut valid = true;
 
@@ -447,9 +335,7 @@ fn collect_surface_elements(
         let element = match event {
             SyntaxWalkEvent::EnterNode(node) => CatalogSurfaceElement::EnterNode(node.kind()),
             SyntaxWalkEvent::Token(token) => match token.text(source_text) {
-                Some(spelling) => {
-                    CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), spelling))
-                }
+                Some(spelling) => CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), spelling)),
                 None => {
                     valid = false;
 
@@ -476,8 +362,8 @@ mod tests {
 
     use super::{CatalogGenerationError, MANIFEST, generate_catalog_output, render_catalog};
     use crate::{
-        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG,
-        CatalogSurfaceElement, generator_input_inventory,
+        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG, CatalogSurfaceElement,
+        generator_input_inventory,
     };
 
     fn catalog_directory() -> PathBuf {
@@ -517,10 +403,8 @@ mod tests {
         std::fs::write(&manifest, MANIFEST).expect("fixture contents must be written");
 
         assert_eq!(
-            generate_catalog_output(&catalog)
-                .expect("fixture compiler-known catalog must generate"),
-            generate_catalog_output(&catalog_directory())
-                .expect("fixture compiler-known catalog must generate")
+            generate_catalog_output(&catalog).expect("fixture compiler-known catalog must generate"),
+            generate_catalog_output(&catalog_directory()).expect("fixture compiler-known catalog must generate")
         );
 
         for path in [manifest, catalog.join("ambient/fundamentals.braydef")] {
@@ -528,8 +412,8 @@ mod tests {
 
             std::fs::write(&path, b"different input").expect("fixture contents must be written");
 
-            let error = generate_catalog_output(&catalog)
-                .expect_err("modified fixture catalog inputs must be rejected");
+            let error =
+                generate_catalog_output(&catalog).expect_err("modified fixture catalog inputs must be rejected");
 
             let CatalogGenerationError::InputMismatch(actual) = error else {
                 panic!("expected input mismatch, got {error:?}");
@@ -582,11 +466,7 @@ mod tests {
 
         assert_eq!(
             output.rust_source(),
-            render_catalog(
-                &COMPILER_KNOWN_CATALOG,
-                output.grammar_revision(),
-                output.source_digest(),
-            )
+            render_catalog(&COMPILER_KNOWN_CATALOG, output.grammar_revision(), output.source_digest(),)
         );
 
         assert_eq!(generator_input_inventory().sources().len(), 21);
@@ -599,27 +479,18 @@ mod tests {
             panic!("published catalog should contain DataPointer");
         };
 
-        let Some(surface) = COMPILER_KNOWN_CATALOG.declaration_surface(declaration.surface())
-        else {
+        let Some(surface) = COMPILER_KNOWN_CATALOG.declaration_surface(declaration.surface()) else {
             panic!("published declaration should retain pre-parsed syntax");
         };
 
         assert_eq!(surface.kind(), declaration.kind());
 
-        assert!(
-            surface
-                .elements()
-                .contains(&CatalogSurfaceElement::EnterNode(
-                    SyntaxKind::GenericParameterList
-                ))
-        );
+        assert!(surface.elements().contains(&CatalogSurfaceElement::EnterNode(SyntaxKind::GenericParameterList)));
 
         assert_balanced(surface.elements());
 
-        let Some(value) = COMPILER_KNOWN_CATALOG
-            .compiler_known_values()
-            .iter()
-            .find(|value| value.key().as_str() == "None")
+        let Some(value) =
+            COMPILER_KNOWN_CATALOG.compiler_known_values().iter().find(|value| value.key().as_str() == "None")
         else {
             panic!("published catalog should contain None");
         };

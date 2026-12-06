@@ -2,11 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{BoundCallableTarget, BoundUnitKey, UnwindBehavior};
-use bray_checker::{
-    CheckerRequestContext, CheckerUnitView, UnwindCandidate, check_unwind_candidate,
-};
+use bray_checker::semantic_unit_context;
+use bray_checker::{CheckerRequestContext, CheckerUnitView, UnwindCandidate, check_unwind_candidate};
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
@@ -16,10 +14,7 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 /// Restricts behavior reached through cleanup admission, which fails only by panicking.
 fn admitted_unwind(behavior: UnwindBehavior, admission: bool) -> UnwindBehavior {
     if admission {
-        UnwindBehavior::new(
-            behavior.may_unwind(),
-            bray_symbols::CurrentRunCancellation::NotEntered,
-        )
+        UnwindBehavior::new(behavior.may_unwind(), bray_symbols::CurrentRunCancellation::NotEntered)
     } else {
         behavior
     }
@@ -39,32 +34,23 @@ impl Compilation {
             |cancellation| {
                 let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                let expressions =
-                    self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
+                let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-                let prepared =
-                    self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
+                let prepared = self.prepared_body_analysis_with_cancellation(key.clone(), cancellation)?;
 
                 let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
                 let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context =
-                    semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
 
-                let static_dependencies = self.static_dependency_roots(
-                    &key,
-                    expressions.result().value().selections(),
-                    cancellation,
-                )?;
+                let static_dependencies =
+                    self.static_dependency_roots(&key, expressions.result().value().selections(), cancellation)?;
 
-                let request =
-                    CheckerUnitView::new(bound.result().value(), &semantic_context, &context)
-                        .with_static_dependencies(&static_dependencies);
+                let request = CheckerUnitView::new(bound.result().value(), &semantic_context, &context)
+                    .with_static_dependencies(&static_dependencies);
 
-                let (entry, entry_diagnostics) = self
-                    .unwind_entry_conditions(&key, cancellation)?
-                    .into_parts();
+                let (entry, entry_diagnostics) = self.unwind_entry_conditions(&key, cancellation)?.into_parts();
 
                 let result = checker_result(check_unwind_candidate(
                     request,
@@ -169,29 +155,25 @@ impl Compilation {
     ) -> Result<DiagnosticResult<BTreeSet<bray_checker::ExecutionCondition>>, FactQueryError> {
         if !matches!(
             key.kind(),
-            bray_bound_tree::BoundUnitKind::CallableBody
-                | bray_bound_tree::BoundUnitKind::AnonymousCallable
+            bray_bound_tree::BoundUnitKind::CallableBody | bray_bound_tree::BoundUnitKind::AnonymousCallable
         ) {
             return Ok(DiagnosticResult::new(BTreeSet::new(), DiagnosticBag::new()));
         }
 
         let declared = self.execution_unit_declaration(key)?;
 
-        let inputs =
-            self.predicate_condition_inputs(key, declared.value().requirements(), cancellation)?;
+        let inputs = self.predicate_condition_inputs(key, declared.value().requirements(), cancellation)?;
 
         let (inputs, diagnostics) = inputs.into_parts();
 
         let entry = inputs
             .into_iter()
             .filter_map(|(condition, domain, _)| {
-                let bray_checker::ExecutionConditionKind::Predicate(_, _, arguments) = (&condition).kind()
-                else {
+                let bray_checker::ExecutionConditionKind::Predicate(_, _, arguments) = (&condition).kind() else {
                     return None;
                 };
 
-                (domain == bray_symbols::PredicateDomain::Execution && arguments.is_empty())
-                    .then_some(condition)
+                (domain == bray_symbols::PredicateDomain::Execution && arguments.is_empty()).then_some(condition)
             })
             .collect();
 
@@ -210,19 +192,15 @@ impl Compilation {
             bray_checker::ExecutionDependencyTarget::Requirement { callable, dispatch } => {
                 let binding = self.binding_context(cancellation)?;
 
-                let requirement =
-                    crate::compilation::implementation::dispatch_requirement(&binding, dispatch)
-                        .map_err(FactQueryError::from)?;
+                let requirement = crate::compilation::implementation::dispatch_requirement(&binding, dispatch)
+                    .map_err(FactQueryError::from)?;
 
-                let callable = self
-                    .semantic_value_store()?
-                    .intern_callable_instance(callable)?;
+                let callable = self.semantic_value_store()?.intern_callable_instance(callable)?;
 
                 let context = crate::compilation::checker::CompilationCheckerContext::new(binding);
 
-                let Some((callable, _, _)) = context
-                    .witness_callable(callable, requirement, &[])
-                    .map_err(FactQueryError::from)?
+                let Some((callable, _, _)) =
+                    context.witness_callable(callable, requirement, &[]).map_err(FactQueryError::from)?
                 else {
                     return Ok(UnwindBehavior::ANY);
                 };
@@ -230,10 +208,9 @@ impl Compilation {
                 BoundCallableTarget::Declaration(callable)
             }
             bray_checker::ExecutionDependencyTarget::Default(provider) => {
-                if let Some(body) = self.declared_unit_key(
-                    provider.symbol(),
-                    bray_bound_tree::BoundUnitKind::RuntimeDefault,
-                )? {
+                if let Some(body) =
+                    self.declared_unit_key(provider.symbol(), bray_bound_tree::BoundUnitKind::RuntimeDefault)?
+                {
                     pending.push(body);
 
                     return Ok(UnwindBehavior::NONE);
@@ -241,25 +218,19 @@ impl Compilation {
 
                 let imported = self.checked_default_template(provider, cancellation)?;
 
-                return Ok(imported
-                    .value()
-                    .as_ref()
-                    .filter(|_| !imported.diagnostics().has_errors())
-                    .map_or(UnwindBehavior::ANY, |template| {
+                return Ok(imported.value().as_ref().filter(|_| !imported.diagnostics().has_errors()).map_or(
+                    UnwindBehavior::ANY,
+                    |template| {
                         let execution = template.behavior().execution();
 
-                        UnwindBehavior::new(
-                            execution.may_unwind(),
-                            execution.current_run_cancellation(),
-                        )
-                    }));
+                        UnwindBehavior::new(execution.may_unwind(), execution.current_run_cancellation())
+                    },
+                ));
             }
         };
 
         let BoundCallableTarget::Declaration(instance) = target else {
-            if let BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } =
-                target
-            {
+            if let BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } = target {
                 let values = self.semantic_value_store()?;
                 let data = values.type_data(ty);
 
@@ -279,12 +250,7 @@ impl Compilation {
                     // Native bodies cannot unwind through the call boundary, but
                     // ordinary caller-side requirements can still fail before entry.
                     return self.unwind_requirements(
-                        callable
-                            .phase_behaviors()
-                            .invocation()
-                            .predicate_requirements()
-                            .iter()
-                            .copied(),
+                        callable.phase_behaviors().invocation().predicate_requirements().iter().copied(),
                         entry,
                     );
                 }
@@ -300,9 +266,11 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
 
         let predicates = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallablePredicateContractsQuery,
-            >::new(instance.definition().callable_symbol()))
+            .resolve_symbol_query(
+                bray_symbols::SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                    instance.definition().callable_symbol(),
+                ),
+            )
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         // This analysis has no caller path facts. Value checks can panic and execution
@@ -342,9 +310,9 @@ impl Compilation {
         }
 
         let signature = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableSignatureQuery,
-            >::new(instance.definition().callable_symbol()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(
+                instance.definition().callable_symbol(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         if !signature.diagnostics().has_errors()
@@ -358,9 +326,11 @@ impl Compilation {
             let declared = self.execution_unit_declaration(&body)?;
 
             if declared.diagnostics().has_errors()
-                || !declared.value().properties().iter().any(|declared| {
-                    declared.property == bray_symbols::ExecutionProperty::Total
-                })
+                || !declared
+                    .value()
+                    .properties()
+                    .iter()
+                    .any(|declared| declared.property == bray_symbols::ExecutionProperty::Total)
             {
                 pending.push(body);
             }
@@ -369,9 +339,9 @@ impl Compilation {
         }
 
         let contract = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::CallableContractsQuery,
-            >::new(instance.definition().callable_symbol()))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::CallableContractsQuery>::new(
+                instance.definition().callable_symbol(),
+            ))
             .map_err(crate::compilation::binder::binding_query_error)?;
 
         Ok(entry.merge(if contract.diagnostics().has_errors() {
@@ -418,10 +388,7 @@ impl Compilation {
     ) -> Result<UnwindBehavior, FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        for predicate in requirements
-            .into_iter()
-            .filter(|predicate| !predicate.is_trusted())
-        {
+        for predicate in requirements.into_iter().filter(|predicate| !predicate.is_trusted()) {
             let condition = predicate
                 .condition()
                 .map(|term| bray_checker::execution_condition_from_term(values, term, &[]))
@@ -477,11 +444,7 @@ impl Compilation {
             .calls()
             .iter()
             .filter(|(_, call)| {
-                call.locally_non_unwinding()
-                    && call
-                        .dependencies()
-                        .iter()
-                        .all(|target| !behaviors[target].may_unwind())
+                call.locally_non_unwinding() && call.dependencies().iter().all(|target| !behaviors[target].may_unwind())
             })
             .map(|(expression, _)| *expression)
             .collect();
@@ -491,8 +454,7 @@ impl Compilation {
             .iter()
             .filter(|(_, call)| {
                 call.dependencies().iter().all(|target| {
-                    behaviors[target].current_run_cancellation()
-                        == bray_symbols::CurrentRunCancellation::NotEntered
+                    behaviors[target].current_run_cancellation() == bray_symbols::CurrentRunCancellation::NotEntered
                 })
             })
             .map(|(expression, _)| *expression)
@@ -514,11 +476,7 @@ impl Compilation {
             })
             .collect();
 
-        Ok(bray_bound_tree::CheckedUnwind::new(
-            calls,
-            targets,
-            non_cancelling,
-        ))
+        Ok(bray_bound_tree::CheckedUnwind::new(calls, targets, non_cancelling))
     }
 }
 
@@ -529,31 +487,15 @@ mod tests {
     #[test]
     fn unwind_inference_separates_nontermination_from_failure() {
         for (body, expected, cancellation) in [
-            (
-                "while true {}",
-                false,
-                bray_symbols::CurrentRunCancellation::NotEntered,
-            ),
-            (
-                "root();",
-                false,
-                bray_symbols::CurrentRunCancellation::NotEntered,
-            ),
+            ("while true {}", false, bray_symbols::CurrentRunCancellation::NotEntered),
+            ("root();", false, bray_symbols::CurrentRunCancellation::NotEntered),
             (
                 "if false { let outcome: RunResult<unit> = Cancelled; try outcome; }",
                 false,
                 bray_symbols::CurrentRunCancellation::NotEntered,
             ),
-            (
-                "panic(\"stop\");",
-                true,
-                bray_symbols::CurrentRunCancellation::NotEntered,
-            ),
-            (
-                "let x = divide(2);",
-                true,
-                bray_symbols::CurrentRunCancellation::NotEntered,
-            ),
+            ("panic(\"stop\");", true, bray_symbols::CurrentRunCancellation::NotEntered),
+            ("let x = divide(2);", true, bray_symbols::CurrentRunCancellation::NotEntered),
             (
                 "let outcome: RunResult<unit> = Cancelled; try outcome;",
                 true,
@@ -582,24 +524,13 @@ mod tests {
                 .unwind_behavior(key.clone(), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(
-                !result.result().diagnostics().has_errors(),
-                "{body}: {:?}",
-                result.result().diagnostics()
-            );
+            assert!(!result.result().diagnostics().has_errors(), "{body}: {:?}", result.result().diagnostics());
 
             assert_eq!(result.result().value().may_unwind(), expected, "{body}");
 
-            assert_eq!(
-                result.result().value().current_run_cancellation(),
-                cancellation,
-                "{body}"
-            );
+            assert_eq!(result.result().value().current_run_cancellation(), cancellation, "{body}");
 
-            assert_eq!(
-                compilation.state.body_semantics.is_published(&key),
-                Ok(false)
-            );
+            assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
             let repeated = compilation
                 .unwind_behavior(key, &compilation.state.cancellation)
@@ -611,11 +542,9 @@ mod tests {
 
     #[test]
     fn inherited_execution_context_proves_only_the_matching_requirement() {
-        for (requirement, expected) in [
-            ("requires(blocking_execution())", false),
-            ("", true),
-            ("requires(compute_execution())", true),
-        ] {
+        for (requirement, expected) in
+            [("requires(blocking_execution())", false), ("", true), ("requires(compute_execution())", true)]
+        {
             let source = format!(
                 "module example; func wait() requires(blocking_execution()) {{ while true {{}} }} func root() {requirement} {{ wait(); }}"
             );
@@ -623,17 +552,10 @@ mod tests {
             let compilation = compilation(&source);
 
             let result = compilation
-                .unwind_behavior(
-                    source_function_body_key(&compilation, "root"),
-                    &compilation.state.cancellation,
-                )
+                .unwind_behavior(source_function_body_key(&compilation, "root"), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(
-                !result.result().diagnostics().has_errors(),
-                "{:?}",
-                result.result().diagnostics()
-            );
+            assert!(!result.result().diagnostics().has_errors(), "{:?}", result.result().diagnostics());
 
             assert_eq!(result.result().value().may_unwind(), expected, "{source}");
         }
@@ -668,17 +590,10 @@ mod tests {
             let compilation = compilation(&source);
 
             let result = compilation
-                .unwind_behavior(
-                    source_function_body_key(&compilation, "root"),
-                    &compilation.state.cancellation,
-                )
+                .unwind_behavior(source_function_body_key(&compilation, "root"), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(
-                !result.result().diagnostics().has_errors(),
-                "{source}: {:?}",
-                result.result().diagnostics()
-            );
+            assert!(!result.result().diagnostics().has_errors(), "{source}: {:?}", result.result().diagnostics());
 
             assert_eq!(result.result().value().may_unwind(), expected, "{source}");
         }
@@ -692,16 +607,8 @@ mod tests {
                 "let value: Value = { value = true };",
                 true,
             ),
-            (
-                "struct Value { value: bool; destruct() {} }",
-                "let value: Value = { value = true };",
-                false,
-            ),
-            (
-                "func checked(pos flag: bool) requires(flag) {}",
-                "checked(false);",
-                true,
-            ),
+            ("struct Value { value: bool; destruct() {} }", "let value: Value = { value = true };", false),
+            ("func checked(pos flag: bool) requires(flag) {}", "checked(false);", true),
             (
                 "struct Value { value: bool; enter() -> bool { return true; } exit(pos lease: bool) { panic(\"exit\"); } }",
                 "let value: Value = { value = true }; with lease = value {}",
@@ -722,15 +629,9 @@ mod tests {
                 "let value: Value = { value = true }; with lease = value {}",
                 true,
             ),
-            (
-                "func fail() -> bool { panic(\"default\"); } func accept(value: bool = fail()) {}",
-                "accept();",
-                true,
-            ),
+            ("func fail() -> bool { panic(\"default\"); } func accept(value: bool = fail()) {}", "accept();", true),
         ] {
-            let compilation = compilation(&format!(
-                "module example; {declarations} func root() {{ {body} }}"
-            ));
+            let compilation = compilation(&format!("module example; {declarations} func root() {{ {body} }}"));
 
             let key = source_function_body_key(&compilation, "root");
 
@@ -738,17 +639,9 @@ mod tests {
                 .unwind_behavior(key, &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(
-                !result.result().diagnostics().has_errors(),
-                "{declarations}: {:?}",
-                result.result().diagnostics()
-            );
+            assert!(!result.result().diagnostics().has_errors(), "{declarations}: {:?}", result.result().diagnostics());
 
-            assert_eq!(
-                result.result().value().may_unwind(),
-                expected,
-                "{declarations}"
-            );
+            assert_eq!(result.result().value().may_unwind(), expected, "{declarations}");
         }
     }
 
@@ -767,10 +660,7 @@ mod tests {
                 "trusted module example; callable Native = @abi(c) trusted func(pos flag: bool); func fail() -> bool { panic(\"argument\"); } trusted func invoke(pos callback: Native) uses(foreign_call) { callback(fail()); }",
                 true,
             ),
-            (
-                "module example; @abi(c) func callback() { panic(\"ordinary\"); } func invoke() { callback(); }",
-                true,
-            ),
+            ("module example; @abi(c) func callback() { panic(\"ordinary\"); } func invoke() { callback(); }", true),
             (
                 "module example; @abi(c) func callback(pos flag: bool) requires(flag) {} func invoke() { callback(false); }",
                 true,
@@ -783,17 +673,9 @@ mod tests {
                 .unwind_behavior(key, &compilation.state.cancellation)
                 .expect("native invocation must retain its admission and body contracts");
 
-            assert!(
-                !result.result().diagnostics().has_errors(),
-                "{declarations}: {:?}",
-                result.result().diagnostics()
-            );
+            assert!(!result.result().diagnostics().has_errors(), "{declarations}: {:?}", result.result().diagnostics());
 
-            assert_eq!(
-                result.result().value().may_unwind(),
-                expected,
-                "{declarations}"
-            );
+            assert_eq!(result.result().value().may_unwind(), expected, "{declarations}");
 
             assert_eq!(
                 result.result().value().current_run_cancellation(),

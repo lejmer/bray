@@ -170,11 +170,7 @@ impl PlannedLinkedArtifact {
         requirement: LinkedArtifactRequirement,
         destination: StagingDestination,
     ) -> Self {
-        Self {
-            kind,
-            requirement,
-            destination,
-        }
+        Self { kind, requirement, destination }
     }
 
     /// Returns the staged artifact category.
@@ -203,16 +199,8 @@ pub struct LinkedArtifact {
 
 impl LinkedArtifact {
     /// Creates one completed staging record before complete-set validation.
-    pub const fn new(
-        kind: LinkedArtifactKind,
-        destination: StagingDestinationId,
-        byte_len: NonZeroU64,
-    ) -> Self {
-        Self {
-            kind,
-            destination,
-            byte_len,
-        }
+    pub const fn new(kind: LinkedArtifactKind, destination: StagingDestinationId, byte_len: NonZeroU64) -> Self {
+        Self { kind, destination, byte_len }
     }
 
     /// Returns the staged artifact category.
@@ -234,26 +222,17 @@ impl LinkedArtifact {
 #[cfg(test)]
 mod tests {
     use super::{
-        LinkedArtifactKind, LinkedProductKind, StagingDestination, StagingDestinationBuildError,
-        StagingDestinationId, StagingPathKey,
+        LinkedArtifactKind, LinkedProductKind, StagingDestination, StagingDestinationBuildError, StagingDestinationId,
+        StagingPathKey,
     };
 
     #[test]
     fn product_kinds_select_exact_primary_artifacts() {
-        assert_eq!(
-            LinkedProductKind::Executable.primary_artifact_kind(),
-            LinkedArtifactKind::Executable
-        );
+        assert_eq!(LinkedProductKind::Executable.primary_artifact_kind(), LinkedArtifactKind::Executable);
 
-        assert_eq!(
-            LinkedProductKind::SharedLibrary.primary_artifact_kind(),
-            LinkedArtifactKind::SharedLibrary
-        );
+        assert_eq!(LinkedProductKind::SharedLibrary.primary_artifact_kind(), LinkedArtifactKind::SharedLibrary);
 
-        assert_eq!(
-            LinkedProductKind::StaticLibrary.primary_artifact_kind(),
-            LinkedArtifactKind::StaticLibrary
-        );
+        assert_eq!(LinkedProductKind::StaticLibrary.primary_artifact_kind(), LinkedArtifactKind::StaticLibrary);
     }
 
     #[test]

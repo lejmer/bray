@@ -5,20 +5,15 @@ mod selection;
 mod subject;
 
 pub use candidate::{
-    ImplementationCandidate, ImplementationCandidateError, ImplementationCandidateSet,
-    ImplementationCandidateSetError, ImplementationCoherenceEvidence,
-    ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant,
+    ImplementationCandidate, ImplementationCandidateError, ImplementationCandidateSet, ImplementationCandidateSetError,
+    ImplementationCoherenceEvidence, ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant,
 };
 pub use participation::{
-    ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
-    ImplementationParticipationKind, ImplementationParticipationSet,
-    ImplementationParticipationSetError, ParticipatingImplementation,
+    ImplementationCoherenceDomainKey, ImplementationParticipationEvidence, ImplementationParticipationKind,
+    ImplementationParticipationSet, ImplementationParticipationSetError, ParticipatingImplementation,
 };
 pub use requirement::ImplementationRequirementKey;
 pub use selection::{
-    ImplementationAmbiguity, ImplementationAmbiguityError, ImplementationSelection,
-    ImplementationSelectionCandidate,
+    ImplementationAmbiguity, ImplementationAmbiguityError, ImplementationSelection, ImplementationSelectionCandidate,
 };
-pub use subject::{
-    ImplementationCoherenceKey, ImplementationSubject, ImplementationSubjectTemplate,
-};
+pub use subject::{ImplementationCoherenceKey, ImplementationSubject, ImplementationSubjectTemplate};

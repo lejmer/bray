@@ -3,14 +3,12 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallableOverloadSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId,
-    ImplementationSymbolId, TraitApplicationId, TraitCallableFulfillmentSymbolId,
-    TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId,
-    TraitDestructorRequirementSymbolId, TraitFinalizerRequirementSymbolId,
-    TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
-    TraitScopeEnterFulfillmentSymbolId, TraitScopeEnterRequirementSymbolId,
-    TraitScopeExitFulfillmentSymbolId, TraitScopeExitRequirementSymbolId,
-    TraitTypeFulfillmentSymbolId, TraitTypeMemberSymbolId,
+    CallableOverloadSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, ImplementationSymbolId,
+    TraitApplicationId, TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId,
+    TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId, TraitDestructorRequirementSymbolId,
+    TraitFinalizerRequirementSymbolId, TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
+    TraitScopeEnterFulfillmentSymbolId, TraitScopeEnterRequirementSymbolId, TraitScopeExitFulfillmentSymbolId,
+    TraitScopeExitRequirementSymbolId, TraitTypeFulfillmentSymbolId, TraitTypeMemberSymbolId,
 };
 
 /// One exact member requirement of an applied trait.
@@ -117,14 +115,8 @@ pub struct TraitRequirementConformance {
 
 impl TraitRequirementConformance {
     /// Creates one requirement resolution.
-    pub const fn new(
-        requirement: TraitMemberRequirementId,
-        resolution: TraitRequirementResolution,
-    ) -> Self {
-        Self {
-            requirement,
-            resolution,
-        }
+    pub const fn new(requirement: TraitMemberRequirementId, resolution: TraitRequirementResolution) -> Self {
+        Self { requirement, resolution }
     }
 
     /// Returns the exact applied-trait requirement.

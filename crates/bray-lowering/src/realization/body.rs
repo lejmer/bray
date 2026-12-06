@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirCapacityError, MirImmediateValue, MirOperand, MirOperationId, MirOperationKind, MirPlace,
-    MirStoreKind, MirTerminatorKind, MirUnit, MirUnitBuilder, reconstruct_with_edits,
+    MirCapacityError, MirImmediateValue, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStoreKind,
+    MirTerminatorKind, MirUnit, MirUnitBuilder, reconstruct_with_edits,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutionLaneRequirement;
@@ -29,9 +29,7 @@ pub fn resolve_empty_admissions(
                 continue;
             }
 
-            let operation = unit
-                .operation(*operation_id)
-                .expect("checked operation exists");
+            let operation = unit.operation(*operation_id).expect("checked operation exists");
 
             if !matches!(operation.kind(), MirOperationKind::AdmitOutgoing { .. }) {
                 continue;
@@ -43,11 +41,7 @@ pub fn resolve_empty_admissions(
                 "admission ends at its checked completion boundary"
             );
 
-            let MirTerminatorKind::CheckCallOutcome {
-                completed,
-                completed_report,
-                ..
-            } = block.terminator().kind()
+            let MirTerminatorKind::CheckCallOutcome { completed, completed_report, .. } = block.terminator().kind()
             else {
                 panic!("admission retains its checked completion boundary");
             };
@@ -55,10 +49,7 @@ pub fn resolve_empty_admissions(
             terminators.insert(id, MirTerminatorKind::Goto(completed.clone()));
 
             if let Some(report) = completed_report {
-                assert!(
-                    report.projections().is_empty(),
-                    "invocation reports use private storage"
-                );
+                assert!(report.projections().is_empty(), "invocation reports use private storage");
 
                 reports.push((id, report.clone(), operation.source().clone()));
             }
@@ -67,26 +58,18 @@ pub fn resolve_empty_admissions(
 
     // Apply the proven transitions atomically: dead ownership ends must disappear
     // before demanding helpers, even in synchronous generic constructors.
-    let (unit, mappings) = reconstruct_with_edits(
-        MirConstructionCapability::obtain(),
-        unit,
-        &terminators,
-        empty,
-        &BTreeMap::new(),
-    )?;
+    let (unit, mappings) =
+        reconstruct_with_edits(MirConstructionCapability::obtain(), unit, &terminators, empty, &BTreeMap::new())?;
 
     let mut builder = None;
 
     for (block, report, source) in reports {
-        let (Some(block), Some(storage)) =
-            (mappings.block(block), mappings.storage(report.storage()))
-        else {
+        let (Some(block), Some(storage)) = (mappings.block(block), mappings.storage(report.storage())) else {
             continue;
         };
 
-        let builder = builder.get_or_insert_with(|| {
-            MirUnitBuilder::for_expansion(MirConstructionCapability::obtain(), &unit)
-        });
+        let builder =
+            builder.get_or_insert_with(|| MirUnitBuilder::for_expansion(MirConstructionCapability::obtain(), &unit));
 
         let destination = MirPlace::new(storage, [], report.ty());
 

@@ -57,9 +57,7 @@ pub struct CodegenReachabilityBuilder {
 
 impl CodegenReachabilityBuilder {
     /// Creates a graph builder from one or more requested roots.
-    pub fn try_new(
-        roots: impl IntoIterator<Item = CodegenInstanceKey>,
-    ) -> Result<Self, CodegenReachabilityBuildError> {
+    pub fn try_new(roots: impl IntoIterator<Item = CodegenInstanceKey>) -> Result<Self, CodegenReachabilityBuildError> {
         let roots: BTreeSet<_> = roots.into_iter().collect();
 
         if roots.is_empty() {
@@ -95,17 +93,10 @@ impl CodegenReachabilityBuilder {
             .map(|instance| (instance.key().clone(), instance.clone()))
             .collect::<BTreeMap<_, _>>();
 
-        let external = existing
-            .external_instances()
-            .iter()
-            .cloned()
-            .collect::<BTreeSet<_>>();
+        let external = existing.external_instances().iter().cloned().collect::<BTreeSet<_>>();
 
-        let pending = roots
-            .iter()
-            .filter(|key| !instances.contains_key(*key) && !external.contains(*key))
-            .cloned()
-            .collect();
+        let pending =
+            roots.iter().filter(|key| !instances.contains_key(*key) && !external.contains(*key)).cloned().collect();
 
         Ok(Self {
             roots,
@@ -126,10 +117,7 @@ impl CodegenReachabilityBuilder {
     }
 
     /// Publishes one demanded instance and discovers its unresolved dependencies.
-    pub fn push_instance(
-        &mut self,
-        instance: CodegenInstance,
-    ) -> Result<(), CodegenReachabilityBuildError> {
+    pub fn push_instance(&mut self, instance: CodegenInstance) -> Result<(), CodegenReachabilityBuildError> {
         let key = instance.key().clone();
 
         if self.instances.contains_key(&key) {
@@ -158,10 +146,7 @@ impl CodegenReachabilityBuilder {
     }
 
     /// Marks one demanded bodyless definition as an external leaf.
-    pub fn push_external(
-        &mut self,
-        key: CodegenInstanceKey,
-    ) -> Result<(), CodegenReachabilityBuildError> {
+    pub fn push_external(&mut self, key: CodegenInstanceKey) -> Result<(), CodegenReachabilityBuildError> {
         if self.instances.contains_key(&key) || !self.external.insert(key.clone()) {
             return Err(CodegenReachabilityBuildError::DuplicateInstance);
         }
@@ -216,8 +201,8 @@ mod tests {
         let source_key = CodegenInstanceKey::non_generic(&source_mir);
         let host_key = CodegenInstanceKey::non_generic(&host_mir);
 
-        let source = CodegenInstance::try_new(source_key.clone(), source_mir, [])
-            .expect("source test instance must validate");
+        let source =
+            CodegenInstance::try_new(source_key.clone(), source_mir, []).expect("source test instance must validate");
 
         let host = CodegenInstance::try_new(
             host_key.clone(),
@@ -226,28 +211,19 @@ mod tests {
         )
         .expect("host test instance must validate");
 
-        let mut source_builder = CodegenReachabilityBuilder::try_new([source_key.clone()])
-            .expect("source root must validate");
+        let mut source_builder =
+            CodegenReachabilityBuilder::try_new([source_key.clone()]).expect("source root must validate");
 
-        assert_eq!(
-            source_builder.take_frontier().as_ref(),
-            std::slice::from_ref(&source_key)
-        );
+        assert_eq!(source_builder.take_frontier().as_ref(), std::slice::from_ref(&source_key));
 
-        source_builder
-            .push_instance(source)
-            .expect("source is demanded");
+        source_builder.push_instance(source).expect("source is demanded");
 
         let source_graph = source_builder.finish().expect("source graph closes");
 
         let mut host_builder =
-            CodegenReachabilityBuilder::try_extend(&source_graph, [host_key.clone()])
-                .expect("host root must validate");
+            CodegenReachabilityBuilder::try_extend(&source_graph, [host_key.clone()]).expect("host root must validate");
 
-        assert_eq!(
-            host_builder.take_frontier().as_ref(),
-            std::slice::from_ref(&host_key)
-        );
+        assert_eq!(host_builder.take_frontier().as_ref(), std::slice::from_ref(&host_key));
 
         host_builder.push_instance(host).expect("host is demanded");
         assert!(host_builder.take_frontier().is_empty());
@@ -286,17 +262,11 @@ mod tests {
             panic!("test root must validate");
         };
 
-        assert_eq!(
-            builder.take_frontier().as_ref(),
-            std::slice::from_ref(&first_key)
-        );
+        assert_eq!(builder.take_frontier().as_ref(), std::slice::from_ref(&first_key));
 
         assert_eq!(builder.push_instance(first), Ok(()));
 
-        assert_eq!(
-            builder.take_frontier().as_ref(),
-            std::slice::from_ref(&second_key)
-        );
+        assert_eq!(builder.take_frontier().as_ref(), std::slice::from_ref(&second_key));
 
         assert_eq!(builder.push_instance(second), Ok(()));
         assert!(builder.take_frontier().is_empty());
@@ -315,11 +285,9 @@ mod tests {
         let mir = test_mir_unit(4);
         let key = CodegenInstanceKey::non_generic(&mir);
 
-        let Ok(instance) = CodegenInstance::try_new(
-            key.clone(),
-            mir,
-            [CodegenInstanceDependency::definition(key.clone())],
-        ) else {
+        let Ok(instance) =
+            CodegenInstance::try_new(key.clone(), mir, [CodegenInstanceDependency::definition(key.clone())])
+        else {
             panic!("recursive test instance must validate");
         };
 
@@ -357,9 +325,7 @@ mod tests {
             panic!("second test instance must validate");
         };
 
-        let Ok(mut builder) =
-            CodegenReachabilityBuilder::try_new([first.key().clone(), second.key().clone()])
-        else {
+        let Ok(mut builder) = CodegenReachabilityBuilder::try_new([first.key().clone(), second.key().clone()]) else {
             panic!("test roots must validate");
         };
 
@@ -392,15 +358,9 @@ mod tests {
             panic!("test root must validate");
         };
 
-        assert_eq!(
-            builder.push_instance(instance.clone()),
-            Err(CodegenReachabilityBuildError::InstanceWasNotDemanded)
-        );
+        assert_eq!(builder.push_instance(instance.clone()), Err(CodegenReachabilityBuildError::InstanceWasNotDemanded));
 
-        assert_eq!(
-            builder.finish(),
-            Err(CodegenReachabilityBuildError::Incomplete)
-        );
+        assert_eq!(builder.finish(), Err(CodegenReachabilityBuildError::Incomplete));
     }
 
     #[test]

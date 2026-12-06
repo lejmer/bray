@@ -1,14 +1,11 @@
 use bray_syntax::{
-    MatchArmSyntax, MatchBodySyntax, MatchBodySyntaxBuilder, MatchExpressionSyntax,
-    MatchSubjectSyntax, SyntaxKind,
+    MatchArmSyntax, MatchBodySyntax, MatchBodySyntaxBuilder, MatchExpressionSyntax, MatchSubjectSyntax, SyntaxKind,
 };
 
 use crate::parser::state::Parser;
 
 impl Parser {
-    pub(in crate::parser::expression) fn parse_match_expression(
-        &mut self,
-    ) -> MatchExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_match_expression(&mut self) -> MatchExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = MatchExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -31,10 +28,7 @@ impl Parser {
 
         builder.push_expression(self.parse_expression_until(&mut at_subject_boundary));
 
-        self.recover_until_predicate(
-            &mut builder,
-            Parser::at_expression_before_block_recovery_boundary,
-        );
+        self.recover_until_predicate(&mut builder, Parser::at_expression_before_block_recovery_boundary);
 
         builder.build()
     }
@@ -43,11 +37,9 @@ impl Parser {
         let start = self.peek().full_range().start();
         let mut builder = MatchBodySyntax::builder(self.syntax_source(), start);
 
-        self.parse_braced_body_contents(
-            &mut builder,
-            Parser::at_match_body_missing_boundary,
-            |parser, builder| parser.parse_match_arms(builder),
-        );
+        self.parse_braced_body_contents(&mut builder, Parser::at_match_body_missing_boundary, |parser, builder| {
+            parser.parse_match_arms(builder)
+        });
 
         builder.build()
     }
@@ -102,9 +94,7 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::DiagnosticKind;
-    use bray_syntax::{
-        ExpressionSyntax, MatchArmSyntax, MatchBodySyntax, MatchExpressionSyntax, SyntaxText,
-    };
+    use bray_syntax::{ExpressionSyntax, MatchArmSyntax, MatchBodySyntax, MatchExpressionSyntax, SyntaxText};
 
     use crate::parser::expression::test_support::parse_expression_to_eof_for_test;
     use crate::test_support::diagnostic_kinds;
@@ -128,24 +118,15 @@ mod tests {
 
     #[test]
     fn parser_recovers_bad_match_body_tokens_before_later_arms() {
-        let (expression, diagnostics) =
-            parse_expression_to_eof_for_test("match value { $ case item { yield item; } }");
+        let (expression, diagnostics) = parse_expression_to_eof_for_test("match value { $ case item { yield item; } }");
 
         let match_expression = first_match_expression(&expression);
 
-        let skipped = match_expression
-            .match_body()
-            .skipped_syntax()
-            .collect::<Vec<_>>();
+        let skipped = match_expression.match_body().skipped_syntax().collect::<Vec<_>>();
 
         assert_eq!(match_expression.match_body().match_arms().count(), 1);
 
-        assert!(
-            skipped
-                .iter()
-                .any(|skipped_syntax| skipped_syntax.full_text().contains('$')),
-            "{skipped:?}"
-        );
+        assert!(skipped.iter().any(|skipped_syntax| skipped_syntax.full_text().contains('$')), "{skipped:?}");
 
         let diagnostic_kinds = diagnostic_kinds(&diagnostics);
 
@@ -162,10 +143,7 @@ mod tests {
         assert_eq!(match_expression.match_body().match_arms().count(), 1);
         assert_eq!(match_expression.match_body().skipped_syntax().count(), 1);
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
@@ -193,8 +171,7 @@ mod tests {
 
     #[test]
     fn parser_reports_missing_match_arm_body_without_consuming_match_body_close() {
-        let (expression, diagnostics) =
-            parse_expression_to_eof_for_test("match value { case item }");
+        let (expression, diagnostics) = parse_expression_to_eof_for_test("match value { case item }");
 
         let match_expression = first_match_expression(&expression);
         let match_body = match_expression.match_body();
@@ -207,16 +184,12 @@ mod tests {
         assert!(block_expression.open_brace_token().is_missing());
         assert!(block_expression.close_brace_token().is_missing());
 
-        assert_eq!(
-            diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
     }
 
     #[test]
     fn parser_keeps_bare_case_patterns_separate_from_arm_bodies() {
-        let (expression, diagnostics) =
-            parse_expression_to_eof_for_test("match value { case item { yield item; } }");
+        let (expression, diagnostics) = parse_expression_to_eof_for_test("match value { case item { yield item; } }");
 
         let match_expression = first_match_expression(&expression);
         let match_body = match_expression.match_body();

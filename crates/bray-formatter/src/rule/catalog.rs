@@ -1,6 +1,4 @@
-use super::descriptor::{
-    FormatterDecision, FormatterDependency, FormatterParameter, FormatterRuleDescriptor,
-};
+use super::descriptor::{FormatterDecision, FormatterDependency, FormatterParameter, FormatterRuleDescriptor};
 
 macro_rules! rules {
     ($($rule:ident, $name:literal, $description:literal, $default:literal, $order:literal,

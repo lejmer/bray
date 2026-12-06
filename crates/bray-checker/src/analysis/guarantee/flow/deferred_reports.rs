@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundCallStorage, BoundDependencyRequirementKind, BoundDependencySubject,
-    CallReportOutput, ReportDependencies,
+    BoundCallStorage, BoundDependencyRequirementKind, BoundDependencySubject, CallReportOutput, ReportDependencies,
     StorageReferenceStep, StorageTarget,
 };
 use bray_symbols::{
@@ -11,9 +10,9 @@ use bray_symbols::{
 };
 
 use super::ExecutionFlowDomain;
-use bray_bound_tree::StorageDeferredProducer;
 use crate::execution_guarantees::{ExecutionDeferredInvocation, FrameReportOwner};
 use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionCondition, ValueName};
+use bray_bound_tree::StorageDeferredProducer;
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis) fn frame_storage_outcomes(
@@ -33,9 +32,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn bind_carried_report_support(&self, candidate: &mut ExecutionDeferredInvocation) {
-        let Some(callee) = candidate.callee.as_deref() else { return; };
+        let Some(callee) = candidate.callee.as_deref() else {
+            return;
+        };
 
-        let Some(body) = self.dependencies.frame_callees().get(callee) else { return; };
+        let Some(body) = self.dependencies.frame_callees().get(callee) else {
+            return;
+        };
 
         let entry = Arc::make_mut(&mut candidate.entry);
         let summary = &body.summary;
@@ -51,20 +54,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for (index, row) in summary.captured_values().iter().enumerate() {
             if let Some(report) = &row.report {
-                candidate.reports.entry(FrameReportOwner::Boundary(CallReportOutput::DeferredCompleted))
-                    .or_default().insert(Some(index), Arc::new(bind(report)));
+                candidate
+                    .reports
+                    .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredCompleted))
+                    .or_default()
+                    .insert(Some(index), Arc::new(bind(report)));
             }
 
             for payload in row.report_payloads.iter() {
-                candidate.reports.entry(FrameReportOwner::Payload(payload.destination.clone()))
-                    .or_default().insert(Some(index), Arc::new(bind(&payload.requirements)));
+                candidate
+                    .reports
+                    .entry(FrameReportOwner::Payload(payload.destination.clone()))
+                    .or_default()
+                    .insert(Some(index), Arc::new(bind(&payload.requirements)));
             }
         }
 
         for (index, row) in summary.failure_outcomes().into_iter().flatten().enumerate() {
             if let Some(report) = &row.report {
-                candidate.reports.entry(FrameReportOwner::Boundary(CallReportOutput::DeferredAbnormal(row.kind)))
-                    .or_default().insert(Some(index), Arc::new(bind(report)));
+                candidate
+                    .reports
+                    .entry(FrameReportOwner::Boundary(CallReportOutput::DeferredAbnormal(row.kind)))
+                    .or_default()
+                    .insert(Some(index), Arc::new(bind(report)));
             }
         }
     }
@@ -75,7 +87,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         candidate: &ExecutionDeferredInvocation,
         proof: &crate::execution_guarantees::ExecutionProof<'_>,
         frame: BoundDependencySubject,
-        mut visit: impl FnMut(&BoundCallStorage, &DependencySubject, Option<BoundDependencySubject>, BoundDependencyRequirementKind),
+        mut visit: impl FnMut(
+            &BoundCallStorage,
+            &DependencySubject,
+            Option<BoundDependencySubject>,
+            BoundDependencyRequirementKind,
+        ),
     ) {
         let prepared = if let Some(site) = source.local() {
             self.dependencies.calls().get(&site).and_then(|call| Some((call.storage(), call.deferred_template()?)))
@@ -87,16 +104,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             })
         };
 
-        let Some((storage, execution)) = prepared else { return; };
+        let Some((storage, execution)) = prepared else {
+            return;
+        };
 
         let values = self.request.semantic_values();
         let captured_proof = self.proofs.ordinary_proof(&candidate.entry.assumptions);
 
-        let guard_possible = |subject: &DependencySubject, reference: bool, condition: &ExecutionCondition, required| {
-            proof.can_assume(condition, required)
-                && (reference || storage.subject(subject).is_some_and(|(_, path)| !path.steps().is_empty())
-                    || captured_proof.can_assume(condition, required))
-        };
+        let guard_possible =
+            |subject: &DependencySubject, reference: bool, condition: &ExecutionCondition, required| {
+                proof.can_assume(condition, required)
+                    && (reference
+                        || storage.subject(subject).is_some_and(|(_, path)| !path.steps().is_empty())
+                        || captured_proof.can_assume(condition, required))
+            };
 
         let selected = |subject: &DependencySubject| {
             let ordinal = subject.subject_root().input_ordinal(candidate.has_receiver())?;
@@ -116,9 +137,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         let value = selected(subject)?;
 
                         self.frame_requirement_subject(&value, *kind).or_else(|| {
-                            (!value.is_reference() && matches!(kind, DependencyRequirementKind::StorageAlive
-                                | DependencyRequirementKind::StorageInitialized | DependencyRequirementKind::ValueDependencies))
-                                .then_some(frame)
+                            (!value.is_reference()
+                                && matches!(
+                                    kind,
+                                    DependencyRequirementKind::StorageAlive
+                                        | DependencyRequirementKind::StorageInitialized
+                                        | DependencyRequirementKind::ValueDependencies
+                                ))
+                            .then_some(frame)
                         })
                     });
 
@@ -127,37 +153,54 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 DependencyRequirement::Guarded(guarded) => {
                     let excluded = match guarded.guard() {
                         DependencyGuard::NullablePresent(subject) => selected(subject).is_some_and(|value| {
-                            storage.subject(subject).and_then(|(ty, _)| {
-                                crate::execution_guarantees::pattern_value(values, ty, bray_bound_tree::PatternPredicate::NullableAbsent)
-                            }).is_some_and(|(operator, absent)| {
-                                let reference = value.is_reference();
-                                let condition = ExecutionCondition::pattern(value, operator, absent);
+                            storage
+                                .subject(subject)
+                                .and_then(|(ty, _)| {
+                                    crate::execution_guarantees::pattern_value(
+                                        values,
+                                        ty,
+                                        bray_bound_tree::PatternPredicate::NullableAbsent,
+                                    )
+                                })
+                                .is_some_and(|(operator, absent)| {
+                                    let reference = value.is_reference();
+                                    let condition = ExecutionCondition::pattern(value, operator, absent);
 
-                                !guard_possible(subject, reference, &condition, false)
-                            })
+                                    !guard_possible(subject, reference, &condition, false)
+                                })
                         }),
-                        DependencyGuard::ActiveUnionVariant { subject, variant } => selected(subject)
-                            .is_some_and(|value| {
+                        DependencyGuard::ActiveUnionVariant { subject, variant } => {
+                            selected(subject).is_some_and(|value| {
                                 let reference = value.is_reference();
                                 let condition = value.matches_variant(*variant);
 
                                 !guard_possible(subject, reference, &condition, true)
-                            }),
+                            })
+                        }
                     };
 
-                    if !excluded { pending.extend(guarded.requirements()); }
+                    if !excluded {
+                        pending.extend(guarded.requirements());
+                    }
                 }
                 _ => {}
             }
         }
     }
 
-    fn frame_requirement_subject(&self, value: &ExecutionCondition, kind: DependencyRequirementKind) -> Option<BoundDependencySubject> {
+    fn frame_requirement_subject(
+        &self,
+        value: &ExecutionCondition,
+        kind: DependencyRequirementKind,
+    ) -> Option<BoundDependencySubject> {
         let storage = value.inline_captured_storage()?;
         let loan = storage.binding()?.borrow_capability().map(BoundDependencySubject::BorrowCapability);
 
-        if matches!(kind, DependencyRequirementKind::BorrowCapabilityActive(_) | DependencyRequirementKind::ExclusiveMutationAuthority)
-            || kind == DependencyRequirementKind::StorageAlive && loan.is_some()
+        if matches!(
+            kind,
+            DependencyRequirementKind::BorrowCapabilityActive(_)
+                | DependencyRequirementKind::ExclusiveMutationAuthority
+        ) || kind == DependencyRequirementKind::StorageAlive && loan.is_some()
         {
             return loan;
         }
@@ -178,50 +221,54 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> ReportDependencies {
         let mut support = ReportDependencies::default();
 
-        let mapped = crate::dependency::map_requirements::<std::convert::Infallible>(requirements, &mut |subject, kind, _| {
-            let root = subject.subject_root();
+        let mapped =
+            crate::dependency::map_requirements::<std::convert::Infallible>(requirements, &mut |subject, kind, _| {
+                let root = subject.subject_root();
 
-            let Some(ordinal) = root.input_ordinal(has_receiver) else {
-                support.subjects.extend(BoundDependencySubject::from_static_root(self.request.semantic_values(), root));
+                let Some(ordinal) = root.input_ordinal(has_receiver) else {
+                    support
+                        .subjects
+                        .extend(BoundDependencySubject::from_static_root(self.request.semantic_values(), root));
 
-                return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
-            };
+                    return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
+                };
 
-            let argument = ValueName::argument(ordinal).value_in(&entry.arguments);
+                let argument = ValueName::argument(ordinal).value_in(&entry.arguments);
 
-            let Some(argument) = argument else {
-                return Ok(vec![evaluation_requirement(kind)]);
-            };
+                let Some(argument) = argument else {
+                    return Ok(vec![evaluation_requirement(kind)]);
+                };
 
-            let selected = frame_support_value(storage, subject, &argument);
-            let selected = selected.as_ref().unwrap_or(&argument);
-            let captured = selected.inline_captured_storage();
-            let mut portable = Vec::new();
-            let mut known = false;
+                let selected = frame_support_value(storage, subject, &argument);
+                let selected = selected.as_ref().unwrap_or(&argument);
+                let captured = selected.inline_captured_storage();
+                let mut portable = Vec::new();
+                let mut known = false;
 
-            if let Some(capture) = captured {
-                for dependencies in capture.dependency_support() {
-                    support.subjects.extend(dependencies.subjects.iter().copied());
-                    support.storage.extend(dependencies.storage.iter().copied());
-                    portable.extend(dependencies.requirements.iter().cloned());
-                    known = true;
-                }
-
-                if let Some(regions) = capture.address_regions() {
-                    for target in &regions {
-                        self.retain_frame_support(&mut support, target);
+                if let Some(capture) = captured {
+                    for dependencies in capture.dependency_support() {
+                        support.subjects.extend(dependencies.subjects.iter().copied());
+                        support.storage.extend(dependencies.storage.iter().copied());
+                        portable.extend(dependencies.requirements.iter().cloned());
+                        known = true;
                     }
+
+                    if let Some(regions) = capture.address_regions() {
+                        for target in &regions {
+                            self.retain_frame_support(&mut support, target);
+                        }
+                    }
+
+                    known |= capture.binding().is_some_and(|binding| binding.whole_complete());
                 }
 
-                known |= capture.binding().is_some_and(|binding| binding.whole_complete());
-            }
+                if !known || kind != DependencyRequirementKind::ValueDependencies && !selected.is_reference() {
+                    portable.push(evaluation_requirement(kind));
+                }
 
-            if !known || kind != DependencyRequirementKind::ValueDependencies && !selected.is_reference() {
-                portable.push(evaluation_requirement(kind));
-            }
-
-            Ok(portable)
-        }).expect("captured frame requirements preserve checked variable bindings");
+                Ok(portable)
+            })
+            .expect("captured frame requirements preserve checked variable bindings");
 
         support.requirements.extend(mapped);
 
@@ -229,7 +276,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn retain_frame_support(&self, support: &mut ReportDependencies, target: &StorageTarget) {
-        let Some(path) = target.inline_state_path() else { return; };
+        let Some(path) = target.inline_state_path() else {
+            return;
+        };
 
         support.subjects.insert(BoundDependencySubject::Storage(path.root));
 

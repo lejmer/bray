@@ -38,16 +38,8 @@ pub struct CheckedControlFlow {
 
 impl CheckedControlFlow {
     /// Creates a durable control-flow result for one exact bound unit.
-    pub const fn new(
-        unit: BoundUnitId,
-        kind: BoundUnitKind,
-        completion: ControlCompletion,
-    ) -> Self {
-        Self {
-            unit,
-            kind,
-            completion,
-        }
+    pub const fn new(unit: BoundUnitId, kind: BoundUnitKind, completion: ControlCompletion) -> Self {
+        Self { unit, kind, completion }
     }
 
     /// Returns the exact bound unit this result describes.

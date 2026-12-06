@@ -4,26 +4,19 @@ use std::process::Command;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::core::{
-    inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts,
-    require_evidence,
+    inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts, require_evidence,
 };
 use super::fixtures::PRODUCT_NAME;
 use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixtures};
 
 const STATIC_STORAGE_FIXTURE: &str = "xtask/fixtures/native-execution/static-storage.bray";
-const STATIC_STORAGE_CONTRIBUTION: &str =
-    "xtask/fixtures/native-execution/static-storage-contribution.bray";
+const STATIC_STORAGE_CONTRIBUTION: &str = "xtask/fixtures/native-execution/static-storage-contribution.bray";
 const STATIC_CLEANUP_FAILURE: &str = "xtask/fixtures/native-execution/static-cleanup-failure.bray";
 const STATIC_STORAGE_HOST: &str = "xtask/fixtures/native-execution/static-storage-host.c";
-const STATIC_STORAGE_ARCHIVE_CONSUMER: &str =
-    "xtask/fixtures/native-execution/static-storage-archive-consumer.bray";
+const STATIC_STORAGE_ARCHIVE_CONSUMER: &str = "xtask/fixtures/native-execution/static-storage-archive-consumer.bray";
 const ARCHIVE_PACKAGE: &str = "fixture.storage";
 
-pub(super) fn audit_static_storage(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
-) -> Result<(), String> {
+pub(super) fn audit_static_storage(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
     audit_repeatable_fixtures(
         root,
         target,
@@ -34,7 +27,8 @@ pub(super) fn audit_static_storage(
             42,
             "dependency-ordered exact-thread cleanup",
             &["bray.static.host."],
-        ).with_stdout("consumer\nprovider\n"),
+        )
+        .with_stdout("consumer\nprovider\n"),
     )?;
 
     audit_repeatable_fixtures(
@@ -177,15 +171,7 @@ fn audit_library_host(
         ],
     )?;
 
-    reject_evidence(
-        &report,
-        &[
-            "SHARED_COUNTER",
-            "THREAD_ANSWER",
-            "GENERIC_VALUE",
-            "ZERO_VALUE",
-        ],
-    )?;
+    reject_evidence(&report, &["SHARED_COUNTER", "THREAD_ANSWER", "GENERIC_VALUE", "ZERO_VALUE"])?;
 
     let control = report_symbol(&report, target, "bray_product_host_control_", None)?;
 
@@ -211,14 +197,8 @@ fn audit_library_host(
         },
     )?;
 
-    let harness = compile_fixture(
-        root,
-        target,
-        runtime,
-        loaded.path(),
-        STATIC_STORAGE_HOST,
-        TargetOutputKind::Executable,
-    )?;
+    let harness =
+        compile_fixture(root, target, runtime, loaded.path(), STATIC_STORAGE_HOST, TargetOutputKind::Executable)?;
 
     let command = subprocess::Exec::cmd(&harness)
         .args([&first_copy, &second_copy])
@@ -236,11 +216,7 @@ fn audit_library_host(
 }
 
 fn thread_static_identities(output: &Path, package: &str) -> Result<[String; 2], String> {
-    let artifact = published_library(
-        output,
-        package,
-        bray_emitter::ArtifactKind::PackageImplementation,
-    )?;
+    let artifact = published_library(output, package, bray_emitter::ArtifactKind::PackageImplementation)?;
 
     let implementation = bray_package_interface::PackageArtifactInput::file(artifact.path(), None)
         .load_implementation()
@@ -268,10 +244,7 @@ fn thread_static_identities(output: &Path, package: &str) -> Result<[String; 2],
         return Err("static fixture must own exactly two thread-local statics".to_owned());
     };
 
-    Ok([
-        bray_base::lowercase_hex(&answer.identity()),
-        bray_base::lowercase_hex(&cleanup.identity()),
-    ])
+    Ok([bray_base::lowercase_hex(&answer.identity()), bray_base::lowercase_hex(&cleanup.identity())])
 }
 
 pub(super) fn build_library(
@@ -304,9 +277,7 @@ pub(super) fn build_library(
     command.arg(runtime).args(["--output"]);
     command.arg(output);
 
-    command
-        .arg("--standard-library-root")
-        .arg(crate::runtime_artifact::standard_library_directory(root, target));
+    command.arg("--standard-library-root").arg(crate::runtime_artifact::standard_library_directory(root, target));
 
     command.args([
         "--artifact",
@@ -322,28 +293,14 @@ pub(super) fn build_library(
     }
 
     if let Some(dependency) = dependency {
-        command.args([
-            "--dependency-product",
-            &format!("{ARCHIVE_PACKAGE}/{PRODUCT_NAME}"),
-        ]);
+        command.args(["--dependency-product", &format!("{ARCHIVE_PACKAGE}/{PRODUCT_NAME}")]);
 
         for (argument, kind) in [
-            (
-                "--dependency-interface",
-                bray_emitter::ArtifactKind::PackageInterface,
-            ),
-            (
-                "--dependency-implementation",
-                bray_emitter::ArtifactKind::PackageImplementation,
-            ),
-            (
-                "--native-implementation",
-                bray_emitter::ArtifactKind::PackageNativeImplementation,
-            ),
+            ("--dependency-interface", bray_emitter::ArtifactKind::PackageInterface),
+            ("--dependency-implementation", bray_emitter::ArtifactKind::PackageImplementation),
+            ("--native-implementation", bray_emitter::ArtifactKind::PackageNativeImplementation),
         ] {
-            command
-                .arg(argument)
-                .arg(published_library(dependency, ARCHIVE_PACKAGE, kind)?.path());
+            command.arg(argument).arg(published_library(dependency, ARCHIVE_PACKAGE, kind)?.path());
         }
     }
 
@@ -360,10 +317,7 @@ pub(super) fn compile_fixture(
     source: &str,
     kind: TargetOutputKind,
 ) -> Result<PathBuf, String> {
-    let compiler = llvm_tool(
-        root,
-        bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver,
-    );
+    let compiler = llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver);
 
     let executable = output.join(
         TargetOutputName::for_native(target.object_format(), kind)
@@ -383,40 +337,27 @@ pub(super) fn compile_fixture(
         command.env(variable, output);
     }
 
-    let runtime_directory = runtime
-        .parent()
-        .expect("published runtime metadata has its package directory");
+    let runtime_directory = runtime.parent().expect("published runtime metadata has its package directory");
 
-    let implementation_name = TargetOutputName::for_native(
-        target.object_format(),
-        TargetOutputKind::PackageImplementation,
-    )
-    .file_name("runtime")
-    .expect("bootstrap implementation has its target artifact name");
+    let implementation_name =
+        TargetOutputName::for_native(target.object_format(), TargetOutputKind::PackageImplementation)
+            .file_name("runtime")
+            .expect("bootstrap implementation has its target artifact name");
 
-    let implementation = bray_package_interface::PackageArtifactInput::file(
-        runtime_directory.join(implementation_name),
-        None,
-    )
-    .load_implementation()
-    .map_err(|error| format!("could not load resident bootstrap implementation: {error:?}"))?;
+    let implementation =
+        bray_package_interface::PackageArtifactInput::file(runtime_directory.join(implementation_name), None)
+            .load_implementation()
+            .map_err(|error| format!("could not load resident bootstrap implementation: {error:?}"))?;
 
-    let standard_library = xtask::workspace::cargo_target(root)
-        .join("runtime-bootstrap-standard-library")
-        .join(target.as_str());
+    let standard_library =
+        xtask::workspace::cargo_target(root).join("runtime-bootstrap-standard-library").join(target.as_str());
 
-    let (inputs, links) = crate::native_package::standard_library_inputs(
-        &[implementation],
-        target,
-        &standard_library,
-        [],
-        output,
-    )?;
+    let (inputs, links) =
+        crate::native_package::standard_library_inputs(&[implementation], target, &standard_library, [], output)?;
 
-    let archive =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-            .file_name("bray_runtime_bootstrap")
-            .expect("resident bootstrap archive has its target artifact name");
+    let archive = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+        .file_name("bray_runtime_bootstrap")
+        .expect("resident bootstrap archive has its target artifact name");
 
     command
         .arg(format!("--target={}", target.as_str()))
@@ -464,15 +405,9 @@ pub(super) fn compile_fixture(
         }
     }
 
-    if matches!(
-        target,
-        NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu
-    ) {
+    if matches!(target, NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu) {
         command.args(["-ldl", "-pthread"]);
-    } else if matches!(
-        target,
-        NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs
-    ) {
+    } else if matches!(target, NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs) {
         command.arg("-pthread");
     }
 
@@ -485,16 +420,11 @@ pub(super) fn shared_library_path(
     output: &Path,
     target: NativeTarget,
 ) -> Result<bray_emitter::PublishedArtifact, String> {
-    let path = published_library(
-        output,
-        "command.line",
-        bray_emitter::ArtifactKind::SharedLibrary,
-    )?;
+    let path = published_library(output, "command.line", bray_emitter::ArtifactKind::SharedLibrary)?;
 
-    let expected =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::SharedLibrary)
-            .file_name(PRODUCT_NAME)
-            .ok_or_else(|| "native static-host shared-library name is invalid".to_owned())?;
+    let expected = TargetOutputName::for_native(target.object_format(), TargetOutputKind::SharedLibrary)
+        .file_name(PRODUCT_NAME)
+        .ok_or_else(|| "native static-host shared-library name is invalid".to_owned())?;
 
     if path.path().file_name() != Some(expected.as_ref()) {
         return Err("native static-host shared-library name is inconsistent".to_owned());
@@ -531,16 +461,9 @@ fn report_symbol<'report>(
     excluded_fragment: Option<&str>,
 ) -> Result<&'report str, String> {
     let symbol = report.lines().find_map(|line| {
-        let name = line
-            .trim()
-            .strip_prefix("Name: ")?
-            .split_whitespace()
-            .next()?;
+        let name = line.trim().strip_prefix("Name: ")?.split_whitespace().next()?;
 
-        let name = if matches!(
-            target,
-            NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs
-        ) {
+        let name = if matches!(target, NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs) {
             name.strip_prefix('_').unwrap_or(name)
         } else {
             name

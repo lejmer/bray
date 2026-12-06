@@ -24,11 +24,7 @@ impl PathSyntax {
     pub(crate) fn from_green(source: SourceSnapshot, node: GreenNode, start: TextSize) -> Self {
         assert_eq!(node.kind(), SyntaxKind::Path);
 
-        Self {
-            source,
-            node,
-            start,
-        }
+        Self { source, node, start }
     }
 
     pub(crate) fn into_green(self) -> GreenNode {
@@ -63,16 +59,12 @@ impl PathSyntax {
 
     /// Returns identifier tokens in source order.
     pub fn identifier_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node
-            .syntax_tokens(self.start)
-            .filter(|token| token.kind() == SyntaxKind::IdentifierToken)
+        self.node.syntax_tokens(self.start).filter(|token| token.kind() == SyntaxKind::IdentifierToken)
     }
 
     /// Returns dot tokens in source order.
     pub fn dot_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node
-            .syntax_tokens(self.start)
-            .filter(|token| token.kind() == SyntaxKind::DotToken)
+        self.node.syntax_tokens(self.start).filter(|token| token.kind() == SyntaxKind::DotToken)
     }
 
     /// Returns descendant syntax tokens in source order.
@@ -148,11 +140,7 @@ impl PathSyntaxBuilder {
 
     /// Appends an identifier token in source order.
     pub fn push_identifier_token(&mut self, token: SyntaxToken) {
-        require_token_kind(
-            token.kind(),
-            SyntaxKind::IdentifierToken,
-            "path.identifier_token",
-        );
+        require_token_kind(token.kind(), SyntaxKind::IdentifierToken, "path.identifier_token");
 
         self.push_token(token);
     }
@@ -185,8 +173,6 @@ impl PathSyntaxBuilder {
 
 impl fmt::Debug for PathSyntaxBuilder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PathSyntaxBuilder")
-            .finish_non_exhaustive()
+        formatter.debug_struct("PathSyntaxBuilder").finish_non_exhaustive()
     }
 }

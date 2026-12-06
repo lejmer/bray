@@ -18,28 +18,12 @@ const NUMERIC_ROLES: [RuntimeAbiRole; 4] = [
 #[test]
 fn numeric_runtime_roles_require_one_opaque_entry_authority() {
     for (declarations, requirement, expected) in [
-        (
-            "trusted predicate ready();",
-            "requires(trusted ready())",
-            true,
-        ),
+        ("trusted predicate ready();", "requires(trusted ready())", true),
         ("trusted predicate ready();", "", false),
-        (
-            "trusted predicate ready(); trusted predicate other();",
-            "requires(trusted ready(), trusted other())",
-            false,
-        ),
+        ("trusted predicate ready(); trusted predicate other();", "requires(trusted ready(), trusted other())", false),
         ("predicate ready() = true;", "requires(ready())", false),
-        (
-            "trusted predicate ready<T>();",
-            "requires(trusted ready<u32>())",
-            false,
-        ),
-        (
-            "trusted predicate ready(value: u32);",
-            "requires(trusted ready(value = 0))",
-            false,
-        ),
+        ("trusted predicate ready<T>();", "requires(trusted ready<u32>())", false),
+        ("trusted predicate ready(value: u32);", "requires(trusted ready(value = 0))", false),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -78,42 +62,32 @@ fn numeric_runtime_roles_require_one_opaque_entry_authority() {
 fn numeric_records_and_native_signatures_agree_for_every_target() {
     // The production host already compiles the bootstrap numeric records.
     for target in bray_target::NativeTarget::ALL {
-        let compilation =
-            crate::compilation::trusted_contracts::production_host_compilation_for_target(
-                "module app;",
-                SelectedTarget::for_native(target),
-            );
+        let compilation = crate::compilation::trusted_contracts::production_host_compilation_for_target(
+            "module app;",
+            SelectedTarget::for_native(target),
+        );
 
         let values = compilation.semantic_value_store().expect("numeric values");
         let symbols = compilation.symbol_graph().expect("numeric symbols");
 
-        let records = [("RealBits", 16, vec![0]), ("ComplexBits", 32, vec![0, 16])].map(
-            |(name, size, offsets)| {
-                let definition = symbols
-                    .structures()
-                    .iter()
-                    .find(|symbol| {
-                        symbols
-                            .member_name(symbol.id().into())
-                            .is_some_and(|actual| actual.as_str() == name)
-                    })
-                    .expect("production numeric record");
+        let records = [("RealBits", 16, vec![0]), ("ComplexBits", 32, vec![0, 16])].map(|(name, size, offsets)| {
+            let definition = symbols
+                .structures()
+                .iter()
+                .find(|symbol| symbols.member_name(symbol.id().into()).is_some_and(|actual| actual.as_str() == name))
+                .expect("production numeric record");
 
-                let ty = crate::compilation::substitution::named_type(
-                    values,
-                    bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
-                )
-                .expect("numeric record type");
+            let ty = crate::compilation::substitution::named_type(
+                values,
+                bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
+            )
+            .expect("numeric record type");
 
-                (ty, size, offsets)
-            },
-        );
+            (ty, size, offsets)
+        });
 
-        let codegen_target = compilation
-            .selected_target()
-            .target()
-            .codegen_target()
-            .expect("numeric target supports code generation");
+        let codegen_target =
+            compilation.selected_target().target().codegen_target().expect("numeric target supports code generation");
 
         let mappings = compilation
             .codegen_types(
@@ -125,10 +99,7 @@ fn numeric_records_and_native_signatures_agree_for_every_target() {
             .expect("numeric record mappings");
 
         for (ty, size, offsets) in &records {
-            let mapping = mappings
-                .iter()
-                .find(|mapping| mapping.ty() == *ty)
-                .expect("numeric record mapping");
+            let mapping = mappings.iter().find(|mapping| mapping.ty() == *ty).expect("numeric record mapping");
 
             let layout = mapping.layout().expect("numeric record is sized");
 
@@ -139,14 +110,7 @@ fn numeric_records_and_native_signatures_agree_for_every_target() {
                 panic!("numeric C record must map to an aggregate");
             };
 
-            assert_eq!(
-                fields
-                    .iter()
-                    .map(|field| field.offset_bytes())
-                    .collect::<Vec<_>>(),
-                *offsets,
-                "{target:?}"
-            );
+            assert_eq!(fields.iter().map(|field| field.offset_bytes()).collect::<Vec<_>>(), *offsets, "{target:?}");
         }
 
         let width = compilation
@@ -166,11 +130,7 @@ fn numeric_records_and_native_signatures_agree_for_every_target() {
             let definition = symbols
                 .structures()
                 .iter()
-                .find(|symbol| {
-                    symbols
-                        .member_name(symbol.id().into())
-                        .is_some_and(|name| name.as_str() == record)
-                })
+                .find(|symbol| symbols.member_name(symbol.id().into()).is_some_and(|name| name.as_str() == record))
                 .expect("production numeric record");
 
             let record = crate::compilation::substitution::named_type(

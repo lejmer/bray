@@ -55,18 +55,26 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Vec<Effect> {
         let values = self.request.semantic_values();
 
-        self.resolve_effects(memory, storage, (effects, None, None),
-            || receiver.map(|target| (([]).into(), [target.clone()].into())), |subject, path, indirect| {
-            let start = self.cleanup_subject_root(receiver, subject)?;
+        self.resolve_effects(
+            memory,
+            storage,
+            (effects, None, None),
+            || receiver.map(|target| (([]).into(), [target.clone()].into())),
+            |subject, path, indirect| {
+                let start = self.cleanup_subject_root(receiver, subject)?;
 
-            if path.is_none() && !subject.projections().is_empty() { return None; }
+                if path.is_none() && !subject.projections().is_empty() {
+                    return None;
+                }
 
-            let reached_receiver = receiver_borrow_reached
-                && subject.subject_root() == DependencySubjectRoot::Receiver
-                && subject.projections().is_empty();
+                let reached_receiver = receiver_borrow_reached
+                    && subject.subject_root() == DependencySubjectRoot::Receiver
+                    && subject.projections().is_empty();
 
-            memory.reference_effect_targets(values, start, path, indirect && !reached_receiver)
-        }, |_, _, _, _| None)
+                memory.reference_effect_targets(values, start, path, indirect && !reached_receiver)
+            },
+            |_, _, _, _| None,
+        )
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn cleanup_subject_locations(
@@ -85,7 +93,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    fn cleanup_subject_root(&self, receiver: Option<&Target>, subject: &bray_symbols::DependencySubject) -> Option<Target> {
+    fn cleanup_subject_root(
+        &self,
+        receiver: Option<&Target>,
+        subject: &bray_symbols::DependencySubject,
+    ) -> Option<Target> {
         if subject.subject_root() == DependencySubjectRoot::Receiver {
             receiver.cloned()
         } else {
@@ -101,9 +113,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> (EffectOutcomes, EffectRows) {
         let storage = &self.input.lifecycle_storage[&call.lifecycle.call.callable];
 
-        let receiver_borrow_reached = crate::representation::borrow_target_type(
-            self.request.semantic_values(), call.lifecycle.call.receiver,
-        ).is_some();
+        let receiver_borrow_reached =
+            crate::representation::borrow_target_type(self.request.semantic_values(), call.lifecycle.call.receiver)
+                .is_some();
 
         let mut selection = SelectedEffectRows::new(!call.contract.captured_values().is_empty());
 
@@ -114,7 +126,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         selection.bind(call.contract.effect_outcomes(), |effect| {
-            self.resolve_cleanup_effects(memory, receiver, receiver_borrow_reached, std::slice::from_ref(effect), storage)
+            self.resolve_cleanup_effects(
+                memory,
+                receiver,
+                receiver_borrow_reached,
+                std::slice::from_ref(effect),
+                storage,
+            )
         })
     }
 
@@ -125,23 +143,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         identity: StorageMutation,
         operands: &CleanupOperands<'_>,
     ) -> (bool, bool, Vec<StoragePath>) {
-        let broadcasts = matches!(identity, StorageMutation::Cleanup(StorageCleanupAction {
-            kind: StorageCleanupActionKind::Broadcast, ..
-        }));
+        let broadcasts = matches!(
+            identity,
+            StorageMutation::Cleanup(StorageCleanupAction { kind: StorageCleanupActionKind::Broadcast, .. })
+        );
 
         let task_path = operands.task_path.as_deref();
 
         let inactive_broadcast = operands.inactive_captures.is_some()
             && broadcasts
-            && task_path.is_some_and(|path| {
-                memory.unexposed_storage(std::slice::from_ref(path), []).next().is_some()
-            });
+            && task_path.is_some_and(|path| memory.unexposed_storage(std::slice::from_ref(path), []).next().is_some());
 
         let frames = if broadcasts {
-            task_path
-                .into_iter()
-                .flat_map(|path| self.unexposed_deferred_paths(memory, execution, path))
-                .collect()
+            task_path.into_iter().flat_map(|path| self.unexposed_deferred_paths(memory, execution, path)).collect()
         } else {
             Vec::new()
         };
@@ -161,15 +175,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             CleanupMutation::Unchanged => Some(Cow::Borrowed(&[])),
             CleanupMutation::Recovery => None,
             CleanupMutation::Opaque { ty, .. } => Some(Cow::Owned(self.opaque_cleanup_effects(
-                memory, operands.receiver.as_ref(), *ty, operands.frame.as_deref(),
-                operands.inactive, &execution.ordinary_proof(),
+                memory,
+                operands.receiver.as_ref(),
+                *ty,
+                operands.frame.as_deref(),
+                operands.inactive,
+                &execution.ordinary_proof(),
             ))),
             CleanupMutation::Lifecycle(_) => {
-                let (outcomes, prefixes) = operands.lifecycle_effects.as_ref()
-                    .expect("lifecycle outcomes share one admitted receiver");
+                let (outcomes, prefixes) =
+                    operands.lifecycle_effects.as_ref().expect("lifecycle outcomes share one admitted receiver");
 
                 let effects = match identity {
-                    StorageMutation::CleanupFailure { kind, row, .. } => row.and_then(|row| prefixes.get(&StorageEffectRow::Abnormal(kind, row)))
+                    StorageMutation::CleanupFailure { kind, row, .. } => row
+                        .and_then(|row| prefixes.get(&StorageEffectRow::Abnormal(kind, row)))
                         .map_or_else(|| outcomes.failure(kind), Arc::as_ref),
                     StorageMutation::CleanupOutcome { row, .. } => prefixes[&StorageEffectRow::Normal(row)].as_ref(),
                     _ => outcomes.normal(),
@@ -180,21 +199,30 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    fn unexposed_deferred_paths(&self, memory: &State, execution: &crate::analysis::guarantee::ExecutionState,
+    fn unexposed_deferred_paths(
+        &self,
+        memory: &State,
+        execution: &crate::analysis::guarantee::ExecutionState,
         root: &bray_bound_tree::StoragePath,
     ) -> Vec<bray_bound_tree::StoragePath> {
         let mut pending = vec![(root.clone(), self.execution.storage_path_value(execution, root))];
         let mut frames = Vec::new();
 
         while let Some((path, value)) = pending.pop() {
-            if value.is_reference() { continue; }
+            if value.is_reference() {
+                continue;
+            }
 
             if value.deferred_value().is_some()
                 && memory.unexposed_storage(std::slice::from_ref(&path), []).next().is_some()
-            { frames.push(path.clone()); }
+            {
+                frames.push(path.clone());
+            }
 
             for projection in value.component_projections() {
-                if !bray_bound_tree::StorageProjection::remains_in_allocation(&[projection]) { continue; }
+                if !bray_bound_tree::StorageProjection::remains_in_allocation(&[projection]) {
+                    continue;
+                }
 
                 let mut child = path.clone();
 

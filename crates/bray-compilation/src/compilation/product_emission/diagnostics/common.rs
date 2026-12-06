@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm,
-    DiagnosticBag, DiagnosticEmissionFailure, DiagnosticId, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
+    DiagnosticEmissionFailure, DiagnosticId, DiagnosticKind, SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 use bray_target::TargetIdentity;
@@ -18,41 +18,26 @@ pub(super) fn emission_failure_diagnostic(
     product: &ProductIdentity,
     target: &TargetIdentity,
 ) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::EmissionFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
-    .with_arg(DiagnosticArg::emission_failure(failure.clone()))
+    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
+        .with_arg(DiagnosticArg::emission_failure(failure.clone()))
 }
 
 pub(super) const fn diagnostic_artifact(
     artifact: &bray_emitter::ArtifactId,
 ) -> bray_diagnostics::DiagnosticEmissionArtifact {
-    bray_diagnostics::DiagnosticEmissionArtifact::new(
-        artifact.kind().diagnostic_kind(),
-        artifact.ordinal(),
-    )
+    bray_diagnostics::DiagnosticEmissionArtifact::new(artifact.kind().diagnostic_kind(), artifact.ordinal())
 }
 
 pub(super) const fn diagnostic_backend_artifact(
     artifact: &bray_codegen::BackendArtifactId,
 ) -> bray_diagnostics::DiagnosticEmissionArtifact {
-    bray_diagnostics::DiagnosticEmissionArtifact::new(
-        artifact.kind().diagnostic_kind(),
-        artifact.ordinal(),
-    )
+    bray_diagnostics::DiagnosticEmissionArtifact::new(artifact.kind().diagnostic_kind(), artifact.ordinal())
 }
 
-pub(super) fn codegen_unit_identity(
-    unit: &bray_codegen::CodegenUnitKey,
-) -> DiagnosticArtifactDigest {
-    DiagnosticArtifactDigest::new(
-        DiagnosticArtifactDigestAlgorithm::Blake3,
-        unit.content_identity(),
-    )
+pub(super) fn codegen_unit_identity(unit: &bray_codegen::CodegenUnitKey) -> DiagnosticArtifactDigest {
+    DiagnosticArtifactDigest::new(DiagnosticArtifactDigestAlgorithm::Blake3, unit.content_identity())
 }
 
 pub(super) fn emission_artifact_diagnostic(
@@ -64,9 +49,7 @@ pub(super) fn emission_artifact_diagnostic(
     Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
-        .with_arg(DiagnosticArg::artifact_kind(
-            artifact.kind().diagnostic_kind(),
-        ))
+        .with_arg(DiagnosticArg::artifact_kind(artifact.kind().diagnostic_kind()))
         .with_arg(DiagnosticArg::artifact_ordinal(artifact.ordinal()))
 }
 
@@ -81,19 +64,15 @@ mod tests {
     #[test]
     fn capacity_failures_do_not_invent_source_locations_or_defect_guidance() {
         let product = ProductIdentity::try_new(
-            PackageIdentity::try_new("example.package")
-                .expect("fixture package identity must be valid"),
+            PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
             "application",
         )
         .expect("fixture product identity must be valid");
 
-        let target =
-            TargetIdentity::try_new("test-target").expect("fixture target identity must be valid");
+        let target = TargetIdentity::try_new("test-target").expect("fixture target identity must be valid");
 
         let diagnostic = emission_failure_diagnostic(
-            DiagnosticEmissionFailure::Evaluation(
-                DiagnosticEmissionEvaluationFailure::SemanticValueStoreCreate,
-            ),
+            DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticValueStoreCreate),
             &product,
             &target,
         );

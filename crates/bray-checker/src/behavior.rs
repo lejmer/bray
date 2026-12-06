@@ -1,8 +1,7 @@
 use bray_bound_tree::{
-    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallResult,
-    BoundCallableTarget, CheckedSemanticSelections, ConstructionTarget, ConversionTarget,
-    IndexTarget, OperatorTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion,
-    SelectedOperation, SemanticSelection,
+    BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallResult, BoundCallableTarget,
+    CheckedSemanticSelections, ConstructionTarget, ConversionTarget, IndexTarget, OperatorTarget, SelectedArgument,
+    SelectedConstructionInput, SelectedConversion, SelectedOperation, SemanticSelection,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::DefaultValueProvider;
@@ -21,13 +20,7 @@ where
         return CheckerOutcome::Cancelled;
     }
 
-    assert_unit_inputs(
-        request,
-        [(
-            "semantic selections",
-            (selections.unit(), selections.kind()),
-        )],
-    );
+    assert_unit_inputs(request, [("semantic selections", (selections.unit(), selections.kind()))]);
 
     let mut calls = Vec::new();
     let mut defaults = Vec::new();
@@ -38,15 +31,12 @@ where
             return CheckerOutcome::Cancelled;
         }
 
-        let source = request
-            .view()
-            .expression(entry.expression())
-            .map(|expression| expression.origin().source_anchor());
+        let source =
+            request.view().expression(entry.expression()).map(|expression| expression.origin().source_anchor());
 
         match entry.selection() {
             SemanticSelection::Call(call) => {
-                let mut contribution =
-                    BodyBehaviorCall::new(call.target(), BodyBehaviorPhase::Invocation);
+                let mut contribution = BodyBehaviorCall::new(call.target(), BodyBehaviorPhase::Invocation);
 
                 if let Some(source) = source {
                     contribution = contribution.with_source(source);
@@ -54,10 +44,7 @@ where
 
                 let async_anonymous = matches!(
                     (call.target(), call.resolution().result()),
-                    (
-                        BoundCallableTarget::Anonymous(_),
-                        BoundCallResult::LazyFuture(_)
-                    )
+                    (BoundCallableTarget::Anonymous(_), BoundCallResult::LazyFuture(_))
                 );
 
                 if matches!(call.target(), BoundCallableTarget::Anonymous(_))
@@ -71,26 +58,20 @@ where
                     calls.push(contribution);
                 }
 
-                defaults.extend(
-                    call.arguments()
-                        .iter()
-                        .filter_map(|argument| match argument {
-                            SelectedArgument::Default { provider, .. } => {
-                                Some(DefaultValueProvider::CallableParameter(*provider))
-                            }
-                            SelectedArgument::Explicit { .. } => None,
-                        }),
-                );
+                defaults.extend(call.arguments().iter().filter_map(|argument| match argument {
+                    SelectedArgument::Default { provider, .. } => {
+                        Some(DefaultValueProvider::CallableParameter(*provider))
+                    }
+                    SelectedArgument::Explicit { .. } => None,
+                }));
             }
             SemanticSelection::Operation(operation) => {
                 collect_operation_behavior(operation, source, &mut calls, &mut defaults);
             }
             SemanticSelection::ScopedUse(selection) => {
                 for (target, signature) in [selection.enter(), selection.exit()] {
-                    let mut contribution = BodyBehaviorCall::new(
-                        BoundCallableTarget::Declaration(*target),
-                        BodyBehaviorPhase::Invocation,
-                    );
+                    let mut contribution =
+                        BodyBehaviorCall::new(BoundCallableTarget::Declaration(*target), BodyBehaviorPhase::Invocation);
 
                     if let Some(source) = source {
                         contribution = contribution.with_source(source);
@@ -116,10 +97,8 @@ where
             }
             SemanticSelection::Iteration(selection) => {
                 calls.extend([selection.iterate(), selection.next()].map(|target| {
-                    let contribution = BodyBehaviorCall::new(
-                        BoundCallableTarget::Declaration(target),
-                        BodyBehaviorPhase::Invocation,
-                    );
+                    let contribution =
+                        BodyBehaviorCall::new(BoundCallableTarget::Declaration(target), BodyBehaviorPhase::Invocation);
 
                     match source {
                         Some(source) => contribution.with_source(source),
@@ -137,11 +116,7 @@ where
         }
     }
 
-    let is_recovered = request
-        .unit()
-        .tree()
-        .expressions()
-        .any(|(_, expression)| expression.is_recovered());
+    let is_recovered = request.unit().tree().expressions().any(|(_, expression)| expression.is_recovered());
 
     CheckerOutcome::Complete(DiagnosticResult::new(
         BodyBehaviorContributions::new(
@@ -179,8 +154,7 @@ pub(crate) fn collect_operation_behavior(
 
     match operation {
         SelectedOperation::Index {
-            target: IndexTarget::Custom { fulfillment, .. },
-            ..
+            target: IndexTarget::Custom { fulfillment, .. }, ..
         } => calls.push(invocation(*fulfillment, source)),
         SelectedOperation::Index {
             target: IndexTarget::TraitConstraint { member, .. },
@@ -195,15 +169,10 @@ pub(crate) fn collect_operation_behavior(
                 calls.push(invocation(callable, source));
             }
 
-            defaults.extend(
-                construction
-                    .inputs()
-                    .iter()
-                    .filter_map(|input| match input {
-                        SelectedConstructionInput::Default { provider, .. } => Some(*provider),
-                        SelectedConstructionInput::Explicit { .. } => None,
-                    }),
-            );
+            defaults.extend(construction.inputs().iter().filter_map(|input| match input {
+                SelectedConstructionInput::Default { provider, .. } => Some(*provider),
+                SelectedConstructionInput::Explicit { .. } => None,
+            }));
         }
         SelectedOperation::Conversion(conversion) => {
             return collect_conversion_behavior(conversion, source, calls);
@@ -248,10 +217,7 @@ fn invocation(
     callable: bray_symbols::CallableInstanceData,
     source: Option<bray_bound_tree::BoundSourceAnchor>,
 ) -> BodyBehaviorCall {
-    let contribution = BodyBehaviorCall::new(
-        BoundCallableTarget::Declaration(callable),
-        BodyBehaviorPhase::Invocation,
-    );
+    let contribution = BodyBehaviorCall::new(BoundCallableTarget::Declaration(callable), BodyBehaviorPhase::Invocation);
 
     match source {
         Some(source) => contribution.with_source(source),
@@ -262,18 +228,17 @@ fn invocation(
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        AsyncSuspensionPoint, BodyBehaviorCall, BodyBehaviorPhase, BoundAwaitExpression,
-        BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundExpression,
-        BoundResolvedCall, BoundUnitId, CheckedAsync, CheckedSemanticSelections,
-        ExpressionTypeResult, ExpressionTypeStatus, SemanticSelection, SemanticSelectionEntry,
+        AsyncSuspensionPoint, BodyBehaviorCall, BodyBehaviorPhase, BoundAwaitExpression, BoundCallExpression,
+        BoundCallResult, BoundCallableTarget, BoundExpression, BoundResolvedCall, BoundUnitId, CheckedAsync,
+        CheckedSemanticSelections, ExpressionTypeResult, ExpressionTypeStatus, SemanticSelection,
+        SemanticSelectionEntry,
     };
     use bray_symbols::{CallableAbi, TypeData};
 
     use crate::service::BodyBehaviorCollector;
     use crate::test_support::{
-        TestCheckerContext, callable_entry, checked_expression_types,
-        empty_callable_phase_behaviors, error_type, expression_unit, push_expression,
-        semantic_values,
+        TestCheckerContext, callable_entry, checked_expression_types, empty_callable_phase_behaviors, error_type,
+        expression_unit, push_expression, semantic_values,
     };
     use crate::{CheckerUnitView, DefaultBodyBehaviorCollector};
 
@@ -284,21 +249,14 @@ mod tests {
         let (unit, expressions) = expression_unit(unit_id, |tree, origin| {
             let callee = push_expression(
                 tree,
-                BoundExpression::Error(bray_bound_tree::BoundErrorExpression::new(
-                    origin,
-                    error_type(),
-                )),
+                BoundExpression::Error(bray_bound_tree::BoundErrorExpression::new(origin, error_type())),
             );
 
-            let call = push_expression(
-                tree,
-                BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
-            );
+            let call =
+                push_expression(tree, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
 
-            let await_expression = push_expression(
-                tree,
-                BoundExpression::Await(BoundAwaitExpression::pending(origin, call, false)),
-            );
+            let await_expression =
+                push_expression(tree, BoundExpression::Await(BoundAwaitExpression::pending(origin, call, false)));
 
             vec![callee, call, await_expression]
         });
@@ -310,10 +268,7 @@ mod tests {
         let resolution = BoundResolvedCall::new(
             BoundCallableTarget::Indirect(callable_type),
             [],
-            BoundCallResult::LazyFuture(bray_bound_tree::BoundFutureConstruction::new(
-                error_type(),
-                error_type(),
-            )),
+            BoundCallResult::LazyFuture(bray_bound_tree::BoundFutureConstruction::new(error_type(), error_type())),
         );
 
         let call = bray_bound_tree::SelectedCall::new(
@@ -333,10 +288,7 @@ mod tests {
         let selections = CheckedSemanticSelections::try_new(
             &unit,
             &types,
-            [SemanticSelectionEntry::new(
-                expressions[1],
-                SemanticSelection::Call(call),
-            )],
+            [SemanticSelectionEntry::new(expressions[1], SemanticSelection::Call(call))],
         )
         .unwrap_or_else(|error| panic!("test selections must validate: {error:?}"));
 
@@ -346,9 +298,7 @@ mod tests {
             [],
             [AsyncSuspensionPoint::new(
                 expressions[2],
-                bray_bound_tree::AsyncSuspensionKind::Await {
-                    operand: expressions[1],
-                },
+                bray_bound_tree::AsyncSuspensionKind::Await { operand: expressions[1] },
                 [BodyBehaviorCall::new(
                     BoundCallableTarget::Indirect(callable_type),
                     BodyBehaviorPhase::DeferredExecution,
@@ -378,10 +328,7 @@ mod tests {
         assert_eq!(result.value().calls().len(), 1);
 
         let completed = result.into_parts().0.with_deferred_calls(
-            async_analysis
-                .suspensions()
-                .iter()
-                .flat_map(|suspension| suspension.deferred_calls().iter().cloned()),
+            async_analysis.suspensions().iter().flat_map(|suspension| suspension.deferred_calls().iter().cloned()),
         );
 
         assert_eq!(completed.calls().len(), 2);

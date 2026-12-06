@@ -1,7 +1,10 @@
+use super::merge::{merge_storage_bindings, merge_storage_contents};
+use crate::{
+    StorageAddressValue, StorageCapturedEffects, StorageContents, StoragePath as Place, StorageTarget as Target,
+    StorageValueBinding, StorageValueRetirement as Retirement,
+};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use crate::{StoragePath as Place, StorageTarget as Target, StorageValueRetirement as Retirement, StorageAddressValue, StorageValueBinding, StorageContents, StorageCapturedEffects};
-use super::merge::{merge_storage_bindings, merge_storage_contents};
 
 /// A value captured before consumption, with inline protected payload state at its destination.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -32,18 +35,24 @@ impl StorageCapturedTransition {
     /// Publishes private producer coordinates after older targets have retired.
     pub fn commit_producers(&mut self) {
         if self.values.keys().any(Target::is_staged) {
-            self.values = std::mem::take(&mut self.values).into_iter()
-                .map(|(target, value)| (target.commit_producer(), value)).collect();
+            self.values = std::mem::take(&mut self.values)
+                .into_iter()
+                .map(|(target, value)| (target.commit_producer(), value))
+                .collect();
         }
 
         if self.payloads.keys().any(Target::is_staged) {
-            self.payloads = std::mem::take(&mut self.payloads).into_iter()
-                .map(|(target, contents)| (target.commit_producer(), contents)).collect();
+            self.payloads = std::mem::take(&mut self.payloads)
+                .into_iter()
+                .map(|(target, contents)| (target.commit_producer(), contents))
+                .collect();
         }
 
         if self.cell_changes.keys().any(Target::is_staged) {
-            self.cell_changes = std::mem::take(&mut self.cell_changes).into_iter()
-                .map(|(target, change)| (target.commit_producer(), change)).collect();
+            self.cell_changes = std::mem::take(&mut self.cell_changes)
+                .into_iter()
+                .map(|(target, change)| (target.commit_producer(), change))
+                .collect();
         }
 
         for binding in self.values.values_mut() {
@@ -68,11 +77,7 @@ impl StorageCapturedTransition {
         self.weak_outputs |= incoming.weak_outputs;
 
         for (reference, bounds) in &incoming.returned_inputs {
-            changed |= self
-                .returned_inputs
-                .entry(reference.clone())
-                .or_default()
-                .merge(bounds);
+            changed |= self.returned_inputs.entry(reference.clone()).or_default().merge(bounds);
         }
 
         for (outcome, incoming) in &incoming.failure_effects {
@@ -101,25 +106,12 @@ impl StorageCapturedTransition {
             .values()
             .flat_map(|value| value.references())
             .chain(self.returned_inputs.values())
-            .any(|references| {
-                references
-                    .targets
-                    .iter()
-                    .any(|target| retirement.contains(current, target))
-            })
-            || self
-                .failure_effects
-                .values()
-                .any(|effects| effects.references(current, retirement))
+            .any(|references| references.targets.iter().any(|target| retirement.contains(current, target)))
+            || self.failure_effects.values().any(|effects| effects.references(current, retirement))
             || self.cell_changes.keys().any(|target| retirement.contains(current, target))
-
     }
 
-    pub fn retire_dependencies(
-        &mut self,
-        current: &Target,
-        retirement: Retirement,
-    ) {
+    pub fn retire_dependencies(&mut self, current: &Target, retirement: Retirement) {
         for value in self.values.values_mut() {
             value.retire_references(current, retirement);
         }

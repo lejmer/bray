@@ -1,15 +1,14 @@
 use bray_bound_tree::{
-    BoundPattern, BoundPatternId, BoundPatternKind, BoundPatternMode, BoundPatternTarget,
-    PatternBindingTypeEntry, PatternLiteralPredicate, PatternOperation, PatternPredicate,
-    PatternProjection, PatternRefutability,
+    BoundPattern, BoundPatternId, BoundPatternKind, BoundPatternMode, BoundPatternTarget, PatternBindingTypeEntry,
+    PatternLiteralPredicate, PatternOperation, PatternPredicate, PatternProjection, PatternRefutability,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantValueData, NamedTypeSymbolId, StructFieldTypeQuery, SymbolOrdinal,
-    TypeData, TypeId, UnionPayloadFieldTypeQuery,
+    AnySymbolId, ConstantValueData, NamedTypeSymbolId, StructFieldTypeQuery, SymbolOrdinal, TypeData, TypeId,
+    UnionPayloadFieldTypeQuery,
 };
 
 use super::state::{PatternChecker, PatternSubject, available_dependency};
@@ -45,13 +44,9 @@ where
             (BoundPatternKind::Array, TypeData::Slice(_)) => {
                 pattern.entries().len() == 1 && pattern.entries()[0].is_remaining()
             }
-            (
-                BoundPatternKind::Variant,
-                TypeData::Named {
-                    definition: NamedTypeSymbolId::Union(_),
-                    ..
-                },
-            ) => trusted_variant && self.tagless_union(subject)? || only_union_variant,
+            (BoundPatternKind::Variant, TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) => {
+                trusted_variant && self.tagless_union(subject)? || only_union_variant
+            }
             _ => false,
         };
 
@@ -64,10 +59,7 @@ where
         target: Option<BoundPatternTarget>,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let (
-            TypeData::Named {
-                definition: NamedTypeSymbolId::Union(union),
-                ..
-            },
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. },
             Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))),
         ) = (subject, target)
         else {
@@ -79,22 +71,13 @@ where
             .is_some_and(|record| record.variants() == [variant]))
     }
 
-    pub(super) fn tagless_union(
-        &self,
-        subject: &TypeData,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        let TypeData::Named {
-            definition: NamedTypeSymbolId::Union(union),
-            ..
-        } = subject
-        else {
+    pub(super) fn tagless_union(&self, subject: &TypeData) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = subject else {
             return Ok(false);
         };
 
-        Ok(
-            available_dependency(self.request.declared_type_representation((*union).into()))?
-                .is_some_and(|representation| representation.value().is_tagless_union()),
-        )
+        Ok(available_dependency(self.request.declared_type_representation((*union).into()))?
+            .is_some_and(|representation| representation.value().is_tagless_union()))
     }
 
     pub(super) fn pattern_predicate(
@@ -107,48 +90,35 @@ where
         subject: &TypeData,
     ) -> Result<Option<PatternPredicate>, CheckerQueryError<C::UpstreamError>> {
         let predicate = match (kind, subject) {
-            (BoundPatternKind::Literal, _) => self
-                .literal_predicate(pattern, input_type)?
-                .map(PatternPredicate::Literal),
-            (BoundPatternKind::Path, _) => self
-                .constant_patterns
-                .get(&id)
-                .map(|evidence| evidence.term())
-                .map(PatternPredicate::Constant),
-            (BoundPatternKind::NullableAbsent, TypeData::Nullable(_)) => {
-                Some(PatternPredicate::NullableAbsent)
+            (BoundPatternKind::Literal, _) => {
+                self.literal_predicate(pattern, input_type)?.map(PatternPredicate::Literal)
             }
-            (BoundPatternKind::NullablePresent, TypeData::Nullable(_)) => {
-                Some(PatternPredicate::NullablePresent)
+            (BoundPatternKind::Path, _) => {
+                self.constant_patterns.get(&id).map(|evidence| evidence.term()).map(PatternPredicate::Constant)
             }
-            (
-                BoundPatternKind::Variant,
-                TypeData::Named {
-                    definition: NamedTypeSymbolId::Union(_),
-                    ..
-                },
-            ) => match target {
-                Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))) => (!self
-                    .tagless_union(subject)?)
-                .then_some(PatternPredicate::ActiveUnionVariant(variant)),
-                _ => None,
-            },
+            (BoundPatternKind::NullableAbsent, TypeData::Nullable(_)) => Some(PatternPredicate::NullableAbsent),
+            (BoundPatternKind::NullablePresent, TypeData::Nullable(_)) => Some(PatternPredicate::NullablePresent),
+            (BoundPatternKind::Variant, TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) => {
+                match target {
+                    Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))) => {
+                        (!self.tagless_union(subject)?).then_some(PatternPredicate::ActiveUnionVariant(variant))
+                    }
+                    _ => None,
+                }
+            }
             (
                 BoundPatternKind::Product,
                 TypeData::Named {
-                    definition: NamedTypeSymbolId::Struct(structure),
-                    ..
+                    definition: NamedTypeSymbolId::Struct(structure), ..
                 },
             ) => Some(PatternPredicate::ProductShape(*structure)),
             (BoundPatternKind::Tuple, TypeData::Tuple(elements)) => {
                 Some(PatternPredicate::TupleShape(length_u32(elements.len())))
             }
-            (BoundPatternKind::Array, TypeData::Array { length, .. }) => self
-                .fixed_array_length(*length)?
-                .map(|length| PatternPredicate::ArrayShape(length_u32(length))),
-            (BoundPatternKind::Box, TypeData::OwnedIndirection { .. }) => {
-                Some(PatternPredicate::OwnedTarget)
+            (BoundPatternKind::Array, TypeData::Array { length, .. }) => {
+                self.fixed_array_length(*length)?.map(|length| PatternPredicate::ArrayShape(length_u32(length)))
             }
+            (BoundPatternKind::Box, TypeData::OwnedIndirection { .. }) => Some(PatternPredicate::OwnedTarget),
             _ => None,
         };
 
@@ -181,10 +151,7 @@ where
             };
 
             check_constant_literal(literal.kind(), spelling, representation, || {
-                self.request
-                    .selected_target()
-                    .machine()
-                    .pointer_width_bits()
+                self.request.selected_target().machine().pointer_width_bits()
             })
         };
 
@@ -232,11 +199,8 @@ where
         operation: PatternOperation,
         subjects: &[(PatternSubject, Option<PatternProjection>)],
     ) {
-        for (entry, (subject, projection)) in pattern
-            .entries()
-            .iter()
-            .filter(|entry| !entry.is_remaining())
-            .zip(subjects.iter().copied())
+        for (entry, (subject, projection)) in
+            pattern.entries().iter().filter(|entry| !entry.is_remaining()).zip(subjects.iter().copied())
         {
             let Some(binding) = entry.binding() else {
                 continue;
@@ -270,10 +234,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PatternFailure,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
             .with_arg(DiagnosticArg::actual_type(actual)),
         );
 
@@ -293,10 +254,7 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PatternFailure,
-                span,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span)),
         );
 
         Ok(())
@@ -308,12 +266,7 @@ where
         pattern: &BoundPattern,
         binding: Option<bray_symbols::LocalBindingSymbolId>,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let span = match binding.and_then(|binding| {
-            self.request
-                .unit()
-                .local_symbols()
-                .syntax_anchor(binding.into())
-        }) {
+        let span = match binding.and_then(|binding| self.request.unit().local_symbols().syntax_anchor(binding.into())) {
             Some(syntax) => self
                 .request
                 .source(bray_bound_tree::BoundSourceAnchor::new(
@@ -331,13 +284,8 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PatternFailure,
-                span,
-            ))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::PatternTestMustNotBind,
-            )),
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind)),
         );
 
         Ok(())
@@ -358,14 +306,9 @@ where
                 SeverityKind::Error,
             )
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PatternFailure,
-                span,
-            ))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
             .with_arg(DiagnosticArg::actual_type(actual))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::RefutablePatternRequiresConditionalContext,
-            )),
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RefutablePatternRequiresConditionalContext)),
         );
 
         Ok(())
@@ -378,9 +321,7 @@ where
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
 
-        let name = source
-            .name()
-            .unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
+        let name = source.name().unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
 
         self.diagnostics.push(
             Diagnostic::new(
@@ -409,15 +350,10 @@ pub(super) fn pattern_refutability(
         BoundPatternKind::Binding | BoundPatternKind::Discard | BoundPatternKind::Remaining => {
             PatternRefutability::Irrefutable
         }
-        BoundPatternKind::Product
-        | BoundPatternKind::Tuple
-        | BoundPatternKind::Array
-        | BoundPatternKind::Variant => {
+        BoundPatternKind::Product | BoundPatternKind::Tuple | BoundPatternKind::Array | BoundPatternKind::Variant => {
             if is_compatible
                 && shape_is_total
-                && children
-                    .iter()
-                    .all(|child| *child == PatternRefutability::Irrefutable)
+                && children.iter().all(|child| *child == PatternRefutability::Irrefutable)
             {
                 PatternRefutability::Irrefutable
             } else {
@@ -425,10 +361,7 @@ pub(super) fn pattern_refutability(
             }
         }
         BoundPatternKind::Grouped | BoundPatternKind::Box => {
-            if children
-                .iter()
-                .all(|child| *child == PatternRefutability::Irrefutable)
-            {
+            if children.iter().all(|child| *child == PatternRefutability::Irrefutable) {
                 PatternRefutability::Irrefutable
             } else {
                 PatternRefutability::Refutable
@@ -442,10 +375,7 @@ pub(super) fn pattern_refutability(
     }
 }
 
-pub(super) const fn pattern_operation(
-    mode: BoundPatternMode,
-    is_recovered: bool,
-) -> PatternOperation {
+pub(super) const fn pattern_operation(mode: BoundPatternMode, is_recovered: bool) -> PatternOperation {
     if is_recovered {
         return PatternOperation::Recovered;
     }
@@ -458,10 +388,7 @@ pub(super) const fn pattern_operation(
 }
 
 pub(super) const fn pattern_mode_accepts_refutable(mode: BoundPatternMode) -> bool {
-    matches!(
-        mode,
-        BoundPatternMode::MatchObserve | BoundPatternMode::MatchConsume
-    )
+    matches!(mode, BoundPatternMode::MatchObserve | BoundPatternMode::MatchConsume)
 }
 
 pub(super) fn symbol_ordinal(position: usize) -> SymbolOrdinal {
@@ -476,10 +403,7 @@ pub(in crate::pattern) fn effective_pattern_kind(
     pattern: &BoundPattern,
     target: Option<BoundPatternTarget>,
 ) -> BoundPatternKind {
-    if matches!(
-        target,
-        Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(_)))
-    ) {
+    if matches!(target, Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(_)))) {
         BoundPatternKind::Variant
     } else {
         pattern.kind()

@@ -6,11 +6,7 @@ use ra_ap_syntax::{AstNode, AstToken, NodeOrToken, SyntaxNode, TextRange, TextSi
 use super::diagnostic::{Diagnostic, ExemptionScope, Rule, Target};
 use super::source::source_text;
 
-pub(super) fn apply(
-    source: &str,
-    file: &ast::SourceFile,
-    diagnostics: Vec<Diagnostic>,
-) -> Vec<Diagnostic> {
+pub(super) fn apply(source: &str, file: &ast::SourceFile, diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
     let (mut exemptions, mut exemption_diagnostics) = parse(source, file);
 
     let mut retained = Vec::new();
@@ -30,11 +26,7 @@ pub(super) fn apply(
         }
     }
 
-    exemption_diagnostics.extend(
-        exemptions
-            .into_iter()
-            .filter_map(Exemption::unused_diagnostic),
-    );
+    exemption_diagnostics.extend(exemptions.into_iter().filter_map(Exemption::unused_diagnostic));
 
     retained.extend(exemption_diagnostics);
 
@@ -56,37 +48,27 @@ impl Exemption {
         }
 
         match (self.target, diagnostic.target) {
-            (Target::Expression(exemption), Target::Expression(diagnostic)) => {
-                exemption.contains_range(diagnostic)
-            }
+            (Target::Expression(exemption), Target::Expression(diagnostic)) => exemption.contains_range(diagnostic),
             (exemption, diagnostic) => exemption == diagnostic,
         }
     }
 
     fn unused_diagnostic(self) -> Option<Diagnostic> {
         (!self.used).then(|| {
-            Diagnostic::new(Rule::UnusedExemption, self.offset).with_message(format!(
-                "style/{} exemption does not suppress a diagnostic",
-                self.rule.identifier()
-            ))
+            Diagnostic::new(Rule::UnusedExemption, self.offset)
+                .with_message(format!("style/{} exemption does not suppress a diagnostic", self.rule.identifier()))
         })
     }
 }
 
 fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnostic>) {
-    let first_item_start = file
-        .items()
-        .next()
-        .and_then(|item| significant_start(item.syntax()));
+    let first_item_start = file.items().next().and_then(|item| significant_start(item.syntax()));
 
     let syntax = file.syntax();
     let mut exemptions = Vec::new();
     let mut diagnostics = Vec::new();
 
-    for token in syntax
-        .descendants_with_tokens()
-        .filter_map(NodeOrToken::into_token)
-    {
+    for token in syntax.descendants_with_tokens().filter_map(NodeOrToken::into_token) {
         let Some(comment) = ast::Comment::cast(token.clone()) else {
             continue;
         };
@@ -104,8 +86,7 @@ fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnosti
         let rule = match parse_rule(directive) {
             Ok(rule) => rule,
             Err(message) => {
-                diagnostics
-                    .push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(message));
+                diagnostics.push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(message));
 
                 continue;
             }
@@ -113,36 +94,26 @@ fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnosti
 
         let target = match rule.exemption_scope() {
             Some(ExemptionScope::Expression) => {
-                let Some(range) =
-                    adjacent_expression_range(source, syntax, token.text_range().end())
-                else {
-                    diagnostics.push(
-                        Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
-                            "style/{} exemption must be immediately before the affected expression",
-                            rule.identifier()
-                        )),
-                    );
+                let Some(range) = adjacent_expression_range(source, syntax, token.text_range().end()) else {
+                    diagnostics.push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
+                        "style/{} exemption must be immediately before the affected expression",
+                        rule.identifier()
+                    )));
 
                     continue;
                 };
 
                 Target::Expression(range)
             }
-            Some(ExemptionScope::File)
-                if first_item_start.is_none_or(|start| token.text_range().end() <= start) =>
-            {
+            Some(ExemptionScope::File) if first_item_start.is_none_or(|start| token.text_range().end() <= start) => {
                 Target::File
             }
             Some(ExemptionScope::Item) => {
-                let Some(range) =
-                    adjacent_item_range(rule, source, syntax, token.text_range().end())
-                else {
-                    diagnostics.push(
-                        Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
-                            "style/{} exemption must be immediately before the affected item",
-                            rule.identifier()
-                        )),
-                    );
+                let Some(range) = adjacent_item_range(rule, source, syntax, token.text_range().end()) else {
+                    diagnostics.push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
+                        "style/{} exemption must be immediately before the affected item",
+                        rule.identifier()
+                    )));
 
                     continue;
                 };
@@ -150,43 +121,30 @@ fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnosti
                 Target::Item(range)
             }
             Some(ExemptionScope::File) => {
-                diagnostics.push(
-                    Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
-                        "style/{} exemption must appear before the first item in the file",
-                        rule.identifier()
-                    )),
-                );
+                diagnostics.push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
+                    "style/{} exemption must appear before the first item in the file",
+                    rule.identifier()
+                )));
 
                 continue;
             }
             None => {
                 diagnostics.push(
-                    Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
-                        "style/{} does not support source exemptions",
-                        rule.identifier()
-                    )),
+                    Diagnostic::new(Rule::InvalidExemption, offset)
+                        .with_message(format!("style/{} does not support source exemptions", rule.identifier())),
                 );
 
                 continue;
             }
         };
 
-        exemptions.push(Exemption {
-            rule,
-            offset,
-            target,
-            used: false,
-        });
+        exemptions.push(Exemption { rule, offset, target, used: false });
     }
 
     (exemptions, diagnostics)
 }
 
-fn adjacent_expression_range(
-    source: &str,
-    syntax: &SyntaxNode,
-    comment_end: TextSize,
-) -> Option<TextRange> {
+fn adjacent_expression_range(source: &str, syntax: &SyntaxNode, comment_end: TextSize) -> Option<TextRange> {
     syntax
         .descendants()
         .filter_map(ast::Expr::cast)
@@ -197,11 +155,7 @@ fn adjacent_expression_range(
 
             (start >= comment_end).then_some((range, start))
         })
-        .filter(|(_, start)| {
-            source_text(source, TextRange::new(comment_end, *start))
-                .chars()
-                .all(char::is_whitespace)
-        })
+        .filter(|(_, start)| source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace))
         .min_by_key(|(range, start)| (*start, std::cmp::Reverse(range.end())))
         .map(|(range, _)| range)
 }
@@ -213,10 +167,7 @@ fn directive_text(comment: &str) -> Option<&str> {
 }
 
 fn parse_rule(directive: &str) -> Result<Rule, String> {
-    let Some(arguments) = directive
-        .strip_prefix("allow(")
-        .and_then(|arguments| arguments.strip_suffix(')'))
-    else {
+    let Some(arguments) = directive.strip_prefix("allow(").and_then(|arguments| arguments.strip_suffix(')')) else {
         return Err("style exemption must use allow(rule, reason = \"justification\")".to_owned());
     };
 
@@ -230,11 +181,7 @@ fn parse_rule(directive: &str) -> Result<Rule, String> {
         return Err(format!("unknown style exemption rule: {identifier}"));
     };
 
-    let Some(reason) = reason
-        .trim()
-        .strip_prefix('"')
-        .and_then(|reason| reason.strip_suffix('"'))
-    else {
+    let Some(reason) = reason.trim().strip_prefix('"').and_then(|reason| reason.strip_suffix('"')) else {
         return Err("style exemption reason must be a quoted string".to_owned());
     };
 
@@ -245,12 +192,7 @@ fn parse_rule(directive: &str) -> Result<Rule, String> {
     Ok(rule)
 }
 
-fn adjacent_item_range(
-    rule: Rule,
-    source: &str,
-    syntax: &SyntaxNode,
-    comment_end: TextSize,
-) -> Option<TextRange> {
+fn adjacent_item_range(rule: Rule, source: &str, syntax: &SyntaxNode, comment_end: TextSize) -> Option<TextRange> {
     let ranges = match rule {
         Rule::FunctionTooLarge => syntax
             .descendants()
@@ -262,10 +204,9 @@ fn adjacent_item_range(
             .filter_map(ast::Use::cast)
             .map(|use_item| use_item.syntax().text_range())
             .collect::<Vec<_>>(),
-        Rule::NonThinLibRoot | Rule::NonThinModuleRoot => ast::SourceFile::cast(syntax.clone())?
-            .items()
-            .map(|item| item.syntax().text_range())
-            .collect::<Vec<_>>(),
+        Rule::NonThinLibRoot | Rule::NonThinModuleRoot => {
+            ast::SourceFile::cast(syntax.clone())?.items().map(|item| item.syntax().text_range()).collect::<Vec<_>>()
+        }
         _ => return None,
     };
 
@@ -278,11 +219,7 @@ fn adjacent_item_range(
             (start >= comment_end).then_some((range, start))
         })
         .min_by_key(|(_, start)| *start)
-        .filter(|(_, start)| {
-            source_text(source, TextRange::new(comment_end, *start))
-                .chars()
-                .all(char::is_whitespace)
-        })
+        .filter(|(_, start)| source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace))
         .map(|(range, _)| range)
 }
 
@@ -330,11 +267,7 @@ pub use ordinary::*;
 
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        let uses = file
-            .syntax()
-            .descendants()
-            .filter_map(ra_ap_syntax::ast::Use::cast)
-            .collect::<Vec<_>>();
+        let uses = file.syntax().descendants().filter_map(ra_ap_syntax::ast::Use::cast).collect::<Vec<_>>();
 
         let diagnostics = uses
             .iter()
@@ -348,10 +281,7 @@ pub use ordinary::*;
 
         assert_eq!(retained.len(), 1);
 
-        assert_eq!(
-            retained[0].target,
-            Target::Item(uses[1].syntax().text_range())
-        );
+        assert_eq!(retained[0].target, Target::Item(uses[1].syntax().text_range()));
     }
 
     #[test]
@@ -365,10 +295,7 @@ fn example() {}
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
         let retained = apply(source, &file, Vec::new());
 
-        let rules = retained
-            .into_iter()
-            .map(|diagnostic| diagnostic.rule)
-            .collect::<Vec<_>>();
+        let rules = retained.into_iter().map(|diagnostic| diagnostic.rule).collect::<Vec<_>>();
 
         assert_eq!(rules, [Rule::InvalidExemption, Rule::UnusedExemption]);
     }
@@ -390,16 +317,8 @@ fn third() {}
         let retained = apply(source, &file, Vec::new());
 
         assert_eq!(
-            retained
-                .into_iter()
-                .map(|diagnostic| diagnostic.rule)
-                .collect::<Vec<_>>(),
-            [
-                Rule::InvalidExemption,
-                Rule::InvalidExemption,
-                Rule::InvalidExemption,
-                Rule::InvalidExemption
-            ]
+            retained.into_iter().map(|diagnostic| diagnostic.rule).collect::<Vec<_>>(),
+            [Rule::InvalidExemption, Rule::InvalidExemption, Rule::InvalidExemption, Rule::InvalidExemption]
         );
     }
 }

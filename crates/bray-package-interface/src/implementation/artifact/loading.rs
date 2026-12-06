@@ -7,15 +7,13 @@ use crate::implementation::hash::{compute_content_hash, compute_metadata_hash};
 use crate::wire::WireReader;
 use crate::{
     InterfaceContentHash, InterfaceLanguageRevision, InterfaceLimit, InterfaceValidationContext,
-    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-    PackageImplementationIdentity,
+    InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageImplementationIdentity,
 };
 
 use super::decoding::{decode_directory_entry, decode_entry_payload};
 use super::{
-    BYTE_ORDER_MARKER, DIRECTORY_ENTRY_LENGTH, HEADER_LENGTH, ImplementationDirectoryEntry,
-    ImplementationPayloadKind, MAGIC, PackageImplementationArtifact, REQUIRED_FLAGS,
-    executable_discriminator,
+    BYTE_ORDER_MARKER, DIRECTORY_ENTRY_LENGTH, HEADER_LENGTH, ImplementationDirectoryEntry, ImplementationPayloadKind,
+    MAGIC, PackageImplementationArtifact, REQUIRED_FLAGS, executable_discriminator,
 };
 
 impl PackageImplementationArtifact {
@@ -24,10 +22,7 @@ impl PackageImplementationArtifact {
         bytes: impl Into<Arc<[u8]>>,
         limits: InterfaceValidationLimits,
     ) -> Result<Self, InterfaceValidationError> {
-        Self::from_storage(
-            super::storage::ImplementationStorage::memory(bytes.into()),
-            limits,
-        )
+        Self::from_storage(super::storage::ImplementationStorage::memory(bytes.into()), limits)
     }
 
     /// Opens bounded metadata and keeps the same file handle for authenticated payload reads.
@@ -35,10 +30,7 @@ impl PackageImplementationArtifact {
         path: &std::path::Path,
         limits: InterfaceValidationLimits,
     ) -> Result<Self, InterfaceValidationError> {
-        Self::from_storage(
-            super::storage::ImplementationStorage::open(path, limits)?,
-            limits,
-        )
+        Self::from_storage(super::storage::ImplementationStorage::open(path, limits)?, limits)
     }
 
     fn from_storage(
@@ -51,39 +43,33 @@ impl PackageImplementationArtifact {
 
         let mut reader = WireReader::new(&header);
 
-        let actual_magic = reader.read_array::<8>().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::Magic,
-        ))?;
+        let actual_magic = reader
+            .read_array::<8>()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::Magic))?;
 
         if actual_magic != MAGIC {
-            return Err(InterfaceValidationError::InvalidMagic {
-                actual: actual_magic,
-            });
+            return Err(InterfaceValidationError::InvalidMagic { actual: actual_magic });
         }
 
-        let format_revision =
-            crate::InterfaceFormatRevision::new(reader.read_u16().map_err(wire_error(
-                InterfaceValidationContext::Header,
-                InterfaceValidationField::FormatRevision,
-            ))?);
+        let format_revision = crate::InterfaceFormatRevision::new(
+            reader
+                .read_u16()
+                .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::FormatRevision))?,
+        );
 
         if format_revision != crate::CURRENT_FORMAT_REVISION {
-            return Err(InterfaceValidationError::UnsupportedFormatRevision {
-                actual: format_revision,
-            });
+            return Err(InterfaceValidationError::UnsupportedFormatRevision { actual: format_revision });
         }
 
-        let language_revision =
-            InterfaceLanguageRevision::new(reader.read_u16().map_err(wire_error(
-                InterfaceValidationContext::Header,
-                InterfaceValidationField::LanguageRevision,
-            ))?);
+        let language_revision = InterfaceLanguageRevision::new(
+            reader
+                .read_u16()
+                .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::LanguageRevision))?,
+        );
 
-        let byte_order = reader.read_u32().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::ByteOrderMarker,
-        ))?;
+        let byte_order = reader
+            .read_u32()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::ByteOrderMarker))?;
 
         if byte_order != BYTE_ORDER_MARKER {
             return Err(InterfaceValidationError::UnsupportedByteOrder {
@@ -92,10 +78,9 @@ impl PackageImplementationArtifact {
             });
         }
 
-        let required_flags = reader.read_u64().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::RequiredFlags,
-        ))?;
+        let required_flags = reader
+            .read_u64()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::RequiredFlags))?;
 
         if required_flags != REQUIRED_FLAGS {
             return Err(InterfaceValidationError::UnsupportedRequiredFlags {
@@ -103,35 +88,29 @@ impl PackageImplementationArtifact {
             });
         }
 
-        let declared_file_length = reader.read_u64().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::DeclaredFileLength,
-        ))?;
+        let declared_file_length = reader
+            .read_u64()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::DeclaredFileLength))?;
 
-        let directory_offset = reader.read_u64().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::DirectoryOffset,
-        ))?;
+        let directory_offset = reader
+            .read_u64()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::DirectoryOffset))?;
 
-        let directory_length = reader.read_u64().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::DirectoryLength,
-        ))?;
+        let directory_length = reader
+            .read_u64()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::DirectoryLength))?;
 
-        let content_hash = reader.read_array::<32>().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::ContentHash,
-        ))?;
+        let content_hash = reader
+            .read_array::<32>()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::ContentHash))?;
 
-        let artifact_hash = reader.read_array::<32>().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::ArtifactHash,
-        ))?;
+        let artifact_hash = reader
+            .read_array::<32>()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::ArtifactHash))?;
 
-        reader.finish().map_err(wire_error(
-            InterfaceValidationContext::Header,
-            InterfaceValidationField::RecordPayload,
-        ))?;
+        reader
+            .finish()
+            .map_err(wire_error(InterfaceValidationContext::Header, InterfaceValidationField::RecordPayload))?;
 
         let actual_file_length = storage.len() as u64;
 
@@ -156,28 +135,22 @@ impl PackageImplementationArtifact {
             || directory_offset.checked_add(directory_length) != Some(storage.len())
             || directory_length % DIRECTORY_ENTRY_LENGTH != 0
         {
-            return Err(crate::implementation::invalid_value(
-                InterfaceValidationField::Value,
-            ));
+            return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
         }
 
         let count = directory_length / DIRECTORY_ENTRY_LENGTH;
 
-        limits.check(
-            InterfaceLimit::ImplementationEntryCount,
-            u64::try_from(count).unwrap_or(u64::MAX),
-        )?;
+        limits.check(InterfaceLimit::ImplementationEntryCount, u64::try_from(count).unwrap_or(u64::MAX))?;
 
         limits.check(InterfaceLimit::DecodedAllocation, directory_length as u64)?;
 
         let directory_bytes = storage.read(directory_offset..storage.len())?;
 
-        let actual_artifact_hash = compute_metadata_hash(&header, &directory_bytes).ok_or(
-            InterfaceValidationError::DigestUnavailable {
+        let actual_artifact_hash =
+            compute_metadata_hash(&header, &directory_bytes).ok_or(InterfaceValidationError::DigestUnavailable {
                 context: InterfaceValidationContext::Artifact,
                 field: InterfaceValidationField::ArtifactHash,
-            },
-        )?;
+            })?;
 
         if actual_artifact_hash != artifact_hash {
             return Err(InterfaceValidationError::ArtifactHashMismatch {
@@ -199,34 +172,23 @@ impl PackageImplementationArtifact {
         let mut expected_offset = HEADER_LENGTH;
 
         for index in 0..count {
-            let entry = decode_directory_entry(
-                &mut directory_reader,
-                directory_offset,
-                expected_offset,
-                index as u64,
-                limits,
-            )?;
+            let entry =
+                decode_directory_entry(&mut directory_reader, directory_offset, expected_offset, index as u64, limits)?;
 
-            if directory
-                .last()
-                .is_some_and(|previous: &ImplementationDirectoryEntry| {
-                    (previous.owner, previous.raw_kind, previous.discriminator)
-                        >= (entry.owner, entry.raw_kind, entry.discriminator)
-                })
-            {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+            if directory.last().is_some_and(|previous: &ImplementationDirectoryEntry| {
+                (previous.owner, previous.raw_kind, previous.discriminator)
+                    >= (entry.owner, entry.raw_kind, entry.discriminator)
+            }) {
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
 
             expected_offset = entry.payload.end;
             directory.push(entry);
         }
 
-        directory_reader.finish().map_err(wire_error(
-            InterfaceValidationContext::Directory,
-            InterfaceValidationField::DirectoryLength,
-        ))?;
+        directory_reader
+            .finish()
+            .map_err(wire_error(InterfaceValidationContext::Directory, InterfaceValidationField::DirectoryLength))?;
 
         if expected_offset != directory_offset {
             return Err(InterfaceValidationError::Malformed {
@@ -250,8 +212,7 @@ impl PackageImplementationArtifact {
 
         validate_encoded_executable_template_families(&directory)?;
 
-        let identity =
-            decode_implementation_identity(&storage, &directory, language_revision, &mut budget)?;
+        let identity = decode_implementation_identity(&storage, &directory, language_revision, &mut budget)?;
 
         let mut decoded = budget.allocate_derived_items(
             InterfaceValidationContext::Directory,
@@ -281,26 +242,18 @@ fn decode_implementation_identity(
     language_revision: InterfaceLanguageRevision,
     budget: &mut DecodeBudget,
 ) -> Result<PackageImplementationIdentity, InterfaceValidationError> {
-    let identity_entries = directory
-        .iter()
-        .filter(|entry| entry.kind == Some(ImplementationPayloadKind::Identity))
-        .collect::<Vec<_>>();
+    let identity_entries =
+        directory.iter().filter(|entry| entry.kind == Some(ImplementationPayloadKind::Identity)).collect::<Vec<_>>();
 
     let [identity_entry] = identity_entries.as_slice() else {
-        return Err(crate::implementation::invalid_value(
-            InterfaceValidationField::Value,
-        ));
+        return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
     };
 
     budget.charge(usize::try_from(identity_entry.decoded_length).unwrap_or(usize::MAX))?;
 
     let limits = budget.limits();
 
-    let identity_payload = decode_entry_payload(
-        storage.read(identity_entry.payload.clone())?,
-        identity_entry,
-        limits,
-    )?;
+    let identity_payload = decode_entry_payload(storage.read(identity_entry.payload.clone())?, identity_entry, limits)?;
 
     storage.authenticated(
         identity_entry.payload.len(),
@@ -311,9 +264,7 @@ fn decode_implementation_identity(
     let identity = decode_identity(&identity_payload, limits)?;
 
     if identity.language_revision() != language_revision {
-        return Err(crate::implementation::invalid_value(
-            InterfaceValidationField::Value,
-        ));
+        return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
     }
 
     Ok(identity)
@@ -322,10 +273,8 @@ fn decode_implementation_identity(
 fn validate_encoded_executable_template_families(
     directory: &[ImplementationDirectoryEntry],
 ) -> Result<(), InterfaceValidationError> {
-    let mut entries = directory
-        .iter()
-        .filter(|entry| entry.kind == Some(ImplementationPayloadKind::ExecutableTemplate))
-        .peekable();
+    let mut entries =
+        directory.iter().filter(|entry| entry.kind == Some(ImplementationPayloadKind::ExecutableTemplate)).peekable();
 
     let mut platform_services = BTreeSet::new();
 
@@ -337,9 +286,7 @@ fn validate_encoded_executable_template_families(
             let entry = if expected == 0 {
                 first
             } else {
-                entries.next().ok_or(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ))?
+                entries.next().ok_or(crate::implementation::invalid_value(InterfaceValidationField::Value))?
             };
 
             if entry.owner != owner
@@ -347,24 +294,18 @@ fn validate_encoded_executable_template_families(
                 || entry.discriminator != executable_discriminator(expected)
                 || (expected != 0 && entry.platform_service.is_some())
             {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
 
             if let Some(role) = entry.platform_service
                 && !platform_services.insert(role)
             {
-                return Err(crate::implementation::invalid_value(
-                    InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
             }
         }
 
         if entries.peek().is_some_and(|entry| entry.owner == owner) {
-            return Err(crate::implementation::invalid_value(
-                InterfaceValidationField::Value,
-            ));
+            return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));
         }
     }
 

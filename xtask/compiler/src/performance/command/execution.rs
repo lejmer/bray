@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use bray_compilation::{
-    BuildConfiguration, CompilationOptions, CompilationProfileConfiguration,
-    CompilationProfileMode, CompilationRequest, SelectedTarget, WorkerBudget,
+    BuildConfiguration, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode,
+    CompilationRequest, SelectedTarget, WorkerBudget,
 };
 use bray_emitter::{ArtifactKind as EmittedArtifactKind, resolve_published_artifact};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -14,19 +14,16 @@ use bray_standard_library::StandardLibraryRoot;
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_tooling::load_llvm_compilation;
 
-use super::super::corpus::{
-    BatchingPolicy, CALIBRATION_SEED_INNER_ITERATIONS, WORKLOADS, Workload,
-};
+use super::super::corpus::{BatchingPolicy, CALIBRATION_SEED_INNER_ITERATIONS, WORKLOADS, Workload};
 use super::super::model::{
-    ArtifactKind, Observation, PeerLanguage, PeerReport, PerformanceReport, SCHEMA_REVISION,
-    WorkloadBatching, WorkloadReport,
+    ArtifactKind, Observation, PeerLanguage, PeerReport, PerformanceReport, SCHEMA_REVISION, WorkloadBatching,
+    WorkloadReport,
 };
 use super::super::{retention, statistics};
 use super::comparison_build;
 use super::identity::{expected_output_digest, report_identity};
 use super::measurement::{
-    ImplementationExecution, ImplementationKey, ImplementationTarget, calibrate_inner_iterations,
-    execute_interleaved,
+    ImplementationExecution, ImplementationKey, ImplementationTarget, calibrate_inner_iterations, execute_interleaved,
 };
 use super::options::Options;
 use super::progress;
@@ -45,9 +42,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = String>) -> std::process::Exit
         return super::super::gate::run(arguments);
     }
 
-    let result = Options::parse(arguments)
-        .map_err(|detail| format!("{detail}. {USAGE}"))
-        .and_then(execute);
+    let result = Options::parse(arguments).map_err(|detail| format!("{detail}. {USAGE}")).and_then(execute);
 
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -68,20 +63,15 @@ fn execute(mut options: Options) -> Result<(), String> {
     }
 
     if options.output.exists() {
-        return Err(format!(
-            "performance output already exists: {}",
-            options.output.display()
-        ));
+        return Err(format!("performance output already exists: {}", options.output.display()));
     }
 
     let prepared = super::toolchain::prepare(&root, &options)?;
 
     crate::native_toolchain::build_compiler(&root)?;
 
-    let optimization_catalog = super::super::optimization::OptimizationCatalog::load(
-        prepared.standard_library(),
-        options.target,
-    )?;
+    let optimization_catalog =
+        super::super::optimization::OptimizationCatalog::load(prepared.standard_library(), options.target)?;
 
     let compiler = crate::native_toolchain::compiler_executable("brayc");
 
@@ -179,8 +169,7 @@ fn run_workload(
 ) -> Result<(WorkloadReport, Vec<String>), String> {
     let output = options.output.join("workloads").join(workload.id);
 
-    fs::create_dir_all(&output)
-        .map_err(|error| format!("could not create {}: {error}", output.display()))?;
+    fs::create_dir_all(&output).map_err(|error| format!("could not create {}: {error}", output.display()))?;
 
     let package_name = format!("bray.performance.{}", workload.id);
 
@@ -219,9 +208,7 @@ fn run_workload(
         vec![source],
         CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, selected),
     )
-    .with_profile(CompilationProfileConfiguration::new(
-        CompilationProfileMode::Summary,
-    ))
+    .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary))
     .with_profile_product(product.clone());
 
     let standard_library = StandardLibraryRoot::try_new(standard_library.to_path_buf())
@@ -237,10 +224,7 @@ fn run_workload(
     let diagnostics = compilation.check_diagnostics();
 
     if !diagnostics.is_empty() {
-        return Err(format!(
-            "workload {} did not pass compilation checks: {diagnostics:?}",
-            workload.id,
-        ));
+        return Err(format!("workload {} did not pass compilation checks: {diagnostics:?}", workload.id,));
     }
 
     let map = output.join("application.map");
@@ -263,38 +247,19 @@ fn run_workload(
 
     let mut conformance_failures = audit_retention_contract(workload, &linker_map);
 
-    let compiler_profile = compilation
-        .profile_report()
-        .ok_or_else(|| format!("workload {} produced no compiler profile", workload.id))?;
+    let compiler_profile =
+        compilation.profile_report().ok_or_else(|| format!("workload {} produced no compiler profile", workload.id))?;
 
     let destination = crate::native_product::managed_destination(&output)?;
 
-    let executable = resolve_published_artifact(
-        destination.clone(),
-        &product,
-        EmittedArtifactKind::Executable,
-        0,
-    )
-    .map_err(|error| {
-        format!(
-            "could not resolve workload {} executable: {error:?}",
-            workload.id
-        )
-    })?;
+    let executable = resolve_published_artifact(destination.clone(), &product, EmittedArtifactKind::Executable, 0)
+        .map_err(|error| format!("could not resolve workload {} executable: {error:?}", workload.id))?;
 
-    let object = match resolve_published_artifact(
-        destination,
-        &product,
-        EmittedArtifactKind::RelocatableObject,
-        0,
-    ) {
+    let object = match resolve_published_artifact(destination, &product, EmittedArtifactKind::RelocatableObject, 0) {
         Ok(artifact) => Some(artifact),
         Err(bray_emitter::PublishedGenerationReadError::ArtifactUnavailable) => None,
         Err(error) => {
-            return Err(format!(
-                "could not resolve workload {} object: {error:?}",
-                workload.id
-            ));
+            return Err(format!("could not resolve workload {} object: {error:?}", workload.id));
         }
     };
 
@@ -340,9 +305,8 @@ fn run_workload(
         controlled.inner_iterations,
     )?;
 
-    let bray = execution
-        .remove(&ImplementationKey::Bray)
-        .ok_or_else(|| "interleaved execution omitted Bray".to_owned())?;
+    let bray =
+        execution.remove(&ImplementationKey::Bray).ok_or_else(|| "interleaved execution omitted Bray".to_owned())?;
 
     let mut observations = if workload.storage_expectation(options.target).is_some() {
         progress::workload_phase("Measuring storage work");
@@ -377,18 +341,10 @@ fn run_workload(
 
     progress::workload_phase("Inspecting artifacts");
 
-    let mut artifacts = vec![retention::inspect(
-        ArtifactKind::Executable,
-        executable.path(),
-        Some(linker_map),
-    )?];
+    let mut artifacts = vec![retention::inspect(ArtifactKind::Executable, executable.path(), Some(linker_map))?];
 
     if let Some(object) = object {
-        artifacts.push(retention::inspect(
-            ArtifactKind::RelocatableObject,
-            object.path(),
-            None,
-        )?);
+        artifacts.push(retention::inspect(ArtifactKind::RelocatableObject, object.path(), None)?);
     }
 
     let report = WorkloadReport {
@@ -456,9 +412,7 @@ fn prepare_controlled_artifacts(
         target,
         observation_runtime,
         &initial_output,
-        BuildConfiguration::TimedRelease {
-            inner_iterations: seed_inner_iterations,
-        },
+        BuildConfiguration::TimedRelease { inner_iterations: seed_inner_iterations },
         workload.id,
     )?;
 
@@ -466,13 +420,8 @@ fn prepare_controlled_artifacts(
 
     let root = xtask::workspace::root()?;
 
-    let mut peers = super::super::peer::build(
-        &root,
-        &output.join("peers"),
-        target,
-        workload.id,
-        seed_inner_iterations,
-    )?;
+    let mut peers =
+        super::super::peer::build(&root, &output.join("peers"), target, workload.id, seed_inner_iterations)?;
 
     if workload.batching == BatchingPolicy::SingleExecution {
         return Ok(ControlledArtifacts {
@@ -500,13 +449,8 @@ fn prepare_controlled_artifacts(
         timing_map: None,
     }));
 
-    let (inner_iterations, batching) = calibrate_inner_iterations(
-        &calibration_targets,
-        output,
-        workload,
-        output_digest,
-        seed_inner_iterations,
-    )?;
+    let (inner_iterations, batching) =
+        calibrate_inner_iterations(&calibration_targets, output, workload, output_digest, seed_inner_iterations)?;
 
     progress::workload_phase("Building calibrated timing artifacts");
 
@@ -542,11 +486,8 @@ fn peer_reports(
             .remove(&ImplementationKey::Peer(built.language))
             .ok_or_else(|| "interleaved execution omitted a measured peer".to_owned())?;
 
-        let artifacts = vec![retention::inspect_physical(
-            ArtifactKind::Executable,
-            &built.executable,
-            &built.linker_map,
-        )?];
+        let artifacts =
+            vec![retention::inspect_physical(ArtifactKind::Executable, &built.executable, &built.linker_map)?];
 
         peers.insert(
             built.language,
@@ -575,17 +516,12 @@ fn emit_observed_executable(
     configuration: BuildConfiguration,
     workload: &str,
 ) -> Result<(bray_emitter::PublishedArtifact, PathBuf), String> {
-    fs::create_dir_all(output)
-        .map_err(|error| format!("could not create {}: {error}", output.display()))?;
+    fs::create_dir_all(output).map_err(|error| format!("could not create {}: {error}", output.display()))?;
 
     let map = output.join("application.map");
 
-    let map_output = bray_linker::SystemLinkerMapOutput::try_new(map.clone()).ok_or_else(|| {
-        format!(
-            "invalid observed workload linker-map path: {}",
-            map.display()
-        )
-    })?;
+    let map_output = bray_linker::SystemLinkerMapOutput::try_new(map.clone())
+        .ok_or_else(|| format!("invalid observed workload linker-map path: {}", map.display()))?;
 
     crate::native_product::emit_executable_with_configuration(
         compilation,
@@ -600,11 +536,8 @@ fn emit_observed_executable(
 
     let destination = crate::native_product::managed_destination(output)?;
 
-    let executable =
-        resolve_published_artifact(destination, &product, EmittedArtifactKind::Executable, 0)
-            .map_err(|error| {
-                format!("could not resolve observed workload {workload} executable: {error:?}")
-            })?;
+    let executable = resolve_published_artifact(destination, &product, EmittedArtifactKind::Executable, 0)
+        .map_err(|error| format!("could not resolve observed workload {workload} executable: {error:?}"))?;
 
     Ok((executable, map))
 }
@@ -612,15 +545,9 @@ fn emit_observed_executable(
 fn unavailable_platform_observations(workload: &Workload) -> BTreeMap<String, Observation> {
     let reason = "the selected production runtime does not expose benchmark observation hooks";
 
-    let unavailable = || Observation::Unavailable {
-        reason: reason.to_owned(),
-    };
+    let unavailable = || Observation::Unavailable { reason: reason.to_owned() };
 
-    workload
-        .platform_operations
-        .iter()
-        .map(|name| ((*name).to_owned(), unavailable()))
-        .collect()
+    workload.platform_operations.iter().map(|name| ((*name).to_owned(), unavailable())).collect()
 }
 
 fn unavailable_storage_observations() -> super::super::model::WorkloadObservations {
@@ -638,8 +565,7 @@ fn unavailable_storage_observations() -> super::super::model::WorkloadObservatio
 
 fn unavailable_peer_observations() -> super::super::model::WorkloadObservations {
     let unavailable = || Observation::Unavailable {
-        reason: "the selected language runtime does not expose matching observation hooks"
-            .to_owned(),
+        reason: "the selected language runtime does not expose matching observation hooks".to_owned(),
     };
 
     super::super::model::WorkloadObservations {
@@ -650,49 +576,30 @@ fn unavailable_peer_observations() -> super::super::model::WorkloadObservations 
     }
 }
 
-fn audit_retention_contract(
-    workload: &Workload,
-    map: &retention::InspectedLinkerMap,
-) -> Vec<String> {
+fn audit_retention_contract(workload: &Workload, map: &retention::InspectedLinkerMap) -> Vec<String> {
     let mut failures = Vec::new();
 
     for symbol in workload.retention.required_symbols {
         if !map.contains_symbol(symbol) {
-            failures.push(retention_error(
-                workload,
-                "did not retain required symbol",
-                symbol,
-            ));
+            failures.push(retention_error(workload, "did not retain required symbol", symbol));
         }
     }
 
     for symbol in workload.retention.forbidden_symbols {
         if map.contains_symbol(symbol) {
-            failures.push(retention_error(
-                workload,
-                "retained forbidden symbol",
-                symbol,
-            ));
+            failures.push(retention_error(workload, "retained forbidden symbol", symbol));
         }
     }
 
     for provenance in workload.retention.required_provenance {
         if !map.contains_logical_provenance(provenance) {
-            failures.push(retention_error(
-                workload,
-                "did not retain required provenance",
-                provenance,
-            ));
+            failures.push(retention_error(workload, "did not retain required provenance", provenance));
         }
     }
 
     for provenance in workload.retention.forbidden_provenance {
         if map.contains_logical_provenance(provenance) {
-            failures.push(retention_error(
-                workload,
-                "retained forbidden provenance",
-                provenance,
-            ));
+            failures.push(retention_error(workload, "retained forbidden provenance", provenance));
         }
     }
 
@@ -718,14 +625,11 @@ mod tests {
 
         let map_path = directory.path().join("application.map");
 
-        std::fs::write(
-            &map_path,
-            "bray_runtime_foreign_callback_execution bray_platform_file_read",
-        )
-        .unwrap_or_else(|error| panic!("linker map must write: {error}"));
+        std::fs::write(&map_path, "bray_runtime_foreign_callback_execution bray_platform_file_read")
+            .unwrap_or_else(|error| panic!("linker map must write: {error}"));
 
-        let map = retention::inspect_map(&map_path, None)
-            .unwrap_or_else(|error| panic!("linker map must inspect: {error}"));
+        let map =
+            retention::inspect_map(&map_path, None).unwrap_or_else(|error| panic!("linker map must inspect: {error}"));
 
         let workload = WORKLOADS
             .iter()
@@ -772,8 +676,8 @@ mod tests {
         let report = std::fs::read(baseline_output.join("candidate.json"))
             .unwrap_or_else(|error| panic!("candidate report must be readable: {error}"));
 
-        let report: super::super::super::model::PerformanceReport = serde_json::from_slice(&report)
-            .unwrap_or_else(|error| panic!("candidate report must decode: {error}"));
+        let report: super::super::super::model::PerformanceReport =
+            serde_json::from_slice(&report).unwrap_or_else(|error| panic!("candidate report must decode: {error}"));
 
         let comparison = super::super::super::comparison::compare(&report, &report)
             .unwrap_or_else(|error| panic!("candidate must compare with itself: {error}"));
@@ -783,22 +687,19 @@ mod tests {
         xtask::json::write_pretty(&comparison_path, &comparison)
             .unwrap_or_else(|error| panic!("comparison JSON must write: {error}"));
 
-        super::super::super::report::write_comparison(
-            &baseline_output.join("comparison.html"),
-            &comparison,
-        )
-        .unwrap_or_else(|error| panic!("comparison HTML must write: {error}"));
+        super::super::super::report::write_comparison(&baseline_output.join("comparison.html"), &comparison)
+            .unwrap_or_else(|error| panic!("comparison HTML must write: {error}"));
 
         assert_eq!(comparison.workloads.len(), 1);
         assert_eq!(comparison.workloads[0].peers.len(), 2);
         assert!(!report.optimization_artifacts.is_empty());
 
-        assert!(report.optimization_artifacts.iter().any(|artifact| {
-            artifact
-                .selected_by_workloads
+        assert!(
+            report
+                .optimization_artifacts
                 .iter()
-                .any(|workload| workload == "stream_output")
-        }));
+                .any(|artifact| { artifact.selected_by_workloads.iter().any(|workload| workload == "stream_output") })
+        );
 
         assert!(baseline_output.join("candidate.html").is_file());
         assert!(comparison_path.is_file());

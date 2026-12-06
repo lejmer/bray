@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::{CodegenSymbolKey, CodegenSymbolMapping, CodegenUnit, FOREIGN_CALLBACK_RUNTIME_ROLES};
 use bray_ir::{
-    MirAsyncOperation, MirFrameInitializer, MirHostOperation, MirOperationKind,
-    MirRuntimeReference, MirSourceAnchor, MirTerminatorKind,
+    MirAsyncOperation, MirFrameInitializer, MirHostOperation, MirOperationKind, MirRuntimeReference, MirSourceAnchor,
+    MirTerminatorKind,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -25,15 +25,11 @@ pub fn demanded_debug_sources(unit: &CodegenUnit) -> BTreeSet<MirSourceAnchor> {
 
 /// Returns private runtime symbols directly demanded by one code generation unit.
 pub fn demanded_runtime_references(unit: &CodegenUnit) -> BTreeSet<MirRuntimeReference> {
-    unit.mir_units()
-        .flat_map(demanded_runtime_references_for_mir)
-        .collect()
+    unit.mir_units().flat_map(demanded_runtime_references_for_mir).collect()
 }
 
 /// Returns private runtime symbols directly demanded by one MIR definition.
-pub fn demanded_runtime_references_for_mir(
-    mir: &bray_ir::MirUnit,
-) -> BTreeSet<MirRuntimeReference> {
+pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<MirRuntimeReference> {
     let runtime_abi = mir.target().runtime_abi();
     let boundary_panic = boundary_panic_propagation_is_demanded(mir);
 
@@ -47,10 +43,7 @@ pub fn demanded_runtime_references_for_mir(
         )
     });
 
-    let owns_collection = mir
-        .operations()
-        .iter()
-        .any(|operation| operation.kind().owns_cleanup_collection());
+    let owns_collection = mir.operations().iter().any(|operation| operation.kind().owns_cleanup_collection());
 
     // A test host configures its execution through its adapter before lane startup.
     let configures_test_execution = matches!(
@@ -62,9 +55,9 @@ pub fn demanded_runtime_references_for_mir(
     mir.operations()
         .iter()
         .flat_map(|operation| operation_runtime_references(operation.kind(), runtime_abi))
-        .chain(mir.blocks().iter().flat_map(|block| {
-            terminator_runtime_references(block.terminator().kind(), runtime_abi)
-        }))
+        .chain(
+            mir.blocks().iter().flat_map(|block| terminator_runtime_references(block.terminator().kind(), runtime_abi)),
+        )
         .chain(
             mir.operations()
                 .iter()
@@ -77,9 +70,9 @@ pub fn demanded_runtime_references_for_mir(
             mir.operations()
                 .iter()
                 .filter_map(|operation| match operation.kind() {
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                        initializer, ..
-                    }) => frame_creation_runtime_role(initializer),
+                    MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) => {
+                        frame_creation_runtime_role(initializer)
+                    }
                     _ => None,
                 })
                 .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
@@ -111,30 +104,24 @@ pub fn demanded_runtime_references_for_mir(
             .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
         )
         .chain(
-            [
-                RuntimeAbiRole::CleanupShieldEnter,
-                RuntimeAbiRole::CleanupShieldLeave,
-            ]
-            .into_iter()
-            .filter(|_| owns_collection)
-            .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
+            [RuntimeAbiRole::CleanupShieldEnter, RuntimeAbiRole::CleanupShieldLeave]
+                .into_iter()
+                .filter(|_| owns_collection)
+                .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
         )
-        .chain(configures_test_execution.then_some(Some(MirRuntimeReference::new(
-            RuntimeAbiRole::TestExecutionConfiguration,
-            runtime_abi,
-        ))))
+        .chain(
+            configures_test_execution
+                .then_some(Some(MirRuntimeReference::new(RuntimeAbiRole::TestExecutionConfiguration, runtime_abi))),
+        )
         .flatten()
         .collect()
 }
 
 fn boundary_panic_propagation_is_demanded(mir: &bray_ir::MirUnit) -> bool {
     mir.blocks().iter().any(|block| {
-        let checked_call = matches!(
-            block.terminator().kind(),
-            MirTerminatorKind::CheckCallOutcome { .. }
-        )
-        .then(|| block.operations().last().copied())
-        .flatten();
+        let checked_call = matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. })
+            .then(|| block.operations().last().copied())
+            .flatten();
 
         block.operations().iter().any(|operation| {
             Some(*operation) != checked_call
@@ -152,9 +139,7 @@ fn boundary_panic_propagation_is_demanded(mir: &bray_ir::MirUnit) -> bool {
 pub fn frame_creation_runtime_role(initializer: &MirFrameInitializer) -> Option<RuntimeAbiRole> {
     match initializer {
         MirFrameInitializer::Callable(_) => None,
-        MirFrameInitializer::TaskObservation { .. } => {
-            Some(RuntimeAbiRole::TaskObservationCreation)
-        }
+        MirFrameInitializer::TaskObservation { .. } => Some(RuntimeAbiRole::TaskObservationCreation),
     }
 }
 
@@ -173,20 +158,14 @@ pub fn mapped_symbol_runtime_roles(
                 | bray_runtime_interface::NativeEntryKind::RuntimeIdentity
                 | bray_runtime_interface::NativeEntryKind::RuntimeValue,
             ) => *role == RuntimeAbiRole::PanicReporting,
-            Some(bray_runtime_interface::NativeEntryKind::EntryStatus) => {
-                *role == RuntimeAbiRole::PanicReporting
-            }
+            Some(bray_runtime_interface::NativeEntryKind::EntryStatus) => *role == RuntimeAbiRole::PanicReporting,
             None => false,
         })
         .chain(
-            std::iter::once(RuntimeAbiRole::PanicReportSuppression).filter(move |_| {
-                native_entry == Some(bray_runtime_interface::NativeEntryKind::EntryStatus)
-            }),
+            std::iter::once(RuntimeAbiRole::PanicReportSuppression)
+                .filter(move |_| native_entry == Some(bray_runtime_interface::NativeEntryKind::EntryStatus)),
         )
-        .chain(
-            std::iter::once(RuntimeAbiRole::PanicPropagation)
-                .filter(move |_| native_outcome_boundary),
-        )
+        .chain(std::iter::once(RuntimeAbiRole::PanicPropagation).filter(move |_| native_outcome_boundary))
 }
 
 /// Returns runtime symbols demanded by the unit and its mapped callable symbols.
@@ -203,11 +182,7 @@ pub fn mapped_runtime_references(
             CodegenSymbolKey::Instance(instance)
                 if unit.instances().iter().any(|member| member.key() == instance)
         )
-        .then(|| {
-            symbol
-                .native_entry()
-                .map(crate::CodegenNativeEntryMapping::kind)
-        })
+        .then(|| symbol.native_entry().map(crate::CodegenNativeEntryMapping::kind))
         .flatten()
     });
 
@@ -259,36 +234,20 @@ fn operation_runtime_references(
             | MirAsyncOperation::DestroyInactiveFrame { runtime, .. },
         ) => [
             Some(*runtime),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationCallback,
-                abi,
-            )),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness,
-                abi,
-            )),
+            Some(MirRuntimeReference::new(bray_runtime_interface::RuntimeAbiRole::ActivationCallback, abi)),
+            Some(MirRuntimeReference::new(bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness, abi)),
         ],
         MirOperationKind::Memory(operation) => {
             let mut roles = operation.runtime_roles();
 
             std::array::from_fn(|_| roles.next().map(|role| MirRuntimeReference::new(role, abi)))
         }
-        MirOperationKind::Binary { operator, .. } => [
-            operator
-                .runtime_role()
-                .map(|role| MirRuntimeReference::new(role, abi)),
-            None,
-            None,
-        ],
+        MirOperationKind::Binary { operator, .. } => {
+            [operator.runtime_role().map(|role| MirRuntimeReference::new(role, abi)), None, None]
+        }
         MirOperationKind::Call(call) if call.is_cleanup() => [
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::OutgoingActivation,
-                abi,
-            )),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::OutgoingRetirement,
-                abi,
-            )),
+            Some(MirRuntimeReference::new(bray_runtime_interface::RuntimeAbiRole::OutgoingActivation, abi)),
+            Some(MirRuntimeReference::new(bray_runtime_interface::RuntimeAbiRole::OutgoingRetirement, abi)),
             None,
         ],
         MirOperationKind::Call(call) => match call.target() {
@@ -301,35 +260,19 @@ fn operation_runtime_references(
         },
         MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { runtime, .. }) => [
             Some(*runtime),
-            Some(MirRuntimeReference::new(
-                RuntimeAbiRole::CleanupStorageClaim,
-                abi,
-            )),
-            Some(MirRuntimeReference::new(
-                RuntimeAbiRole::CleanupStorageRelease,
-                abi,
-            )),
+            Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageClaim, abi)),
+            Some(MirRuntimeReference::new(RuntimeAbiRole::CleanupStorageRelease, abi)),
         ],
-        MirOperationKind::Async(MirAsyncOperation::StartTask {
-            allocation, start, ..
-        }) => [
-            Some(*allocation),
-            Some(*start),
-            Some(MirRuntimeReference::new(
-                RuntimeAbiRole::TaskAdmissionFailure,
-                abi,
-            )),
-        ],
+        MirOperationKind::Async(MirAsyncOperation::StartTask { allocation, start, .. }) => {
+            [Some(*allocation), Some(*start), Some(MirRuntimeReference::new(RuntimeAbiRole::TaskAdmissionFailure, abi))]
+        }
         MirOperationKind::Async(MirAsyncOperation::CreateFrame {
             initializer: bray_ir::MirFrameInitializer::TaskObservation { runtime, .. },
             ..
         }) => [Some(*runtime), None, None],
-        MirOperationKind::Host(MirHostOperation::ResolveRootTerminal {
-            completion,
-            panic,
-            entry_failure,
-            ..
-        }) => [Some(*completion), Some(*panic), Some(*entry_failure)],
+        MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { completion, panic, entry_failure, .. }) => {
+            [Some(*completion), Some(*panic), Some(*entry_failure)]
+        }
         MirOperationKind::Async(
             MirAsyncOperation::ResumeFrame { runtime, .. }
             | MirAsyncOperation::RequestTaskCancellation { runtime, .. }
@@ -385,18 +328,14 @@ fn operation_runtime_references(
     };
 
     let owner_release = match operation {
-        MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => {
-            Some(RuntimeAbiRole::TaskDestruction)
-        }
+        MirOperationKind::Async(MirAsyncOperation::StartTask { .. }) => Some(RuntimeAbiRole::TaskDestruction),
         MirOperationKind::Async(MirAsyncOperation::TransferCleanupIncident { .. }) => {
             Some(RuntimeAbiRole::ProviderReferenceRelease)
         }
         _ => None,
     };
 
-    references
-        .into_iter()
-        .chain(owner_release.map(|role| Some(MirRuntimeReference::new(role, abi))))
+    references.into_iter().chain(owner_release.map(|role| Some(MirRuntimeReference::new(role, abi))))
 }
 
 fn terminator_runtime_references(
@@ -404,21 +343,12 @@ fn terminator_runtime_references(
     runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
 ) -> [Option<MirRuntimeReference>; 3] {
     match terminator {
-        MirTerminatorKind::Suspend {
-            registration, wake, ..
-        } => [Some(*registration), Some(*wake), None],
+        MirTerminatorKind::Suspend { registration, wake, .. } => [Some(*registration), Some(*wake), None],
         MirTerminatorKind::PropagatePanic { runtime, .. }
         | MirTerminatorKind::PropagateCancellation { runtime, .. } => [Some(*runtime), None, None],
-        MirTerminatorKind::Return {
-            report: Some(_), ..
-        } => [
-            Some(MirRuntimeReference::new(
-                RuntimeAbiRole::PanicReporting,
-                runtime_abi,
-            )),
-            None,
-            None,
-        ],
+        MirTerminatorKind::Return { report: Some(_), .. } => {
+            [Some(MirRuntimeReference::new(RuntimeAbiRole::PanicReporting, runtime_abi)), None, None]
+        }
         MirTerminatorKind::Goto(_)
         | MirTerminatorKind::Branch { .. }
         | MirTerminatorKind::PatternBranch { .. }
@@ -443,18 +373,13 @@ mod tests {
     use std::collections::BTreeSet;
 
     use crate::test_support::codegen_request;
-    use crate::{
-        CodegenLinkage, CodegenNativeEntryMapping, CodegenSymbolMapping, mapped_runtime_references,
-    };
+    use crate::{CodegenLinkage, CodegenNativeEntryMapping, CodegenSymbolMapping, mapped_runtime_references};
 
     #[test]
     fn indirect_frame_creation_uses_its_callable_value() {
         let call = bray_ir::MirCall::imported(
             bray_ir::MirCallTarget::Indirect {
-                callee: bray_ir::MirOperand::Value(bray_ir::MirValueId::from_slot(
-                    bray_ir::MirUnitId::new(0),
-                    0,
-                )),
+                callee: bray_ir::MirOperand::Value(bray_ir::MirValueId::from_slot(bray_ir::MirUnitId::new(0), 0)),
                 abi: bray_symbols::CallableAbi::Bray,
             },
             bray_bound_tree::BoundCallResult::Immediate(bray_testing::test_mir_type()),
@@ -466,10 +391,7 @@ mod tests {
             [],
         );
 
-        assert_eq!(
-            super::frame_creation_runtime_role(&bray_ir::MirFrameInitializer::Callable(call)),
-            None,
-        );
+        assert_eq!(super::frame_creation_runtime_role(&bray_ir::MirFrameInitializer::Callable(call)), None,);
     }
 
     #[test]
@@ -477,11 +399,7 @@ mod tests {
         let fixture = codegen_request();
         let request = fixture.request();
 
-        let symbol = request
-            .mappings()
-            .symbols()
-            .first()
-            .unwrap_or_else(|| panic!("fixture must map one symbol"));
+        let symbol = request.mappings().symbols().first().unwrap_or_else(|| panic!("fixture must map one symbol"));
 
         let direct = CodegenSymbolMapping::new(
             symbol.key().clone(),
@@ -490,14 +408,9 @@ mod tests {
             symbol.signature().clone(),
         );
 
-        let references =
-            mapped_runtime_references(request.unit(), std::slice::from_ref(&direct), &[]);
+        let references = mapped_runtime_references(request.unit(), std::slice::from_ref(&direct), &[]);
 
-        assert!(
-            !references
-                .iter()
-                .any(|reference| reference.role() == RuntimeAbiRole::ForeignCallbackExecution)
-        );
+        assert!(!references.iter().any(|reference| reference.role() == RuntimeAbiRole::ForeignCallbackExecution));
 
         let callback = direct.with_native_entry(CodegenNativeEntryMapping::new(
             BinarySymbolName::try_new("native_callback")
@@ -519,8 +432,7 @@ mod tests {
             bray_runtime_interface::NativeEntryKind::RuntimeStatus,
             bray_runtime_interface::NativeEntryKind::RuntimeIdentity,
         ] {
-            let roles: BTreeSet<_> =
-                super::mapped_symbol_runtime_roles(Some(kind), false).collect();
+            let roles: BTreeSet<_> = super::mapped_symbol_runtime_roles(Some(kind), false).collect();
 
             assert_eq!(roles, BTreeSet::from([RuntimeAbiRole::PanicReporting]));
         }
@@ -528,19 +440,11 @@ mod tests {
 
     #[test]
     fn entry_cleanup_preserves_body_reports_without_recursive_entry() {
-        let roles: BTreeSet<_> = super::mapped_symbol_runtime_roles(
-            Some(bray_runtime_interface::NativeEntryKind::EntryStatus),
-            false,
-        )
-        .collect();
+        let roles: BTreeSet<_> =
+            super::mapped_symbol_runtime_roles(Some(bray_runtime_interface::NativeEntryKind::EntryStatus), false)
+                .collect();
 
-        assert_eq!(
-            roles,
-            BTreeSet::from([
-                RuntimeAbiRole::PanicReporting,
-                RuntimeAbiRole::PanicReportSuppression,
-            ])
-        );
+        assert_eq!(roles, BTreeSet::from([RuntimeAbiRole::PanicReporting, RuntimeAbiRole::PanicReportSuppression,]));
     }
 
     #[test]
@@ -555,11 +459,7 @@ mod tests {
         let fixture = codegen_request();
         let request = fixture.request();
 
-        let symbol = request
-            .mappings()
-            .symbols()
-            .first()
-            .unwrap_or_else(|| panic!("fixture must map one symbol"));
+        let symbol = request.mappings().symbols().first().unwrap_or_else(|| panic!("fixture must map one symbol"));
 
         let direct = CodegenSymbolMapping::new(
             symbol.key().clone(),
@@ -570,10 +470,6 @@ mod tests {
 
         let references = mapped_runtime_references(request.unit(), &[direct], &[]);
 
-        assert!(
-            !references
-                .iter()
-                .any(|reference| reference.role() == RuntimeAbiRole::PanicPropagation)
-        );
+        assert!(!references.iter().any(|reference| reference.role() == RuntimeAbiRole::PanicPropagation));
     }
 }

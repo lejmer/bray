@@ -3,9 +3,7 @@ use bray_syntax::{BooleanFoldExpressionSyntax, SyntaxKind};
 use crate::parser::state::Parser;
 
 impl Parser {
-    pub(in crate::parser::expression) fn parse_boolean_fold_expression(
-        &mut self,
-    ) -> BooleanFoldExpressionSyntax {
+    pub(in crate::parser::expression) fn parse_boolean_fold_expression(&mut self) -> BooleanFoldExpressionSyntax {
         let start = self.peek().full_range().start();
         let mut builder = BooleanFoldExpressionSyntax::builder(self.syntax_source(), start);
 
@@ -52,9 +50,7 @@ mod tests {
         for (source_text, expected_text, expected_keyword) in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
-            let fold = expression
-                .primary_expression()
-                .and_then(|primary| primary.boolean_fold_expressions().next());
+            let fold = expression.primary_expression().and_then(|primary| primary.boolean_fold_expressions().next());
 
             let fold = match fold {
                 Some(fold) => fold,
@@ -63,10 +59,7 @@ mod tests {
 
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
-            assert!(
-                fold.expression().primary_expression().is_some(),
-                "{source_text}"
-            );
+            assert!(fold.expression().primary_expression().is_some(), "{source_text}");
 
             assert!(
                 fold.all_keyword()

@@ -4,21 +4,16 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
 use bray_messages::command_help as help;
 use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
-use bray_tooling::{
-    CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text,
-};
+use bray_tooling::{CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::tack::model::{
-    TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackProfileMode,
-    TackSelection,
+    TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackProfileMode, TackSelection,
 };
 
 /// Error returned when parsing Bray Tack command-line arguments.
@@ -46,9 +41,7 @@ impl TackCliError {
                 | ClapErrorKind::DisplayVersion => ExitCode::SUCCESS,
                 _ => ExitCode::FAILURE,
             },
-            TackCliErrorKind::Diagnostics { diagnostics, .. } => {
-                exit_code_from_diagnostics(diagnostics)
-            }
+            TackCliErrorKind::Diagnostics { diagnostics, .. } => exit_code_from_diagnostics(diagnostics),
         }
     }
 
@@ -79,18 +72,14 @@ impl TackCliError {
                     (DiagnosticBag::new(), String::new(), output)
                 }
             }
-            TackCliErrorKind::Diagnostics { diagnostics, .. } => {
-                (diagnostics, String::new(), String::new())
-            }
+            TackCliErrorKind::Diagnostics { diagnostics, .. } => (diagnostics, String::new(), String::new()),
         }
     }
 }
 
 impl From<clap::Error> for TackCliError {
     fn from(error: clap::Error) -> Self {
-        Self {
-            kind: TackCliErrorKind::Clap(error),
-        }
+        Self { kind: TackCliErrorKind::Clap(error) }
     }
 }
 
@@ -118,14 +107,10 @@ fn clap_error_uses_stdout(error: &clap::Error) -> bool {
 
 fn invalid_worker_count() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
-        )),
+        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_selection_problem(
+                bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
+            )),
     )
 }
 
@@ -189,10 +174,7 @@ impl Cli {
         let worker_count = match self.cpu_count {
             Some(0) => {
                 return Err(TackCliError {
-                    kind: TackCliErrorKind::Diagnostics {
-                        diagnostics: invalid_worker_count(),
-                        output_format,
-                    },
+                    kind: TackCliErrorKind::Diagnostics { diagnostics: invalid_worker_count(), output_format },
                 });
             }
             Some(worker_count) => worker_count,
@@ -217,8 +199,7 @@ impl Cli {
             worker_count,
             output_format,
             self.verbose,
-            self.profile
-                .map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
+            self.profile.map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
             command,
         ))
     }
@@ -226,14 +207,10 @@ impl Cli {
 
 fn invalid_profile_command() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
-        )),
+        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_selection_problem(
+                bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
+            )),
     )
 }
 
@@ -297,10 +274,7 @@ impl CliCommand {
                     crate::tack::model::TackStorageAction::Clean
                 },
             },
-            Self::Init(init) => TackCommand::Init {
-                directory: init.directory,
-                package: init.package,
-            },
+            Self::Init(init) => TackCommand::Init { directory: init.directory, package: init.package },
             Self::Check(selection) => TackCommand::Check(selection.into()),
             Self::Build(build) => {
                 let configuration = build.configuration();
@@ -373,9 +347,7 @@ impl CliCommand {
                 source: inspect.source,
             },
             Self::Profile(profile) => profile.into_command(),
-            Self::LanguageServer(server) => TackCommand::LanguageServer {
-                target: server.target,
-            },
+            Self::LanguageServer(server) => TackCommand::LanguageServer { target: server.target },
             Self::Vendor(vendor) => vendor.into_command(),
         }
     }
@@ -391,9 +363,7 @@ impl CliProfile {
     fn into_command(self) -> TackCommand {
         match self.command {
             CliProfileCommand::Show { report } => TackCommand::ProfileShow { report },
-            CliProfileCommand::Compare { before, after } => {
-                TackCommand::ProfileCompare { before, after }
-            }
+            CliProfileCommand::Compare { before, after } => TackCommand::ProfileCompare { before, after },
         }
     }
 }
@@ -642,10 +612,9 @@ struct CliVendor {
 impl CliVendor {
     fn into_command(self) -> TackCommand {
         match self.command {
-            CliVendorCommand::Install(install) => TackCommand::VendorInstall {
-                name: install.name,
-                repository: install.repository,
-            },
+            CliVendorCommand::Install(install) => {
+                TackCommand::VendorInstall { name: install.name, repository: install.repository }
+            }
         }
     }
 }
@@ -669,9 +638,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use bray_diagnostics::DiagnosticKind;
-    use bray_test_protocol::{
-        TestCaptureLimits, TestCapturePolicy, TestDuration, TestTimeoutPolicy,
-    };
+    use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy, TestDuration, TestTimeoutPolicy};
     use clap::CommandFactory;
 
     use crate::tack::model::{TackBuildConfiguration, TackCommand, TackProfileMode};
@@ -705,26 +672,14 @@ mod tests {
             (vec!["test"], TackCommandKind::Test),
             (vec!["fmt"], TackCommandKind::Format),
             (vec!["inspect", "project"], TackCommandKind::Inspect),
-            (
-                vec!["profile", "show", "profile.json"],
-                TackCommandKind::Profile,
-            ),
+            (vec!["profile", "show", "profile.json"], TackCommandKind::Profile),
             (vec!["lsp"], TackCommandKind::LanguageServer),
-            (
-                vec![
-                    "vendor",
-                    "install",
-                    "math",
-                    "https://example.invalid/math.git",
-                ],
-                TackCommandKind::VendorInstall,
-            ),
+            (vec!["vendor", "install", "math", "https://example.invalid/math.git"], TackCommandKind::VendorInstall),
         ];
 
         for (arguments, expected) in cases {
-            let invocation =
-                TackInvocation::try_from_arguments(std::iter::once("bray").chain(arguments))
-                    .unwrap_or_else(|error| panic!("command should parse: {error:?}"));
+            let invocation = TackInvocation::try_from_arguments(std::iter::once("bray").chain(arguments))
+                .unwrap_or_else(|error| panic!("command should parse: {error:?}"));
 
             assert_eq!(invocation.command_kind(), expected);
         }
@@ -759,20 +714,18 @@ mod tests {
             (vec!["clean"], TackStorageAction::Clean),
             (vec!["clean", "--dry-run"], TackStorageAction::PreviewClean),
         ] {
-            let invocation = TackInvocation::try_from_arguments(
-                std::iter::once("bray").chain(arguments).chain([
-                    "--product",
-                    "inactive.package/app",
-                    "--target",
-                    "x86_64-unknown-linux-gnu",
-                    "--build-profile",
-                    "release",
-                    "--toolchain-revision",
-                    "llvm-test",
-                    "--kind",
-                    "caches",
-                ]),
-            )
+            let invocation = TackInvocation::try_from_arguments(std::iter::once("bray").chain(arguments).chain([
+                "--product",
+                "inactive.package/app",
+                "--target",
+                "x86_64-unknown-linux-gnu",
+                "--build-profile",
+                "release",
+                "--toolchain-revision",
+                "llvm-test",
+                "--kind",
+                "caches",
+            ]))
             .expect("fixture from arguments must succeed");
 
             let (_, _, _, _, _, profile, command) = invocation.into_parts();
@@ -799,9 +752,8 @@ mod tests {
 
     #[test]
     fn keeps_explicit_toolchain_selection() {
-        let invocation =
-            TackInvocation::try_from_arguments(["bray", "--toolchain-root", "toolchain", "check"])
-                .unwrap_or_else(|error| panic!("toolchain selection should parse: {error:?}"));
+        let invocation = TackInvocation::try_from_arguments(["bray", "--toolchain-root", "toolchain", "check"])
+            .unwrap_or_else(|error| panic!("toolchain selection should parse: {error:?}"));
 
         assert_eq!(invocation.toolchain_root(), Some(Path::new("toolchain")));
     }
@@ -878,10 +830,7 @@ mod tests {
             panic!("expected test command");
         };
 
-        assert_eq!(
-            filters,
-            ["parser", "recovery"].map(crate::test_support::command_line_text)
-        );
+        assert_eq!(filters, ["parser", "recovery"].map(crate::test_support::command_line_text));
 
         let options = crate::tack::model::TackTestOptions::new(
             Vec::new(),
@@ -893,15 +842,9 @@ mod tests {
 
         assert_eq!(options.maximum_concurrency, 3);
 
-        assert_eq!(
-            options.timeout,
-            TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(250_000_000))
-        );
+        assert_eq!(options.timeout, TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(250_000_000)));
 
-        assert_eq!(
-            options.capture,
-            TestCapturePolicy::Captured(TestCaptureLimits::new(2048, 4096))
-        );
+        assert_eq!(options.capture, TestCapturePolicy::Captured(TestCaptureLimits::new(2048, 4096)));
 
         assert!(options.show_output);
     }
@@ -939,15 +882,9 @@ mod tests {
 
     #[test]
     fn hidden_test_batch_request_is_retained_and_rejects_individual_plan_options() {
-        let invocation = TackInvocation::try_from_arguments([
-            "bray",
-            "test",
-            "--product",
-            "api",
-            "--batch-request",
-            "batch.json",
-        ])
-        .unwrap_or_else(|error| panic!("batch request should parse: {error:?}"));
+        let invocation =
+            TackInvocation::try_from_arguments(["bray", "test", "--product", "api", "--batch-request", "batch.json"])
+                .unwrap_or_else(|error| panic!("batch request should parse: {error:?}"));
 
         let (_, _, _, _, _, _, command) = invocation.into_parts();
 
@@ -958,33 +895,18 @@ mod tests {
         assert_eq!(batch_request, Some(PathBuf::from("batch.json")));
 
         assert!(
-            TackInvocation::try_from_arguments([
-                "bray",
-                "test",
-                "--batch-request",
-                "batch.json",
-                "filter",
-            ])
-            .is_err()
+            TackInvocation::try_from_arguments(["bray", "test", "--batch-request", "batch.json", "filter",]).is_err()
         );
     }
 
     #[test]
     fn hidden_test_native_link_inputs_are_retained() {
-        let invocation = TackInvocation::try_from_arguments([
-            "bray",
-            "test",
-            "--native-link-input",
-            "Kernel32=system",
-        ])
-        .unwrap_or_else(|error| panic!("native link input should parse: {error:?}"));
+        let invocation = TackInvocation::try_from_arguments(["bray", "test", "--native-link-input", "Kernel32=system"])
+            .unwrap_or_else(|error| panic!("native link input should parse: {error:?}"));
 
         let (_, _, _, _, _, _, command) = invocation.into_parts();
 
-        let TackCommand::Test {
-            native_link_inputs, ..
-        } = command
-        else {
+        let TackCommand::Test { native_link_inputs, .. } = command else {
             panic!("expected test command");
         };
 
@@ -993,10 +915,7 @@ mod tests {
 
     #[test]
     fn accepts_formatter_file_and_standard_input_forms() {
-        for arguments in [
-            vec!["bray", "fmt", "--check", "src/main.bray"],
-            vec!["bray", "fmt", "-"],
-        ] {
+        for arguments in [vec!["bray", "fmt", "--check", "src/main.bray"], vec!["bray", "fmt", "-"]] {
             let invocation = TackInvocation::try_from_arguments(arguments)
                 .unwrap_or_else(|error| panic!("format input should parse: {error:?}"));
 
@@ -1021,22 +940,14 @@ mod tests {
             panic!("expected formatter command");
         };
 
-        assert_eq!(
-            configuration,
-            Some(PathBuf::from("configuration/brayfmt.json"))
-        );
+        assert_eq!(configuration, Some(PathBuf::from("configuration/brayfmt.json")));
     }
 
     #[test]
     fn profile_selection_is_forwarded_with_a_distinct_report_directory() {
-        let invocation = TackInvocation::try_from_arguments([
-            "bray",
-            "--profile=trace",
-            "--profile-output",
-            "profiles",
-            "build",
-        ])
-        .unwrap_or_else(|error| panic!("profile selection should parse: {error:?}"));
+        let invocation =
+            TackInvocation::try_from_arguments(["bray", "--profile=trace", "--profile-output", "profiles", "build"])
+                .unwrap_or_else(|error| panic!("profile selection should parse: {error:?}"));
 
         let (_, _, _, _, _, profile, _) = invocation.into_parts();
 
@@ -1048,9 +959,8 @@ mod tests {
 
     #[test]
     fn profiling_rejects_a_no_build_test_rerun() {
-        let error =
-            TackInvocation::try_from_arguments(["bray", "--profile=summary", "test", "--no-build"])
-                .expect_err("profiling should require compiler work");
+        let error = TackInvocation::try_from_arguments(["bray", "--profile=summary", "test", "--no-build"])
+            .expect_err("profiling should require compiler work");
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &error.into_diagnostics(),

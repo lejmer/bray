@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_checker::semantic_unit_context;
 use bray_bound_tree::{
     AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundReferenceTarget,
-    BoundStructuredExpressionKind, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, CheckedExpressionSemantics, walk_bound_unit_view,
+    BoundStructuredExpressionKind, BoundUnit, BoundUnitKey, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
+    CheckedExpressionSemantics, walk_bound_unit_view,
 };
+use bray_checker::semantic_unit_context;
 use bray_checker::{
-    CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantEvaluationInput,
-    DefaultConstantChecker, DefaultPatternChecker, PatternCheckInput, PatternChecker,
+    CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantEvaluationInput, DefaultConstantChecker,
+    DefaultPatternChecker, PatternCheckInput, PatternChecker,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{AnyLocalSymbolId, ConstantTermId};
@@ -71,10 +71,7 @@ impl Compilation {
             })
             .collect::<BTreeMap<_, _>>();
 
-        let mut pending = repetitions
-            .iter()
-            .map(|(_, count)| *count)
-            .collect::<Vec<_>>();
+        let mut pending = repetitions.iter().map(|(_, count)| *count).collect::<Vec<_>>();
 
         let mut required = BTreeSet::new();
         let mut has_patterns = false;
@@ -87,53 +84,46 @@ impl Compilation {
 
                 if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event
                     && let Some(BoundExpression::Name(name)) = bound.view().expression(id)
-                    && let BoundReferenceTarget::Local(local @ AnyLocalSymbolId::Constant(_)) =
-                        name.target()
+                    && let BoundReferenceTarget::Local(local @ AnyLocalSymbolId::Constant(_)) = name.target()
                     && required.insert(local)
                 {
-                    pending.push(
-                        *initializers
-                            .get(&local)
-                            .expect("local constant retains its initializer"),
-                    );
+                    pending.push(*initializers.get(&local).expect("local constant retains its initializer"));
                 }
 
                 BoundWalkControl::Continue
             });
 
-            assert_eq!(
-                outcome,
-                BoundWalkOutcome::Completed,
-                "bound count dependencies form a complete tree"
-            );
+            assert_eq!(outcome, BoundWalkOutcome::Completed, "bound count dependencies form a complete tree");
         }
 
         let mut diagnostics = DiagnosticBag::new();
 
         let patterns = if has_patterns {
-            let declared = self.declared_value_type_templates_with_cancellation(
-                key.clone(), cancellation,
-            )?;
+            let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-            let pattern_input = pattern_input.clone()
-                .with_declared_pattern_types(declared.result().value());
+            let pattern_input = pattern_input.clone().with_declared_pattern_types(declared.result().value());
 
             let (pattern_input, pattern_diagnostics) = self.add_constant_pattern_evidence(
-                request, semantics.types(), semantics.selections(), pattern_input, cancellation,
+                request,
+                semantics.types(),
+                semantics.selections(),
+                pattern_input,
+                cancellation,
             )?;
 
-            let result = checker_result(DefaultPatternChecker.check_patterns(
-                request, semantics.types(), &pattern_input,
-            ))?;
+            let result =
+                checker_result(DefaultPatternChecker.check_patterns(request, semantics.types(), &pattern_input))?;
 
             diagnostics.extend(pattern_diagnostics.iter().cloned());
             diagnostics.extend(result.diagnostics().iter().cloned());
 
             Some(result.into_parts().0)
-        } else { None };
+        } else {
+            None
+        };
 
-        let mut input = ConstantEvaluationInput::new(semantics.types(), semantics.selections())
-            .with_call_resolver(&resolver);
+        let mut input =
+            ConstantEvaluationInput::new(semantics.types(), semantics.selections()).with_call_resolver(&resolver);
 
         if let Some(patterns) = &patterns {
             input = input.with_patterns(patterns);
@@ -143,23 +133,17 @@ impl Compilation {
         for local in required {
             let initializer = initializers[&local];
 
-            if semantics
-                .types()
-                .expression(initializer)
-                .is_none_or(|ty| ty.is_recovered())
-            {
+            if semantics.types().expression(initializer).is_none_or(|ty| ty.is_recovered()) {
                 continue;
             }
 
-            input = input.with_root(initializer)
-                .with_references(self.symbolic_references(
-                    bound,
-                    semantics.selections(),
-                    initializer,
-                )?);
+            input = input.with_root(initializer).with_references(self.symbolic_references(
+                bound,
+                semantics.selections(),
+                initializer,
+            )?);
 
-            let result =
-                checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
+            let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
 
             if !result.diagnostics().has_errors() {
                 input = input.with_local_terms([(local, *result.value())]);
@@ -173,19 +157,17 @@ impl Compilation {
         for (expression, count) in repetitions {
             cancellation.check()?;
 
-            if semantics
-                .types()
-                .expression(count)
-                .is_none_or(|ty| ty.is_recovered())
-            {
+            if semantics.types().expression(count).is_none_or(|ty| ty.is_recovered()) {
                 continue;
             }
 
-            input = input.with_root(count)
-                .with_references(self.symbolic_references(bound, semantics.selections(), count)?);
+            input = input.with_root(count).with_references(self.symbolic_references(
+                bound,
+                semantics.selections(),
+                count,
+            )?);
 
-            let result =
-                checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
+            let result = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
 
             let term = *result.value();
             let failed = result.diagnostics().has_errors();

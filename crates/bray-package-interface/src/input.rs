@@ -4,13 +4,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 static NEXT_FILE_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
 
 use crate::{
-    InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits,
-    PackageImplementationArtifact,
+    InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits, PackageImplementationArtifact,
 };
 
 /// One immutable package artifact input, loaded only when its consumer demands it.
@@ -41,13 +38,7 @@ impl Eq for PackageArtifactInput {}
 impl std::hash::Hash for PackageArtifactInput {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         std::hash::Hash::hash(
-            &(
-                &self.path,
-                self.expected_digest,
-                self.metadata_digest,
-                self.file_snapshot,
-                &self.supplied_bytes,
-            ),
+            &(&self.path, self.expected_digest, self.metadata_digest, self.file_snapshot, &self.supplied_bytes),
             state,
         );
     }
@@ -65,9 +56,7 @@ impl PackageArtifactInput {
             supplied_bytes: None,
             file_snapshot: expected_digest.is_none().then(|| {
                 NEXT_FILE_SNAPSHOT
-                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                        current.checked_add(1)
-                    })
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
                     .expect("package artifact snapshot identities exhausted")
             }),
             initialization: Arc::new(Mutex::new(())),
@@ -96,18 +85,12 @@ impl PackageArtifactInput {
     }
 
     /// Supplies an implementation that has already passed container validation.
-    pub fn implementation(
-        path: impl Into<PathBuf>,
-        artifact: PackageImplementationArtifact,
-    ) -> Self {
+    pub fn implementation(path: impl Into<PathBuf>, artifact: PackageImplementationArtifact) -> Self {
         let mut input = Self::file(path, None);
 
         input.metadata_digest = Some(*artifact.artifact_hash());
 
-        input
-            .implementation
-            .set(Ok(artifact))
-            .expect("new artifact input cache must be empty");
+        input.implementation.set(Ok(artifact)).expect("new artifact input cache must be empty");
 
         input
     }
@@ -133,10 +116,7 @@ impl PackageArtifactInput {
             return bytes.clone();
         }
 
-        let _initialization = self
-            .initialization
-            .lock()
-            .expect("artifact input initialization poisoned");
+        let _initialization = self.initialization.lock().expect("artifact input initialization poisoned");
 
         self.read_bytes()
     }
@@ -146,13 +126,11 @@ impl PackageArtifactInput {
             .get_or_init(|| {
                 let bytes = match (&self.supplied_bytes, self.implementation.get()) {
                     (Some(bytes), _) => Arc::clone(bytes),
-                    (None, Some(artifact)) => artifact
-                        .clone()?
-                        .shared_bytes()
-                        .map_err(PackageArtifactLoadError::Validation)?,
+                    (None, Some(artifact)) => {
+                        artifact.clone()?.shared_bytes().map_err(PackageArtifactLoadError::Validation)?
+                    }
                     (None, _) => Arc::from(
-                        std::fs::read(&self.path)
-                            .map_err(|error| PackageArtifactLoadError::Read(error.kind()))?,
+                        std::fs::read(&self.path).map_err(|error| PackageArtifactLoadError::Read(error.kind()))?,
                     ),
                 };
 
@@ -188,17 +166,12 @@ impl PackageArtifactInput {
     }
 
     /// Loads and validates an implementation container through the common package path.
-    pub fn load_implementation(
-        &self,
-    ) -> Result<PackageImplementationArtifact, PackageArtifactLoadError> {
+    pub fn load_implementation(&self) -> Result<PackageImplementationArtifact, PackageArtifactLoadError> {
         if let Some(artifact) = self.implementation.get() {
             return artifact.clone();
         }
 
-        let _initialization = self
-            .initialization
-            .lock()
-            .expect("artifact input initialization poisoned");
+        let _initialization = self.initialization.lock().expect("artifact input initialization poisoned");
 
         self.implementation
             .get_or_init(|| {
@@ -214,9 +187,7 @@ impl PackageArtifactInput {
                 .map_err(PackageArtifactLoadError::Validation)?;
 
                 if !has_bytes && let Some(expected) = self.expected_digest {
-                    artifact
-                        .verify_digest(expected)
-                        .map_err(PackageArtifactLoadError::Validation)?;
+                    artifact.verify_digest(expected).map_err(PackageArtifactLoadError::Validation)?;
                 }
 
                 self.validate_metadata_digest(*artifact.artifact_hash())?;
@@ -229,12 +200,10 @@ impl PackageArtifactInput {
         if let Some(expected) = self.metadata_digest
             && expected != actual
         {
-            return Err(PackageArtifactLoadError::Validation(
-                InterfaceValidationError::ArtifactHashMismatch {
-                    expected: InterfaceArtifactHash::from_bytes(expected),
-                    actual: InterfaceArtifactHash::from_bytes(actual),
-                },
-            ));
+            return Err(PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch {
+                expected: InterfaceArtifactHash::from_bytes(expected),
+                actual: InterfaceArtifactHash::from_bytes(actual),
+            }));
         }
 
         Ok(())
@@ -254,14 +223,8 @@ impl PackageArtifactLoadError {
     /// Preserves the exact external cause as a structured compiler diagnostic.
     pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
         match self {
-            Self::Read(kind) => Diagnostic::new(
-                id,
-                DiagnosticKind::PackageArtifactReadFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(
-                kind,
-            ))),
+            Self::Read(kind) => Diagnostic::new(id, DiagnosticKind::PackageArtifactReadFailed, SeverityKind::Error)
+                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
             Self::Validation(error) => error.into_diagnostic(id),
         }
     }
@@ -316,25 +279,19 @@ mod tests {
 
         assert!(matches!(
             first.read(),
-            Err(PackageArtifactLoadError::Validation(
-                InterfaceValidationError::ArtifactHashMismatch { .. }
-            ))
+            Err(PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
         ));
 
         std::fs::write(&path, b"expected").expect("write expected artifact");
 
-        assert_eq!(
-            second.read().expect("authenticated read").as_ref(),
-            b"expected"
-        );
+        assert_eq!(second.read().expect("authenticated read").as_ref(), b"expected");
     }
 
     #[test]
     fn concurrent_acquisition_keeps_one_snapshot_through_path_replacement() {
         let bundle = crate::test_support::package_interface_export_bundle();
 
-        let interface = crate::encode_package_interface(&bundle)
-            .expect("fixture package interface must encode");
+        let interface = crate::encode_package_interface(&bundle).expect("fixture package interface must encode");
 
         let artifact = crate::PackageImplementationArtifact::try_from_export_bundle(
             &interface,
@@ -343,13 +300,10 @@ mod tests {
         )
         .expect("fixture from export bundle must succeed");
 
-        let original = artifact
-            .shared_bytes()
-            .expect("fixture `shared_bytes` call must succeed");
+        let original = artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed");
 
-        let target =
-            bray_target::NativeTarget::for_identity(artifact.identity().configuration().target())
-                .expect("fixture `bray_target::NativeTarget::for_identity` call must succeed");
+        let target = bray_target::NativeTarget::for_identity(artifact.identity().configuration().target())
+            .expect("fixture `bray_target::NativeTarget::for_identity` call must succeed");
 
         let index = bray_native_artifact::NativeArtifactIndex::try_new(
             target,
@@ -362,10 +316,7 @@ mod tests {
         .expect("fixture artifact must encode");
 
         let replacement = artifact
-            .try_native_only_artifact(
-                &[(bray_native_artifact::NativeUnitKind::Object, &index)],
-                &[],
-            )
+            .try_native_only_artifact(&[(bray_native_artifact::NativeUnitKind::Object, &index)], &[])
             .expect("fixture native only artifact must succeed")
             .shared_bytes()
             .expect("fixture `shared_bytes` call must succeed");
@@ -373,8 +324,7 @@ mod tests {
         assert_ne!(original, replacement);
 
         for mode in 0..3 {
-            let directory =
-                bray_testing::temporary_directory();
+            let directory = bray_testing::temporary_directory();
 
             let path = directory.path().join("library.brayimpl");
 
@@ -393,25 +343,17 @@ mod tests {
             let reader = input.clone();
 
             let reading = std::thread::spawn(move || {
-                let _initialization = reader
-                    .initialization
-                    .lock()
-                    .expect("fixture mutex must not be poisoned");
+                let _initialization = reader.initialization.lock().expect("fixture mutex must not be poisoned");
 
                 // Pause the real bytes cell between acquisition and publication.
                 reader
                     .bytes
                     .get_or_init(|| {
-                        let bytes = std::fs::read(reader.path())
-                            .expect("fixture contents must be readable");
+                        let bytes = std::fs::read(reader.path()).expect("fixture contents must be readable");
 
-                        opened
-                            .send(())
-                            .expect("fixture channel must accept its message");
+                        opened.send(()).expect("fixture channel must accept its message");
 
-                        released
-                            .recv()
-                            .expect("fixture channel must provide its message");
+                        released.recv().expect("fixture channel must provide its message");
 
                         Ok(std::sync::Arc::from(bytes))
                     })
@@ -419,12 +361,9 @@ mod tests {
                     .expect("fixture `clone` call must succeed")
             });
 
-            ready
-                .recv()
-                .expect("fixture channel must provide its message");
+            ready.recv().expect("fixture channel must provide its message");
 
-            std::fs::rename(&path, directory.path().join("original.brayimpl"))
-                .expect("fixture path must be renamed");
+            std::fs::rename(&path, directory.path().join("original.brayimpl")).expect("fixture path must be renamed");
 
             std::fs::write(&path, &replacement).expect("fixture contents must be written");
 
@@ -433,9 +372,7 @@ mod tests {
             let (completed, completion) = std::sync::mpsc::channel();
 
             let loading = std::thread::spawn(move || {
-                completed
-                    .send(loader.load_implementation())
-                    .expect("fixture channel must accept its message");
+                completed.send(loader.load_implementation()).expect("fixture channel must accept its message");
             });
 
             assert!(matches!(
@@ -443,30 +380,21 @@ mod tests {
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout)
             ));
 
-            resume
-                .send(())
-                .expect("fixture channel must accept its message");
+            resume.send(()).expect("fixture channel must accept its message");
 
-            let bytes = reading
-                .join()
-                .expect("fixture worker must join successfully");
+            let bytes = reading.join().expect("fixture worker must join successfully");
 
             let loaded = completion
                 .recv()
                 .expect("fixture channel must provide its message")
                 .expect("successful fixture query must contain its expected result");
 
-            loading
-                .join()
-                .expect("fixture worker must join successfully");
+            loading.join().expect("fixture worker must join successfully");
 
             assert_eq!(bytes, original);
             assert_eq!(loaded.artifact_hash(), artifact.artifact_hash());
 
-            assert_eq!(
-                input.read().expect("fixture contents must be readable"),
-                original
-            );
+            assert_eq!(input.read().expect("fixture contents must be readable"), original);
         }
     }
 }

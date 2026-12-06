@@ -12,10 +12,7 @@ pub struct BoundFutureComposition {
 impl BoundFutureComposition {
     /// Creates checked direct-await composition compositions.
     pub const fn new(future_type: TypeId, completion_type: TypeId) -> Self {
-        Self {
-            future_type,
-            completion_type,
-        }
+        Self { future_type, completion_type }
     }
 
     /// Returns the consumed compiler-known `Future<T>` type.
@@ -58,11 +55,7 @@ pub struct BoundAwaitExpression {
 
 impl BoundAwaitExpression {
     /// Creates a direct await awaiting semantic future-type checking.
-    pub const fn pending(
-        origin: BoundNodeOrigin,
-        operand: BoundExpressionId,
-        is_recovered: bool,
-    ) -> Self {
+    pub const fn pending(origin: BoundNodeOrigin, operand: BoundExpressionId, is_recovered: bool) -> Self {
         Self {
             origin,
             operand,
@@ -145,10 +138,7 @@ mod tests {
 
         assert_eq!(
             expression.resolution(),
-            BoundAwaitResolution::Composition(BoundFutureComposition::new(
-                future_type,
-                completion_type,
-            ))
+            BoundAwaitResolution::Composition(BoundFutureComposition::new(future_type, completion_type,))
         );
     }
 }

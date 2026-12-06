@@ -5,8 +5,7 @@ use bray_runtime_interface::{ExecutableEntryResult, RootExecution};
 
 use super::super::core::UnitTranslator;
 use super::super::support::{
-    int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is,
-    pointer_value,
+    int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value,
 };
 
 pub(in crate::translation::unit) struct SynchronousContinuation<'context> {
@@ -37,28 +36,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ExecutableEntryResult::Fallible { ty, .. } => Some(self.types.map(ty)?),
         };
 
-        let exit_status =
-            self.allocate_temporary(self.types.context().i64_type(), "root.exit.storage")?;
+        let exit_status = self.allocate_temporary(self.types.context().i64_type(), "root.exit.storage")?;
 
-        llvm(self.builder.build_store(
-            exit_status,
-            self.types.context().i64_type().const_int(1, false),
-        ))?;
+        llvm(self.builder.build_store(exit_status, self.types.context().i64_type().const_int(1, false)))?;
 
-        let usize =
-            crate::native::pointer_integer_type(self.types.context(), self.request.target());
+        let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());
 
         let callback_type = self.types.context().void_type().fn_type(
             &[
                 usize.into(),
-                self.types
-                    .context()
-                    .ptr_type(inkwell::AddressSpace::default())
-                    .into(),
-                self.types
-                    .context()
-                    .ptr_type(inkwell::AddressSpace::default())
-                    .into(),
+                self.types.context().ptr_type(inkwell::AddressSpace::default()).into(),
+                self.types.context().ptr_type(inkwell::AddressSpace::default()).into(),
             ],
             false,
         );
@@ -74,85 +62,49 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .get_insert_block()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let callback_block = self
-            .types
-            .context()
-            .append_basic_block(callback, "root.callback");
+        let callback_block = self.types.context().append_basic_block(callback, "root.callback");
 
         self.builder.position_at_end(callback_block);
 
         let result_destination = match result_type {
             Some(result_type) => self.allocate_temporary(result_type, "root.result.storage")?,
-            None => self
-                .types
-                .context()
-                .ptr_type(inkwell::AddressSpace::default())
-                .const_null(),
+            None => self.types.context().ptr_type(inkwell::AddressSpace::default()).const_null(),
         };
 
-        let result_handle = llvm(self.builder.build_ptr_to_int(
-            result_destination,
-            usize,
-            "root.result.handle",
-        ))?;
+        let result_handle = llvm(self.builder.build_ptr_to_int(result_destination, usize, "root.result.handle"))?;
 
         let (function, signature) = self.root_entry(root, RootExecution::Synchronous)?;
 
-        let outcome_type =
-            crate::native::run_outcome_type(self.types.context(), self.request.target());
+        let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
         let panic_report = callback
             .get_nth_param(1)
             .and_then(pointer_value)
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        llvm(
-            self.builder
-                .build_store(panic_report, outcome_type.const_zero()),
-        )?;
+        llvm(self.builder.build_store(panic_report, outcome_type.const_zero()))?;
 
         let performance_loop = self.begin_performance_interval(callback)?;
 
-        let result = self.invoke_function_with_panic_report_context(
-            function,
-            signature,
-            &[],
-            "root",
-            Some(panic_report),
-        )?;
+        let result =
+            self.invoke_function_with_panic_report_context(function, signature, &[], "root", Some(panic_report))?;
 
         if matches!(
             self.request.options().runtime_observations(),
             bray_codegen::RuntimeObservationMode::PerformanceInterval { .. }
         ) {
-            let state = llvm(self.builder.build_struct_gep(
-                outcome_type,
-                panic_report,
-                0,
-                "root.performance.state",
-            ))?;
+            let state = llvm(self.builder.build_struct_gep(outcome_type, panic_report, 0, "root.performance.state"))?;
 
-            let state = llvm(self.builder.build_load(
-                self.types.context().i32_type(),
-                state,
-                "root.performance.state.value",
-            ))?
-            .into_int_value();
+            let state =
+                llvm(self.builder.build_load(self.types.context().i32_type(), state, "root.performance.state.value"))?
+                    .into_int_value();
 
-            let completed = native_run_state_is(
-                &self.builder,
-                state,
-                NativeRunState::COMPLETED,
-                "root.performance.completed",
-            )?;
+            let completed =
+                native_run_state_is(&self.builder, state, NativeRunState::COMPLETED, "root.performance.completed")?;
 
             let entry_succeeded = self.entry_result_succeeded(entry_result, result)?;
 
-            let successful = llvm(self.builder.build_and(
-                completed,
-                entry_succeeded,
-                "root.performance.succeeded",
-            ))?;
+            let successful = llvm(self.builder.build_and(completed, entry_succeeded, "root.performance.succeeded"))?;
 
             self.finish_performance_interval_iteration(performance_loop, successful)?;
         }
@@ -166,52 +118,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             (ExecutableEntryResult::Fallible { ty, .. }, Some(result)) => {
                 self.store_value(result_destination, result, ty)?;
             }
-            unexpected => panic!(
-                "checked synchronous entry result disagrees with its signature: {unexpected:?}"
-            ),
+            unexpected => panic!("checked synchronous entry result disagrees with its signature: {unexpected:?}"),
         }
 
-        let value = llvm(
-            self.builder
-                .build_load(outcome_type, panic_report, "root.outcome"),
-        )?;
+        let value = llvm(self.builder.build_load(outcome_type, panic_report, "root.outcome"))?;
 
         let (state, report) = native_run_outcome(&self.builder, value)?;
 
-        let completed = native_run_state_is(
-            &self.builder,
-            state,
-            NativeRunState::COMPLETED,
-            "root.completed",
-        )?;
+        let completed = native_run_state_is(&self.builder, state, NativeRunState::COMPLETED, "root.completed")?;
 
-        let payload = llvm(self.builder.build_select(
-            completed,
-            result_handle,
-            report,
-            "root.outcome.payload",
-        ))?;
+        let payload = llvm(self.builder.build_select(completed, result_handle, report, "root.outcome.payload"))?;
 
-        let destination = llvm(self.builder.build_struct_gep(
-            outcome_type,
-            panic_report,
-            1,
-            "root.outcome.payload.destination",
-        ))?;
+        let destination =
+            llvm(self.builder.build_struct_gep(outcome_type, panic_report, 1, "root.outcome.payload.destination"))?;
 
         llvm(self.builder.build_store(destination, payload))?;
 
-        self.host_result = Some(llvm(self.builder.build_load(
-            outcome_type,
-            panic_report,
-            "root.terminal",
-        ))?);
+        self.host_result = Some(llvm(self.builder.build_load(outcome_type, panic_report, "root.terminal"))?);
 
-        self.synchronous_continuation = Some(SynchronousContinuation {
-            host: host_block,
-            status: exit_status,
-            runtime,
-        });
+        self.synchronous_continuation =
+            Some(SynchronousContinuation { host: host_block, status: exit_status, runtime });
 
         Ok(())
     }
@@ -220,10 +146,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         exit: inkwell::values::IntValue<'context>,
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-        let continuation = self
-            .synchronous_continuation
-            .take()
-            .expect("synchronous root callback is pending");
+        let continuation = self.synchronous_continuation.take().expect("synchronous root callback is pending");
 
         let callback = self
             .builder
@@ -234,37 +157,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = self.types.context();
         let pointer = context.ptr_type(inkwell::AddressSpace::default());
 
-        let handle = callback
-            .get_first_param()
-            .and_then(int_value)
-            .expect("terminal callback receives its exit-status slot");
+        let handle =
+            callback.get_first_param().and_then(int_value).expect("terminal callback receives its exit-status slot");
 
-        let destination = llvm(self.builder.build_int_to_ptr(
-            handle,
-            pointer,
-            "root.exit.destination",
-        ))?;
+        let destination = llvm(self.builder.build_int_to_ptr(handle, pointer, "root.exit.destination"))?;
 
-        let outcome = callback
-            .get_nth_param(1)
-            .and_then(pointer_value)
-            .expect("terminal callback receives its outcome slot");
+        let outcome =
+            callback.get_nth_param(1).and_then(pointer_value).expect("terminal callback receives its outcome slot");
 
         let outcome_type = crate::native::run_outcome_type(context, self.request.target());
 
-        let original = llvm(
-            self.builder
-                .build_load(outcome_type, outcome, "root.observed"),
-        )?;
+        let original = llvm(self.builder.build_load(outcome_type, outcome, "root.observed"))?;
 
         let (state, _) = native_run_outcome(&self.builder, original)?;
 
-        let cancelled = native_run_state_is(
-            &self.builder,
-            state,
-            NativeRunState::CANCELLED,
-            "root.cancelled",
-        )?;
+        let cancelled = native_run_state_is(&self.builder, state, NativeRunState::CANCELLED, "root.cancelled")?;
 
         let state = llvm(self.builder.build_select(
             cancelled,
@@ -273,12 +180,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "root.continuation.state",
         ))?;
 
-        let finished = super::super::support::insert_value(
-            &self.builder,
-            outcome_type.const_zero().into(),
-            state,
-            0,
-        )?;
+        let finished = super::super::support::insert_value(&self.builder, outcome_type.const_zero().into(), state, 0)?;
 
         llvm(self.builder.build_store(destination, exit))?;
         llvm(self.builder.build_store(outcome, finished))?;
@@ -287,11 +189,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let usize = crate::native::pointer_integer_type(context, self.request.target());
 
-        let destination_handle = llvm(self.builder.build_ptr_to_int(
-            continuation.status,
-            usize,
-            "root.exit.handle",
-        ))?;
+        let destination_handle = llvm(self.builder.build_ptr_to_int(continuation.status, usize, "root.exit.handle"))?;
 
         let outcome = self.allocate_temporary(outcome_type, "root.entry.outcome")?;
 
@@ -309,18 +207,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let terminal = self
             .invoke_native_runtime(
                 continuation.runtime,
-                &[
-                    callback.as_global_value().as_pointer_value().into(),
-                    destination_handle.into(),
-                    outcome.into(),
-                ],
+                &[callback.as_global_value().as_pointer_value().into(), destination_handle.into(), outcome.into()],
             )?
             .expect("source entry returns its terminal status");
 
-        let outcome = llvm(
-            self.builder
-                .build_load(outcome_type, outcome, "root.entry.result"),
-        )?;
+        let outcome = llvm(self.builder.build_load(outcome_type, outcome, "root.entry.result"))?;
 
         // Only pre-invocation failures and later entry cleanup remain unobserved here.
         super::super::callback::resolve_callback_outcome(
@@ -341,22 +232,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             terminal,
         )?;
 
-        let exit = llvm(self.builder.build_load(
-            context.i64_type(),
-            continuation.status,
-            "root.exit",
-        ))?
-        .into_int_value();
+        let exit =
+            llvm(self.builder.build_load(context.i64_type(), continuation.status, "root.exit"))?.into_int_value();
 
-        let terminal = llvm(self.builder.build_int_z_extend(
-            terminal.into_int_value(),
-            context.i64_type(),
-            "root.entry.status",
-        ))?;
+        let terminal =
+            llvm(self.builder.build_int_z_extend(terminal.into_int_value(), context.i64_type(), "root.entry.status"))?;
 
-        llvm(
-            self.builder
-                .build_or(exit, terminal, "root.terminal.status"),
-        )
+        llvm(self.builder.build_or(exit, terminal, "root.terminal.status"))
     }
 }

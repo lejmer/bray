@@ -1,10 +1,8 @@
-use crate::test_support::{
-    assert_type_representation, compilation, pattern_compilation, source_callable_body_key,
-};
 use super::support::traversal::{first_expression, first_pattern_reference};
+use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundWalkControl, BoundWalkEvent,
-    SemanticSelection, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundWalkControl, BoundWalkEvent, SemanticSelection,
+    walk_bound_unit_view,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
@@ -69,11 +67,7 @@ fn late_typed_match_subjects_resolve_contextual_variants() {
     assert!(analysis.value().binding_types().is_empty());
     assert!(!analysis.value().is_recovered());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -104,11 +98,7 @@ fn nested_variant_patterns_resolve_against_the_nested_subject() {
     assert!(analysis.value().binding_types().is_empty());
     assert!(!analysis.value().is_recovered());
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -160,9 +150,7 @@ fn late_typed_bare_bindings_become_visible_after_pattern_resolution() {
 
     assert_eq!(
         selections.value().expression(reference),
-        Some(&SemanticSelection::Reference(BoundReferenceTarget::Local(
-            binding.into()
-        )))
+        Some(&SemanticSelection::Reference(BoundReferenceTarget::Local(binding.into())))
     );
 
     let analysis = match compilation.patterns(key) {
@@ -174,17 +162,9 @@ fn late_typed_bare_bindings_become_visible_after_pattern_resolution() {
         panic!("resolved binding must publish its checked type");
     };
 
-    assert_type_representation(
-        &compilation,
-        binding_type.ty(),
-        RepresentationRole::ScalarBool,
-    );
+    assert_type_representation(&compilation, binding_type.ty(), RepresentationRole::ScalarBool);
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -244,8 +224,7 @@ fn nearer_locals_shadow_contextual_pattern_candidates() {
     assert_type_representation(&compilation, result.ty(), RepresentationRole::ScalarBool);
 
     assert!(
-        !crate::test_support::diagnostic_kinds(types.diagnostics())
-            .contains(&DiagnosticKind::BindingUnresolvedName),
+        !crate::test_support::diagnostic_kinds(types.diagnostics()).contains(&DiagnosticKind::BindingUnresolvedName),
         "{:?}",
         types.diagnostics()
     );
@@ -289,23 +268,14 @@ fn patterns_introduce_bare_bindings_after_pattern_name_resolution_fails() {
         Err(error) => panic!("bare binding pattern analysis must be available: {error:?}"),
     };
 
-    let Some(binding) = analysis
-        .value()
-        .binding_types()
-        .iter()
-        .copied()
-        .find(|binding| binding.binding() == captured)
+    let Some(binding) = analysis.value().binding_types().iter().copied().find(|binding| binding.binding() == captured)
     else {
         panic!("bare binding pattern must publish the captured binding type");
     };
 
     assert_type_representation(&compilation, binding.ty(), RepresentationRole::ScalarBool);
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -344,10 +314,7 @@ fn bare_variants_never_activate_provisional_bindings_for_guards_or_bodies() {
             return BoundWalkControl::Continue;
         };
 
-        if matches!(
-            bound.value().view().expression(expression),
-            Some(BoundExpression::UnqualifiedVariant(_))
-        ) {
+        if matches!(bound.value().view().expression(expression), Some(BoundExpression::UnqualifiedVariant(_))) {
             contextual_variants += 1;
         }
 
@@ -398,11 +365,7 @@ fn patterns_do_not_treat_bare_variant_alternatives_as_bindings() {
 
     assert!(coverage.is_exhaustive(), "{analysis:?}");
 
-    assert!(
-        analysis.diagnostics().is_empty(),
-        "{:?}",
-        analysis.diagnostics()
-    );
+    assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
 
 #[test]
@@ -432,10 +395,7 @@ fn pattern_binding_reports_ambiguous_lexical_and_subject_candidates() {
         Err(error) => panic!("ambiguous pattern must recover: {error:?}"),
     };
 
-    assert_eq!(
-        crate::test_support::diagnostic_kinds(bound.diagnostics()),
-        [DiagnosticKind::BindingAmbiguousName]
-    );
+    assert_eq!(crate::test_support::diagnostic_kinds(bound.diagnostics()), [DiagnosticKind::BindingAmbiguousName]);
 
     assert!(bound.value().local_symbols().bindings().is_empty());
 }

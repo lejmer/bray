@@ -3,8 +3,7 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind, CheckedExpressionTypes, SelectedIterationSource,
 };
 use bray_diagnostics::{
-    DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticType,
-    DiagnosticYieldCardinality,
+    DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticType, DiagnosticYieldCardinality,
 };
 use bray_symbols::{ConstantTermId, TypeData};
 
@@ -32,25 +31,16 @@ where
     for entry in types.entries() {
         let expression_id = entry.expression();
 
-        let Some(BoundExpression::Structured(expression)) =
-            request.view().expression(expression_id)
-        else {
+        let Some(BoundExpression::Structured(expression)) = request.view().expression(expression_id) else {
             continue;
         };
 
-        if expression.kind() != BoundStructuredExpressionKind::ArrayGenerator
-            || expression.is_recovered()
-        {
+        if expression.kind() != BoundStructuredExpressionKind::ArrayGenerator || expression.is_recovered() {
             continue;
         }
 
-        if let Some(problem) =
-            array_generator_problem(request, types, iteration_sources, expression_id, expression)?
-        {
-            unproven.push(UnprovenArrayGenerator {
-                expression: expression_id,
-                problem,
-            });
+        if let Some(problem) = array_generator_problem(request, types, iteration_sources, expression_id, expression)? {
+            unproven.push(UnprovenArrayGenerator { expression: expression_id, problem });
         }
     }
 
@@ -67,23 +57,14 @@ fn array_generator_problem<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(result) = types
-        .expression(expression_id)
-        .filter(|result| !result.is_recovered())
-    else {
+    let Some(result) = types.expression(expression_id).filter(|result| !result.is_recovered()) else {
         return Ok(None);
     };
 
     let result_data = request.semantic_values().type_data(result.ty());
 
-    let TypeData::Array {
-        element,
-        length: result_length,
-    } = result_data
-    else {
-        panic!(
-            "checked array generator {expression_id:?} must have an array result, got {result_data:?}"
-        );
+    let TypeData::Array { element, length: result_length } = result_data else {
+        panic!("checked array generator {expression_id:?} must have an array result, got {result_data:?}");
     };
 
     let Some(iteration_id) = expression.operands().first().copied() else {
@@ -92,17 +73,13 @@ where
         );
     };
 
-    let Some(BoundExpression::Generator(iteration)) = request.view().expression(iteration_id)
-    else {
+    let Some(BoundExpression::Generator(iteration)) = request.view().expression(iteration_id) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
         );
     };
 
-    let Some(selection) = iteration_sources
-        .iter()
-        .find(|selection| selection.expression() == iteration_id)
-    else {
+    let Some(selection) = iteration_sources.iter().find(|selection| selection.expression() == iteration_id) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
         );
@@ -121,37 +98,31 @@ where
             .map(|length| diagnostic_array_length(request, length))
             .unwrap_or(DiagnosticArrayLength::Symbolic);
 
-        return Ok(Some(
-            DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
-                element,
-                source_length,
-                required,
-                actual,
-            },
-        ));
+        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::YieldCountNotExact {
+            element,
+            source_length,
+            required,
+            actual,
+        }));
     }
 
     let Some(source_length) = selection.exact_count() else {
-        return Ok(Some(
-            DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
-                source,
-                element,
-                required,
-            },
-        ));
+        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
+            source,
+            element,
+            required,
+        }));
     };
 
     let diagnostic_source_length = diagnostic_array_length(request, source_length);
 
     if source_length != *result_length {
-        return Ok(Some(
-            DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
-                source,
-                element,
-                source_length: diagnostic_source_length,
-                required,
-            },
-        ));
+        return Ok(Some(DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
+            source,
+            element,
+            source_length: diagnostic_source_length,
+            required,
+        }));
     }
 
     Ok(None)
@@ -167,19 +138,13 @@ where
     crate::diagnostic::diagnostic_type(request.context(), ty)
 }
 
-fn diagnostic_array_length<C>(
-    request: CheckerUnitView<'_, C>,
-    term: ConstantTermId,
-) -> DiagnosticArrayLength
+fn diagnostic_array_length<C>(request: CheckerUnitView<'_, C>, term: ConstantTermId) -> DiagnosticArrayLength
 where
     C: CheckerRequestContext + ?Sized,
 {
     let exact = request.semantic_values().constant_term_integer(term);
 
-    exact.and_then(|value| value.to_u64()).map_or(
-        DiagnosticArrayLength::Symbolic,
-        DiagnosticArrayLength::Exact,
-    )
+    exact.and_then(|value| value.to_u64()).map_or(DiagnosticArrayLength::Symbolic, DiagnosticArrayLength::Exact)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -193,10 +158,9 @@ impl YieldCount {
     const fn plus(self, other: Self) -> Self {
         match (self, other) {
             (Self::Zero, value) | (value, Self::Zero) => value,
-            (Self::One, Self::One)
-            | (Self::One, Self::Many)
-            | (Self::Many, Self::One)
-            | (Self::Many, Self::Many) => Self::Many,
+            (Self::One, Self::One) | (Self::One, Self::Many) | (Self::Many, Self::One) | (Self::Many, Self::Many) => {
+                Self::Many
+            }
         }
     }
 }
@@ -239,16 +203,13 @@ impl YieldSummary {
 
             for (right_index, right_present) in next.normal.into_iter().enumerate() {
                 if right_present {
-                    normal[count_index(index_count(left_index).plus(index_count(right_index)))] =
-                        true;
+                    normal[count_index(index_count(left_index).plus(index_count(right_index)))] = true;
                 }
             }
 
             for (right_index, right_present) in next.continues.into_iter().enumerate() {
                 if right_present {
-                    continues
-                        [count_index(index_count(left_index).plus(index_count(right_index)))] =
-                        true;
+                    continues[count_index(index_count(left_index).plus(index_count(right_index)))] = true;
                 }
             }
         }
@@ -272,10 +233,7 @@ impl YieldSummary {
 
     fn with_transfer(self, kind: BoundControlTransferKind) -> Self {
         match kind {
-            BoundControlTransferKind::Yield => Self {
-                normal: add_one(self.normal),
-                ..self
-            },
+            BoundControlTransferKind::Yield => Self { normal: add_one(self.normal), ..self },
             BoundControlTransferKind::Continue => Self {
                 normal: [false; 3],
                 continues: merge_counts(self.continues, self.normal),
@@ -286,10 +244,7 @@ impl YieldSummary {
                 has_break: self.has_break || self.normal.into_iter().any(|present| present),
                 ..self
             },
-            BoundControlTransferKind::Return => Self {
-                normal: [false; 3],
-                ..self
-            },
+            BoundControlTransferKind::Return => Self { normal: [false; 3], ..self },
         }
     }
 
@@ -364,9 +319,7 @@ where
         BoundExpression::ControlTransfer(transfer) => {
             let operand = transfer
                 .operand()
-                .map_or_else(YieldSummary::normal, |operand| {
-                    expression_summary(request, operand, target)
-                });
+                .map_or_else(YieldSummary::normal, |operand| expression_summary(request, operand, target));
 
             if transfer.target() == Some(target) {
                 operand.with_transfer(transfer.kind())
@@ -380,9 +333,7 @@ where
             let source = expression_summary(request, expression.source(), target);
 
             if block_contains_target(request, expression.body(), target)
-                || expression
-                    .else_body()
-                    .is_some_and(|block| block_contains_target(request, block, target))
+                || expression.else_body().is_some_and(|block| block_contains_target(request, block, target))
             {
                 source.then(YieldSummary::unknown())
             } else {
@@ -392,9 +343,7 @@ where
         BoundExpression::Generator(expression) => {
             let source = expression_summary(request, expression.source(), target);
 
-            if expression.region() == target
-                || block_contains_target(request, expression.body(), target)
-            {
+            if expression.region() == target || block_contains_target(request, expression.body(), target) {
                 source.then(YieldSummary::unknown())
             } else {
                 source
@@ -404,9 +353,8 @@ where
             let subject = expression_summary(request, expression.subject(), target);
 
             let arms = expression.arms().iter().fold(None, |summary, arm| {
-                let guard = arm.guard().map_or_else(YieldSummary::normal, |guard| {
-                    expression_summary(request, guard, target)
-                });
+                let guard =
+                    arm.guard().map_or_else(YieldSummary::normal, |guard| expression_summary(request, guard, target));
 
                 let arm = guard.then(block_summary(request, arm.body(), target));
 
@@ -415,16 +363,10 @@ where
 
             subject.then(arms.unwrap_or_else(YieldSummary::unknown))
         }
-        BoundExpression::Structured(expression)
-            if expression.kind() == BoundStructuredExpressionKind::Conditional =>
-        {
-            let condition =
-                sequential_expressions(request, expression.operands().iter().copied(), target);
+        BoundExpression::Structured(expression) if expression.kind() == BoundStructuredExpressionKind::Conditional => {
+            let condition = sequential_expressions(request, expression.operands().iter().copied(), target);
 
-            let mut branches = expression
-                .blocks()
-                .iter()
-                .map(|block| block_summary(request, *block, target));
+            let mut branches = expression.blocks().iter().map(|block| block_summary(request, *block, target));
 
             let Some(first) = branches.next() else {
                 return condition.then(YieldSummary::unknown());
@@ -442,13 +384,9 @@ where
             if matches!(
                 expression.kind(),
                 BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop
-            ) && expression
-                .blocks()
-                .iter()
-                .any(|block| block_contains_target(request, *block, target)) =>
+            ) && expression.blocks().iter().any(|block| block_contains_target(request, *block, target)) =>
         {
-            sequential_expressions(request, expression.operands().iter().copied(), target)
-                .then(YieldSummary::unknown())
+            sequential_expressions(request, expression.operands().iter().copied(), target).then(YieldSummary::unknown())
         }
         _ => sequential_expressions(request, expression.child_expressions(), target),
     }
@@ -462,11 +400,9 @@ fn sequential_expressions<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    expressions
-        .into_iter()
-        .fold(YieldSummary::normal(), |summary, expression| {
-            summary.then(expression_summary(request, expression, target))
-        })
+    expressions.into_iter().fold(YieldSummary::normal(), |summary, expression| {
+        summary.then(expression_summary(request, expression, target))
+    })
 }
 
 fn block_contains_target<C>(
@@ -510,14 +446,8 @@ where
         return true;
     }
 
-    expression
-        .child_expressions()
-        .into_iter()
-        .any(|child| expression_contains_target(request, child, target))
-        || expression
-            .child_blocks()
-            .into_iter()
-            .any(|block| block_contains_target(request, block, target))
+    expression.child_expressions().into_iter().any(|child| expression_contains_target(request, child, target))
+        || expression.child_blocks().into_iter().any(|block| block_contains_target(request, block, target))
 }
 
 const fn index_count(index: usize) -> YieldCount {
@@ -549,11 +479,7 @@ fn add_one(counts: [bool; 3]) -> [bool; 3] {
 }
 
 const fn merge_counts(left: [bool; 3], right: [bool; 3]) -> [bool; 3] {
-    [
-        left[0] || right[0],
-        left[1] || right[1],
-        left[2] || right[2],
-    ]
+    [left[0] || right[0], left[1] || right[1], left[2] || right[2]]
 }
 
 #[cfg(test)]
@@ -566,11 +492,7 @@ mod tests {
 
         assert!(one.merge(one).cardinality_problem().is_none());
 
-        assert!(
-            one.merge(YieldSummary::normal())
-                .cardinality_problem()
-                .is_some()
-        );
+        assert!(one.merge(YieldSummary::normal()).cardinality_problem().is_some());
 
         assert!(one.then(one).cardinality_problem().is_some());
     }

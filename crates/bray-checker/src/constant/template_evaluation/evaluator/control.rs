@@ -1,17 +1,13 @@
 use super::super::super::call::ConstantTemplateResolver;
 use super::super::super::limits::{ConstantEvaluationLimits, EvaluationBudget};
-use super::super::support::{
-    TemplateEvaluationFailure, check_definition_materialization, template_index,
-};
+use super::super::support::{TemplateEvaluationFailure, check_definition_materialization, template_index};
 use crate::{CheckerQueryError, CheckerRequestContext};
 use bray_bound_tree::{
     CheckedTemplate, CheckedTemplateKind, CheckedTemplateNodeId, CheckedTemplateOperation,
     CheckedTemplateShortCircuitKind,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId, TypeId,
-};
+use bray_symbols::{ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId, TypeId};
 use std::collections::BTreeSet;
 
 pub(in crate::constant::template_evaluation) struct TemplateEvaluator<'evaluation, C>
@@ -25,8 +21,7 @@ where
         Option<bray_symbols::ImplementationInstanceId>,
     pub(in crate::constant::template_evaluation) implementation_witnesses:
         &'evaluation [bray_symbols::ImplementationInstanceId],
-    pub(in crate::constant::template_evaluation) contextual_self:
-        Option<(bray_symbols::SelfTypeContext, TypeId)>,
+    pub(in crate::constant::template_evaluation) contextual_self: Option<(bray_symbols::SelfTypeContext, TypeId)>,
     pub(in crate::constant::template_evaluation) arguments: &'evaluation [ConstantValueId],
     pub(in crate::constant::template_evaluation) resolver:
         &'evaluation dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
@@ -83,23 +78,17 @@ where
         witness: Option<bray_symbols::ImplementationInstanceId>,
     ) -> Result<(), TemplateEvaluationFailure> {
         if let Some(witness) = witness
-            && let Some(context) = self
-                .context
-                .enclosing_self_type_context(symbol)
-                .map_err(|error| self.record_query_failure(error))?
+            && let Some(context) =
+                self.context.enclosing_self_type_context(symbol).map_err(|error| self.record_query_failure(error))?
         {
-            let implementation = self
-                .context
-                .semantic_values()
-                .implementation_instance_data(witness);
+            let implementation = self.context.semantic_values().implementation_instance_data(witness);
 
             let subject = self
                 .context
                 .implementation_subject_type(implementation.definition())
                 .map_err(|error| self.record_query_failure(error))?;
 
-            self.diagnostics
-                .extend(subject.diagnostics().iter().cloned());
+            self.diagnostics.extend(subject.diagnostics().iter().cloned());
 
             let subject = self
                 .context
@@ -113,11 +102,8 @@ where
         Ok(())
     }
 
-    pub(in crate::constant::template_evaluation) fn template(
-        &self,
-    ) -> &'evaluation CheckedTemplate {
-        self.template
-            .expect("node evaluation retains its checked template")
+    pub(in crate::constant::template_evaluation) fn template(&self) -> &'evaluation CheckedTemplate {
+        self.template.expect("node evaluation retains its checked template")
     }
 
     pub(in crate::constant::template_evaluation) fn instantiate_type(
@@ -181,23 +167,19 @@ where
                 .expect("checked evaluation retains valid generic arguments")
         });
 
-        self.contextual_self
-            .map_or(arguments, |(context, subject)| {
-                self.context
-                    .semantic_values()
-                    .substitute_contextual_self_in_substitution(arguments, context, subject)
-                    .expect("selected call arguments retain their Self binding")
-            })
+        self.contextual_self.map_or(arguments, |(context, subject)| {
+            self.context
+                .semantic_values()
+                .substitute_contextual_self_in_substitution(arguments, context, subject)
+                .expect("selected call arguments retain their Self binding")
+        })
     }
 
     pub(in crate::constant::template_evaluation) fn evaluate_generic_inputs(
         &mut self,
     ) -> Result<(), TemplateEvaluationFailure> {
         for (index, input) in self.template().inputs().iter().enumerate() {
-            if matches!(
-                input.kind(),
-                bray_bound_tree::CheckedTemplateInputKind::GenericConstant(_)
-            ) {
+            if matches!(input.kind(), bray_bound_tree::CheckedTemplateInputKind::GenericConstant(_)) {
                 self.evaluate_input(bray_bound_tree::CheckedTemplateInputId::new(
                     u32::try_from(index).expect("checked input ordinal fits its template"),
                 ))?;
@@ -218,17 +200,13 @@ where
 
         self.static_initializer = matches!(
             kind,
-            CheckedTemplateKind::ProductStaticInitializer
-                | CheckedTemplateKind::ThreadLocalStaticInitializer
+            CheckedTemplateKind::ProductStaticInitializer | CheckedTemplateKind::ThreadLocalStaticInitializer
         );
 
         let value = self.evaluate_node(self.template().result())?;
         let data = self.context.semantic_values().constant_value_data(value);
 
-        if !matches!(
-            kind,
-            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::RuntimeDefault
-        ) {
+        if !matches!(kind, CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::RuntimeDefault) {
             check_definition_materialization(self, value)?;
         }
 
@@ -251,14 +229,10 @@ where
             return Ok(value);
         }
 
-        self.budget
-            .try_charge_step()
-            .map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let node = self.template().nodes().get(index).unwrap_or_else(|| {
-            panic!(
-                "evaluate_node requires constant template node, node: {node:?}, index: {index:?}"
-            )
+            panic!("evaluate_node requires constant template node, node: {node:?}, index: {index:?}")
         });
 
         let ty = self.instantiate_type(node.ty())?;
@@ -273,9 +247,9 @@ where
             return Err(TemplateEvaluationFailure::Diagnosed);
         }
 
-        let slot = self
-            .values
-            .get_mut(index).unwrap_or_else(|| panic!("evaluate_node requires constant template value slot, node: {node:?}, index: {index:?}"));
+        let slot = self.values.get_mut(index).unwrap_or_else(|| {
+            panic!("evaluate_node requires constant template value slot, node: {node:?}, index: {index:?}")
+        });
 
         *slot = Some(value);
 
@@ -292,9 +266,7 @@ where
             CheckedTemplateOperation::LoopValue { .. } => {
                 panic!("checked loop state is read only under its kernel binding")
             }
-            operation @ CheckedTemplateOperation::Loop { .. } => {
-                self.evaluate_loop(owner, operation)
-            }
+            operation @ CheckedTemplateOperation::Loop { .. } => self.evaluate_loop(owner, operation),
             CheckedTemplateOperation::Unreachable => panic!(
                 "constant evaluation reached a path excluded by checked control flow and invocation requirements"
             ),
@@ -307,16 +279,10 @@ where
             CheckedTemplateOperation::StateAfter { operation, ordinal } => {
                 self.evaluate_node(*operation)?;
 
-                Ok(self.outputs[operation]
-                    [usize::try_from(*ordinal).expect("checked state ordinal fits host")]
-                .expect("an owner state is read only on a path where it is initialized"))
+                Ok(self.outputs[operation][usize::try_from(*ordinal).expect("checked state ordinal fits host")]
+                    .expect("an owner state is read only on a path where it is initialized"))
             }
-            CheckedTemplateOperation::Update {
-                subject,
-                base,
-                component,
-                value,
-            } => {
+            CheckedTemplateOperation::Update { subject, base, component, value } => {
                 self.evaluate_node(*base)?;
                 self.evaluate_node(*component)?;
 
@@ -327,16 +293,10 @@ where
             }
             CheckedTemplateOperation::Input(input) => self.evaluate_input(*input),
             CheckedTemplateOperation::Constant { term, usage } => {
-                let usage = crate::ConstantEvaluationUsage::new(
-                    0,
-                    usage.aggregate_elements(),
-                    usage.literal_bytes(),
-                )
-                .with_expansions(usage.expansions());
+                let usage = crate::ConstantEvaluationUsage::new(0, usage.aggregate_elements(), usage.literal_bytes())
+                    .with_expansions(usage.expansions());
 
-                self.budget
-                    .try_charge_usage(&usage)
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget.try_charge_usage(&usage).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 let term = self.substitute_term(*term);
 
@@ -347,27 +307,19 @@ where
 
                 self.evaluate_unary(*operation, operand, ty)
             }
-            CheckedTemplateOperation::Binary {
-                operation,
-                left,
-                right,
-            } => self.evaluate_binary(*operation, *left, *right, ty, false),
-            CheckedTemplateOperation::MachineBinary {
-                operation,
-                left,
-                right,
-            } => self.evaluate_binary(*operation, *left, *right, ty, true),
+            CheckedTemplateOperation::Binary { operation, left, right } => {
+                self.evaluate_binary(*operation, *left, *right, ty, false)
+            }
+            CheckedTemplateOperation::MachineBinary { operation, left, right } => {
+                self.evaluate_binary(*operation, *left, *right, ty, true)
+            }
             CheckedTemplateOperation::MachineUnary { operation, operand } => {
                 let operand = self.evaluate_node(*operand)?;
 
                 self.evaluate_machine_unary(*operation, operand, ty)
             }
-            CheckedTemplateOperation::Borrow { kind, operand } => {
-                self.evaluate_borrow(*kind, *operand, ty)
-            }
-            CheckedTemplateOperation::Declaration { declaration, .. } => {
-                self.evaluate_declaration(*declaration, ty)
-            }
+            CheckedTemplateOperation::Borrow { kind, operand } => self.evaluate_borrow(*kind, *operand, ty),
+            CheckedTemplateOperation::Declaration { declaration, .. } => self.evaluate_declaration(*declaration, ty),
             CheckedTemplateOperation::Call {
                 callable,
                 substitution,
@@ -396,35 +348,25 @@ where
             CheckedTemplateOperation::ArrayElement { .. } => {
                 panic!("checked array element is evaluated only under its transform binding")
             }
-            CheckedTemplateOperation::ArrayTransform {
-                subject,
-                element,
-                value,
-            } => self.evaluate_array_transform(*subject, *element, *value, ty),
+            CheckedTemplateOperation::ArrayTransform { subject, element, value } => {
+                self.evaluate_array_transform(*subject, *element, *value, ty)
+            }
             CheckedTemplateOperation::Tuple(elements) => {
                 let values = self.evaluate_nodes(elements)?;
 
-                self.budget
-                    .try_charge_elements(values.len())
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 Ok(self.intern_value(ty, ConstantValueKind::Tuple(values.into())))
             }
-            CheckedTemplateOperation::RepeatedArray { value } => {
-                self.evaluate_repeated_array(*value, ty)
-            }
+            CheckedTemplateOperation::RepeatedArray { value } => self.evaluate_repeated_array(*value, ty),
             CheckedTemplateOperation::Array(elements) => {
                 let values = self.evaluate_nodes(elements)?;
 
-                self.budget
-                    .try_charge_elements(values.len())
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 Ok(self.intern_value(ty, ConstantValueKind::Array(values.into())))
             }
-            CheckedTemplateOperation::Construct { variant, fields } => {
-                self.evaluate_construction(*variant, fields, ty)
-            }
+            CheckedTemplateOperation::Construct { variant, fields } => self.evaluate_construction(*variant, fields, ty),
             CheckedTemplateOperation::VariantTest { subject, variant } => {
                 self.evaluate_variant_test(*subject, *variant, ty)
             }
@@ -438,9 +380,7 @@ where
 
                 Ok(*value)
             }
-            CheckedTemplateOperation::TupleElement { subject, index } => {
-                self.evaluate_tuple_element(*subject, *index)
-            }
+            CheckedTemplateOperation::TupleElement { subject, index } => self.evaluate_tuple_element(*subject, *index),
             CheckedTemplateOperation::Project { subject, member } => {
                 let subject = self.evaluate_node(*subject)?;
 
@@ -453,11 +393,7 @@ where
                     bray_diagnostics::DiagnosticExpressionCategory::Indexing,
                 ))
             }
-            CheckedTemplateOperation::Index {
-                subject,
-                index,
-                call: None,
-            } => {
+            CheckedTemplateOperation::Index { subject, index, call: None } => {
                 let subject = self.evaluate_node(*subject)?;
                 let index = self.evaluate_index_bound(*index)?;
                 let subject = self.observed_value(subject)?;
@@ -472,30 +408,34 @@ where
                     )
                 })
             }
-            CheckedTemplateOperation::Slice {
-                subject,
-                lower,
-                upper,
-                call: None,
-            } => self.evaluate_slice(*subject, *lower, *upper, ty),
-            CheckedTemplateOperation::Conditional {
-                condition,
-                when_true,
-                when_false,
-                state_outputs,
-            } => {
+            CheckedTemplateOperation::Slice { subject, lower, upper, call: None } => {
+                self.evaluate_slice(*subject, *lower, *upper, ty)
+            }
+            CheckedTemplateOperation::Conditional { condition, when_true, when_false, state_outputs } => {
                 let condition = self.evaluate_node(*condition)?;
 
                 let selected = self.boolean(condition)?;
-                let value = self.evaluate_node(if selected { *when_true } else { *when_false })?;
+
+                let value = self.evaluate_node(if selected {
+                    *when_true
+                } else {
+                    *when_false
+                })?;
+
                 let mut outputs = Vec::with_capacity(state_outputs.len());
 
                 for (left, right) in state_outputs.iter() {
-                    outputs.push(if let Some(state) = if selected { left } else { right } {
-                        Some(self.evaluate_node(*state)?)
-                    } else {
-                        None
-                    });
+                    outputs.push(
+                        if let Some(state) = if selected {
+                            left
+                        } else {
+                            right
+                        } {
+                            Some(self.evaluate_node(*state)?)
+                        } else {
+                            None
+                        },
+                    );
                 }
 
                 self.outputs.insert(owner, outputs);
@@ -507,23 +447,21 @@ where
                 let left_value = self.boolean(left)?;
 
                 match (kind, left_value) {
-                    (CheckedTemplateShortCircuitKind::And, false)
-                    | (CheckedTemplateShortCircuitKind::Or, true) => Ok(left),
+                    (CheckedTemplateShortCircuitKind::And, false) | (CheckedTemplateShortCircuitKind::Or, true) => {
+                        Ok(left)
+                    }
                     _ => self.evaluate_node(*right),
                 }
             }
-            CheckedTemplateOperation::PostconditionCheck {
-                value,
-                condition,
-                entry,
-            } => self.evaluate_postcondition_check(*value, *condition, *entry),
+            CheckedTemplateOperation::PostconditionCheck { value, condition, entry } => {
+                self.evaluate_postcondition_check(*value, *condition, *entry)
+            }
             CheckedTemplateOperation::Temporary(temporary) => {
                 let index = template_index(temporary.raw());
 
-                let temporary = self
-                    .template()
-                    .temporaries()
-                    .get(index).unwrap_or_else(|| panic!("evaluate_operation requires constant template temporary, ty: {ty:?}, index: {index:?}"));
+                let temporary = self.template().temporaries().get(index).unwrap_or_else(|| {
+                    panic!("evaluate_operation requires constant template temporary, ty: {ty:?}, index: {index:?}")
+                });
 
                 self.evaluate_node(temporary.initializer())
             }
@@ -545,9 +483,9 @@ where
             return Ok(value);
         }
 
-        Err(TemplateEvaluationFailure::Diagnostic(
-            crate::constant::diagnostic::ConstantDiagnostic::Postcondition { entry },
-        ))
+        Err(TemplateEvaluationFailure::Diagnostic(crate::constant::diagnostic::ConstantDiagnostic::Postcondition {
+            entry,
+        }))
     }
 
     pub(in crate::constant::template_evaluation) fn evaluate_nodes(
@@ -578,9 +516,7 @@ where
         self.context
             .semantic_values()
             .intern_constant_value(ConstantValueData::new(ty, kind))
-            .unwrap_or_else(|error| {
-                panic!("intern_value must satisfy its checked construction contract: {error:?}")
-            })
+            .unwrap_or_else(|error| panic!("intern_value must satisfy its checked construction contract: {error:?}"))
     }
 
     pub(in crate::constant::template_evaluation) fn observe_cancellation(
@@ -607,9 +543,7 @@ where
         }
     }
 
-    pub(in crate::constant::template_evaluation) fn take_upstream_failure(
-        &mut self,
-    ) -> C::UpstreamError {
+    pub(in crate::constant::template_evaluation) fn take_upstream_failure(&mut self) -> C::UpstreamError {
         let Some(error) = self.upstream_failure.take() else {
             unreachable!("an upstream template-evaluation marker must retain its exact cause");
         };

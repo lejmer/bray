@@ -26,10 +26,7 @@ impl BuildOptions {
         let mut native = NativeBuildOptionsBuilder::default();
 
         while let Some(argument) = arguments.next() {
-            if native
-                .parse_option(&argument, &mut arguments)
-                .map_err(BuildError::BuildOptions)?
-            {
+            if native.parse_option(&argument, &mut arguments).map_err(BuildError::BuildOptions)? {
                 continue;
             }
 
@@ -53,9 +50,7 @@ impl BuildOptions {
 
         let source = match source {
             Some(source) => source,
-            None => workspace::root()
-                .map_err(BuildError::Workspace)?
-                .join("standard-library"),
+            None => workspace::root().map_err(BuildError::Workspace)?.join("standard-library"),
         };
 
         let profile = match (selected_profile_mode, profile_output) {
@@ -78,20 +73,11 @@ impl BuildOptions {
             (None, None) => None,
         };
 
-        Ok(Self {
-            native,
-            source,
-            profile,
-        })
+        Ok(Self { native, source, profile })
     }
 
     pub(super) fn build(self) -> Result<PathBuf, BuildError> {
-        build_selected_targets(
-            &self.source,
-            self.native.output(),
-            self.native.target(),
-            self.profile.as_ref(),
-        )
+        build_selected_targets(&self.source, self.native.output(), self.native.target(), self.profile.as_ref())
     }
 }
 
@@ -130,9 +116,7 @@ mod tests {
     fn build_options_require_an_output_and_reject_unknown_arguments() {
         assert!(matches!(
             BuildOptions::parse(std::iter::empty()),
-            Err(BuildError::BuildOptions(
-                crate::bundle::NativeBuildOptionsError::MissingOutput
-            ))
+            Err(BuildError::BuildOptions(crate::bundle::NativeBuildOptionsError::MissingOutput))
         ));
 
         assert!(matches!(
@@ -144,13 +128,7 @@ mod tests {
     #[test]
     fn build_options_accept_explicit_source_and_output_roots() {
         let options = BuildOptions::parse(
-            [
-                "--source".to_owned(),
-                "source".to_owned(),
-                "--output".to_owned(),
-                "output".to_owned(),
-            ]
-            .into_iter(),
+            ["--source".to_owned(), "source".to_owned(), "--output".to_owned(), "output".to_owned()].into_iter(),
         )
         .unwrap_or_else(|error| panic!("build options must parse: {error}"));
 
@@ -162,20 +140,12 @@ mod tests {
     #[test]
     fn build_options_accept_one_exact_native_target() {
         let options = BuildOptions::parse(
-            [
-                "--output".to_owned(),
-                "output".to_owned(),
-                "--target".to_owned(),
-                "x86_64-pc-windows-msvc".to_owned(),
-            ]
-            .into_iter(),
+            ["--output".to_owned(), "output".to_owned(), "--target".to_owned(), "x86_64-pc-windows-msvc".to_owned()]
+                .into_iter(),
         )
         .unwrap_or_else(|error| panic!("build options must parse: {error}"));
 
-        assert_eq!(
-            options.native.target(),
-            Some(NativeTarget::X86_64WindowsMsvc)
-        );
+        assert_eq!(options.native.target(), Some(NativeTarget::X86_64WindowsMsvc));
     }
 
     #[test]
@@ -193,14 +163,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("profiled build options must parse: {error}"));
 
-        let profile = options
-            .profile
-            .unwrap_or_else(|| panic!("compiler profiling must be retained"));
+        let profile = options.profile.unwrap_or_else(|| panic!("compiler profiling must be retained"));
 
-        assert_eq!(
-            profile.configuration.mode(),
-            bray_compilation::CompilationProfileMode::Trace
-        );
+        assert_eq!(profile.configuration.mode(), bray_compilation::CompilationProfileMode::Trace);
 
         assert_eq!(profile.output, PathBuf::from("profiles/standard-library"));
     }
@@ -209,13 +174,7 @@ mod tests {
     fn build_options_require_complete_compiler_profiling_options() {
         assert!(matches!(
             BuildOptions::parse(
-                [
-                    "--output".to_owned(),
-                    "output".to_owned(),
-                    "--profile".to_owned(),
-                    "summary".to_owned(),
-                ]
-                .into_iter()
+                ["--output".to_owned(), "output".to_owned(), "--profile".to_owned(), "summary".to_owned(),].into_iter()
             ),
             Err(BuildError::MissingRequiredOption {
                 option: "--profile-output",

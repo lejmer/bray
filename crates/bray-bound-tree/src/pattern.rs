@@ -7,8 +7,8 @@ use bray_symbols::{
 };
 
 use crate::{
-    BoundExpressionId, BoundPattern, BoundPatternId, BoundPatternLiteral, BoundPatternTarget,
-    BoundUnitId, BoundUnitKind,
+    BoundExpressionId, BoundPattern, BoundPatternId, BoundPatternLiteral, BoundPatternTarget, BoundUnitId,
+    BoundUnitKind,
 };
 
 /// The value or storage operation selected for one checked pattern.
@@ -192,10 +192,7 @@ impl PatternCheckEntry {
 
     /// Returns direct bindings after subject-dependent names have resolved.
     /// The supplied syntax-shaped pattern must describe this checked occurrence.
-    pub fn bindings(
-        self,
-        pattern: &BoundPattern,
-    ) -> impl Iterator<Item = LocalBindingSymbolId> + '_ {
+    pub fn bindings(self, pattern: &BoundPattern) -> impl Iterator<Item = LocalBindingSymbolId> + '_ {
         pattern
             .bindings()
             .iter()
@@ -402,10 +399,7 @@ impl CheckedPatterns {
 
     /// Returns the result for one exact pattern occurrence.
     pub fn pattern(&self, pattern: BoundPatternId) -> Option<PatternCheckEntry> {
-        self.patterns
-            .binary_search_by_key(&pattern, |entry| entry.pattern())
-            .ok()
-            .map(|index| self.patterns[index])
+        self.patterns.binary_search_by_key(&pattern, |entry| entry.pattern()).ok().map(|index| self.patterns[index])
     }
 
     /// Returns the checked type for one pattern-introduced binding.

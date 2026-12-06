@@ -149,11 +149,7 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
             return 1;
         }
         "#],
-        CompilationOptions::new(
-            WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            SelectedTarget::baseline(),
-        ),
+        CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, SelectedTarget::baseline()),
     ));
 
     assert_trait_view_call_guarantees(&compilation, "read", 1);
@@ -270,8 +266,8 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
         )
         .with_dependency_interfaces([dependency.clone()]);
 
-        let compilation = crate::Compilation::load_with_codegen(request, codegen)
-            .expect("imported view consumer must load");
+        let compilation =
+            crate::Compilation::load_with_codegen(request, codegen).expect("imported view consumer must load");
 
         bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &promise);
 
@@ -306,16 +302,9 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
     }
 }
 
-fn assert_trait_view_call_guarantees(
-    compilation: &crate::Compilation,
-    function: &str,
-    expected: usize,
-) {
+fn assert_trait_view_call_guarantees(compilation: &crate::Compilation, function: &str, expected: usize) {
     let selections = compilation
-        .semantic_selections(crate::test_support::source_function_body_key(
-            compilation,
-            function,
-        ))
+        .semantic_selections(crate::test_support::source_function_body_key(compilation, function))
         .expect("trait-view calls retain checked selections");
 
     let mut count = 0;
@@ -325,10 +314,7 @@ fn assert_trait_view_call_guarantees(
             continue;
         };
 
-        if !matches!(
-            call.target(),
-            bray_bound_tree::BoundCallableTarget::TraitView { .. }
-        ) {
+        if !matches!(call.target(), bray_bound_tree::BoundCallableTarget::TraitView { .. }) {
             continue;
         }
 
@@ -339,22 +325,15 @@ fn assert_trait_view_call_guarantees(
         count += 1;
     }
 
-    assert_eq!(
-        count, expected,
-        "{function} retains each carried invocation contract"
-    );
+    assert_eq!(count, expected, "{function} retains each carried invocation contract");
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn assert_native_exercise(
-    backend: &bray_codegen_llvm::LlvmCodeGenerator,
-    compilation: &crate::Compilation,
-) {
+fn assert_native_exercise(backend: &bray_codegen_llvm::LlvmCodeGenerator, compilation: &crate::Compilation) {
     use super::support::artifacts::generated_artifacts;
     use super::support::compilation::development_native_plan;
 
-    let plan = development_native_plan(compilation)
-        .expect("trait-view product must specialize");
+    let plan = development_native_plan(compilation).expect("trait-view product must specialize");
 
     let root = crate::test_support::source_function_body_key(compilation, "exercise");
 
@@ -363,9 +342,10 @@ fn assert_native_exercise(
         .iter()
         .zip(plan.mappings())
         .find_map(|(unit, mappings)| {
-            let instance = unit.instances().iter().find(|instance| {
-                instance.key().template() == &bray_ir::MirUnitKey::Bound(root.clone())
-            })?;
+            let instance = unit
+                .instances()
+                .iter()
+                .find(|instance| instance.key().template() == &bray_ir::MirUnitKey::Bound(root.clone()))?;
 
             Some(
                 mappings
@@ -411,8 +391,7 @@ int main(void) {{
     std::fs::write(&source, caller).expect("native view caller source must be written");
 
     let compiler = std::path::Path::new(
-        bray_codegen_llvm::COMPILED_LLVM_PREFIX
-            .expect("native fixture requires the configured LLVM toolchain"),
+        bray_codegen_llvm::COMPILED_LLVM_PREFIX.expect("native fixture requires the configured LLVM toolchain"),
     )
     .join("bin/clang");
 
@@ -424,17 +403,10 @@ int main(void) {{
         .output()
         .expect("native view caller must link");
 
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     assert_eq!(
-        std::process::Command::new(executable)
-            .status()
-            .expect("linked view caller must execute")
-            .code(),
+        std::process::Command::new(executable).status().expect("linked view caller must execute").code(),
         Some(0)
     );
 }

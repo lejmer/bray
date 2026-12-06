@@ -51,11 +51,7 @@ pub(super) fn term(name: &str, children: impl IntoIterator<Item = OrderKey>) -> 
 
     sequence([
         name.as_bytes().to_vec().into(),
-        u64::try_from(children.len())
-            .expect("structural term arity must fit u64")
-            .to_be_bytes()
-            .to_vec()
-            .into(),
+        u64::try_from(children.len()).expect("structural term arity must fit u64").to_be_bytes().to_vec().into(),
         sequence(children),
     ])
 }
@@ -68,9 +64,7 @@ pub(super) fn integer(value: &IntegerConstant) -> OrderKey {
     bytes.push(u8::from(!negative));
 
     bytes.extend_from_slice(
-        &u64::try_from(value.magnitude().len())
-            .expect("integer magnitude length must fit u64")
-            .to_be_bytes(),
+        &u64::try_from(value.magnitude().len()).expect("integer magnitude length must fit u64").to_be_bytes(),
     );
 
     bytes.extend_from_slice(value.magnitude());
@@ -122,10 +116,7 @@ mod tests {
             );
         }
 
-        assert!(
-            sequence([b"a".to_vec().into(), b"z".to_vec().into()])
-                < sequence([b"b".to_vec().into()])
-        );
+        assert!(sequence([b"a".to_vec().into(), b"z".to_vec().into()]) < sequence([b"b".to_vec().into()]));
     }
 
     #[test]
@@ -159,11 +150,7 @@ mod tests {
             IntegerConstant::from_u64(256),
         ];
 
-        assert!(
-            values
-                .windows(2)
-                .all(|pair| integer(&pair[0]) < integer(&pair[1]))
-        );
+        assert!(values.windows(2).all(|pair| integer(&pair[0]) < integer(&pair[1])));
     }
 
     #[test]
@@ -186,16 +173,9 @@ mod tests {
         ];
 
         for pair in bits.windows(2) {
-            assert!(
-                f32::from_bits(pair[0])
-                    .total_cmp(&f32::from_bits(pair[1]))
-                    .is_lt()
-            );
+            assert!(f32::from_bits(pair[0]).total_cmp(&f32::from_bits(pair[1])).is_lt());
 
-            assert!(
-                real(RealConstantBits::Binary32(pair[0]))
-                    < real(RealConstantBits::Binary32(pair[1]))
-            );
+            assert!(real(RealConstantBits::Binary32(pair[0])) < real(RealConstantBits::Binary32(pair[1])));
         }
 
         for bytes in [2, 4, 8, 16] {

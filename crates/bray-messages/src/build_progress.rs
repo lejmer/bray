@@ -84,9 +84,7 @@ pub struct BuildProgressMessageRenderer {
 impl BuildProgressMessageRenderer {
     /// Creates a renderer for the selected locale.
     pub const fn new(locale: DiagnosticLocale) -> Self {
-        Self {
-            catalog: MessageCatalog::new(locale),
-        }
+        Self { catalog: MessageCatalog::new(locale) }
     }
 
     /// Creates an English renderer.
@@ -146,8 +144,7 @@ mod tests {
     use crate::TestReportMessageRenderer;
 
     use super::{
-        BuildProgressConfiguration, BuildProgressLineKind, BuildProgressMessageRenderer,
-        BuildProgressOperation,
+        BuildProgressConfiguration, BuildProgressLineKind, BuildProgressMessageRenderer, BuildProgressOperation,
     };
 
     #[test]
@@ -197,10 +194,7 @@ mod tests {
             "Building hello_world/application [debug]"
         );
 
-        assert_eq!(
-            renderer.operation(BuildProgressOperation::Compiled),
-            "Compiled"
-        );
+        assert_eq!(renderer.operation(BuildProgressOperation::Compiled), "Compiled");
 
         assert_eq!(renderer.unit_count(2, 3), "2/3 units");
         assert_eq!(renderer.duration(Duration::from_millis(64)), "64 ms");

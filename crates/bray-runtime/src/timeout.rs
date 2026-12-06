@@ -5,10 +5,7 @@ use bray_runtime_abi::NativeRuntimeStatus;
 use crate::event::NativeCallback;
 use crate::{RootCancellationHandle, SchedulerError, TimerRegistration};
 
-#[expect(
-    unsafe_code,
-    reason = "timeout operations borrow the complete retained Source execution owner"
-)]
+#[expect(unsafe_code, reason = "timeout operations borrow the complete retained Source execution owner")]
 unsafe extern "C" {
     safe fn bray_runtime_execution_timeout_preparation(
         owner: &crate::native::RetainedRuntime,
@@ -20,10 +17,7 @@ unsafe extern "C" {
         callback: &bray_runtime_abi::NativeEventCallback,
         identity: &mut u64,
     ) -> u32;
-    safe fn bray_runtime_execution_timeout_withdrawal(
-        owner: &crate::native::RetainedRuntime,
-        identity: u64,
-    ) -> u32;
+    safe fn bray_runtime_execution_timeout_withdrawal(owner: &crate::native::RetainedRuntime, identity: u64) -> u32;
 }
 
 /// Failure to retain the shared runtime or admit a run's cancellation deadline.
@@ -48,8 +42,7 @@ pub fn register_run_timeout(
     let deadline = crate::scheduler::deadline_after(duration).map_err(RunTimeoutError::Deadline)?;
     let runtime = crate::native::retain_runtime().map_err(RunTimeoutError::Runtime)?;
 
-    let resources = NativeCallback::timeout(cancellation.clone(), runtime)
-        .map_err(RunTimeoutError::Callback)?;
+    let resources = NativeCallback::timeout(cancellation.clone(), runtime).map_err(RunTimeoutError::Callback)?;
 
     let descriptor = resources.retain_timer();
     let owner = NativeCallback::resources(descriptor.context);
@@ -72,15 +65,9 @@ pub fn register_run_timeout(
 
         let mut identity = 0;
 
-        let status = bray_runtime_execution_timeout_registration(
-            runtime,
-            deadline,
-            &descriptor,
-            &mut identity,
-        );
+        let status = bray_runtime_execution_timeout_registration(runtime, deadline, &descriptor, &mut identity);
 
-        crate::scheduler::deadline_registration_result(status, identity)
-            .map_err(RunTimeoutError::Deadline)
+        crate::scheduler::deadline_registration_result(status, identity).map_err(RunTimeoutError::Deadline)
     });
 
     match registered {
@@ -98,10 +85,7 @@ pub fn register_run_timeout(
         rejected => {
             let released = (descriptor.call)(descriptor.context, 0);
 
-            assert!(
-                released.is_success(),
-                "rejected timeout releases its callback descriptor once"
-            );
+            assert!(released.is_success(), "rejected timeout releases its callback descriptor once");
 
             match rejected {
                 Ok((Err(error), status)) => {
@@ -123,10 +107,7 @@ pub(crate) fn withdraw(runtime: &crate::native::RetainedRuntime, identity: u64) 
     // needs no new driver or attachment and cannot fail admission during Drop.
     let removed = bray_runtime_execution_timeout_withdrawal(runtime, identity);
 
-    assert!(
-        removed <= 1,
-        "Source withdraws a deadline or observes its committed delivery"
-    );
+    assert!(removed <= 1, "Source withdraws a deadline or observes its committed delivery");
 }
 
 #[cfg(test)]
@@ -134,10 +115,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::register_run_timeout;
-    use crate::{
-        RootCancellationSource, RunOutcome, current_run_cancellation_requested,
-        execute_synchronous_root,
-    };
+    use crate::{RootCancellationSource, RunOutcome, current_run_cancellation_requested, execute_synchronous_root};
 
     #[test]
     fn unrepresentable_timeout_preserves_target_without_starting_runtime_services() {
@@ -146,9 +124,7 @@ mod tests {
 
         assert!(matches!(
             register_run_timeout(Duration::MAX, &root),
-            Err(super::RunTimeoutError::Deadline(
-                crate::SchedulerError::DeadlineOverflow
-            ))
+            Err(super::RunTimeoutError::Deadline(crate::SchedulerError::DeadlineOverflow))
         ));
 
         assert_eq!(root.source(), None);
@@ -187,10 +163,7 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(
-            cancellation.and_then(|cancellation| cancellation.source()),
-            Some(RootCancellationSource::Timeout)
-        );
+        assert_eq!(cancellation.and_then(|cancellation| cancellation.source()), Some(RootCancellationSource::Timeout));
     }
 
     #[test]
@@ -199,18 +172,14 @@ mod tests {
         let mut timer = None;
         let mut cancellation = None;
 
-        let mut admitted =
-            crate::outgoing::OutgoingRecords::admit(1).expect("outgoing records are admitted");
+        let mut admitted = crate::outgoing::OutgoingRecords::admit(1).expect("outgoing records are admitted");
 
         let limit = Instant::now() + Duration::from_secs(2);
 
         let outcome = execute_synchronous_root(
             || {
                 while !current_run_cancellation_requested() {
-                    assert!(
-                        Instant::now() < limit,
-                        "retained deadline services make progress after closure"
-                    );
+                    assert!(Instant::now() < limit, "retained deadline services make progress after closure");
 
                     std::thread::yield_now();
                 }
@@ -218,10 +187,7 @@ mod tests {
             |root| {
                 cancellation = Some(root.clone());
 
-                timer = Some(
-                    register_run_timeout(Duration::from_millis(10), &root)
-                        .expect("timeout is admitted"),
-                );
+                timer = Some(register_run_timeout(Duration::from_millis(10), &root).expect("timeout is admitted"));
 
                 assert_no_installed_execution();
             },
@@ -231,10 +197,7 @@ mod tests {
         drop(timer);
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(
-            cancellation.and_then(|handle| handle.source()),
-            Some(RootCancellationSource::Timeout)
-        );
+        assert_eq!(cancellation.and_then(|handle| handle.source()), Some(RootCancellationSource::Timeout));
     }
 
     #[test]
@@ -265,10 +228,7 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(
-            cancellation.and_then(|cancellation| cancellation.source()),
-            None
-        );
+        assert_eq!(cancellation.and_then(|cancellation| cancellation.source()), None);
     }
 
     #[test]
@@ -311,17 +271,9 @@ mod tests {
             &mut second_admitted,
         );
 
-        wait_for_timeout(
-            first
-                .as_ref()
-                .unwrap_or_else(|| panic!("first cancellation handle must exist")),
-        );
+        wait_for_timeout(first.as_ref().unwrap_or_else(|| panic!("first cancellation handle must exist")));
 
-        wait_for_timeout(
-            second
-                .as_ref()
-                .unwrap_or_else(|| panic!("second cancellation handle must exist")),
-        );
+        wait_for_timeout(second.as_ref().unwrap_or_else(|| panic!("second cancellation handle must exist")));
 
         assert_eq!(registrations.len(), 2);
         drop(registrations);
@@ -341,10 +293,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(1);
 
         while cancellation.source().is_none() {
-            assert!(
-                Instant::now() < deadline,
-                "timeout worker must make progress"
-            );
+            assert!(Instant::now() < deadline, "timeout worker must make progress");
 
             std::thread::yield_now();
         }

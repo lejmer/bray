@@ -6,17 +6,14 @@ use crate::semantic::codec::common::{
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics,
-    InterfaceSourceProvenance,
+    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics, InterfaceSourceProvenance,
 };
 use crate::tag::WireTag;
 use crate::wire::WireReader;
-use crate::{
-    InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
-};
+use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 use bray_runtime_interface::{
-    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions,
-    RuntimeAbiVersion, RuntimeCapability, RuntimeRequirements,
+    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
+    RuntimeCapability, RuntimeRequirements,
 };
 use bray_target::TargetIdentity;
 
@@ -42,10 +39,7 @@ pub(super) fn decode_implementation_tables<'bytes>(
 
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(ImplementationRecordTables {
-        implementations,
-        coherence,
-    })
+    Ok(ImplementationRecordTables { implementations, coherence })
 }
 
 pub(super) fn decode_implementations(
@@ -58,15 +52,12 @@ pub(super) fn decode_implementations(
 
     let implementations = tables
         .implementations
-        .decode_all(context, |reader, context| {
-            decode_implementation_record(reader, limits, context)
-        })?;
+        .decode_all(context, |reader, context| decode_implementation_record(reader, limits, context))?;
 
     let coherence = tables.coherence.decode_all(context, decode_value)?;
 
-    let coherence_by_implementation = coherence_record_indexes(&coherence).ok_or(
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type),
-    )?;
+    let coherence_by_implementation = coherence_record_indexes(&coherence)
+        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
     for implementation in &implementations {
         let expected = coherence_by_implementation
@@ -74,16 +65,12 @@ pub(super) fn decode_implementations(
             .map_or(&[][..], Vec::as_slice);
 
         if implementation.coherence != expected {
-            return Err(crate::semantic::codec::invalid_value(
-                crate::InterfaceValidationField::Type,
-            ));
+            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
         }
     }
 
-    semantics.implementations = implementations
-        .into_iter()
-        .map(|implementation| implementation.implementation)
-        .collect();
+    semantics.implementations =
+        implementations.into_iter().map(|implementation| implementation.implementation).collect();
 
     semantics.coherence = coherence.into();
 
@@ -104,15 +91,10 @@ pub(super) fn decode_implementation_record(
     }
 
     if !coherence.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Type,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
     }
 
-    Ok(DecodedImplementationRecord {
-        implementation,
-        coherence,
-    })
+    Ok(DecodedImplementationRecord { implementation, coherence })
 }
 
 pub(super) struct TargetRecordTables<'bytes> {
@@ -134,11 +116,7 @@ pub(super) fn decode_target_tables<'bytes>(
     validate_record_count(section, [targets.len(), abis.len(), runtimes.len()])?;
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(TargetRecordTables {
-        targets,
-        abis,
-        runtimes,
-    })
+    Ok(TargetRecordTables { targets, abis, runtimes })
 }
 
 pub(super) fn decode_target_dependencies(
@@ -152,9 +130,8 @@ pub(super) fn decode_target_dependencies(
     let targets = tables.targets.decode_all(context, decode_value)?;
     let abis = tables.abis.decode_all(context, decode_value)?;
 
-    let runtimes = tables.runtimes.decode_all(context, |reader, context| {
-        decode_runtime_record(reader, limits, context)
-    })?;
+    let runtimes =
+        tables.runtimes.decode_all(context, |reader, context| decode_runtime_record(reader, limits, context))?;
 
     semantics.target_dependencies = targets.into();
     semantics.abi_dependencies = abis.into();
@@ -184,13 +161,11 @@ pub(super) fn decode_runtime_record(
         false => None,
     };
 
-    let target = TargetIdentity::try_new(read_string(reader, context)?).ok_or(
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type),
-    )?;
+    let target = TargetIdentity::try_new(read_string(reader, context)?)
+        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
-    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, context)?).ok_or(
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type),
-    )?;
+    let panic_abi = PanicAbiIdentity::try_new(read_string(reader, context)?)
+        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
     let capabilities = read_tags::<RuntimeCapability>(reader, limits, context)?;
     let lanes = read_tags::<ExecutionLaneRequirement>(reader, limits, context)?;
@@ -198,16 +173,7 @@ pub(super) fn decode_runtime_record(
     Ok(InterfaceRuntimeRequirement::new(
         owner,
         frames,
-        RuntimeRequirements::new(
-            None,
-            abi_version,
-            frame_abi,
-            target,
-            panic_abi,
-            [],
-            capabilities,
-            lanes,
-        ),
+        RuntimeRequirements::new(None, abi_version, frame_abi, target, panic_abi, [], capabilities, lanes),
     ))
 }
 
@@ -222,17 +188,14 @@ fn read_frames(
     for _ in 0..count {
         let bytes = reader.read_bytes(32).map_err(map_wire_error)?;
 
-        let digest = <[u8; 32]>::try_from(bytes).map_err(|_| {
-            crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type)
-        })?;
+        let digest = <[u8; 32]>::try_from(bytes)
+            .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
         frames.push(ProtectedAsyncFrameId::new(digest));
     }
 
     if !frames.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Type,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
     }
 
     Ok(frames)
@@ -244,23 +207,18 @@ fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidatio
     match raw {
         0 => Ok(false),
         1 => Ok(true),
-        _ => Err(crate::semantic::codec::invalid_discriminant(
-            crate::InterfaceValidationField::RuntimeRequirements,
-            raw,
-        )),
+        _ => {
+            Err(crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::RuntimeRequirements, raw))
+        }
     }
 }
 
-fn read_version(
-    reader: &mut WireReader<'_>,
-) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
-    let major = u16::try_from(read_u32(reader)?).map_err(|_| {
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type)
-    })?;
+fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, InterfaceValidationError> {
+    let major = u16::try_from(read_u32(reader)?)
+        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
-    let minor = u16::try_from(read_u32(reader)?).map_err(|_| {
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type)
-    })?;
+    let minor = u16::try_from(read_u32(reader)?)
+        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
     Ok(RuntimeAbiVersion::new(major, minor))
 }
@@ -278,9 +236,7 @@ fn read_tags<T: WireTag + Ord>(
     }
 
     if !values.windows(2).all(|pair| pair[0] < pair[1]) {
-        return Err(crate::semantic::codec::invalid_value(
-            crate::InterfaceValidationField::Type,
-        ));
+        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type));
     }
 
     Ok(values)
@@ -292,9 +248,8 @@ pub(super) fn decode_provenance(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let count = usize::try_from(section.record_count()).map_err(|_| {
-        crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type)
-    })?;
+    let count = usize::try_from(section.record_count())
+        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
     limits.check(InterfaceLimit::RecordCount, section.record_count())?;
 
@@ -308,9 +263,8 @@ pub(super) fn decode_provenance(
         let start = read_u32(&mut reader)?;
         let end = read_u32(&mut reader)?;
 
-        let value = InterfaceSourceProvenance::try_new(symbol, document, start, end).ok_or(
-            crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type),
-        )?;
+        let value = InterfaceSourceProvenance::try_new(symbol, document, start, end)
+            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Type))?;
 
         values.push(value);
     }

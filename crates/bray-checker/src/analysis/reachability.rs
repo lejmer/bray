@@ -6,8 +6,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::fixed_point::{FixedPointDomain, FixedPointOutcome, FlowDirection, solve_fixed_point};
 use super::id::{AnalysisBlockId, AnalysisEdgeId};
 use super::model::{
-    AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind,
-    ControlFlowGraph,
+    AnalysisBlock, AnalysisEdge, AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind, ControlFlowGraph,
 };
 
 pub(crate) struct ReachabilityResult {
@@ -23,11 +22,7 @@ impl ReachabilityResult {
             return false;
         }
 
-        block
-            .to_index()
-            .and_then(|index| self.reachable_blocks.get(index))
-            .copied()
-            .unwrap_or(false)
+        block.to_index().and_then(|index| self.reachable_blocks.get(index)).copied().unwrap_or(false)
     }
 
     pub(super) fn is_edge_reachable(&self, edge: AnalysisEdgeId) -> bool {
@@ -35,10 +30,7 @@ impl ReachabilityResult {
             return false;
         }
 
-        edge.to_index()
-            .and_then(|index| self.reachable_edges.get(index))
-            .copied()
-            .unwrap_or(false)
+        edge.to_index().and_then(|index| self.reachable_edges.get(index)).copied().unwrap_or(false)
     }
 
     pub(crate) const fn completion(&self) -> ControlCompletion {
@@ -72,11 +64,8 @@ pub(crate) fn analyze_reachability_excluding<C: CheckerRequestContext + ?Sized>(
         }
     };
 
-    let reachable_blocks = graph
-        .blocks()
-        .iter()
-        .map(|block| state_is_reachable(&forward, block.id()))
-        .collect::<Box<[_]>>();
+    let reachable_blocks =
+        graph.blocks().iter().map(|block| state_is_reachable(&forward, block.id())).collect::<Box<[_]>>();
 
     let reachable_edges = graph
         .edges()
@@ -98,9 +87,7 @@ fn state_is_reachable(
     result: &super::fixed_point::FixedPointResult<ReachabilityState>,
     block: AnalysisBlockId,
 ) -> bool {
-    result
-        .state(block)
-        .is_some_and(ReachabilityState::is_reachable)
+    result.state(block).is_some_and(ReachabilityState::is_reachable)
 }
 
 fn collect_completion(
@@ -191,9 +178,9 @@ impl ReachabilityDomain<'_> {
 
     fn block_has_recovery(&self, block: &AnalysisBlock) -> bool {
         block.operations().iter().any(|operation| {
-            self.graph.operation(*operation).is_some_and(|operation| {
-                matches!(operation.kind(), AnalysisOperationKind::Recovery(_))
-            })
+            self.graph
+                .operation(*operation)
+                .is_some_and(|operation| matches!(operation.kind(), AnalysisOperationKind::Recovery(_)))
         })
     }
 }
@@ -210,18 +197,10 @@ impl FixedPointDomain for ReachabilityDomain<'_> {
     }
 
     fn boundary(&self) -> Self::State {
-        ReachabilityState {
-            clean: true,
-            recovered: false,
-        }
+        ReachabilityState { clean: true, recovered: false }
     }
 
-    fn merge(
-        &self,
-        _: Option<AnalysisBlockId>,
-        target: &mut Self::State,
-        incoming: &Self::State,
-    ) -> bool {
+    fn merge(&self, _: Option<AnalysisBlockId>, target: &mut Self::State, incoming: &Self::State) -> bool {
         merge_state(target, *incoming)
     }
 
@@ -229,12 +208,7 @@ impl FixedPointDomain for ReachabilityDomain<'_> {
         self.transfer(block, *source)
     }
 
-    fn propagate(
-        &self,
-        source: &Self::State,
-        edge: &AnalysisEdge,
-        target: &mut Self::State,
-    ) -> bool {
+    fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
         if self.excluded.contains(&edge.id()) {
             return false;
         }

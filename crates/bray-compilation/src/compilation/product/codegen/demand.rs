@@ -25,8 +25,9 @@ impl NativeDemandReason {
     pub(crate) const fn for_call_site(site: CodegenCallSite) -> Self {
         match site {
             CodegenCallSite::Operation(_) | CodegenCallSite::Terminator(_) => Self::DirectCall,
-            CodegenCallSite::InlineAssemblyOperation { .. }
-            | CodegenCallSite::InlineAssemblyTerminator { .. } => Self::NativeReference,
+            CodegenCallSite::InlineAssemblyOperation { .. } | CodegenCallSite::InlineAssemblyTerminator { .. } => {
+                Self::NativeReference
+            }
         }
     }
 
@@ -145,10 +146,7 @@ pub(crate) struct ConcreteCodegenDemand {
 }
 
 impl ConcreteCodegenDemand {
-    pub(crate) const fn definition(
-        instance: ConcreteCodegenInstance,
-        reason: NativeDemandReason,
-    ) -> Self {
+    pub(crate) const fn definition(instance: ConcreteCodegenInstance, reason: NativeDemandReason) -> Self {
         Self {
             instance,
             scheduling: CodegenInstanceDependencyKind::Definition,

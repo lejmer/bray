@@ -1,9 +1,6 @@
 use bray_source::{TextRange, TextSize};
 
-use super::{
-    CatalogDeclarationSurface, CatalogSourceAnchor, CompilerKnownDeclarationKey,
-    generator_input_inventory,
-};
+use super::{CatalogDeclarationSurface, CatalogSourceAnchor, CompilerKnownDeclarationKey, generator_input_inventory};
 
 pub(crate) fn declaration_surface() -> CatalogDeclarationSurface {
     let source = generator_input_inventory().sources()[0].id();

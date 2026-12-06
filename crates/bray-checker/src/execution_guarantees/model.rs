@@ -30,7 +30,11 @@ pub struct ExecutionVerificationFailure<Source> {
 impl<Source> ExecutionVerificationFailure<Source> {
     /// Changes the source representation without discarding the proof's diagnostic context.
     pub fn map_source<T>(self, map: impl FnOnce(Source) -> T) -> ExecutionVerificationFailure<T> {
-        ExecutionVerificationFailure { source: map(self.source), cause: self.cause, condition: self.condition }
+        ExecutionVerificationFailure {
+            source: map(self.source),
+            cause: self.cause,
+            condition: self.condition,
+        }
     }
 }
 
@@ -64,10 +68,7 @@ impl ExecutionDeclaration {
 
     /// Returns the independent properties declared on this callable.
     pub fn properties(&self) -> &[DeclaredExecutionProperty] {
-        self.domains
-            .iter()
-            .find(|domain| domain.guards.is_empty())
-            .map_or(&[], |domain| domain.properties.as_slice())
+        self.domains.iter().find(|domain| domain.guards.is_empty()).map_or(&[], |domain| domain.properties.as_slice())
     }
 
     /// Whether invocations need an entry-precondition proof beyond this unconditional certificate.
@@ -99,11 +100,8 @@ pub enum ExecutionDependencyTarget {
 
 impl ExecutionDependencyTarget {
     pub(crate) fn selected(call: &bray_bound_tree::SelectedCall) -> Self {
-        let target = call
-            .resolution()
-            .declaration_source()
-            .map(BoundCallableTarget::Declaration)
-            .unwrap_or(call.target());
+        let target =
+            call.resolution().declaration_source().map(BoundCallableTarget::Declaration).unwrap_or(call.target());
 
         if let Some(dispatch) = call.resolution().trait_dispatch() {
             let BoundCallableTarget::Declaration(callable) = target else {
@@ -147,20 +145,11 @@ pub struct ExecutionDependency {
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct ExecutionCandidate {
     pub(crate) disposal: std::collections::BTreeMap<
-        (
-            bray_bound_tree::BoundExecutionSite,
-            bray_symbols::CallableInstanceData,
-        ),
+        (bray_bound_tree::BoundExecutionSite, bray_symbols::CallableInstanceData),
         std::collections::BTreeSet<std::sync::Arc<ExecutionCallEvidence>>,
     >,
     pub(crate) cleanup: std::collections::BTreeMap<
-        (
-            AnyBoundNodeId,
-            bray_bound_tree::StorageAccessId,
-            usize,
-            bray_symbols::TypeAssociatedLifecycleSlot,
-            bool,
-        ),
+        (AnyBoundNodeId, bray_bound_tree::StorageAccessId, usize, bray_symbols::TypeAssociatedLifecycleSlot, bool),
         ExecutionCleanup,
     >,
     pub(crate) result_variant: Option<bray_symbols::UnionVariantSymbolId>,
@@ -196,9 +185,7 @@ impl ExecutionCandidate {
     }
 
     /// Returns the admissions whose purity established input preservation.
-    pub fn preservation_dependencies(
-        &self,
-    ) -> &BTreeMap<ExecutionDependency, BTreeSet<Arc<ExecutionCallEvidence>>> {
+    pub fn preservation_dependencies(&self) -> &BTreeMap<ExecutionDependency, BTreeSet<Arc<ExecutionCallEvidence>>> {
         &self.preservation
     }
 
@@ -209,13 +196,7 @@ impl ExecutionCandidate {
         &self,
     ) -> impl Iterator<
         Item = (
-            (
-                AnyBoundNodeId,
-                bray_bound_tree::StorageAccessId,
-                usize,
-                bray_symbols::TypeAssociatedLifecycleSlot,
-                bool,
-            ),
+            (AnyBoundNodeId, bray_bound_tree::StorageAccessId, usize, bray_symbols::TypeAssociatedLifecycleSlot, bool),
             &ExecutionCleanup,
         ),
     > {
@@ -251,8 +232,10 @@ impl ExecutionCandidate {
         match &self.failure {
             Some(failure) => Some(failure.clone()),
             None => match self.input_mutation {
-                Some(source) => Some(ExecutionVerificationFailure { condition: None,
-                    source, cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
+                Some(source) => Some(ExecutionVerificationFailure {
+                    condition: None,
+                    source,
+                    cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
                 }),
                 None => None,
             },
@@ -278,9 +261,7 @@ impl ExecutionCandidate {
     }
 
     /// Returns nonnegative integer upper bounds established at their actual expression occurrences.
-    pub fn integer_maxima(
-        &self,
-    ) -> &std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, u64> {
+    pub fn integer_maxima(&self) -> &std::collections::BTreeMap<bray_bound_tree::BoundExpressionId, u64> {
         &self.integer_maxima
     }
 
@@ -330,8 +311,7 @@ pub struct ExecutionCertification {
     /// Properties whose complete dependency graphs passed checking.
     pub properties: std::collections::BTreeSet<ExecutionProperty>,
     /// Foreign declarations used by each successful property proof.
-    pub foreign_assertions:
-        std::collections::BTreeSet<(bray_declarations::SyntaxAnchor, ExecutionProperty)>,
+    pub foreign_assertions: std::collections::BTreeSet<(bray_declarations::SyntaxAnchor, ExecutionProperty)>,
 }
 
 /// Guarantees that apply together under a conjunction of execution-entry guards.
@@ -346,8 +326,7 @@ pub struct ExecutionDomain {
 }
 
 /// Local execution candidates keyed by property and guarded declaration, when present.
-pub type ExecutionCandidates =
-    std::collections::BTreeMap<ExecutionObligation, std::sync::Arc<ExecutionCandidate>>;
+pub type ExecutionCandidates = std::collections::BTreeMap<ExecutionObligation, std::sync::Arc<ExecutionCandidate>>;
 
 /// The exact declared promise required by a proof node.
 pub type ExecutionObligation = bray_symbols::CallableExecutionObligation<super::ExecutionClauseId>;
@@ -387,16 +366,30 @@ mod tests {
         let owner = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
         let field = StorageProjection::TupleElement(ordinal);
 
-        let snapshot = |value| ExecutionCondition::constructed(owner.clone(), [(field, ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)))].into(),
-        );
+        let snapshot = |value| {
+            ExecutionCondition::constructed(
+                owner.clone(),
+                [(field, ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)))].into(),
+            )
+        };
 
         for borrowed in [false, true] {
-            let value = |value| if borrowed { snapshot(value).borrowed() } else { snapshot(value) };
+            let value = |value| {
+                if borrowed {
+                    snapshot(value).borrowed()
+                } else {
+                    snapshot(value)
+                }
+            };
 
             let mut entry = ExecutionCallEvidence {
                 outputs: Default::default(),
                 arguments: [(input.clone(), value(true))].into(),
-                owned_inputs: if borrowed { Arc::from([]) } else { Arc::from([ordinal]) },
+                owned_inputs: if borrowed {
+                    Arc::from([])
+                } else {
+                    Arc::from([ordinal])
+                },
                 ..ExecutionCallEvidence::default()
             };
 

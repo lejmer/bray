@@ -10,18 +10,14 @@ pub(crate) fn control<'context>(
     builder: &Builder<'context>,
     operation: NativeProductHostOperation,
 ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-    let host = request
-        .mappings()
-        .product_host()
-        .expect("product control requires the selected product host mapping");
+    let host = request.mappings().product_host().expect("product control requires the selected product host mapping");
 
     if !host.requires_control() {
         return Ok(None);
     }
 
-    let descriptor = module
-        .get_global(host.descriptor_symbol().as_str())
-        .expect("product control requires the emitted descriptor");
+    let descriptor =
+        module.get_global(host.descriptor_symbol().as_str()).expect("product control requires the emitted descriptor");
 
     Ok(Some(
         crate::native::invoke_product_control(
@@ -30,9 +26,7 @@ pub(crate) fn control<'context>(
             builder,
             request.target(),
             descriptor.as_pointer_value(),
-            context
-                .i32_type()
-                .const_int(u64::from(operation.code()), false),
+            context.i32_type().const_int(u64::from(operation.code()), false),
         )?
         .into(),
     ))

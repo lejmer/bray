@@ -7,9 +7,7 @@ use bray_symbols::{GenericArgument, GenericSubstitutionId, TypeId};
 use bray_target::{TargetLayoutContract, TargetScalarKind, TargetValueLayout};
 
 use super::super::super::{CodegenPreparationError, Compilation};
-use super::support::{
-    atomic_representation_for_type, atomic_storage_role, pointer_mapping, scalar_mapping,
-};
+use super::support::{atomic_representation_for_type, atomic_storage_role, pointer_mapping, scalar_mapping};
 use crate::fact::CancellationToken;
 
 impl Compilation {
@@ -37,31 +35,17 @@ impl Compilation {
 
         if matches!(
             role,
-            RepresentationRole::RawPointer
-                | RepresentationRole::FunctionPointer
-                | RepresentationRole::DevicePointer
+            RepresentationRole::RawPointer | RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer
         ) {
             return self.codegen_indirect_pointer_type(ty, role, substitution, target);
         }
 
         if role == RepresentationRole::Atomic {
-            return self
-                .codegen_atomic_type(ty, substitution, target, cancellation, mappings, pending)
-                .map(Some);
+            return self.codegen_atomic_type(ty, substitution, target, cancellation, mappings, pending).map(Some);
         }
 
         if let Some(scalar) = super::super::super::representation::target_scalar(role) {
-            return scalar_mapping(
-                self,
-                ty,
-                role,
-                scalar,
-                target,
-                cancellation,
-                mappings,
-                pending,
-            )
-            .map(Some);
+            return scalar_mapping(self, ty, role, scalar, target, cancellation, mappings, pending).map(Some);
         }
 
         match role {
@@ -71,31 +55,24 @@ impl Compilation {
                 let element = self
                     .available_compiler_known_symbols()
                     .unary_representation_argument(values, role, ty)
-                    .unwrap_or_else(|| {
-                        panic!("checked native UnresolvedType contract failed: {:?}", ty)
-                    });
+                    .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
                 self.codegen_type(element, target, cancellation, mappings, pending)?;
 
-                let element_mapping = mappings.get(&element).unwrap_or_else(|| {
-                    panic!(
-                        "checked native UnresolvedType contract failed: {:?}",
-                        element
-                    )
-                });
+                let element_mapping = mappings
+                    .get(&element)
+                    .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", element));
 
                 Ok(Some(element_mapping.representation_for(ty)))
             }
-            RepresentationRole::String => self
-                .codegen_string_type(ty, target, cancellation, mappings, pending)
-                .map(Some),
+            RepresentationRole::String => {
+                self.codegen_string_type(ty, target, cancellation, mappings, pending).map(Some)
+            }
             RepresentationRole::Range => {
                 let element = self
                     .available_compiler_known_symbols()
                     .unary_representation_argument(self.semantic_value_store()?, role, ty)
-                    .unwrap_or_else(|| {
-                        panic!("checked native UnresolvedType contract failed: {:?}", ty)
-                    });
+                    .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
                 self.codegen_aggregate_type(
                     ty,
@@ -117,15 +94,14 @@ impl Compilation {
                 let usize = self.codegen_representation_type(RepresentationRole::ScalarUsize)?;
                 let pointer = self.codegen_opaque_pointer_type()?;
 
-                let fields =
-                    bray_runtime_interface::NATIVE_PANIC_REPORT_FIELDS.map(|field| match field {
-                        bray_runtime_interface::RuntimeAbiType::U32 => u32,
-                        bray_runtime_interface::RuntimeAbiType::U64 => u64,
-                        bray_runtime_interface::RuntimeAbiType::I64 => i64,
-                        bray_runtime_interface::RuntimeAbiType::Usize => usize,
-                        bray_runtime_interface::RuntimeAbiType::Pointer => pointer,
-                        _ => panic!("panic report field has an unsupported native ABI type"),
-                    });
+                let fields = bray_runtime_interface::NATIVE_PANIC_REPORT_FIELDS.map(|field| match field {
+                    bray_runtime_interface::RuntimeAbiType::U32 => u32,
+                    bray_runtime_interface::RuntimeAbiType::U64 => u64,
+                    bray_runtime_interface::RuntimeAbiType::I64 => i64,
+                    bray_runtime_interface::RuntimeAbiType::Usize => usize,
+                    bray_runtime_interface::RuntimeAbiType::Pointer => pointer,
+                    _ => panic!("panic report field has an unsupported native ABI type"),
+                });
 
                 self.codegen_aggregate_type(
                     ty,
@@ -138,11 +114,7 @@ impl Compilation {
                     mappings,
                     pending,
                 )
-                .map(|mapping| {
-                    Some(
-                        mapping.with_behavior(Some(bray_codegen::CodegenTypeBehavior::PanicReport)),
-                    )
-                })
+                .map(|mapping| Some(mapping.with_behavior(Some(bray_codegen::CodegenTypeBehavior::PanicReport))))
             }
             RepresentationRole::Future => {
                 let pointer = self.codegen_opaque_pointer_type()?;
@@ -171,9 +143,9 @@ impl Compilation {
                 pending,
             )
             .map(Some),
-            RepresentationRole::Result
-            | RepresentationRole::RunResult
-            | RepresentationRole::ConversionError => Ok(None),
+            RepresentationRole::Result | RepresentationRole::RunResult | RepresentationRole::ConversionError => {
+                Ok(None)
+            }
             RepresentationRole::BooleanTrue
             | RepresentationRole::BooleanFalse
             | RepresentationRole::UnitValue
@@ -246,25 +218,15 @@ impl Compilation {
 
         self.codegen_type(storage_type, target, cancellation, mappings, pending)?;
 
-        let storage_mapping = mappings.get(&storage_type).unwrap_or_else(|| {
-            panic!(
-                "checked native UnresolvedType contract failed: {:?}",
-                storage_type
-            )
-        });
+        let storage_mapping = mappings
+            .get(&storage_type)
+            .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", storage_type));
 
-        let storage_layout = storage_mapping.layout().unwrap_or_else(|| {
-            panic!(
-                "checked native UnsizedTypeByValue contract failed: {:?}",
-                storage_type
-            )
-        });
+        let storage_layout = storage_mapping
+            .layout()
+            .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", storage_type));
 
-        let binding_context = target
-            .profile()
-            .properties()
-            .atomics()
-            .representation(representation);
+        let binding_context = target.profile().properties().atomics().representation(representation);
 
         if !binding_context.operations().any() {
             return Err(CodegenPreparationError::UnsupportedType(value));
@@ -289,9 +251,7 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         target: &CodegenTarget,
     ) -> Result<Option<CodegenTypeMapping>, CodegenPreparationError> {
-        let substitution = self
-            .semantic_value_store()?
-            .generic_substitution_data(substitution);
+        let substitution = self.semantic_value_store()?.generic_substitution_data(substitution);
 
         let [binding] = substitution.bindings() else {
             panic!("checked native UnresolvedType contract failed: {:?}", ty);

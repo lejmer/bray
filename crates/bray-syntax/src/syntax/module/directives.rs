@@ -61,9 +61,7 @@ impl ModuleDirectivesSyntax {
     pub fn target_directives(&self) -> impl Iterator<Item = TargetDirectiveSyntax> + '_ {
         self.list
             .child_nodes(SyntaxKind::TargetDirective)
-            .map(|(node, start)| {
-                TargetDirectiveSyntax::from_green(self.child_source(), node, start)
-            })
+            .map(|(node, start)| TargetDirectiveSyntax::from_green(self.child_source(), node, start))
     }
 
     /// Returns `@test` module directives in source order.
@@ -193,10 +191,7 @@ impl ModuleDirectivesSyntaxBuilder {
 
 impl fmt::Debug for ModuleDirectivesSyntaxBuilder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ModuleDirectivesSyntaxBuilder")
-            .field("start", &self.start)
-            .finish_non_exhaustive()
+        formatter.debug_struct("ModuleDirectivesSyntaxBuilder").field("start", &self.start).finish_non_exhaustive()
     }
 }
 
@@ -207,16 +202,13 @@ mod tests {
     use super::{ModuleDirectivesSyntax, ModuleDirectivesSyntaxBuilder};
     use crate::test_support::{directive_argument, snapshot as test_snapshot, token};
     use crate::{
-        DirectiveArgumentListSyntax, LinkDirectiveSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
-        TargetDirectiveSyntax, TestDirectiveSyntax,
+        DirectiveArgumentListSyntax, LinkDirectiveSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TargetDirectiveSyntax,
+        TestDirectiveSyntax,
     };
 
     #[test]
     fn module_directives_preserve_mixed_directives_in_source_order() {
-        let snapshot = test_snapshot(
-            "syntax-module-directives-test",
-            "@test @target(x) @link(\"m\")",
-        );
+        let snapshot = test_snapshot("syntax-module-directives-test", "@test @target(x) @link(\"m\")");
 
         let test = test_directive(&snapshot);
         let target = target_directive(&snapshot);
@@ -262,9 +254,8 @@ mod tests {
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
 
         builder.push_name_token(
-            token(SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6))),
-            ]),
+            token(SyntaxKind::IdentifierToken, 1, 5)
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6)))]),
         );
 
         builder.build()
@@ -285,18 +276,12 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 13, 14));
 
-        builder.push_directive_argument(directive_argument(
-            snapshot.clone(),
-            SyntaxKind::IdentifierToken,
-            14,
-            15,
-        ));
+        builder.push_directive_argument(directive_argument(snapshot.clone(), SyntaxKind::IdentifierToken, 14, 15));
 
-        builder.push_close_paren_token(
-            token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([
+        builder
+            .push_close_paren_token(token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([
                 SyntaxTrivia::whitespace(TextRange::new(TextSize::new(16), TextSize::new(17))),
-            ]),
-        );
+            ]));
 
         builder.build()
     }
@@ -316,12 +301,7 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 22, 23));
 
-        builder.push_directive_argument(directive_argument(
-            snapshot.clone(),
-            SyntaxKind::StringLiteralToken,
-            23,
-            26,
-        ));
+        builder.push_directive_argument(directive_argument(snapshot.clone(), SyntaxKind::StringLiteralToken, 23, 26));
 
         builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 26, 27));
 

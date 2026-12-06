@@ -3,8 +3,7 @@ use bray_symbols::{BorrowKind, ConstantValueKind, TypeData};
 
 use super::support::lowered_mir;
 use crate::test_support::{
-    compilation, source_callable_body_key, source_function_body_key,
-    source_trait_callable_fulfillment_body_key,
+    compilation, source_callable_body_key, source_function_body_key, source_trait_callable_fulfillment_body_key,
 };
 
 const BORROW_LOWERING_SOURCE: &str = concat!(
@@ -50,23 +49,14 @@ func acquire(pos lock: &core.atomic.Atomic<u32>) -> bool
 "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let key = source_function_body_key(&compilation, "acquire");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .unwrap_or_else(|error| panic!("borrowed atomic lock loop must lower: {error:?}"));
+    let lowered =
+        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrowed atomic lock loop must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     assert!(lowered.value().is_some());
 }
@@ -90,11 +80,7 @@ fn shared_string_literal_borrows_lower_as_static_constants() {
         .lowered_unit(source_function_body_key(&compilation, "text"))
         .unwrap_or_else(|error| panic!("borrowed literal must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
     let values = compilation
         .semantic_value_store()
@@ -131,11 +117,7 @@ fn shared_string_literal_borrows_lower_as_static_constants() {
 
         let value = values.constant_value_data(value);
 
-        let TypeData::Borrow {
-            kind: BorrowKind::Shared,
-            target,
-        } = ty
-        else {
+        let TypeData::Borrow { kind: BorrowKind::Shared, target } = ty else {
             panic!("literal must use a shared borrow representation");
         };
 
@@ -162,21 +144,14 @@ fn shared_nonliteral_borrows_continue_through_storage() {
         .lowered_unit(source_function_body_key(&compilation, "forward"))
         .unwrap_or_else(|error| panic!("nonliteral borrow must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:#?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
-    assert!(lowered_mir(&lowered).operations().iter().any(|operation| {
-        matches!(
-            operation.kind(),
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Shared,
-                ..
-            }
-        )
-    }));
+    assert!(
+        lowered_mir(&lowered)
+            .operations()
+            .iter()
+            .any(|operation| { matches!(operation.kind(), MirOperationKind::Borrow { kind: BorrowKind::Shared, .. }) })
+    );
 }
 
 #[test]
@@ -184,19 +159,16 @@ fn checked_borrows_lower_to_explicit_borrow_operations() {
     let compilation = compilation(BORROW_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result = compilation
-        .lowered_unit(key)
-        .unwrap_or_else(|error| panic!("borrow MIR must be available: {error:?}"));
+    let result =
+        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrow MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
-    assert!(mir.operations().iter().any(|operation| matches!(
-        operation.kind(),
-        MirOperationKind::Borrow {
-            kind: BorrowKind::Shared,
-            ..
-        }
-    )));
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Borrow { kind: BorrowKind::Shared, .. }))
+    );
 }
 
 #[test]
@@ -219,17 +191,10 @@ impl I32Read = i32(Read)
 "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let lowered = compilation
-        .lowered_unit(source_trait_callable_fulfillment_body_key(
-            &compilation,
-            "read",
-        ))
+        .lowered_unit(source_trait_callable_fulfillment_body_key(&compilation, "read"))
         .unwrap_or_else(|error| panic!("shared receiver body must lower: {error:?}"));
 
     let mir = lowered_mir(&lowered);
@@ -269,11 +234,7 @@ func read(pos owner: &Owner) -> i32
 "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "read"))
@@ -281,35 +242,23 @@ func read(pos owner: &Owner) -> i32
 
     let mir = lowered_mir(&lowered);
 
-    let projections = mir
-        .blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::BeginCleanup(cleanup)
-            | MirTerminatorKind::ContinueCleanup(cleanup) => cleanup
-                .edge()
-                .arguments()
-                .iter()
-                .find_map(|argument| match argument {
-                    MirOperand::Copy(place) => Some(place.projections()),
-                    _ => None,
-                }),
-            MirTerminatorKind::Return {
-                value: Some(MirOperand::Copy(place)),
-                report: None,
-            } => Some(place.projections()),
-            _ => None,
-        });
+    let projections = mir.blocks().iter().find_map(|block| match block.terminator().kind() {
+        MirTerminatorKind::BeginCleanup(cleanup) | MirTerminatorKind::ContinueCleanup(cleanup) => {
+            cleanup.edge().arguments().iter().find_map(|argument| match argument {
+                MirOperand::Copy(place) => Some(place.projections()),
+                _ => None,
+            })
+        }
+        MirTerminatorKind::Return { value: Some(MirOperand::Copy(place)), report: None } => Some(place.projections()),
+        _ => None,
+    });
 
     let Some(projections) = projections else {
         panic!("nested field read must return from a place: {mir:#?}");
     };
 
     assert_eq!(
-        projections
-            .iter()
-            .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
-            .count(),
+        projections.iter().filter(|projection| projection.kind() == &MirProjectionKind::Dereference).count(),
         2,
         "{mir:#?}"
     );
@@ -341,9 +290,7 @@ fn returned_nullable_borrow_outlives_argument_evaluation() {
 
     let key = crate::test_support::source_function_body_key(&compilation, "probe");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");
 }
@@ -373,10 +320,7 @@ fn returned_nullable_borrow_cannot_outlive_local_storage() {
         ));
 
         let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(
-                &compilation,
-                "probe",
-            ))
+            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "probe"))
             .expect("fixture callable must lower successfully");
 
         bray_testing::assert_goal_state_diagnostic_kind(

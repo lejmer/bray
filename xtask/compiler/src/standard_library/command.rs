@@ -8,8 +8,7 @@ mod source;
 mod verification;
 
 pub(super) use core::{
-    build, compare_bundles, read_manifest, standard_library_product, standard_library_version,
-    write_bundle_artifact,
+    build, compare_bundles, read_manifest, standard_library_product, standard_library_version, write_bundle_artifact,
 };
 pub(crate) use core::{build_target_bundle, run};
 pub(super) use error::BuildError;

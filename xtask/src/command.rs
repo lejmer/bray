@@ -2,9 +2,7 @@ use std::io::{Read, Write};
 use std::process::{Command, ExitCode, Output, Stdio};
 
 /// Rejects any argument left after a task has read the arguments it accepts.
-pub fn reject_trailing_argument(
-    mut arguments: impl Iterator<Item = String>,
-) -> Result<(), String> {
+pub fn reject_trailing_argument(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     match arguments.next() {
         Some(argument) => Err(format!("unexpected argument: {argument}")),
         None => Ok(()),
@@ -13,9 +11,7 @@ pub fn reject_trailing_argument(
 
 /// Runs a command to completion and returns its output, or a failure that includes its output.
 pub fn require_success(mut command: Command, operation: &str) -> Result<Output, String> {
-    let output = command
-        .output()
-        .map_err(|error| format!("could not start {operation}: {error}"))?;
+    let output = command.output().map_err(|error| format!("could not start {operation}: {error}"))?;
 
     if output.status.success() {
         return Ok(output);
@@ -26,22 +22,14 @@ pub fn require_success(mut command: Command, operation: &str) -> Result<Output, 
 
 /// Runs a command, streaming its standard error while also capturing it for failure reports.
 pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Output> {
-    let mut child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
-    let child_stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| std::io::Error::other("child stderr pipe is unavailable"))?;
+    let child_stderr = child.stderr.take().ok_or_else(|| std::io::Error::other("child stderr pipe is unavailable"))?;
 
     let stderr_reader = std::thread::spawn(move || stream_and_capture(child_stderr));
     let output = child.wait_with_output();
 
-    let stderr = stderr_reader
-        .join()
-        .map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
+    let stderr = stderr_reader.join().map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
 
     output.map(|mut output| {
         output.stderr = stderr;
@@ -54,10 +42,7 @@ fn stream_and_capture(source: impl Read) -> std::io::Result<Vec<u8>> {
     copy_and_capture(source, std::io::stderr().lock())
 }
 
-fn copy_and_capture(
-    mut source: impl Read,
-    mut destination: impl Write,
-) -> std::io::Result<Vec<u8>> {
+fn copy_and_capture(mut source: impl Read, mut destination: impl Write) -> std::io::Result<Vec<u8>> {
     let mut captured = Vec::new();
     let mut buffer = [0_u8; 8 * 1024];
 

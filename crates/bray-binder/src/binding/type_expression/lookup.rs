@@ -1,20 +1,18 @@
 use bray_diagnostics::{DiagnosticNameKind, DiagnosticResult};
-use bray_symbols::{
-    AnySymbolId, GenericArgumentTemplate, GenericConstParameterSymbolId, GenericOwnerId,
-    GenericParameterSymbolId, GenericSubstitutionData, GenericTypeParameterSymbolId,
-    MemberLookupResult, NamedTypeSymbolId, TraitApplicationData, TraitApplicationId,
-    TraitApplicationTemplate, TraitSymbolId, TraitTypeMemberSymbolId,
-};
 use bray_source::{SourceSnapshot, TextRange};
+use bray_symbols::{
+    AnySymbolId, GenericArgumentTemplate, GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionData, GenericTypeParameterSymbolId, MemberLookupResult, NamedTypeSymbolId, TraitApplicationData,
+    TraitApplicationId, TraitApplicationTemplate, TraitSymbolId, TraitTypeMemberSymbolId,
+};
 use bray_syntax::{
-    GenericArgumentListSyntax, PathSyntax, SourceSyntaxNode, TraitApplicationSyntax,
-    TypeExpressionSyntax,
+    GenericArgumentListSyntax, PathSyntax, SourceSyntaxNode, TraitApplicationSyntax, TypeExpressionSyntax,
 };
 
 use super::core::{TypeExpressionBinder, token_text};
 use crate::lookup::{
-    NameReference, ResolvedName, bind_source_path, classify_type, combine_name_lookups,
-    lookup_diagnostic, lookup_surface_name, lookup_surface_name_with_imports,
+    NameReference, ResolvedName, bind_source_path, classify_type, combine_name_lookups, lookup_diagnostic,
+    lookup_surface_name, lookup_surface_name_with_imports,
 };
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
 
@@ -78,9 +76,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let arguments = self.bind_generic_arguments(arguments, &parameters)?;
 
-        Ok(Some(TraitApplicationTemplate::new(
-            definition, parameters, arguments,
-        )))
+        Ok(Some(TraitApplicationTemplate::new(definition, parameters, arguments)))
     }
 
     /// Produces a canonical trait application when every argument is already resolved.
@@ -88,40 +84,28 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &self,
         template: &TraitApplicationTemplate,
     ) -> BindingQueryResult<Option<TraitApplicationId>, Upstream> {
-        let arguments = template
-            .arguments()
-            .iter()
-            .map(GenericArgumentTemplate::resolved_argument)
-            .collect::<Option<Vec<_>>>();
+        let arguments =
+            template.arguments().iter().map(GenericArgumentTemplate::resolved_argument).collect::<Option<Vec<_>>>();
 
         let Some(arguments) = arguments else {
             return Ok(None);
         };
 
         let Some(owner) = GenericOwnerId::try_new(template.definition().into()) else {
-            return Err(BindingQueryError::Binding(
-                BindingError::GenericOwnerUnavailable(template.definition().into()),
-            ));
+            return Err(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(
+                template.definition().into(),
+            )));
         };
 
-        let substitution = GenericSubstitutionData::try_new(
-            owner,
-            template.parameters().iter().copied(),
-            arguments,
-        )
-        .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
+        let substitution = GenericSubstitutionData::try_new(owner, template.parameters().iter().copied(), arguments)
+            .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
 
-        let substitution = self
-            .semantic_values
-            .intern_generic_substitution(substitution)
-            .map_err(BindingQueryError::SemanticValue)?;
+        let substitution =
+            self.semantic_values.intern_generic_substitution(substitution).map_err(BindingQueryError::SemanticValue)?;
 
         let application = self
             .semantic_values
-            .intern_trait_application(TraitApplicationData::new(
-                template.definition(),
-                substitution,
-            ))
+            .intern_trait_application(TraitApplicationData::new(template.definition(), substitution))
             .map_err(BindingQueryError::SemanticValue)?;
 
         Ok(Some(application))
@@ -130,10 +114,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     pub(super) fn bind_type_path(
         &mut self,
         path: &PathSyntax,
-    ) -> BindingQueryResult<
-        MemberLookupResult<crate::lookup::ResolvedTypeName, ResolvedName>,
-        Upstream,
-    > {
+    ) -> BindingQueryResult<MemberLookupResult<crate::lookup::ResolvedTypeName, ResolvedName>, Upstream> {
         let lookup = self.bind_path(path)?.classify(classify_type);
 
         self.report_lookup(path, DiagnosticNameKind::Type, &lookup);
@@ -159,8 +140,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         definition: TraitSymbolId,
         syntax: &TypeExpressionSyntax,
-    ) -> BindingQueryResult<MemberLookupResult<TraitTypeMemberSymbolId, ResolvedName>, Upstream>
-    {
+    ) -> BindingQueryResult<MemberLookupResult<TraitTypeMemberSymbolId, ResolvedName>, Upstream> {
         let Some(token) = syntax.identifier_token() else {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
         };
@@ -194,14 +174,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         Ok(lookup)
     }
 
-    fn bind_path(
-        &self,
-        path: &PathSyntax,
-    ) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
-        let references = path
-            .identifier_tokens()
-            .filter_map(|token| token_text(path.source(), &token))
-            .collect::<Vec<_>>();
+    fn bind_path(&self, path: &PathSyntax) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
+        let references =
+            path.identifier_tokens().filter_map(|token| token_text(path.source(), &token)).collect::<Vec<_>>();
 
         let Some(first) = references.first() else {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
@@ -210,9 +185,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         if references.len() == 1
             && let Some(parameter) = self.type_parameters.get(*first).copied()
         {
-            return Ok(MemberLookupResult::Found(ResolvedName::Surface(
-                parameter.into(),
-            )));
+            return Ok(MemberLookupResult::Found(ResolvedName::Surface(parameter.into())));
         }
 
         // Compiler-owned surfaces may name their hidden representation types.
@@ -220,28 +193,19 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         if self.module.is_none()
             && matches!(
                 self.symbols.symbol_origin(self.owner),
-                Some(
-                    bray_symbols::SymbolOrigin::CompilerKnown
-                        | bray_symbols::SymbolOrigin::CompilerProvided
-                )
+                Some(bray_symbols::SymbolOrigin::CompilerKnown | bray_symbols::SymbolOrigin::CompilerProvided)
             )
             && references.len() == 1
             && let Some(ty) = self.symbols.compiler_known_provider().internal_type(first)
         {
-            return Ok(MemberLookupResult::Found(ResolvedName::Surface(
-                ty.into_any(),
-            )));
+            return Ok(MemberLookupResult::Found(ResolvedName::Surface(ty.into_any())));
         }
 
         if references.len() == 1
             && let Some(context) = self.self_type
         {
-            let contextual = lookup_surface_name(
-                self.symbols,
-                context.symbol(),
-                first,
-                crate::lookup::NameAccess::Local,
-            );
+            let contextual =
+                lookup_surface_name(self.symbols, context.symbol(), first, crate::lookup::NameAccess::Local);
 
             if contextual != MemberLookupResult::NotFound {
                 return Ok(contextual);
@@ -260,12 +224,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         let ordinary = combine_name_lookups(
-            lookup_surface_name(
-                self.symbols,
-                module.into(),
-                first,
-                crate::lookup::NameAccess::Local,
-            ),
+            lookup_surface_name(self.symbols, module.into(), first, crate::lookup::NameAccess::Local),
             ambient,
         );
 
@@ -314,37 +273,23 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<Vec<GenericParameterSymbolId>, Upstream> {
         let (type_parameters, const_parameters) = match definition {
             NamedTypeSymbolId::Struct(id) => match self.symbols.structure(id) {
-                Some(symbol) => Some((
-                    symbol.generic_type_parameters(),
-                    symbol.generic_const_parameters(),
-                )),
+                Some(symbol) => Some((symbol.generic_type_parameters(), symbol.generic_const_parameters())),
                 None => self.imports.imported_symbols()?.and_then(|symbols| {
-                    symbols.structure(id).map(|symbol| {
-                        (
-                            symbol.generic_type_parameters(),
-                            symbol.generic_const_parameters(),
-                        )
-                    })
+                    symbols
+                        .structure(id)
+                        .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
                 }),
             },
             NamedTypeSymbolId::Union(id) => match self.symbols.union(id) {
-                Some(symbol) => Some((
-                    symbol.generic_type_parameters(),
-                    symbol.generic_const_parameters(),
-                )),
+                Some(symbol) => Some((symbol.generic_type_parameters(), symbol.generic_const_parameters())),
                 None => self.imports.imported_symbols()?.and_then(|symbols| {
-                    symbols.union(id).map(|symbol| {
-                        (
-                            symbol.generic_type_parameters(),
-                            symbol.generic_const_parameters(),
-                        )
-                    })
+                    symbols
+                        .union(id)
+                        .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
                 }),
             },
         }
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(definition.into_any()),
-        ))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into_any())))?;
 
         self.generic_parameters(type_parameters, const_parameters)
     }
@@ -354,22 +299,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         definition: bray_symbols::CallableContractSymbolId,
     ) -> BindingQueryResult<Vec<GenericParameterSymbolId>, Upstream> {
         let parameters = match self.symbols.callable_contract(definition) {
-            Some(symbol) => Some((
-                symbol.generic_type_parameters(),
-                symbol.generic_const_parameters(),
-            )),
+            Some(symbol) => Some((symbol.generic_type_parameters(), symbol.generic_const_parameters())),
             None => self.imports.imported_symbols()?.and_then(|symbols| {
-                symbols.callable_contract(definition).map(|symbol| {
-                    (
-                        symbol.generic_type_parameters(),
-                        symbol.generic_const_parameters(),
-                    )
-                })
+                symbols
+                    .callable_contract(definition)
+                    .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
             }),
         }
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(definition.into()),
-        ))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into())))?;
 
         self.generic_parameters(parameters.0, parameters.1)
     }
@@ -379,22 +316,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         definition: TraitSymbolId,
     ) -> BindingQueryResult<Vec<GenericParameterSymbolId>, Upstream> {
         let parameters = match self.symbols.trait_symbol(definition) {
-            Some(symbol) => Some((
-                symbol.generic_type_parameters(),
-                symbol.generic_const_parameters(),
-            )),
+            Some(symbol) => Some((symbol.generic_type_parameters(), symbol.generic_const_parameters())),
             None => self.imports.imported_symbols()?.and_then(|symbols| {
-                symbols.trait_symbol(definition).map(|symbol| {
-                    (
-                        symbol.generic_type_parameters(),
-                        symbol.generic_const_parameters(),
-                    )
-                })
+                symbols
+                    .trait_symbol(definition)
+                    .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
             }),
         }
-        .ok_or(BindingQueryError::Binding(
-            BindingError::SymbolRecordUnavailable(definition.into()),
-        ))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into())))?;
 
         self.generic_parameters(parameters.0, parameters.1)
     }
@@ -415,9 +344,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .and_then(|symbols| symbols.generic_type_parameter(*parameter))
                     .map(|record| record.ordinal()),
             }
-            .ok_or(BindingQueryError::Binding(
-                BindingError::SymbolRecordUnavailable((*parameter).into()),
-            ))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
 
             parameters.push((ordinal, GenericParameterSymbolId::from(*parameter)));
         }
@@ -431,18 +358,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .and_then(|symbols| symbols.generic_const_parameter(*parameter))
                     .map(|record| record.ordinal()),
             }
-            .ok_or(BindingQueryError::Binding(
-                BindingError::SymbolRecordUnavailable((*parameter).into()),
-            ))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
 
             parameters.push((ordinal, GenericParameterSymbolId::from(*parameter)));
         }
 
         parameters.sort_by_key(|(ordinal, _)| *ordinal);
 
-        Ok(parameters
-            .into_iter()
-            .map(|(_, parameter)| parameter)
-            .collect())
+        Ok(parameters.into_iter().map(|(_, parameter)| parameter).collect())
     }
 }

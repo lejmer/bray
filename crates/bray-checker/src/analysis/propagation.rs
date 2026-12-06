@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, SelectedPropagation, SemanticSelection,
-};
+use bray_bound_tree::{BoundExpressionId, BoundStructuredExpression, SelectedPropagation, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
 
 use crate::CheckerRequestContext;
@@ -26,20 +24,14 @@ where
             current,
             success,
             AnalysisEdgeKind::ResultSuccess,
-            Some(AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome: Outcome::Success,
-            }),
+            Some(AnalysisRefinement::PropagationOutcome { expression, outcome: Outcome::Success }),
         );
 
         self.push_edge(
             current,
             failure,
             AnalysisEdgeKind::ResultErrorPropagation,
-            Some(AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome: Outcome::Failure,
-            }),
+            Some(AnalysisRefinement::PropagationOutcome { expression, outcome: Outcome::Failure }),
         );
 
         self.finish_propagation(failure, expression);
@@ -54,10 +46,7 @@ where
         expression: BoundExpressionId,
         current: AnalysisBlockId,
     ) -> Option<Option<AnalysisBlockId>> {
-        if self
-            .selections()
-            .is_some_and(|selections| selections.expression(expression).is_none())
-        {
+        if self.selections().is_some_and(|selections| selections.expression(expression).is_none()) {
             self.push_recovery(current, expression.into());
 
             return Some(Some(current));
@@ -70,20 +59,14 @@ where
             current,
             success,
             AnalysisEdgeKind::NullablePresent,
-            Some(AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome: Outcome::Success,
-            }),
+            Some(AnalysisRefinement::PropagationOutcome { expression, outcome: Outcome::Success }),
         );
 
         self.push_edge(
             current,
             failure,
             AnalysisEdgeKind::NullableAbsent,
-            Some(AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome: Outcome::Failure,
-            }),
+            Some(AnalysisRefinement::PropagationOutcome { expression, outcome: Outcome::Failure }),
         );
 
         self.push_bound(success, expression.into());
@@ -94,22 +77,16 @@ where
     }
 
     fn finish_propagation(&mut self, failure: AnalysisBlockId, expression: BoundExpressionId) {
-        if let Some(SemanticSelection::Propagation(selection)) = self
-            .selections()
-            .and_then(|selections| selections.expression(expression))
-            && let Some(bray_bound_tree::SelectedPropagationBoundary::YieldRegion(target)) =
-                selection.boundary()
+        if let Some(SemanticSelection::Propagation(selection)) =
+            self.selections().and_then(|selections| selections.expression(expression))
+            && let Some(bray_bound_tree::SelectedPropagationBoundary::YieldRegion(target)) = selection.boundary()
         {
-            let context = self.result_yield_target(target)
-                .expect("checked propagation targets a single-yield result region");
+            let context =
+                self.result_yield_target(target).expect("checked propagation targets a single-yield result region");
 
             self.push_result_yield(failure, expression, context);
         } else {
-            self.push_exit(
-                failure,
-                AnalysisExitKind::ResultErrorPropagation,
-                expression.into(),
-            );
+            self.push_exit(failure, AnalysisExitKind::ResultErrorPropagation, expression.into());
         }
     }
 
@@ -121,9 +98,7 @@ where
     ) -> Option<Option<AnalysisBlockId>> {
         match self.propagation_role(id, expression) {
             Some(RepresentationRole::Result) => self.build_result_propagation(id, current),
-            Some(RepresentationRole::RunResult) => {
-                Some(Some(self.build_run_result_propagation(id, current)))
-            }
+            Some(RepresentationRole::RunResult) => Some(Some(self.build_run_result_propagation(id, current))),
             _ => {
                 self.push_recovery(current, id.into());
 
@@ -141,9 +116,7 @@ where
             let selection = match selections.expression(id) {
                 Some(SemanticSelection::Propagation(selection)) => selection,
                 None => return None,
-                Some(unexpected) => panic!(
-                    "propagation {id:?} retains a propagation selection, found {unexpected:?}"
-                ),
+                Some(unexpected) => panic!("propagation {id:?} retains a propagation selection, found {unexpected:?}"),
             };
 
             return match selection {
@@ -183,10 +156,7 @@ where
             current,
             completed,
             AnalysisEdgeKind::RunResultCompleted,
-            Some(AnalysisRefinement::PropagationOutcome {
-                expression,
-                outcome: Outcome::Success,
-            }),
+            Some(AnalysisRefinement::PropagationOutcome { expression, outcome: Outcome::Success }),
         );
 
         self.push_edge(

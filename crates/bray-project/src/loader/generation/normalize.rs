@@ -3,17 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use bray_diagnostics::{
-    DiagnosticProjectGeneratorFailure as Failure, DiagnosticProjectManifestField as Field,
-};
+use bray_diagnostics::{DiagnosticProjectGeneratorFailure as Failure, DiagnosticProjectManifestField as Field};
 use bray_standard_library::PackageSourceAuthority;
 use bray_symbols::{PackageIdentity, ProductIdentity};
 
 use super::super::validation::{local_name, package_identity, paths_overlap, project_path};
 use crate::manifest::GeneratorManifest;
 use crate::{
-    GeneratorIdentity, GeneratorPermissions, GeneratorTool, ProjectGenerator, ProjectLoadError,
-    ProjectPath, ProjectTarget,
+    GeneratorIdentity, GeneratorPermissions, GeneratorTool, ProjectGenerator, ProjectLoadError, ProjectPath,
+    ProjectTarget,
 };
 
 pub(in super::super) fn normalize_generators(
@@ -29,10 +27,7 @@ pub(in super::super) fn normalize_generators(
         let name = local_name(&manifest.name, manifest_path, Field::GeneratorName)?;
 
         // Generator identities share the package's immutable Arc-backed identity.
-        let identity = GeneratorIdentity {
-            package: package.clone(),
-            name,
-        };
+        let identity = GeneratorIdentity { package: package.clone(), name };
 
         let failure = |failure| ProjectLoadError::Generator {
             path: manifest_path.to_path_buf(),
@@ -40,28 +35,20 @@ pub(in super::super) fn normalize_generators(
             failure,
         };
 
-        let tool_package = package_identity(
-            &manifest.tool.package,
-            manifest_path,
-            authority,
-            Field::GeneratorTool,
-        )?;
+        let tool_package = package_identity(&manifest.tool.package, manifest_path, authority, Field::GeneratorTool)?;
 
         let tool_name = local_name(&manifest.tool.product, manifest_path, Field::GeneratorTool)?;
 
         let product = ProductIdentity::try_new(tool_package, tool_name)
             .expect("validated tool name must form a product identity");
 
-        let target = targets
-            .iter()
-            .find(|target| target.name() == manifest.tool.target.as_str())
-            .ok_or_else(|| {
-                ProjectLoadError::unknown_target(
-                    manifest_path.to_path_buf(),
-                    Field::GeneratorTool,
-                    DiagnosticSnippet::of(&manifest.tool.target),
-                )
-            })?;
+        let target = targets.iter().find(|target| target.name() == manifest.tool.target.as_str()).ok_or_else(|| {
+            ProjectLoadError::unknown_target(
+                manifest_path.to_path_buf(),
+                Field::GeneratorTool,
+                DiagnosticSnippet::of(&manifest.tool.target),
+            )
+        })?;
 
         let inputs = manifest
             .inputs
@@ -87,16 +74,9 @@ pub(in super::super) fn normalize_generators(
             .map(|input| {
                 let name = local_name(&input.generator, manifest_path, Field::GeneratorInputs)?;
 
-                let output =
-                    project_path(&input.output, false, manifest_path, Field::GeneratorInputs)?;
+                let output = project_path(&input.output, false, manifest_path, Field::GeneratorInputs)?;
 
-                Ok((
-                    GeneratorIdentity {
-                        package: package.clone(),
-                        name,
-                    },
-                    output,
-                ))
+                Ok((GeneratorIdentity { package: package.clone(), name }, output))
             })
             .collect::<Result<Arc<[_]>, ProjectLoadError>>()?;
 
@@ -116,50 +96,30 @@ pub(in super::super) fn normalize_generators(
             .outputs
             .into_iter()
             .map(|path| {
-                let output = ProjectPath::try_relative(path.as_str()).filter(|_| {
-                    Path::new(path.as_str())
-                        .extension()
-                        .is_some_and(|extension| extension == "bray")
-                });
+                let output = ProjectPath::try_relative(path.as_str())
+                    .filter(|_| Path::new(path.as_str()).extension().is_some_and(|extension| extension == "bray"));
 
-                output.ok_or_else(|| {
-                    failure(Failure::InvalidOutput {
-                        path: DiagnosticSnippet::of(&path),
-                    })
-                })
+                output.ok_or_else(|| failure(Failure::InvalidOutput { path: DiagnosticSnippet::of(&path) }))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
         if outputs.is_empty() {
-            return Err(ProjectLoadError::missing_selection(
-                manifest_path.to_path_buf(),
-                Field::GeneratorOutputs,
-            ));
+            return Err(ProjectLoadError::missing_selection(manifest_path.to_path_buf(), Field::GeneratorOutputs));
         }
 
         outputs.sort_unstable();
 
         for (index, output) in outputs.iter().enumerate() {
-            if outputs[index + 1..]
-                .iter()
-                .any(|other| paths_overlap(output, other))
-            {
-                return Err(failure(Failure::OutputCollision {
-                    path: DiagnosticSnippet::of(output),
-                }));
+            if outputs[index + 1..].iter().any(|other| paths_overlap(output, other)) {
+                return Err(failure(Failure::OutputCollision { path: DiagnosticSnippet::of(output) }));
             }
         }
 
         let mut environment = BTreeMap::new();
 
         for (name, value) in manifest.environment {
-            if name.as_str().is_empty()
-                || name.as_str().contains(['=', '\0'])
-                || value.as_str().contains('\0')
-            {
-                return Err(failure(Failure::InvalidEnvironment {
-                    name: DiagnosticSnippet::of(&name),
-                }));
+            if name.as_str().is_empty() || name.as_str().contains(['=', '\0']) || value.as_str().contains('\0') {
+                return Err(failure(Failure::InvalidEnvironment { name: DiagnosticSnippet::of(&name) }));
             }
 
             environment.insert(Arc::from(name.as_str()), Arc::from(value.as_str()));
@@ -172,18 +132,13 @@ pub(in super::super) fn normalize_generators(
             generated_inputs,
             outputs: outputs.into(),
             environment,
-            permissions: GeneratorPermissions {
-                network: manifest.permissions.network,
-            },
+            permissions: GeneratorPermissions { network: manifest.permissions.network },
         });
     }
 
     generators.sort_unstable_by(|left, right| left.identity.cmp(&right.identity));
 
-    if let Some(pair) = generators
-        .windows(2)
-        .find(|pair| pair[0].identity == pair[1].identity)
-    {
+    if let Some(pair) = generators.windows(2).find(|pair| pair[0].identity == pair[1].identity) {
         return Err(ProjectLoadError::duplicate_selection(
             manifest_path.to_path_buf(),
             Field::GeneratorName,
@@ -193,10 +148,7 @@ pub(in super::super) fn normalize_generators(
 
     for generator in &generators {
         for (input, output) in generator.generated_inputs.iter() {
-            if !generators
-                .iter()
-                .any(|candidate| candidate.identity == *input && candidate.outputs.contains(output))
-            {
+            if !generators.iter().any(|candidate| candidate.identity == *input && candidate.outputs.contains(output)) {
                 return Err(ProjectLoadError::Generator {
                     path: manifest_path.to_path_buf(),
                     generator: generator.identity.clone(),

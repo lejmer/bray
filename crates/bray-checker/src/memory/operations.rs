@@ -1,19 +1,16 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundReferenceTarget, CheckedLiteralValues,
-    CheckedMemoryOperation, CheckedMemoryOperations, CheckedSemanticSelections, SelectedArgument,
-    SemanticSelection,
+    BoundCallableTarget, BoundExpression, BoundReferenceTarget, CheckedLiteralValues, CheckedMemoryOperation,
+    CheckedMemoryOperations, CheckedSemanticSelections, SelectedArgument, SemanticSelection,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallbackStateProblem, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticCallbackStateProblem, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_symbols::{
-    CallableAbi, CallableInstanceData, CallableSignatureQuery, CallableTrust,
-    DeclarationDirectivesQuery, DirectiveKind, GenericArgument, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    CallableAbi, CallableInstanceData, CallableSignatureQuery, CallableTrust, DeclarationDirectivesQuery,
+    DirectiveKind, GenericArgument, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
 use super::classification::classify_operation;
@@ -39,10 +36,7 @@ where
     assert_unit_inputs(
         request,
         [
-            (
-                "semantic selections",
-                (selections.unit(), selections.kind()),
-            ),
+            ("semantic selections", (selections.unit(), selections.kind())),
             ("literal values", (literals.unit(), literals.kind())),
         ],
     );
@@ -77,9 +71,7 @@ where
         };
 
         if !resolution.is_available() {
-            let Some(operation) =
-                crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook())
-            else {
+            let Some(operation) = crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook()) else {
                 continue;
             };
 
@@ -139,9 +131,7 @@ where
                 }
             }
             crate::target_control::TargetControlCheck::Invalid => {
-                let Some(operation) =
-                    crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook())
-                else {
+                let Some(operation) = crate::memory_diagnostics::diagnostic_memory_operation(resolution.hook()) else {
                     panic!(
                         "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_memory_operations"
                     );
@@ -156,13 +146,10 @@ where
                         SeverityKind::Error,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::UnsupportedTargetRequirement,
-                        span,
-                    ))
-                    .with_arg(DiagnosticArg::target_triple(
-                        bray_diagnostics::DiagnosticName::of(&request.selected_target().identity()),
-                    ))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsupportedTargetRequirement, span))
+                    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+                        &request.selected_target().identity(),
+                    )))
                     .with_arg(DiagnosticArg::memory_operation(operation)),
                 );
 
@@ -186,25 +173,16 @@ where
                         SeverityKind::Error,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(
-                        DiagnosticLabelKind::InvalidForeignBoundary,
-                        span,
-                    ))
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidForeignBoundary, span))
                     .with_arg(DiagnosticArg::callback_state_problem(problem))
-                    .with_note(DiagnosticNote::new(
-                        DiagnosticNoteKind::CallbackStateRequirements,
-                    )),
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallbackStateRequirements)),
                 );
 
                 continue;
             }
         }
 
-        operations.push(CheckedMemoryOperation::new(
-            entry.expression(),
-            kind,
-            arguments,
-        ));
+        operations.push(CheckedMemoryOperation::new(entry.expression(), kind, arguments));
     }
 
     let operations = match CheckedMemoryOperations::try_new(
@@ -228,10 +206,7 @@ where
 fn callback_state_problem<C>(
     request: CheckerUnitView<'_, C>,
     arguments: &[bray_bound_tree::BoundExpressionId],
-) -> Result<
-    Option<DiagnosticCallbackStateProblem>,
-    CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>,
->
+) -> Result<Option<DiagnosticCallbackStateProblem>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<CallableSignatureQuery>
@@ -248,9 +223,7 @@ where
         return Ok(Some(DiagnosticCallbackStateProblem::OutsideCallable));
     };
 
-    let signature = match request
-        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-    {
+    let signature = match request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable)) {
         Ok(signature) => signature,
         Err(crate::CheckerQueryError::Cancelled) => return Err(CheckerOutcome::Cancelled),
         Err(crate::CheckerQueryError::Upstream(error)) => {
@@ -291,9 +264,8 @@ where
         return Ok(Some(DiagnosticCallbackStateProblem::ReceiverPresent));
     }
 
-    let directives = match request.resolve_symbol_query(SymbolQueryRequest::<
-        DeclarationDirectivesQuery,
-    >::new(callable.into_any()))
+    let directives = match request
+        .resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(callable.into_any()))
     {
         Ok(directives) => directives,
         Err(crate::CheckerQueryError::Cancelled) => return Err(CheckerOutcome::Cancelled),
@@ -302,17 +274,11 @@ where
         }
     };
 
-    if !directives
-        .value()
-        .directives()
-        .iter()
-        .any(|directive| directive.kind() == DirectiveKind::Symbol)
-    {
+    if !directives.value().directives().iter().any(|directive| directive.kind() == DirectiveKind::Symbol) {
         return Ok(Some(DiagnosticCallbackStateProblem::MissingSymbolDirective));
     }
 
-    let Some((parameters, receiver)) = request.symbols().callable_parameters_and_receiver(callable)
-    else {
+    let Some((parameters, receiver)) = request.symbols().callable_parameters_and_receiver(callable) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in callback_state_problem"
         );
@@ -323,9 +289,7 @@ where
     }
 
     if parameters.is_empty() {
-        return Ok(Some(
-            DiagnosticCallbackStateProblem::MissingContextParameter,
-        ));
+        return Ok(Some(DiagnosticCallbackStateProblem::MissingContextParameter));
     };
 
     let Some(BoundExpression::Name(context)) = request.view().expression(*context) else {
@@ -333,30 +297,20 @@ where
     };
 
     let BoundReferenceTarget::Surface(target) = context.target() else {
-        return Ok(Some(
-            DiagnosticCallbackStateProblem::ContextArgumentNotParameter,
-        ));
+        return Ok(Some(DiagnosticCallbackStateProblem::ContextArgumentNotParameter));
     };
 
-    let Some(ordinal) = parameters
-        .iter()
-        .position(|parameter| bray_symbols::AnySymbolId::from(*parameter) == target)
+    let Some(ordinal) = parameters.iter().position(|parameter| bray_symbols::AnySymbolId::from(*parameter) == target)
     else {
-        return Ok(Some(
-            DiagnosticCallbackStateProblem::ContextArgumentNotParameter,
-        ));
+        return Ok(Some(DiagnosticCallbackStateProblem::ContextArgumentNotParameter));
     };
 
     if ordinal != 0 {
         let actual_ordinal = u64::try_from(ordinal).unwrap_or_else(|error| {
-            panic!(
-                "callback_state_problem must satisfy its checked construction contract: {error:?}"
-            )
+            panic!("callback_state_problem must satisfy its checked construction contract: {error:?}")
         });
 
-        return Ok(Some(
-            DiagnosticCallbackStateProblem::ContextParameterNotFirst { actual_ordinal },
-        ));
+        return Ok(Some(DiagnosticCallbackStateProblem::ContextParameterNotFirst { actual_ordinal }));
     }
 
     Ok(None)
@@ -379,26 +333,14 @@ fn selected_arguments(arguments: &[SelectedArgument]) -> Vec<bray_bound_tree::Bo
 
     selected.sort_unstable_by_key(|(ordinal, _)| *ordinal);
 
-    selected
-        .into_iter()
-        .map(|(_, expression)| expression)
-        .collect()
+    selected.into_iter().map(|(_, expression)| expression).collect()
 }
 
-fn generic_arguments<C>(
-    request: CheckerUnitView<'_, C>,
-    instance: CallableInstanceData,
-) -> Vec<GenericArgument>
+fn generic_arguments<C>(request: CheckerUnitView<'_, C>, instance: CallableInstanceData) -> Vec<GenericArgument>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(instance.substitution());
+    let substitution = request.semantic_values().generic_substitution_data(instance.substitution());
 
-    substitution
-        .bindings()
-        .iter()
-        .map(|binding| binding.argument())
-        .collect()
+    substitution.bindings().iter().map(|binding| binding.argument()).collect()
 }

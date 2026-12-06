@@ -3,26 +3,17 @@ use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates a structured document parse-failure argument.
     pub const fn document_parse_kind(kind: DiagnosticDocumentParseKind) -> Self {
-        Self::new(
-            DiagnosticArgName::DocumentParseKind,
-            DiagnosticArgValue::DocumentParseKind(kind),
-        )
+        Self::new(DiagnosticArgName::DocumentParseKind, DiagnosticArgValue::DocumentParseKind(kind))
     }
 
     /// Creates a one-based document line number.
     pub const fn document_line(line: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::DocumentLine,
-            DiagnosticArgValue::Count(line),
-        )
+        Self::new(DiagnosticArgName::DocumentLine, DiagnosticArgValue::Count(line))
     }
 
     /// Creates a one-based document column number.
     pub const fn document_column(column: u64) -> Self {
-        Self::new(
-            DiagnosticArgName::DocumentColumn,
-            DiagnosticArgValue::Count(column),
-        )
+        Self::new(DiagnosticArgName::DocumentColumn, DiagnosticArgValue::Count(column))
     }
 }
 

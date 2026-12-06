@@ -37,7 +37,9 @@ impl Lowerer<'_> {
         for &access in selected {
             let place = self.place_for_access(access, false)?;
 
-            let initialization = self.initialization_guards.get(&place.storage())
+            let initialization = self
+                .initialization_guards
+                .get(&place.storage())
                 .expect("conditional lifecycle uses the owner's initialization state");
 
             let root = Self::retained_place(&initialization.guard);
@@ -63,33 +65,57 @@ impl Lowerer<'_> {
 
             self.set_boolean_guard(current, source, present, false)?;
 
-            current = self.guarded_cleanup_region(current, source, Self::retained_place(place), Some(Self::retained_place(root)), None,
-                |lowerer, reached, place, _| lowerer.push_part_cleanup(
-                    reached, source, MirCleanupPhase::LifecycleResolution,
-                    CleanupPartCursor::new(access, place, Arc::clone(parts), 0), None, Some(present),
-                ))?.0;
+            current = self
+                .guarded_cleanup_region(
+                    current,
+                    source,
+                    Self::retained_place(place),
+                    Some(Self::retained_place(root)),
+                    None,
+                    |lowerer, reached, place, _| {
+                        lowerer.push_part_cleanup(
+                            reached,
+                            source,
+                            MirCleanupPhase::LifecycleResolution,
+                            CleanupPartCursor::new(access, place, Arc::clone(parts), 0),
+                            None,
+                            Some(present),
+                        )
+                    },
+                )?
+                .0;
         }
 
         for (&access, consumers) in priority.iter().zip(consumers.iter()) {
-            let Some((place, _, _, present)) = guards.get(&access) else { continue; };
+            let Some((place, _, _, present)) = guards.get(&access) else {
+                continue;
+            };
 
             let next = self.builder.push_block(Self::retained_source(source), kind)?;
             let mut ready = self.builder.push_block(Self::retained_source(source), kind)?;
 
-            self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Branch {
-                condition: MirOperand::Copy(Self::retained_place(present)),
-                then_edge: MirEdge::new(ready, []),
-                else_edge: MirEdge::new(next, []),
-            })?;
+            self.set_terminator(
+                current,
+                Self::retained_source(source),
+                MirTerminatorKind::Branch {
+                    condition: MirOperand::Copy(Self::retained_place(present)),
+                    then_edge: MirEdge::new(ready, []),
+                    else_edge: MirEdge::new(next, []),
+                },
+            )?;
 
             for consumer in consumers.iter().filter_map(|access| guards.get(access).map(|(_, _, _, guard)| guard)) {
                 let unblocked = self.builder.push_block(Self::retained_source(source), kind)?;
 
-                self.set_terminator(ready, Self::retained_source(source), MirTerminatorKind::Branch {
-                    condition: MirOperand::Copy(Self::retained_place(consumer)),
-                    then_edge: MirEdge::new(next, []),
-                    else_edge: MirEdge::new(unblocked, []),
-                })?;
+                self.set_terminator(
+                    ready,
+                    Self::retained_source(source),
+                    MirTerminatorKind::Branch {
+                        condition: MirOperand::Copy(Self::retained_place(consumer)),
+                        then_edge: MirEdge::new(next, []),
+                        else_edge: MirEdge::new(unblocked, []),
+                    },
+                )?;
 
                 ready = unblocked;
             }
@@ -103,14 +129,26 @@ impl Lowerer<'_> {
 
                     CleanupStep::conditional(occurrence, exit, schedule, remaining)
                 },
-                |lowerer| lowerer.push_cleanup_place(
-                    ready, source, MirCleanupPhase::LifecycleResolution, access,
-                    Self::retained_place(place), discharged, None,
-                ),
+                |lowerer| {
+                    lowerer.push_cleanup_place(
+                        ready,
+                        source,
+                        MirCleanupPhase::LifecycleResolution,
+                        access,
+                        Self::retained_place(place),
+                        discharged,
+                        None,
+                    )
+                },
             )?;
 
             self.set_storage_initialized(resolved, source, place, false)?;
-            self.set_terminator(resolved, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(header, [])))?;
+
+            self.set_terminator(
+                resolved,
+                Self::retained_source(source),
+                MirTerminatorKind::Goto(MirEdge::new(header, [])),
+            )?;
 
             current = next;
         }
@@ -123,16 +161,24 @@ impl Lowerer<'_> {
         for (_, _, _, guard) in guards.values() {
             let next = self.builder.push_block(Self::retained_source(source), kind)?;
 
-            self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Branch {
-                condition: MirOperand::Copy(Self::retained_place(guard)),
-                then_edge: MirEdge::new(invalid, []),
-                else_edge: MirEdge::new(next, []),
-            })?;
+            self.set_terminator(
+                current,
+                Self::retained_source(source),
+                MirTerminatorKind::Branch {
+                    condition: MirOperand::Copy(Self::retained_place(guard)),
+                    then_edge: MirEdge::new(invalid, []),
+                    else_edge: MirEdge::new(next, []),
+                },
+            )?;
 
             current = next;
         }
 
-        self.set_terminator(current, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(complete, [])))?;
+        self.set_terminator(
+            current,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(complete, [])),
+        )?;
 
         Ok(complete)
     }

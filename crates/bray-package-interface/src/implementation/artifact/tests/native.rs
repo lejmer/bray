@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{
-    CodegenOptions, DebugInformationMode, OptimizationLevel, ReproducibilityLevel,
-    RuntimeObservationMode, SizePreference,
+    CodegenOptions, DebugInformationMode, OptimizationLevel, ReproducibilityLevel, RuntimeObservationMode,
+    SizePreference,
 };
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeCoRetentionGroup, NativeDefinition, NativeDefinitionSelection,
-    NativeIndexError, NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
+    NativeArtifactIndex, NativeCoRetentionGroup, NativeDefinition, NativeDefinitionSelection, NativeIndexError,
+    NativeRoot, NativeUnit, NativeUnitKind, NativeUnitSummary,
 };
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::NativeSymbolContract;
@@ -26,8 +26,7 @@ use super::support::{artifact_fixture, native_digest};
 fn primary_native_selection_preserves_opaque_bitcode_provenance() {
     let fixture = artifact_fixture();
 
-    let encoded =
-        encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
+    let encoded = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
 
     let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
         .expect("fixture `NativeTarget::for_identity` call must succeed");
@@ -35,21 +34,12 @@ fn primary_native_selection_preserves_opaque_bitcode_provenance() {
     let payload: Arc<[u8]> = Arc::from(b"native".as_slice());
     let digest = native_digest(&payload);
 
-    for kind in [
-        NativeUnitKind::Object,
-        NativeUnitKind::Bitcode,
-        NativeUnitKind::OpaqueArchive,
-    ] {
+    for kind in [NativeUnitKind::Object, NativeUnitKind::Bitcode, NativeUnitKind::OpaqueArchive] {
         for stamped in [false, true] {
             let index = NativeArtifactIndex::try_new(
                 target,
                 native_digest(b"producer"),
-                [NativeUnit::new(
-                    digest,
-                    kind,
-                    NativeUnitSummary::opaque([]),
-                    [],
-                )],
+                [NativeUnit::new(digest, kind, NativeUnitSummary::opaque([]), [])],
                 [],
             )
             .expect("fixture native artifact index must be valid");
@@ -95,8 +85,7 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
 
     let fixture = artifact_fixture();
 
-    let encoded =
-        encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
+    let encoded = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
 
     let artifact = PackageImplementationArtifact::try_from_export_bundle(
         &encoded,
@@ -114,12 +103,7 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
     let index = NativeArtifactIndex::try_new(
         target,
         native_digest(b"producer"),
-        [NativeUnit::new(
-            digest,
-            NativeUnitKind::Bitcode,
-            NativeUnitSummary::opaque([]),
-            [],
-        )],
+        [NativeUnit::new(digest, NativeUnitKind::Bitcode, NativeUnitSummary::opaque([]), [])],
         [],
     )
     .expect("fixture native artifact index must be valid")
@@ -129,9 +113,8 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
     let variants = [(NativeUnitKind::Bitcode, encoded_index.as_slice())];
     let payloads = [(digest.bytes(), bytes)];
 
-    let native = artifact
-        .try_native_only_artifact(&variants, &payloads)
-        .expect("fixture native only artifact must succeed");
+    let native =
+        artifact.try_native_only_artifact(&variants, &payloads).expect("fixture native only artifact must succeed");
 
     assert_eq!(native.native_artifact(), Ok(None));
     assert_eq!(native.native_variant(NativeUnitKind::Object), Ok(None));
@@ -144,28 +127,15 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
         Ok(Some((NativeUnitKind::Bitcode, index.clone())))
     );
 
-    assert_eq!(
-        native.native_variant(NativeUnitKind::Bitcode),
-        Ok(Some(index))
-    );
+    assert_eq!(native.native_variant(NativeUnitKind::Bitcode), Ok(Some(index)));
 
-    let missing = artifact
-        .try_native_only_artifact(&variants, &[])
-        .expect("fixture native only artifact must succeed");
+    let missing = artifact.try_native_only_artifact(&variants, &[]).expect("fixture native only artifact must succeed");
 
-    assert_eq!(
-        missing.verify_all(),
-        Err(PackageNativeArtifactError::MissingUnit(digest))
-    );
+    assert_eq!(missing.verify_all(), Err(PackageNativeArtifactError::MissingUnit(digest)));
 
-    let orphan = artifact
-        .try_native_only_artifact(&[], &payloads)
-        .expect("fixture native only artifact must succeed");
+    let orphan = artifact.try_native_only_artifact(&[], &payloads).expect("fixture native only artifact must succeed");
 
-    assert_eq!(
-        orphan.verify_all(),
-        Err(PackageNativeArtifactError::MissingIndex)
-    );
+    assert_eq!(orphan.verify_all(), Err(PackageNativeArtifactError::MissingIndex));
 
     let empty_index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [], [])
         .expect("fixture native artifact index must be valid")
@@ -176,18 +146,14 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
         .try_native_only_artifact(&[(NativeUnitKind::Object, &empty_index)], &payloads)
         .expect("fixture native only artifact must succeed");
 
-    assert_eq!(
-        orphan.verify_all(),
-        Err(PackageNativeArtifactError::UnindexedUnit(digest.bytes()))
-    );
+    assert_eq!(orphan.verify_all(), Err(PackageNativeArtifactError::UnindexedUnit(digest.bytes())));
 }
 
 #[test]
 fn native_representations_in_one_package_must_share_their_producer() {
     let fixture = artifact_fixture();
 
-    let interface =
-        encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
+    let interface = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
 
     let artifact = PackageImplementationArtifact::try_from_export_bundle(
         &interface,
@@ -211,22 +177,17 @@ fn native_representations_in_one_package_must_share_their_producer() {
 
     let mismatched = artifact
         .try_native_only_artifact(
-            &[
-                (NativeUnitKind::Object, object.as_slice()),
-                (NativeUnitKind::Bitcode, bitcode.as_slice()),
-            ],
+            &[(NativeUnitKind::Object, object.as_slice()), (NativeUnitKind::Bitcode, bitcode.as_slice())],
             &[],
         )
         .expect("fixture native only artifact must succeed");
 
     assert_eq!(
         mismatched.verify_all(),
-        Err(crate::PackageNativeArtifactError::Index(
-            NativeIndexError::WrongProducer {
-                expected: native_digest(b"first"),
-                actual: native_digest(b"second")
-            },
-        ))
+        Err(crate::PackageNativeArtifactError::Index(NativeIndexError::WrongProducer {
+            expected: native_digest(b"first"),
+            actual: native_digest(b"second")
+        },))
     );
 }
 
@@ -252,8 +213,8 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         .symbol(fixture.body.owner())
         .unwrap_or_else(|| panic!("test callable must be exported"));
 
-    let symbol = NonEmptySharedStr::try_new("bray_test_first")
-        .unwrap_or_else(|| panic!("test native name must be valid"));
+    let symbol =
+        NonEmptySharedStr::try_new("bray_test_first").unwrap_or_else(|| panic!("test native name must be valid"));
 
     let key = PackageImplementationSpecializationKey::new(
         ImplementationExternalSymbolIdentity::new(owner_symbol.key()),
@@ -274,25 +235,11 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         },
     );
 
-    let binding = InterfaceNativeBinding::new(
-        fixture.body.owner(),
-        key,
-        producer_options,
-        first_digest.bytes(),
-        symbol.clone(),
-    )
-    .with_lane_requirements([
-        ExecutionLaneRequirement::MainThread,
-        ExecutionLaneRequirement::Compute,
-    ]);
+    let binding =
+        InterfaceNativeBinding::new(fixture.body.owner(), key, producer_options, first_digest.bytes(), symbol.clone())
+            .with_lane_requirements([ExecutionLaneRequirement::MainThread, ExecutionLaneRequirement::Compute]);
 
-    assert_eq!(
-        binding.lane_requirements(),
-        [
-            ExecutionLaneRequirement::Compute,
-            ExecutionLaneRequirement::MainThread,
-        ]
-    );
+    assert_eq!(binding.lane_requirements(), [ExecutionLaneRequirement::Compute, ExecutionLaneRequirement::MainThread,]);
 
     let first_unit = NativeUnit::new(
         first_digest,
@@ -308,24 +255,12 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         [],
     );
 
-    let second_unit = NativeUnit::new(
-        second_digest,
-        NativeUnitKind::Bitcode,
-        NativeUnitSummary::opaque([]),
-        [],
-    );
+    let second_unit = NativeUnit::new(second_digest, NativeUnitKind::Bitcode, NativeUnitSummary::opaque([]), []);
 
-    let index = NativeArtifactIndex::try_new(
-        target,
-        native_digest(b"producer"),
-        [second_unit, first_unit],
-        [],
-    )
-    .unwrap_or_else(|error| panic!("test native index must validate: {error:?}"));
+    let index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [second_unit, first_unit], [])
+        .unwrap_or_else(|error| panic!("test native index must validate: {error:?}"));
 
-    let index_bytes = index
-        .encode()
-        .unwrap_or_else(|error| panic!("test native index must encode: {error:?}"));
+    let index_bytes = index.encode().unwrap_or_else(|error| panic!("test native index must encode: {error:?}"));
 
     let payloads = [
         (second_digest.bytes(), Arc::<[u8]>::from(second.as_slice())),
@@ -343,10 +278,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     .unwrap_or_else(|error| panic!("native package must encode: {error:?}"));
 
     let imported = PackageImplementationArtifact::try_from_bytes(
-        artifact
-            .shared_bytes()
-            .expect("fixture `shared_bytes` call must succeed")
-            .to_vec(),
+        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed").to_vec(),
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native package must import: {error:?}"));
@@ -368,26 +300,16 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     assert!(std::ptr::eq(imported_index.units(), reused.units()));
 
     assert_eq!(
-        imported
-            .native_bindings()
-            .unwrap_or_else(|error| panic!("bindings must decode: {error:?}")),
+        imported.native_bindings().unwrap_or_else(|error| panic!("bindings must decode: {error:?}")),
         vec![binding.clone()]
     );
 
-    assert_eq!(
-        imported.native_binding(binding.owner(), binding.key(), producer_options),
-        Ok(Some(binding.clone()))
-    );
+    assert_eq!(imported.native_binding(binding.owner(), binding.key(), producer_options), Ok(Some(binding.clone())));
+
+    assert_eq!(imported.native_binding(binding.owner(), binding.key(), CodegenOptions::default()), Ok(None));
 
     assert_eq!(
-        imported.native_binding(binding.owner(), binding.key(), CodegenOptions::default()),
-        Ok(None)
-    );
-
-    assert_eq!(
-        imported
-            .native_unit_bytes(first_digest.bytes())
-            .expect("fixture `native_unit_bytes` call must succeed"),
+        imported.native_unit_bytes(first_digest.bytes()).expect("fixture `native_unit_bytes` call must succeed"),
         Some(Arc::from(first.as_slice()))
     );
 
@@ -428,11 +350,9 @@ fn native_package_units_round_trip_with_exact_source_binding() {
 
     assert!(matches!(
         wrong.native_unit_bytes(first_digest.bytes()),
-        Err(
-            super::super::native::PackageNativeArtifactError::Validation(
-                InterfaceValidationError::NativeUnitDigestMismatch { .. }
-            )
-        )
+        Err(super::super::native::PackageNativeArtifactError::Validation(
+            InterfaceValidationError::NativeUnitDigestMismatch { .. }
+        ))
     ));
 
     let opaque_binding = InterfaceNativeBinding::new(
@@ -440,8 +360,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         binding.key().clone(),
         producer_options,
         second_digest.bytes(),
-        NonEmptySharedStr::try_new("bray_test_first")
-            .unwrap_or_else(|| panic!("test native name must be valid")),
+        NonEmptySharedStr::try_new("bray_test_first").unwrap_or_else(|| panic!("test native name must be valid")),
     );
 
     let opaque = PackageImplementationArtifact::try_from_export_bundle_with_native(
@@ -452,26 +371,17 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         std::slice::from_ref(&opaque_binding),
         InterfaceValidationLimits::default(),
     )
-    .unwrap_or_else(|error| {
-        panic!("outer artifact may encode a binding to an opaque unit: {error:?}")
-    });
+    .unwrap_or_else(|error| panic!("outer artifact may encode a binding to an opaque unit: {error:?}"));
 
-    assert!(
-        matches!(opaque.verify_all(), Err(super::super::native::PackageNativeArtifactError::InvalidBinding(owner))
-        if owner == fixture.body.owner())
-    );
+    assert!(matches!(opaque.verify_all(), Err(super::super::native::PackageNativeArtifactError::InvalidBinding(owner))
+        if owner == fixture.body.owner()));
 
     let archive_index = NativeArtifactIndex::try_new(
         target,
         index.producer(),
         index.units().iter().map(|unit| {
             if unit.digest() == second_digest {
-                NativeUnit::new(
-                    second_digest,
-                    NativeUnitKind::OpaqueArchive,
-                    NativeUnitSummary::opaque([]),
-                    [],
-                )
+                NativeUnit::new(second_digest, NativeUnitKind::OpaqueArchive, NativeUnitSummary::opaque([]), [])
             } else {
                 unit.clone()
             }
@@ -480,9 +390,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     )
     .expect("opaque archive index must validate");
 
-    let archive_index = archive_index
-        .encode()
-        .expect("opaque archive index must encode");
+    let archive_index = archive_index.encode().expect("opaque archive index must encode");
 
     let archive = PackageImplementationArtifact::try_from_export_bundle_with_native(
         &encoded,
@@ -494,10 +402,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     )
     .expect("opaque archive binding must publish");
 
-    assert!(
-        archive.native_artifact().is_ok(),
-        "opaque archives retain authenticated producer bindings"
-    );
+    assert!(archive.native_artifact().is_ok(), "opaque archives retain authenticated producer bindings");
 
     let other_target = if target == NativeTarget::X86_64WindowsMsvc {
         NativeTarget::X86_64LinuxGnu
@@ -505,17 +410,10 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         NativeTarget::X86_64WindowsMsvc
     };
 
-    let stale_index = NativeArtifactIndex::try_new(
-        other_target,
-        index.producer(),
-        index.units().iter().cloned(),
-        [],
-    )
-    .unwrap_or_else(|error| panic!("stale target index must encode: {error:?}"));
+    let stale_index = NativeArtifactIndex::try_new(other_target, index.producer(), index.units().iter().cloned(), [])
+        .unwrap_or_else(|error| panic!("stale target index must encode: {error:?}"));
 
-    let stale_bytes = stale_index
-        .encode()
-        .unwrap_or_else(|error| panic!("stale target bytes must encode: {error:?}"));
+    let stale_bytes = stale_index.encode().unwrap_or_else(|error| panic!("stale target bytes must encode: {error:?}"));
 
     let stale = PackageImplementationArtifact::try_from_export_bundle_with_native(
         &encoded,
@@ -529,9 +427,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
 
     assert!(matches!(
         stale.native_artifact(),
-        Err(super::super::native::PackageNativeArtifactError::Index(
-            NativeIndexError::WrongTarget { .. }
-        ))
+        Err(super::super::native::PackageNativeArtifactError::Index(NativeIndexError::WrongTarget { .. }))
     ));
 
     let other_owner = fixture
@@ -557,8 +453,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         wrong_key,
         producer_options,
         first_digest.bytes(),
-        NonEmptySharedStr::try_new("bray_test_first")
-            .unwrap_or_else(|| panic!("test native name must be valid")),
+        NonEmptySharedStr::try_new("bray_test_first").unwrap_or_else(|| panic!("test native name must be valid")),
     );
 
     assert!(matches!(
@@ -590,8 +485,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
 
     let named = |value| {
         NativeSymbolContract::required_name(
-            NonEmptySharedStr::try_new(value)
-                .unwrap_or_else(|| panic!("test native symbol must be nonempty")),
+            NonEmptySharedStr::try_new(value).unwrap_or_else(|| panic!("test native symbol must be nonempty")),
         )
     };
 
@@ -599,10 +493,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
         function_id,
         NativeUnitKind::Bitcode,
         NativeUnitSummary::Exact {
-            definitions: Arc::from([NativeDefinition::new(
-                named("callback"),
-                NativeDefinitionSelection::Ordinary,
-            )]),
+            definitions: Arc::from([NativeDefinition::new(named("callback"), NativeDefinitionSelection::Ordinary)]),
             references: Arc::from([]),
             roots: Arc::from([]),
         },
@@ -645,17 +536,12 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
     )
     .unwrap_or_else(|error| panic!("native graph must validate: {error:?}"));
 
-    let index_bytes = index
-        .encode()
-        .unwrap_or_else(|error| panic!("native graph must encode: {error:?}"));
+    let index_bytes = index.encode().unwrap_or_else(|error| panic!("native graph must encode: {error:?}"));
 
     let payloads = [
         (function_id.bytes(), Arc::<[u8]>::from(function.as_slice())),
         (data_id.bytes(), Arc::<[u8]>::from(data.as_slice())),
-        (
-            initializer_id.bytes(),
-            Arc::<[u8]>::from(initializer.as_slice()),
-        ),
+        (initializer_id.bytes(), Arc::<[u8]>::from(initializer.as_slice())),
     ];
 
     let artifact = PackageImplementationArtifact::try_from_export_bundle_with_native(
@@ -676,9 +562,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
     assert_eq!(imported, index);
     assert_eq!(imported.co_retention_groups(), [group]);
 
-    assert!(
-        matches!(imported.units().iter().find(|unit| unit.digest() == initializer_id)
+    assert!(matches!(imported.units().iter().find(|unit| unit.digest() == initializer_id)
         .map(NativeUnit::summary), Some(NativeUnitSummary::Exact { roots, .. })
-        if roots.as_ref() == [NativeRoot::Initialization])
-    );
+        if roots.as_ref() == [NativeRoot::Initialization]));
 }

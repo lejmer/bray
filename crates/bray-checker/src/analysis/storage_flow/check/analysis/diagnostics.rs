@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId,
-    StorageAccessId, StorageAccessPurpose,
+    BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, BoundExpressionId, StorageAccessId,
+    StorageAccessPurpose,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind};
 use bray_symbols::TypeId;
@@ -65,11 +65,7 @@ impl<Upstream> BlockChecks<Upstream> {
         diagnostic: Diagnostic,
         argument: Option<DiagnosticArgument>,
     ) {
-        self.push(BlockCheck::Diagnostic {
-            subject,
-            diagnostic,
-            argument,
-        });
+        self.push(BlockCheck::Diagnostic { subject, diagnostic, argument });
     }
 
     pub(super) fn record_callable_cleanup(&mut self, expression: BoundExpressionId) {
@@ -126,15 +122,16 @@ impl<Upstream> BlockChecks<Upstream> {
                 BlockCheck::QueryFailure(error) => return Err(error),
             };
 
-            if !seen.insert(subject) { continue; }
+            if !seen.insert(subject) {
+                continue;
+            }
 
             let id = DiagnosticId::from_index(published.len());
             let diagnostic = diagnostic.with_id(id);
 
             let diagnostic = match argument {
-                Some(DiagnosticArgument::StorageAccess(access, purpose)) => diagnostic.with_arg(
-                    DiagnosticArg::storage_access(collector.diagnostic_storage_access(access, purpose)?),
-                ),
+                Some(DiagnosticArgument::StorageAccess(access, purpose)) => diagnostic
+                    .with_arg(DiagnosticArg::storage_access(collector.diagnostic_storage_access(access, purpose)?)),
                 Some(DiagnosticArgument::ActualType(ty)) => diagnostic.with_arg(DiagnosticArg::actual_type(
                     crate::diagnostic::diagnostic_type(collector.request.context(), ty)?,
                 )),
@@ -148,8 +145,12 @@ impl<Upstream> BlockChecks<Upstream> {
             let unavailable = unavailable.into_iter().collect::<Vec<_>>();
 
             let diagnostic = crate::asynchronous::task_start_dependency_diagnostic(
-                collector.request, collector.storage, expression, &unavailable,
-            ).with_id(DiagnosticId::from_index(published.len()));
+                collector.request,
+                collector.storage,
+                expression,
+                &unavailable,
+            )
+            .with_id(DiagnosticId::from_index(published.len()));
 
             published.add(diagnostic);
         }

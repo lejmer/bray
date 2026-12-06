@@ -3,18 +3,12 @@ use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an expected runtime ABI version argument.
     pub const fn expected_runtime_abi(version: DiagnosticRuntimeAbiVersion) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedRuntimeAbi,
-            DiagnosticArgValue::RuntimeAbi(version),
-        )
+        Self::new(DiagnosticArgName::ExpectedRuntimeAbi, DiagnosticArgValue::RuntimeAbi(version))
     }
 
     /// Creates an actual runtime ABI version argument.
     pub const fn actual_runtime_abi(version: DiagnosticRuntimeAbiVersion) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualRuntimeAbi,
-            DiagnosticArgValue::RuntimeAbi(version),
-        )
+        Self::new(DiagnosticArgName::ActualRuntimeAbi, DiagnosticArgValue::RuntimeAbi(version))
     }
 }
 

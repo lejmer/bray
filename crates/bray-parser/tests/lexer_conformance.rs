@@ -4,10 +4,7 @@ use bray_parser::{lex_source_unit, parse_compilation_unit, parse_source_unit};
 use bray_source::SourceSnapshot;
 use bray_syntax::SyntaxKind;
 use bray_syntax::SyntaxText;
-use bray_testing::{
-    assert_single_final_eof, assert_tokens_cover_source_text, test_source_snapshot,
-    test_source_store,
-};
+use bray_testing::{assert_single_final_eof, assert_tokens_cover_source_text, test_source_snapshot, test_source_store};
 
 #[test]
 fn source_unit_parser_preserves_lexer_output_and_reconstructs_sources() {
@@ -27,15 +24,9 @@ fn source_unit_parser_preserves_lexer_output_and_reconstructs_sources() {
 
         assert_eq!(source_unit_result.source_id(), snapshot.source_id());
 
-        assert_lexical_diagnostics_are_preserved(
-            source_unit_result.diagnostics(),
-            lex_result.diagnostics(),
-        );
+        assert_lexical_diagnostics_are_preserved(source_unit_result.diagnostics(), lex_result.diagnostics());
 
-        let source_unit_tokens = source_unit
-            .tokens()
-            .filter(bray_syntax::SyntaxToken::is_present)
-            .collect::<Vec<_>>();
+        let source_unit_tokens = source_unit.tokens().filter(bray_syntax::SyntaxToken::is_present).collect::<Vec<_>>();
 
         assert_eq!(source_unit_tokens, lex_result.tokens());
 
@@ -44,10 +35,7 @@ fn source_unit_parser_preserves_lexer_output_and_reconstructs_sources() {
 
         assert_eq!(source_unit.full_text(), snapshot.text());
 
-        assert_eq!(
-            source_unit_result.source_unit().full_text(),
-            snapshot.text()
-        );
+        assert_eq!(source_unit_result.source_unit().full_text(), snapshot.text());
     }
 }
 
@@ -59,10 +47,7 @@ fn lexer_recognizes_byte_strings_and_reports_invalid_escapes() {
 
         assert!(result.diagnostics().is_empty(), "{spelling}");
 
-        assert_eq!(
-            result.tokens()[0].kind(),
-            SyntaxKind::ByteStringLiteralToken
-        );
+        assert_eq!(result.tokens()[0].kind(), SyntaxKind::ByteStringLiteralToken);
 
         assert_tokens_cover_source_text(&snapshot, result.tokens());
     }
@@ -70,22 +55,14 @@ fn lexer_recognizes_byte_strings_and_reports_invalid_escapes() {
     for (spelling, kind) in [
         (r#"b"\xG0""#, DiagnosticKind::LexicalUnknownEscape),
         (r#"b"\x0""#, DiagnosticKind::LexicalUnknownEscape),
-        (
-            r#"b"\u{D800}""#,
-            DiagnosticKind::LexicalInvalidUnicodeEscape,
-        ),
+        (r#"b"\u{D800}""#, DiagnosticKind::LexicalInvalidUnicodeEscape),
     ] {
         let snapshot = test_source_snapshot(spelling);
         let result = lex_source_unit(&snapshot);
 
         assert_eq!(result.tokens()[0].kind(), SyntaxKind::InvalidToken);
 
-        assert!(
-            result
-                .diagnostics()
-                .iter()
-                .any(|diagnostic| diagnostic.kind() == kind)
-        );
+        assert!(result.diagnostics().iter().any(|diagnostic| diagnostic.kind() == kind));
 
         assert_tokens_cover_source_text(&snapshot, result.tokens());
     }
@@ -106,23 +83,12 @@ fn character_literals_reject_surrogate_code_points() {
     );
 }
 
-fn assert_lexical_diagnostics_are_preserved(
-    parse_diagnostics: &DiagnosticBag,
-    lexical_diagnostics: &DiagnosticBag,
-) {
-    assert!(
-        parse_diagnostics
-            .iter()
-            .take(lexical_diagnostics.len())
-            .eq(lexical_diagnostics.iter())
-    );
+fn assert_lexical_diagnostics_are_preserved(parse_diagnostics: &DiagnosticBag, lexical_diagnostics: &DiagnosticBag) {
+    assert!(parse_diagnostics.iter().take(lexical_diagnostics.len()).eq(lexical_diagnostics.iter()));
 }
 
 fn conformance_sources() -> Vec<String> {
-    let mut sources = base_sources()
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
+    let mut sources = base_sources().into_iter().map(str::to_owned).collect::<Vec<_>>();
 
     let fragments = generated_case_fragments();
 

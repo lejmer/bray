@@ -1,24 +1,17 @@
 use std::num::NonZeroU32;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceEdit,
-    DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticSourceEdit, DiagnosticSuggestion,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 
 use crate::diagnostic::diagnostic_id;
 
 pub(super) fn misplaced_bom(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    lexical_diagnostic(
-        snapshot,
-        DiagnosticKind::LexicalMisplacedBom,
-        DiagnosticLabelKind::MisplacedBom,
-        range,
-    )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::BomOnlyAllowedAtStart,
-    ))
+    lexical_diagnostic(snapshot, DiagnosticKind::LexicalMisplacedBom, DiagnosticLabelKind::MisplacedBom, range)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::BomOnlyAllowedAtStart))
 }
 
 pub(super) fn lone_carriage_return(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
@@ -28,9 +21,7 @@ pub(super) fn lone_carriage_return(snapshot: &SourceSnapshot, range: TextRange) 
         DiagnosticLabelKind::LoneCarriageReturn,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf))
     .with_suggestion(replacement_suggestion(
         span(snapshot, range),
         DiagnosticSuggestionKind::ReplaceWithLineFeed,
@@ -38,11 +29,7 @@ pub(super) fn lone_carriage_return(snapshot: &SourceSnapshot, range: TextRange) 
     ))
 }
 
-pub(super) fn invalid_character(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-    character: char,
-) -> Diagnostic {
+pub(super) fn invalid_character(snapshot: &SourceSnapshot, range: TextRange, character: char) -> Diagnostic {
     character_diagnostic(
         snapshot,
         range,
@@ -53,11 +40,7 @@ pub(super) fn invalid_character(
     )
 }
 
-pub(super) fn non_ascii_identifier(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-    character: char,
-) -> Diagnostic {
+pub(super) fn non_ascii_identifier(snapshot: &SourceSnapshot, range: TextRange, character: char) -> Diagnostic {
     character_diagnostic(
         snapshot,
         range,
@@ -87,21 +70,11 @@ fn character_diagnostic(
 }
 
 pub(super) fn invalid_identifier(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    token_diagnostic(
-        snapshot,
-        DiagnosticKind::LexicalInvalidIdentifier,
-        DiagnosticLabelKind::InvalidIdentifier,
-        range,
-    )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::IdentifierSpellingMustBeValid,
-    ))
+    token_diagnostic(snapshot, DiagnosticKind::LexicalInvalidIdentifier, DiagnosticLabelKind::InvalidIdentifier, range)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::IdentifierSpellingMustBeValid))
 }
 
-pub(super) fn invalid_operator_or_punctuation(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-) -> Diagnostic {
+pub(super) fn invalid_operator_or_punctuation(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     token_diagnostic(
         snapshot,
         DiagnosticKind::LexicalInvalidOperatorOrPunctuation,
@@ -130,9 +103,7 @@ pub(super) fn invalid_numeric_suffix(
         DiagnosticLabelKind::InvalidNumericSuffix,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::OnlyImaginaryNumericSuffix,
-    ));
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::OnlyImaginaryNumericSuffix));
 
     if let Some(character) = suffix_start {
         diagnostic = diagnostic.with_arg(character_arg(character));
@@ -141,65 +112,42 @@ pub(super) fn invalid_numeric_suffix(
     diagnostic
 }
 
-pub(super) fn malformed_character_literal(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-) -> Diagnostic {
+pub(super) fn malformed_character_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
         DiagnosticKind::LexicalMalformedCharacterLiteral,
         DiagnosticLabelKind::MalformedLiteral,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::CharacterLiteralMustContainOneScalar,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::CharacterLiteralMustContainOneScalar))
 }
 
-pub(super) fn unterminated_character_literal(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-) -> Diagnostic {
+pub(super) fn unterminated_character_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
         DiagnosticKind::LexicalUnterminatedCharacterLiteral,
         DiagnosticLabelKind::UnterminatedCharacterLiteralStart,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::CharacterLiteralNeedsTerminator,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::CharacterLiteralNeedsTerminator))
     .with_suggestion(terminator_suggestion(snapshot, range, "'"))
 }
 
-pub(super) fn unterminated_string_literal(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-) -> Diagnostic {
+pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
         DiagnosticKind::LexicalUnterminatedStringLiteral,
         DiagnosticLabelKind::UnterminatedStringLiteralStart,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::StringLiteralNeedsTerminator,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StringLiteralNeedsTerminator))
     .with_suggestion(terminator_suggestion(snapshot, range, "\""))
 }
 
-pub(super) fn unknown_escape(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-    escaped: Option<char>,
-) -> Diagnostic {
-    let mut diagnostic = lexical_diagnostic(
-        snapshot,
-        DiagnosticKind::LexicalUnknownEscape,
-        DiagnosticLabelKind::UnknownEscape,
-        range,
-    )
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapeMustBeKnown));
+pub(super) fn unknown_escape(snapshot: &SourceSnapshot, range: TextRange, escaped: Option<char>) -> Diagnostic {
+    let mut diagnostic =
+        lexical_diagnostic(snapshot, DiagnosticKind::LexicalUnknownEscape, DiagnosticLabelKind::UnknownEscape, range)
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapeMustBeKnown));
 
     if let Some(character) = escaped {
         diagnostic = diagnostic.with_arg(character_arg(character));
@@ -215,9 +163,7 @@ pub(super) fn invalid_unicode_escape(snapshot: &SourceSnapshot, range: TextRange
         DiagnosticLabelKind::InvalidUnicodeEscape,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::UnicodeEscapeMustBeScalar,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::UnicodeEscapeMustBeScalar))
 }
 
 pub(super) fn unterminated_block_comment(
@@ -233,9 +179,7 @@ pub(super) fn unterminated_block_comment(
         DiagnosticLabelKind::UnterminatedBlockCommentStart,
         range,
     )
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::BlockCommentNeedsTerminator,
-    ))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::BlockCommentNeedsTerminator))
     .with_suggestion(terminator_suggestion(snapshot, range, &terminators))
 }
 
@@ -268,9 +212,8 @@ fn token_diagnostic(
     label_kind: DiagnosticLabelKind,
     range: TextRange,
 ) -> Diagnostic {
-    lexical_diagnostic(snapshot, kind, label_kind, range).with_arg(DiagnosticArg::token_text(
-        bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range),
-    ))
+    lexical_diagnostic(snapshot, kind, label_kind, range)
+        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range)))
 }
 
 fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {
@@ -278,17 +221,10 @@ fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {
 }
 
 fn character_arg(character: char) -> DiagnosticArg {
-    DiagnosticArg::new(
-        DiagnosticArgName::Character,
-        DiagnosticArgValue::Character(character),
-    )
+    DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character(character))
 }
 
-fn terminator_suggestion(
-    snapshot: &SourceSnapshot,
-    range: TextRange,
-    terminator: &str,
-) -> DiagnosticSuggestion {
+fn terminator_suggestion(snapshot: &SourceSnapshot, range: TextRange, terminator: &str) -> DiagnosticSuggestion {
     replacement_suggestion(
         SourceSpan::empty(snapshot.source_id(), range.end()),
         DiagnosticSuggestionKind::AddTerminator,
@@ -296,11 +232,7 @@ fn terminator_suggestion(
     )
 }
 
-fn replacement_suggestion(
-    span: SourceSpan,
-    kind: DiagnosticSuggestionKind,
-    replacement: &str,
-) -> DiagnosticSuggestion {
+fn replacement_suggestion(span: SourceSpan, kind: DiagnosticSuggestionKind, replacement: &str) -> DiagnosticSuggestion {
     DiagnosticSuggestion::machine_edit(kind, DiagnosticSourceEdit::new(span, replacement))
 }
 
@@ -317,10 +249,7 @@ mod tests {
     fn lexical_corrections_publish_exact_machine_applicable_edits() {
         let line_break_source = test_source_snapshot("\r");
 
-        let line_break = lone_carriage_return(
-            &line_break_source,
-            TextRange::new(TextSize::ZERO, TextSize::new(1)),
-        );
+        let line_break = lone_carriage_return(&line_break_source, TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
         let [suggestion] = line_break.suggestions() else {
             panic!("expected one line-break suggestion: {line_break:?}");

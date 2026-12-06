@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::{
-    COMPILER_KNOWN_CATALOG, CatalogScopeLocation, CompilerKnownCatalog,
-    CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
-    CompilerKnownDeclarationOwner, CompilerKnownScopeKey,
+    COMPILER_KNOWN_CATALOG, CatalogScopeLocation, CompilerKnownCatalog, CompilerKnownDeclarationDescriptor,
+    CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownScopeKey,
 };
 
 use super::super::{
@@ -11,9 +10,7 @@ use super::super::{
     CompilerKnownSymbolRoleRegistry,
 };
 use super::lookup::{add_member_entry, build_member_indexes};
-use super::signature::{
-    CompilerKnownSignatureSymbols, allocate_signature_symbols, order_completion_children,
-};
+use super::signature::{CompilerKnownSignatureSymbols, allocate_signature_symbols, order_completion_children};
 use super::support::required_declaration_value;
 use super::validation::{resolve_declaration_symbol_kinds, validate_scope_id};
 use crate::allocator::SymbolIdAllocator;
@@ -25,10 +22,10 @@ use crate::record::{
 };
 use crate::relationship::{ModuleRelationships, RelationshipIndex};
 use crate::{
-    AnySymbolId, CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ExactSymbolId, MemberEntry,
-    MemberLookupIndex, MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey,
-    ModuleSymbolId, NamedTypeSymbolId, ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolKind,
-    SymbolName, SymbolOrigin, SymbolProvider, SymbolRootKey,
+    AnySymbolId, CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ExactSymbolId, MemberEntry, MemberLookupIndex,
+    MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, NamedTypeSymbolId,
+    ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolKind, SymbolName, SymbolOrigin, SymbolProvider,
+    SymbolRootKey,
 };
 
 const HEAP_STORAGE_POLICY_KEY: &str = "Heap";
@@ -138,10 +135,8 @@ pub struct CompilerKnownSymbolProvider {
     next_symbol_index: usize,
 }
 
-type DeclarationSymbolMaps = (
-    BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
-    BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-);
+type DeclarationSymbolMaps =
+    (BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>, BTreeMap<CompilerKnownDeclarationId, AnySymbolId>);
 
 struct BuiltCompilerKnownDeclarations {
     records: BTreeMap<SymbolId, CompilerKnownRecord>,
@@ -157,18 +152,13 @@ impl CompilerKnownSymbolProvider {
         Self::build_from_catalog(&COMPILER_KNOWN_CATALOG)
     }
 
-    fn build_from_catalog(
-        catalog: &'static CompilerKnownCatalog,
-    ) -> Result<Self, CompilerKnownSymbolBuildError> {
+    fn build_from_catalog(catalog: &'static CompilerKnownCatalog) -> Result<Self, CompilerKnownSymbolBuildError> {
         let mut allocator = SymbolIdAllocator::new();
 
         let environment_id = CompilerKnownEnvironmentSymbolId::from_symbol_id(allocator.next()?);
 
-        let BuiltCompilerKnownScopes {
-            scope_symbols,
-            modules,
-            module_members,
-        } = build_scopes(catalog, environment_id, &mut allocator)?;
+        let BuiltCompilerKnownScopes { scope_symbols, modules, module_members } =
+            build_scopes(catalog, environment_id, &mut allocator)?;
 
         let declaration_kinds = resolve_declaration_symbol_kinds(catalog)?;
 
@@ -177,12 +167,8 @@ impl CompilerKnownSymbolProvider {
 
         let declaration_keys = declaration_keys(catalog, &descriptor_symbols)?;
 
-        let signature_symbols = allocate_signature_symbols(
-            catalog,
-            &descriptor_symbols,
-            &declaration_keys,
-            &mut allocator,
-        )?;
+        let signature_symbols =
+            allocate_signature_symbols(catalog, &descriptor_symbols, &declaration_keys, &mut allocator)?;
 
         let declarations = build_declarations(
             catalog,
@@ -212,8 +198,7 @@ impl CompilerKnownSymbolProvider {
         let modules = modules
             .into_iter()
             .map(|module| {
-                let module_relationships =
-                    ModuleRelationships::new(module.id().into(), &relationships);
+                let module_relationships = ModuleRelationships::new(module.id().into(), &relationships);
 
                 module.with_relationships(module_relationships)
             })
@@ -226,36 +211,22 @@ impl CompilerKnownSymbolProvider {
         // of an independently mutable child map.
         let completion_children = relationships.clone().into_completion_children();
 
-        let mut completion_children =
-            order_completion_children(completion_children, signature_completion_children);
+        let mut completion_children = order_completion_children(completion_children, signature_completion_children);
 
-        let mut environment_children = modules
-            .records()
-            .iter()
-            .map(ModuleSymbol::id)
-            .map(Into::into)
-            .collect::<Vec<_>>();
+        let mut environment_children =
+            modules.records().iter().map(ModuleSymbol::id).map(Into::into).collect::<Vec<_>>();
 
-        environment_children.extend(
-            match completion_children.remove(&AnySymbolId::from(environment_id)) {
-                Some(children) => children,
-                None => Box::new([]),
-            },
-        );
+        environment_children.extend(match completion_children.remove(&AnySymbolId::from(environment_id)) {
+            Some(children) => children,
+            None => Box::new([]),
+        });
 
-        completion_children.insert(
-            environment_id.into(),
-            environment_children.into_boxed_slice(),
-        );
+        completion_children.insert(environment_id.into(), environment_children.into_boxed_slice());
 
         let symbol_keys = records
             .values()
             .map(|record| (record.key().clone(), record.id()))
-            .chain(
-                receivers
-                    .iter()
-                    .map(|receiver| (receiver.key().clone(), receiver.id().into())),
-            )
+            .chain(receivers.iter().map(|receiver| (receiver.key().clone(), receiver.id().into())))
             .collect();
 
         let receivers = TypedSymbolRecords::new(receivers, ReceiverParameterSymbol::id);
@@ -310,17 +281,12 @@ impl CompilerKnownSymbolProvider {
     }
 
     /// Returns the complete stable scope-key map for compilation infrastructure.
-    pub const fn scope_symbols(
-        &self,
-    ) -> &BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId> {
+    pub const fn scope_symbols(&self) -> &BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId> {
         &self.scope_symbols
     }
 
     /// Returns the exact ordinary symbol identity represented by a stable declaration key.
-    pub fn declaration_symbol<I: ExactSymbolId>(
-        &self,
-        key: &CompilerKnownDeclarationKey,
-    ) -> Option<I> {
+    pub fn declaration_symbol<I: ExactSymbolId>(&self, key: &CompilerKnownDeclarationKey) -> Option<I> {
         I::try_from_any(*self.declaration_symbols.get(key)?)
     }
 
@@ -332,18 +298,12 @@ impl CompilerKnownSymbolProvider {
     }
 
     /// Returns the compiler-known constant exposing one language target property.
-    pub fn target_property_symbol(
-        &self,
-        property: bray_target::TargetPropertyKind,
-    ) -> Option<ConstantSymbolId> {
+    pub fn target_property_symbol(&self, property: bray_target::TargetPropertyKind) -> Option<ConstantSymbolId> {
         self.target_properties.get(&property).copied()
     }
 
     /// Returns the language target property exposed by a compiler-known constant.
-    pub fn symbol_target_property(
-        &self,
-        symbol: ConstantSymbolId,
-    ) -> Option<bray_target::TargetPropertyKind> {
+    pub fn symbol_target_property(&self, symbol: ConstantSymbolId) -> Option<bray_target::TargetPropertyKind> {
         self.symbol_target_properties.get(&symbol).copied()
     }
 
@@ -418,30 +378,20 @@ impl CompilerKnownSymbolProvider {
     }
 
     pub(crate) fn completion_children(&self, symbol: AnySymbolId) -> &[AnySymbolId] {
-        self.completion_children
-            .get(&symbol)
-            .map_or(&[], Box::as_ref)
+        self.completion_children.get(&symbol).map_or(&[], Box::as_ref)
     }
 
     pub(crate) fn receivers(&self) -> Vec<ReceiverParameterSymbol> {
         self.receivers.records().to_vec()
     }
 
-    pub(in crate::compiler_known) fn declaration_id(
-        &self,
-        symbol: AnySymbolId,
-    ) -> Option<CompilerKnownDeclarationId> {
-        self.declaration_descriptors
-            .get(&symbol.symbol_id())
-            .copied()
+    pub(in crate::compiler_known) fn declaration_id(&self, symbol: AnySymbolId) -> Option<CompilerKnownDeclarationId> {
+        self.declaration_descriptors.get(&symbol.symbol_id()).copied()
     }
 }
 
 impl SymbolProvider<CompilerKnownEnvironmentSymbolId> for CompilerKnownSymbolProvider {
-    fn symbol(
-        &self,
-        id: CompilerKnownEnvironmentSymbolId,
-    ) -> Option<&CompilerKnownEnvironmentSymbol> {
+    fn symbol(&self, id: CompilerKnownEnvironmentSymbolId) -> Option<&CompilerKnownEnvironmentSymbol> {
         (self.environment.id() == id).then_some(&self.environment)
     }
 }
@@ -480,27 +430,19 @@ fn build_scopes(
         match scope.location() {
             CatalogScopeLocation::Ambient => {
                 if has_ambient {
-                    return Err(CompilerKnownSymbolBuildError::DuplicateAmbientScope {
-                        duplicate: scope.id(),
-                    });
+                    return Err(CompilerKnownSymbolBuildError::DuplicateAmbientScope { duplicate: scope.id() });
                 }
 
                 has_ambient = true;
 
-                scope_symbols.insert(
-                    scope.key().clone(),
-                    CompilerKnownScopeSymbolId::Environment(environment),
-                );
+                scope_symbols.insert(scope.key().clone(), CompilerKnownScopeSymbolId::Environment(environment));
             }
             CatalogScopeLocation::Module(path) => {
                 let segments = path.segments().collect::<Vec<_>>();
 
                 for length in 1..=segments.len() {
-                    let Some(path) = ModulePathKey::try_new(segments[..length].iter().copied())
-                    else {
-                        return Err(CompilerKnownSymbolBuildError::InvalidModulePath {
-                            scope: scope.id(),
-                        });
+                    let Some(path) = ModulePathKey::try_new(segments[..length].iter().copied()) else {
+                        return Err(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() });
                     };
 
                     module_paths.insert(path);
@@ -560,15 +502,12 @@ fn build_scopes(
             None => return Err(CompilerKnownSymbolBuildError::InvalidModuleHierarchy),
         };
 
-        module_members
-            .entry(owner)
-            .or_insert_with(Vec::new)
-            .push(MemberEntry::new(
-                module.id().into(),
-                name,
-                MemberVisibility::Public,
-                MemberValidity::Valid,
-            ));
+        module_members.entry(owner).or_insert_with(Vec::new).push(MemberEntry::new(
+            module.id().into(),
+            name,
+            MemberVisibility::Public,
+            MemberValidity::Valid,
+        ));
     }
 
     for scope in catalog.compiler_known_scopes() {
@@ -589,11 +528,7 @@ fn build_scopes(
         scope_symbols.insert(scope.key().clone(), symbol);
     }
 
-    Ok(BuiltCompilerKnownScopes {
-        scope_symbols,
-        modules,
-        module_members,
-    })
+    Ok(BuiltCompilerKnownScopes { scope_symbols, modules, module_members })
 }
 
 fn allocate_declarations(
@@ -610,9 +545,7 @@ fn allocate_declarations(
         let raw_id = allocator.next()?;
 
         let Some(symbol) = declaration_symbol_id(raw_id, kind) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         };
 
         stable_symbols.insert(descriptor.key().clone(), symbol);
@@ -631,12 +564,8 @@ fn declaration_keys(
     for descriptor in catalog.compiler_known_declarations() {
         let symbol = required_declaration_value(descriptor_symbols, descriptor.id())?;
 
-        let Some(key) =
-            SymbolKey::compiler_known_declaration(descriptor.key().clone(), symbol.kind())
-        else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+        let Some(key) = SymbolKey::compiler_known_declaration(descriptor.key().clone(), symbol.kind()) else {
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         };
 
         keys.insert(descriptor.id(), key);
@@ -683,9 +612,7 @@ fn build_declarations(
         };
 
         let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         };
 
         let surface_matches = surface.kind() == descriptor.kind()
@@ -693,9 +620,7 @@ fn build_declarations(
                 && surface.kind() == bray_compiler_known::CatalogDeclarationKind::Predicate;
 
         if !surface_matches || stable_symbols.get(descriptor.key()) != Some(&symbol) {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface {
-                declaration: descriptor.id(),
-            });
+            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         }
 
         relationships.add_symbol(symbol, owner);
@@ -713,13 +638,7 @@ fn build_declarations(
         identities.push((
             descriptor.id(),
             symbol,
-            DeclarationSymbolIdentity::compiler_known(
-                key,
-                owner,
-                descriptor.id(),
-                descriptor.surface(),
-                origin,
-            ),
+            DeclarationSymbolIdentity::compiler_known(key, owner, descriptor.id(), descriptor.surface(), origin),
         ));
     }
 
@@ -787,10 +706,7 @@ fn declaration_owner(
         CompilerKnownDeclarationOwner::Declaration(owner) => declarations
             .get(&owner)
             .copied()
-            .ok_or(CompilerKnownSymbolBuildError::MissingDeclarationOwner {
-                declaration: descriptor.id(),
-                owner,
-            }),
+            .ok_or(CompilerKnownSymbolBuildError::MissingDeclarationOwner { declaration: descriptor.id(), owner }),
     }
 }
 
@@ -801,12 +717,10 @@ mod tests {
     use bray_compiler_known::COMPILER_KNOWN_CATALOG;
     use bray_target::TargetPropertyKind;
 
-    use crate::compiler_known::test_support::{
-        build_provider, declaration_key, scope_key, struct_id,
-    };
+    use crate::compiler_known::test_support::{build_provider, declaration_key, scope_key, struct_id};
     use crate::{
-        CallablePosition, CompilerKnownScopeSymbolId, FunctionSymbolId, StructSymbolId, SymbolKind,
-        SymbolOrigin, SymbolProvider, TrustedCapabilitySymbolId, UnionPayloadFieldSymbolId,
+        CallablePosition, CompilerKnownScopeSymbolId, FunctionSymbolId, StructSymbolId, SymbolKind, SymbolOrigin,
+        SymbolProvider, TrustedCapabilitySymbolId, UnionPayloadFieldSymbolId,
     };
 
     #[test]
@@ -833,45 +747,27 @@ mod tests {
 
         assert_eq!(
             provider.scope_symbol(&ambient),
-            Some(CompilerKnownScopeSymbolId::Environment(
-                provider.environment().id()
-            ))
+            Some(CompilerKnownScopeSymbolId::Environment(provider.environment().id()))
         );
 
         assert_eq!(provider.scope_symbol(&scope_key("Missing")), None);
 
-        assert_eq!(
-            provider.scope_symbols().len(),
-            COMPILER_KNOWN_CATALOG.compiler_known_scopes().len()
-        );
+        assert_eq!(provider.scope_symbols().len(), COMPILER_KNOWN_CATALOG.compiler_known_scopes().len());
 
         let bool_key = declaration_key("Bool");
 
         assert!(provider.semantic_key::<StructSymbolId>(&bool_key).is_some());
         assert_eq!(provider.semantic_key::<FunctionSymbolId>(&bool_key), None);
 
-        assert_eq!(
-            provider.declaration_symbol::<StructSymbolId>(&declaration_key("Missing")),
-            None
-        );
+        assert_eq!(provider.declaration_symbol::<StructSymbolId>(&declaration_key("Missing")), None);
 
         let raw_memory = declaration_key("RawMemoryCapability");
 
-        assert!(
-            provider
-                .declaration_symbol::<TrustedCapabilitySymbolId>(&raw_memory)
-                .is_some()
-        );
+        assert!(provider.declaration_symbol::<TrustedCapabilitySymbolId>(&raw_memory).is_some());
 
-        assert_eq!(
-            provider.declaration_symbol::<crate::PredicateSymbolId>(&raw_memory),
-            None
-        );
+        assert_eq!(provider.declaration_symbol::<crate::PredicateSymbolId>(&raw_memory), None);
 
-        assert_eq!(
-            provider.declaration_symbols().len(),
-            COMPILER_KNOWN_CATALOG.compiler_known_declarations().len()
-        );
+        assert_eq!(provider.declaration_symbols().len(), COMPILER_KNOWN_CATALOG.compiler_known_declarations().len());
     }
 
     #[test]
@@ -889,8 +785,7 @@ mod tests {
             panic!("Bool struct record must resolve");
         };
 
-        let Some(raw_pointer) = SymbolProvider::<StructSymbolId>::symbol(&provider, raw_pointer_id)
-        else {
+        let Some(raw_pointer) = SymbolProvider::<StructSymbolId>::symbol(&provider, raw_pointer_id) else {
             panic!("RawPointer struct record must resolve");
         };
 
@@ -902,21 +797,15 @@ mod tests {
         assert!(bool_symbol.compiler_known_surface().is_some());
         assert!(provider.environment().structures().contains(&bool_id));
 
-        let module_ids = provider
-            .modules()
-            .iter()
-            .map(|module| module.id())
-            .collect::<Vec<_>>();
+        let module_ids = provider.modules().iter().map(|module| module.id()).collect::<Vec<_>>();
 
         assert_eq!(provider.environment().modules(), module_ids);
 
-        let Some(function_id) = provider.declaration_symbol::<FunctionSymbolId>(&memory_copy_key)
-        else {
+        let Some(function_id) = provider.declaration_symbol::<FunctionSymbolId>(&memory_copy_key) else {
             panic!("MemoryCopy must have a symbol");
         };
 
-        let Some(memory_copy) = SymbolProvider::<FunctionSymbolId>::symbol(&provider, function_id)
-        else {
+        let Some(memory_copy) = SymbolProvider::<FunctionSymbolId>::symbol(&provider, function_id) else {
             panic!("MemoryCopy function record must resolve");
         };
 
@@ -924,15 +813,11 @@ mod tests {
 
         let error_field_key = declaration_key("ResultVariant1ErrorError");
 
-        let Some(error_field_id) =
-            provider.declaration_symbol::<UnionPayloadFieldSymbolId>(&error_field_key)
-        else {
+        let Some(error_field_id) = provider.declaration_symbol::<UnionPayloadFieldSymbolId>(&error_field_key) else {
             panic!("Result.Error payload field must have a symbol");
         };
 
-        let Some(error_field) =
-            SymbolProvider::<UnionPayloadFieldSymbolId>::symbol(&provider, error_field_id)
-        else {
+        let Some(error_field) = SymbolProvider::<UnionPayloadFieldSymbolId>::symbol(&provider, error_field_id) else {
             panic!("Result.Error payload field record must resolve");
         };
 
@@ -982,9 +867,7 @@ mod tests {
         for &property in TargetPropertyKind::ALL {
             let symbol = provider
                 .target_property_symbol(property)
-                .unwrap_or_else(|| {
-                    panic!("target property must have a compiler-known symbol: {property:?}")
-                });
+                .unwrap_or_else(|| panic!("target property must have a compiler-known symbol: {property:?}"));
 
             assert!(symbols.insert(symbol));
             assert_eq!(provider.symbol_target_property(symbol), Some(property));

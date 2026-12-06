@@ -77,8 +77,10 @@ impl StorageOrigin {
 impl StorageTarget {
     /// Whether the referent belongs to a private output awaiting publication.
     pub fn is_staged(&self) -> bool {
-        matches!(self.origin, StorageOrigin::Returned { staged: true, .. }
-            | StorageOrigin::Allocation { staged: true, .. })
+        matches!(
+            self.origin,
+            StorageOrigin::Returned { staged: true, .. } | StorageOrigin::Allocation { staged: true, .. }
+        )
     }
 
     /// Promotes a private producer target to its committed incarnation.
@@ -98,29 +100,15 @@ impl StorageTarget {
                 !self.previous
                     && root.is_static()
                     && (selection.is_some() == matches!(root, bray_symbols::DependencySubjectRoot::StaticInstance(..)))
-                    && projections
-                        .iter()
-                        .all(|projection| projection.is_valid_for(unit))
+                    && projections.iter().all(|projection| projection.is_valid_for(unit))
             }
-            StorageOrigin::Storage(path) => {
-                path.is_valid_for(unit)
+            StorageOrigin::Storage(path) => path.is_valid_for(unit),
+            StorageOrigin::Allocation { allocation, projections, .. } => {
+                allocation.is_valid_for(unit) && projections.iter().all(|projection| projection.is_valid_for(unit))
             }
-            StorageOrigin::Allocation { allocation, projections, .. } => allocation.is_valid_for(unit)
-                && projections.iter().all(|projection| projection.is_valid_for(unit)),
-            StorageOrigin::Entry {
-                reference,
-                projections,
-                ..
-            }
-            | StorageOrigin::Returned {
-                reference,
-                projections,
-                ..
-            } => {
-                reference.is_valid_for(unit)
-                    && projections
-                        .iter()
-                        .all(|projection| projection.is_valid_for(unit))
+            StorageOrigin::Entry { reference, projections, .. }
+            | StorageOrigin::Returned { reference, projections, .. } => {
+                reference.is_valid_for(unit) && projections.iter().all(|projection| projection.is_valid_for(unit))
             }
         }
     }
@@ -146,30 +134,23 @@ impl StorageTarget {
             {
                 StorageMutationScope::Invocation
             }
-            StorageOrigin::Entry {
-                reference,
-                layer: 1,
-                projections,
-                            ..
-            } if reference.projections.is_empty()
-                && StoragePath::inline_projections(projections)
-                && matches!(
-                    storage.identity(reference.root),
-                    Some(
-                        crate::StorageIdentity::Parameter(_)
-                            | crate::StorageIdentity::Receiver(_)
-                            | crate::StorageIdentity::AnonymousParameter(_)
+            StorageOrigin::Entry { reference, layer: 1, projections, .. }
+                if reference.projections.is_empty()
+                    && StoragePath::inline_projections(projections)
+                    && matches!(
+                        storage.identity(reference.root),
+                        Some(
+                            crate::StorageIdentity::Parameter(_)
+                                | crate::StorageIdentity::Receiver(_)
+                                | crate::StorageIdentity::AnonymousParameter(_)
+                        )
                     )
-                )
-                && storage.storage_type(reference.root).is_some_and(|ty| {
-                    matches!(
-                        values.type_data(ty),
-                        bray_symbols::TypeData::Borrow {
-                            kind: bray_symbols::BorrowKind::Mutable,
-                            ..
-                        }
-                    )
-                }) =>
+                    && storage.storage_type(reference.root).is_some_and(|ty| {
+                        matches!(
+                            values.type_data(ty),
+                            bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
+                        )
+                    }) =>
             {
                 StorageMutationScope::Inputs
             }
@@ -186,13 +167,8 @@ impl StorageTarget {
 
         match &self.origin {
             StorageOrigin::Storage(path) if path.is_inline() => Some(path.clone()),
-            StorageOrigin::Entry {
-                reference,
-                layer: 1,
-                projections,
-                            ..
-            } if reference.projections.is_empty()
-                && StoragePath::inline_projections(projections) =>
+            StorageOrigin::Entry { reference, layer: 1, projections, .. }
+                if reference.projections.is_empty() && StoragePath::inline_projections(projections) =>
             {
                 Some(StoragePath {
                     root: reference.root,
@@ -219,10 +195,12 @@ impl StorageTarget {
 
         let path = self.inline_state_path()?;
 
-        Some(path.access_id(storage).map_or(
-            crate::BoundDependencySubject::Storage(path.root),
-            crate::BoundDependencySubject::StorageAccess,
-        ))
+        Some(
+            path.access_id(storage).map_or(
+                crate::BoundDependencySubject::Storage(path.root),
+                crate::BoundDependencySubject::StorageAccess,
+            ),
+        )
     }
 
     /// Identifies one current value slot.
@@ -244,30 +222,21 @@ impl StorageTarget {
     pub fn is_exact(&self) -> bool {
         !self.previous
             && match &self.origin {
-                StorageOrigin::Entry {
-                    reference,
-                    projections,
-                    ..
-                } => {
-                    reference.is_exact()
-                        && projections.iter().all(|projection| projection.is_exact())
+                StorageOrigin::Entry { reference, projections, .. } => {
+                    reference.is_exact() && projections.iter().all(|projection| projection.is_exact())
                 }
-                StorageOrigin::Returned {
-                    reference,
-                    projections,
-                    ..
-                } => {
-                    reference.is_exact()
-                        && projections.iter().all(|projection| projection.is_exact())
+                StorageOrigin::Returned { reference, projections, .. } => {
+                    reference.is_exact() && projections.iter().all(|projection| projection.is_exact())
                 }
                 StorageOrigin::BackingRegion => false,
-                StorageOrigin::Storage(place) => {
-                    place.is_exact()
+                StorageOrigin::Storage(place) => place.is_exact(),
+                StorageOrigin::Allocation { allocation, projections, .. } => {
+                    allocation.is_exact() && projections.iter().all(|projection| projection.is_exact())
                 }
-                StorageOrigin::Allocation { allocation, projections, .. } => allocation.is_exact()
-                    && projections.iter().all(|projection| projection.is_exact()),
-                StorageOrigin::Static { root, projections, .. } => matches!(root, bray_symbols::DependencySubjectRoot::StaticInstance(..))
-                    && projections.iter().all(|projection| projection.is_exact()),
+                StorageOrigin::Static { root, projections, .. } => {
+                    matches!(root, bray_symbols::DependencySubjectRoot::StaticInstance(..))
+                        && projections.iter().all(|projection| projection.is_exact())
+                }
             }
     }
 
@@ -281,15 +250,12 @@ impl StorageTarget {
 
         match &self.origin {
             StorageOrigin::Storage(place) => Some(place.clone()),
-            StorageOrigin::Entry {
-                reference,
-                projections,
-                layer: 1,
-                            ..
-            } if reference.projections.is_empty() => Some(StoragePath {
-                root: reference.root,
-                projections: projections.clone(),
-            }),
+            StorageOrigin::Entry { reference, projections, layer: 1, .. } if reference.projections.is_empty() => {
+                Some(StoragePath {
+                    root: reference.root,
+                    projections: projections.clone(),
+                })
+            }
             _ => None,
         }
     }
@@ -304,11 +270,15 @@ impl StorageTarget {
 
         match &self.origin {
             StorageOrigin::Storage(path) => Some(path.clone()),
-            StorageOrigin::Entry { reference, layer: 1, kind: bray_symbols::DependencyReferenceKind::Borrow, projections }
-                if reference.projections.is_empty() => Some(StoragePath {
-                    root: reference.root,
-                    projections: projections.clone(),
-                }),
+            StorageOrigin::Entry {
+                reference,
+                layer: 1,
+                kind: bray_symbols::DependencyReferenceKind::Borrow,
+                projections,
+            } if reference.projections.is_empty() => Some(StoragePath {
+                root: reference.root,
+                projections: projections.clone(),
+            }),
             _ => None,
         }
     }
@@ -338,15 +308,12 @@ impl StorageTarget {
 
         match &mut region.origin {
             StorageOrigin::BackingRegion => return None,
-            StorageOrigin::Returned {
-                projections: path, ..
-            } | StorageOrigin::Allocation { projections: path, .. } => *path = projections[..boundary.unwrap_or(0)].into(),
-            StorageOrigin::Entry {
-                projections: path, ..
+            StorageOrigin::Returned { projections: path, .. } | StorageOrigin::Allocation { projections: path, .. } => {
+                *path = projections[..boundary.unwrap_or(0)].into()
             }
-            | StorageOrigin::Static {
-                projections: path, ..
-            } => *path = projections[..boundary?].into(),
+            StorageOrigin::Entry { projections: path, .. } | StorageOrigin::Static { projections: path, .. } => {
+                *path = projections[..boundary?].into()
+            }
             StorageOrigin::Storage(place) => place.projections = projections[..boundary?].into(),
         }
 
@@ -396,17 +363,15 @@ impl StorageTarget {
                     reference: left,
                     layer: left_layer,
                     projections: left_path,
-                                    ..
+                    ..
                 },
                 StorageOrigin::Entry {
                     reference: right,
                     layer: right_layer,
                     projections: right_path,
-                                    ..
+                    ..
                 },
-            ) if left == right && left_layer == right_layer => {
-                region_relationship(left_path, right_path)
-            }
+            ) if left == right && left_layer == right_layer => region_relationship(left_path, right_path),
             (
                 StorageOrigin::Returned {
                     reference: left,
@@ -432,21 +397,26 @@ impl StorageTarget {
                 StorageRelationship::PotentiallyOverlapping
             }
             (
-                StorageOrigin::Static {
-                    root: left,
-                    projections: left_path,
-                    ..
-                },
-                StorageOrigin::Static {
-                    root: right,
-                    projections: right_path,
-                    ..
-                },
+                StorageOrigin::Static { root: left, projections: left_path, .. },
+                StorageOrigin::Static { root: right, projections: right_path, .. },
             ) if left == right => region_relationship(left_path, right_path),
-            (StorageOrigin::Allocation { allocation: left, projections: left_path, staged: left_stage },
-                StorageOrigin::Allocation { allocation: right, projections: right_path, staged: right_stage }) => {
-                if left == right && left_stage == right_stage { region_relationship(left_path, right_path) }
-                else { StorageRelationship::Disjoint }
+            (
+                StorageOrigin::Allocation {
+                    allocation: left,
+                    projections: left_path,
+                    staged: left_stage,
+                },
+                StorageOrigin::Allocation {
+                    allocation: right,
+                    projections: right_path,
+                    staged: right_stage,
+                },
+            ) => {
+                if left == right && left_stage == right_stage {
+                    region_relationship(left_path, right_path)
+                } else {
+                    StorageRelationship::Disjoint
+                }
             }
             (StorageOrigin::Storage(left), StorageOrigin::Storage(right)) => {
                 if left.root != right.root {
@@ -479,18 +449,26 @@ impl StorageTarget {
             (None, None) => false,
         };
 
-        if overlapping && region_relationship(self.projections(), other.projections()) != StorageRelationship::Disjoint {
+        if overlapping && region_relationship(self.projections(), other.projections()) != StorageRelationship::Disjoint
+        {
             StorageRelationship::PotentiallyOverlapping
         } else {
             StorageRelationship::Disjoint
         }
     }
 
-    fn static_selection<'a>(&'a self, slots: &'a [crate::StorageIdentity]) -> Option<&'a bray_symbols::StaticReferenceSelection> {
+    fn static_selection<'a>(
+        &'a self,
+        slots: &'a [crate::StorageIdentity],
+    ) -> Option<&'a bray_symbols::StaticReferenceSelection> {
         match &self.origin {
             StorageOrigin::Static { selection, .. } => selection.as_deref(),
             StorageOrigin::Storage(path) => {
-                let crate::StorageIdentity::Static(selection) = slots.get(usize::try_from(path.root.ordinal()).ok()?)? else { return None; };
+                let crate::StorageIdentity::Static(selection) =
+                    slots.get(usize::try_from(path.root.ordinal()).ok()?)?
+                else {
+                    return None;
+                };
 
                 Some(selection.as_ref())
             }
@@ -500,9 +478,12 @@ impl StorageTarget {
 
     fn bounds_static(&self, selection: &bray_symbols::StaticReferenceSelection) -> bool {
         match &self.origin {
-            StorageOrigin::Static { root: bray_symbols::DependencySubjectRoot::ProductStatic(declaration)
-                | bray_symbols::DependencySubjectRoot::ExactThreadStatic(declaration), .. } =>
-                selection.template().declaration() == *declaration,
+            StorageOrigin::Static {
+                root:
+                    bray_symbols::DependencySubjectRoot::ProductStatic(declaration)
+                    | bray_symbols::DependencySubjectRoot::ExactThreadStatic(declaration),
+                ..
+            } => selection.template().declaration() == *declaration,
             _ => false,
         }
     }
@@ -519,13 +500,10 @@ impl StorageTarget {
                     reference: left,
                     layer: left_layer,
                     projections: prefix,
-                                    ..
+                    ..
                 },
                 StorageOrigin::Entry {
-                    reference: right,
-                    layer: right_layer,
-                    projections,
-                                    ..
+                    reference: right, layer: right_layer, projections, ..
                 },
             ) => left == right && left_layer == right_layer && projections.starts_with(prefix),
             (
@@ -533,22 +511,14 @@ impl StorageTarget {
                 StorageOrigin::Returned { reference: right, projections, .. },
             ) => left == right && projections.starts_with(prefix),
             (StorageOrigin::BackingRegion, StorageOrigin::BackingRegion) => true,
-            (StorageOrigin::Allocation { allocation: left, projections: prefix, .. },
-                StorageOrigin::Allocation { allocation: right, projections, .. }) => left == right && projections.starts_with(prefix),
-            (StorageOrigin::Storage(left), StorageOrigin::Storage(right)) => {
-                left.contains(right)
-            }
             (
-                StorageOrigin::Static {
-                    root: left,
-                    projections: prefix,
-                    ..
-                },
-                StorageOrigin::Static {
-                    root: right,
-                    projections,
-                    ..
-                },
+                StorageOrigin::Allocation { allocation: left, projections: prefix, .. },
+                StorageOrigin::Allocation { allocation: right, projections, .. },
+            ) => left == right && projections.starts_with(prefix),
+            (StorageOrigin::Storage(left), StorageOrigin::Storage(right)) => left.contains(right),
+            (
+                StorageOrigin::Static { root: left, projections: prefix, .. },
+                StorageOrigin::Static { root: right, projections, .. },
             ) => left == right && projections.starts_with(prefix),
             _ => false,
         }
@@ -565,10 +535,12 @@ impl StorageTarget {
         let mut prefix = self.clone();
 
         match &mut prefix.origin {
-            StorageOrigin::BackingRegion => {},
+            StorageOrigin::BackingRegion => {}
             StorageOrigin::Storage(path) => path.projections = path.projections[..length].into(),
-            StorageOrigin::Entry { projections, .. } | StorageOrigin::Returned { projections, .. }
-            | StorageOrigin::Allocation { projections, .. } | StorageOrigin::Static { projections, .. } => {
+            StorageOrigin::Entry { projections, .. }
+            | StorageOrigin::Returned { projections, .. }
+            | StorageOrigin::Allocation { projections, .. }
+            | StorageOrigin::Static { projections, .. } => {
                 *projections = projections[..length].into();
             }
         }
@@ -578,8 +550,7 @@ impl StorageTarget {
 
     /// Derives components while preserving the original reference identity and epoch.
     pub fn project(&self, projections: &[StorageProjection]) -> Self {
-        let append =
-            |prefix: &[StorageProjection]| prefix.iter().chain(projections).copied().collect();
+        let append = |prefix: &[StorageProjection]| prefix.iter().chain(projections).copied().collect();
 
         let path = |place: &StoragePath| StoragePath {
             root: place.root,
@@ -587,23 +558,14 @@ impl StorageTarget {
         };
 
         let origin = match &self.origin {
-            StorageOrigin::Entry {
-                reference,
-                layer,
-                kind,
-                projections: prefix,
-            } => StorageOrigin::Entry {
+            StorageOrigin::Entry { reference, layer, kind, projections: prefix } => StorageOrigin::Entry {
                 // The original reference identity survives later assignments to its source slot.
                 reference: reference.clone(),
                 layer: *layer,
                 kind: *kind,
                 projections: append(prefix),
             },
-            StorageOrigin::Returned {
-                reference,
-                projections: prefix,
-                staged,
-            } => StorageOrigin::Returned {
+            StorageOrigin::Returned { reference, projections: prefix, staged } => StorageOrigin::Returned {
                 reference: reference.clone(),
                 projections: append(prefix),
                 staged: *staged,
@@ -611,35 +573,25 @@ impl StorageTarget {
             StorageOrigin::BackingRegion => StorageOrigin::BackingRegion,
             StorageOrigin::Storage(place) => StorageOrigin::Storage(path(place)),
             StorageOrigin::Allocation { allocation, projections: prefix, staged } => StorageOrigin::Allocation {
-                allocation: allocation.clone(), projections: append(prefix), staged: *staged,
+                allocation: allocation.clone(),
+                projections: append(prefix),
+                staged: *staged,
             },
-            StorageOrigin::Static {
-                root,
-                projections: prefix,
-                selection,
-            } => StorageOrigin::Static {
+            StorageOrigin::Static { root, projections: prefix, selection } => StorageOrigin::Static {
                 root: *root,
                 projections: append(prefix),
                 selection: selection.clone(),
             },
         };
 
-        Self {
-            origin,
-            previous: self.previous,
-        }
+        Self { origin, previous: self.previous }
     }
 }
 
-fn region_relationship(
-    left: &[StorageProjection],
-    right: &[StorageProjection],
-) -> crate::StorageRelationship {
+fn region_relationship(left: &[StorageProjection], right: &[StorageProjection]) -> crate::StorageRelationship {
     // An owned target is another allocation. Its bytes do not overlap the owner header.
-    let boundary = |path: &[StorageProjection]| {
-        path.iter()
-            .rposition(|projection| *projection == StorageProjection::OwnedTarget)
-    };
+    let boundary =
+        |path: &[StorageProjection]| path.iter().rposition(|projection| *projection == StorageProjection::OwnedTarget);
 
     if boundary(left) != boundary(right) {
         return crate::StorageRelationship::Disjoint;
@@ -651,9 +603,7 @@ fn region_relationship(
 #[cfg(test)]
 mod tests {
     use super::{StorageOrigin, StorageTarget};
-    use crate::{
-        BoundUnitId, StorageIdentityId, StoragePath, StorageProjection, StorageRelationship,
-    };
+    use crate::{BoundUnitId, StorageIdentityId, StoragePath, StorageProjection, StorageRelationship};
     use bray_symbols::SymbolOrdinal;
 
     fn slot(index: u32) -> StoragePath {
@@ -668,17 +618,22 @@ mod tests {
         let borrowed = StorageTarget {
             previous: false,
             origin: StorageOrigin::entry(reference.clone(), bray_symbols::DependencyReferenceKind::Borrow),
-        }.project(&[component]);
+        }
+        .project(&[component]);
 
         let address = StorageTarget {
             previous: false,
             origin: StorageOrigin::entry(reference.clone(), bray_symbols::DependencyReferenceKind::Address),
-        }.project(&[component]);
+        }
+        .project(&[component]);
 
-        assert_eq!(borrowed.value_observation_path(), Some(StoragePath {
-            root: reference.root,
-            projections: [component].into(),
-        }));
+        assert_eq!(
+            borrowed.value_observation_path(),
+            Some(StoragePath {
+                root: reference.root,
+                projections: [component].into(),
+            })
+        );
 
         assert!(address.value_observation_path().is_none());
         assert_eq!(borrowed.relationship(&address), StorageRelationship::Identical);
@@ -686,10 +641,13 @@ mod tests {
 
         let nested = StorageTarget {
             previous: false,
-            origin: StorageOrigin::entry(StoragePath {
-                root: reference.root,
-                projections: [StorageProjection::NullableValue].into(),
-            }, bray_symbols::DependencyReferenceKind::Borrow),
+            origin: StorageOrigin::entry(
+                StoragePath {
+                    root: reference.root,
+                    projections: [StorageProjection::NullableValue].into(),
+                },
+                bray_symbols::DependencyReferenceKind::Borrow,
+            ),
         };
 
         // The descriptor's current slot can be overwritten after entry. It
@@ -712,10 +670,7 @@ mod tests {
         assert!(left.is_exact());
         assert!(left.storage_path().is_none());
 
-        assert_eq!(
-            left.relationship(&right),
-            StorageRelationship::PotentiallyOverlapping
-        );
+        assert_eq!(left.relationship(&right), StorageRelationship::PotentiallyOverlapping);
 
         assert!(!left.contains(&right));
     }
@@ -729,10 +684,7 @@ mod tests {
 
         let projected = current.project(&[StorageProjection::TupleElement(SymbolOrdinal::new(1))]);
 
-        let previous = StorageTarget {
-            previous: true,
-            ..current.clone()
-        };
+        let previous = StorageTarget { previous: true, ..current.clone() };
 
         let second_layer = StorageTarget {
             previous: false,
@@ -748,11 +700,7 @@ mod tests {
         assert!(projected.is_exact());
 
         assert_eq!(
-            projected
-                .observation_path()
-                .expect("fixture `observation_path` call must succeed")
-                .projections
-                .as_ref(),
+            projected.observation_path().expect("fixture `observation_path` call must succeed").projections.as_ref(),
             &[StorageProjection::TupleElement(SymbolOrdinal::new(1))]
         );
 
@@ -819,10 +767,7 @@ mod tests {
         assert_eq!(payload.allocation_region(), Some(payload.clone()));
         assert_eq!(root.relationship(&thread), StorageRelationship::Disjoint);
 
-        assert_eq!(
-            root.relationship(&StorageTarget::storage(slot(0))),
-            StorageRelationship::Disjoint
-        );
+        assert_eq!(root.relationship(&StorageTarget::storage(slot(0))), StorageRelationship::Disjoint);
 
         assert_eq!(root.relationship(&payload), StorageRelationship::Disjoint);
 
@@ -831,10 +776,7 @@ mod tests {
             origin: StorageOrigin::entry(slot(0), bray_symbols::DependencyReferenceKind::Address),
         };
 
-        assert_eq!(
-            root.relationship(&borrowed),
-            StorageRelationship::PotentiallyOverlapping
-        );
+        assert_eq!(root.relationship(&borrowed), StorageRelationship::PotentiallyOverlapping);
     }
 
     #[test]
@@ -843,7 +785,11 @@ mod tests {
 
         let origins = [
             StorageOrigin::Storage(path.clone()),
-            StorageOrigin::Allocation { allocation: path.clone(), projections: [].into(), staged: false },
+            StorageOrigin::Allocation {
+                allocation: path.clone(),
+                projections: [].into(),
+                staged: false,
+            },
             StorageOrigin::entry(path.clone(), bray_symbols::DependencyReferenceKind::Address),
             StorageOrigin::Returned {
                 reference: path,
@@ -854,19 +800,12 @@ mod tests {
 
         for origin in origins {
             for previous in [false, true] {
-                let header = StorageTarget {
-                    origin: origin.clone(),
-                    previous,
-                };
+                let header = StorageTarget { origin: origin.clone(), previous };
 
-                let payload = header.project(&[
-                    StorageProjection::OwnedTarget,
-                    StorageProjection::TupleElement(SymbolOrdinal::new(1)),
-                ]);
+                let payload = header
+                    .project(&[StorageProjection::OwnedTarget, StorageProjection::TupleElement(SymbolOrdinal::new(1))]);
 
-                let region = payload
-                    .allocation_region()
-                    .expect("fixture `allocation_region` call must succeed");
+                let region = payload.allocation_region().expect("fixture `allocation_region` call must succeed");
 
                 assert_eq!(region, header.project(&[StorageProjection::OwnedTarget]));
                 assert_eq!(region.previous, previous);

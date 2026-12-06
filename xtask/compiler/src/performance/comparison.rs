@@ -1,16 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::model::{
-    ArtifactComparison, ArtifactKind, ChangeAssessment, ComparisonReport,
-    CompilationComparisonReport, CompilationLanguage, MetricComparison, Observation,
-    ObservationComparison, ObservationComparisonReport, PeerComparison, PerformanceReport,
-    SCHEMA_REVISION, WorkloadComparison,
+    ArtifactComparison, ArtifactKind, ChangeAssessment, ComparisonReport, CompilationComparisonReport,
+    CompilationLanguage, MetricComparison, Observation, ObservationComparison, ObservationComparisonReport,
+    PeerComparison, PerformanceReport, SCHEMA_REVISION, WorkloadComparison,
 };
 
-pub(super) fn compare(
-    baseline: &PerformanceReport,
-    candidate: &PerformanceReport,
-) -> Result<ComparisonReport, String> {
+pub(super) fn compare(baseline: &PerformanceReport, candidate: &PerformanceReport) -> Result<ComparisonReport, String> {
     super::validation::validate_measurements(baseline)?;
     super::validation::validate_measurements(candidate)?;
 
@@ -22,11 +18,8 @@ pub(super) fn compare(
         "application compilation",
     )?;
 
-    let library_compilation = compare_compilation(
-        &baseline.library_compilation,
-        &candidate.library_compilation,
-        "library compilation",
-    )?;
+    let library_compilation =
+        compare_compilation(&baseline.library_compilation, &candidate.library_compilation, "library compilation")?;
 
     if baseline.workloads.len() != candidate.workloads.len() {
         return Err("baseline and candidate workload counts differ".to_owned());
@@ -46,48 +39,31 @@ pub(super) fn compare(
             || baseline_workload.scale != candidate_workload.scale
             || baseline_workload.units != candidate_workload.units
             || baseline_workload.expected_output_sha256 != candidate_workload.expected_output_sha256
-            || baseline_workload.process_execution.scope
-                != candidate_workload.process_execution.scope
+            || baseline_workload.process_execution.scope != candidate_workload.process_execution.scope
             || baseline_workload.bray_execution.scope != candidate_workload.bray_execution.scope
-            || baseline_workload.compilation.process_scope
-                != candidate_workload.compilation.process_scope
-            || baseline_workload.compilation.compiler_scope
-                != candidate_workload.compilation.compiler_scope
+            || baseline_workload.compilation.process_scope != candidate_workload.compilation.process_scope
+            || baseline_workload.compilation.compiler_scope != candidate_workload.compilation.compiler_scope
             || baseline_workload
                 .compilation
                 .compiler_components_nanoseconds
                 .keys()
-                .ne(candidate_workload
-                    .compilation
-                    .compiler_components_nanoseconds
-                    .keys())
+                .ne(candidate_workload.compilation.compiler_components_nanoseconds.keys())
         {
-            return Err(format!(
-                "workload {} does not have equivalent inputs and output",
-                candidate_workload.id
-            ));
+            return Err(format!("workload {} does not have equivalent inputs and output", candidate_workload.id));
         }
 
         let process_execution = noisy_metric(
             baseline_workload.process_execution.median_picoseconds,
             candidate_workload.process_execution.median_picoseconds,
-            baseline_workload
-                .process_execution
-                .median_absolute_deviation_picoseconds,
-            candidate_workload
-                .process_execution
-                .median_absolute_deviation_picoseconds,
+            baseline_workload.process_execution.median_absolute_deviation_picoseconds,
+            candidate_workload.process_execution.median_absolute_deviation_picoseconds,
         );
 
         let bray_execution = noisy_metric(
             baseline_workload.bray_execution.median_picoseconds,
             candidate_workload.bray_execution.median_picoseconds,
-            baseline_workload
-                .bray_execution
-                .median_absolute_deviation_picoseconds,
-            candidate_workload
-                .bray_execution
-                .median_absolute_deviation_picoseconds,
+            baseline_workload.bray_execution.median_absolute_deviation_picoseconds,
+            candidate_workload.bray_execution.median_absolute_deviation_picoseconds,
         );
 
         workloads.push(WorkloadComparison {
@@ -139,32 +115,22 @@ fn compare_compilation(
         .builds
         .iter()
         .map(|(language, baseline)| {
-            let candidate = candidate
-                .builds
-                .get(language)
-                .ok_or_else(|| format!("candidate {owner} omitted {language:?}"))?;
+            let candidate =
+                candidate.builds.get(language).ok_or_else(|| format!("candidate {owner} omitted {language:?}"))?;
 
             if baseline.toolchain != candidate.toolchain
                 || baseline.source_sha256 != candidate.source_sha256
                 || baseline.authority != candidate.authority
             {
-                return Err(format!(
-                    "baseline and candidate {owner} authority differs for {language:?}"
-                ));
+                return Err(format!("baseline and candidate {owner} authority differs for {language:?}"));
             }
 
-            Ok((
-                *language,
-                observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds),
-            ))
+            Ok((*language, observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds)))
         })
         .collect()
 }
 
-pub(super) fn validate_identity(
-    baseline: &PerformanceReport,
-    candidate: &PerformanceReport,
-) -> Result<(), String> {
+pub(super) fn validate_identity(baseline: &PerformanceReport, candidate: &PerformanceReport) -> Result<(), String> {
     let left = &baseline.identity;
     let right = &candidate.identity;
 
@@ -196,10 +162,7 @@ fn compare_peers(
     candidate: &super::model::WorkloadReport,
 ) -> Result<BTreeMap<super::model::PeerLanguage, PeerComparison>, String> {
     if baseline.peers.keys().ne(candidate.peers.keys()) {
-        return Err(format!(
-            "workload {} peer language sets differ",
-            candidate.id
-        ));
+        return Err(format!("workload {} peer language sets differ", candidate.id));
     }
 
     let workload_id = &candidate.id;
@@ -220,10 +183,8 @@ fn compare_peers(
                 || baseline.build_configuration.target != candidate.build_configuration.target
                 || baseline.build_configuration.compiler != candidate.build_configuration.compiler
                 || baseline.build_configuration.linker != candidate.build_configuration.linker
-                || baseline.build_configuration.runtime_linkage
-                    != candidate.build_configuration.runtime_linkage
-                || baseline.build_configuration.post_link_actions
-                    != candidate.build_configuration.post_link_actions
+                || baseline.build_configuration.runtime_linkage != candidate.build_configuration.runtime_linkage
+                || baseline.build_configuration.post_link_actions != candidate.build_configuration.post_link_actions
                 || baseline.process_execution.scope != candidate.process_execution.scope
                 || baseline.controlled_execution.scope != candidate.controlled_execution.scope
                 || baseline.compilation.process_scope != candidate.compilation.process_scope
@@ -234,10 +195,7 @@ fn compare_peers(
                     .keys()
                     .ne(candidate.compilation.compiler_components_nanoseconds.keys())
             {
-                return Err(format!(
-                    "workload {} {language:?} peer configurations differ",
-                    workload_id
-                ));
+                return Err(format!("workload {} {language:?} peer configurations differ", workload_id));
             }
 
             let comparison = PeerComparison {
@@ -252,22 +210,14 @@ fn compare_peers(
                 process_execution: noisy_metric(
                     baseline.process_execution.median_picoseconds,
                     candidate.process_execution.median_picoseconds,
-                    baseline
-                        .process_execution
-                        .median_absolute_deviation_picoseconds,
-                    candidate
-                        .process_execution
-                        .median_absolute_deviation_picoseconds,
+                    baseline.process_execution.median_absolute_deviation_picoseconds,
+                    candidate.process_execution.median_absolute_deviation_picoseconds,
                 ),
                 controlled_execution: noisy_metric(
                     baseline.controlled_execution.median_picoseconds,
                     candidate.controlled_execution.median_picoseconds,
-                    baseline
-                        .controlled_execution
-                        .median_absolute_deviation_picoseconds,
-                    candidate
-                        .controlled_execution
-                        .median_absolute_deviation_picoseconds,
+                    baseline.controlled_execution.median_absolute_deviation_picoseconds,
+                    candidate.controlled_execution.median_absolute_deviation_picoseconds,
                 ),
                 artifacts: compare_artifact_sets(
                     &baseline.artifacts,
@@ -326,9 +276,7 @@ fn compiler_metrics(workload: &super::model::WorkloadReport) -> BTreeMap<String,
         .metrics
         .iter()
         .filter_map(|metric| {
-            profile
-                .metric_descriptor(metric.id)
-                .map(|descriptor| (descriptor.name.clone(), metric.value))
+            profile.metric_descriptor(metric.id).map(|descriptor| (descriptor.name.clone(), metric.value))
         })
         .collect()
 }
@@ -355,13 +303,7 @@ fn compare_metric_maps_with(
         .keys()
         .chain(candidate.keys())
         .map(|name| {
-            (
-                name.clone(),
-                compare(
-                    baseline.get(name).copied().unwrap_or(0),
-                    candidate.get(name).copied().unwrap_or(0),
-                ),
-            )
+            (name.clone(), compare(baseline.get(name).copied().unwrap_or(0), candidate.get(name).copied().unwrap_or(0)))
         })
         .collect()
 }
@@ -374,11 +316,7 @@ fn compare_artifacts(
     baseline: &super::model::WorkloadReport,
     candidate: &super::model::WorkloadReport,
 ) -> Result<Vec<ArtifactComparison>, String> {
-    compare_artifact_sets(
-        &baseline.artifacts,
-        &candidate.artifacts,
-        &format!("workload {}", baseline.id),
-    )
+    compare_artifact_sets(&baseline.artifacts, &candidate.artifacts, &format!("workload {}", baseline.id))
 }
 
 fn compare_artifact_sets(
@@ -386,16 +324,9 @@ fn compare_artifact_sets(
     candidate: &[super::model::ArtifactReport],
     owner: &str,
 ) -> Result<Vec<ArtifactComparison>, String> {
-    let kinds: BTreeSet<_> = baseline
-        .iter()
-        .chain(candidate)
-        .map(|artifact| artifact.kind)
-        .collect();
+    let kinds: BTreeSet<_> = baseline.iter().chain(candidate).map(|artifact| artifact.kind).collect();
 
-    kinds
-        .into_iter()
-        .map(|kind| compare_artifact(kind, baseline, candidate, owner))
-        .collect()
+    kinds.into_iter().map(|kind| compare_artifact(kind, baseline, candidate, owner)).collect()
 }
 
 fn compare_artifact(
@@ -409,49 +340,22 @@ fn compare_artifact(
     let baseline_sections = section_map(baseline);
     let candidate_sections = section_map(candidate);
 
-    let baseline_static: BTreeSet<_> = baseline
-        .dependencies
-        .static_inputs
-        .entries
-        .iter()
-        .cloned()
-        .collect();
+    let baseline_static: BTreeSet<_> = baseline.dependencies.static_inputs.entries.iter().cloned().collect();
 
-    let candidate_static: BTreeSet<_> = candidate
-        .dependencies
-        .static_inputs
-        .entries
-        .iter()
-        .cloned()
-        .collect();
+    let candidate_static: BTreeSet<_> = candidate.dependencies.static_inputs.entries.iter().cloned().collect();
 
     let baseline_provenance = logical_provenance(baseline);
     let candidate_provenance = logical_provenance(candidate);
 
-    let baseline_dynamic: BTreeSet<_> = baseline
-        .dependencies
-        .dynamic_libraries
-        .entries
-        .iter()
-        .cloned()
-        .collect();
+    let baseline_dynamic: BTreeSet<_> = baseline.dependencies.dynamic_libraries.entries.iter().cloned().collect();
 
-    let candidate_dynamic: BTreeSet<_> = candidate
-        .dependencies
-        .dynamic_libraries
-        .entries
-        .iter()
-        .cloned()
-        .collect();
+    let candidate_dynamic: BTreeSet<_> = candidate.dependencies.dynamic_libraries.entries.iter().cloned().collect();
 
     Ok(ArtifactComparison {
         kind,
         bytes: exact_metric(baseline.bytes, candidate.bytes),
         sections: compare_metric_maps(&baseline_sections, &candidate_sections),
-        omitted_sections: exact_metric(
-            baseline.sections.omitted_count,
-            candidate.sections.omitted_count,
-        ),
+        omitted_sections: exact_metric(baseline.sections.omitted_count, candidate.sections.omitted_count),
         added_static_inputs: difference(&candidate_static, &baseline_static),
         removed_static_inputs: difference(&baseline_static, &candidate_static),
         omitted_static_inputs: exact_metric(
@@ -475,18 +379,11 @@ fn compare_artifact(
 }
 
 fn logical_provenance(artifact: &super::model::ArtifactReport) -> BTreeSet<String> {
-    artifact
-        .linker_map
-        .iter()
-        .flat_map(|map| map.logical_provenance.entries.iter().cloned())
-        .collect()
+    artifact.linker_map.iter().flat_map(|map| map.logical_provenance.entries.iter().cloned()).collect()
 }
 
 fn omitted_logical_provenance(artifact: &super::model::ArtifactReport) -> u64 {
-    artifact
-        .linker_map
-        .as_ref()
-        .map_or(0, |map| map.logical_provenance.omitted_count)
+    artifact.linker_map.as_ref().map_or(0, |map| map.logical_provenance.omitted_count)
 }
 
 fn compare_linker_map_bytes(
@@ -494,14 +391,9 @@ fn compare_linker_map_bytes(
     candidate: &super::model::ArtifactReport,
 ) -> Result<Option<MetricComparison>, String> {
     match (&baseline.linker_map, &candidate.linker_map) {
-        (Some(baseline), Some(candidate)) => {
-            Ok(Some(exact_metric(baseline.bytes, candidate.bytes)))
-        }
+        (Some(baseline), Some(candidate)) => Ok(Some(exact_metric(baseline.bytes, candidate.bytes))),
         (None, None) => Ok(None),
-        _ => Err(format!(
-            "{:?} artifact linker-map availability differs between reports",
-            baseline.kind
-        )),
+        _ => Err(format!("{:?} artifact linker-map availability differs between reports", baseline.kind)),
     }
 }
 
@@ -512,9 +404,7 @@ fn artifact<'a>(
 ) -> Result<&'a super::model::ArtifactReport, String> {
     let mut matching = artifacts.iter().filter(|artifact| artifact.kind == kind);
 
-    let artifact = matching
-        .next()
-        .ok_or_else(|| format!("{owner} has no {kind:?} artifact"))?;
+    let artifact = matching.next().ok_or_else(|| format!("{owner} has no {kind:?} artifact"))?;
 
     if matching.next().is_some() {
         return Err(format!("{owner} has duplicate {kind:?} artifacts"));
@@ -528,12 +418,7 @@ fn difference<T: Clone + Ord>(left: &BTreeSet<T>, right: &BTreeSet<T>) -> Vec<T>
 }
 
 fn section_map(artifact: &super::model::ArtifactReport) -> BTreeMap<String, u64> {
-    artifact
-        .sections
-        .entries
-        .iter()
-        .map(|section| (section.name.clone(), section.bytes))
-        .collect()
+    artifact.sections.entries.iter().map(|section| (section.name.clone(), section.bytes)).collect()
 }
 
 fn compare_observations(
@@ -553,17 +438,11 @@ fn compare_observations(
     let platform_operations = names
         .into_iter()
         .map(|name| {
-            let baseline = baseline_observations
-                .platform_operations
-                .get(&name)
-                .cloned()
-                .unwrap_or_else(missing_observation);
+            let baseline =
+                baseline_observations.platform_operations.get(&name).cloned().unwrap_or_else(missing_observation);
 
-            let candidate = candidate_observations
-                .platform_operations
-                .get(&name)
-                .cloned()
-                .unwrap_or_else(missing_observation);
+            let candidate =
+                candidate_observations.platform_operations.get(&name).cloned().unwrap_or_else(missing_observation);
 
             (name, compare_observation(&baseline, &candidate))
         })
@@ -578,10 +457,7 @@ fn compare_observations(
             &baseline_observations.allocated_bytes,
             &candidate_observations.allocated_bytes,
         ),
-        copied_bytes: compare_observation(
-            &baseline_observations.copied_bytes,
-            &candidate_observations.copied_bytes,
-        ),
+        copied_bytes: compare_observation(&baseline_observations.copied_bytes, &candidate_observations.copied_bytes),
         platform_operations,
     }
 }
@@ -589,14 +465,8 @@ fn compare_observations(
 fn compare_observation(baseline: &Observation, candidate: &Observation) -> ObservationComparison {
     match (baseline, candidate) {
         (
-            Observation::Measured {
-                value: baseline,
-                scope: baseline_scope,
-            },
-            Observation::Measured {
-                value: candidate,
-                scope: candidate_scope,
-            },
+            Observation::Measured { value: baseline, scope: baseline_scope },
+            Observation::Measured { value: candidate, scope: candidate_scope },
         ) if baseline_scope == candidate_scope => ObservationComparison::Measured {
             comparison: exact_metric(*baseline, *candidate),
             scope: baseline_scope.clone(),
@@ -614,12 +484,7 @@ fn missing_observation() -> Observation {
     }
 }
 
-fn noisy_metric(
-    baseline: u64,
-    candidate: u64,
-    baseline_mad: u64,
-    candidate_mad: u64,
-) -> MetricComparison {
+fn noisy_metric(baseline: u64, candidate: u64, baseline_mad: u64, candidate_mad: u64) -> MetricComparison {
     let noise = baseline_mad.saturating_add(candidate_mad).saturating_mul(3);
 
     let assessment = if baseline.abs_diff(candidate) <= noise {

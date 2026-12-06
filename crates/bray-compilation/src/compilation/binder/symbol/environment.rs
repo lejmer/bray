@@ -2,8 +2,8 @@ use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{TypeExpressionBinder, TypeExpressionScope, TypeParameterBinding};
 use bray_compiler_known::CatalogGenericParameterKind;
 use bray_symbols::{
-    AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId,
-    GenericTypeParameterSymbolId, ImportedSymbolSkeleton, SymbolGraph, SymbolName, SymbolOrigin,
+    AnySymbolId, GenericConstParameterSymbolId, GenericParameterSymbolId, GenericTypeParameterSymbolId,
+    ImportedSymbolSkeleton, SymbolGraph, SymbolName, SymbolOrigin,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -16,13 +16,7 @@ pub(in crate::compilation) fn type_binder<'binding>(
 ) -> BindingQueryResult<TypeExpressionBinder<'binding, crate::fact::FactQueryError>> {
     let scope = type_scope(context, symbol)?;
 
-    Ok(TypeExpressionBinder::new(
-        context.symbols,
-        context,
-        context.semantic_values,
-        scope,
-        context.cancellation,
-    ))
+    Ok(TypeExpressionBinder::new(context.symbols, context, context.semantic_values, scope, context.cancellation))
 }
 
 pub(in crate::compilation) fn type_scope(
@@ -31,19 +25,11 @@ pub(in crate::compilation) fn type_scope(
 ) -> BindingQueryResult<TypeExpressionScope> {
     let type_parameters = type_parameter_bindings(context, symbol)?;
 
-    let module = context
-        .symbols
-        .containing_module(symbol)
-        .map(|module| module.id());
+    let module = context.symbols.containing_module(symbol).map(|module| module.id());
 
     let self_type = context.symbols.enclosing_self_type_context(symbol);
 
-    Ok(TypeExpressionScope::new(
-        symbol,
-        module,
-        type_parameters,
-        self_type,
-    ))
+    Ok(TypeExpressionScope::new(symbol, module, type_parameters, self_type))
 }
 
 fn type_parameter_bindings(
@@ -53,9 +39,7 @@ fn type_parameter_bindings(
     let mut bindings = Vec::new();
 
     for owner in symbol_ancestry(context.symbols, symbol).into_iter().rev() {
-        let Some(parameters) =
-            GenericParameterAccess::generic_type_parameters(context.symbols, owner)
-        else {
+        let Some(parameters) = GenericParameterAccess::generic_type_parameters(context.symbols, owner) else {
             continue;
         };
 
@@ -109,13 +93,9 @@ pub(in crate::compilation) fn visible_generic_parameters(
         .collect()
 }
 
-pub(in crate::compilation) fn has_visible_generic_parameters(
-    symbols: &SymbolGraph,
-    symbol: AnySymbolId,
-) -> bool {
+pub(in crate::compilation) fn has_visible_generic_parameters(symbols: &SymbolGraph, symbol: AnySymbolId) -> bool {
     symbol_ancestry(symbols, symbol).into_iter().any(|owner| {
-        GenericParameterAccess::generic_type_parameters(symbols, owner)
-            .is_some_and(|parameters| !parameters.is_empty())
+        GenericParameterAccess::generic_type_parameters(symbols, owner).is_some_and(|parameters| !parameters.is_empty())
             || GenericParameterAccess::generic_const_parameters(symbols, owner)
                 .is_some_and(|parameters| !parameters.is_empty())
     })
@@ -126,15 +106,12 @@ fn type_parameter_name(
     owner: AnySymbolId,
     parameter: GenericTypeParameterSymbolId,
 ) -> BindingQueryResult<Option<SymbolName>> {
-    let record = context
-        .symbols
-        .generic_type_parameter(parameter)
-        .ok_or_else(|| {
-            binding_contract(
-                SemanticQueryContext::Symbol(parameter.into()),
-                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-            )
-        })?;
+    let record = context.symbols.generic_type_parameter(parameter).ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Symbol(parameter.into()),
+            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+        )
+    })?;
 
     if let Some(name) = record.inferred_name() {
         // Binder environments retain their own cheaply shared semantic name handle.
@@ -168,16 +145,12 @@ fn parameter_name(
                 )
             })?;
 
-            let declaration_record =
-                context
-                    .declarations()
-                    .declaration(declaration)
-                    .ok_or_else(|| {
-                        binding_contract(
-                            SemanticQueryContext::Declaration(declaration),
-                            SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
-                        )
-                    })?;
+            let declaration_record = context.declarations().declaration(declaration).ok_or_else(|| {
+                binding_contract(
+                    SemanticQueryContext::Declaration(declaration),
+                    SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
+                )
+            })?;
 
             Ok(declaration_record
                 .name()
@@ -185,11 +158,8 @@ fn parameter_name(
                 .and_then(SymbolName::try_new))
         }
         SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => {
-            let semantics = context
-                .symbols
-                .compiler_known_provider()
-                .declaration_semantics_for_symbol(owner)
-                .ok_or_else(|| {
+            let semantics =
+                context.symbols.compiler_known_provider().declaration_semantics_for_symbol(owner).ok_or_else(|| {
                     binding_contract(
                         SemanticQueryContext::Symbol(owner),
                         SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
@@ -224,10 +194,7 @@ fn parameter_name(
             if parameter.kind() != kind {
                 return Err(binding_contract(
                     SemanticQueryContext::Symbol(owner),
-                    SemanticQueryViolation::GenericParameterKindMismatch {
-                        expected: kind,
-                        actual: parameter.kind(),
-                    },
+                    SemanticQueryViolation::GenericParameterKindMismatch { expected: kind, actual: parameter.kind() },
                 ));
             }
 
@@ -246,15 +213,9 @@ fn parameter_name(
 }
 
 pub(in crate::compilation) trait GenericParameterAccess {
-    fn generic_type_parameters(
-        &self,
-        owner: AnySymbolId,
-    ) -> Option<&[GenericTypeParameterSymbolId]>;
+    fn generic_type_parameters(&self, owner: AnySymbolId) -> Option<&[GenericTypeParameterSymbolId]>;
 
-    fn generic_const_parameters(
-        &self,
-        owner: AnySymbolId,
-    ) -> Option<&[GenericConstParameterSymbolId]>;
+    fn generic_const_parameters(&self, owner: AnySymbolId) -> Option<&[GenericConstParameterSymbolId]>;
 
     fn generic_parameter_ordinal(&self, parameter: GenericParameterSymbolId) -> Option<u32>;
 }
@@ -266,62 +227,52 @@ macro_rules! generic_parameters {
             AnySymbolId::Struct(id) => $symbols.structure(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Union(id) => $symbols.union(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Trait(id) => $symbols.trait_symbol(id).map(|symbol| symbol.$accessor()),
-            AnySymbolId::CallableContract(id) => $symbols
-                .callable_contract(id)
-                .map(|symbol| symbol.$accessor()),
+            AnySymbolId::CallableContract(id) => $symbols.callable_contract(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Function(id) => $symbols.function(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Predicate(id) => $symbols.predicate(id).map(|symbol| symbol.$accessor()),
-            AnySymbolId::TypeCallableMember(id) => $symbols
-                .type_callable_member(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitCallableMember(id) => $symbols
-                .trait_callable_member(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitCallableFulfillment(id) => $symbols
-                .trait_callable_fulfillment(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitPredicateMember(id) => $symbols
-                .trait_predicate_member(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitPredicateFulfillment(id) => $symbols
-                .trait_predicate_fulfillment(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::Constructor(id) => {
-                $symbols.constructor(id).map(|symbol| symbol.$accessor())
+            AnySymbolId::TypeCallableMember(id) => $symbols.type_callable_member(id).map(|symbol| symbol.$accessor()),
+            AnySymbolId::TraitCallableMember(id) => $symbols.trait_callable_member(id).map(|symbol| symbol.$accessor()),
+            AnySymbolId::TraitCallableFulfillment(id) => {
+                $symbols.trait_callable_fulfillment(id).map(|symbol| symbol.$accessor())
             }
+            AnySymbolId::TraitPredicateMember(id) => {
+                $symbols.trait_predicate_member(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitPredicateFulfillment(id) => {
+                $symbols.trait_predicate_fulfillment(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::Constructor(id) => $symbols.constructor(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Finalizer(id) => $symbols.finalizer(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::Destructor(id) => $symbols.destructor(id).map(|symbol| symbol.$accessor()),
-            AnySymbolId::ScopeEnter(id) => {
-                $symbols.scope_enter(id).map(|symbol| symbol.$accessor())
-            }
+            AnySymbolId::ScopeEnter(id) => $symbols.scope_enter(id).map(|symbol| symbol.$accessor()),
             AnySymbolId::ScopeExit(id) => $symbols.scope_exit(id).map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitFinalizerRequirement(id) => $symbols
-                .trait_finalizer_requirement(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitDestructorRequirement(id) => $symbols
-                .trait_destructor_requirement(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitScopeEnterRequirement(id) => $symbols
-                .trait_scope_enter_requirement(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitScopeExitRequirement(id) => $symbols
-                .trait_scope_exit_requirement(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitScopeEnterFulfillment(id) => $symbols
-                .trait_scope_enter_fulfillment(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::TraitScopeExitFulfillment(id) => $symbols
-                .trait_scope_exit_fulfillment(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::InherentImplementation(id) => $symbols
-                .inherent_implementation(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::UnnamedTraitImplementation(id) => $symbols
-                .unnamed_trait_implementation(id)
-                .map(|symbol| symbol.$accessor()),
-            AnySymbolId::NamedTraitImplementation(id) => $symbols
-                .named_trait_implementation(id)
-                .map(|symbol| symbol.$accessor()),
+            AnySymbolId::TraitFinalizerRequirement(id) => {
+                $symbols.trait_finalizer_requirement(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitDestructorRequirement(id) => {
+                $symbols.trait_destructor_requirement(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitScopeEnterRequirement(id) => {
+                $symbols.trait_scope_enter_requirement(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitScopeExitRequirement(id) => {
+                $symbols.trait_scope_exit_requirement(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitScopeEnterFulfillment(id) => {
+                $symbols.trait_scope_enter_fulfillment(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::TraitScopeExitFulfillment(id) => {
+                $symbols.trait_scope_exit_fulfillment(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::InherentImplementation(id) => {
+                $symbols.inherent_implementation(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::UnnamedTraitImplementation(id) => {
+                $symbols.unnamed_trait_implementation(id).map(|symbol| symbol.$accessor())
+            }
+            AnySymbolId::NamedTraitImplementation(id) => {
+                $symbols.named_trait_implementation(id).map(|symbol| symbol.$accessor())
+            }
             _ => None,
         }
     };
@@ -330,31 +281,22 @@ macro_rules! generic_parameters {
 macro_rules! impl_generic_parameter_access {
     ($provider:ty) => {
         impl GenericParameterAccess for $provider {
-            fn generic_type_parameters(
-                &self,
-                owner: AnySymbolId,
-            ) -> Option<&[GenericTypeParameterSymbolId]> {
+            fn generic_type_parameters(&self, owner: AnySymbolId) -> Option<&[GenericTypeParameterSymbolId]> {
                 generic_parameters!(self, owner, generic_type_parameters)
             }
 
-            fn generic_const_parameters(
-                &self,
-                owner: AnySymbolId,
-            ) -> Option<&[GenericConstParameterSymbolId]> {
+            fn generic_const_parameters(&self, owner: AnySymbolId) -> Option<&[GenericConstParameterSymbolId]> {
                 generic_parameters!(self, owner, generic_const_parameters)
             }
 
-            fn generic_parameter_ordinal(
-                &self,
-                parameter: GenericParameterSymbolId,
-            ) -> Option<u32> {
+            fn generic_parameter_ordinal(&self, parameter: GenericParameterSymbolId) -> Option<u32> {
                 match parameter {
-                    GenericParameterSymbolId::Type(parameter) => self
-                        .generic_type_parameter(parameter)
-                        .map(|record| record.ordinal()),
-                    GenericParameterSymbolId::Const(parameter) => self
-                        .generic_const_parameter(parameter)
-                        .map(|record| record.ordinal()),
+                    GenericParameterSymbolId::Type(parameter) => {
+                        self.generic_type_parameter(parameter).map(|record| record.ordinal())
+                    }
+                    GenericParameterSymbolId::Const(parameter) => {
+                        self.generic_const_parameter(parameter).map(|record| record.ordinal())
+                    }
                 }
             }
         }
@@ -371,29 +313,17 @@ pub(in crate::compilation) fn generic_parameter_ids(
     let mut parameters = Vec::new();
 
     if let Some(type_parameters) = symbols.generic_type_parameters(owner) {
-        parameters.extend(
-            type_parameters
-                .iter()
-                .copied()
-                .map(GenericParameterSymbolId::Type),
-        );
+        parameters.extend(type_parameters.iter().copied().map(GenericParameterSymbolId::Type));
     }
 
     if let Some(const_parameters) = symbols.generic_const_parameters(owner) {
-        parameters.extend(
-            const_parameters
-                .iter()
-                .copied()
-                .map(GenericParameterSymbolId::Const),
-        );
+        parameters.extend(const_parameters.iter().copied().map(GenericParameterSymbolId::Const));
     }
 
     parameters.sort_by_key(|parameter| symbols.generic_parameter_ordinal(*parameter));
 
-    if let Some(parameter) = parameters
-        .iter()
-        .copied()
-        .find(|parameter| symbols.generic_parameter_ordinal(*parameter).is_none())
+    if let Some(parameter) =
+        parameters.iter().copied().find(|parameter| symbols.generic_parameter_ordinal(*parameter).is_none())
     {
         let parameter = match parameter {
             GenericParameterSymbolId::Type(parameter) => AnySymbolId::from(parameter),

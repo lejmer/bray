@@ -2,8 +2,8 @@ use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId};
 
-use crate::{CheckerRequestContext, ValueName};
 use crate::execution_guarantees::{ExecutionCondition, expression_condition};
+use crate::{CheckerRequestContext, ValueName};
 
 use super::super::state::ExecutionState;
 
@@ -15,16 +15,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) {
         use crate::analysis::model::ScopedResultDestination;
 
-        let source = transfer.source.map(|identity| crate::ExecutionPlace::storage_identity(self.storage, identity)
-            .expect("scoped protocol produced its raw result slot"));
+        let source = transfer.source.map(|identity| {
+            crate::ExecutionPlace::storage_identity(self.storage, identity)
+                .expect("scoped protocol produced its raw result slot")
+        });
 
-        let payload = source.as_ref().map_or_else(|| {
-            let ty = crate::representation::representation_type(self.request, bray_compiler_known::RepresentationRole::Unit);
+        let payload = source.as_ref().map_or_else(
+            || {
+                let ty = crate::representation::representation_type(
+                    self.request,
+                    bray_compiler_known::RepresentationRole::Unit,
+                );
 
-            ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
-                bray_symbols::ConstantValueData::new(ty, bray_symbols::ConstantValueKind::Unit),
-            )))
-        }, |source| source.value_in(&state.current).expect("scoped result selection follows completion").project(transfer.projection));
+                ExecutionCondition::new(crate::ExecutionConditionKind::Literal(std::sync::Arc::new(
+                    bray_symbols::ConstantValueData::new(ty, bray_symbols::ConstantValueKind::Unit),
+                )))
+            },
+            |source| {
+                source
+                    .value_in(&state.current)
+                    .expect("scoped result selection follows completion")
+                    .project(transfer.projection)
+            },
+        );
 
         match transfer.destination {
             ScopedResultDestination::Capability(identity) => {
@@ -49,10 +62,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     // The displaced value keeps the region's identity and its variant facts.
                     // The replacement is a new value, so its variant facts need their own owner.
-                    identity = ExecutionCondition::post_state(bray_bound_tree::StorageMutation::ScopedResult {
-                        occurrence: transfer.invocation,
-                        variant: transfer.selected_variant(),
-                    }, identity);
+                    identity = ExecutionCondition::post_state(
+                        bray_bound_tree::StorageMutation::ScopedResult {
+                            occurrence: transfer.invocation,
+                            variant: transfer.selected_variant(),
+                        },
+                        identity,
+                    );
                 }
 
                 let value = Self::tagged_region_payload(identity, transfer.projection, payload);
@@ -87,7 +103,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
     ) -> ExecutionCondition {
-        state.expressions.get(&expression)
+        state
+            .expressions
+            .get(&expression)
             .or_else(|| state.pending_results.get(&expression))
             .cloned()
             .unwrap_or_else(ExecutionCondition::unknown)
@@ -100,17 +118,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
     ) -> ExecutionCondition {
-        self.storage.value_slot(expression)
+        self.storage
+            .value_slot(expression)
             .and_then(|identity| crate::ExecutionPlace::storage_identity(self.storage, identity))
             .and_then(|place| state.current.live_value(&place))
             .unwrap_or_else(|| self.value(state, expression))
     }
 
     pub(in crate::analysis) fn returned_value(&self, state: &ExecutionState) -> ExecutionCondition {
-        self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
+        self.storage
+            .binding(bray_bound_tree::StorageBindingTarget::Result)
             .and_then(|binding| match binding {
-                bray_bound_tree::StorageBinding::Identity(identity) =>
-                    crate::ExecutionPlace::storage_identity(self.storage, identity),
+                bray_bound_tree::StorageBinding::Identity(identity) => {
+                    crate::ExecutionPlace::storage_identity(self.storage, identity)
+                }
                 _ => None,
             })
             .and_then(|place| place.value_in(&state.current))
@@ -125,22 +146,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         result: &ExecutionCondition,
     ) -> ExecutionCondition {
         condition
-            .substitute(
-                &|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown),
-                result,
-            )
-            .with_reference_origins(
-                self.request.semantic_values(),
-                self.dependencies,
-                &state.assumptions,
-            )
+            .substitute(&|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown), result)
+            .with_reference_origins(self.request.semantic_values(), self.dependencies, &state.assumptions)
     }
 
     pub(in crate::analysis::guarantee) fn publish_return(&self, state: &mut ExecutionState, value: ExecutionCondition) {
         let Some(bray_bound_tree::StorageBinding::Identity(identity)) =
-            self.storage.binding(bray_bound_tree::StorageBindingTarget::Result) else {
-                panic!("a returned value retains its checked callable result storage");
-            };
+            self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
+        else {
+            panic!("a returned value retains its checked callable result storage");
+        };
 
         let place = crate::ExecutionPlace::storage_identity(self.storage, identity)
             .expect("callable result storage has a current value place");
@@ -149,7 +164,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn produce_region_result(
-        &self, state: &mut ExecutionState, expression: BoundExpressionId, value: ExecutionCondition,
+        &self,
+        state: &mut ExecutionState,
+        expression: BoundExpressionId,
+        value: ExecutionCondition,
     ) {
         let Some(slot) = self.storage.value_slot(expression) else {
             // Recovered and uninhabited result regions have no value slot.
@@ -169,12 +187,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: BoundExpressionId,
         value: &ExecutionCondition,
     ) {
-        let Some(active) = value.known_variant() else { return; };
+        let Some(active) = value.known_variant() else {
+            return;
+        };
 
-        let ty = self.semantics.types().expression(expression)
-            .expect("a produced union retains its checked type").ty();
+        let ty = self.semantics.types().expression(expression).expect("a produced union retains its checked type").ty();
 
-        let Some(variants) = self.union_variants.get(&ty) else { return; };
+        let Some(variants) = self.union_variants.get(&ty) else {
+            return;
+        };
 
         let owner = value.owner_identity();
 
@@ -187,11 +208,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     /// Form one expression result at its defining execution transition. Every
     /// operand is an actual evaluated result, never another syntax evaluation.
-    pub(super) fn produce_value(
-        &self,
-        state: &ExecutionState,
-        expression: BoundExpressionId,
-    ) -> ExecutionCondition {
+    pub(super) fn produce_value(&self, state: &ExecutionState, expression: BoundExpressionId) -> ExecutionCondition {
         if let Some(value) = self.constant_value(expression) {
             return value.clone();
         }
@@ -215,14 +232,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn constant_value(&self, expression: BoundExpressionId) -> Option<&ExecutionCondition> {
         let constants = &self.request.trusted_contracts()?.constants;
 
-        if constants.is_empty() || !matches!(self.request.view().expression(expression),
-            Some(bray_bound_tree::BoundExpression::Name(_) | bray_bound_tree::BoundExpression::MemberAccess(_)))
+        if constants.is_empty()
+            || !matches!(
+                self.request.view().expression(expression),
+                Some(bray_bound_tree::BoundExpression::Name(_) | bray_bound_tree::BoundExpression::MemberAccess(_))
+            )
         {
             return None;
         }
 
         constants.get(&crate::execution_guarantees::expression_place(
-            self.request.unit(), self.semantics, self.request.semantic_values(), expression,
+            self.request.unit(),
+            self.semantics,
+            self.request.semantic_values(),
+            expression,
         )?)
     }
 
@@ -242,8 +265,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return value;
         }
 
-        let ty = self.storage.access(plan.access())
-            .expect("checked copy retains its reached type").reached_type();
+        let ty = self.storage.access(plan.access()).expect("checked copy retains its reached type").reached_type();
 
         if matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
             return value.borrowed();
@@ -258,12 +280,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             return if contents == ExecutionCondition::unknown() {
                 ExecutionCondition::opaque_scalar(identity)
-            } else { ExecutionCondition::scalar_observation(identity, contents) };
+            } else {
+                ExecutionCondition::scalar_observation(identity, contents)
+            };
         }
 
-        if !matches!(value.ownership_identity(),
-                Some((crate::execution_guarantees::ExecutionObservationKind::Owned, _)))
-        {
+        if !matches!(
+            value.ownership_identity(),
+            Some((crate::execution_guarantees::ExecutionObservationKind::Owned, _))
+        ) {
             return value;
         }
 
@@ -276,7 +301,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let path = self.storage.logical_path(access)?;
 
         matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::InvocationResult(_)))
-            .then(|| self.storage_place(path)).flatten()
+            .then(|| self.storage_place(path))
+            .flatten()
     }
 
     pub(in crate::analysis::guarantee) fn invocation_result_place(
@@ -286,11 +312,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         use bray_bound_tree::BoundExecutionSite as Site;
 
         match invocation {
-            Site::Node(AnyBoundNodeId::Expression(expression)) => self.private_operator_result(expression)
-                .or_else(|| self.storage.value_slot(expression)
-                    .and_then(|identity| crate::ExecutionPlace::storage_identity(self.storage, identity))),
+            Site::Node(AnyBoundNodeId::Expression(expression)) => {
+                self.private_operator_result(expression).or_else(|| {
+                    self.storage
+                        .value_slot(expression)
+                        .and_then(|identity| crate::ExecutionPlace::storage_identity(self.storage, identity))
+                })
+            }
             Site::CallInput { .. } => self.input_place(invocation),
-            Site::Iterate(_) | Site::Next(_) | Site::ScopedEnter(_) | Site::ScopedExit(_) => self.storage.invocation_result(invocation)
+            Site::Iterate(_) | Site::Next(_) | Site::ScopedEnter(_) | Site::ScopedExit(_) => self
+                .storage
+                .invocation_result(invocation)
                 .and_then(|access| self.storage.logical_path(access))
                 .and_then(|path| self.storage_place(path)),
             _ => None,
@@ -303,18 +335,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> ExecutionCondition {
         match invocation {
-            bray_bound_tree::BoundExecutionSite::Node(
-                bray_bound_tree::AnyBoundNodeId::Expression(expression),
-            ) => self.private_operator_result(expression).and_then(|place| state.current.live_value(&place))
+            bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => self
+                .private_operator_result(expression)
+                .and_then(|place| state.current.live_value(&place))
                 .unwrap_or_else(|| self.value(state, expression)),
-            bray_bound_tree::BoundExecutionSite::CallInput {
-                expression,
-                ordinal,
-            } => {
-                let access = self
-                    .storage
-                    .invocation_input(expression, ordinal)
-                    .expect("input value has its planned slot");
+            bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } => {
+                let access =
+                    self.storage.invocation_input(expression, ordinal).expect("input value has its planned slot");
 
                 let place = self
                     .storage
@@ -322,9 +349,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .and_then(|path| self.storage_place(path))
                     .expect("input slot has an execution place");
 
-                place
-                    .value_in(&state.current)
-                    .unwrap_or_else(ExecutionCondition::unknown)
+                place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown)
             }
             bray_bound_tree::BoundExecutionSite::Iterate(_)
             | bray_bound_tree::BoundExecutionSite::Next(_)
@@ -338,12 +363,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     return ExecutionCondition::unknown();
                 }
 
-                place
-                    .value_in(&state.current)
-                    .unwrap_or_else(ExecutionCondition::unknown)
+                place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown)
             }
-            bray_bound_tree::BoundExecutionSite::Cleanup(node)
-            | bray_bound_tree::BoundExecutionSite::Node(node) => {
+            bray_bound_tree::BoundExecutionSite::Cleanup(node) | bray_bound_tree::BoundExecutionSite::Node(node) => {
                 panic!("invocation value requires an expression owner, got {node:?}")
             }
         }
@@ -359,16 +381,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         identity: bray_bound_tree::StorageIdentityId,
     ) -> ExecutionCondition {
         if let Some(place) = crate::ExecutionPlace::storage_identity(self.storage, identity) {
-            return place
-                .value_in(&state.current)
-                .unwrap_or_else(ExecutionCondition::unknown);
+            return place.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
         }
 
-        match self
-            .storage
-            .identity(identity)
-            .expect("checked storage retains its identity")
-        {
+        match self.storage.identity(identity).expect("checked storage retains its identity") {
             bray_bound_tree::StorageIdentity::Temporary(expression)
             | bray_bound_tree::StorageIdentity::Allocation(expression)
             | bray_bound_tree::StorageIdentity::Result(AnyBoundNodeId::Expression(expression)) => {
@@ -383,15 +399,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         path: &bray_bound_tree::StoragePath,
     ) -> ExecutionCondition {
-        if let Some(value) = self.current_storage_value(state, path)
-        {
+        if let Some(value) = self.current_storage_value(state, path) {
             return value;
         }
 
-        path.projections.iter().fold(
-            self.storage_identity_value(state, path.root),
-            |value, projection| value.project(*projection),
-        )
+        path.projections
+            .iter()
+            .fold(self.storage_identity_value(state, path.root), |value, projection| value.project(*projection))
     }
 
     /// Reads an actual retained logical value, excluding unrepresented physical backing.
@@ -420,8 +434,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         access: bray_bound_tree::StorageAccessId,
     ) -> ExecutionCondition {
         let protocol_root = self.storage.root_identity(access).filter(|identity| {
-            matches!(self.storage.identity(*identity), Some(bray_bound_tree::StorageIdentity::ScopedCapability { .. }
-                | bray_bound_tree::StorageIdentity::InvocationResult(_)))
+            matches!(
+                self.storage.identity(*identity),
+                Some(
+                    bray_bound_tree::StorageIdentity::ScopedCapability { .. }
+                        | bray_bound_tree::StorageIdentity::InvocationResult(_)
+                )
+            )
         });
 
         let mut value = match protocol_root {
@@ -480,10 +499,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             place
         };
 
-        let Some(value) = state.entries.get(&expression.into()).and_then(|entry| {
-            ValueName::argument(bray_symbols::SymbolOrdinal::new(1))
-                .value_in(&entry.arguments)
-        }) else {
+        let Some(value) = state
+            .entries
+            .get(&expression.into())
+            .and_then(|entry| ValueName::argument(bray_symbols::SymbolOrdinal::new(1)).value_in(&entry.arguments))
+        else {
             return;
         };
 
@@ -495,14 +515,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
     ) -> Option<ExecutionCondition> {
-        let bray_bound_tree::SemanticSelection::Call(call) =
-            self.semantics.selections().expression(expression)?
-        else {
+        let bray_bound_tree::SemanticSelection::Call(call) = self.semantics.selections().expression(expression)? else {
             return None;
         };
 
-        if call.implementation_hook() != Some(bray_compiler_known::ImplementationHook::FutureStart)
-        {
+        if call.implementation_hook() != Some(bray_compiler_known::ImplementationHook::FutureStart) {
             return None;
         }
 
@@ -526,12 +543,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 },
             )
         } else {
-            self.value(
-                state,
-                call.receiver()
-                    .expect("selected receiver operation retains its receiver")
-                    .expression(),
-            )
+            self.value(state, call.receiver().expect("selected receiver operation retains its receiver").expression())
         }
     }
 
@@ -560,15 +572,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let proof = state.ordinary_proof();
         let mut captures = std::collections::BTreeSet::new();
 
-        for (source, candidate) in entries.producers.iter().filter(|(_, candidate)| {
-            crate::execution_guarantees::deferred_possible(&candidate.selection, &proof)
-        }) {
+        for (source, candidate) in entries
+            .producers
+            .iter()
+            .filter(|(_, candidate)| crate::execution_guarantees::deferred_possible(&candidate.selection, &proof))
+        {
             let types = if let Some(source) = source.local() {
                 self.disposal.future_capture_cleanup.get(&source.expression()?)?.as_slice()
             } else {
                 let body = self.dependencies.frame_callees().get(candidate.callee.as_deref()?)?;
 
-                if body.capture_cleanup.is_empty() { &[][..] } else { &body.capture_types }
+                if body.capture_cleanup.is_empty() {
+                    &[][..]
+                } else {
+                    &body.capture_types
+                }
             };
 
             captures.extend(types.iter().copied());
@@ -583,14 +601,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         ty: bray_symbols::TypeId,
         path: &bray_bound_tree::StoragePath,
     ) -> Option<std::sync::Arc<crate::ExecutionDeferredValue>> {
-        if crate::representation::type_representation(self.request, ty)
-            .is_none_or(|role| !matches!(role, bray_compiler_known::RepresentationRole::Task | bray_compiler_known::RepresentationRole::Future))
-        {
+        if crate::representation::type_representation(self.request, ty).is_none_or(|role| {
+            !matches!(
+                role,
+                bray_compiler_known::RepresentationRole::Task | bray_compiler_known::RepresentationRole::Future
+            )
+        }) {
             return None;
         }
 
-        self.storage_path_value(state, path).deferred_value()
-            .filter(|frame| !frame.unknown_possible(&state.ordinary_proof())).cloned()
+        self.storage_path_value(state, path)
+            .deferred_value()
+            .filter(|frame| !frame.unknown_possible(&state.ordinary_proof()))
+            .cloned()
     }
-
 }

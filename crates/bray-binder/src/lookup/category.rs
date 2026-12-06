@@ -1,12 +1,11 @@
 use bray_symbols::{
-    AnyLocalSymbolId, AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId,
-    CallableParameterSymbolId, ConstantSymbolId, ConstructorSymbolId, FunctionSymbolId,
-    GenericConstParameterSymbolId, GenericTypeParameterSymbolId, InherentTypeMemberSymbolId,
-    NamedTypeSymbolId, PredicateParameterSymbolId, PredicateSymbolId, ReceiverParameterSymbolId,
-    StaticSymbolId, StructFieldSymbolId, TraitCallableFulfillmentSymbolId,
-    TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId, TraitConstantMemberSymbolId,
-    TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitTypeFulfillmentSymbolId,
-    TraitTypeMemberSymbolId, TypeCallableMemberSymbolId, UnionPayloadFieldSymbolId,
+    AnyLocalSymbolId, AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId,
+    ConstantSymbolId, ConstructorSymbolId, FunctionSymbolId, GenericConstParameterSymbolId,
+    GenericTypeParameterSymbolId, InherentTypeMemberSymbolId, NamedTypeSymbolId, PredicateParameterSymbolId,
+    PredicateSymbolId, ReceiverParameterSymbolId, StaticSymbolId, StructFieldSymbolId,
+    TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId,
+    TraitConstantMemberSymbolId, TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId,
+    TraitTypeFulfillmentSymbolId, TraitTypeMemberSymbolId, TypeCallableMemberSymbolId, UnionPayloadFieldSymbolId,
     UnionVariantSymbolId,
 };
 
@@ -123,43 +122,21 @@ pub(super) fn classify_value(name: ResolvedName) -> Option<ResolvedValueName> {
         ResolvedName::Surface(AnySymbolId::GenericConstParameter(id)) => {
             Some(ResolvedValueName::GenericConstParameter(id))
         }
-        ResolvedName::Surface(AnySymbolId::CallableParameter(id)) => {
-            Some(ResolvedValueName::CallableParameter(id))
-        }
-        ResolvedName::Surface(AnySymbolId::PredicateParameter(id)) => {
-            Some(ResolvedValueName::PredicateParameter(id))
-        }
-        ResolvedName::Surface(AnySymbolId::ReceiverParameter(id)) => {
-            Some(ResolvedValueName::ReceiverParameter(id))
-        }
+        ResolvedName::Surface(AnySymbolId::CallableParameter(id)) => Some(ResolvedValueName::CallableParameter(id)),
+        ResolvedName::Surface(AnySymbolId::PredicateParameter(id)) => Some(ResolvedValueName::PredicateParameter(id)),
+        ResolvedName::Surface(AnySymbolId::ReceiverParameter(id)) => Some(ResolvedValueName::ReceiverParameter(id)),
         ResolvedName::Surface(AnySymbolId::Constant(id)) => Some(ResolvedValueName::Constant(id)),
         ResolvedName::Surface(AnySymbolId::Static(id)) => Some(ResolvedValueName::Static(id)),
         ResolvedName::Surface(AnySymbolId::Function(id)) => Some(ResolvedValueName::Function(id)),
         ResolvedName::Surface(AnySymbolId::Predicate(id)) => Some(ResolvedValueName::Predicate(id)),
-        ResolvedName::Surface(AnySymbolId::CallableOverload(id)) => {
-            Some(ResolvedValueName::CallableOverload(id))
-        }
-        ResolvedName::Surface(AnySymbolId::StructField(id)) => {
-            Some(ResolvedValueName::StructField(id))
-        }
-        ResolvedName::Surface(AnySymbolId::UnionVariant(id)) => {
-            Some(ResolvedValueName::UnionVariant(id))
-        }
-        ResolvedName::Surface(AnySymbolId::UnionPayloadField(id)) => {
-            Some(ResolvedValueName::UnionPayloadField(id))
-        }
-        ResolvedName::Surface(AnySymbolId::TypeCallableMember(id)) => {
-            Some(ResolvedValueName::TypeCallableMember(id))
-        }
-        ResolvedName::Surface(AnySymbolId::Constructor(id)) => {
-            Some(ResolvedValueName::Constructor(id))
-        }
-        ResolvedName::Surface(AnySymbolId::TraitCallableMember(id)) => {
-            Some(ResolvedValueName::TraitCallableMember(id))
-        }
-        ResolvedName::Surface(AnySymbolId::TraitConstantMember(id)) => {
-            Some(ResolvedValueName::TraitConstantMember(id))
-        }
+        ResolvedName::Surface(AnySymbolId::CallableOverload(id)) => Some(ResolvedValueName::CallableOverload(id)),
+        ResolvedName::Surface(AnySymbolId::StructField(id)) => Some(ResolvedValueName::StructField(id)),
+        ResolvedName::Surface(AnySymbolId::UnionVariant(id)) => Some(ResolvedValueName::UnionVariant(id)),
+        ResolvedName::Surface(AnySymbolId::UnionPayloadField(id)) => Some(ResolvedValueName::UnionPayloadField(id)),
+        ResolvedName::Surface(AnySymbolId::TypeCallableMember(id)) => Some(ResolvedValueName::TypeCallableMember(id)),
+        ResolvedName::Surface(AnySymbolId::Constructor(id)) => Some(ResolvedValueName::Constructor(id)),
+        ResolvedName::Surface(AnySymbolId::TraitCallableMember(id)) => Some(ResolvedValueName::TraitCallableMember(id)),
+        ResolvedName::Surface(AnySymbolId::TraitConstantMember(id)) => Some(ResolvedValueName::TraitConstantMember(id)),
         ResolvedName::Surface(AnySymbolId::TraitPredicateMember(id)) => {
             Some(ResolvedValueName::TraitPredicateMember(id))
         }

@@ -149,17 +149,14 @@ impl ConditionalElseSyntax {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{
-        block_expression, keyword, snapshot as test_snapshot, token_expression_from_token,
-    };
+    use crate::test_support::{block_expression, keyword, snapshot as test_snapshot, token_expression_from_token};
     use crate::{ConditionalElseSyntax, ConditionalExpressionSyntax, SyntaxKind, SyntaxText};
 
     #[test]
     fn conditional_expressions_store_condition_blocks_and_else_clause() {
         let snapshot = test_snapshot("syntax-conditional-expression-test", "if ready {} else {}");
 
-        let mut conditional =
-            ConditionalExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
+        let mut conditional = ConditionalExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         let mut clause = ConditionalElseSyntax::builder(snapshot.clone(), TextSize::new(12));
 

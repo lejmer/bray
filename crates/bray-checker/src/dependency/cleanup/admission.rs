@@ -2,14 +2,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bray_diagnostics::{DiagnosticKind, DiagnosticResult};
 use bray_symbols::{
-    CallableContractsQuery, DependencyCallOutput, DependencyRequirement, GenericArgument,
-    GenericSubstitutionData,
+    CallableContractsQuery, DependencyCallOutput, DependencyRequirement, GenericArgument, GenericSubstitutionData,
 };
 
 use crate::asynchronous::CleanupShapeResolver;
-use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 use super::super::parameters::ResultKey;
 use super::key::CleanupKey;
@@ -22,9 +19,7 @@ pub(crate) fn check_synchronous_cleanup<C, F>(
 ) -> Result<DiagnosticResult<()>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized,
-    F: FnMut(
-        bray_bound_tree::LifecycleCallable,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+    F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     let maximum_depth = request.context().maximum_recursion_depth();
     let mut exact = BTreeSet::new();
@@ -43,10 +38,7 @@ where
         return Ok(DiagnosticResult::new((), cleanup.diagnostics));
     };
 
-    let mut pending = roots
-        .into_iter()
-        .map(|key| (key, 1_usize))
-        .collect::<VecDeque<_>>();
+    let mut pending = roots.into_iter().map(|key| (key, 1_usize)).collect::<VecDeque<_>>();
 
     while let Some((selected, depth)) = pending.pop_front() {
         if request.is_cancelled() {
@@ -59,62 +51,37 @@ where
 
         let template = selected.template(request)?;
 
-        let Some(calls) = stage_requirements(
-            request,
-            &mut cleanup,
-            template.synchronous_cleanup(),
-            completed,
-        )?
-        else {
+        let Some(calls) = stage_requirements(request, &mut cleanup, template.synchronous_cleanup(), completed)? else {
             break;
         };
 
         let values = request.semantic_values();
 
         let is_open = !values.substitution_is_concrete(selected.substitution())
-            || selected
-                .contextual_self()
-                .is_some_and(|(_, subject)| !values.type_is_concrete(subject));
+            || selected.contextual_self().is_some_and(|(_, subject)| !values.type_is_concrete(subject));
 
         let key = if is_open {
             partial_key(request, selected)?
         } else {
-            if !schemes
-                .iter()
-                .any(|scheme| super::induction::matches_basis(request, scheme.basis, selected))
-                && let Some(scheme) = super::induction::generalize(
-                    request,
-                    selected,
-                    maximum_depth,
-                    &mut proofs,
-                    completed,
-                )?
+            if !schemes.iter().any(|scheme| super::induction::matches_basis(request, scheme.basis, selected))
+                && let Some(scheme) =
+                    super::induction::generalize(request, selected, maximum_depth, &mut proofs, completed)?
             {
                 schemes.push(scheme);
             }
 
-            let scheme = schemes
-                .iter()
-                .find(|scheme| super::induction::matches_basis(request, scheme.basis, selected));
+            let scheme = schemes.iter().find(|scheme| super::induction::matches_basis(request, scheme.basis, selected));
 
             if let Some(scheme) = scheme {
                 let assumptions = selected.instantiate(request, scheme.assumptions)?;
 
-                let Some(obligations) = stage_requirements(
-                    request,
-                    &mut cleanup,
-                    assumptions.synchronous_cleanup(),
-                    completed,
-                )?
+                let Some(obligations) =
+                    stage_requirements(request, &mut cleanup, assumptions.synchronous_cleanup(), completed)?
                 else {
                     break;
                 };
 
-                pending.extend(
-                    obligations
-                        .into_iter()
-                        .map(|key| (key, depth.saturating_add(1))),
-                );
+                pending.extend(obligations.into_iter().map(|key| (key, depth.saturating_add(1))));
 
                 scheme.basis
             } else {
@@ -127,10 +94,7 @@ where
         }
 
         if depth > maximum_depth {
-            let owner = request
-                .symbols()
-                .runtime_default_subject(selected.owner())
-                .unwrap_or(selected.owner());
+            let owner = request.symbols().runtime_default_subject(selected.owner()).unwrap_or(selected.owner());
 
             crate::diagnostic::report_cleanup_recursion_limit(
                 request,
@@ -157,9 +121,7 @@ fn stage_requirements<C, F>(
 ) -> Result<Option<Vec<CleanupKey>>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQuery> + ?Sized,
-    F: FnMut(
-        bray_bound_tree::LifecycleCallable,
-    ) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
+    F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     let mut dependencies = Vec::new();
     let mut calls = Vec::new();
@@ -178,10 +140,9 @@ where
                     continue;
                 }
 
-                let synchronous =
-                    cleanup.cleanup_is_synchronous(ty, completed, &mut |requirement| {
-                        dependencies.push(requirement);
-                    })?;
+                let synchronous = cleanup.cleanup_is_synchronous(ty, completed, &mut |requirement| {
+                    dependencies.push(requirement);
+                })?;
 
                 if !synchronous {
                     if !cleanup.diagnostics.has_errors() {
@@ -216,33 +177,21 @@ where
                     }));
                 }
             }
-            DependencyRequirement::DefaultCleanup {
-                provider,
-                substitution,
-                contextual_self,
-            } => {
+            DependencyRequirement::DefaultCleanup { provider, substitution, contextual_self } => {
                 calls.push(CleanupKey::Default {
                     provider: *provider,
                     substitution: *substitution,
                     contextual_self: *contextual_self,
                 });
             }
-            DependencyRequirement::ResultCall {
-                output,
-                callable,
-                requirement,
-                inputs,
-            } => {
+            DependencyRequirement::ResultCall { output, callable, requirement, inputs } => {
                 assert_eq!(
                     *output,
                     DependencyCallOutput::SynchronousCleanup,
                     "cleanup output retains only cleanup call edges"
                 );
 
-                assert!(
-                    inputs.is_empty(),
-                    "type cleanup does not retain value argument dependencies"
-                );
+                assert!(inputs.is_empty(), "type cleanup does not retain value argument dependencies");
 
                 if let Some(key) = selected_key(request, *callable, *requirement)? {
                     calls.push(key);
@@ -253,12 +202,7 @@ where
     }
 
     for dependency in dependencies {
-        let DependencyRequirement::ResultCall {
-            callable,
-            requirement,
-            ..
-        } = dependency
-        else {
+        let DependencyRequirement::ResultCall { callable, requirement, .. } = dependency else {
             panic!("a concrete cleanup type retains no unresolved type assumptions");
         };
 
@@ -330,20 +274,13 @@ pub(super) fn selected_key<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Option<CleanupKey>, CheckerQueryError<C::UpstreamError>> {
     let (callable, contextual_self) = match requirement {
         Some(requirement) => {
-            let Some((selected, context, _)) =
-                request
-                    .context()
-                    .witness_callable(callable, requirement, &[])?
-            else {
+            let Some((selected, context, _)) = request.context().witness_callable(callable, requirement, &[])? else {
                 return Ok(None);
             };
 
             (selected, Some((context, requirement.subject())))
         }
-        None => (
-            *request.semantic_values().callable_instance_data(callable),
-            None,
-        ),
+        None => (*request.semantic_values().callable_instance_data(callable), None),
     };
 
     Ok(Some(CleanupKey::Callable(ResultKey {

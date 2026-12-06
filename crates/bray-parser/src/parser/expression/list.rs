@@ -1,12 +1,10 @@
 use bray_syntax::{
-    ArgumentListSyntax, ArgumentListSyntaxBuilder, ArgumentSyntax, ArrayExpressionSyntax,
-    ArrayExpressionSyntaxBuilder, StructConstructionBodySyntax,
-    StructConstructionBodySyntaxBuilder, StructFieldInitializerSyntax, SyntaxKind, SyntaxToken,
+    ArgumentListSyntax, ArgumentListSyntaxBuilder, ArgumentSyntax, ArrayExpressionSyntax, ArrayExpressionSyntaxBuilder,
+    StructConstructionBodySyntax, StructConstructionBodySyntaxBuilder, StructFieldInitializerSyntax, SyntaxKind,
+    SyntaxToken,
 };
 
-use crate::parser::separated::{
-    SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds,
-};
+use crate::parser::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use crate::parser::state::Parser;
 
 use super::grammar::{
@@ -27,8 +25,7 @@ impl Parser {
         if self.at(SyntaxKind::CloseBracketToken) {
             builder.push_expression(self.missing_expression());
         } else if self.at(SyntaxKind::EachKeyword) {
-            builder
-                .push_generator_iteration_expression(self.parse_generator_iteration_expression());
+            builder.push_generator_iteration_expression(self.parse_generator_iteration_expression());
 
             self.recover_until_predicate(&mut builder, |parser| {
                 parser.at(SyntaxKind::CloseBracketToken)
@@ -50,8 +47,7 @@ impl Parser {
         builder: &mut ArrayExpressionSyntaxBuilder,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) {
-        let mut at_element_boundary =
-            |parser: &mut Parser| parser.at_array_expression_element_boundary(at_boundary);
+        let mut at_element_boundary = |parser: &mut Parser| parser.at_array_expression_element_boundary(at_boundary);
 
         builder.push_expression(self.parse_expression_until(&mut at_element_boundary));
 
@@ -60,9 +56,7 @@ impl Parser {
 
             let mut at_count_boundary = Parser::at_repeated_array_count_boundary;
 
-            builder.push_expression(
-                self.parse_non_assignment_expression_until(&mut at_count_boundary),
-            );
+            builder.push_expression(self.parse_non_assignment_expression_until(&mut at_count_boundary));
 
             return;
         }
@@ -111,11 +105,8 @@ impl Parser {
     pub(in crate::parser::expression) fn parse_argument_list(&mut self) -> ArgumentListSyntax {
         let start = self.peek().full_range().start();
 
-        let recovery_kinds = separated_list_recovery_kinds(
-            &EXPRESSION_START_KINDS,
-            SyntaxKind::CommaToken,
-            &ARGUMENT_LIST_TERMINATORS,
-        );
+        let recovery_kinds =
+            separated_list_recovery_kinds(&EXPRESSION_START_KINDS, SyntaxKind::CommaToken, &ARGUMENT_LIST_TERMINATORS);
 
         let spec = SeparatedListSpec {
             separator_kind: SyntaxKind::CommaToken,
@@ -149,9 +140,7 @@ impl Parser {
         builder.build()
     }
 
-    pub(in crate::parser::expression) fn parse_struct_construction_body(
-        &mut self,
-    ) -> StructConstructionBodySyntax {
+    pub(in crate::parser::expression) fn parse_struct_construction_body(&mut self) -> StructConstructionBodySyntax {
         let start = self.peek().full_range().start();
 
         let recovery_kinds = separated_list_recovery_kinds(
@@ -271,18 +260,14 @@ mod tests {
         let expression = parser.parse_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        assert_eq!(
-            expression.full_text(),
-            "Value { items = [1, 2, 3], other = 4 }"
-        );
+        assert_eq!(expression.full_text(), "Value { items = [1, 2, 3], other = 4 }");
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]
     fn tuple_separators_take_precedence_over_the_enclosing_argument_boundary() {
-        const SOURCE: &str =
-            "assemble(inputs = (value, value, 7), symbols = (alternate, pointer));";
+        const SOURCE: &str = "assemble(inputs = (value, value, 7), symbols = (alternate, pointer));";
 
         let sources = source_store([SOURCE]);
         let snapshot = source(&sources, 0);
@@ -293,10 +278,7 @@ mod tests {
         let expression = parser.parse_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        let call = expression
-            .call_operations()
-            .next()
-            .unwrap_or_else(|| panic!("call operation must be present"));
+        let call = expression.call_operations().next().unwrap_or_else(|| panic!("call operation must be present"));
 
         let tuple_arities = call
             .argument_list()

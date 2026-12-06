@@ -7,8 +7,8 @@ use serde::Deserialize;
 ///
 /// Returns an error outside a Bray checkout or when Cargo cannot resolve its workspace.
 pub fn root() -> Result<PathBuf, String> {
-    let directory = std::env::current_dir()
-        .map_err(|error| format!("could not read the working directory: {error}"))?;
+    let directory =
+        std::env::current_dir().map_err(|error| format!("could not read the working directory: {error}"))?;
 
     root_from(&directory)
 }
@@ -32,10 +32,7 @@ fn root_from(directory: &Path) -> Result<PathBuf, String> {
     let location: CargoProject = serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("could not decode the Cargo workspace location: {error}"))?;
 
-    let root = location
-        .root
-        .parent()
-        .ok_or("Cargo workspace manifest has no parent directory")?;
+    let root = location.root.parent().ok_or("Cargo workspace manifest has no parent directory")?;
 
     if !root.join("xtask/Cargo.toml").is_file() || !root.join("toolchains/llvm.json").is_file() {
         return Err(format!("{} is not a Bray workspace", root.display()));
@@ -62,23 +59,15 @@ mod tests {
         fs::create_dir_all(root.join("xtask/src")).expect("fixture directories must be created");
         fs::create_dir_all(root.join("toolchains")).expect("fixture directories must be created");
 
-        fs::write(
-            root.join("Cargo.toml"),
-            "[workspace]\nmembers = [\"xtask\"]\n",
-        )
-        .expect("fixture contents must be written");
-
-        fs::write(
-            root.join("xtask/Cargo.toml"),
-            "[package]\nname = \"xtask\"\nversion = \"0.0.0\"\n",
-        )
-        .expect("fixture contents must be written");
-
-        fs::write(root.join("xtask/src/main.rs"), "fn main() {}\n")
+        fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = [\"xtask\"]\n")
             .expect("fixture contents must be written");
 
-        fs::write(root.join("toolchains/llvm.json"), "{}\n")
+        fs::write(root.join("xtask/Cargo.toml"), "[package]\nname = \"xtask\"\nversion = \"0.0.0\"\n")
             .expect("fixture contents must be written");
+
+        fs::write(root.join("xtask/src/main.rs"), "fn main() {}\n").expect("fixture contents must be written");
+
+        fs::write(root.join("toolchains/llvm.json"), "{}\n").expect("fixture contents must be written");
 
         root
     }
@@ -96,8 +85,7 @@ mod tests {
                         .expect("fixture workspace root must be discovered")
                         .canonicalize()
                         .expect("fixture path must have a canonical filesystem location"),
-                    root.canonicalize()
-                        .expect("fixture path must have a canonical filesystem location")
+                    root.canonicalize().expect("fixture path must have a canonical filesystem location")
                 );
             }
         }
@@ -107,18 +95,13 @@ mod tests {
     fn cargo_discovery_failures_preserve_the_manifest_error() {
         let directory = crate::test_support::temporary_directory();
 
-        fs::write(directory.path().join("Cargo.toml"), "[workspace")
-            .expect("fixture contents must be written");
+        fs::write(directory.path().join("Cargo.toml"), "[workspace").expect("fixture contents must be written");
 
-        let error =
-            root_from(directory.path()).expect_err("invalid fixture workspace must be rejected");
+        let error = root_from(directory.path()).expect_err("invalid fixture workspace must be rejected");
 
         assert!(error.contains("Cargo.toml"), "{error}");
 
-        assert!(
-            error.contains("could not locate the Cargo workspace"),
-            "{error}"
-        );
+        assert!(error.contains("could not locate the Cargo workspace"), "{error}");
 
         assert!(error.contains("[workspace"), "{error}");
     }
@@ -127,11 +110,9 @@ mod tests {
     fn unrelated_cargo_workspaces_are_rejected() {
         let directory = crate::test_support::temporary_directory();
 
-        fs::write(directory.path().join("Cargo.toml"), "[workspace]\n")
-            .expect("fixture contents must be written");
+        fs::write(directory.path().join("Cargo.toml"), "[workspace]\n").expect("fixture contents must be written");
 
-        let error =
-            root_from(directory.path()).expect_err("invalid fixture workspace must be rejected");
+        let error = root_from(directory.path()).expect_err("invalid fixture workspace must be rejected");
 
         assert!(error.ends_with("is not a Bray workspace"), "{error}");
     }
@@ -146,10 +127,7 @@ mod tests {
 
         let error = root_from(directory).expect_err("invalid fixture workspace must be rejected");
 
-        assert!(
-            error.contains("could not locate the Cargo workspace"),
-            "{error}"
-        );
+        assert!(error.contains("could not locate the Cargo workspace"), "{error}");
 
         assert!(error.contains("Cargo.toml"), "{error}");
     }

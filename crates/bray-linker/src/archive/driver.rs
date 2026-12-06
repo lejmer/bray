@@ -12,9 +12,8 @@ use crate::external_tool::is_explicit_program_path;
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
 use crate::{
-    ExternalToolHost, ExternalToolInvocation, ExternalToolInvocationBuildError, LinkFailure,
-    LinkOutcome, LinkPlan, LinkerDriver, LinkerDriverCapabilities,
-    LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
+    ExternalToolHost, ExternalToolInvocation, ExternalToolInvocationBuildError, LinkFailure, LinkOutcome, LinkPlan,
+    LinkerDriver, LinkerDriverCapabilities, LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
 };
 
 /// Linker-domain driver for deterministic LLVM static-library archives.
@@ -43,18 +42,12 @@ impl LlvmArchiveDriver {
             return Err(LlvmArchiveDriverBuildError::ProgramPathNotExplicit);
         }
 
-        let invocation_template =
-            ExternalToolInvocation::try_new(program, [], environment, current_directory, [])
-                .map_err(LlvmArchiveDriverBuildError::Invocation)?;
+        let invocation_template = ExternalToolInvocation::try_new(program, [], environment, current_directory, [])
+            .map_err(LlvmArchiveDriverBuildError::Invocation)?;
 
-        let capabilities = archive_driver_capabilities(identity)
-            .map_err(LlvmArchiveDriverBuildError::Capabilities)?;
+        let capabilities = archive_driver_capabilities(identity).map_err(LlvmArchiveDriverBuildError::Capabilities)?;
 
-        Ok(Self {
-            capabilities,
-            invocation_template,
-            host,
-        })
+        Ok(Self { capabilities, invocation_template, host })
     }
 }
 
@@ -139,19 +132,13 @@ fn clear_staging_output(plan: &LinkPlan) -> Result<(), LinkFailure> {
     }
 }
 
-fn outcome_from_invocation_error(
-    plan: &LinkPlan,
-    error: ArchiveInvocationBuildError,
-) -> LinkOutcome {
+fn outcome_from_invocation_error(plan: &LinkPlan, error: ArchiveInvocationBuildError) -> LinkOutcome {
     match error {
-        ArchiveInvocationBuildError::InvalidPlan
-        | ArchiveInvocationBuildError::ResponseEncoding(_) => {
+        ArchiveInvocationBuildError::InvalidPlan | ArchiveInvocationBuildError::ResponseEncoding(_) => {
             failed_outcome(plan, LinkFailure::DriverIncompatible)
         }
         ArchiveInvocationBuildError::Invocation(_) => failed_outcome(plan, LinkFailure::Invocation),
-        ArchiveInvocationBuildError::ResponseFile(_) => {
-            failed_outcome(plan, LinkFailure::DriverIncompatible)
-        }
+        ArchiveInvocationBuildError::ResponseFile(_) => failed_outcome(plan, LinkFailure::DriverIncompatible),
     }
 }
 
@@ -172,11 +159,10 @@ mod tests {
     };
     use crate::{
         BinarySymbolName, DeadStripPolicy, DebugLinkPolicy, ExternalToolFailure, ExternalToolHost,
-        ExternalToolInvocation, ExternalToolOutput, LinkFailure, LinkInput, LinkInputId,
-        LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource, LinkPlan,
-        LinkPlanBuilder, LinkPolicy, LinkSearchPath, LinkSearchPathKind, LinkStatus, LinkSubsystem,
-        LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, LinkerDriver,
-        LinkerDriverIdentity, LinkerDriverKind, SectionGarbageCollectionPolicy,
+        ExternalToolInvocation, ExternalToolOutput, LinkFailure, LinkInput, LinkInputId, LinkInputKind, LinkInputMode,
+        LinkInputProvenance, LinkInputSource, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkSearchPath,
+        LinkSearchPathKind, LinkStatus, LinkSubsystem, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement,
+        LinkedProductKind, LinkerDriver, LinkerDriverIdentity, LinkerDriverKind, SectionGarbageCollectionPolicy,
     };
 
     #[test]
@@ -217,24 +203,15 @@ mod tests {
         let plan = archive_plan(
             &identity,
             target(TargetArchitecture::X86_64, ObjectFormat::Elf),
-            [
-                (second.path(), LinkInputKind::Bitcode),
-                (first.path(), LinkInputKind::RelocatableObject),
-            ],
+            [(second.path(), LinkInputKind::Bitcode), (first.path(), LinkInputKind::RelocatableObject)],
             output.path(),
         );
 
         let driver = driver(identity, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
 
-        assert!(matches!(
-            driver.link(&plan, &|| false).status(),
-            LinkStatus::Complete(_)
-        ));
+        assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
 
-        assert!(matches!(
-            driver.link(&plan, &|| false).status(),
-            LinkStatus::Complete(_)
-        ));
+        assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
 
         let invocations = host.invocations();
 
@@ -258,10 +235,7 @@ mod tests {
 
         assert_eq!(
             invocation.environment(),
-            [
-                (OsString::from("A_VAR"), OsString::from("first")),
-                (OsString::from("Z_VAR"), OsString::from("last")),
-            ]
+            [(OsString::from("A_VAR"), OsString::from("first")), (OsString::from("Z_VAR"), OsString::from("last")),]
         );
 
         assert_eq!(invocation.response_files().len(), 1);
@@ -278,26 +252,10 @@ mod tests {
     #[test]
     fn driver_selects_explicit_formats_for_supported_targets() {
         let cases = [
-            (
-                TargetArchitecture::X86_64,
-                ObjectFormat::Coff,
-                "--format=coff",
-            ),
-            (
-                TargetArchitecture::Aarch64,
-                ObjectFormat::MachO,
-                "--format=darwin",
-            ),
-            (
-                TargetArchitecture::Wasm32,
-                ObjectFormat::WebAssembly,
-                "--format=gnu",
-            ),
-            (
-                TargetArchitecture::PowerPc64,
-                ObjectFormat::Xcoff,
-                "--format=bigarchive",
-            ),
+            (TargetArchitecture::X86_64, ObjectFormat::Coff, "--format=coff"),
+            (TargetArchitecture::Aarch64, ObjectFormat::MachO, "--format=darwin"),
+            (TargetArchitecture::Wasm32, ObjectFormat::WebAssembly, "--format=gnu"),
+            (TargetArchitecture::PowerPc64, ObjectFormat::Xcoff, "--format=bigarchive"),
         ];
 
         for (architecture, object_format, expected) in cases {
@@ -317,15 +275,9 @@ mod tests {
 
             let driver = driver(identity, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
 
-            assert!(matches!(
-                driver.link(&plan, &|| false).status(),
-                LinkStatus::Complete(_)
-            ));
+            assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
 
-            assert_eq!(
-                host.only_invocation().arguments()[1],
-                OsString::from(expected)
-            );
+            assert_eq!(host.only_invocation().arguments()[1], OsString::from(expected));
         }
     }
 
@@ -345,16 +297,13 @@ mod tests {
             output.path(),
         );
 
-        let driver = driver(
-            identity.clone(),
-            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
-        );
+        let driver = driver(identity.clone(), Arc::clone(&host) as Arc<dyn ExternalToolHost>);
 
         assert_eq!(
             driver.link(&unsupported_plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Target(unsupported_plan.target().linker_identity())
-            ))
+            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(crate::UnsupportedLinkRequirement::Target(
+                unsupported_plan.target().linker_identity()
+            )))
         );
 
         let nested_archive_plan = archive_plan(
@@ -366,9 +315,9 @@ mod tests {
 
         assert_eq!(
             driver.link(&nested_archive_plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(
-                crate::UnsupportedLinkRequirement::Input(LinkInputKind::Archive)
-            ))
+            &LinkStatus::Failed(LinkFailure::UnsupportedRequirement(crate::UnsupportedLinkRequirement::Input(
+                LinkInputKind::Archive
+            )))
         );
 
         assert!(host.invocations().is_empty());
@@ -386,23 +335,17 @@ mod tests {
         let cases: [UnsupportedCase; 6] = [
             (
                 |builder| builder.push_exported_symbol(binary_symbol_name("exported")),
-                crate::UnsupportedLinkRequirement::Symbol(
-                    crate::LinkSymbolRequirement::ExportedSymbols,
-                ),
+                crate::UnsupportedLinkRequirement::Symbol(crate::LinkSymbolRequirement::ExportedSymbols),
             ),
             (
                 |builder| builder.push_retained_symbol(binary_symbol_name("retained")),
-                crate::UnsupportedLinkRequirement::Symbol(
-                    crate::LinkSymbolRequirement::RetainedSymbols,
-                ),
+                crate::UnsupportedLinkRequirement::Symbol(crate::LinkSymbolRequirement::RetainedSymbols),
             ),
             (
                 |builder| {
                     builder.push_search_path(
                         LinkSearchPath::try_new(LinkSearchPathKind::Library, "native-libraries")
-                            .unwrap_or_else(|error| {
-                                panic!("test search path must be valid: {error:?}")
-                            }),
+                            .unwrap_or_else(|error| panic!("test search path must be valid: {error:?}")),
                     );
                 },
                 crate::UnsupportedLinkRequirement::SearchPath(LinkSearchPathKind::Library),
@@ -441,10 +384,7 @@ mod tests {
             ),
         ];
 
-        let driver = driver(
-            identity.clone(),
-            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
-        );
+        let driver = driver(identity.clone(), Arc::clone(&host) as Arc<dyn ExternalToolHost>);
 
         for (configure, unsupported) in cases {
             let plan = archive_plan_with(
@@ -473,10 +413,7 @@ mod tests {
         let plan = archive_plan(
             &identity,
             target(TargetArchitecture::X86_64, ObjectFormat::Elf),
-            [(
-                Path::new("missing-object.o"),
-                LinkInputKind::RelocatableObject,
-            )],
+            [(Path::new("missing-object.o"), LinkInputKind::RelocatableObject)],
             output.path(),
         );
 
@@ -507,17 +444,9 @@ mod tests {
             output.path(),
         );
 
-        let driver = driver(
-            identity,
-            Arc::new(CleanOutputHost {
-                output: output.path().to_path_buf(),
-            }),
-        );
+        let driver = driver(identity, Arc::new(CleanOutputHost { output: output.path().to_path_buf() }));
 
-        assert!(matches!(
-            driver.link(&plan, &|| false).status(),
-            LinkStatus::Complete(_)
-        ));
+        assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
     }
 
     #[test]
@@ -535,43 +464,32 @@ mod tests {
 
         let cancelled_host = Arc::new(RecordingExternalToolHost::default());
 
-        let cancelled = driver(
-            identity.clone(),
-            Arc::clone(&cancelled_host) as Arc<dyn ExternalToolHost>,
-        );
+        let cancelled = driver(identity.clone(), Arc::clone(&cancelled_host) as Arc<dyn ExternalToolHost>);
 
-        assert_eq!(
-            cancelled.link(&plan, &|| true).status(),
-            &LinkStatus::Cancelled
-        );
+        assert_eq!(cancelled.link(&plan, &|| true).status(), &LinkStatus::Cancelled);
 
         assert!(cancelled_host.invocations().is_empty());
 
         let exhausted = driver(
             identity.clone(),
-            Arc::new(RecordingExternalToolHost::failing(
-                ExternalToolFailure::Process(bray_platform::PlatformError::new(
+            Arc::new(RecordingExternalToolHost::failing(ExternalToolFailure::Process(
+                bray_platform::PlatformError::new(
                     bray_platform::PlatformOperation::ProcessSpawn,
                     bray_platform::PlatformErrorKind::Io(std::io::ErrorKind::OutOfMemory),
-                )),
-            )),
+                ),
+            ))),
         );
 
-        assert_eq!(
-            exhausted.link(&plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::Invocation)
-        );
+        assert_eq!(exhausted.link(&plan, &|| false).status(), &LinkStatus::Failed(LinkFailure::Invocation));
 
         let tool_failure = driver(
             identity,
-            Arc::new(RecordingExternalToolHost::reporting(
-                ExternalToolOutput::new(
-                    false,
-                    Some(1),
-                    b"tool stdout".as_slice(),
-                    b"tool stderr".as_slice(),
-                ),
-            )),
+            Arc::new(RecordingExternalToolHost::reporting(ExternalToolOutput::new(
+                false,
+                Some(1),
+                b"tool stdout".as_slice(),
+                b"tool stderr".as_slice(),
+            ))),
         );
 
         let outcome = tool_failure.link(&plan, &|| false);
@@ -590,17 +508,11 @@ mod tests {
         );
     }
 
-    fn driver(
-        identity: LinkerDriverIdentity,
-        host: Arc<dyn ExternalToolHost>,
-    ) -> LlvmArchiveDriver {
+    fn driver(identity: LinkerDriverIdentity, host: Arc<dyn ExternalToolHost>) -> LlvmArchiveDriver {
         LlvmArchiveDriver::try_new(
             identity,
             "toolchain/llvm-ar",
-            [
-                (OsString::from("Z_VAR"), OsString::from("last")),
-                (OsString::from("A_VAR"), OsString::from("first")),
-            ],
+            [(OsString::from("Z_VAR"), OsString::from("last")), (OsString::from("A_VAR"), OsString::from("first"))],
             None,
             host,
         )
@@ -629,11 +541,7 @@ mod tests {
             target,
             driver.clone(),
             crate::LinkStartupMode::NotApplicable,
-            archive_policy(
-                DeadStripPolicy::Preserve,
-                SectionGarbageCollectionPolicy::Preserve,
-                None,
-            ),
+            archive_policy(DeadStripPolicy::Preserve, SectionGarbageCollectionPolicy::Preserve, None),
         );
 
         for (ordinal, (path, kind)) in inputs.into_iter().enumerate() {
@@ -658,9 +566,7 @@ mod tests {
 
         configure(&mut builder);
 
-        builder
-            .finish()
-            .unwrap_or_else(|error| panic!("test archive plan must be valid: {error:?}"))
+        builder.finish().unwrap_or_else(|error| panic!("test archive plan must be valid: {error:?}"))
     }
 
     fn archive_policy(
@@ -668,17 +574,11 @@ mod tests {
         section_garbage_collection: SectionGarbageCollectionPolicy,
         subsystem: Option<LinkSubsystem>,
     ) -> LinkPolicy {
-        LinkPolicy::new(
-            dead_strip,
-            section_garbage_collection,
-            DebugLinkPolicy::None,
-            subsystem,
-        )
+        LinkPolicy::new(dead_strip, section_garbage_collection, DebugLinkPolicy::None, subsystem)
     }
 
     fn binary_symbol_name(name: &str) -> BinarySymbolName {
-        BinarySymbolName::try_new(name)
-            .unwrap_or_else(|| panic!("test binary symbol name must be valid"))
+        BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("test binary symbol name must be valid"))
     }
 
     fn driver_identity(kind: LinkerDriverKind) -> LinkerDriverIdentity {

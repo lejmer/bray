@@ -87,11 +87,7 @@ pub struct CheckedExpressionTypes {
 
 impl CheckedExpressionTypes {
     /// Creates a complete expression type table in expression ID order.
-    pub fn new(
-        unit: BoundUnitId,
-        kind: BoundUnitKind,
-        entries: impl IntoIterator<Item = ExpressionTypeEntry>,
-    ) -> Self {
+    pub fn new(unit: BoundUnitId, kind: BoundUnitKind, entries: impl IntoIterator<Item = ExpressionTypeEntry>) -> Self {
         let mut entries = entries.into_iter().collect::<Vec<_>>();
 
         entries.sort_unstable_by_key(|entry| entry.expression());
@@ -141,17 +137,13 @@ impl CheckedExpressionTypes {
 
     /// Returns whether any expression required type recovery.
     pub fn is_recovered(&self) -> bool {
-        self.entries
-            .iter()
-            .any(|entry| entry.result().is_recovered())
+        self.entries.iter().any(|entry| entry.result().is_recovered())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus,
-    };
+    use super::{CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus};
     use crate::test_support::error_type;
     use crate::{BoundExpressionId, BoundUnitId, BoundUnitKind};
 
@@ -174,18 +166,12 @@ mod tests {
         let types = CheckedExpressionTypes::new(
             unit,
             BoundUnitKind::CallableBody,
-            [
-                ExpressionTypeEntry::new(second, result),
-                ExpressionTypeEntry::new(first, result),
-            ],
+            [ExpressionTypeEntry::new(second, result), ExpressionTypeEntry::new(first, result)],
         );
 
         assert_eq!(
             types.entries(),
-            [
-                ExpressionTypeEntry::new(first, result),
-                ExpressionTypeEntry::new(second, result),
-            ]
+            [ExpressionTypeEntry::new(first, result), ExpressionTypeEntry::new(second, result),]
         );
     }
 
@@ -193,9 +179,8 @@ mod tests {
     fn expression_types_retain_the_checked_callable_result_boundary() {
         let result_type = error_type();
 
-        let types =
-            CheckedExpressionTypes::new(BoundUnitId::new(1), BoundUnitKind::CallableBody, [])
-                .with_callable_result_type(result_type);
+        let types = CheckedExpressionTypes::new(BoundUnitId::new(1), BoundUnitKind::CallableBody, [])
+            .with_callable_result_type(result_type);
 
         assert_eq!(types.callable_result_type(), Some(result_type));
     }

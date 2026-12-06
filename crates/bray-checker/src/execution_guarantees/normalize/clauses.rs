@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundUnit, BoundUnitRoot, CheckedExpressionSemantics,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundUnit, BoundUnitRoot, CheckedExpressionSemantics};
 use bray_symbols::SemanticValueStore;
 
 use crate::ExecutionCondition;
@@ -31,22 +29,14 @@ pub fn predicate_conditions_with_inputs(
     known: &bray_symbols::AvailableCompilerKnownSymbols,
     inputs: &BTreeMap<crate::ExecutionPlace, ExecutionCondition>,
     storage: Option<(&bray_bound_tree::StoragePlan, &bray_bound_tree::StorageFlow)>,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
+    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 ) -> Result<Vec<PredicateEntry>, bray_symbols::SemanticValueStoreError> {
     let roots = match unit.root() {
         BoundUnitRoot::Expression(expression) => vec![expression],
         BoundUnitRoot::ExpressionSequence(block) => unit
             .view()
             .block(block)
-            .map(|block| {
-                block
-                    .items()
-                    .iter()
-                    .filter_map(|item| item.expression())
-                    .collect()
-            })
+            .map(|block| block.items().iter().filter_map(|item| item.expression()).collect())
             .unwrap_or_default(),
         _ => Vec::new(),
     };
@@ -54,9 +44,7 @@ pub fn predicate_conditions_with_inputs(
     let literals = condition_literals(semantics, values);
     let patterns = super::pattern_conditions(unit, patterns, values);
 
-    let references = storage.map_or_else(BTreeMap::new, |(plan, flow)| {
-        reference_conditions(plan, flow)
-    });
+    let references = storage.map_or_else(BTreeMap::new, |(plan, flow)| reference_conditions(plan, flow));
 
     // An assertion that forms a whole entry asks for a runtime check of its condition.
     let mut pending = roots
@@ -66,10 +54,7 @@ pub fn predicate_conditions_with_inputs(
             Some(BoundExpression::Structured(structured))
                 if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion =>
             {
-                let condition = *structured
-                    .operands()
-                    .first()
-                    .expect("checked assertion retains its condition");
+                let condition = *structured.operands().first().expect("checked assertion retains its condition");
 
                 (condition, false, Some(root))
             }
@@ -91,9 +76,7 @@ pub fn predicate_conditions_with_inputs(
                 if let [operand] = structured.operands() {
                     pending.push((
                         *operand,
-                        trusted
-                            || structured.kind()
-                                == bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary,
+                        trusted || structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary,
                         assertion,
                     ));
 
@@ -127,12 +110,7 @@ pub fn predicate_conditions_with_inputs(
             condition = condition.requiring_trusted_predicates();
         }
 
-        conditions.push(PredicateEntry {
-            expression: root,
-            condition,
-            domain,
-            assertion,
-        });
+        conditions.push(PredicateEntry { expression: root, condition, domain, assertion });
     }
 
     Ok(conditions)
@@ -142,9 +120,7 @@ fn predicate_domain(
     unit: &BoundUnit,
     semantics: &CheckedExpressionSemantics,
     root: BoundExpressionId,
-    predicates: Option<
-        &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
-    >,
+    predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 ) -> bray_symbols::PredicateDomain {
     use bray_bound_tree::{AnyBoundNodeId, BoundWalkControl, BoundWalkEvent, SemanticSelection};
     use bray_symbols::PredicateDomain;
@@ -179,16 +155,13 @@ fn predicate_domain(
                 }
             }
             Some(SemanticSelection::Predicate(predicate)) => {
-                Some(bray_symbols::PredicateInstanceData::new(
-                    predicate.predicate(),
-                    predicate.substitution(),
-                ))
+                Some(bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()))
             }
             _ => None,
         };
 
-        if let Some(semantic) = predicate
-            .and_then(|predicate| predicates.and_then(|predicates| predicates.get(&predicate)))
+        if let Some(semantic) =
+            predicate.and_then(|predicate| predicates.and_then(|predicates| predicates.get(&predicate)))
         {
             domain = domain.max(semantic.domain());
         }
@@ -201,11 +174,7 @@ fn predicate_domain(
     });
 
     assert!(
-        matches!(
-            outcome,
-            bray_bound_tree::BoundWalkOutcome::Completed
-                | bray_bound_tree::BoundWalkOutcome::Stopped
-        ),
+        matches!(outcome, bray_bound_tree::BoundWalkOutcome::Completed | bray_bound_tree::BoundWalkOutcome::Stopped),
         "checked predicate domain retains its complete source graph: {outcome:?}"
     );
 
@@ -217,7 +186,7 @@ fn predicate_domain(
 fn reference_conditions(
     storage: &bray_bound_tree::StoragePlan,
     flow: &bray_bound_tree::StorageFlow,
- ) -> BTreeMap<BoundExpressionId, ExecutionCondition> {
+) -> BTreeMap<BoundExpressionId, ExecutionCondition> {
     let mut references = BTreeMap::new();
 
     for (identity, kind) in storage.identity_entries() {
@@ -229,10 +198,7 @@ fn reference_conditions(
             continue;
         };
 
-        let path = bray_bound_tree::StoragePath {
-            root: identity,
-            projections: [].into(),
-        };
+        let path = bray_bound_tree::StoragePath { root: identity, projections: [].into() };
 
         let Some(observation) = completion.references().get(&path) else {
             continue;
@@ -249,14 +215,12 @@ fn reference_conditions(
                 layer: 1,
                 kind: bray_symbols::DependencyReferenceKind::Borrow,
             }
-            |
-            bray_bound_tree::StorageOrigin::Returned {
-                reference,
-                projections,
-                ..
-            } => crate::ExecutionPlace::storage_path(storage, reference)
-                .and_then(|place| place.project(projections)),
-            _ => observation.target.value_observation_path()
+            | bray_bound_tree::StorageOrigin::Returned { reference, projections, .. } => {
+                crate::ExecutionPlace::storage_path(storage, reference).and_then(|place| place.project(projections))
+            }
+            _ => observation
+                .target
+                .value_observation_path()
                 .and_then(|path| crate::ExecutionPlace::storage_path(storage, &path)),
         };
 

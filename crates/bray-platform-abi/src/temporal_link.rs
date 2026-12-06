@@ -18,24 +18,15 @@ mod tests {
     fn civil_dates_validate_and_apply_explicit_month_adjustment() {
         let mut outcome = 0;
 
-        assert_eq!(
-            bray_platform_time_date_validate(2000, 2, 29, &mut outcome),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_time_date_validate(2000, 2, 29, &mut outcome), NativePlatformStatus::SUCCESS);
 
         assert_eq!(outcome, 0);
 
-        assert_eq!(
-            bray_platform_time_date_validate(1900, 2, 29, &mut outcome),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_time_date_validate(1900, 2, 29, &mut outcome), NativePlatformStatus::SUCCESS);
 
         assert_eq!(outcome, 2);
 
-        assert_eq!(
-            bray_platform_time_date_validate(65_536, 1, 1, &mut outcome),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_time_date_validate(65_536, 1, 1, &mut outcome), NativePlatformStatus::SUCCESS);
 
         assert_eq!(outcome, 4);
 
@@ -58,15 +49,7 @@ mod tests {
         assert_eq!(result, date_time(2024, 2, 29, 0, 0, 0, 0));
 
         assert_eq!(
-            bray_platform_time_date_add(
-                date_time(32_767, 12, 31, 0, 0, 0, 0),
-                1,
-                0,
-                0,
-                0,
-                &mut result,
-                &mut outcome,
-            ),
+            bray_platform_time_date_add(date_time(32_767, 12, 31, 0, 0, 0, 0), 1, 0, 0, 0, &mut result, &mut outcome,),
             NativePlatformStatus::SUCCESS
         );
 
@@ -80,13 +63,7 @@ mod tests {
         let mut outcome = 0;
 
         assert_eq!(
-            bray_platform_time_zone_name(
-                zone,
-                std::ptr::null_mut(),
-                0,
-                &mut required,
-                &mut outcome,
-            ),
+            bray_platform_time_zone_name(zone, std::ptr::null_mut(), 0, &mut required, &mut outcome,),
             NativePlatformStatus::SUCCESS
         );
 
@@ -95,13 +72,7 @@ mod tests {
         let mut name = vec![0_u8; required as usize];
 
         assert_eq!(
-            bray_platform_time_zone_name(
-                zone,
-                name.as_mut_ptr(),
-                name.len() as u64,
-                &mut required,
-                &mut outcome,
-            ),
+            bray_platform_time_zone_name(zone, name.as_mut_ptr(), name.len() as u64, &mut required, &mut outcome,),
             NativePlatformStatus::SUCCESS
         );
 
@@ -136,10 +107,7 @@ mod tests {
         assert_eq!(skipped.second_seconds(), 1_710_054_000);
         assert_eq!(skipped.second_nanoseconds(), 0);
 
-        assert_eq!(
-            bray_platform_time_zone_close(zone),
-            NativePlatformStatus::SUCCESS
-        );
+        assert_eq!(bray_platform_time_zone_close(zone), NativePlatformStatus::SUCCESS);
     }
 
     #[test]
@@ -167,14 +135,7 @@ mod tests {
         let mut required = 0;
 
         assert_eq!(
-            bray_platform_time_format(
-                3,
-                value,
-                std::ptr::null_mut(),
-                0,
-                &mut required,
-                &mut outcome,
-            ),
+            bray_platform_time_format(3, value, std::ptr::null_mut(), 0, &mut required, &mut outcome,),
             NativePlatformStatus::SUCCESS
         );
 
@@ -213,14 +174,7 @@ mod tests {
         assert_eq!(outcome, 0);
 
         assert_eq!(
-            bray_platform_time_format(
-                0,
-                value,
-                std::ptr::null_mut(),
-                0,
-                &mut required,
-                &mut outcome,
-            ),
+            bray_platform_time_format(0, value, std::ptr::null_mut(), 0, &mut required, &mut outcome,),
             NativePlatformStatus::SUCCESS
         );
 

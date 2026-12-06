@@ -1,17 +1,17 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundForExpression, BoundIterationSource, BoundMatchArm,
-    BoundMatchExpression, BoundStructuredExpression, BoundStructuredExpressionKind,
+    BoundExpression, BoundExpressionId, BoundForExpression, BoundIterationSource, BoundMatchArm, BoundMatchExpression,
+    BoundStructuredExpression, BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
 use bray_syntax::{
-    ForExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, SourceSyntaxNode,
-    SyntaxNodeView, WithExpressionSyntax,
+    ForExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, SourceSyntaxNode, SyntaxNodeView,
+    WithExpressionSyntax,
 };
 
 use super::ExpressionBinder;
@@ -22,16 +22,11 @@ use crate::binding::BindingResult;
 
 impl ExpressionBinder {
     /// Rejects message shapes in complete syntax before bound operands are published.
-    pub(super) fn reject_panic_arguments<C>(
-        binder: &mut Binder<'_, C>,
-        syntax: SyntaxNodeView<'_>,
-    ) -> bool
+    pub(super) fn reject_panic_arguments<C>(binder: &mut Binder<'_, C>, syntax: SyntaxNodeView<'_>) -> bool
     where
         C: BindingQueryContext + ?Sized,
     {
-        let syntax = syntax
-            .cast::<PanicExpressionSyntax>()
-            .expect("panic binding retains its panic expression syntax");
+        let syntax = syntax.cast::<PanicExpressionSyntax>().expect("panic binding retains its panic expression syntax");
 
         let list = syntax.argument_list();
         let mut arguments = list.arguments();
@@ -67,18 +62,11 @@ impl ExpressionBinder {
         };
 
         binder.add_diagnostic(
-            Diagnostic::new(
-                DiagnosticId::new(span.range().start().bytes()),
-                kind,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_arg(argument)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::PanicArguments,
-                span,
-            ))
-            .with_note(DiagnosticNote::new(note)),
+            Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_arg(argument)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PanicArguments, span))
+                .with_note(DiagnosticNote::new(note)),
         );
 
         true
@@ -142,8 +130,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let iteration =
-            self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
+        let iteration = self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
 
         let source_mode = iteration_source_mode(&syntax.iteration_source());
 
@@ -174,7 +161,11 @@ impl ExpressionBinder {
         let mut failure = None;
 
         for (index, block) in syntax.block_expressions().enumerate() {
-            let block_scope = if index == 0 { pattern_scope } else { scope };
+            let block_scope = if index == 0 {
+                pattern_scope
+            } else {
+                scope
+            };
 
             match binder.bind_non_yielding_block(block_scope, &block, self) {
                 Ok(block) => blocks.push(block),
@@ -230,8 +221,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let subject =
-            self.bind_expression(binder, scope, Some(&syntax.match_subject().expression()))?;
+        let subject = self.bind_expression(binder, scope, Some(&syntax.match_subject().expression()))?;
 
         let subject_type = binder
             .unit_view()
@@ -281,8 +271,7 @@ impl ExpressionBinder {
             || binder.expression_is_recovered(subject)
             || arms.iter().any(|arm| match_arm_is_recovered(binder, *arm));
 
-        let expression =
-            BoundMatchExpression::new(binder.source_origin(syntax), subject, arms, None, recovered);
+        let expression = BoundMatchExpression::new(binder.source_origin(syntax), subject, arms, None, recovered);
 
         self.push(binder, BoundExpression::Match(expression))
     }
@@ -292,6 +281,5 @@ fn match_arm_is_recovered<C>(binder: &Binder<'_, C>, arm: BoundMatchArm) -> bool
 where
     C: BindingQueryContext + ?Sized,
 {
-    binder.pattern_is_recovered(arm.pattern())
-        || binder.children_are_recovered(arm.guard().as_slice(), &[arm.body()])
+    binder.pattern_is_recovered(arm.pattern()) || binder.children_are_recovered(arm.guard().as_slice(), &[arm.body()])
 }

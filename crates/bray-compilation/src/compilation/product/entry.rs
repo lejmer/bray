@@ -2,17 +2,16 @@ use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CallableConstness, CallableContractTemplate,
-    CallableContractTemplateQuery, CallableContractsQuery, CallableExecution,
-    CallableSignatureQuery, CallableSignatureTemplate, DeclarationPredicateClauseKind,
-    FunctionSymbolId, GenericArgument, GenericArgumentTemplate, NamedTypeSymbolId,
-    SemanticValueStore, SymbolGraph, SymbolQueryRequest, TestResultShape, TypeData,
-    TypeExpressionTemplate, TypeId,
+    CallableContractTemplateQuery, CallableContractsQuery, CallableExecution, CallableSignatureQuery,
+    CallableSignatureTemplate, DeclarationPredicateClauseKind, FunctionSymbolId, GenericArgument,
+    GenericArgumentTemplate, NamedTypeSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryRequest, TestResultShape,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::TrustBoundaryExpressionSyntax;
 
@@ -21,11 +20,7 @@ use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQ
 use crate::fact::FactQueryError;
 
 fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
-    crate::compilation::diagnostics::labeled_source_diagnostic(
-        anchor,
-        kind,
-        DiagnosticLabelKind::InvalidProductEntry,
-    )
+    crate::compilation::diagnostics::labeled_source_diagnostic(anchor, kind, DiagnosticLabelKind::InvalidProductEntry)
 }
 
 #[derive(Clone, Copy)]
@@ -95,9 +90,7 @@ pub(super) fn select_executable_entrypoint(
     diagnostics: &mut DiagnosticBag,
 ) -> Result<EntrypointSelection, FactQueryError> {
     if explicit.len() > 1 {
-        let first = symbols
-            .declaration_syntax_anchor(explicit[0].0.into())
-            .unwrap_or(explicit[0].1);
+        let first = symbols.declaration_syntax_anchor(explicit[0].0.into()).unwrap_or(explicit[0].1);
 
         let count = u64::try_from(explicit.len()).unwrap_or(u64::MAX);
 
@@ -109,9 +102,7 @@ pub(super) fn select_executable_entrypoint(
                         DiagnosticRelatedLocationKind::FirstDeclaration,
                         SourceSpan::new(first.source_id(), first.range()),
                     ))
-                    .with_note(DiagnosticNote::new(
-                        DiagnosticNoteKind::ExecutableEntrypointRequired,
-                    )),
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExecutableEntrypointRequired)),
             );
         }
 
@@ -122,26 +113,15 @@ pub(super) fn select_executable_entrypoint(
     }
 
     if let Some((function, _)) = explicit.first().copied() {
-        return validated_selection(
-            binder,
-            semantic_values,
-            available,
-            symbols,
-            function,
-            diagnostics,
-        );
+        return validated_selection(binder, semantic_values, available, symbols, function, diagnostics);
     }
 
     let main_functions = functions
         .iter()
         .copied()
         .filter(|function| {
-            matches!(
-                symbols.containing_symbol((*function).into()),
-                Some(AnySymbolId::Module(_))
-            ) && symbols
-                .member_name((*function).into())
-                .is_some_and(|name| name.as_str() == "main")
+            matches!(symbols.containing_symbol((*function).into()), Some(AnySymbolId::Module(_)))
+                && symbols.member_name((*function).into()).is_some_and(|name| name.as_str() == "main")
         })
         .collect::<Vec<_>>();
 
@@ -193,22 +173,15 @@ pub(super) fn select_executable_entrypoint(
 
             for (function, _) in rest {
                 if let Some(anchor) = symbols.declaration_syntax_anchor((*function).into()) {
-                    let mut diagnostic =
-                        source_diagnostic(anchor, DiagnosticKind::CheckingDuplicateEntrypoint)
-                            .with_arg(DiagnosticArg::actual_count(count))
-                            .with_note(DiagnosticNote::new(
-                                DiagnosticNoteKind::ExecutableEntrypointRequired,
-                            ));
+                    let mut diagnostic = source_diagnostic(anchor, DiagnosticKind::CheckingDuplicateEntrypoint)
+                        .with_arg(DiagnosticArg::actual_count(count))
+                        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExecutableEntrypointRequired));
 
                     if let Some(first_anchor) = first_anchor {
-                        diagnostic =
-                            diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-                                DiagnosticRelatedLocationKind::FirstDeclaration,
-                                SourceSpan::new(
-                                    first_anchor.source_id(),
-                                    first_anchor.range(),
-                                ),
-                            ));
+                        diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+                            DiagnosticRelatedLocationKind::FirstDeclaration,
+                            SourceSpan::new(first_anchor.source_id(), first_anchor.range()),
+                        ));
                     }
 
                     diagnostics.add(diagnostic);
@@ -258,11 +231,9 @@ pub(super) fn validate_entry(
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<ProductEntryValidation>, FactQueryError> {
     let Some(symbol) = symbols.function(function) else {
-        return Err(ProductQueryFailure::missing(
-            ProductQueryContext::Function(function),
-            ProductDataKind::Symbol,
-        )
-        .into());
+        return Err(
+            ProductQueryFailure::missing(ProductQueryContext::Function(function), ProductDataKind::Symbol).into()
+        );
     };
 
     let Some(anchor) = symbol.syntax_anchor() else {
@@ -274,28 +245,20 @@ pub(super) fn validate_entry(
     };
 
     let signature = binder
-        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-            function.into(),
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(function.into()))
         .map_err(binding_query_error)?;
 
     diagnostics.add_range(signature.diagnostics().iter().cloned());
 
     let mut is_valid = !signature.diagnostics().has_errors();
 
-    if !symbol.generic_type_parameters().is_empty() || !symbol.generic_const_parameters().is_empty()
-    {
-        let count =
-            symbol.generic_type_parameters().len() + symbol.generic_const_parameters().len();
+    if !symbol.generic_type_parameters().is_empty() || !symbol.generic_const_parameters().is_empty() {
+        let count = symbol.generic_type_parameters().len() + symbol.generic_const_parameters().len();
 
         diagnostics.add(
             source_diagnostic(anchor, DiagnosticKind::CheckingEntryCannotBeGeneric)
-                .with_arg(DiagnosticArg::actual_count(
-                    u64::try_from(count).unwrap_or(u64::MAX),
-                ))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::ProductEntryRequirements,
-                )),
+                .with_arg(DiagnosticArg::actual_count(u64::try_from(count).unwrap_or(u64::MAX)))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements)),
         );
 
         is_valid = false;
@@ -307,50 +270,41 @@ pub(super) fn validate_entry(
                 .with_arg(DiagnosticArg::actual_count(
                     u64::try_from(signature.value().parameters().len()).unwrap_or(u64::MAX),
                 ))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::ProductEntryRequirements,
-                )),
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements)),
         );
 
         is_valid = false;
     }
 
-    let Some((constness, execution)) = callable_properties(signature.value(), semantic_values)
-    else {
+    let Some((constness, execution)) = callable_properties(signature.value(), semantic_values) else {
         return Ok(None);
     };
 
     if constness == CallableConstness::Constant {
         diagnostics.add(
-            source_diagnostic(anchor, DiagnosticKind::CheckingEntryCannotBeConstant).with_note(
-                DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements),
-            ),
+            source_diagnostic(anchor, DiagnosticKind::CheckingEntryCannotBeConstant)
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements)),
         );
 
         is_valid = false;
     }
 
     let contracts = binder
-        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
-            function.into(),
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(function.into()))
         .map_err(binding_query_error)?;
 
     diagnostics.add_range(contracts.diagnostics().iter().cloned());
 
     let contract_template = binder
-        .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(
-            function.into(),
-        ))
+        .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(function.into()))
         .map_err(binding_query_error)?;
 
     diagnostics.add_range(contract_template.diagnostics().iter().cloned());
 
     if exposes_trusted_caller_obligation(contract_template.value(), binder) {
         diagnostics.add(
-            source_diagnostic(anchor, DiagnosticKind::CheckingEntryCannotRequireTrust).with_note(
-                DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements),
-            ),
+            source_diagnostic(anchor, DiagnosticKind::CheckingEntryCannotRequireTrust)
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements)),
         );
 
         is_valid = false;
@@ -358,18 +312,12 @@ pub(super) fn validate_entry(
 
     let unit_result = is_unit(signature.value().result(), semantic_values, available);
 
-    let (recoverable_result, test_error) =
-        result_of_unit(signature.value().result(), semantic_values, available)?;
+    let (recoverable_result, test_error) = result_of_unit(signature.value().result(), semantic_values, available)?;
 
     let valid_result = match kind {
         ProductEntryKind::Executable => {
             unit_result
-                || is_role(
-                    signature.value().result(),
-                    semantic_values,
-                    available,
-                    RepresentationRole::ScalarI32,
-                )
+                || is_role(signature.value().result(), semantic_values, available, RepresentationRole::ScalarI32)
                 || recoverable_result
         }
         ProductEntryKind::Test => unit_result || recoverable_result,
@@ -390,9 +338,7 @@ pub(super) fn validate_entry(
         diagnostics.add(
             source_diagnostic(anchor, diagnostic)
                 .with_arg(DiagnosticArg::actual_type(actual))
-                .with_note(DiagnosticNote::new(
-                    DiagnosticNoteKind::ProductEntryRequirements,
-                )),
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ProductEntryRequirements)),
         );
 
         is_valid = false;
@@ -404,11 +350,7 @@ pub(super) fn validate_entry(
         ProductEntryKind::Executable | ProductEntryKind::Test => None,
     };
 
-    Ok(is_valid.then_some(ProductEntryValidation {
-        execution,
-        test_result,
-        test_error,
-    }))
+    Ok(is_valid.then_some(ProductEntryValidation { execution, test_result, test_error }))
 }
 
 fn callable_properties(
@@ -416,9 +358,7 @@ fn callable_properties(
     semantic_values: &SemanticValueStore,
 ) -> Option<(CallableConstness, CallableExecution)> {
     match signature.callable_type() {
-        TypeExpressionTemplate::Callable(callable) => {
-            Some((callable.constness(), callable.execution()))
-        }
+        TypeExpressionTemplate::Callable(callable) => Some((callable.constness(), callable.execution())),
         TypeExpressionTemplate::Resolved(ty) => {
             let data = semantic_values.type_data(*ty);
 
@@ -444,11 +384,7 @@ fn exposes_trusted_caller_obligation(
 
     template.expressions().iter().any(|expression| {
         expression.kind() == DeclarationPredicateClauseKind::Requires
-            && expression
-                .expression()
-                .syntax()
-                .find_descendant::<TrustBoundaryExpressionSyntax>(syntax)
-                .is_some()
+            && expression.expression().syntax().find_descendant::<TrustBoundaryExpressionSyntax>(syntax).is_some()
     })
 }
 
@@ -458,11 +394,9 @@ fn result_of_unit(
     available: &AvailableCompilerKnownSymbols,
 ) -> Result<(bool, Option<TypeId>), FactQueryError> {
     match template {
-        TypeExpressionTemplate::Named {
-            definition,
-            arguments,
-            ..
-        } if named_role(*definition, available) == Some(RepresentationRole::Result) => {
+        TypeExpressionTemplate::Named { definition, arguments, .. }
+            if named_role(*definition, available) == Some(RepresentationRole::Result) =>
+        {
             let [result, error] = arguments.as_ref() else {
                 return Ok((false, None));
             };
@@ -476,11 +410,7 @@ fn result_of_unit(
         TypeExpressionTemplate::Resolved(ty) => {
             let data = semantic_values.type_data(*ty);
 
-            let TypeData::Named {
-                definition,
-                substitution,
-            } = data
-            else {
+            let TypeData::Named { definition, substitution } = data else {
                 return Ok((false, None));
             };
 
@@ -517,8 +447,7 @@ fn generic_type_argument_is_unit(
             resolved_is_unit(*ty, semantic_values, available)
         }
         GenericArgumentTemplate::Type(ty) => is_unit(ty, semantic_values, available),
-        GenericArgumentTemplate::Resolved(GenericArgument::Constant(_))
-        | GenericArgumentTemplate::Constant(_) => false,
+        GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)) | GenericArgumentTemplate::Constant(_) => false,
     }
 }
 
@@ -526,8 +455,7 @@ fn generic_type_argument_resolved_type(argument: &GenericArgumentTemplate) -> Op
     match argument {
         GenericArgumentTemplate::Resolved(GenericArgument::Type(ty)) => Some(*ty),
         GenericArgumentTemplate::Type(ty) => ty.resolved_type(),
-        GenericArgumentTemplate::Resolved(GenericArgument::Constant(_))
-        | GenericArgumentTemplate::Constant(_) => None,
+        GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)) | GenericArgumentTemplate::Constant(_) => None,
     }
 }
 
@@ -536,12 +464,7 @@ fn is_unit(
     semantic_values: &SemanticValueStore,
     available: &AvailableCompilerKnownSymbols,
 ) -> bool {
-    is_role(
-        template,
-        semantic_values,
-        available,
-        RepresentationRole::Unit,
-    )
+    is_role(template, semantic_values, available, RepresentationRole::Unit)
 }
 
 fn is_role(
@@ -551,16 +474,12 @@ fn is_role(
     expected: RepresentationRole,
 ) -> bool {
     match template {
-        TypeExpressionTemplate::Named { definition, .. } => {
-            named_role(*definition, available) == Some(expected)
-        }
+        TypeExpressionTemplate::Named { definition, .. } => named_role(*definition, available) == Some(expected),
         TypeExpressionTemplate::Resolved(ty) => {
             let data = semantic_values.type_data(*ty);
 
             match data {
-                TypeData::Named { definition, .. } => {
-                    named_role(*definition, available) == Some(expected)
-                }
+                TypeData::Named { definition, .. } => named_role(*definition, available) == Some(expected),
                 _ => false,
             }
         }
@@ -576,27 +495,19 @@ fn resolved_is_unit(
     let data = semantic_values.type_data(ty);
 
     match data {
-        TypeData::Named { definition, .. } => {
-            named_role(*definition, available) == Some(RepresentationRole::Unit)
-        }
+        TypeData::Named { definition, .. } => named_role(*definition, available) == Some(RepresentationRole::Unit),
         _ => false,
     }
 }
 
-fn named_role(
-    definition: NamedTypeSymbolId,
-    available: &AvailableCompilerKnownSymbols,
-) -> Option<RepresentationRole> {
+fn named_role(definition: NamedTypeSymbolId, available: &AvailableCompilerKnownSymbols) -> Option<RepresentationRole> {
     match definition {
         NamedTypeSymbolId::Struct(symbol) => available.symbol_representation(symbol),
         NamedTypeSymbolId::Union(symbol) => available.symbol_representation(symbol),
     }
 }
 
-fn missing_entrypoint_diagnostic(
-    symbols: &SymbolGraph,
-    product_anchor: SyntaxAnchor,
-) -> Diagnostic {
+fn missing_entrypoint_diagnostic(symbols: &SymbolGraph, product_anchor: SyntaxAnchor) -> Diagnostic {
     let kind = DiagnosticKind::CheckingMissingEntrypoint;
 
     let anchor = symbols
@@ -605,7 +516,6 @@ fn missing_entrypoint_diagnostic(
         .find(|module| module.origin() == bray_symbols::SymbolOrigin::Source)
         .and_then(|module| symbols.declaration_syntax_anchor(module.id().into()));
 
-    source_diagnostic(anchor.unwrap_or(product_anchor), kind).with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::ExecutableEntrypointRequired,
-    ))
+    source_diagnostic(anchor.unwrap_or(product_anchor), kind)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExecutableEntrypointRequired))
 }

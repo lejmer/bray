@@ -3,41 +3,28 @@ use bray_symbols::TypeData;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind,
-    BoundUnit, CheckedSemanticSelections, SelectedOperation, SemanticSelection,
+    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit,
+    CheckedSemanticSelections, SelectedOperation, SemanticSelection,
 };
 
 /// The operands whose values contribute to an expression's result, excluding evaluation inputs.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ValueInputs {
-    pub(super) deferred_sources:
-        BTreeMap<BoundExpressionId, std::collections::BTreeSet<BoundExpressionId>>,
+    pub(super) deferred_sources: BTreeMap<BoundExpressionId, std::collections::BTreeSet<BoundExpressionId>>,
     independent: std::collections::BTreeSet<bray_bound_tree::BoundExecutionSite>,
     pub(super) copies_without_borrows: std::collections::BTreeSet<BoundExpressionId>,
     pub(super) borrow_free_types: BTreeMap<bray_symbols::TypeId, bool>,
     pub(super) source_inputs: std::collections::BTreeSet<BoundExpressionId>,
-    pub(super) pattern_subjects:
-        BTreeMap<bray_bound_tree::BoundPatternId, bray_bound_tree::BoundExecutionSite>,
+    pub(super) pattern_subjects: BTreeMap<bray_bound_tree::BoundPatternId, bray_bound_tree::BoundExecutionSite>,
     pub(super) projections: BTreeMap<
         BoundExpressionId,
-        BTreeMap<
-            bray_symbols::DependencyProjection,
-            (
-                BoundExpressionId,
-                Option<bray_symbols::DependencyProjection>,
-            ),
-        >,
+        BTreeMap<bray_symbols::DependencyProjection, (BoundExpressionId, Option<bray_symbols::DependencyProjection>)>,
     >,
     pub(super) initializers: BTreeMap<BoundExpressionId, BoundExpressionId>,
-    pub(super) borrowed: BTreeMap<
-        BoundExpressionId,
-        Vec<(BoundExpressionId, Vec<bray_symbols::DependencyProjection>)>,
-    >,
+    pub(super) borrowed: BTreeMap<BoundExpressionId, Vec<(BoundExpressionId, Vec<bray_symbols::DependencyProjection>)>>,
     pub(super) writes: super::assignment::AssignmentInputs,
-    pub(super) projected: BTreeMap<
-        BoundExpressionId,
-        Vec<(BoundExpressionId, Vec<bray_symbols::DependencyProjection>)>,
-    >,
+    pub(super) projected:
+        BTreeMap<BoundExpressionId, Vec<(BoundExpressionId, Vec<bray_symbols::DependencyProjection>)>>,
     pub(super) error_exits:
         BTreeMap<BoundExpressionId, (BoundExpressionId, bray_symbols::DependencyProjection, bray_symbols::TypeId)>,
     pub(super) expressions: BTreeMap<BoundExpressionId, Vec<BoundExpressionId>>,
@@ -58,15 +45,10 @@ impl ValueInputs {
                 BoundExpression::Call(call)
                     if matches!(
                         selections.expression(id),
-                        Some(SemanticSelection::Operation(
-                            SelectedOperation::Construction(_)
-                        ))
+                        Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
                     ) =>
                 {
-                    call.arguments()
-                        .iter()
-                        .map(bray_bound_tree::BoundArgument::expression)
-                        .collect()
+                    call.arguments().iter().map(bray_bound_tree::BoundArgument::expression).collect()
                 }
                 BoundExpression::Call(_)
                 | BoundExpression::Unary(_)
@@ -100,10 +82,8 @@ impl ValueInputs {
                 continue;
             };
 
-            if matches!(
-                transfer.kind(),
-                BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-            ) && let Some(owner) = transfer.target().and_then(|target| targets.get(&target))
+            if matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break)
+                && let Some(owner) = transfer.target().and_then(|target| targets.get(&target))
                 && let Some(operand) = transfer.operand()
             {
                 expressions.entry(*owner).or_default().push(operand);
@@ -123,10 +103,7 @@ impl ValueInputs {
                 .map(|(pattern, source)| {
                     (
                         pattern,
-                        unit.view()
-                            .expression(source)
-                            .expect("pattern source is bound")
-                            .pattern_subject_site(source),
+                        unit.view().expression(source).expect("pattern source is bound").pattern_subject_site(source),
                     )
                 })
                 .collect(),
@@ -142,17 +119,13 @@ impl ValueInputs {
 
         for entry in selections.entries() {
             if let SemanticSelection::ScopedUse(_) = entry.selection()
-                && let Some(BoundExpression::Structured(value)) =
-                    unit.tree().expression(entry.expression())
+                && let Some(BoundExpression::Structured(value)) = unit.tree().expression(entry.expression())
             {
-                result
-                    .pattern_subjects
-                    .extend(value.patterns().iter().map(|pattern| {
-                        (
-                            *pattern,
-                            bray_bound_tree::BoundExecutionSite::ScopedEnter(entry.expression()),
-                        )
-                    }));
+                result.pattern_subjects.extend(
+                    value.patterns().iter().map(|pattern| {
+                        (*pattern, bray_bound_tree::BoundExecutionSite::ScopedEnter(entry.expression()))
+                    }),
+                );
             }
         }
 
@@ -180,8 +153,7 @@ impl ValueInputs {
         inputs.collect_returned_borrows(request, types, selections, declaration)?;
         inputs.collect_projections(request.unit(), selections, patterns);
 
-        inputs.writes =
-            super::assignment::AssignmentInputs::new(request.unit(), selections, &inputs);
+        inputs.writes = super::assignment::AssignmentInputs::new(request.unit(), selections, &inputs);
 
         inputs.collect_deferred_sources(request, types, selections);
         inputs.filter_independent(request, types, selections)?;
@@ -210,13 +182,12 @@ impl ValueInputs {
         for entry in selections.entries() {
             match entry.selection() {
                 SemanticSelection::Operation(operation) => pending.extend(
-                    super::call::operation_inputs(unit.view(), entry.expression(), operation)
-                        .into_iter()
-                        .filter_map(|(_, input)| match input {
+                    super::call::operation_inputs(unit.view(), entry.expression(), operation).into_iter().filter_map(
+                        |(_, input)| match input {
                             super::call::OperationInput::Borrow(expression, _) => Some(expression),
-                            super::call::OperationInput::Value(_)
-                            | super::call::OperationInput::Nullable(_) => None,
-                        }),
+                            super::call::OperationInput::Value(_) | super::call::OperationInput::Nullable(_) => None,
+                        },
+                    ),
                 ),
                 SemanticSelection::Call(call) => {
                     pending.extend(
@@ -224,8 +195,7 @@ impl ValueInputs {
                             .filter(|receiver| {
                                 matches!(
                                     receiver.mode(),
-                                    bray_symbols::ReceiverMode::Shared
-                                        | bray_symbols::ReceiverMode::Mutable
+                                    bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable
                                 )
                             })
                             .map(|receiver| receiver.expression()),
@@ -234,8 +204,7 @@ impl ValueInputs {
                 SemanticSelection::Iteration(iteration) => {
                     if matches!(
                         iteration.mode(),
-                        bray_bound_tree::IterationSourceMode::Shared
-                            | bray_bound_tree::IterationSourceMode::Mutable
+                        bray_bound_tree::IterationSourceMode::Shared | bray_bound_tree::IterationSourceMode::Mutable
                     ) {
                         pending.push(iteration.source());
                     }
@@ -244,8 +213,7 @@ impl ValueInputs {
                     if scoped.enter().1.receiver().is_some_and(|receiver| {
                         matches!(
                             receiver.mode(),
-                            bray_symbols::ReceiverMode::Shared
-                                | bray_symbols::ReceiverMode::Mutable
+                            bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable
                         )
                     }) =>
                 {
@@ -259,14 +227,9 @@ impl ValueInputs {
             let mut nested = vec![*pattern];
 
             while let Some(pattern) = nested.pop() {
-                let node = unit
-                    .tree()
-                    .pattern(pattern)
-                    .expect("prepared pattern is bound");
+                let node = unit.tree().pattern(pattern).expect("prepared pattern is bound");
 
-                let checked = patterns
-                    .pattern(pattern)
-                    .expect("prepared pattern is checked");
+                let checked = patterns.pattern(pattern).expect("prepared pattern is checked");
 
                 if checked.bindings(node).any(|binding| {
                     patterns.binding_type(binding).is_some_and(|ty| {
@@ -278,9 +241,9 @@ impl ValueInputs {
                         )
                     })
                 }) {
-                    if let bray_bound_tree::BoundExecutionSite::Node(
-                        bray_bound_tree::AnyBoundNodeId::Expression(source),
-                    ) = source
+                    if let bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(
+                        source,
+                    )) = source
                     {
                         pending.push(*source);
                     }
@@ -308,11 +271,7 @@ impl ValueInputs {
         &self,
         expression: BoundExpressionId,
     ) -> impl Iterator<
-        Item = (
-            bray_symbols::DependencyProjection,
-            BoundExpressionId,
-            &[bray_symbols::DependencyProjection],
-        ),
+        Item = (bray_symbols::DependencyProjection, BoundExpressionId, &[bray_symbols::DependencyProjection]),
     > + '_ {
         self.projections
             .get(&expression)
@@ -324,42 +283,25 @@ impl ValueInputs {
     pub(crate) fn projected_operands(
         &self,
         expression: BoundExpressionId,
-    ) -> impl Iterator<
-        Item = (
-            BoundExpressionId,
-            std::borrow::Cow<'_, [bray_symbols::DependencyProjection]>,
-        ),
-    > {
-        (!self.is_independent(expression))
-            .then_some(expression)
-            .into_iter()
-            .flat_map(move |expression| {
-                self.projected
-                    .get(&expression)
-                    .into_iter()
-                    .flatten()
-                    .map(|(value, path)| (*value, std::borrow::Cow::Borrowed(path.as_slice())))
-                    .chain(self.writes.values(expression).map(|write| {
-                        (
-                            write.value,
-                            std::borrow::Cow::Owned(write.source().collect()),
-                        )
-                    }))
-            })
+    ) -> impl Iterator<Item = (BoundExpressionId, std::borrow::Cow<'_, [bray_symbols::DependencyProjection]>)> {
+        (!self.is_independent(expression)).then_some(expression).into_iter().flat_map(move |expression| {
+            self.projected
+                .get(&expression)
+                .into_iter()
+                .flatten()
+                .map(|(value, path)| (*value, std::borrow::Cow::Borrowed(path.as_slice())))
+                .chain(
+                    self.writes
+                        .values(expression)
+                        .map(|write| (write.value, std::borrow::Cow::Owned(write.source().collect()))),
+                )
+        })
     }
 
     pub(crate) fn propagated_errors(
         &self,
-    ) -> impl Iterator<
-        Item = (
-            BoundExpressionId,
-            BoundExpressionId,
-            bray_symbols::DependencyProjection,
-        ),
-    > {
-        self.error_exits
-            .iter()
-            .map(|(exit, (value, projection, _))| (*exit, *value, *projection))
+    ) -> impl Iterator<Item = (BoundExpressionId, BoundExpressionId, bray_symbols::DependencyProjection)> {
+        self.error_exits.iter().map(|(exit, (value, projection, _))| (*exit, *value, *projection))
     }
 
     pub(crate) fn filter_independent<C: CheckerRequestContext + ?Sized>(
@@ -370,37 +312,21 @@ impl ValueInputs {
     ) -> Result<(), crate::CheckerQueryError<C::UpstreamError>> {
         use bray_bound_tree::{AnyBoundNodeId, BoundExecutionSite};
 
-        let expressions = request
-            .unit()
-            .tree()
-            .expressions()
-            .filter_map(|(expression, _)| {
-                Some((
-                    BoundExecutionSite::from(expression),
-                    types.expression(expression)?.ty(),
-                ))
-            });
+        let expressions = request.unit().tree().expressions().filter_map(|(expression, _)| {
+            Some((BoundExecutionSite::from(expression), types.expression(expression)?.ty()))
+        });
 
-        let inputs = selections
-            .entries()
-            .iter()
-            .filter(|entry| entry.selection().stages_inputs())
-            .flat_map(|entry| {
-                entry.selection().inputs().map(move |input| {
-                    let ordinal = entry
-                        .selection()
-                        .input_ordinal(input.root())
-                        .expect("normalized input has its declared ordinal");
+        let inputs = selections.entries().iter().filter(|entry| entry.selection().stages_inputs()).flat_map(|entry| {
+            entry.selection().inputs().map(move |input| {
+                let ordinal =
+                    entry.selection().input_ordinal(input.root()).expect("normalized input has its declared ordinal");
 
-                    (
-                        BoundExecutionSite::CallInput {
-                            expression: entry.expression(),
-                            ordinal,
-                        },
-                        input.ty(request.semantic_values()),
-                    )
-                })
-            });
+                (
+                    BoundExecutionSite::CallInput { expression: entry.expression(), ordinal },
+                    input.ty(request.semantic_values()),
+                )
+            })
+        });
 
         let mut classified = BTreeMap::new();
 
@@ -424,17 +350,11 @@ impl ValueInputs {
         Ok(())
     }
 
-    pub(crate) fn is_independent(
-        &self,
-        site: impl Into<bray_bound_tree::BoundExecutionSite>,
-    ) -> bool {
+    pub(crate) fn is_independent(&self, site: impl Into<bray_bound_tree::BoundExecutionSite>) -> bool {
         self.independent.contains(&site.into())
     }
 
-    pub(crate) fn projected_initializer(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Option<BoundExpressionId> {
+    pub(crate) fn projected_initializer(&self, expression: BoundExpressionId) -> Option<BoundExpressionId> {
         self.projected_initializers.get(&expression).copied()
     }
 
@@ -446,20 +366,12 @@ impl ValueInputs {
         }
     }
 
-    pub(crate) fn operands(
-        &self,
-        expression: BoundExpressionId,
-    ) -> impl Iterator<Item = BoundExpressionId> + '_ {
+    pub(crate) fn operands(&self, expression: BoundExpressionId) -> impl Iterator<Item = BoundExpressionId> + '_ {
         let operands = self
             .projected_initializers
             .get(&expression)
             .map(std::slice::from_ref)
-            .unwrap_or_else(|| {
-                self.expressions
-                    .get(&expression)
-                    .map(Vec::as_slice)
-                    .unwrap_or_default()
-            });
+            .unwrap_or_else(|| self.expressions.get(&expression).map(Vec::as_slice).unwrap_or_default());
 
         operands.iter().copied()
     }
@@ -492,10 +404,7 @@ pub(crate) fn independent_value_type<C: CheckerRequestContext + ?Sized>(
                 pending.extend(elements.iter().copied());
                 continue;
             }
-            TypeData::Named {
-                definition,
-                substitution,
-            } => (*definition, *substitution),
+            TypeData::Named { definition, substitution } => (*definition, *substitution),
             _ => return Ok(false),
         };
 
@@ -521,16 +430,12 @@ pub(crate) fn independent_value_type<C: CheckerRequestContext + ?Sized>(
         }
 
         if role == Some(bray_compiler_known::RepresentationRole::Result) {
-            let arguments = request
-                .semantic_values()
-                .generic_substitution_data(substitution);
+            let arguments = request.semantic_values().generic_substitution_data(substitution);
 
-            pending.extend(arguments.bindings().iter().filter_map(
-                |binding| match binding.argument() {
-                    bray_symbols::GenericArgument::Type(ty) => Some(ty),
-                    bray_symbols::GenericArgument::Constant(_) => None,
-                },
-            ));
+            pending.extend(arguments.bindings().iter().filter_map(|binding| match binding.argument() {
+                bray_symbols::GenericArgument::Type(ty) => Some(ty),
+                bray_symbols::GenericArgument::Constant(_) => None,
+            }));
 
             continue;
         }
@@ -544,8 +449,7 @@ pub(crate) fn independent_value_type<C: CheckerRequestContext + ?Sized>(
         // owned values, which would demand unrelated member contracts.
         if matches!(
             request.view().kind(),
-            bray_bound_tree::BoundUnitKind::ContractClause
-                | bray_bound_tree::BoundUnitKind::PredicateDefinition
+            bray_bound_tree::BoundUnitKind::ContractClause | bray_bound_tree::BoundUnitKind::PredicateDefinition
         ) {
             return Ok(false);
         }
@@ -574,9 +478,7 @@ pub(crate) fn independent_value_type<C: CheckerRequestContext + ?Sized>(
     Ok(true)
 }
 
-pub(crate) fn transfer_targets(
-    unit: &BoundUnit,
-) -> BTreeMap<bray_declarations::SyntaxAnchor, BoundExpressionId> {
+pub(crate) fn transfer_targets(unit: &BoundUnit) -> BTreeMap<bray_declarations::SyntaxAnchor, BoundExpressionId> {
     let mut targets = BTreeMap::new();
 
     for (id, expression) in unit.tree().expressions() {

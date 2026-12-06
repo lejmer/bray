@@ -33,16 +33,38 @@ pub(in crate::analysis::guarantee) enum ReachedCleanup {
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
-    pub(in crate::analysis::guarantee) fn reached_cleanup(&self, observation: CleanupObservation<'_>) -> Option<ReachedCleanup> {
+    pub(in crate::analysis::guarantee) fn reached_cleanup(
+        &self,
+        observation: CleanupObservation<'_>,
+    ) -> Option<ReachedCleanup> {
         Some(match observation {
             CleanupObservation::Continuation(_) => return None,
             CleanupObservation::Cancellation => ReachedCleanup::Cancellation,
             CleanupObservation::Part { access, ty, releases_storage, before } => ReachedCleanup::Part {
-                access, ty, releases_storage, preserves_inputs: self.cleanup_preserves_inputs(before, access),
+                access,
+                ty,
+                releases_storage,
+                preserves_inputs: self.cleanup_preserves_inputs(before, access),
             },
-            CleanupObservation::Invocation { access, part, slot, lifecycle, whole, represented, evidence, .. } => ReachedCleanup::Invocation {
-                access, part, slot, callable: lifecycle.call.callable, result: lifecycle.call.result.completion_type(),
-                execution: lifecycle.call.result.execution(), whole, represented, evidence: Arc::clone(evidence),
+            CleanupObservation::Invocation {
+                access,
+                part,
+                slot,
+                lifecycle,
+                whole,
+                represented,
+                evidence,
+                ..
+            } => ReachedCleanup::Invocation {
+                access,
+                part,
+                slot,
+                callable: lifecycle.call.callable,
+                result: lifecycle.call.result.completion_type(),
+                execution: lifecycle.call.result.execution(),
+                whole,
+                represented,
+                evidence: Arc::clone(evidence),
             },
         })
     }
@@ -70,7 +92,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 if certify_scope {
                     let inert = scope_property == Some(ExecutionProperty::Pure) && preserves_inputs;
 
-                    reached_cleanup.entry(operation.id()).or_default().parts
+                    reached_cleanup
+                        .entry(operation.id())
+                        .or_default()
+                        .parts
                         .entry((access, ty, releases_storage))
                         .and_modify(|previous| *previous &= inert)
                         .or_insert(inert);
@@ -78,14 +103,21 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 return;
             }
-            ReachedCleanup::Invocation { access, part, slot, callable, result, execution, whole, represented, ref evidence } =>
-                (access, part, slot, callable, result, execution, whole, represented, evidence),
+            ReachedCleanup::Invocation {
+                access,
+                part,
+                slot,
+                callable,
+                result,
+                execution,
+                whole,
+                represented,
+                ref evidence,
+            } => (access, part, slot, callable, result, execution, whole, represented, evidence),
         };
 
         let node = match operation.kind() {
-            AnalysisOperationKind::ScopeExit {
-                exit, ..
-            } => exit,
+            AnalysisOperationKind::ScopeExit { exit, .. } => exit,
             operation => operation.node(),
         };
 
@@ -93,14 +125,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let dependency = crate::asynchronous::lifecycle_execution_dependency(
                 self.request,
                 (callable, result, execution),
-                slot, crate::asynchronous::ExecutionCleanupMode::Disposal, property, node,
+                slot,
+                crate::asynchronous::ExecutionCleanupMode::Disposal,
+                property,
+                node,
             );
 
             reached_cleanup.entry(operation.id()).or_default().calls.insert((access, part, slot), dependency);
         }
 
-        let collect_disposal = (collect_cleanup || certify_scope && represented)
-            && execution == CallableExecution::Synchronous;
+        let collect_disposal =
+            (collect_cleanup || certify_scope && represented) && execution == CallableExecution::Synchronous;
 
         if !collect_cleanup && !collect_disposal {
             return;
@@ -109,23 +144,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if collect_cleanup {
             let normal = operation.kind().is_normal_cleanup();
 
-            let cleanup = candidate
-                .cleanup
-                .entry((node, access, part, slot, normal))
-                .or_insert_with(|| crate::ExecutionCleanup {
+            let cleanup = candidate.cleanup.entry((node, access, part, slot, normal)).or_insert_with(|| {
+                crate::ExecutionCleanup {
                     callable,
                     result,
                     synchronous: execution == CallableExecution::Synchronous,
                     caller_continuation: self.storage.is_root_access(access)
                         && self.storage.root_identity(access).is_some_and(|identity| {
                             bray_bound_tree::storage_identity_is_destructor_receiver(
-                                self.request.unit(), self.storage, identity,
+                                self.request.unit(),
+                                self.storage,
+                                identity,
                             )
                         })
                         && matches!(operation.kind(), AnalysisOperationKind::ScopeExit { .. }),
                     whole,
                     evidence: Default::default(),
-                });
+                }
+            });
 
             cleanup.evidence.insert(Arc::clone(evidence));
         }
@@ -134,11 +170,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // constructing its future. Invocation certification still distinguishes
         // synchronous execution from deferred execution.
         if collect_disposal {
-            candidate
-                .disposal
-                .entry((node.into(), callable))
-                .or_default()
-                .insert(Arc::clone(evidence));
+            candidate.disposal.entry((node.into(), callable)).or_default().insert(Arc::clone(evidence));
         }
     }
 
@@ -147,11 +179,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         access: StorageAccessId,
     ) -> bool {
-        let ty = self
-            .storage
-            .access(access)
-            .expect("cleanup retains its checked storage access")
-            .reached_type();
+        let ty = self.storage.access(access).expect("cleanup retains its checked storage access").reached_type();
 
         let place = ExecutionPlace::storage(self.storage, access);
 

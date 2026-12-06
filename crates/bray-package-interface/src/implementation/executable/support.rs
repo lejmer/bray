@@ -18,11 +18,7 @@ pub(super) fn read_bool(reader: &mut WireReader<'_>) -> Result<bool, InterfaceVa
     }
 }
 
-pub(super) fn write_optional<T>(
-    encoder: &mut WireEncoder,
-    value: Option<T>,
-    write: impl FnOnce(&mut WireEncoder, T),
-) {
+pub(super) fn write_optional<T>(encoder: &mut WireEncoder, value: Option<T>, write: impl FnOnce(&mut WireEncoder, T)) {
     match value {
         Some(value) => {
             encoder.write_u32(1);
@@ -57,8 +53,7 @@ pub(super) fn read_count(
 
     limits.check(InterfaceLimit::TemplateGraphSize, u64::from(count))?;
 
-    usize::try_from(count)
-        .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
+    usize::try_from(count).map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
 }
 
 pub(super) fn read_u32(reader: &mut WireReader<'_>) -> Result<u32, InterfaceValidationError> {
@@ -117,9 +112,7 @@ impl ExecutableTemplateReferences {
             }
 
             if !table.windows(2).all(|pair| pair[0] < pair[1]) {
-                return Err(crate::implementation::invalid_value(
-                    crate::InterfaceValidationField::Value,
-                ));
+                return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value));
             }
         }
 
@@ -155,14 +148,11 @@ const fn invalid_discriminant(actual: u32) -> InterfaceValidationError {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_count,
-        read_optional,
-    };
+    use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_count, read_optional};
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
-        InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
-        InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
+        InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
+        InterfaceValidationField, InterfaceValidationLimits,
     };
 
     #[test]
@@ -190,9 +180,7 @@ mod tests {
         let mut optional_reader = WireReader::new(optional.bytes());
 
         assert_eq!(
-            read_optional(&mut optional_reader, |_| {
-                Ok::<_, InterfaceValidationError>(())
-            }),
+            read_optional(&mut optional_reader, |_| { Ok::<_, InterfaceValidationError>(()) }),
             Err(expected(3))
         );
     }
@@ -230,10 +218,7 @@ mod tests {
         let mut reader = WireReader::new(encoder.bytes());
         let limits = InterfaceValidationLimits::default();
 
-        assert_eq!(
-            ExecutableTemplateReferences::read(&mut reader, limits),
-            Ok(references.clone())
-        );
+        assert_eq!(ExecutableTemplateReferences::read(&mut reader, limits), Ok(references.clone()));
 
         // Each table is canonical, so a repeated slot is malformed.
         references.tables[TemplateTable::Type.index()] = vec![4, 4];

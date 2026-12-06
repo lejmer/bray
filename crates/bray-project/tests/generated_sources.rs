@@ -7,10 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use bray_base::Cancellation;
 use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectGeneratorFailure as Failure};
 use bray_project::{
-    GeneratorCache, GeneratorExecutable, GeneratorHost, GeneratorInputIdentity, GeneratorOutput,
-    GeneratorRequest, GeneratorTool, ProjectBuildNode, ProjectGraph, ProjectLoadError,
-    SandboxedGeneratorExecutor, canonicalize_package_manifest, load_project_graph,
-    load_project_graph_with_generators,
+    GeneratorCache, GeneratorExecutable, GeneratorHost, GeneratorInputIdentity, GeneratorOutput, GeneratorRequest,
+    GeneratorTool, ProjectBuildNode, ProjectGraph, ProjectLoadError, SandboxedGeneratorExecutor,
+    canonicalize_package_manifest, load_project_graph, load_project_graph_with_generators,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
 use bray_target::NativeTarget;
@@ -46,8 +45,7 @@ impl Fixture {
             }),
         };
 
-        fs::create_dir_all(fixture.root().join("tool/src"))
-            .expect("tool source directory must be writable");
+        fs::create_dir_all(fixture.root().join("tool/src")).expect("tool source directory must be writable");
 
         fs::create_dir_all(fixture.root().join("app")).expect("app directory must be writable");
 
@@ -80,11 +78,8 @@ func main() -> i32
             ("app/bray-package.json", &self.package),
             ("tool/bray-package.json", &self.tool),
         ] {
-            fs::write(
-                self.root().join(path),
-                serde_json::to_vec_pretty(value).expect("test manifests must serialize"),
-            )
-            .expect("manifest must be writable");
+            fs::write(self.root().join(path), serde_json::to_vec_pretty(value).expect("test manifests must serialize"))
+                .expect("manifest must be writable");
         }
     }
 
@@ -106,18 +101,12 @@ func main() -> i32
         cancellation: &dyn Cancellation,
     ) -> Result<ProjectGraph, ProjectLoadError> {
         let tool = GeneratorTool::new(
-            ProductIdentity::try_new(
-                PackageIdentity::try_new("test.tool").expect("valid package"),
-                "generator",
-            )
-            .expect("valid product"),
+            ProductIdentity::try_new(PackageIdentity::try_new("test.tool").expect("valid package"), "generator")
+                .expect("valid product"),
             NativeTarget::current().expect("supported host").identity(),
         );
 
-        let executables = BTreeMap::from([(
-            tool,
-            GeneratorExecutable::new(artifact.into(), toolchain_identity),
-        )]);
+        let executables = BTreeMap::from([(tool, GeneratorExecutable::new(artifact.into(), toolchain_identity))]);
 
         load_project_graph_with_generators(
             self.root(),
@@ -148,10 +137,7 @@ struct Executor<F> {
 
 impl<F> Executor<F> {
     fn new(run: F) -> Self {
-        Self {
-            calls: AtomicUsize::new(0),
-            run,
-        }
+        Self { calls: AtomicUsize::new(0), run }
     }
     fn calls(&self) -> usize {
         self.calls.load(Ordering::Relaxed)
@@ -162,11 +148,7 @@ impl<F> SandboxedGeneratorExecutor for Executor<F>
 where
     F: Fn(&GeneratorRequest<'_>) -> Result<Vec<GeneratorOutput>, Failure> + Send + Sync,
 {
-    fn execute(
-        &self,
-        request: &GeneratorRequest<'_>,
-        _: &dyn Cancellation,
-    ) -> Result<Vec<GeneratorOutput>, Failure> {
+    fn execute(&self, request: &GeneratorRequest<'_>, _: &dyn Cancellation) -> Result<Vec<GeneratorOutput>, Failure> {
         self.calls.fetch_add(1, Ordering::Relaxed);
 
         (self.run)(request)
@@ -208,20 +190,11 @@ fn generated_only_products_publish_distinct_immutable_sources_and_host_order() {
 
         assert_eq!(request.inputs()[0].bytes(), expected_inputs[invocation]);
 
-        assert_eq!(
-            request
-                .generator()
-                .environment()
-                .get("MODE")
-                .map(AsRef::as_ref),
-            Some("stable")
-        );
+        assert_eq!(request.generator().environment().get("MODE").map(AsRef::as_ref), Some("stable"));
 
         assert_eq!(
             request.inputs()[0].identity(),
-            &GeneratorInputIdentity::Source(
-                bray_project::ProjectPath::try_relative("schema.txt").expect("valid path")
-            )
+            &GeneratorInputIdentity::Source(bray_project::ProjectPath::try_relative("schema.txt").expect("valid path"))
         );
 
         outputs(request)
@@ -229,9 +202,7 @@ fn generated_only_products_publish_distinct_immutable_sources_and_host_order() {
 
     let mut cache = GeneratorCache::default();
 
-    let graph = fixture
-        .load(&mut cache, &executor)
-        .expect("generator graph must load");
+    let graph = fixture.load(&mut cache, &executor).expect("generator graph must load");
 
     let source = &graph.generated_sources()[0];
 
@@ -248,14 +219,9 @@ fn generated_only_products_publish_distinct_immutable_sources_and_host_order() {
 
     fs::write(fixture.root().join("app/schema.txt"), "changed").expect("input must be writable");
 
-    let changed = fixture
-        .load(&mut cache, &executor)
-        .expect("changed graph must load");
+    let changed = fixture.load(&mut cache, &executor).expect("changed graph must load");
 
-    assert_ne!(
-        source.cache_key(),
-        changed.generated_sources()[0].cache_key()
-    );
+    assert_ne!(source.cache_key(), changed.generated_sources()[0].cache_key());
 
     assert_eq!(source.text(), "module generated;\n");
     assert_eq!(executor.calls(), 2);
@@ -265,8 +231,7 @@ fn generated_only_products_publish_distinct_immutable_sources_and_host_order() {
 fn loading_without_an_executor_fails_closed() {
     let fixture = Fixture::new();
 
-    let Err(ProjectLoadError::Generator { path, failure, .. }) = load_project_graph(fixture.root())
-    else {
+    let Err(ProjectLoadError::Generator { path, failure, .. }) = load_project_graph(fixture.root()) else {
         panic!("a selected generator must require an executor");
     };
 
@@ -281,10 +246,7 @@ fn generated_dependencies_feed_snapshots_to_consumers_in_order() {
 
     consumer["generated_inputs"] = json!([{"generator": "bindings", "output": "bindings.bray"}]);
 
-    fixture.package["generators"]
-        .as_array_mut()
-        .expect("array")
-        .push(consumer);
+    fixture.package["generators"].as_array_mut().expect("array").push(consumer);
 
     fixture.package["products"][0]["generated_sources"] = json!(["consumer"]);
     fixture.save();
@@ -302,16 +264,10 @@ fn generated_dependencies_feed_snapshots_to_consumers_in_order() {
         outputs(request)
     });
 
-    let graph = fixture
-        .load(&mut GeneratorCache::default(), &executor)
-        .expect("generated chain must load");
+    let graph = fixture.load(&mut GeneratorCache::default(), &executor).expect("generated chain must load");
 
     assert_eq!(
-        graph
-            .generated_sources()
-            .iter()
-            .map(|source| source.generator().name())
-            .collect::<Vec<_>>(),
+        graph.generated_sources().iter().map(|source| source.generator().name()).collect::<Vec<_>>(),
         ["bindings", "consumer"]
     );
 }
@@ -322,8 +278,7 @@ fn generated_and_mixed_host_tool_cycles_fail_before_execution() {
         let mut fixture = Fixture::new();
 
         if mixed {
-            fixture.tool["products"][0]["dependencies"] =
-                json!([{"package": "test.app", "product": "app"}]);
+            fixture.tool["products"][0]["dependencies"] = json!([{"package": "test.app", "product": "app"}]);
         } else {
             fixture.package["generators"][0]["generated_inputs"] =
                 json!([{"generator": "bindings", "output": "bindings.bray"}]);
@@ -333,10 +288,7 @@ fn generated_and_mixed_host_tool_cycles_fail_before_execution() {
 
         let executor = Executor::new(outputs);
 
-        assert_eq!(
-            failure(fixture.load(&mut GeneratorCache::default(), &executor)),
-            Failure::DependencyCycle
-        );
+        assert_eq!(failure(fixture.load(&mut GeneratorCache::default(), &executor)), Failure::DependencyCycle);
 
         assert_eq!(executor.calls(), 0);
     }
@@ -388,9 +340,7 @@ fn output_inventory_is_validated_before_publication() {
 
         let successful = Executor::new(outputs);
 
-        fixture
-            .load(&mut cache, &successful)
-            .expect("failed output cannot enter the cache");
+        fixture.load(&mut cache, &successful).expect("failed output cannot enter the cache");
 
         assert_eq!(successful.calls(), 1);
     }
@@ -398,10 +348,7 @@ fn output_inventory_is_validated_before_publication() {
     let fixture = Fixture::new();
 
     let executor = Executor::new(|_: &GeneratorRequest<'_>| {
-        Ok(vec![GeneratorOutput {
-            path: "bindings.bray".into(),
-            bytes: vec![255],
-        }])
+        Ok(vec![GeneratorOutput { path: "bindings.bray".into(), bytes: vec![255] }])
     });
 
     assert_eq!(
@@ -418,16 +365,9 @@ fn every_execution_identity_invalidates_cached_results() {
     let executor = Executor::new(outputs);
     let mut cache = GeneratorCache::default();
 
-    let initial = fixture
-        .load(&mut cache, &executor)
-        .expect("initial generation");
+    let initial = fixture.load(&mut cache, &executor).expect("initial generation");
 
-    assert_eq!(
-        fixture
-            .load(&mut cache, &executor)
-            .expect("cached generation"),
-        initial
-    );
+    assert_eq!(fixture.load(&mut cache, &executor).expect("cached generation"), initial);
 
     assert_eq!(executor.calls(), 1);
 
@@ -437,28 +377,18 @@ fn every_execution_identity_invalidates_cached_results() {
         (b"tool".as_slice(), [1; 32], [4; 32]),
     ] {
         let graph = fixture
-            .load_with(&mut cache, &executor, artifact, toolchain, policy, &|| {
-                false
-            })
+            .load_with(&mut cache, &executor, artifact, toolchain, policy, &|| false)
             .expect("identity invalidation");
 
-        assert_ne!(
-            graph.generated_sources()[0].cache_key(),
-            initial.generated_sources()[0].cache_key()
-        );
+        assert_ne!(graph.generated_sources()[0].cache_key(), initial.generated_sources()[0].cache_key());
     }
 
     fixture.package["generators"][0]["environment"]["MODE"] = json!("changed");
     fixture.save();
 
-    let environment = fixture
-        .load(&mut cache, &executor)
-        .expect("environment invalidation");
+    let environment = fixture.load(&mut cache, &executor).expect("environment invalidation");
 
-    assert_ne!(
-        environment.generated_sources()[0].cache_key(),
-        initial.generated_sources()[0].cache_key()
-    );
+    assert_ne!(environment.generated_sources()[0].cache_key(), initial.generated_sources()[0].cache_key());
 
     assert_eq!(executor.calls(), 5);
 }
@@ -473,19 +403,14 @@ fn target_observations_are_explicit_and_target_specific() {
         "aarch64-pc-windows-msvc"
     };
 
-    fixture.workspace["targets"]
-        .as_array_mut()
-        .expect("array")
-        .push(json!({"name": "portable", "identity": other}));
+    fixture.workspace["targets"].as_array_mut().expect("array").push(json!({"name": "portable", "identity": other}));
 
     fixture.package["products"][0]["targets"] = json!(["native", "portable"]);
     fixture.save();
 
     let executor = Executor::new(outputs);
 
-    let graph = fixture
-        .load(&mut GeneratorCache::default(), &executor)
-        .expect("cross-target graph");
+    let graph = fixture.load(&mut GeneratorCache::default(), &executor).expect("cross-target graph");
 
     let sources = graph.generated_sources();
 
@@ -500,10 +425,7 @@ fn failure_or_cancellation_cannot_publish_partial_graphs_or_cache_entries() {
     for cancel in [false, true] {
         let mut fixture = Fixture::new();
 
-        fixture.package["generators"]
-            .as_array_mut()
-            .expect("array")
-            .push(generator("second"));
+        fixture.package["generators"].as_array_mut().expect("array").push(generator("second"));
 
         fixture.package["products"][0]["generated_sources"] = json!(["bindings", "second"]);
         fixture.save();
@@ -524,9 +446,8 @@ fn failure_or_cancellation_cannot_publish_partial_graphs_or_cache_entries() {
 
         let mut cache = GeneratorCache::default();
 
-        let result = fixture.load_with(&mut cache, &executor, b"tool", [1; 32], [2; 32], &|| {
-            cancelled.load(Ordering::Acquire)
-        });
+        let result =
+            fixture.load_with(&mut cache, &executor, b"tool", [1; 32], [2; 32], &|| cancelled.load(Ordering::Acquire));
 
         assert_eq!(
             failure(result),
@@ -541,9 +462,7 @@ fn failure_or_cancellation_cannot_publish_partial_graphs_or_cache_entries() {
 
         let successful = Executor::new(outputs);
 
-        fixture
-            .load(&mut cache, &successful)
-            .expect("retry must succeed");
+        fixture.load(&mut cache, &successful).expect("retry must succeed");
 
         assert_eq!(successful.calls(), 2);
     }
@@ -555,9 +474,7 @@ fn generator_permissions_tool_selection_and_environment_are_closed() {
         (
             "environment",
             json!({"BAD=NAME": "value"}),
-            Failure::InvalidEnvironment {
-                name: bray_testing::diagnostic_snippet("BAD=NAME"),
-            },
+            Failure::InvalidEnvironment { name: bray_testing::diagnostic_snippet("BAD=NAME") },
         ),
         (
             "outputs",
@@ -566,13 +483,7 @@ fn generator_permissions_tool_selection_and_environment_are_closed() {
                 path: bray_testing::diagnostic_snippet("file.bray"),
             },
         ),
-        (
-            "outputs",
-            json!(["out.txt"]),
-            Failure::InvalidOutput {
-                path: bray_testing::diagnostic_snippet("out.txt"),
-            },
-        ),
+        ("outputs", json!(["out.txt"]), Failure::InvalidOutput { path: bray_testing::diagnostic_snippet("out.txt") }),
         (
             "generated_inputs",
             json!([{"generator": "absent", "output": "out.bray"}]),
@@ -588,10 +499,7 @@ fn generator_permissions_tool_selection_and_environment_are_closed() {
 
         let executor = Executor::new(outputs);
 
-        assert_eq!(
-            failure(fixture.load(&mut GeneratorCache::default(), &executor)),
-            expected
-        );
+        assert_eq!(failure(fixture.load(&mut GeneratorCache::default(), &executor)), expected);
 
         assert_eq!(executor.calls(), 0);
     }
@@ -618,11 +526,8 @@ fn source_input_io_preserves_its_exact_cause() {
 fn generator_inputs_cannot_follow_symlinks_even_in_parent_components() {
     let fixture = Fixture::new();
 
-    std::os::unix::fs::symlink(
-        fixture.root().join("tool"),
-        fixture.root().join("app/linked"),
-    )
-    .expect("symlink must be creatable");
+    std::os::unix::fs::symlink(fixture.root().join("tool"), fixture.root().join("app/linked"))
+        .expect("symlink must be creatable");
 
     let mut fixture = fixture;
 
@@ -645,28 +550,18 @@ fn canonicalization_normalizes_sets_but_preserves_input_order() {
     manifest["generators"][0]["inputs"] = json!(["z.txt", "a.txt"]);
     manifest["generators"][0]["outputs"] = json!(["z.bray", "a.bray"]);
 
-    let source =
-        canonicalize_package_manifest(&manifest.to_string(), Path::new("bray-package.json"))
-            .expect("manifest serialization");
+    let source = canonicalize_package_manifest(&manifest.to_string(), Path::new("bray-package.json"))
+        .expect("manifest serialization");
 
     let decoded: Value = serde_json::from_str(&source).expect("canonical JSON");
 
-    assert_eq!(
-        decoded["generators"][0]["inputs"],
-        json!(["z.txt", "a.txt"])
-    );
+    assert_eq!(decoded["generators"][0]["inputs"], json!(["z.txt", "a.txt"]));
 
-    assert_eq!(
-        decoded["generators"][0]["outputs"],
-        json!(["a.bray", "z.bray"])
-    );
+    assert_eq!(decoded["generators"][0]["outputs"], json!(["a.bray", "z.bray"]));
 
     manifest["generators"][0]["permissions"]["filesystem"] = json!(true);
 
-    assert!(
-        canonicalize_package_manifest(&manifest.to_string(), Path::new("bray-package.json"))
-            .is_err()
-    );
+    assert!(canonicalize_package_manifest(&manifest.to_string(), Path::new("bray-package.json")).is_err());
 }
 
 #[test]
@@ -674,9 +569,7 @@ fn reproducibility_verification_catches_changed_outputs_for_equal_inputs() {
     let fixture = Fixture::new();
     let mut cache = GeneratorCache::default();
 
-    fixture
-        .load(&mut cache, &Executor::new(outputs))
-        .expect("initial generation");
+    fixture.load(&mut cache, &Executor::new(outputs)).expect("initial generation");
 
     let executor = Executor::new(|_: &GeneratorRequest<'_>| {
         Ok(vec![GeneratorOutput {
@@ -686,18 +579,12 @@ fn reproducibility_verification_catches_changed_outputs_for_equal_inputs() {
     });
 
     let tool = GeneratorTool::new(
-        ProductIdentity::try_new(
-            PackageIdentity::try_new("test.tool").expect("valid package"),
-            "generator",
-        )
-        .expect("valid product"),
+        ProductIdentity::try_new(PackageIdentity::try_new("test.tool").expect("valid package"), "generator")
+            .expect("valid product"),
         NativeTarget::current().expect("supported host").identity(),
     );
 
-    let executables = BTreeMap::from([(
-        tool,
-        GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]),
-    )]);
+    let executables = BTreeMap::from([(tool, GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]))]);
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         load_project_graph_with_generators(
@@ -713,10 +600,7 @@ fn reproducibility_verification_catches_changed_outputs_for_equal_inputs() {
         )
     }));
 
-    assert!(
-        result.is_err(),
-        "nondeterministic output is a generator invariant failure"
-    );
+    assert!(result.is_err(), "nondeterministic output is a generator invariant failure");
 
     assert_eq!(executor.calls(), 1);
 }
@@ -732,9 +616,7 @@ fn explicit_network_grants_reach_the_executor_and_invalidate_cache_identity() {
         outputs(request)
     });
 
-    let initial = fixture
-        .load(&mut cache, &denied)
-        .expect("denied network graph");
+    let initial = fixture.load(&mut cache, &denied).expect("denied network graph");
 
     fixture.package["generators"][0]["permissions"]["network"] = json!(true);
     fixture.save();
@@ -745,14 +627,9 @@ fn explicit_network_grants_reach_the_executor_and_invalidate_cache_identity() {
         outputs(request)
     });
 
-    let graph = fixture
-        .load(&mut cache, &granted)
-        .expect("explicit network graph");
+    let graph = fixture.load(&mut cache, &granted).expect("explicit network graph");
 
-    assert_ne!(
-        initial.generated_sources()[0].cache_key(),
-        graph.generated_sources()[0].cache_key()
-    );
+    assert_ne!(initial.generated_sources()[0].cache_key(), graph.generated_sources()[0].cache_key());
 
     assert_eq!(granted.calls(), 1);
 }
@@ -766,16 +643,11 @@ fn sandbox_rejections_are_preserved_without_publication() {
         Failure::AccessDenied {
             resource: bray_testing::diagnostic_snippet("network"),
         },
-        Failure::ExecutorIo {
-            kind: DiagnosticIoErrorKind::PermissionDenied,
-        },
+        Failure::ExecutorIo { kind: DiagnosticIoErrorKind::PermissionDenied },
     ] {
         let executor = Executor::new(|_: &GeneratorRequest<'_>| Err(expected.clone()));
 
-        assert_eq!(
-            failure(fixture.load(&mut GeneratorCache::default(), &executor)),
-            expected
-        );
+        assert_eq!(failure(fixture.load(&mut GeneratorCache::default(), &executor)), expected);
     }
 }
 
@@ -786,17 +658,12 @@ fn products_select_only_their_declared_generated_outputs() {
 
     consumer["generated_inputs"] = json!([{"generator": "bindings", "output": "bindings.bray"}]);
 
-    fixture.package["generators"]
-        .as_array_mut()
-        .expect("array")
-        .push(consumer);
+    fixture.package["generators"].as_array_mut().expect("array").push(consumer);
 
     fixture.package["products"][0]["generated_sources"] = json!(["consumer"]);
     fixture.save();
 
-    let graph = fixture
-        .load(&mut GeneratorCache::default(), &Executor::new(outputs))
-        .expect("graph");
+    let graph = fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs)).expect("graph");
 
     let product = &graph.packages()[0].products()[0];
 
@@ -824,17 +691,11 @@ fn manifest_order_and_input_order_have_distinct_identity_contracts() {
 
     fixture.package["generators"][0]["outputs"] = json!(["a.bray", "b.bray"]);
 
-    fixture.workspace["packages"]
-        .as_array_mut()
-        .expect("array")
-        .reverse();
+    fixture.workspace["packages"].as_array_mut().expect("array").reverse();
 
     fixture.save();
 
-    assert_eq!(
-        initial,
-        fixture.load(&mut cache, &executor).expect("reordered sets")
-    );
+    assert_eq!(initial, fixture.load(&mut cache, &executor).expect("reordered sets"));
 
     assert_eq!(executor.calls(), 1);
 
@@ -843,10 +704,7 @@ fn manifest_order_and_input_order_have_distinct_identity_contracts() {
 
     let reordered = fixture.load(&mut cache, &executor).expect("ordered inputs");
 
-    assert_ne!(
-        initial.generated_sources()[0].cache_key(),
-        reordered.generated_sources()[0].cache_key()
-    );
+    assert_ne!(initial.generated_sources()[0].cache_key(), reordered.generated_sources()[0].cache_key());
 }
 
 #[test]
@@ -859,18 +717,12 @@ fn standard_library_generators_use_the_same_sandbox_boundary() {
     fixture.save();
 
     let tool = GeneratorTool::new(
-        ProductIdentity::try_new(
-            PackageIdentity::try_new("std.tool").expect("valid package"),
-            "generator",
-        )
-        .expect("valid product"),
+        ProductIdentity::try_new(PackageIdentity::try_new("std.tool").expect("valid package"), "generator")
+            .expect("valid product"),
         NativeTarget::current().expect("supported host").identity(),
     );
 
-    let executables = BTreeMap::from([(
-        tool,
-        GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]),
-    )]);
+    let executables = BTreeMap::from([(tool, GeneratorExecutable::new(Arc::from(b"tool".as_slice()), [1; 32]))]);
 
     let executor = Executor::new(outputs);
     let mut cache = GeneratorCache::default();
@@ -890,10 +742,7 @@ fn standard_library_generators_use_the_same_sandbox_boundary() {
 
     assert!(graph.source_authority().is_standard_library());
 
-    assert_eq!(
-        graph.generated_sources()[0].generator().package().as_str(),
-        "std"
-    );
+    assert_eq!(graph.generated_sources()[0].generator().package().as_str(), "std");
 }
 
 #[test]
@@ -902,11 +751,7 @@ fn unused_generators_do_not_read_inputs_or_require_an_executor() {
 
     fs::create_dir(fixture.root().join("app/src")).expect("source directory");
 
-    fs::write(
-        fixture.root().join("app/src/main.bray"),
-        "module application;\n",
-    )
-    .expect("source file");
+    fs::write(fixture.root().join("app/src/main.bray"), "module application;\n").expect("source file");
 
     fixture.package["source_roots"] = json!([{"name": "main", "path": "src"}]);
     fixture.package["products"][0]["source_roots"] = json!(["main"]);
@@ -914,8 +759,7 @@ fn unused_generators_do_not_read_inputs_or_require_an_executor() {
     fixture.package["generators"][0]["inputs"] = json!(["absent"]);
     fixture.save();
 
-    let graph =
-        load_project_graph(fixture.root()).expect("unused generators need no execution resources");
+    let graph = load_project_graph(fixture.root()).expect("unused generators need no execution resources");
 
     assert!(graph.generated_sources().is_empty());
     assert_eq!(graph.packages()[0].products()[0].sources().len(), 1);
@@ -930,14 +774,7 @@ fn cancellation_is_observed_before_reading_inputs() {
 
     let executor = Executor::new(outputs);
 
-    let result = fixture.load_with(
-        &mut GeneratorCache::default(),
-        &executor,
-        b"tool",
-        [1; 32],
-        [2; 32],
-        &|| true,
-    );
+    let result = fixture.load_with(&mut GeneratorCache::default(), &executor, b"tool", [1; 32], [2; 32], &|| true);
 
     assert_eq!(failure(result), Failure::Cancelled);
     assert_eq!(executor.calls(), 0);
@@ -962,10 +799,7 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
         "aarch64-pc-windows-msvc"
     };
 
-    fixture.workspace["targets"]
-        .as_array_mut()
-        .expect("array")
-        .push(json!({"name": "portable", "identity": other}));
+    fixture.workspace["targets"].as_array_mut().expect("array").push(json!({"name": "portable", "identity": other}));
 
     fixture.tool["products"][0]["targets"] = json!(["portable"]);
     fixture.package["generators"][0]["tool"]["target"] = json!("portable");
@@ -975,9 +809,7 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
         failure(fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs))),
         Failure::ToolTargetMismatch {
             target: bray_testing::diagnostic_name(other),
-            host_target: Some(bray_testing::diagnostic_name(
-                NativeTarget::current().expect("supported host").as_str()
-            )),
+            host_target: Some(bray_testing::diagnostic_name(NativeTarget::current().expect("supported host").as_str())),
         }
     );
 }
@@ -987,11 +819,7 @@ fn tools_must_be_exact_executable_products_for_the_execution_host() {
 fn ordinary_source_roots_cannot_traverse_symlinked_parent_directories() {
     let mut fixture = Fixture::new();
 
-    std::os::unix::fs::symlink(
-        fixture.root().join("tool"),
-        fixture.root().join("app/linked"),
-    )
-    .expect("symlink");
+    std::os::unix::fs::symlink(fixture.root().join("tool"), fixture.root().join("app/linked")).expect("symlink");
 
     fixture.package["source_roots"] = json!([{"name": "main", "path": "linked/src"}]);
     fixture.package["products"][0]["source_roots"] = json!(["main"]);
@@ -1006,27 +834,14 @@ fn ordinary_source_roots_cannot_traverse_symlinked_parent_directories() {
 fn host_tool_edges_order_target_package_and_product_plans() {
     let fixture = Fixture::new();
 
-    let graph = fixture
-        .load(&mut GeneratorCache::default(), &Executor::new(outputs))
-        .expect("graph");
+    let graph = fixture.load(&mut GeneratorCache::default(), &Executor::new(outputs)).expect("graph");
 
-    let plan = graph
-        .build_plan(&NativeTarget::current().expect("host").identity())
-        .expect("native build plan");
+    let plan = graph.build_plan(&NativeTarget::current().expect("host").identity()).expect("native build plan");
+
+    assert_eq!(plan.packages().iter().map(|identity| identity.as_str()).collect::<Vec<_>>(), ["test.tool", "test.app"]);
 
     assert_eq!(
-        plan.packages()
-            .iter()
-            .map(|identity| identity.as_str())
-            .collect::<Vec<_>>(),
-        ["test.tool", "test.app"]
-    );
-
-    assert_eq!(
-        plan.products()
-            .iter()
-            .map(|identity| identity.package().as_str())
-            .collect::<Vec<_>>(),
+        plan.products().iter().map(|identity| identity.package().as_str()).collect::<Vec<_>>(),
         ["test.tool", "test.app"]
     );
 }
@@ -1034,26 +849,13 @@ fn host_tool_edges_order_target_package_and_product_plans() {
 #[test]
 fn tool_reference_failures_retain_the_known_package_product_or_target_cause() {
     for (field, value, expected) in [
-        (
-            "package",
-            "test.absent",
-            bray_project::ProjectManifestProblemKind::UnknownDependencyPackage,
-        ),
-        (
-            "product",
-            "absent",
-            bray_project::ProjectManifestProblemKind::UnknownDependencyProduct,
-        ),
-        (
-            "target",
-            "portable",
-            bray_project::ProjectManifestProblemKind::DependencyTargetUnavailable,
-        ),
+        ("package", "test.absent", bray_project::ProjectManifestProblemKind::UnknownDependencyPackage),
+        ("product", "absent", bray_project::ProjectManifestProblemKind::UnknownDependencyProduct),
+        ("target", "portable", bray_project::ProjectManifestProblemKind::DependencyTargetUnavailable),
     ] {
         let mut fixture = Fixture::new();
 
-        let other = if NativeTarget::current().expect("host").as_str() == "aarch64-pc-windows-msvc"
-        {
+        let other = if NativeTarget::current().expect("host").as_str() == "aarch64-pc-windows-msvc" {
             "x86_64-unknown-linux-gnu"
         } else {
             "aarch64-pc-windows-msvc"

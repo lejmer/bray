@@ -35,5 +35,4 @@ mod tests {
 
         assert_eq!(shared.as_ref(), &[1, 2, 3]);
     }
-
 }

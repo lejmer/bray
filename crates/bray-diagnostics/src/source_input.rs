@@ -18,19 +18,16 @@ pub enum DiagnosticSourceInputOrigin {
 impl DiagnosticSourceInputOrigin {
     /// Returns the origin that one compiler source input declares for its category.
     pub fn of(input: &SourceInput) -> Self {
-        let name = |name: Option<&str>| {
-            name.map_or(Self::Missing, |name| Self::Name(crate::DiagnosticSnippet::new(name)))
-        };
+        let name =
+            |name: Option<&str>| name.map_or(Self::Missing, |name| Self::Name(crate::DiagnosticSnippet::new(name)));
 
         match input.kind() {
-            SourceInputKind::File => input
-                .file_path()
-                .map_or(Self::Missing, |path| Self::File(path.to_path_buf())),
+            SourceInputKind::File => input.file_path().map_or(Self::Missing, |path| Self::File(path.to_path_buf())),
             SourceInputKind::VirtualText => name(input.virtual_name()),
             SourceInputKind::GeneratedText => name(input.generated_name()),
-            SourceInputKind::LspOpenDocument => input
-                .lsp_uri()
-                .map_or(Self::Missing, |uri| Self::Uri(crate::DiagnosticSnippet::new(uri))),
+            SourceInputKind::LspOpenDocument => {
+                input.lsp_uri().map_or(Self::Missing, |uri| Self::Uri(crate::DiagnosticSnippet::new(uri)))
+            }
         }
     }
 }
@@ -45,16 +42,8 @@ pub struct DiagnosticSourceInput {
 
 impl DiagnosticSourceInput {
     /// Creates source-input context from its request position, category, and exact origin.
-    pub const fn new(
-        index: u64,
-        kind: SourceInputKind,
-        origin: DiagnosticSourceInputOrigin,
-    ) -> Self {
-        Self {
-            index,
-            kind,
-            origin,
-        }
+    pub const fn new(index: u64, kind: SourceInputKind, origin: DiagnosticSourceInputOrigin) -> Self {
+        Self { index, kind, origin }
     }
 
     /// Returns the zero-based position in the compiler request.

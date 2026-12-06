@@ -51,37 +51,28 @@ fn unproved_requirements_execute_before_declared_calls() {
             crate::SelectedTarget::baseline(),
         )
         .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-            bray_base::NonEmptySharedStr::try_new("native")
-                .expect("fixture non empty shared str must be valid"),
+            bray_base::NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
             bray_symbols::NativeLinkKind::Dynamic,
         )]);
 
         let compilation = crate::Compilation::load(crate::CompilationRequest::with_options(
-            bray_symbols::PackageIdentity::try_new("example.package")
-                .expect("fixture package identity must be valid"),
+            bray_symbols::PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
             vec![crate::test_support::source_input(&source, 0)],
             options,
         ))
         .expect("fixture input must load");
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
         let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
-        assert!(
-            !result.diagnostics().has_errors(),
-            "{:#?}",
-            result.diagnostics()
-        );
+        assert!(!result.diagnostics().has_errors(), "{:#?}", result.diagnostics());
 
         let mir = lowered_mir(&result);
 
-        assert_runtime_requirements_guard_invocation(mir, 2..=2, |target|
-            matches!(target, MirCallTarget::Direct(_) | MirCallTarget::Indirect { .. }));
+        assert_runtime_requirements_guard_invocation(mir, 2..=2, |target| {
+            matches!(target, MirCallTarget::Direct(_) | MirCallTarget::Indirect { .. })
+        });
     }
 }
 
@@ -151,11 +142,7 @@ fn opaque_predicate_aliases_remain_compile_time_obligations() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     assert!(!caller_emits_runtime_predicates(&compilation));
 }
@@ -178,16 +165,11 @@ fn represented_indirect_requirements_execute_before_invocation() {
 
     let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
-    assert!(
-        !result.diagnostics().has_errors(),
-        "{:#?}",
-        result.diagnostics()
-    );
+    assert!(!result.diagnostics().has_errors(), "{:#?}", result.diagnostics());
 
     let mir = lowered_mir(&result);
 
-    assert_runtime_requirements_guard_invocation(mir, 1..=1, |target|
-        matches!(target, MirCallTarget::Indirect { .. }));
+    assert_runtime_requirements_guard_invocation(mir, 1..=1, |target| matches!(target, MirCallTarget::Indirect { .. }));
 }
 
 #[test]
@@ -266,15 +248,19 @@ fn calls_follow_the_assertions_of_their_callable_type() {
 fn reported_messages(compilation: &crate::Compilation, mir: &bray_ir::MirUnit) -> Vec<String> {
     let values = compilation.semantic_value_store().expect("compilation retains its value store");
 
-    mir.operations().iter().filter_map(|operation| match operation.kind() {
-        MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(bray_ir::MirOperand::Constant {
-            value, ..
-        }))) => match values.constant_value_data(*value).kind() {
-            bray_symbols::ConstantValueKind::String(message) => Some(message.to_string()),
-            kind => panic!("an assertion message is a string: {kind:?}"),
-        },
-        _ => None,
-    }).collect()
+    mir.operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::PanicReport(bray_ir::MirPanicCause::Assertion(Some(bray_ir::MirOperand::Constant {
+                value,
+                ..
+            }))) => match values.constant_value_data(*value).kind() {
+                bray_symbols::ConstantValueKind::String(message) => Some(message.to_string()),
+                kind => panic!("an assertion message is a string: {kind:?}"),
+            },
+            _ => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -404,16 +390,22 @@ fn asserted_postconditions_check_after_with_exits() {
 
     let block = |matches: &dyn Fn(&MirCallTarget) -> bool| {
         mir.blocks_with_ids()
-            .find(|(_, block)| block.operations().iter().any(|id| matches!(
-                mir.operation(*id).expect("MIR block retains its operations").kind(),
-                MirOperationKind::Call(call) if matches(call.target())
-            )))
+            .find(|(_, block)| {
+                block.operations().iter().any(|id| {
+                    matches!(
+                        mir.operation(*id).expect("MIR block retains its operations").kind(),
+                        MirOperationKind::Call(call) if matches(call.target())
+                    )
+                })
+            })
             .map(|(id, _)| id)
             .expect("the body calls the exit and checks the postcondition")
     };
 
-    let exit = block(&|target| matches!(target, MirCallTarget::Direct(reference)
-        if matches!(reference.instance().definition().callable_symbol(), bray_symbols::CallableSymbolId::ScopeExit(_))));
+    let exit = block(&|target| {
+        matches!(target, MirCallTarget::Direct(reference)
+        if matches!(reference.instance().definition().callable_symbol(), bray_symbols::CallableSymbolId::ScopeExit(_)))
+    });
 
     let check = block(&|target| matches!(target, MirCallTarget::Predicate(_)));
 
@@ -460,26 +452,42 @@ fn asserted_postconditions_check_after_body_locals_are_destroyed() {
 
         let blocks = |matches: &dyn Fn(&MirOperationKind) -> bool| {
             mir.blocks_with_ids()
-                .filter(|(_, block)| block.operations().iter().any(|id| {
-                    matches(mir.operation(*id).expect("MIR block retains its operations").kind())
-                }))
+                .filter(|(_, block)| {
+                    block
+                        .operations()
+                        .iter()
+                        .any(|id| matches(mir.operation(*id).expect("MIR block retains its operations").kind()))
+                })
                 .map(|(id, _)| id)
                 .collect::<Vec<_>>()
         };
 
         // The only parameter is a borrow, so each destruction belongs to the local.
-        let destroys = blocks(&|kind| matches!(kind, MirOperationKind::Destroy { .. } | MirOperationKind::Cleanup { .. }));
+        let destroys =
+            blocks(&|kind| matches!(kind, MirOperationKind::Destroy { .. } | MirOperationKind::Cleanup { .. }));
 
-        let [check] = blocks(&|kind| matches!(kind, MirOperationKind::Call(call)
-            if matches!(call.target(), MirCallTarget::Predicate(_))))[..] else {
+        let [check] = blocks(&|kind| {
+            matches!(kind, MirOperationKind::Call(call)
+            if matches!(call.target(), MirCallTarget::Predicate(_)))
+        })[..] else {
             panic!("the body checks its postcondition once: {mir:?}");
         };
 
         // The local's destructor runs first and clears the flag, and a failed check doesn't
         // destroy the local again.
         assert!(!destroys.is_empty(), "{body}: {mir:?}");
-        assert!(bray_ir::reachable_blocks(mir, destroys.iter().copied(), &Default::default()).contains(&check), "{body}: {mir:?}");
-        assert!(!destroys.iter().any(|destroy| bray_ir::reachable_blocks(mir, [check], &Default::default()).contains(destroy)), "{body}: {mir:?}");
+
+        assert!(
+            bray_ir::reachable_blocks(mir, destroys.iter().copied(), &Default::default()).contains(&check),
+            "{body}: {mir:?}"
+        );
+
+        assert!(
+            !destroys
+                .iter()
+                .any(|destroy| bray_ir::reachable_blocks(mir, [check], &Default::default()).contains(destroy)),
+            "{body}: {mir:?}"
+        );
     }
 }
 
@@ -547,12 +555,18 @@ fn asserted_postconditions_borrow_only_the_inputs_they_read() {
         .expect("`item` has its parameter storage");
 
     // The check borrows `value` and the result, and never the moved `item`.
-    assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Borrow { place, .. } if place.storage() == moved)), "{mir:?}");
+    assert!(
+        !mir.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Borrow { place, .. } if place.storage() == moved)),
+        "{mir:?}"
+    );
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+    assert!(
+        mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))
-            && call.arguments().len() == 2)), "{mir:?}");
+            && call.arguments().len() == 2)),
+        "{mir:?}"
+    );
 
     assert_eq!(reported_messages(&compilation, mir), ["grown"]);
 }
@@ -648,10 +662,9 @@ fn anonymous_asserted_postconditions_check_each_normal_return() {
     // The guard is evaluated once, and each return checks the entry where the guard held. Each
     // helper takes only the inputs that its entry reads, so `spend` never borrows the moved
     // `text`.
-    for (name, message, paths, arguments) in [
-        ("reset_value", "reset", [1, 2].as_slice(), [1].as_slice()),
-        ("spend_text", "grown", &[1], &[2]),
-    ] {
+    for (name, message, paths, arguments) in
+        [("reset_value", "reset", [1, 2].as_slice(), [1].as_slice()), ("spend_text", "grown", &[1], &[2])]
+    {
         let result = lowered_lambda(&compilation, name);
         let mir = lowered_mir(&result);
 
@@ -731,8 +744,10 @@ fn predicate_calls_on_paths(
 fn caller_emits_runtime_predicates(compilation: &crate::Compilation) -> bool {
     let result = crate::test_support::source_function_lowering(compilation, "caller");
 
-    lowered_mir(&result).operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))))
+    lowered_mir(&result).operations().iter().any(|operation| {
+        matches!(operation.kind(),
+        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))
+    })
 }
 
 fn assert_runtime_requirements_guard_invocation(
@@ -741,45 +756,69 @@ fn assert_runtime_requirements_guard_invocation(
     invokes: impl Fn(&MirCallTarget) -> bool,
 ) {
     let operations = |block: bray_ir::MirBlockId| {
-        mir.block(block).expect("MIR block exists").operations().iter()
+        mir.block(block)
+            .expect("MIR block exists")
+            .operations()
+            .iter()
             .map(|id| mir.operation(*id).expect("MIR block retains its operations").kind())
     };
 
-    let invoked = mir.blocks_with_ids().filter_map(|(id, _)| {
-        operations(id).any(|operation| matches!(operation, MirOperationKind::Call(call)
-            if invokes(call.target()))).then_some(id)
-    }).collect::<std::collections::BTreeSet<_>>();
+    let invoked = mir
+        .blocks_with_ids()
+        .filter_map(|(id, _)| {
+            operations(id)
+                .any(|operation| {
+                    matches!(operation, MirOperationKind::Call(call)
+            if invokes(call.target()))
+                })
+                .then_some(id)
+        })
+        .collect::<std::collections::BTreeSet<_>>();
 
     assert!(!invoked.is_empty(), "the checked call must be emitted");
 
     let raises_panic = |id| operations(id).any(|operation| matches!(operation, MirOperationKind::PanicReport(_)));
 
-    let reachable = |start, stop_on_panic| bray_base::transitive_dependencies([start], |id| {
-        let mut children = Vec::new();
+    let reachable = |start, stop_on_panic| {
+        bray_base::transitive_dependencies([start], |id| {
+            let mut children = Vec::new();
 
-        if stop_on_panic && raises_panic(*id) { return children; }
+            if stop_on_panic && raises_panic(*id) {
+                return children;
+            }
 
-        mir.block(*id).expect("successor belongs to the unit").terminator().kind()
-            .for_each_successor(|next| children.push(next));
+            mir.block(*id)
+                .expect("successor belongs to the unit")
+                .terminator()
+                .kind()
+                .for_each_successor(|next| children.push(next));
 
-        children
-    });
+            children
+        })
+    };
 
     let mut checks = 0;
 
     for (id, block) in mir.blocks_with_ids() {
-        let predicates = operations(id).filter(|operation| matches!(operation, MirOperationKind::Call(call)
-            if matches!(call.target(), MirCallTarget::Predicate(_)))).count();
+        let predicates = operations(id)
+            .filter(|operation| {
+                matches!(operation, MirOperationKind::Call(call)
+            if matches!(call.target(), MirCallTarget::Predicate(_)))
+            })
+            .count();
 
-        if predicates == 0 { continue; }
+        if predicates == 0 {
+            continue;
+        }
 
         assert_eq!(predicates, 1, "each requirement has its own checked branch");
         checks += 1;
 
         let branch = match block.terminator().kind() {
             MirTerminatorKind::TakeCallReport { completed, .. }
-            | MirTerminatorKind::CheckCallOutcome { completed, .. } =>
-                mir.block(completed.target()).expect("predicate completion has a block").terminator().kind(),
+            | MirTerminatorKind::CheckCallOutcome { completed, .. } => {
+                mir.block(completed.target()).expect("predicate completion has a block").terminator().kind()
+            }
             branch => branch,
         };
 
@@ -789,11 +828,15 @@ fn assert_runtime_requirements_guard_invocation(
 
         let failure = reachable(else_edge.target(), true);
 
-        assert!(reachable(then_edge.target(), true).iter().any(|id| invoked.contains(id)),
-            "precondition success at {id:?} must reach one of {invoked:?}");
+        assert!(
+            reachable(then_edge.target(), true).iter().any(|id| invoked.contains(id)),
+            "precondition success at {id:?} must reach one of {invoked:?}"
+        );
 
-        assert!(!failure.iter().any(|id| invoked.contains(id)),
-            "precondition failure at {id:?} reached an invocation before raising its panic");
+        assert!(
+            !failure.iter().any(|id| invoked.contains(id)),
+            "precondition failure at {id:?} reached an invocation before raising its panic"
+        );
 
         assert!(failure.iter().copied().any(raises_panic), "{mir:?}");
     }
@@ -886,11 +929,7 @@ fn constructors_and_receivers_check_requirements() {
         "#
         ));
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
         assert!(caller_emits_runtime_predicates(&compilation));
     }
@@ -898,10 +937,7 @@ fn constructors_and_receivers_check_requirements() {
 
 #[test]
 fn scoped_requirements_check_entry_and_exit() {
-    for requirements in [
-        ("requires(self.ready)", ""),
-        ("", "requires(lease)"),
-    ] {
+    for requirements in [("requires(self.ready)", ""), ("", "requires(lease)")] {
         let (entry, exit) = requirements;
 
         let compilation = compilation(&format!(
@@ -937,33 +973,36 @@ fn scoped_requirements_check_entry_and_exit() {
         "#
         ));
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
         let key = source_function_body_key(&compilation, "caller");
         let selections = compilation.semantic_selections(key.clone()).expect("with selects entry and exit");
 
-        let selected = selections.value().entries().iter().find_map(|entry| {
-            match entry.selection() {
+        let selected = selections
+            .value()
+            .entries()
+            .iter()
+            .find_map(|entry| match entry.selection() {
                 bray_bound_tree::SemanticSelection::ScopedUse(selected) => Some(selected),
                 _ => None,
-            }
-        }).expect("the caller contains one with expression");
+            })
+            .expect("the caller contains one with expression");
 
-        let checked = if entry.is_empty() { selected.exit().0 } else { selected.enter().0 };
+        let checked = if entry.is_empty() {
+            selected.exit().0
+        } else {
+            selected.enter().0
+        };
 
-        let result = compilation
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let mir = lowered_mir(&result);
 
-        assert_runtime_requirements_guard_invocation(mir, 1.., |target| {
-            matches!(target, MirCallTarget::Direct(reference) if reference.instance() == checked)
-        });
+        assert_runtime_requirements_guard_invocation(
+            mir,
+            1..,
+            |target| matches!(target, MirCallTarget::Direct(reference) if reference.instance() == checked),
+        );
     }
 }
 
@@ -986,17 +1025,12 @@ fn asynchronous_requirements_fail_before_frame_creation() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let selections = compilation
-        .semantic_selections(key.clone())
-        .expect("fixture callable must have semantic selections");
+    let selections =
+        compilation.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
 
     let selected = selections
         .value()
@@ -1008,12 +1042,7 @@ fn asynchronous_requirements_fail_before_frame_creation() {
         })
         .expect("fixture selection must find its expected value");
 
-    assert!(
-        selected
-            .phase_behaviors()
-            .invocation()
-            .has_runtime_requirements()
-    );
+    assert!(selected.phase_behaviors().invocation().has_runtime_requirements());
 
     let baseline = selections
         .value()
@@ -1039,9 +1068,7 @@ fn asynchronous_requirements_fail_before_frame_creation() {
             .may_unwind()
     );
 
-    let result = compilation
-        .lowered_unit(key)
-        .expect("fixture callable must lower successfully");
+    let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
     let mir = lowered_mir(&result);
 
@@ -1085,24 +1112,18 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
         crate::SelectedTarget::baseline(),
     )
     .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-        bray_base::NonEmptySharedStr::try_new("native")
-            .expect("fixture non empty shared str must be valid"),
+        bray_base::NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
         bray_symbols::NativeLinkKind::Dynamic,
     )]);
 
     let compilation = crate::Compilation::load(crate::CompilationRequest::with_options(
-        bray_symbols::PackageIdentity::try_new("example.package")
-            .expect("fixture package identity must be valid"),
+        bray_symbols::PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
         vec![crate::test_support::source_input(source, 0)],
         options,
     ))
     .expect("fixture input must load");
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:#?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -1140,22 +1161,14 @@ fn caught_scope_exit_requirements_preserve_lifecycle_control_flow() {
     "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     let result = crate::test_support::source_function_lowering(&compilation, "caller");
 
     let mir = lowered_mir(&result);
 
-    assert!(
-        mir.operations()
-            .iter()
-            .any(|operation| matches!(operation.kind(),
-        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))))
-    );
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_)))));
 }
 
 #[test]
@@ -1185,13 +1198,19 @@ fn sibling_lambda_groups_evaluate_their_own_guards() {
     let mir = lowered_mir(&result);
 
     // The checks read only the result, so each borrowed parameter belongs to a guard.
-    let borrowed = mir.operations().iter().filter_map(|operation| match operation.kind() {
-        MirOperationKind::Borrow { place, .. } => match mir.storage(place.storage()).expect("MIR place has its storage").kind() {
-            bray_ir::MirStorageKind::Parameter(position) => Some(*position),
+    let borrowed = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Borrow { place, .. } => {
+                match mir.storage(place.storage()).expect("MIR place has its storage").kind() {
+                    bray_ir::MirStorageKind::Parameter(position) => Some(*position),
+                    _ => None,
+                }
+            }
             _ => None,
-        },
-        _ => None,
-    }).collect::<std::collections::BTreeSet<_>>();
+        })
+        .collect::<std::collections::BTreeSet<_>>();
 
     assert_eq!(borrowed.len(), 2, "{borrowed:?} {mir:?}");
 }
@@ -1228,10 +1247,22 @@ fn inner_guards_are_evaluated_only_where_outer_guards_hold() {
         children
     });
 
-    let calls = unconditional.iter().map(|id| mir.block(*id).expect("MIR block exists").operations().iter().filter(|operation| matches!(
-        mir.operation(**operation).expect("MIR block retains its operations").kind(),
-        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))
-    )).count()).sum::<usize>();
+    let calls = unconditional
+        .iter()
+        .map(|id| {
+            mir.block(*id)
+                .expect("MIR block exists")
+                .operations()
+                .iter()
+                .filter(|operation| {
+                    matches!(
+                        mir.operation(**operation).expect("MIR block retains its operations").kind(),
+                        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))
+                    )
+                })
+                .count()
+        })
+        .sum::<usize>();
 
     assert_eq!(calls, 1, "only the outer guard is evaluated unconditionally: {mir:?}");
 }
@@ -1329,28 +1360,40 @@ fn guards_evaluated_at_entry_destroy_no_local() {
     let mir = lowered_mir(&result);
 
     let operations = |id: bray_ir::MirBlockId| {
-        mir.block(id).expect("MIR block exists").operations().iter()
+        mir.block(id)
+            .expect("MIR block exists")
+            .operations()
+            .iter()
             .map(|operation| mir.operation(*operation).expect("MIR block retains its operations").kind())
     };
 
-    let locals = mir.storages_with_ids().filter(|(_, storage)| *storage.kind() == bray_ir::MirStorageKind::Local)
-        .map(|(id, _)| id).collect::<Vec<_>>();
+    let locals = mir
+        .storages_with_ids()
+        .filter(|(_, storage)| *storage.kind() == bray_ir::MirStorageKind::Local)
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
 
     assert!(!locals.is_empty(), "{mir:?}");
 
     for local in locals {
-        let initializes = |id| operations(id).any(|kind| matches!(kind,
-            MirOperationKind::Store { kind: bray_ir::MirStoreKind::Initialize, destination, .. } if destination.storage() == local));
+        let initializes = |id| {
+            operations(id).any(|kind| matches!(kind,
+            MirOperationKind::Store { kind: bray_ir::MirStoreKind::Initialize, destination, .. } if destination.storage() == local))
+        };
 
         // The blocks that run before the local is initialized.
-        let before = bray_base::transitive_dependencies([mir.entry()].into_iter().filter(|id| !initializes(*id)), |id| {
-            let mut children = Vec::new();
+        let before =
+            bray_base::transitive_dependencies([mir.entry()].into_iter().filter(|id| !initializes(*id)), |id| {
+                let mut children = Vec::new();
 
-            mir.block(*id).expect("successor belongs to the unit").terminator().kind()
-                .for_each_successor(|next| if !initializes(next) { children.push(next) });
+                mir.block(*id).expect("successor belongs to the unit").terminator().kind().for_each_successor(|next| {
+                    if !initializes(next) {
+                        children.push(next)
+                    }
+                });
 
-            children
-        });
+                children
+            });
 
         assert!(!before.iter().any(|id| operations(*id).any(|kind| matches!(kind,
             MirOperationKind::Destroy { place, .. } | MirOperationKind::Cleanup { place, .. } if place.storage() == local
@@ -1393,18 +1436,29 @@ fn failed_local_cleanup_still_broadcasts_to_owned_parameters() {
     let mir = lowered_mir(&result);
 
     let broadcast = |kind: &MirOperationKind| match kind {
-        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::TaskCancellation, place, .. } => Some(place.storage()),
+        MirOperationKind::Cleanup {
+            phase: bray_ir::MirCleanupPhase::TaskCancellation,
+            place,
+            ..
+        } => Some(place.storage()),
         _ => None,
     };
 
     // Only the storage of `task` receives a cancellation broadcast.
-    let task = mir.operations().iter().filter_map(|operation| broadcast(operation.kind()))
+    let task = mir
+        .operations()
+        .iter()
+        .filter_map(|operation| broadcast(operation.kind()))
         .collect::<std::collections::BTreeSet<_>>();
 
     assert!(!task.is_empty(), "{mir:?}");
 
     let resolved = |kind: &MirOperationKind| match kind {
-        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
+        MirOperationKind::Cleanup {
+            phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+            place,
+            ..
+        }
         | MirOperationKind::Destroy { place, .. } => Some(place.storage()).filter(|storage| task.contains(storage)),
         _ => None,
     };
@@ -1436,7 +1490,12 @@ fn failed_local_cleanup_still_broadcasts_to_owned_parameters() {
             broadcasted.extend(broadcast(kind));
         }
 
-        if let MirTerminatorKind::Branch { condition: bray_ir::MirOperand::Copy(flag), then_edge, else_edge } = block.terminator().kind() {
+        if let MirTerminatorKind::Branch {
+            condition: bray_ir::MirOperand::Copy(flag),
+            then_edge,
+            else_edge,
+        } = block.terminator().kind()
+        {
             for (edge, value) in [(then_edge, true), (else_edge, false)] {
                 if flags.get(&flag.storage()).is_none_or(|known| *known == value) {
                     let mut flags = flags.clone();
@@ -1455,27 +1514,37 @@ fn failed_local_cleanup_still_broadcasts_to_owned_parameters() {
 
 /// Returns the numbers of destructions of `storage`, capped at two, on the paths from the entry
 /// to each exit of `mir`.
-fn destructions_at_exits(
-    mir: &bray_ir::MirUnit,
-    storage: bray_ir::MirStorageId,
-) -> std::collections::BTreeSet<usize> {
+fn destructions_at_exits(mir: &bray_ir::MirUnit, storage: bray_ir::MirStorageId) -> std::collections::BTreeSet<usize> {
     let operations = |id: bray_ir::MirBlockId| {
-        mir.block(id).expect("MIR block exists").operations().iter()
+        mir.block(id)
+            .expect("MIR block exists")
+            .operations()
+            .iter()
             .map(|operation| mir.operation(*operation).expect("MIR block retains its operations").kind())
     };
 
-    let destructions = |id| operations(id).filter(|kind| matches!(kind,
+    let destructions = |id| {
+        operations(id).filter(|kind| matches!(kind,
         MirOperationKind::Destroy { place, .. } | MirOperationKind::Cleanup { place, .. } if place.storage() == storage
-    )).count();
+    )).count()
+    };
 
     // A destruction clears the initialization flag of the storage. A false flag means the storage
     // holds nothing to destroy, which counts as its destruction.
-    let flags = mir.blocks_with_ids().filter(|(id, _)| destructions(*id) > 0).flat_map(|(id, _)| {
-        operations(id).filter_map(|kind| match kind {
-            MirOperationKind::Store { kind: bray_ir::MirStoreKind::Assign, destination, .. } => Some(destination.storage()),
-            _ => None,
-        }).collect::<Vec<_>>()
-    }).collect::<std::collections::BTreeSet<_>>();
+    let flags = mir
+        .blocks_with_ids()
+        .filter(|(id, _)| destructions(*id) > 0)
+        .flat_map(|(id, _)| {
+            operations(id)
+                .filter_map(|kind| match kind {
+                    MirOperationKind::Store {
+                        kind: bray_ir::MirStoreKind::Assign, destination, ..
+                    } => Some(destination.storage()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect::<std::collections::BTreeSet<_>>();
 
     let mut reached = std::collections::BTreeSet::new();
     let mut pending = vec![(mir.entry(), 0)];
@@ -1491,7 +1560,11 @@ fn destructions_at_exits(
         let terminator = mir.block(id).expect("MIR block exists").terminator().kind();
         let mut successors = 0;
 
-        if let MirTerminatorKind::Branch { condition: bray_ir::MirOperand::Copy(flag), then_edge, else_edge } = terminator
+        if let MirTerminatorKind::Branch {
+            condition: bray_ir::MirOperand::Copy(flag),
+            then_edge,
+            else_edge,
+        } = terminator
             && flags.contains(&flag.storage())
         {
             pending.extend([(then_edge.target(), count), (else_edge.target(), (count + 1).min(2))]);
@@ -1551,9 +1624,8 @@ fn lowered_lambda(
 
     let lambda = body.value().nested_units().first().expect("the body has its lambda").clone();
 
-    let result = compilation
-        .lowered_unit(lambda)
-        .unwrap_or_else(|error| panic!("the lambda in `{name}` must lower: {error:?}"));
+    let result =
+        compilation.lowered_unit(lambda).unwrap_or_else(|error| panic!("the lambda in `{name}` must lower: {error:?}"));
 
     assert!(!result.diagnostics().has_errors(), "{name}: {:#?}", result.diagnostics());
 

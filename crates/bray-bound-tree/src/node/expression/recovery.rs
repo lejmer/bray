@@ -94,9 +94,7 @@ impl BoundErrorCallExpression {
         let generic_arguments = shared_slice(generic_arguments);
         let arguments = shared_slice(arguments);
 
-        let operands = shared_slice(
-            std::iter::once(callee).chain(arguments.iter().map(BoundArgument::expression)),
-        );
+        let operands = shared_slice(std::iter::once(callee).chain(arguments.iter().map(BoundArgument::expression)));
 
         Self {
             origin,
@@ -157,13 +155,7 @@ impl BoundErrorConversionExpression {
         target_type: Option<TypeId>,
         ty: TypeId,
     ) -> Self {
-        Self {
-            origin,
-            operand,
-            target_syntax,
-            target_type,
-            ty,
-        }
+        Self { origin, operand, target_syntax, target_type, ty }
     }
 
     /// Returns the source or synthesized origin.

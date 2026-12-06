@@ -13,28 +13,16 @@ pub struct CodegenConstantMapping {
 impl CodegenConstantMapping {
     /// Creates a mapping from one semantic constant identity to its immutable value data.
     pub const fn new(value: ConstantValueId, data: ConstantValueData) -> Self {
-        Self {
-            value,
-            semantic_type: data.ty(),
-            data,
-        }
+        Self { value, semantic_type: data.ty(), data }
     }
 
     /// Creates a mapping materialized with the representation required by one MIR use.
-    pub fn with_representation(
-        value: ConstantValueId,
-        data: ConstantValueData,
-        representation: TypeId,
-    ) -> Self {
+    pub fn with_representation(value: ConstantValueId, data: ConstantValueData, representation: TypeId) -> Self {
         let (semantic_type, kind) = data.into_parts();
 
         let data = ConstantValueData::new(representation, kind);
 
-        Self {
-            value,
-            semantic_type,
-            data,
-        }
+        Self { value, semantic_type, data }
     }
 
     /// Returns the demanded constant identity.
@@ -68,11 +56,7 @@ pub struct CodegenConstantTermMapping {
 
 impl CodegenConstantTermMapping {
     /// Creates a mapping from one closed term to its materialized value.
-    pub const fn new(
-        owner: CodegenInstanceKey,
-        term: ConstantTermId,
-        value: ConstantValueId,
-    ) -> Self {
+    pub const fn new(owner: CodegenInstanceKey, term: ConstantTermId, value: ConstantValueId) -> Self {
         Self { owner, term, value }
     }
 

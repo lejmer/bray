@@ -104,29 +104,21 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{keyword, snapshot as test_snapshot, token, token_expression};
-    use crate::{
-        StructConstructionBodySyntax, StructFieldInitializerSyntax, SyntaxKind, SyntaxText,
-    };
+    use crate::{StructConstructionBodySyntax, StructFieldInitializerSyntax, SyntaxKind, SyntaxText};
 
     #[test]
     fn struct_construction_bodies_store_typed_children() {
         let snapshot = test_snapshot("syntax-struct-construction-test", "{ x = 1}");
         let expression_source = snapshot.clone();
 
-        let mut initializer =
-            StructFieldInitializerSyntax::builder(snapshot.clone(), TextSize::new(2));
+        let mut initializer = StructFieldInitializerSyntax::builder(snapshot.clone(), TextSize::new(2));
 
         let mut body = StructConstructionBodySyntax::builder(snapshot, TextSize::ZERO);
 
         initializer.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 2, 3, true));
         initializer.push_equals_token(keyword(SyntaxKind::EqualsToken, 4, 5, true));
 
-        initializer.push_expression(token_expression(
-            expression_source,
-            SyntaxKind::DecimalIntegerLiteralToken,
-            6,
-            7,
-        ));
+        initializer.push_expression(token_expression(expression_source, SyntaxKind::DecimalIntegerLiteralToken, 6, 7));
 
         body.push_open_brace_token(keyword(SyntaxKind::OpenBraceToken, 0, 1, true));
         body.push_field_initializer(initializer.build());

@@ -32,10 +32,8 @@ pub(super) fn validate_memory_operation(
         return None;
     }
 
-    if !matches!(
-        memory.kind(),
-        CheckedMemoryOperationKind::InlineAssembly { .. }
-    ) && !memory.inline_assembly_symbols().is_empty()
+    if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })
+        && !memory.inline_assembly_symbols().is_empty()
     {
         return None;
     }
@@ -56,15 +54,11 @@ pub(super) fn validate_memory_operation(
         CheckedMemoryOperationKind::UninitFrom { element } => types[0] == element,
         CheckedMemoryOperationKind::UninitWrite { element } => types[1] == element,
         CheckedMemoryOperationKind::UninitAssumeInitialized { element }
-        | CheckedMemoryOperationKind::UninitMove { element } => {
-            memory.result_type() == Some(element)
-        }
+        | CheckedMemoryOperationKind::UninitMove { element } => memory.result_type() == Some(element),
         CheckedMemoryOperationKind::Offset { .. } => memory.result_type() == Some(types[0]),
         CheckedMemoryOperationKind::Read { pointee, .. } => memory.result_type() == Some(pointee),
         CheckedMemoryOperationKind::Write { pointee } => types[1] == pointee,
-        CheckedMemoryOperationKind::VolatileRead { pointee, .. } => {
-            memory.result_type() == Some(pointee)
-        }
+        CheckedMemoryOperationKind::VolatileRead { pointee, .. } => memory.result_type() == Some(pointee),
         CheckedMemoryOperationKind::VolatileWrite { pointee, .. } => types[1] == pointee,
         CheckedMemoryOperationKind::ExposeAddress { .. }
         | CheckedMemoryOperationKind::FromExposedAddress { .. }
@@ -74,9 +68,7 @@ pub(super) fn validate_memory_operation(
         CheckedMemoryOperationKind::RawAllocate => types[0] == types[1],
         CheckedMemoryOperationKind::RawDeallocate => types[1] == types[2],
         CheckedMemoryOperationKind::RawBufferPush { element } => types[1] == element,
-        CheckedMemoryOperationKind::RawBufferPop { element } => {
-            memory.result_type() == Some(element)
-        }
+        CheckedMemoryOperationKind::RawBufferPop { element } => memory.result_type() == Some(element),
         CheckedMemoryOperationKind::RawBufferAllocate => types.iter().all(|ty| *ty == types[0]),
         CheckedMemoryOperationKind::Allocate
         | CheckedMemoryOperationKind::Deallocate
@@ -88,8 +80,9 @@ pub(super) fn validate_memory_operation(
         | CheckedMemoryOperationKind::RawBufferSparePointer { .. }
         | CheckedMemoryOperationKind::RawBufferSetInitializedCount
         | CheckedMemoryOperationKind::RawBufferRelease { .. } => true,
-        CheckedMemoryOperationKind::RawBufferReplace { .. }
-        | CheckedMemoryOperationKind::RawBufferRelocate { .. } => types[0] == types[1],
+        CheckedMemoryOperationKind::RawBufferReplace { .. } | CheckedMemoryOperationKind::RawBufferRelocate { .. } => {
+            types[0] == types[1]
+        }
         CheckedMemoryOperationKind::ByteBufferFill
         | CheckedMemoryOperationKind::ByteBufferRead
         | CheckedMemoryOperationKind::SequenceLength
@@ -100,25 +93,17 @@ pub(super) fn validate_memory_operation(
         | CheckedMemoryOperationKind::UnreachableTermination
         | CheckedMemoryOperationKind::SpinLoopHint
         | CheckedMemoryOperationKind::TargetFeatureEnabled { .. } => true,
-        CheckedMemoryOperationKind::InlineAssembly {
-            inputs,
-            output,
-            labels,
-            ref contract,
-        } => {
+        CheckedMemoryOperationKind::InlineAssembly { inputs, output, labels, ref contract } => {
             types[0] == inputs
                 && labels.is_none()
                 && memory.result_type() == output
                 && contract
                     .operands()
-                    .filter(|operand| {
-                        operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Symbol
-                    })
+                    .filter(|operand| operand.kind() == bray_bound_tree::InlineAssemblyOperandKind::Symbol)
                     .count()
                     == memory.inline_assembly_symbols().len()
         }
-        CheckedMemoryOperationKind::AtomicInitialize { .. }
-        | CheckedMemoryOperationKind::AtomicNotify { .. } => true,
+        CheckedMemoryOperationKind::AtomicInitialize { .. } | CheckedMemoryOperationKind::AtomicNotify { .. } => true,
         CheckedMemoryOperationKind::AtomicLoad { value, .. } => memory.result_type() == Some(value),
         CheckedMemoryOperationKind::AtomicStore { value, .. }
         | CheckedMemoryOperationKind::AtomicWait { value, .. } => types[1] == value,
@@ -126,9 +111,7 @@ pub(super) fn validate_memory_operation(
         | CheckedMemoryOperationKind::AtomicFetch { value, .. } => {
             types[1] == value && memory.result_type() == Some(value)
         }
-        CheckedMemoryOperationKind::AtomicCompareExchange { value, .. } => {
-            types[1] == value && types[2] == value
-        }
+        CheckedMemoryOperationKind::AtomicCompareExchange { value, .. } => types[1] == value && types[2] == value,
     };
 
     if !valid {

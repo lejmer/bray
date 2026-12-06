@@ -11,10 +11,9 @@ use crate::command::{LldPlanError, arguments_for};
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
 use crate::{
-    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation,
-    ExternalToolInvocationBuildError, ExternalToolOutput, LinkFailure, LinkOutcome, LinkPlan,
-    LinkerDriver, LinkerDriverCapabilities, LinkerDriverCapabilitiesBuildError,
-    LinkerDriverIdentity, LinkerDriverKind,
+    ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolInvocationBuildError,
+    ExternalToolOutput, LinkFailure, LinkOutcome, LinkPlan, LinkerDriver, LinkerDriverCapabilities,
+    LinkerDriverCapabilitiesBuildError, LinkerDriverIdentity, LinkerDriverKind,
 };
 
 /// LLD driver using either a packaging-provided embedded library or an explicit executable.
@@ -33,13 +32,9 @@ impl LldDriver {
             return Err(LldDriverBuildError::DriverKindMismatch);
         }
 
-        let capabilities =
-            lld_driver_capabilities(identity).map_err(LldDriverBuildError::Capabilities)?;
+        let capabilities = lld_driver_capabilities(identity).map_err(LldDriverBuildError::Capabilities)?;
 
-        Ok(Self {
-            capabilities,
-            host: LldHost::Embedded(host),
-        })
+        Ok(Self { capabilities, host: LldHost::Embedded(host) })
     }
 
     /// Creates a driver backed by an explicitly configured universal LLD executable.
@@ -58,8 +53,7 @@ impl LldDriver {
             return Err(LldDriverBuildError::EmptyExternalProgram);
         }
 
-        let capabilities =
-            lld_driver_capabilities(identity).map_err(LldDriverBuildError::Capabilities)?;
+        let capabilities = lld_driver_capabilities(identity).map_err(LldDriverBuildError::Capabilities)?;
 
         Ok(Self {
             capabilities,
@@ -77,17 +71,14 @@ impl LldDriver {
             LldHost::Embedded(host) => {
                 let arguments = arguments_for(plan, flavor).map_err(|_| LldRunError::Plan)?;
 
-                host.run(flavor, &arguments, cancellation)
-                    .map_err(LldRunError::ExternalTool)
+                host.run(flavor, &arguments, cancellation).map_err(LldRunError::ExternalTool)
             }
             LldHost::External { program, host } => {
                 let arguments = external_arguments(plan, flavor).map_err(|_| LldRunError::Plan)?;
 
-                let invocation =
-                    external_invocation(program, arguments).map_err(|_| LldRunError::Invocation)?;
+                let invocation = external_invocation(program, arguments).map_err(|_| LldRunError::Invocation)?;
 
-                host.run(&invocation, cancellation)
-                    .map_err(LldRunError::ExternalTool)
+                host.run(&invocation, cancellation).map_err(LldRunError::ExternalTool)
             }
         }
     }
@@ -169,10 +160,7 @@ fn external_invocation(
 }
 
 fn external_arguments(plan: &LinkPlan, flavor: LldFlavor) -> Result<Vec<OsString>, LldPlanError> {
-    let mut arguments = vec![
-        OsString::from("-flavor"),
-        OsString::from(flavor.external_selector()),
-    ];
+    let mut arguments = vec![OsString::from("-flavor"), OsString::from(flavor.external_selector())];
 
     arguments.extend(arguments_for(plan, flavor)?);
 
@@ -194,9 +182,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use bray_base::Cancellation;
-    use bray_target::{
-        CodeModel, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity,
-    };
+    use bray_target::{CodeModel, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity};
     use bray_testing::TemporaryFile;
 
     use super::{LldDriver, LldDriverBuildError};
@@ -204,11 +190,10 @@ mod tests {
         RecordingExternalToolHost, TestOutput, executable_host_contract, planned_output, product,
     };
     use crate::{
-        EmbeddedLldHost, ExternalToolFailure, ExternalToolHost, ExternalToolOutput, LinkFailure,
-        LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
-        LinkModel, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkStatus, LinkTarget,
-        LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind, LinkerDriver,
-        LinkerDriverIdentity, LinkerDriverKind, LldFlavor,
+        EmbeddedLldHost, ExternalToolFailure, ExternalToolHost, ExternalToolOutput, LinkFailure, LinkInput,
+        LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource, LinkModel, LinkPlan,
+        LinkPlanBuilder, LinkPolicy, LinkStatus, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement,
+        LinkedProductKind, LinkerDriver, LinkerDriverIdentity, LinkerDriverKind, LldFlavor,
     };
 
     #[test]
@@ -217,19 +202,12 @@ mod tests {
         let external_host = Arc::new(RecordingExternalToolHost::default());
 
         assert!(matches!(
-            LldDriver::try_embedded(
-                driver_identity(LinkerDriverKind::ExternalLld),
-                embedded_host
-            ),
+            LldDriver::try_embedded(driver_identity(LinkerDriverKind::ExternalLld), embedded_host),
             Err(LldDriverBuildError::DriverKindMismatch)
         ));
 
         assert!(matches!(
-            LldDriver::try_external(
-                driver_identity(LinkerDriverKind::EmbeddedLld),
-                "lld",
-                external_host,
-            ),
+            LldDriver::try_external(driver_identity(LinkerDriverKind::EmbeddedLld), "lld", external_host,),
             Err(LldDriverBuildError::DriverKindMismatch)
         ));
 
@@ -251,12 +229,8 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::ExternalLld);
         let plan = executable_plan(&identity, input.path(), output.path());
 
-        let driver = LldDriver::try_external(
-            identity,
-            "toolchain/lld",
-            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
-        )
-        .unwrap_or_else(|error| panic!("test LLD driver must be valid: {error:?}"));
+        let driver = LldDriver::try_external(identity, "toolchain/lld", Arc::clone(&host) as Arc<dyn ExternalToolHost>)
+            .unwrap_or_else(|error| panic!("test LLD driver must be valid: {error:?}"));
 
         let outcome = driver.link(&plan, &|| false);
 
@@ -280,18 +254,15 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::EmbeddedLld);
         let plan = executable_plan(&identity, input.path(), output.path());
 
-        let driver =
-            LldDriver::try_embedded(identity, Arc::clone(&host) as Arc<dyn EmbeddedLldHost>)
-                .unwrap_or_else(|error| panic!("test LLD driver must be valid: {error:?}"));
+        let driver = LldDriver::try_embedded(identity, Arc::clone(&host) as Arc<dyn EmbeddedLldHost>)
+            .unwrap_or_else(|error| panic!("test LLD driver must be valid: {error:?}"));
 
         let outcome = driver.link(&plan, &|| false);
 
         assert!(matches!(outcome.status(), LinkStatus::Complete(_)));
 
-        let calls = host
-            .calls
-            .lock()
-            .unwrap_or_else(|error| panic!("test embedded-host lock must be available: {error:?}"));
+        let calls =
+            host.calls.lock().unwrap_or_else(|error| panic!("test embedded-host lock must be available: {error:?}"));
 
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, LldFlavor::Elf);
@@ -307,11 +278,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test LLD driver must be valid: {error:?}"));
 
         assert!(!driver.capabilities().supports_target_product(
-            &target(
-                "powerpc64-ibm-aix",
-                TargetArchitecture::PowerPc64,
-                ObjectFormat::Xcoff,
-            ),
+            &target("powerpc64-ibm-aix", TargetArchitecture::PowerPc64, ObjectFormat::Xcoff,),
             LinkedProductKind::SharedLibrary,
         ));
 
@@ -336,25 +303,15 @@ mod tests {
 
         assert_eq!(
             driver.link(&plan, &|| false).status(),
-            &LinkStatus::Failed(LinkFailure::MissingOutput(
-                crate::StagingDestinationId::new(0)
-            ))
+            &LinkStatus::Failed(LinkFailure::MissingOutput(crate::StagingDestinationId::new(0)))
         );
     }
 
-    fn executable_plan(
-        driver: &LinkerDriverIdentity,
-        input_path: &Path,
-        output_path: &Path,
-    ) -> LinkPlan {
+    fn executable_plan(driver: &LinkerDriverIdentity, input_path: &Path, output_path: &Path) -> LinkPlan {
         let mut builder = LinkPlanBuilder::new(
             product(),
             LinkedProductKind::Executable,
-            target(
-                "x86_64-unknown-linux-gnu",
-                TargetArchitecture::X86_64,
-                ObjectFormat::Elf,
-            ),
+            target("x86_64-unknown-linux-gnu", TargetArchitecture::X86_64, ObjectFormat::Elf),
             driver.clone(),
             crate::LinkStartupMode::ExplicitInputs,
             LinkPolicy::new(
@@ -398,24 +355,18 @@ mod tests {
 
         builder.set_entry_point(executable_host_contract().native_entry().clone());
 
-        builder
-            .finish()
-            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
+        builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
     }
 
-    fn target(
-        triple: &str,
-        architecture: TargetArchitecture,
-        object_format: ObjectFormat,
-    ) -> LinkTarget {
+    fn target(triple: &str, architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {
         let identity_text = if object_format == ObjectFormat::Elf {
             "linux-x86_64"
         } else {
             triple
         };
 
-        let identity = TargetIdentity::try_new(identity_text)
-            .unwrap_or_else(|| panic!("test target identity must be valid"));
+        let identity =
+            TargetIdentity::try_new(identity_text).unwrap_or_else(|| panic!("test target identity must be valid"));
 
         LinkTarget::try_new(
             identity,
@@ -458,9 +409,7 @@ mod tests {
         ) -> Result<ExternalToolOutput, ExternalToolFailure> {
             self.calls
                 .lock()
-                .unwrap_or_else(|error| {
-                    panic!("test embedded-host lock must be available: {error:?}")
-                })
+                .unwrap_or_else(|error| panic!("test embedded-host lock must be available: {error:?}"))
                 .push((flavor, arguments.to_vec()));
 
             write_test_output(self.output.as_deref());

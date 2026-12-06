@@ -1,8 +1,8 @@
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, LocalScopeBoundary, LocalScopeId,
-    NamedTypeSymbolId, StructSymbolId, SymbolQueryRequest, TypeData,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, LocalScopeBoundary, LocalScopeId, NamedTypeSymbolId,
+    StructSymbolId, SymbolQueryRequest, TypeData,
 };
 
 use crate::binder::Binder;
@@ -18,17 +18,11 @@ pub(crate) fn push_contract_scope<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let scope = binder.unit_mut().push_scope(
-        parent,
-        LocalScopeBoundary::Contract,
-        syntax,
-        syntax.full_range().start(),
-    )?;
+    let scope =
+        binder.unit_mut().push_scope(parent, LocalScopeBoundary::Contract, syntax, syntax.full_range().start())?;
 
     if has_result {
-        binder
-            .unit_mut()
-            .push_postcondition_result(scope, syntax, None, syntax.is_recovered())?;
+        binder.unit_mut().push_postcondition_result(scope, syntax, None, syntax.is_recovered())?;
     }
 
     Ok(scope)
@@ -56,10 +50,7 @@ where
 
     let result = binding_context.semantic_values().type_data(result_type);
 
-    let roles = binding_context
-        .symbols()
-        .compiler_known_provider()
-        .role_registry();
+    let roles = binding_context.symbols().compiler_known_provider().role_registry();
 
     let unit = roles
         .representation_symbol::<StructSymbolId>(RepresentationRole::Unit)

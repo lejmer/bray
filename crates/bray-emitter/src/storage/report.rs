@@ -105,9 +105,7 @@ impl StorageEntryReport {
             )
         };
 
-        let product = product
-            .map(|product| product.identity().ok_or_else(invalid))
-            .transpose()?;
+        let product = product.map(|product| product.identity().ok_or_else(invalid)).transpose()?;
 
         let target = context
             .target
@@ -167,13 +165,7 @@ pub fn clean_storage(
     dry_run: bool,
     cancellation: &dyn Cancellation,
 ) -> Result<Vec<StorageEntryReport>, StorageError> {
-    storage_command(
-        root,
-        selection,
-        StoragePolicy::default(),
-        Some(dry_run),
-        cancellation,
-    )
+    storage_command(root, selection, StoragePolicy::default(), Some(dry_run), cancellation)
 }
 
 fn storage_command(
@@ -292,12 +284,7 @@ fn storage_command(
         }
 
         if clean == Some(false) && !active && !retire {
-            crate::publication::generation::clean_product_rows(
-                &mut store,
-                &path,
-                &mut rows[first..],
-                cancellation,
-            )?;
+            crate::publication::generation::clean_product_rows(&mut store, &path, &mut rows[first..], cancellation)?;
         } else if clean == Some(false) && !active {
             if let Some(record) = store.index.entries.get_mut(&key)
                 && record.state == EntryState::Live
@@ -344,14 +331,8 @@ fn cache_budget_rows(
         }
     }
 
-    cache_budget_reclaimable(
-        &store.index,
-        policy.cache_max_bytes,
-        &measured,
-        &active,
-        &store.metadata,
-    )
-    .map(|keys| keys.into_iter().collect())
+    cache_budget_reclaimable(&store.index, policy.cache_max_bytes, &measured, &active, &store.metadata)
+        .map(|keys| keys.into_iter().collect())
 }
 
 impl StorageSelection {
@@ -364,17 +345,9 @@ impl StorageSelection {
     }
 
     pub(crate) fn matches_context(&self, context: &StorageContext) -> bool {
-        self.target
-            .as_ref()
-            .is_none_or(|selected| context.target.as_deref() == Some(selected.as_str()))
-            && self
-                .profile
-                .as_ref()
-                .is_none_or(|selected| context.profile.as_ref() == Some(selected))
-            && self
-                .toolchain
-                .as_ref()
-                .is_none_or(|selected| context.toolchain.as_ref() == Some(selected))
+        self.target.as_ref().is_none_or(|selected| context.target.as_deref() == Some(selected.as_str()))
+            && self.profile.as_ref().is_none_or(|selected| context.profile.as_ref() == Some(selected))
+            && self.toolchain.as_ref().is_none_or(|selected| context.toolchain.as_ref() == Some(selected))
     }
 
     fn matches_entry(&self, kind: EntryKind, owner: &StorageOwner) -> bool {

@@ -19,24 +19,52 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         for effect in effects {
             match effect {
-                Effect::Escape(_) | Effect::BorrowedReach(_)
+                Effect::Escape(_)
+                | Effect::BorrowedReach(_)
                 | Effect::Mutation { kind: DependencyMutationKind::Escape, .. } => {}
                 Effect::Mutation { address, footprint, discharged, kind, access_type } => {
                     let by_operand = address.as_ref() == Some(footprint);
                     let discharged = discharged.as_deref().unwrap_or_default();
-                    let footprint_discharges = if by_operand { discharged } else { &[] };
 
-                    self.record_target_effect(memory, footprint, by_operand, *kind, *access_type, footprint_discharges, prefix.as_deref_mut());
+                    let footprint_discharges = if by_operand {
+                        discharged
+                    } else {
+                        &[]
+                    };
 
-                    if let Some(operand) = address && operand != footprint {
-                        self.record_target_effect(memory, operand, true, *kind, *access_type, discharged, prefix.as_deref_mut());
+                    self.record_target_effect(
+                        memory,
+                        footprint,
+                        by_operand,
+                        *kind,
+                        *access_type,
+                        footprint_discharges,
+                        prefix.as_deref_mut(),
+                    );
+
+                    if let Some(operand) = address
+                        && operand != footprint
+                    {
+                        self.record_target_effect(
+                            memory,
+                            operand,
+                            true,
+                            *kind,
+                            *access_type,
+                            discharged,
+                            prefix.as_deref_mut(),
+                        );
                     }
                 }
                 Effect::UnboundedMutation { kind, access_type, ambient } => {
-
-                    self.record_effect(DependencyStorageEffect::UnboundedMutation {
-                        kind: *kind, access_type: *access_type, ambient: *ambient,
-                    }, prefix.as_deref_mut());
+                    self.record_effect(
+                        DependencyStorageEffect::UnboundedMutation {
+                            kind: *kind,
+                            access_type: *access_type,
+                            ambient: *ambient,
+                        },
+                        prefix.as_deref_mut(),
+                    );
                 }
                 Effect::CapturedCleanup { ty, sources, inline, .. } => {
                     let mut complete = !sources.is_empty() && inline.iter().all(|target| sources.contains(target));
@@ -50,28 +78,34 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
 
                     if !complete {
-                        self.record_effect(DependencyStorageEffect::UnboundedMutation {
-                            kind: DependencyMutationKind::Cleanup(*ty), access_type: Some(*ty), ambient: false,
-                        }, prefix.as_deref_mut());
+                        self.record_effect(
+                            DependencyStorageEffect::UnboundedMutation {
+                                kind: DependencyMutationKind::Cleanup(*ty),
+                                access_type: Some(*ty),
+                                ambient: false,
+                            },
+                            prefix.as_deref_mut(),
+                        );
                     }
                 }
-                Effect::Ambient => {
-                    self.record_effect(DependencyStorageEffect::Ambient, prefix.as_deref_mut())
-                }
-                Effect::Unknown => {
-                    self.record_effect(DependencyStorageEffect::Unknown, prefix.as_deref_mut())
-                }
+                Effect::Ambient => self.record_effect(DependencyStorageEffect::Ambient, prefix.as_deref_mut()),
+                Effect::Unknown => self.record_effect(DependencyStorageEffect::Unknown, prefix.as_deref_mut()),
                 // Its input escapes remain pending with the selection, not published here.
                 Effect::Invocation { call, .. } => self.record_effect((**call).clone(), prefix.as_deref_mut()),
-                Effect::Atomic => {
-                    self.record_effect(DependencyStorageEffect::Atomic, prefix.as_deref_mut())
-                }
+                Effect::Atomic => self.record_effect(DependencyStorageEffect::Atomic, prefix.as_deref_mut()),
             }
         }
     }
 
-    pub(in crate::analysis::storage_flow::check::analysis) fn portable_cleanup_source(&self, source: &Target, ty: bray_symbols::TypeId, include_inline: bool) -> Option<DependencyStorageEffect> {
-        if source.previous { return None; }
+    pub(in crate::analysis::storage_flow::check::analysis) fn portable_cleanup_source(
+        &self,
+        source: &Target,
+        ty: bray_symbols::TypeId,
+        include_inline: bool,
+    ) -> Option<DependencyStorageEffect> {
+        if source.previous {
+            return None;
+        }
 
         let kind = DependencyMutationKind::DisposeCaptured { ty, include_inline };
         let effect = self.portable_target_effect(source, false, kind, Some(ty))?;
@@ -80,7 +114,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .then_some(effect)
     }
 
-    #[expect(clippy::too_many_arguments, reason = "effect publication keeps the actual operand and its performed discharge prefix together")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "effect publication keeps the actual operand and its performed discharge prefix together"
+    )]
     pub(in crate::analysis::storage_flow::check::analysis) fn record_target_effect(
         &mut self,
         memory: &crate::analysis::storage_flow::memory::State,
@@ -95,20 +132,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         }
 
-        if matches!(target.origin, Origin::Returned { .. })
-            && kind != DependencyMutationKind::Atomic
-        {
+        if matches!(target.origin, Origin::Returned { .. }) && kind != DependencyMutationKind::Atomic {
             // Alias bounds retain the possible region, not the disposed value's layout.
             let kind = kind.region_kind().unlocated_kind();
 
             let (origins, unbounded) = memory.effect_origins(target);
 
             if unbounded && kind != DependencyMutationKind::Escape {
-
                 // An independent alternative may reach external storage, without granting freshness.
-                self.record_effect(DependencyStorageEffect::UnboundedMutation {
-                    kind, access_type, ambient: true,
-                }, prefix.as_deref_mut());
+                self.record_effect(
+                    DependencyStorageEffect::UnboundedMutation { kind, access_type, ambient: true },
+                    prefix.as_deref_mut(),
+                );
             }
 
             // Preserve every possible input region and the actual ownership transition.
@@ -121,9 +156,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if let Some(effect) = self.portable_target_effect(target, addressed, kind, access_type) {
             let effect = if effect.is_addressed_retirement() && !discharged.is_empty() {
-                let duties = discharged.iter().filter_map(|duty| self.portable_target_effect(
-                    &duty.cell, true, DependencyMutationKind::Discharge(duty.ty), None,
-                )).filter(DependencyStorageEffect::is_addressed_discharge);
+                let duties = discharged
+                    .iter()
+                    .filter_map(|duty| {
+                        self.portable_target_effect(&duty.cell, true, DependencyMutationKind::Discharge(duty.ty), None)
+                    })
+                    .filter(DependencyStorageEffect::is_addressed_discharge);
 
                 effect.with_retirement_discharges(bray_base::sorted_unique_shared_slice(duties))
             } else {
@@ -138,10 +176,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         state: &StorageFlowState,
     ) -> Option<std::sync::Arc<[DependencyStorageEffect]>> {
-        let changes = state.memory.entry_cell_changes().filter_map(|(target, kind)| {
-            self.portable_target_effect(target, true, kind, None)
-                .filter(DependencyStorageEffect::is_cell_change)
-        }).collect::<Vec<_>>();
+        let changes = state
+            .memory
+            .entry_cell_changes()
+            .filter_map(|(target, kind)| {
+                self.portable_target_effect(target, true, kind, None).filter(DependencyStorageEffect::is_cell_change)
+            })
+            .collect::<Vec<_>>();
 
         (!changes.is_empty()).then(|| bray_base::sorted_unique_shared_slice(changes))
     }
@@ -154,12 +195,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         access_type: Option<bray_symbols::TypeId>,
     ) -> Option<DependencyStorageEffect> {
         let effect = match &target.origin {
-            Origin::Entry {
-                reference,
-                projections,
-                layer,
-                ..
-            } => {
+            Origin::Entry { reference, projections, layer, .. } => {
                 let root = self.formal_root(reference.root)?;
 
                 let source = crate::storage::dependency_projections(self.request, &reference.projections);
@@ -171,7 +207,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .copied()
                     .map_while(|projection| {
                         if let StorageProjection::ElementFromInput(ordinal) = projection {
-                            let term = self.request.semantic_values()
+                            let term = self
+                                .request
+                                .semantic_values()
                                 .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(ordinal))
                                 .expect("an evaluated entry selector belongs to the semantic store");
 
@@ -182,10 +220,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     })
                     .collect::<Vec<_>>();
 
-                let kind = if suffix.len() == projections.len() { kind } else { kind.region_kind().unlocated_kind() };
+                let kind = if suffix.len() == projections.len() {
+                    kind
+                } else {
+                    kind.region_kind().unlocated_kind()
+                };
 
                 match source {
-                    Some(source) => Some(DependencyStorageEffect::Indirect { addressed: addressed && suffix.len() == projections.len(),
+                    Some(source) => Some(DependencyStorageEffect::Indirect {
+                        addressed: addressed && suffix.len() == projections.len(),
                         reads: vec![0; layer.checked_sub(1).expect("an entry referent has a positive layer")].into(),
                         reference: DependencySubject::new(root, source),
                         projections: suffix.into(),
@@ -195,34 +238,45 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     _ => Some(DependencyStorageEffect::Unknown),
                 }
             }
-            Origin::Returned { .. } | Origin::BackingRegion => {
-                Some(DependencyStorageEffect::Unknown)
-            }
+            Origin::Returned { .. } | Origin::BackingRegion => Some(DependencyStorageEffect::Unknown),
             Origin::Storage(path) => self.formal_effect(path, kind),
             Origin::Allocation { .. } => None,
             Origin::Static { root, projections, .. } => {
                 // An unresolved selector widens within the same static identity.
-                let suffix = projections.iter().copied().map_while(|projection| crate::storage::dependency_projection(self.request, projection)).collect::<Vec<_>>();
+                let suffix = projections
+                    .iter()
+                    .copied()
+                    .map_while(|projection| crate::storage::dependency_projection(self.request, projection))
+                    .collect::<Vec<_>>();
 
                 let precise = suffix.len() == projections.len();
 
-                Some(DependencyStorageEffect::Direct { addressed: addressed && precise,
+                Some(DependencyStorageEffect::Direct {
+                    addressed: addressed && precise,
                     subject: DependencySubject::new(*root, suffix),
-                    kind: if precise { kind } else { kind.region_kind().unlocated_kind() },
+                    kind: if precise {
+                        kind
+                    } else {
+                        kind.region_kind().unlocated_kind()
+                    },
                     access_type: None,
                 })
             }
         };
 
-        let effect = effect.or_else(|| kind.cleanup_type().map(|_| DependencyStorageEffect::UnboundedMutation {
-            kind: kind.unlocated_kind(),
-            access_type, ambient: !matches!(kind, DependencyMutationKind::DisposeCaptured { .. }),
-        }));
+        let effect = effect.or_else(|| {
+            kind.cleanup_type().map(|_| DependencyStorageEffect::UnboundedMutation {
+                kind: kind.unlocated_kind(),
+                access_type,
+                ambient: !matches!(kind, DependencyMutationKind::DisposeCaptured { .. }),
+            })
+        });
 
         let mut effect = effect?;
 
         if let DependencyStorageEffect::Direct { access_type: original, .. }
-            | DependencyStorageEffect::Indirect { access_type: original, .. } = &mut effect {
+        | DependencyStorageEffect::Indirect { access_type: original, .. } = &mut effect
+        {
             *original = access_type;
         }
 
@@ -232,16 +286,25 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             effect
         };
 
-        let effect = if !addressed || !target.is_exact() || matches!(effect,
-            DependencyStorageEffect::Direct { addressed: false, .. } | DependencyStorageEffect::Indirect { addressed: false, .. }) {
+        let effect = if !addressed
+            || !target.is_exact()
+            || matches!(
+                effect,
+                DependencyStorageEffect::Direct { addressed: false, .. }
+                    | DependencyStorageEffect::Indirect { addressed: false, .. }
+            ) {
             effect.into_region()
-        } else { effect };
+        } else {
+            effect
+        };
 
         Some(effect)
     }
 
     pub(super) fn record_effect(&mut self, effect: DependencyStorageEffect, prefix: Option<&mut EffectPrefix>) {
-        if let Some(prefix) = prefix && !prefix.contains(&effect) {
+        if let Some(prefix) = prefix
+            && !prefix.contains(&effect)
+        {
             // The current prefix and published envelope share immutable effect paths.
             std::sync::Arc::make_mut(prefix).insert(effect.clone());
         }
@@ -251,22 +314,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    fn formal_effect(
-        &self,
-        path: &StoragePath,
-        kind: DependencyMutationKind,
-    ) -> Option<DependencyStorageEffect> {
-        let identity = self
-            .storage
-            .identity(path.root)
-            .expect("flow mutation retains its planned root");
+    fn formal_effect(&self, path: &StoragePath, kind: DependencyMutationKind) -> Option<DependencyStorageEffect> {
+        let identity = self.storage.identity(path.root).expect("flow mutation retains its planned root");
 
-        let borrowed = self.storage.identity_type(path.root).is_some_and(|ty| {
-            matches!(
-                self.request.semantic_values().type_data(ty),
-                TypeData::Borrow { .. }
-            )
-        });
+        let borrowed = self
+            .storage
+            .identity_type(path.root)
+            .is_some_and(|ty| matches!(self.request.semantic_values().type_data(ty), TypeData::Borrow { .. }));
 
         if matches!(
             identity,
@@ -277,8 +331,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         ) && identity.is_invocation_owned(self.storage.kind())
             && (!borrowed || path.projections.is_empty() && kind == DependencyMutationKind::Consume)
             && !matches!(kind, DependencyMutationKind::Dispose(_) | DependencyMutationKind::DisposeCaptured { .. })
-            && (kind != DependencyMutationKind::Escape
-                || self.input.reference_free(self.storage, path).is_some())
+            && (kind != DependencyMutationKind::Escape || self.input.reference_free(self.storage, path).is_some())
             && !path.projections.contains(&StorageProjection::OwnedTarget)
         {
             // Writes to inline owned input storage stay in this invocation.
@@ -290,14 +343,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             StorageIdentity::Parameter(_)
             | StorageIdentity::Receiver(_)
             | StorageIdentity::AnonymousParameter(_)
-            | StorageIdentity::ContractParameter(_) => self
-                .formal_root(path.root)
-                .expect("checked callable input retains its formal dependency subject"),
-            StorageIdentity::Static(_) => self.formal_root(path.root)
-                .expect("planned static storage retains its selected dependency root"),
-            StorageIdentity::Error(_)
-            | StorageIdentity::CustomIndexBorrow(_)
-            | StorageIdentity::Alternative { .. } => return Some(DependencyStorageEffect::Unknown),
+            | StorageIdentity::ContractParameter(_) => {
+                self.formal_root(path.root).expect("checked callable input retains its formal dependency subject")
+            }
+            StorageIdentity::Static(_) => {
+                self.formal_root(path.root).expect("planned static storage retains its selected dependency root")
+            }
+            StorageIdentity::Error(_) | StorageIdentity::CustomIndexBorrow(_) | StorageIdentity::Alternative { .. } => {
+                return Some(DependencyStorageEffect::Unknown);
+            }
             // Resolved referent writes use physical targets. Initializing or retiring a local
             // reference slot does not mutate the storage reached by its contents.
             _ => return None,
@@ -310,14 +364,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         Some(if borrowed {
-            DependencyStorageEffect::Indirect { addressed: true, reads: [].into(),
+            DependencyStorageEffect::Indirect {
+                addressed: true,
+                reads: [].into(),
                 reference: DependencySubject::root(root),
                 projections: projections.into(),
                 kind,
                 access_type: None,
             }
         } else {
-            DependencyStorageEffect::Direct { addressed: true,
+            DependencyStorageEffect::Direct {
+                addressed: true,
                 subject: DependencySubject::new(root, projections),
                 kind,
                 access_type: None,

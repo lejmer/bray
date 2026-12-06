@@ -3,13 +3,13 @@ use std::path::Path;
 
 use super::format::ArchiveFormat;
 use crate::external_tool::{
-    ResponseFileEncoding, ResponseFileEncodingError, encode_response_arguments,
-    response_file_materialization_path, response_file_path, response_file_reference,
+    ResponseFileEncoding, ResponseFileEncodingError, encode_response_arguments, response_file_materialization_path,
+    response_file_path, response_file_reference,
 };
 use crate::{
-    DeadStripPolicy, ExternalToolInvocation, ExternalToolInvocationBuildError,
-    ExternalToolResponseFile, ExternalToolResponseFileBuildError, LinkInputKind, LinkInputSource,
-    LinkPlan, LinkedArtifactKind, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, ExternalToolInvocation, ExternalToolInvocationBuildError, ExternalToolResponseFile,
+    ExternalToolResponseFileBuildError, LinkInputKind, LinkInputSource, LinkPlan, LinkedArtifactKind,
+    SectionGarbageCollectionPolicy,
 };
 
 pub(super) fn invocation(
@@ -19,11 +19,7 @@ pub(super) fn invocation(
 ) -> Result<ExternalToolInvocation, ArchiveInvocationBuildError> {
     validate_plan(plan)?;
 
-    let output = plan
-        .primary_output()
-        .ok_or(ArchiveInvocationBuildError::InvalidPlan)?
-        .destination()
-        .path();
+    let output = plan.primary_output().ok_or(ArchiveInvocationBuildError::InvalidPlan)?.destination().path();
 
     let input_paths = plan
         .inputs()
@@ -39,8 +35,7 @@ pub(super) fn invocation(
 
     let reference_path = response_file_path(output, ".bray-archive.rsp");
 
-    let materialization_path =
-        response_file_materialization_path(&reference_path, template.current_directory());
+    let materialization_path = response_file_materialization_path(&reference_path, template.current_directory());
 
     let contents = encode_response_arguments(&input_paths, ResponseFileEncoding::Utf8)
         .map_err(ArchiveInvocationBuildError::ResponseEncoding)?;
@@ -53,18 +48,10 @@ pub(super) fn invocation(
     // Each process request owns its configuration so the immutable driver can serve concurrent links.
     let environment = template.environment().iter().cloned();
 
-    let current_directory = template
-        .current_directory()
-        .map(std::path::Path::to_path_buf);
+    let current_directory = template.current_directory().map(std::path::Path::to_path_buf);
 
-    ExternalToolInvocation::try_new(
-        template.program(),
-        arguments,
-        environment,
-        current_directory,
-        [response_file],
-    )
-    .map_err(ArchiveInvocationBuildError::Invocation)
+    ExternalToolInvocation::try_new(template.program(), arguments, environment, current_directory, [response_file])
+        .map_err(ArchiveInvocationBuildError::Invocation)
 }
 
 fn validate_plan(plan: &LinkPlan) -> Result<(), ArchiveInvocationBuildError> {
@@ -72,12 +59,10 @@ fn validate_plan(plan: &LinkPlan) -> Result<(), ArchiveInvocationBuildError> {
 
     if plan.outputs().len() != 1
         || plan.outputs()[0].kind() != LinkedArtifactKind::StaticLibrary
-        || plan.inputs().iter().any(|input| {
-            !matches!(
-                input.kind(),
-                LinkInputKind::RelocatableObject | LinkInputKind::Bitcode
-            )
-        })
+        || plan
+            .inputs()
+            .iter()
+            .any(|input| !matches!(input.kind(), LinkInputKind::RelocatableObject | LinkInputKind::Bitcode))
         || !plan.exported_symbols().is_empty()
         || !plan.retained_symbols().is_empty()
         || !plan.search_paths().is_empty()
@@ -90,11 +75,7 @@ fn validate_plan(plan: &LinkPlan) -> Result<(), ArchiveInvocationBuildError> {
 
     let output = plan.outputs()[0].destination().path();
 
-    if plan
-        .inputs()
-        .iter()
-        .any(|input| matches!(input.source(), LinkInputSource::File(path) if path == output))
-    {
+    if plan.inputs().iter().any(|input| matches!(input.source(), LinkInputSource::File(path) if path == output)) {
         return Err(ArchiveInvocationBuildError::InvalidPlan);
     }
 

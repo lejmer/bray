@@ -1,9 +1,9 @@
-use bray_bound_tree::{SelectedPropagation, SelectedPropagationBoundary, StorageProjection};
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Place, Source, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 use bray_bound_tree::BoundExecutionSite;
+use bray_bound_tree::{SelectedPropagation, SelectedPropagationBoundary, StorageProjection};
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn generator_storage(&self, expression: bray_bound_tree::BoundExpressionId) -> Option<(Place, bool)> {
@@ -26,7 +26,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         state: &mut StorageFlowState,
         expression: bray_bound_tree::BoundExpressionId,
     ) {
-        let Some((place, allocated)) = self.generator_storage(expression) else { return; };
+        let Some((place, allocated)) = self.generator_storage(expression) else {
+            return;
+        };
 
         state.result_dependencies.abandon_transfer(self.storage, place.root);
 
@@ -42,11 +44,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         expression: bray_bound_tree::BoundExpressionId,
         generator: bray_bound_tree::BoundExpressionId,
     ) {
-        let Some((place, allocated)) = self.generator_storage(generator) else { return; };
+        let Some((place, allocated)) = self.generator_storage(generator) else {
+            return;
+        };
 
-        let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) = self.request.view().expression(expression) else { return; };
+        let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) =
+            self.request.view().expression(expression)
+        else {
+            return;
+        };
 
-        let Some(operand) = transfer.operand() else { return; };
+        let Some(operand) = transfer.operand() else {
+            return;
+        };
 
         state.initialization.may_hold(place.root);
 
@@ -55,7 +65,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let prefix = if allocated {
                 state.memory.owned_backing(&owner).expect("a generator yield retains its acquired backing")
-            } else { &owner };
+            } else {
+                &owner
+            };
 
             let element = prefix.project(&[StorageProjection::AnyElement]);
 
@@ -79,7 +91,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 state.memory.begin(identity);
                 state.initialization.initialize(&destination);
-                state.memory.transfer_value(payload.as_ref().expect("capability is a selected entry result"), destination);
+
+                state
+                    .memory
+                    .transfer_value(payload.as_ref().expect("capability is a selected entry result"), destination);
             }
             ScopedResultDestination::Region { slot, displaced } => {
                 let destination = Place::root(slot);
@@ -96,7 +111,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 state.memory.clear(&destination);
 
                 if let Some(payload) = &payload {
-                    state.memory.transfer_value(payload, Place { root: slot, projections: [transfer.projection].into() });
+                    state.memory.transfer_value(
+                        payload,
+                        Place {
+                            root: slot,
+                            projections: [transfer.projection].into(),
+                        },
+                    );
                 }
             }
             ScopedResultDestination::Incident { .. } | ScopedResultDestination::Discard => {}
@@ -107,7 +128,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             state.initialization.move_whole(source.root);
         }
 
-        self.execution.transfer_scoped_result(state.execution.as_mut().expect("reached scoped result retains execution facts"), transfer);
+        self.execution.transfer_scoped_result(
+            state.execution.as_mut().expect("reached scoped result retains execution facts"),
+            transfer,
+        );
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn transfer_memory_result_state(
@@ -119,9 +143,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             for (binding, expression, access) in
                 crate::storage::pattern_binding_sources(self.request.view(), self.storage, pattern)
             {
-                let Some(bray_bound_tree::StorageBinding::Identity(destination)) =
-                    self.storage.binding(binding)
-                else {
+                let Some(bray_bound_tree::StorageBinding::Identity(destination)) = self.storage.binding(binding) else {
                     continue;
                 };
 
@@ -134,20 +156,35 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 } else if let Some(result) = self.expression_result_storage(expression) {
                     path.map(|path| Source::Value(Target::storage(result).project(path)))
                 } else {
-                    self.input.reference_target(self.request.semantic_values(), &state.memory, self.storage, access)
+                    self.input
+                        .reference_target(self.request.semantic_values(), &state.memory, self.storage, access)
                         .map(Source::Value)
                 };
 
                 let source_type = self.storage.access(access).expect("pattern source is planned").reached_type();
-                let target_type = self.storage.identity_type(destination).expect("pattern binding has its checked type");
+
+                let target_type =
+                    self.storage.identity_type(destination).expect("pattern binding has its checked type");
+
                 let destination = Place::root(destination);
 
-                if let Some(wrapping) = crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, target_type)
-                    && let Some(source) = source {
-                    source.transfer(&mut state.memory, Place { root: destination.root, projections: wrapping.into() });
+                if let Some(wrapping) =
+                    crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, target_type)
+                    && let Some(source) = source
+                {
+                    source.transfer(
+                        &mut state.memory,
+                        Place {
+                            root: destination.root,
+                            projections: wrapping.into(),
+                        },
+                    );
                 }
 
-                let value = state.execution.as_ref().map(|execution| self.execution.storage_value(execution, expression, access));
+                let value = state
+                    .execution
+                    .as_ref()
+                    .map(|execution| self.execution.storage_value(execution, expression, access));
 
                 self.observe_transferred_value(state, value.as_ref(), &destination, target_type);
             }
@@ -163,13 +200,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             && matches!(self.storage.identity(result.root), Some(bray_bound_tree::StorageIdentity::Evaluated(_)))
         {
             let source = self.storage.node_plans(expression.into()).find_map(|plan| {
-                matches!(self.storage.effective_purpose(plan),
+                matches!(
+                    self.storage.effective_purpose(plan),
                     bray_bound_tree::StorageAccessPurpose::Copy
                         | bray_bound_tree::StorageAccessPurpose::Move
-                        | bray_bound_tree::StorageAccessPurpose::ValueTransfer)
-                    .then(|| self.input.reference_target(
-                        self.request.semantic_values(), &state.memory, self.storage, plan.access()))
-                    .flatten()
+                        | bray_bound_tree::StorageAccessPurpose::ValueTransfer
+                )
+                .then(|| {
+                    self.input.reference_target(
+                        self.request.semantic_values(),
+                        &state.memory,
+                        self.storage,
+                        plan.access(),
+                    )
+                })
+                .flatten()
             });
 
             if let Some(source) = source {
@@ -183,20 +228,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             && let Some(bray_bound_tree::BoundExpression::Structured(operation)) =
                 self.request.view().expression(expression)
             && let Some(result) = self.expression_result_storage(expression)
-            && let Some(Source::Value(source)) = self
-                .expression_reference(
-                    state,
-                    *operation
-                        .operands()
-                        .first()
-                        .expect("checked propagation retains its operand"),
-                )
+            && let Some(Source::Value(source)) = self.expression_reference(
+                state,
+                *operation.operands().first().expect("checked propagation retains its operand"),
+            )
         {
             // Normal continuation transfers the selected payload into a new slot.
             // Reuse the checked projection, including nullable and RunResult cases.
-            state
-                .memory
-                .transfer_value(&source.project(&[selection.success_projection()]), result);
+            state.memory.transfer_value(&source.project(&[selection.success_projection()]), result);
         }
 
         if let Some(fields) = self.input.reference_constructions.get(&expression) {
@@ -221,15 +260,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 && let Some(access) = self.storage.control_transfer_destination(expression)
                 && let Some(destination) = self.storage.logical_path(access)
             {
-                let ty = self.storage.access(access).expect("control transfer has its destination access").reached_type();
+                let ty =
+                    self.storage.access(access).expect("control transfer has its destination access").reached_type();
 
                 self.transfer_reference_value(state, operand, destination.clone(), ty);
             }
-        } else if matches!(self.request.root(), crate::CheckerUnitRoot::Expression(root) if root == expression)
-        {
-            let Some(bray_bound_tree::StorageBinding::Identity(result)) = self
-                .storage
-                .binding(bray_bound_tree::StorageBindingTarget::Result)
+        } else if matches!(self.request.root(), crate::CheckerUnitRoot::Expression(root) if root == expression) {
+            let Some(bray_bound_tree::StorageBinding::Identity(result)) =
+                self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
             else {
                 panic!("planned expression body has result storage");
             };
@@ -254,7 +292,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         state: &mut StorageFlowState,
         expression: bray_bound_tree::BoundExpressionId,
     ) {
-
         let Some(bray_bound_tree::SemanticSelection::Propagation(selection)) =
             self.execution.semantics.selections().expression(expression)
         else {
@@ -263,9 +300,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let (destination, region) = match selection.boundary() {
             Some(SelectedPropagationBoundary::Callable) => {
-                let Some(bray_bound_tree::StorageBinding::Identity(result)) = self
-                    .storage
-                    .binding(bray_bound_tree::StorageBindingTarget::Result)
+                let Some(bray_bound_tree::StorageBinding::Identity(result)) =
+                    self.storage.binding(bray_bound_tree::StorageBindingTarget::Result)
                 else {
                     panic!("propagation retains its callable result storage");
                 };
@@ -279,16 +315,24 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .get(&expression)
                     .expect("propagation retains its selected yield target");
 
-                (self.expression_result_storage(*target)
-                    .expect("yield propagation retains its result storage"), Some(*target))
+                (
+                    self.expression_result_storage(*target).expect("yield propagation retains its result storage"),
+                    Some(*target),
+                )
             }
             None => return,
         };
 
         crate::dependency::ResultTransfer::new(
-            self.request, self.execution.semantics.types(), self.execution.semantics.selections(),
-            self.patterns, self.values, self.storage, &mut state.result_dependencies,
-        ).propagate_failure(expression, region);
+            self.request,
+            self.execution.semantics.types(),
+            self.execution.semantics.selections(),
+            self.patterns,
+            self.values,
+            self.storage,
+            &mut state.result_dependencies,
+        )
+        .propagate_failure(expression, region);
 
         state.initialization.initialize(&destination);
         state.memory.clear(&destination);
@@ -301,54 +345,32 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.mark_absent_references(state, &absent);
 
-        let SelectedPropagation::Result {
-            error: (variant, field),
-            error_conversion,
-            ..
-        } = selection
-        else {
+        let SelectedPropagation::Result { error: (variant, field), error_conversion, .. } = selection else {
             return;
         };
 
-        let Some(bray_bound_tree::BoundExpression::Structured(operation)) =
-            self.request.view().expression(expression)
+        let Some(bray_bound_tree::BoundExpression::Structured(operation)) = self.request.view().expression(expression)
         else {
             unreachable!("checked propagation retains its structured expression");
         };
 
-        let operand = *operation
-            .operands()
-            .first()
-            .expect("propagation retains its operand");
+        let operand = *operation.operands().first().expect("propagation retains its operand");
 
-        let projection = StorageProjection::ActiveUnionPayloadField {
-            variant: *variant,
-            field: *field,
-        };
+        let projection = StorageProjection::ActiveUnionPayloadField { variant: *variant, field: *field };
 
         let mut projections = vec![projection];
 
         match error_conversion.target() {
-            bray_bound_tree::ConversionTarget::Identity
-            | bray_bound_tree::ConversionTarget::CallableContract => {}
-            bray_bound_tree::ConversionTarget::NullablePresent => {
-                projections.push(StorageProjection::NullableValue)
-            }
+            bray_bound_tree::ConversionTarget::Identity | bray_bound_tree::ConversionTarget::CallableContract => {}
+            bray_bound_tree::ConversionTarget::NullablePresent => projections.push(StorageProjection::NullableValue),
             // A value-changing conversion does not establish the source's reference identity.
             _ => return,
         }
 
-        if let Some(Source::Value(source)) =
-            self.expression_reference(state, operand)
-        {
+        if let Some(Source::Value(source)) = self.expression_reference(state, operand) {
             let destination = Place {
                 root: destination.root,
-                projections: destination
-                    .projections
-                    .iter()
-                    .copied()
-                    .chain(projections)
-                    .collect(),
+                projections: destination.projections.iter().copied().chain(projections).collect(),
             };
 
             let source = source.project(&[projection]);
@@ -362,13 +384,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         expression: bray_bound_tree::BoundExpressionId,
         target: bray_symbols::TypeId,
     ) -> Option<Vec<StorageProjection>> {
-        let source_type = self
-            .execution
-            .semantics
-            .types()
-            .expression(expression)
-            .expect("transferred value has a checked type")
-            .ty();
+        let source_type =
+            self.execution.semantics.types().expression(expression).expect("transferred value has a checked type").ty();
 
         crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, target)
     }
@@ -381,20 +398,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         target: bray_symbols::TypeId,
     ) -> bool {
         if let Some(value) = value {
-
-            for payload in self
-                .input
-                .variant_payloads
-                .get(destination)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(StorageProjection::ActiveUnionPayloadField {
-                    variant,
-                    ..
-                }) = payload.projections.last()
-                    && value.clone().matches_variant(*variant)
-                        == crate::ExecutionCondition::boolean(false)
+            for payload in self.input.variant_payloads.get(destination).into_iter().flatten() {
+                if let Some(StorageProjection::ActiveUnionPayloadField { variant, .. }) = payload.projections.last()
+                    && value.clone().matches_variant(*variant) == crate::ExecutionCondition::boolean(false)
                 {
                     self.mark_absent_references(state, payload);
                 }
@@ -440,8 +446,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         destination: Place,
         target: bray_symbols::TypeId,
     ) {
-        let source_type = self.execution.semantics.types().expression(expression)
-            .expect("transferred value has a checked type").ty();
+        let source_type =
+            self.execution.semantics.types().expression(expression).expect("transferred value has a checked type").ty();
 
         self.transfer_reference_producer(state, expression.into(), source_type, destination, target);
     }
@@ -455,28 +461,27 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         target: bray_symbols::TypeId,
     ) {
         let source = match producer {
-            BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => self.expression_reference(state, expression),
-            BoundExecutionSite::CallInput { .. } => self.invocation_result(producer)
-                .map(|place| Source::Value(Target::storage(place))),
+            BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
+                self.expression_reference(state, expression)
+            }
+            BoundExecutionSite::CallInput { .. } => {
+                self.invocation_result(producer).map(|place| Source::Value(Target::storage(place)))
+            }
             _ => unreachable!("reference construction retains an evaluated value producer"),
         };
 
         let value = state.execution.as_ref().map(|execution| self.execution.invocation_value(execution, producer));
 
         // The transfer owns its converted destination path.
-        if let Some(projections) = crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, target)
+        if let Some(projections) =
+            crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, target)
             && let Some(source) = source
         {
             source.transfer(
                 &mut state.memory,
                 Place {
                     root: destination.root,
-                    projections: destination
-                        .projections
-                        .iter()
-                        .copied()
-                        .chain(projections)
-                        .collect(),
+                    projections: destination.projections.iter().copied().chain(projections).collect(),
                 },
             );
         } else {
@@ -491,25 +496,30 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         state: &mut StorageFlowState,
         occurrence: BoundExecutionSite,
     ) {
-        let Some(destination) = self.invocation_result(occurrence) else { return; };
+        let Some(destination) = self.invocation_result(occurrence) else {
+            return;
+        };
 
         self.stage_result_reference_bounds(state, occurrence, &destination, &[], |memory, execution| {
             let operation = occurrence.expression().and_then(|expression| self.memory.operation(expression));
 
             match operation {
-                Some(operation) if matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::BorrowFrom { .. }) => {
+                Some(operation)
+                    if matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::BorrowFrom { .. }) =>
+                {
                     // The loan's first input retains its lifetime. Only the pointer
                     // input describes the storage it can reach.
-                    execution.and_then(|execution| self.captured_memory_operand(execution, operation, operation.arguments()[1]))
+                    execution
+                        .and_then(|execution| {
+                            self.captured_memory_operand(execution, operation, operation.arguments()[1])
+                        })
                         .and_then(bray_bound_tree::StorageCapturedValue::address_regions)
                         .unwrap_or_default()
                 }
-                _ => self.invocation_roots(
-                    memory,
-                    execution.and_then(|execution| execution.admitted_call(occurrence)),
-                )
-                .regions()
-                .to_vec(),
+                _ => self
+                    .invocation_roots(memory, execution.and_then(|execution| execution.admitted_call(occurrence)))
+                    .regions()
+                    .to_vec(),
             }
         });
     }
@@ -525,8 +535,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             Option<&crate::analysis::guarantee::ExecutionState>,
         ) -> I,
     ) {
-        let root = destination.projections.is_empty().then(|| self.storage.storage_type(destination.root))
-            .flatten().and_then(|ty| crate::representation::reference_target_type(self.request, ty))
+        let root = destination
+            .projections
+            .is_empty()
+            .then(|| self.storage.storage_type(destination.root))
+            .flatten()
+            .and_then(|ty| crate::representation::reference_target_type(self.request, ty))
             .map(|ty| (destination.clone(), ty));
 
         let contained = self.input.value_references.get(&destination.root);
@@ -537,10 +551,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let execution = state.execution.as_ref();
 
-        let references = contained.into_iter().flat_map(|paths| paths.iter())
-            .filter(|(path, _)| destination.contains_storage(path)
-                && !inactive.iter().any(|payload| payload.contains_storage(path))
-                && (path.projections.is_empty() || !state.no_payload_paths(path.root).any(|absent| absent.contains_storage(path))))
+        let references = contained
+            .into_iter()
+            .flat_map(|paths| paths.iter())
+            .filter(|(path, _)| {
+                destination.contains_storage(path)
+                    && !inactive.iter().any(|payload| payload.contains_storage(path))
+                    && (path.projections.is_empty()
+                        || !state.no_payload_paths(path.root).any(|absent| absent.contains_storage(path)))
+            })
             .map(|(path, ty)| (path.clone(), *ty))
             .chain(root.filter(|(path, _)| !contained.is_some_and(|paths| paths.contains_key(path))))
             .collect::<Vec<_>>();

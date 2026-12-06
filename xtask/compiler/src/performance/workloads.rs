@@ -1,6 +1,6 @@
 use super::corpus::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT,
-    NO_RETENTION_CONTRACT, StorageExpectation, Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_RETENTION_CONTRACT,
+    StorageExpectation, Workload,
 };
 use super::model::WorkloadCategory;
 

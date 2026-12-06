@@ -21,9 +21,7 @@ pub fn can_access_symbol(
 
         let origin = source_origin
             .or_else(|| {
-                imported
-                    .and_then(|imported| imported.symbol_key(symbol))
-                    .map(|_| bray_symbols::SymbolOrigin::Imported)
+                imported.and_then(|imported| imported.symbol_key(symbol)).map(|_| bray_symbols::SymbolOrigin::Imported)
             })
             .unwrap_or_else(|| panic!("name access references unknown symbol {symbol:?}"));
 
@@ -48,23 +46,18 @@ pub fn can_access_symbol(
                 .expect("module access references a module record");
 
             for length in 1..module.path().segments().len() {
-                let path =
-                    bray_symbols::ModulePathKey::try_new(module.path().segments().take(length))
-                        .expect("module prefix contains nonempty path segments");
+                let path = bray_symbols::ModulePathKey::try_new(module.path().segments().take(length))
+                    .expect("module prefix contains nonempty path segments");
 
-                let ancestor = source
-                    .and_then(|source| source.module_by_path(module.owner(), &path))
-                    .or_else(|| {
-                        let bray_symbols::ModuleOwnerId::Package(package) = module.owner() else {
-                            return None;
-                        };
+                let ancestor = source.and_then(|source| source.module_by_path(module.owner(), &path)).or_else(|| {
+                    let bray_symbols::ModuleOwnerId::Package(package) = module.owner() else {
+                        return None;
+                    };
 
-                        imported.and_then(|imported| imported.module_by_path(package, &path))
-                    });
+                    imported.and_then(|imported| imported.module_by_path(package, &path))
+                });
 
-                if ancestor.is_some_and(|ancestor| {
-                    !access.allows(ancestor.visibility(), ancestor.origin())
-                }) {
+                if ancestor.is_some_and(|ancestor| !access.allows(ancestor.visibility(), ancestor.origin())) {
                     return false;
                 }
             }
@@ -95,29 +88,22 @@ where
 {
     let (access, origin) = match reference {
         AnyBoundNodeId::Expression(expression) => (
-            unit.name_access(expression)
-                .expect("member reference belongs to its bound unit"),
-            unit.expression(expression)
-                .expect("member expression exists")
-                .origin(),
+            unit.name_access(expression).expect("member reference belongs to its bound unit"),
+            unit.expression(expression).expect("member expression exists").origin(),
         ),
-        AnyBoundNodeId::Pattern(pattern) => (
-            NameAccess::Local,
-            unit.pattern(pattern)
-                .expect("member pattern exists")
-                .origin(),
-        ),
+        AnyBoundNodeId::Pattern(pattern) => {
+            (NameAccess::Local, unit.pattern(pattern).expect("member pattern exists").origin())
+        }
         _ => panic!("member access requires an expression or pattern reference: {reference:?}"),
     };
 
     let source = context.symbols();
 
-    let imported =
-        if source.symbol_origin(owner).is_some() && source.symbol_origin(member).is_some() {
-            None
-        } else {
-            context.imported_symbols()?
-        };
+    let imported = if source.symbol_origin(owner).is_some() && source.symbol_origin(member).is_some() {
+        None
+    } else {
+        context.imported_symbols()?
+    };
 
     if can_access_symbol(Some(source), imported, owner, access)
         && can_access_symbol(Some(source), imported, member, access)
@@ -126,9 +112,8 @@ where
     }
 
     if access == NameAccess::Local {
-        let declaration = source
-            .symbol_for_key(unit.key().declared_owner())
-            .expect("bound unit has a source declaration");
+        let declaration =
+            source.symbol_for_key(unit.key().declared_owner()).expect("bound unit has a source declaration");
 
         if let Some(module) = source.containing_module(declaration) {
             let surface = context.module_surface(module.id())?;
@@ -171,9 +156,9 @@ pub fn using_scope_contains(
     member: AnySymbolId,
 ) -> bool {
     let scope_module = match scope {
-        AnySymbolId::Module(module) => source
-            .module(module)
-            .or_else(|| imported.and_then(|imported| imported.module(module))),
+        AnySymbolId::Module(module) => {
+            source.module(module).or_else(|| imported.and_then(|imported| imported.module(module)))
+        }
         _ => None,
     };
 
@@ -206,8 +191,5 @@ pub fn using_scope_contains(
 fn module_contains(scope: &ModuleSymbol, module: &ModuleSymbol) -> bool {
     scope.owner() == module.owner()
         && scope.path().segments().len() <= module.path().segments().len()
-        && scope
-            .path()
-            .segments()
-            .eq(module.path().segments().take(scope.path().segments().len()))
+        && scope.path().segments().eq(module.path().segments().take(scope.path().segments().len()))
 }

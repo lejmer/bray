@@ -2,13 +2,12 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_codegen::{
-    BackendArtifactRequest, CodegenCallableSignature, CodegenInstance, CodegenMappings,
-    CodegenOptions, CodegenOutcome, CodegenRequest, CodegenTarget, CodegenUnit, CodegenUnitKey,
+    BackendArtifactRequest, CodegenCallableSignature, CodegenInstance, CodegenMappings, CodegenOptions, CodegenOutcome,
+    CodegenRequest, CodegenTarget, CodegenUnit, CodegenUnitKey,
 };
 #[cfg(test)]
 use bray_codegen::{
-    CodegenLinkage, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping,
-    demanded_runtime_references,
+    CodegenLinkage, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping, demanded_runtime_references,
 };
 use bray_diagnostics::DiagnosticBag;
 #[cfg(test)]
@@ -67,18 +66,14 @@ impl Compilation {
                     panic!("checked native UnitMismatch contract failed: {:?}", key);
                 };
 
-                let mir =
-                    self.codegen_mir_for_plan(instance, mir_unit, executable_host, cancellation)?;
+                let mir = self.codegen_mir_for_plan(instance, mir_unit, executable_host, cancellation)?;
 
                 let Some(dependencies) = key.dependencies(instance) else {
                     panic!("checked native UnitMismatch contract failed: {:?}", key);
                 };
 
-                let instance =
-                    CodegenInstance::try_new(instance.clone(), mir, dependencies.iter().cloned())
-                        .unwrap_or_else(|cause| {
-                            panic!("checked native InvalidInstance construction failed: {cause:?}")
-                        });
+                let instance = CodegenInstance::try_new(instance.clone(), mir, dependencies.iter().cloned())
+                    .unwrap_or_else(|cause| panic!("checked native InvalidInstance construction failed: {cause:?}"));
 
                 Ok::<_, CodegenPreparationError>(instance)
             })?
@@ -91,17 +86,12 @@ impl Compilation {
             let mir = instance.mir();
 
             if let std::collections::btree_map::Entry::Vacant(e) = identities.entry(mir.unit()) {
-                e.insert(
-                    super::product::mir_content_identity(self, mir)
-                        .map_err(CodegenPreparationError::Query)?,
-                );
+                e.insert(super::product::mir_content_identity(self, mir).map_err(CodegenPreparationError::Query)?);
             }
         }
 
         let unit = CodegenUnit::try_from_key(key, instances, |mir| {
-            *identities
-                .get(&mir.unit())
-                .expect("planned MIR identity must be prepared")
+            *identities.get(&mir.unit()).expect("planned MIR identity must be prepared")
         })
         .unwrap_or_else(|cause| panic!("checked native unit construction failed: {cause:?}"));
 
@@ -120,25 +110,14 @@ impl Compilation {
                 let output = self.source_output_unit(key.clone(), cancellation)?;
 
                 if output.has_errors() {
-                    return Err(CodegenPreparationError::Diagnostics(
-                        output.diagnostic_bag(),
-                    ));
+                    return Err(CodegenPreparationError::Diagnostics(output.diagnostic_bag()));
                 }
 
-                let lowered = output
-                    .lowered
-                    .as_ref()
-                    .expect("valid source output must have a lowering result");
+                let lowered = output.lowered.as_ref().expect("valid source output must have a lowering result");
 
-                let Some(mir) = lowered
-                    .value()
-                    .as_ref()
-                    .and_then(bray_lowering::LoweredUnit::mir)
-                else {
+                let Some(mir) = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir) else {
                     if lowered.diagnostics().has_errors() {
-                        return Err(CodegenPreparationError::Diagnostics(
-                            lowered.diagnostics().clone(),
-                        ));
+                        return Err(CodegenPreparationError::Diagnostics(lowered.diagnostics().clone()));
                     }
 
                     panic!("checked native MirUnavailable contract failed: {:?}", key);
@@ -148,16 +127,14 @@ impl Compilation {
                 Ok(mir.clone())
             }
             MirUnitKey::ExecutableHost(product) => {
-                let host = executable_host.unwrap_or_else(|| {
-                    panic!("codegen unit for executable host {product:?} has no host contract")
-                });
+                let host = executable_host
+                    .unwrap_or_else(|| panic!("codegen unit for executable host {product:?} has no host contract"));
 
                 let semantics = self.product_semantics_with_cancellation(cancellation)?;
 
                 let roots = match semantics.value().kind() {
                     bray_symbols::ProductKind::Test => {
-                        let discovery =
-                            self.test_discovery_with_cancellation(product.clone(), cancellation)?;
+                        let discovery = self.test_discovery_with_cancellation(product.clone(), cancellation)?;
 
                         discovery
                             .value()
@@ -168,14 +145,10 @@ impl Compilation {
                                 let function = discovery
                                     .value()
                                     .function(entry.identity())
-                                    .unwrap_or_else(|| {
-                                        panic!("checked native MissingEntrypoint contract failed")
-                                    });
+                                    .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
 
                                 let definition = CallableDefinitionId::try_new(function.into())
-                                    .unwrap_or_else(|| {
-                                        panic!("checked native MissingEntrypoint contract failed")
-                                    });
+                                    .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
 
                                 Ok::<_, CodegenPreparationError>(
                                     self.callable_body_key(definition)?
@@ -185,50 +158,39 @@ impl Compilation {
                             .collect::<Result<Vec<_>, _>>()?
                     }
                     bray_symbols::ProductKind::Executable | bray_symbols::ProductKind::Library => {
-                        let entrypoint = semantics.value().entrypoint().unwrap_or_else(|| {
-                            panic!("checked native MissingEntrypoint contract failed")
-                        });
+                        let entrypoint = semantics
+                            .value()
+                            .entrypoint()
+                            .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
 
                         let definition = CallableDefinitionId::try_new(entrypoint.into())
-                            .unwrap_or_else(|| {
-                                panic!("checked native MissingEntrypoint contract failed")
-                            });
+                            .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
 
-                        vec![self.callable_body_key(definition)?.unwrap_or_else(|| {
-                            panic!("checked native MissingEntrypoint contract failed")
-                        })]
+                        vec![
+                            self.callable_body_key(definition)?
+                                .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed")),
+                        ]
                     }
                 };
 
-                bray_lowering::lower_executable_host(
-                    bray_lowering::ExecutableHostLoweringInput::new(
-                        mir_unit,
-                        roots,
-                        // Generated MIR owns host and target properties after this request.
-                        host.clone(),
-                        instance.target().clone(),
-                    ),
-                )
+                bray_lowering::lower_executable_host(bray_lowering::ExecutableHostLoweringInput::new(
+                    mir_unit,
+                    roots,
+                    // Generated MIR owns host and target properties after this request.
+                    host.clone(),
+                    instance.target().clone(),
+                ))
                 .map_err(CodegenPreparationError::MirCapacity)
             }
-            MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::CompilerProvidedCallable(_) => panic!(
-                "checked native MirUnavailable contract failed: {:?}",
-                instance.template()
-            ),
+            MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::CompilerProvidedCallable(_) => {
+                panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
+            }
             MirUnitKey::ImportedExecutable(key) => self
                 .imported_executable_mir(*key, mir_unit, instance.target().clone(), cancellation)?
-                .ok_or_else(|| {
-                    panic!(
-                        "checked native MirUnavailable contract failed: {:?}",
-                        instance.template()
-                    )
-                }),
-            MirUnitKey::Predicate(_)
-            | MirUnitKey::ExternalCallable(_)
-            | MirUnitKey::ExternalRuntimeDefault(_) => panic!(
-                "checked native MirUnavailable contract failed: {:?}",
-                instance.template()
-            ),
+                .ok_or_else(|| panic!("checked native MirUnavailable contract failed: {:?}", instance.template())),
+            MirUnitKey::Predicate(_) | MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_) => {
+                panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
+            }
         }
     }
 
@@ -241,14 +203,7 @@ impl Compilation {
         options: &CodegenOptions,
         artifacts: &BackendArtifactRequest,
     ) -> Result<Arc<CodegenOutcome>, CodegenPreparationError> {
-        self.codegen_artifact_with_cancellation(
-            unit,
-            mappings,
-            target,
-            options,
-            artifacts,
-            &self.state.cancellation,
-        )
+        self.codegen_artifact_with_cancellation(unit, mappings, target, options, artifacts, &self.state.cancellation)
     }
 
     /// Returns one code generation contribution while observing caller cancellation.
@@ -301,9 +256,11 @@ impl Compilation {
                     shared_cancellation,
                 );
 
-                let span = self.state.fact_runtime.profile().map(|profile| {
-                    profile.start(crate::profile::ProfileOperation::CodeGeneration, None)
-                });
+                let span = self
+                    .state
+                    .fact_runtime
+                    .profile()
+                    .map(|profile| profile.start(crate::profile::ProfileOperation::CodeGeneration, None));
 
                 let result = codegen.generate(request);
 
@@ -323,12 +280,10 @@ impl Compilation {
                 }
 
                 result.map(Arc::new).map_err(|cause| {
-                    FactQueryError::from(
-                        super::product::ProductQueryFailure::CodegenBackendSelection {
-                            unit: unit.key().clone(),
-                            cause,
-                        },
-                    )
+                    FactQueryError::from(super::product::ProductQueryFailure::CodegenBackendSelection {
+                        unit: unit.key().clone(),
+                        cause,
+                    })
                 })
             },
         )?;
@@ -352,54 +307,30 @@ fn codegen_mappings(
                 (host.native_entry().clone(), CodegenLinkage::Export)
             }
             MirUnitKind::Synchronous | MirUnitKind::ProtectedAsyncFrame(_) => (
-                super::product::generated_symbol_name(
-                    target,
-                    CodegenLinkage::Internal,
-                    "instance",
-                    instance.key(),
-                )?,
+                super::product::generated_symbol_name(target, CodegenLinkage::Internal, "instance", instance.key())?,
                 CodegenLinkage::Internal,
             ),
         };
 
         // The mapping owns the concrete instance identity independently of the unit.
-        symbols.push(symbol_mapping(
-            CodegenSymbolKey::Instance(instance.key().clone()),
-            name,
-            linkage,
-        ));
+        symbols.push(symbol_mapping(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage));
     }
 
     for instance in unit.external_instances() {
         // Imported mappings own identities independently of the unit's dependency recipe.
         symbols.push(symbol_mapping(
             CodegenSymbolKey::Instance(instance.clone()),
-            super::product::generated_symbol_name(
-                target,
-                CodegenLinkage::Import,
-                "instance",
-                instance,
-            )?,
+            super::product::generated_symbol_name(target, CodegenLinkage::Import, "instance", instance)?,
             CodegenLinkage::Import,
         ));
     }
 
     for reference in demanded_runtime_references(unit) {
-        let symbol_name =
-            bray_runtime_interface::selected_runtime_role_symbol(executable_host, reference.role())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "checked native MissingRuntimeRole contract failed: {:?}",
-                        reference.role(),
-                    )
-                });
+        let symbol_name = bray_runtime_interface::selected_runtime_role_symbol(executable_host, reference.role())
+            .unwrap_or_else(|| panic!("checked native MissingRuntimeRole contract failed: {:?}", reference.role(),));
 
         // The mapping owns the selected runtime spelling past the host-contract borrow.
-        symbols.push(symbol_mapping(
-            CodegenSymbolKey::Runtime(reference),
-            symbol_name,
-            CodegenLinkage::Import,
-        ));
+        symbols.push(symbol_mapping(CodegenSymbolKey::Runtime(reference), symbol_name, CodegenLinkage::Import));
     }
 
     for instance in unit.instances() {
@@ -409,23 +340,13 @@ fn codegen_mappings(
 
         symbols.push(symbol_mapping(
             CodegenSymbolKey::CleanupStorage(instance.key().clone()),
-            super::product::generated_symbol_name(
-                target,
-                CodegenLinkage::LinkOnce,
-                "cleanup_storage",
-                instance.key(),
-            )?,
+            super::product::generated_symbol_name(target, CodegenLinkage::LinkOnce, "cleanup_storage", instance.key())?,
             CodegenLinkage::LinkOnce,
         ));
 
         symbols.push(symbol_mapping(
             CodegenSymbolKey::FrameFactory(instance.key().clone()),
-            super::product::generated_symbol_name(
-                target,
-                CodegenLinkage::LinkOnce,
-                "frame_factory",
-                instance.key(),
-            )?,
+            super::product::generated_symbol_name(target, CodegenLinkage::LinkOnce, "frame_factory", instance.key())?,
             CodegenLinkage::LinkOnce,
         ));
 
@@ -438,29 +359,11 @@ fn codegen_mappings(
         }
     }
 
-    Ok(CodegenMappings::new(
-        unit,
-        target,
-        [],
-        [],
-        symbols,
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-        [],
-    ))
+    Ok(CodegenMappings::new(unit, target, [], [], symbols, [], [], [], [], [], [], [], []))
 }
 
 #[cfg(test)]
-fn symbol_mapping(
-    key: CodegenSymbolKey,
-    name: BinarySymbolName,
-    linkage: CodegenLinkage,
-) -> CodegenSymbolMapping {
+fn symbol_mapping(key: CodegenSymbolKey, name: BinarySymbolName, linkage: CodegenLinkage) -> CodegenSymbolMapping {
     CodegenSymbolMapping::new(
         key,
         name,
@@ -479,7 +382,9 @@ pub enum CodegenPreparationError {
     /// A MIR identity table exceeded its compact representation.
     MirCapacity(MirCapacityError),
     /// Exact contract arithmetic requires a wider backend integer.
-    ExactIntegerCapacity { minimum_bits: u64 },
+    ExactIntegerCapacity {
+        minimum_bits: u64,
+    },
     /// A build-bound Bray runtime implementation does not match its closed role ABI.
     InvalidRuntimeRoleSourceBinding {
         /// Closed runtime role selected by build metadata.
@@ -529,12 +434,10 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
 
-    use bray_codegen::test_support::{
-        codegen_backend_capabilities, codegen_partition_compatibility, codegen_request,
-    };
+    use bray_codegen::test_support::{codegen_backend_capabilities, codegen_partition_compatibility, codegen_request};
     use bray_codegen::{
-        BackendCapabilities, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration,
-        CodegenFailure, CodegenOutcome, CodegenPartitionPolicy, CodegenRequest,
+        BackendCapabilities, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure,
+        CodegenOutcome, CodegenPartitionPolicy, CodegenRequest,
     };
     use bray_diagnostics::DiagnosticBag;
 
@@ -549,9 +452,8 @@ mod tests {
         let compilation = source_compilation("module app; func main() {}");
         let key = source_callable_body_key(&compilation);
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .unwrap_or_else(|error| panic!("test source unit must lower: {error:?}"));
+        let lowered =
+            compilation.lowered_unit(key).unwrap_or_else(|error| panic!("test source unit must lower: {error:?}"));
 
         let mir = lowered
             .value()
@@ -632,12 +534,7 @@ mod tests {
             &cancellation,
         );
 
-        assert!(matches!(
-            result,
-            Err(super::CodegenPreparationError::Query(
-                crate::FactQueryError::Cancelled
-            ))
-        ));
+        assert!(matches!(result, Err(super::CodegenPreparationError::Query(crate::FactQueryError::Cancelled))));
 
         assert_eq!(invocations.load(Ordering::SeqCst), 0);
 
@@ -652,17 +549,13 @@ mod tests {
         let invocations = Arc::new(AtomicUsize::new(0));
         let gate = Arc::new(GenerationGate::default());
 
-        let compilation = compilation_with_counter(
-            fixture.request(),
-            Arc::clone(&invocations),
-            Some(Arc::clone(&gate)),
-        );
+        let compilation =
+            compilation_with_counter(fixture.request(), Arc::clone(&invocations), Some(Arc::clone(&gate)));
 
         let first_compilation = compilation.clone();
         let first_fixture = Arc::clone(&fixture);
 
-        let first =
-            std::thread::spawn(move || generate(&first_compilation, first_fixture.request()));
+        let first = std::thread::spawn(move || generate(&first_compilation, first_fixture.request()));
 
         gate.wait_until_entered();
 
@@ -672,26 +565,18 @@ mod tests {
         let (started, receiver) = std::sync::mpsc::channel();
 
         let second = std::thread::spawn(move || {
-            started
-                .send(())
-                .unwrap_or_else(|_| panic!("test request start must be observed"));
+            started.send(()).unwrap_or_else(|_| panic!("test request start must be observed"));
 
             generate(&second_compilation, second_fixture.request())
         });
 
-        receiver
-            .recv()
-            .unwrap_or_else(|_| panic!("concurrent test request must start"));
+        receiver.recv().unwrap_or_else(|_| panic!("concurrent test request must start"));
 
         gate.release();
 
-        let first = first
-            .join()
-            .unwrap_or_else(|_| panic!("first code generation request must finish"));
+        let first = first.join().unwrap_or_else(|_| panic!("first code generation request must finish"));
 
-        let second = second
-            .join()
-            .unwrap_or_else(|_| panic!("second code generation request must finish"));
+        let second = second.join().unwrap_or_else(|_| panic!("second code generation request must finish"));
 
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(invocations.load(Ordering::SeqCst), 1);
@@ -757,10 +642,7 @@ mod tests {
             &self.capabilities
         }
 
-        fn validate_target(
-            &self,
-            _target: &bray_codegen::CodegenTarget,
-        ) -> Result<(), CodegenFailure> {
+        fn validate_target(&self, _target: &bray_codegen::CodegenTarget) -> Result<(), CodegenFailure> {
             Ok(())
         }
 
@@ -793,27 +675,18 @@ mod tests {
 
     impl GenerationGate {
         fn enter_and_wait(&self) {
-            let mut state = self
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let mut state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             state.entered = true;
             self.changed.notify_all();
 
             while !state.released {
-                state = self
-                    .changed
-                    .wait(state)
-                    .unwrap_or_else(|_| panic!("generation gate must remain available"));
+                state = self.changed.wait(state).unwrap_or_else(|_| panic!("generation gate must remain available"));
             }
         }
 
         fn wait_until_entered(&self) {
-            let state = self
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             let waited = self
                 .changed
@@ -824,10 +697,7 @@ mod tests {
         }
 
         fn release(&self) {
-            let mut state = self
-                .state
-                .lock()
-                .unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let mut state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             state.released = true;
             self.changed.notify_all();

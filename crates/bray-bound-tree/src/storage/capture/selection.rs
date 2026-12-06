@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use crate::{StorageProjection, StorageTarget as Target};
+use std::collections::BTreeMap;
 
 /// The exact prefix before the first dynamic selector, retaining origin and epoch.
 pub fn storage_selector_parent(target: &Target) -> Option<Target> {
@@ -12,7 +12,8 @@ pub fn storage_value_subtree<'a, V>(
     values: &'a BTreeMap<Target, V>,
     root: &'a Target,
 ) -> impl Iterator<Item = (&'a Target, &'a V)> + 'a {
-    values.range(root.clone()..)
+    values
+        .range(root.clone()..)
         .take_while(|(slot, _)| root.contains(slot))
         .filter(|(slot, _)| root.contains_storage(slot))
 }
@@ -23,34 +24,37 @@ pub fn selected_storage_values<'a, V>(
 ) -> impl Iterator<Item = (&'a Target, &'a V)> + 'a {
     let dynamic = storage_selector_parent(source).is_some();
 
-    let prefix = source.projections().iter().position(|projection| {
-        !projection.is_exact() || matches!(projection, StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_))
-    }).map_or_else(|| source.clone(), |length| source.prefix(length));
+    let prefix = source
+        .projections()
+        .iter()
+        .position(|projection| {
+            !projection.is_exact()
+                || matches!(projection, StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_))
+        })
+        .map_or_else(|| source.clone(), |length| source.prefix(length));
 
     let widened = prefix != *source;
     let limit = prefix.clone();
 
-    values.range(prefix.clone()..)
-        .take_while(move |(slot, _)| limit.contains(slot))
-        .filter(move |(slot, _)| {
-            let length = source.projections().len();
+    values.range(prefix.clone()..).take_while(move |(slot, _)| limit.contains(slot)).filter(move |(slot, _)| {
+        let length = source.projections().len();
 
-            if slot.projections().len() < length
-                || !StorageProjection::remains_in_allocation(&slot.projections()[length..])
-            {
-                return false;
-            }
+        if slot.projections().len() < length || !StorageProjection::remains_in_allocation(&slot.projections()[length..])
+        {
+            return false;
+        }
 
-            if !widened {
-                return true;
-            }
+        if !widened {
+            return true;
+        }
 
-            slot.prefix(prefix.projections().len()) == prefix
-                && StorageProjection::relationship(
-                    source.projections(), &slot.projections()[..length],
-                ) != crate::StorageRelationship::Disjoint
-                && (dynamic || slot.projections()[..length].iter().zip(source.projections()).all(|(actual, requested)| {
-                    actual == requested || matches!(actual, StorageProjection::AnyElement)
-                }))
-        })
+        slot.prefix(prefix.projections().len()) == prefix
+            && StorageProjection::relationship(source.projections(), &slot.projections()[..length])
+                != crate::StorageRelationship::Disjoint
+            && (dynamic
+                || slot.projections()[..length]
+                    .iter()
+                    .zip(source.projections())
+                    .all(|(actual, requested)| actual == requested || matches!(actual, StorageProjection::AnyElement)))
+    })
 }

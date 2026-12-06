@@ -1,9 +1,8 @@
-
 use super::model::ExecutionFlowDomain;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundAssignmentOperator, BoundControlTransferKind, BoundExpression,
-    BoundExpressionId, StorageOutcomeRows, StorageStateTarget, StorageValueBoundary,
+    AnyBoundNodeId, BoundAssignmentOperator, BoundControlTransferKind, BoundExpression, BoundExpressionId,
+    StorageOutcomeRows, StorageStateTarget, StorageValueBoundary,
 };
 
 use crate::CheckerRequestContext;
@@ -13,7 +12,6 @@ use crate::execution_guarantees::ExecutionCondition;
 use super::super::state::ExecutionState;
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
-
     pub(in crate::analysis) fn observe_move(
         &self,
         state: &mut ExecutionState,
@@ -26,15 +24,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // The checked transition can follow semantic consumption. Its
                 // evaluated source still owns the value that actually moved.
                 let value = observed.clone().into_referent();
-                let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
+
+                let input =
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place)));
 
                 // The successful move owns this transition. A current post-state
                 // or another slot's snapshot cannot invent original input ownership.
                 if value.without_captured_storage() == input && place.is_callable_input() {
-                    state.owned_results.insert(value, bray_symbols::DependencyOwnedResult::Transfer(
-                        bray_symbols::DependencyOwnedTransfer::new(input, [])
-                            .with_preservation(bray_symbols::DependencyValuePreservation::all()),
-                    ));
+                    state.owned_results.insert(
+                        value,
+                        bray_symbols::DependencyOwnedResult::Transfer(
+                            bray_symbols::DependencyOwnedTransfer::new(input, [])
+                                .with_preservation(bray_symbols::DependencyValuePreservation::all()),
+                        ),
+                    );
                 }
             }
 
@@ -55,7 +58,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if let AnalysisOperationKind::ScopedResult(transfer) = operation {
             self.transfer_scoped_result(state, transfer);
-            state.retire_captured_storage(&flow.operation_retirements(point.id(), StorageValueBoundary::Execution, None));
+
+            state.retire_captured_storage(&flow.operation_retirements(
+                point.id(),
+                StorageValueBoundary::Execution,
+                None,
+            ));
 
             return true;
         }
@@ -102,10 +110,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let assignment = expression
             .filter(|_| {
-                matches!(
-                    operation,
-                    AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_)
-                )
+                matches!(operation, AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_))
             })
             .and_then(|expression| target(StorageStateTarget::Assignment(expression)))
             .filter(|target| target.is_exact())
@@ -135,9 +140,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             self.observe_memory_read(state, expression, Some(target));
         }
 
-        let captures_failure_entry = matches!(operation, crate::analysis::model::AnalysisOperationKind::Call {
-            phase: crate::analysis::model::AnalysisCallPhase::Attempt, ..
-        }) && operation.explicit_attempt_expression().and_then(|expression| self.memory.operation(expression))
+        let captures_failure_entry = matches!(
+            operation,
+            crate::analysis::model::AnalysisOperationKind::Call {
+                phase: crate::analysis::model::AnalysisCallPhase::Attempt,
+                ..
+            }
+        ) && operation
+            .explicit_attempt_expression()
+            .and_then(|expression| self.memory.operation(expression))
             .is_none_or(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()));
 
         if let Some(expression) = operation.awaited_expression() {
@@ -218,7 +229,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         plan: bray_bound_tree::StorageAccessPlan,
         reached: Option<&bray_bound_tree::StorageTarget>,
     ) {
-        let Some(path) = reached.filter(|target| target.is_exact()).and_then(bray_bound_tree::StorageTarget::value_observation_path) else {
+        let Some(path) =
+            reached.filter(|target| target.is_exact()).and_then(bray_bound_tree::StorageTarget::value_observation_path)
+        else {
             return;
         };
 
@@ -228,19 +241,27 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         self.observe_move(state, &path, ty, &observed);
     }
 
-    pub(in crate::analysis) fn single_phase_invocation(&self, operation: crate::analysis::model::AnalysisOperationKind) -> Option<BoundExpressionId> {
-        let crate::analysis::model::AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression)) = operation else { return None; };
+    pub(in crate::analysis) fn single_phase_invocation(
+        &self,
+        operation: crate::analysis::model::AnalysisOperationKind,
+    ) -> Option<BoundExpressionId> {
+        let crate::analysis::model::AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression)) = operation
+        else {
+            return None;
+        };
 
         let site = expression.into();
 
         (self.dependencies.calls().contains_key(&site)
             || self.memory.operation(expression).is_some()
             || self.request.trusted_contracts().is_some_and(|contracts| contracts.calls.contains_key(&site)))
-            .then_some(expression)
+        .then_some(expression)
     }
 
     pub(in crate::analysis) fn admit_inline_invocation(
-        &self, state: &mut ExecutionState, expression: BoundExpressionId,
+        &self,
+        state: &mut ExecutionState,
+        expression: BoundExpressionId,
         captures: &[bray_bound_tree::StorageValueCapture],
     ) {
         if self.values.can_repeat(expression.into()) {
@@ -261,25 +282,28 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         assignment: Option<(&bray_bound_tree::StorageTarget, bray_symbols::TypeId)>,
         captures: &[bray_bound_tree::StorageValueCapture],
     ) {
-        if let super::super::super::model::AnalysisOperationKind::Result { expression, phase } =
-            operation
-        {
+        if let super::super::super::model::AnalysisOperationKind::Result { expression, phase } = operation {
             match phase {
                 super::super::super::model::AnalysisResultPhase::Begin => {
                     if self.values.can_repeat(expression.into()) {
-                        state.retire_evaluation(bray_bound_tree::StorageMutation::Operation(
-                            expression.into(),
-                        ));
+                        state.retire_evaluation(bray_bound_tree::StorageMutation::Operation(expression.into()));
                     }
 
                     self.vacate_expression_slot(state, expression);
                     state.expressions.remove(&expression);
                     state.pending_results.remove(&expression);
 
-                    if self.request.view().expression(expression).is_some_and(BoundExpression::accumulates_generator_result)
-                        && self.semantics.types().expression(expression).is_some_and(|ty| matches!(
-                            self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Generator(_)
-                        ))
+                    if self
+                        .request
+                        .view()
+                        .expression(expression)
+                        .is_some_and(BoundExpression::accumulates_generator_result)
+                        && self.semantics.types().expression(expression).is_some_and(|ty| {
+                            matches!(
+                                self.request.semantic_values().type_data(ty.ty()),
+                                bray_symbols::TypeData::Generator(_)
+                            )
+                        })
                     {
                         self.produce_region_result(state, expression, ExecutionCondition::unknown());
                     }
@@ -287,9 +311,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 super::super::super::model::AnalysisResultPhase::Production => {
                     let value = self.produce_value(state, expression);
 
-                    state.pending_results.insert(expression, ExecutionCondition::scalar_observation(
-                        ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)), value.computed_value().clone(),
-                    ));
+                    state.pending_results.insert(
+                        expression,
+                        ExecutionCondition::scalar_observation(
+                            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
+                            value.computed_value().clone(),
+                        ),
+                    );
                 }
                 super::super::super::model::AnalysisResultPhase::Completion => {
                     self.publish_result(state, expression);
@@ -299,23 +327,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        if let super::super::super::model::AnalysisOperationKind::Call { invocation, phase } =
-            operation
-        {
+        if let super::super::super::model::AnalysisOperationKind::Call { invocation, phase } = operation {
             use super::super::super::model::AnalysisCallPhase;
             use bray_bound_tree::BoundExecutionSite as Site;
 
             match phase {
                 AnalysisCallPhase::Input => {
-                    if matches!(invocation, Site::Iterate(_) | Site::Next(_) | Site::ScopedEnter(_) | Site::ScopedExit(_))
-                        && let Some(result) = self.invocation_result_place(invocation)
+                    if matches!(
+                        invocation,
+                        Site::Iterate(_) | Site::Next(_) | Site::ScopedEnter(_) | Site::ScopedExit(_)
+                    ) && let Some(result) = self.invocation_result_place(invocation)
                     {
                         state.vacate(result);
                     }
 
                     if let Site::CallInput { .. } = invocation {
-                        state.vacate(self.input_place(invocation)
-                            .expect("staged input retains its actual slot"));
+                        state.vacate(self.input_place(invocation).expect("staged input retains its actual slot"));
                     }
 
                     if let Site::Node(AnyBoundNodeId::Expression(expression)) = invocation {
@@ -325,15 +352,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     }
 
                     if self.values.can_repeat(invocation) {
-                        state.retire_evaluation(bray_bound_tree::StorageMutation::Operation(
-                            invocation,
-                        ));
+                        state.retire_evaluation(bray_bound_tree::StorageMutation::Operation(invocation));
                     }
 
                     if let Some(entry) = self.call_entry(state, invocation, captures) {
                         state.entries.insert(invocation, entry.into());
                     }
-
                 }
                 AnalysisCallPhase::Attempt => {
                     let admitted = self.admit_call_inputs(state, invocation);
@@ -347,21 +371,25 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if let AnalysisOperationKind::AssignmentInstall(expression) = operation {
-            let result = self.private_operator_result(expression).expect("assignment retains the selected operator's result");
+            let result =
+                self.private_operator_result(expression).expect("assignment retains the selected operator's result");
+
             let value = result.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
 
             if let Some(invalidation) = invalidation {
-                self.invalidate_observations(state, bray_bound_tree::StorageMutation::AssignmentInstall(expression), invalidation);
+                self.invalidate_observations(
+                    state,
+                    bray_bound_tree::StorageMutation::AssignmentInstall(expression),
+                    invalidation,
+                );
             }
 
             if let Some((target, ty)) = assignment {
-                let source = self.storage.invocation_result(expression.into()).expect("selected operator has its own storage");
+                let source =
+                    self.storage.invocation_result(expression.into()).expect("selected operator has its own storage");
 
-                let source_ty = self
-                    .storage
-                    .access(source)
-                    .expect("assignment source has its checked type")
-                    .reached_type();
+                let source_ty =
+                    self.storage.access(source).expect("assignment source has its checked type").reached_type();
 
                 self.publish_current_value(
                     state,
@@ -410,8 +438,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         state.pending_results.insert(expression, observed);
                     }
 
-                    self.expression(state, expression, invalidation, assignment,
-                        matches!(operation, super::super::super::model::AnalysisOperationKind::Bound(_)));
+                    self.expression(
+                        state,
+                        expression,
+                        invalidation,
+                        assignment,
+                        matches!(operation, super::super::super::model::AnalysisOperationKind::Bound(_)),
+                    );
                 }
 
                 state.trust_boundaries.remove(&expression);
@@ -447,9 +480,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) {
         let retained = self.values.incoming(edge.target());
 
-        state
-            .expressions
-            .retain(|expression, _| retained.contains(expression));
+        state.expressions.retain(|expression, _| retained.contains(expression));
 
         // Completed call evidence is consumed during block publication. Only an
         // in-flight invocation or deferred execution needs it in the successor.
@@ -473,10 +504,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             ) {
                 let occurrence = kind.occurrence();
 
-                if state
-                    .entries
-                    .get(&occurrence)
-                    .is_some_and(|entry| !entry.pending_execution)
+                if state.entries.get(&occurrence).is_some_and(|entry| !entry.pending_execution)
                     && !matches!(edge.refinement(), Some(
                         crate::analysis::model::AnalysisRefinement::InvocationFailure(failed, _)
                     ) if failed == occurrence)
@@ -486,9 +514,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
 
-        if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(invocation, _)) =
-            edge.refinement()
-        {
+        if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(invocation, _)) = edge.refinement() {
             let deferred = invocation.expression().and_then(|expression| {
                 let bray_bound_tree::BoundExpression::Await(_) = self.request.view().expression(expression)? else {
                     return None;
@@ -499,12 +525,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             self.retire_failed_call(state, invocation);
 
-            if let Some(frame) = deferred { state.replace_deferred_value(&frame, None); }
+            if let Some(frame) = deferred {
+                state.replace_deferred_value(&frame, None);
+            }
 
-            if let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(
-                expression,
-            )) = invocation
-            {
+            if let bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) = invocation {
                 state.pending_results.remove(&expression);
             }
         }
@@ -520,11 +545,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(in crate::analysis) fn admit_call_inputs(
-        &self, state: &mut ExecutionState, invocation: bray_bound_tree::BoundExecutionSite,
+        &self,
+        state: &mut ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
     ) -> (Option<ExecutionCondition>, bool) {
         let observed = match invocation {
-            bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) =>
-                self.observed_call_result(state, expression),
+            bray_bound_tree::BoundExecutionSite::Node(AnyBoundNodeId::Expression(expression)) => {
+                self.observed_call_result(state, expression)
+            }
             _ => None,
         };
 
@@ -544,7 +572,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(in crate::analysis) fn produce_call_attempt(
-        &self, state: &mut ExecutionState, invocation: bray_bound_tree::BoundExecutionSite,
+        &self,
+        state: &mut ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
         admitted: (Option<ExecutionCondition>, bool),
         invalidation: Option<&bray_bound_tree::StorageInvalidation>,
         assignment: Option<(&bray_bound_tree::StorageTarget, bray_symbols::TypeId)>,
@@ -595,7 +625,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         // The destination has published the actual object before its evaluated
         // source handle ends. Frozen operand snapshots remain readable as data.
-        self.consume_value_slots(state, operation.occurrence(), bray_bound_tree::StorageValueConsumptionPhase::Completion);
+        self.consume_value_slots(
+            state,
+            operation.occurrence(),
+            bray_bound_tree::StorageValueConsumptionPhase::Completion,
+        );
     }
 
     pub(super) fn consume_value_slots(
@@ -605,43 +639,64 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         phase: bray_bound_tree::StorageValueConsumptionPhase,
     ) {
         for path in self.storage.value_retirements(occurrence, phase) {
-            let selected = crate::ExecutionPlace::select_storage_value(
-                self.storage, path, &state.current,
-                |place, projection| match projection {
-                    bray_bound_tree::StorageProjection::ElementFromEnd(offset) => {
-                        let actual = place.value_in(&state.current);
+            let selected =
+                crate::ExecutionPlace::select_storage_value(self.storage, path, &state.current, |place, projection| {
+                    match projection {
+                        bray_bound_tree::StorageProjection::ElementFromEnd(offset) => {
+                            let actual = place.value_in(&state.current);
 
-                        let ty = self.observed_types.get(place).copied().flatten()
-                            .map(|ty| self.request.semantic_values().unborrowed_type(ty))
-                            .or_else(|| if place.projections.is_empty() { self.storage.identity_type(path.root) } else { None })
-                            .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value)))
-                            .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value.owner_identity())))?;
+                            let ty = self
+                                .observed_types
+                                .get(place)
+                                .copied()
+                                .flatten()
+                                .map(|ty| self.request.semantic_values().unborrowed_type(ty))
+                                .or_else(|| {
+                                    if place.projections.is_empty() {
+                                        self.storage.identity_type(path.root)
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value)))
+                                .or_else(|| {
+                                    actual.as_ref().and_then(|value| self.value_types.type_of(value.owner_identity()))
+                                })?;
 
-                        let length = crate::constant::known_array_length(self.request.semantic_values(), ty)?;
-                        let index = length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?)?;
+                            let length = crate::constant::known_array_length(self.request.semantic_values(), ty)?;
+                            let index = length.checked_sub(usize::try_from(offset.raw()).ok()?.checked_add(1)?)?;
 
-                        Some(bray_symbols::SymbolOrdinal::new(u32::try_from(index).ok()?))
-                    }
-                    bray_bound_tree::StorageProjection::Element(expression) => {
-                        let mut actual = self.value(state, expression);
+                            Some(bray_symbols::SymbolOrdinal::new(u32::try_from(index).ok()?))
+                        }
+                        bray_bound_tree::StorageProjection::Element(expression) => {
+                            let mut actual = self.value(state, expression);
 
-                        loop {
-                            match actual.kind() {
-                                crate::ExecutionConditionKind::Observation { contents, kind: crate::execution_guarantees::ExecutionObservationKind::Owned | crate::execution_guarantees::ExecutionObservationKind::Scalar, .. } => actual = contents.as_ref().clone(),
-                                crate::ExecutionConditionKind::Literal(value) => {
-                                    let bray_symbols::ConstantValueKind::Integer(value) = value.kind() else { return None; };
+                            loop {
+                                match actual.kind() {
+                                    crate::ExecutionConditionKind::Observation {
+                                        contents,
+                                        kind:
+                                            crate::execution_guarantees::ExecutionObservationKind::Owned
+                                            | crate::execution_guarantees::ExecutionObservationKind::Scalar,
+                                        ..
+                                    } => actual = contents.as_ref().clone(),
+                                    crate::ExecutionConditionKind::Literal(value) => {
+                                        let bray_symbols::ConstantValueKind::Integer(value) = value.kind() else {
+                                            return None;
+                                        };
 
-                                    let index = crate::constant::integer_to_usize(value)?;
+                                        let index = crate::constant::integer_to_usize(value)?;
 
-                                    return Some(bray_symbols::SymbolOrdinal::new(u32::try_from(index).ok()?));
+                                        return Some(bray_symbols::SymbolOrdinal::new(u32::try_from(index).ok()?));
+                                    }
+                                    _ => return None,
                                 }
-                                _ => return None,
                             }
                         }
+                        _ => None,
                     }
-                    _ => None,
-                },
-            ).expect("checked evaluated-value consumption retains its produced root identity");
+                })
+                .expect("checked evaluated-value consumption retains its produced root identity");
 
             match selected {
                 crate::execution_guarantees::ExecutionStorageSelection::Inline(place) => state.current.retire(&place),
@@ -663,10 +718,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         observations: &bray_bound_tree::StorageCompletion,
         write_target: Option<&bray_bound_tree::StorageTarget>,
     ) {
-        let input = matches!(
-            operation.occurrence(),
-            bray_bound_tree::BoundExecutionSite::CallInput { .. }
-        );
+        let input = matches!(operation.occurrence(), bray_bound_tree::BoundExecutionSite::CallInput { .. });
 
         let materialized_inline = input && self.complete_input(state, operation.occurrence());
 
@@ -708,10 +760,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         // Mutation refreshes only current contents. The completion retains entry
         // layers and returned origins for consumers that can interpret them.
-        self.refresh_storage_observations(
-            state,
-            observations.references(),
-        );
+        self.refresh_storage_observations(state, observations.references());
 
         if let Some(expression) = completed_expression
             && let Some(identity) = self.storage.temporary(expression)
@@ -736,22 +785,25 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let invocation = operation.occurrence();
 
-            let place = self.input_place(invocation)
-                .expect("completed input retains its place");
+            let place = self.input_place(invocation).expect("completed input retains its place");
 
             let result = self.invocation_value(state, invocation);
 
-            let result = self.complete_trusted_call(state, (invocation, invocation), None, self.invocation_result_place(invocation).as_ref(), result, observations);
+            let result = self.complete_trusted_call(
+                state,
+                (invocation, invocation),
+                None,
+                self.invocation_result_place(invocation).as_ref(),
+                result,
+                observations,
+            );
 
             state.assign(place, result);
 
             return;
         }
 
-        if matches!(
-            operation,
-            super::super::super::model::AnalysisOperationKind::Result { .. }
-        ) {
+        if matches!(operation, super::super::super::model::AnalysisOperationKind::Result { .. }) {
             return;
         }
 
@@ -828,7 +880,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn publish_result(&self, state: &mut ExecutionState, expression: BoundExpressionId) {
         let pending = state.pending_results.remove(&expression);
 
-        let value = self.storage.value_slot(expression)
+        let value = self
+            .storage
+            .value_slot(expression)
             .and_then(|identity| crate::ExecutionPlace::storage_identity(self.storage, identity))
             .and_then(|place| state.current.live_value(&place))
             .or(pending)
@@ -849,10 +903,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let machine_value = self.machine_operation_value(state, expression);
 
-        let assignment = matches!(
-            self.request.view().expression(expression),
-            Some(BoundExpression::Assignment(_))
-        );
+        let assignment = matches!(self.request.view().expression(expression), Some(BoundExpression::Assignment(_)));
 
         let value = state
             .pending_results
@@ -866,12 +917,20 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 }
             });
 
-        let value = self.storage.node_plans(expression.into())
-            .filter(|plan| self.storage.access_plan_role(*plan) == bray_bound_tree::StorageAccessPlanRole::SourceMaterialization)
+        let value = self
+            .storage
+            .node_plans(expression.into())
+            .filter(|plan| {
+                self.storage.access_plan_role(*plan) == bray_bound_tree::StorageAccessPlanRole::SourceMaterialization
+            })
             .filter(|plan| plan.expression() == expression)
             .filter(|plan| self.storage.effective_purpose(*plan) == bray_bound_tree::StorageAccessPurpose::Copy)
             .fold(value, |value, plan| {
-                self.copied_access_value(ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)), value, plan)
+                self.copied_access_value(
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
+                    value,
+                    plan,
+                )
             });
 
         let frame = self.started_future(state, expression).and_then(|source| source.deferred_value().cloned());
@@ -894,8 +953,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 self.operand_value(state, *source).coerce(
                     self.request.semantic_values(),
-                    types.expression(*source)
-                        .expect("assignment source retains its checked type").ty(),
+                    types.expression(*source).expect("assignment source retains its checked type").ty(),
                     destination_ty,
                 )
             } else {
@@ -915,35 +973,29 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         match node {
-            Some(BoundExpression::ControlTransfer(transfer))
-                if transfer.kind() == BoundControlTransferKind::Return =>
-            {
+            Some(BoundExpression::ControlTransfer(transfer)) if transfer.kind() == BoundControlTransferKind::Return => {
                 let value = transfer
                     .operand()
                     .map(|operand| {
-                        self.operand_value(state, operand)
-                            .coerce(
-                                self.request.semantic_values(),
-                                self.semantics
-                                    .types()
-                                    .expression(operand)
-                                    .expect("return operand retains its checked type")
-                                    .ty(),
-                                self.semantics
-                                    .types()
-                                    .callable_result_type()
-                                    .expect("return retains its callable result type"),
-                            )
+                        self.operand_value(state, operand).coerce(
+                            self.request.semantic_values(),
+                            self.semantics
+                                .types()
+                                .expression(operand)
+                                .expect("return operand retains its checked type")
+                                .ty(),
+                            self.semantics
+                                .types()
+                                .callable_result_type()
+                                .expect("return retains its callable result type"),
+                        )
                     })
                     .unwrap_or_else(ExecutionCondition::unknown);
 
                 self.publish_return(state, value);
             }
             Some(BoundExpression::ControlTransfer(transfer))
-                if matches!(
-                    transfer.kind(),
-                    BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-                ) =>
+                if matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break) =>
             {
                 if let Some(generator) = self.graph.generator_yield(expression) {
                     if let Some(owner) = self.storage.value_slot(generator)
@@ -951,17 +1003,27 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         && state.current.availability(&place) == super::super::current::ValueAvailability::Absent
                     {
                         // An initialized prefix owns cleanup before the whole array exists.
-                        state.current.write(place, super::super::current::CurrentValue {
-                            value: ExecutionCondition::unknown(),
-                            availability: super::super::current::ValueAvailability::Unknown,
-                        });
+                        state.current.write(
+                            place,
+                            super::super::current::CurrentValue {
+                                value: ExecutionCondition::unknown(),
+                                availability: super::super::current::ValueAvailability::Unknown,
+                            },
+                        );
                     }
                 } else if let Some(target) = self.yield_targets.get(&expression) {
                     let destination = self.storage.scoped_result_payload(expression);
 
-                    let destination_type = destination.and_then(|access| self.storage.access(access))
-                        .map_or_else(|| self.semantics.types().expression(*target)
-                            .expect("transfer target retains its checked type").ty(), bray_bound_tree::StorageAccess::reached_type);
+                    let destination_type = destination.and_then(|access| self.storage.access(access)).map_or_else(
+                        || {
+                            self.semantics
+                                .types()
+                                .expression(*target)
+                                .expect("transfer target retains its checked type")
+                                .ty()
+                        },
+                        bray_bound_tree::StorageAccess::reached_type,
+                    );
 
                     let value = transfer
                         .operand()
@@ -978,8 +1040,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         })
                         .unwrap_or_else(ExecutionCondition::unknown);
 
-                    let value = if let Some([projection @ bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }]) =
-                        destination.and_then(|access| self.storage.resolved_projections(access))
+                    let value = if let Some(
+                        [projection @ bray_bound_tree::StorageProjection::ActiveUnionPayloadField { .. }],
+                    ) = destination.and_then(|access| self.storage.resolved_projections(access))
                     {
                         Self::tagged_region_payload(
                             ExecutionCondition::new(crate::ExecutionConditionKind::Expression(*target)),
@@ -1013,21 +1076,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expect("checked pattern binding has an execution place");
 
             for plan in self.storage.node_plans(pattern.into()).filter(|plan| plan.access() == access) {
-                value = self.copied_access_value(ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place))), value, plan);
+                value = self.copied_access_value(
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&place))),
+                    value,
+                    plan,
+                );
             }
 
-            if let Some(bray_bound_tree::StorageBinding::Identity(identity)) =
-                self.storage.binding(binding)
-            {
+            if let Some(bray_bound_tree::StorageBinding::Identity(identity)) = self.storage.binding(binding) {
                 value = value.coerce(
                     self.request.semantic_values(),
-                    self.storage
-                        .access(access)
-                        .expect("pattern retains its source storage")
-                        .reached_type(),
-                    self.storage
-                        .identity_type(identity)
-                        .expect("binding retains its checked type"),
+                    self.storage.access(access).expect("pattern retains its source storage").reached_type(),
+                    self.storage.identity_type(identity).expect("binding retains its checked type"),
                 );
             }
 

@@ -2,8 +2,7 @@ use std::io;
 
 use bray_codegen::ArtifactDigest;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
 };
 
 use crate::{ArtifactId, EmissionFailure, EmissionOutcome, EmittedArtifactSet, OutputSink};
@@ -14,31 +13,19 @@ pub(super) struct PublicationDiagnostics {
 
 impl PublicationDiagnostics {
     pub(super) const fn new() -> Self {
-        Self {
-            pending: Vec::new(),
-        }
+        Self { pending: Vec::new() }
     }
 
     pub(super) fn warning(&mut self, error: PublicationError) {
-        self.pending.push(PendingDiagnostic {
-            error,
-            severity: SeverityKind::Warning,
-        });
+        self.pending.push(PendingDiagnostic { error, severity: SeverityKind::Warning });
     }
 
-    pub(super) fn failed(
-        mut self,
-        artifacts: EmittedArtifactSet,
-        error: PublicationError,
-    ) -> EmissionOutcome {
+    pub(super) fn failed(mut self, artifacts: EmittedArtifactSet, error: PublicationError) -> EmissionOutcome {
         // Failed outcomes retain the Arc-backed artifact identity after diagnostics consume error.
         let artifact = error.artifact().clone();
         let failure = error.failure().with_artifact(artifact);
 
-        self.pending.push(PendingDiagnostic {
-            error,
-            severity: SeverityKind::Error,
-        });
+        self.pending.push(PendingDiagnostic { error, severity: SeverityKind::Error });
 
         EmissionOutcome::failed(failure, artifacts, self.into_bag())
     }
@@ -48,8 +35,7 @@ impl PublicationDiagnostics {
     }
 
     pub(super) fn into_bag(mut self) -> DiagnosticBag {
-        self.pending
-            .sort_by(|left, right| left.error.artifact().cmp(right.error.artifact()));
+        self.pending.sort_by(|left, right| left.error.artifact().cmp(right.error.artifact()));
 
         let mut bag = DiagnosticBag::with_capacity(self.pending.len());
         let mut next_id = 0_u32;
@@ -83,23 +69,11 @@ pub(super) struct PublicationError {
 }
 
 impl PublicationError {
-    pub(super) fn new(
-        artifact: ArtifactId,
-        sink: Option<OutputSink>,
-        kind: PublicationErrorKind,
-    ) -> Self {
-        Self {
-            artifact,
-            sink: sink.map(Box::new),
-            kind,
-        }
+    pub(super) fn new(artifact: ArtifactId, sink: Option<OutputSink>, kind: PublicationErrorKind) -> Self {
+        Self { artifact, sink: sink.map(Box::new), kind }
     }
 
-    pub(super) fn into_diagnostic(
-        self,
-        id: DiagnosticId,
-        severity: SeverityKind,
-    ) -> (ArtifactId, Diagnostic) {
+    pub(super) fn into_diagnostic(self, id: DiagnosticId, severity: SeverityKind) -> (ArtifactId, Diagnostic) {
         if let PublicationErrorKind::Storage(error) = self.kind {
             return (self.artifact, error.into_diagnostic(id, severity));
         }
@@ -110,9 +84,7 @@ impl PublicationError {
         let artifact_ordinal = self.artifact.ordinal();
 
         let diagnostic = Diagnostic::new(id, diagnostic_kind, severity)
-            .with_arg(DiagnosticArg::artifact_kind(
-                artifact_kind.diagnostic_kind(),
-            ))
+            .with_arg(DiagnosticArg::artifact_kind(artifact_kind.diagnostic_kind()))
             .with_arg(DiagnosticArg::artifact_ordinal(artifact_ordinal));
 
         let mut diagnostic = self.kind.with_detail_args(diagnostic);
@@ -143,7 +115,10 @@ pub(super) enum PublicationErrorKind {
     MissingContribution,
     InvalidContribution,
     Read(io::ErrorKind),
-    LengthMismatch { expected: u64, actual: u64 },
+    LengthMismatch {
+        expected: u64,
+        actual: u64,
+    },
     DigestMismatch(Box<ArtifactDigestMismatch>),
     Open(io::ErrorKind),
     Write(io::ErrorKind),
@@ -171,9 +146,7 @@ impl PublicationErrorKind {
             Self::Write(_) => DiagnosticKind::EmissionArtifactWriteFailed,
             Self::Flush(_) => DiagnosticKind::EmissionArtifactFlushFailed,
             Self::Commit(_) => DiagnosticKind::EmissionArtifactCommitFailed,
-            Self::ManagedPublicationUnsupported => {
-                DiagnosticKind::EmissionManagedPublicationUnsupported
-            }
+            Self::ManagedPublicationUnsupported => DiagnosticKind::EmissionManagedPublicationUnsupported,
             Self::GenerationCollision => DiagnosticKind::EmissionGenerationCollision,
             Self::InvalidGenerationManifest => DiagnosticKind::EmissionGenerationManifestInvalid,
         }
@@ -181,11 +154,9 @@ impl PublicationErrorKind {
 
     fn io_error_kind(&self) -> Option<DiagnosticIoErrorKind> {
         match self {
-            Self::Read(kind)
-            | Self::Open(kind)
-            | Self::Write(kind)
-            | Self::Flush(kind)
-            | Self::Commit(kind) => Some(DiagnosticIoErrorKind::from(*kind)),
+            Self::Read(kind) | Self::Open(kind) | Self::Write(kind) | Self::Flush(kind) | Self::Commit(kind) => {
+                Some(DiagnosticIoErrorKind::from(*kind))
+            }
             Self::Storage(_)
             | Self::MissingContribution
             | Self::InvalidContribution
@@ -200,10 +171,9 @@ impl PublicationErrorKind {
     const fn failure(&self) -> PublicationFailureKind {
         match self {
             Self::MissingContribution => PublicationFailureKind::MissingContribution,
-            Self::InvalidContribution
-            | Self::Read(_)
-            | Self::LengthMismatch { .. }
-            | Self::DigestMismatch(_) => PublicationFailureKind::InvalidContribution,
+            Self::InvalidContribution | Self::Read(_) | Self::LengthMismatch { .. } | Self::DigestMismatch(_) => {
+                PublicationFailureKind::InvalidContribution
+            }
             Self::Storage(_)
             | Self::Open(_)
             | Self::Write(_)
@@ -221,12 +191,8 @@ impl PublicationErrorKind {
                 .with_arg(DiagnosticArg::expected_byte_count(expected))
                 .with_arg(DiagnosticArg::actual_byte_count(actual)),
             Self::DigestMismatch(mismatches) => diagnostic
-                .with_arg(DiagnosticArg::expected_artifact_digest(
-                    mismatches.expected.diagnostic_digest(),
-                ))
-                .with_arg(DiagnosticArg::actual_artifact_digest(
-                    mismatches.actual.diagnostic_digest(),
-                )),
+                .with_arg(DiagnosticArg::expected_artifact_digest(mismatches.expected.diagnostic_digest()))
+                .with_arg(DiagnosticArg::actual_artifact_digest(mismatches.actual.diagnostic_digest())),
             Self::Storage(_)
             | Self::MissingContribution
             | Self::InvalidContribution
@@ -279,21 +245,12 @@ mod tests {
     #[test]
     fn publication_failures_map_to_exact_structured_diagnostics() {
         let cases = [
+            (PublicationErrorKind::Read(io::ErrorKind::NotFound), DiagnosticKind::EmissionArtifactReadFailed),
             (
-                PublicationErrorKind::Read(io::ErrorKind::NotFound),
-                DiagnosticKind::EmissionArtifactReadFailed,
-            ),
-            (
-                PublicationErrorKind::LengthMismatch {
-                    expected: 1,
-                    actual: 2,
-                },
+                PublicationErrorKind::LengthMismatch { expected: 1, actual: 2 },
                 DiagnosticKind::EmissionArtifactLengthMismatch,
             ),
-            (
-                PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe),
-                DiagnosticKind::EmissionArtifactFlushFailed,
-            ),
+            (PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe), DiagnosticKind::EmissionArtifactFlushFailed),
         ];
 
         for (error, expected) in cases {
@@ -302,25 +259,16 @@ mod tests {
 
         let artifact = ArtifactId::new(product_identity(), ArtifactKind::Executable, 0);
 
-        let (_, read) = PublicationError::new(
-            artifact.clone(),
-            None,
-            PublicationErrorKind::Read(io::ErrorKind::NotFound),
-        )
-        .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
+        let (_, read) =
+            PublicationError::new(artifact.clone(), None, PublicationErrorKind::Read(io::ErrorKind::NotFound))
+                .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
 
-        assert_goal_state_diagnostic_kind(
-            &DiagnosticBag::single(read),
-            DiagnosticKind::EmissionArtifactReadFailed,
-        );
+        assert_goal_state_diagnostic_kind(&DiagnosticBag::single(read), DiagnosticKind::EmissionArtifactReadFailed);
 
         let (_, length) = PublicationError::new(
             artifact.clone(),
             None,
-            PublicationErrorKind::LengthMismatch {
-                expected: 1,
-                actual: 2,
-            },
+            PublicationErrorKind::LengthMismatch { expected: 1, actual: 2 },
         )
         .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
 
@@ -329,17 +277,10 @@ mod tests {
             DiagnosticKind::EmissionArtifactLengthMismatch,
         );
 
-        let (_, flush) = PublicationError::new(
-            artifact,
-            None,
-            PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe),
-        )
-        .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
+        let (_, flush) = PublicationError::new(artifact, None, PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe))
+            .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error);
 
-        assert_goal_state_diagnostic_kind(
-            &DiagnosticBag::single(flush),
-            DiagnosticKind::EmissionArtifactFlushFailed,
-        );
+        assert_goal_state_diagnostic_kind(&DiagnosticBag::single(flush), DiagnosticKind::EmissionArtifactFlushFailed);
     }
 
     #[test]
@@ -349,25 +290,15 @@ mod tests {
                 PublicationErrorKind::ManagedPublicationUnsupported,
                 DiagnosticKind::EmissionManagedPublicationUnsupported,
             ),
-            (
-                PublicationErrorKind::GenerationCollision,
-                DiagnosticKind::EmissionGenerationCollision,
-            ),
-            (
-                PublicationErrorKind::InvalidGenerationManifest,
-                DiagnosticKind::EmissionGenerationManifestInvalid,
-            ),
+            (PublicationErrorKind::GenerationCollision, DiagnosticKind::EmissionGenerationCollision),
+            (PublicationErrorKind::InvalidGenerationManifest, DiagnosticKind::EmissionGenerationManifestInvalid),
         ];
 
         for (index, (kind, expected)) in cases.into_iter().enumerate() {
-            let error = PublicationError::new(
-                ArtifactId::new(product_identity(), ArtifactKind::Executable, 0),
-                None,
-                kind,
-            );
+            let error =
+                PublicationError::new(ArtifactId::new(product_identity(), ArtifactKind::Executable, 0), None, kind);
 
-            let (_, diagnostic) =
-                error.into_diagnostic(DiagnosticId::from_index(index), SeverityKind::Error);
+            let (_, diagnostic) = error.into_diagnostic(DiagnosticId::from_index(index), SeverityKind::Error);
 
             assert_eq!(diagnostic.kind(), expected);
             assert_goal_state_diagnostic(&diagnostic);

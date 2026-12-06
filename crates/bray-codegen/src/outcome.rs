@@ -2,13 +2,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticFailureField, DiagnosticFailureValue,
-    DiagnosticId, DiagnosticKind, DiagnosticName, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticId,
+    DiagnosticKind, DiagnosticName, SeverityKind,
 };
 
-use crate::{
-    ArtifactContentBuildError, BackendArtifactContribution, BackendArtifactKind, CodegenRequest,
-};
+use crate::{ArtifactContentBuildError, BackendArtifactContribution, BackendArtifactKind, CodegenRequest};
 
 /// Structured reason one backend operation could not produce a complete artifact set.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -16,7 +14,9 @@ pub enum CodegenFailure {
     /// The selected backend does not support the requested target.
     UnsupportedTarget,
     /// The selected backend rejected the target and retained its exact report.
-    UnsupportedTargetReport { report: BackendReport },
+    UnsupportedTargetReport {
+        report: BackendReport,
+    },
     /// One exact target constraint cannot represent the requested value.
     UnsupportedTargetValue {
         constraint: &'static str,
@@ -27,7 +27,9 @@ pub enum CodegenFailure {
     /// Backend configuration is internally inconsistent or invalid.
     InvalidConfiguration,
     /// Backend configuration is invalid and retains the exact rejected input report.
-    InvalidConfigurationReport { report: BackendReport },
+    InvalidConfigurationReport {
+        report: BackendReport,
+    },
     /// Code generation exceeded an available resource or worker budget.
     ResourceExhausted,
     /// One exact code generation resource cannot represent the requested value.
@@ -36,7 +38,9 @@ pub enum CodegenFailure {
         actual: u128,
     },
     /// The backend library failed while processing a valid request and retained its exact report.
-    BackendLibrary { report: BackendReport },
+    BackendLibrary {
+        report: BackendReport,
+    },
     /// A backend support program completed unsuccessfully with its exact captured output.
     BackendToolExited {
         program: PathBuf,
@@ -97,16 +101,8 @@ impl CodegenOutcome {
     }
 
     /// Creates a failed outcome with exact backend-request context and no partial artifacts.
-    pub fn failed(
-        request: CodegenRequest<'_>,
-        failure: CodegenFailure,
-        diagnostics: DiagnosticBag,
-    ) -> Self {
-        let terminal = codegen_failure_diagnostic(
-            request.backend(),
-            request.target().identity(),
-            &failure,
-        );
+    pub fn failed(request: CodegenRequest<'_>, failure: CodegenFailure, diagnostics: DiagnosticBag) -> Self {
+        let terminal = codegen_failure_diagnostic(request.backend(), request.target().identity(), &failure);
 
         let is_explained = diagnostics.iter().any(|diagnostic| {
             diagnostic.severity() == SeverityKind::Error
@@ -128,10 +124,7 @@ impl CodegenOutcome {
 
     /// Creates a cancelled outcome that retains diagnostics completed before cancellation.
     pub const fn cancelled(diagnostics: DiagnosticBag) -> Self {
-        Self {
-            status: CodegenStatus::Cancelled,
-            diagnostics,
-        }
+        Self { status: CodegenStatus::Cancelled, diagnostics }
     }
 
     /// Returns the atomic completion state.
@@ -194,25 +187,17 @@ impl CodegenFailure {
 
     /// Retains an exact value that exceeds one target constraint.
     pub fn unsupported_target_value(constraint: &'static str, actual: impl TryInto<u128>) -> Self {
-        Self::UnsupportedTargetValue {
-            constraint,
-            actual: exact_natural(actual),
-        }
+        Self::UnsupportedTargetValue { constraint, actual: exact_natural(actual) }
     }
 
     /// Retains an exact value that exceeds one code generation resource.
     pub fn resource_limit(resource: &'static str, actual: impl TryInto<u128>) -> Self {
-        Self::ResourceLimit {
-            resource,
-            actual: exact_natural(actual),
-        }
+        Self::ResourceLimit { resource, actual: exact_natural(actual) }
     }
 }
 
 fn exact_natural(value: impl TryInto<u128>) -> u128 {
-    value
-        .try_into()
-        .unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
+    value.try_into().unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
 }
 
 fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
@@ -224,15 +209,8 @@ fn natural_field(name: &'static str, value: u128) -> DiagnosticFailureField {
 }
 
 /// Returns a structured terminal diagnostic for one exact backend request failure.
-pub fn codegen_failure_diagnostics(
-    request: CodegenRequest<'_>,
-    failure: &CodegenFailure,
-) -> DiagnosticBag {
-    DiagnosticBag::single(codegen_failure_diagnostic(
-        request.backend(),
-        request.target().identity(),
-        failure,
-    ))
+pub fn codegen_failure_diagnostics(request: CodegenRequest<'_>, failure: &CodegenFailure) -> DiagnosticBag {
+    DiagnosticBag::single(codegen_failure_diagnostic(request.backend(), request.target().identity(), failure))
 }
 
 /// Returns one structured terminal diagnostic for a backend failure with exact backend, target,
@@ -245,34 +223,22 @@ pub fn codegen_failure_diagnostic(
     let (kind, artifact) = match failure {
         CodegenFailure::UnsupportedTarget
         | CodegenFailure::UnsupportedTargetReport { .. }
-        | CodegenFailure::UnsupportedTargetValue { .. } => {
-            (DiagnosticKind::CodegenUnsupportedTarget, None)
-        }
-        CodegenFailure::UnsupportedArtifact(artifact) => {
-            (DiagnosticKind::CodegenUnsupportedArtifact, Some(*artifact))
-        }
-        CodegenFailure::InvalidConfiguration
-        | CodegenFailure::InvalidConfigurationReport { .. } => {
+        | CodegenFailure::UnsupportedTargetValue { .. } => (DiagnosticKind::CodegenUnsupportedTarget, None),
+        CodegenFailure::UnsupportedArtifact(artifact) => (DiagnosticKind::CodegenUnsupportedArtifact, Some(*artifact)),
+        CodegenFailure::InvalidConfiguration | CodegenFailure::InvalidConfigurationReport { .. } => {
             (DiagnosticKind::CodegenInvalidConfiguration, None)
         }
         CodegenFailure::ResourceExhausted | CodegenFailure::ResourceLimit { .. } => {
             (DiagnosticKind::CodegenResourceExhausted, None)
         }
-        CodegenFailure::BackendLibrary { .. } => {
-            (DiagnosticKind::CodegenBackendLibraryFailed, None)
-        }
-        CodegenFailure::BackendToolExited { .. } => {
-            (DiagnosticKind::CodegenBackendToolExited, None)
-        }
+        CodegenFailure::BackendLibrary { .. } => (DiagnosticKind::CodegenBackendLibraryFailed, None),
+        CodegenFailure::BackendToolExited { .. } => (DiagnosticKind::CodegenBackendToolExited, None),
         CodegenFailure::ArtifactConstruction(artifact)
         | CodegenFailure::ArtifactSerialization { artifact, .. }
-        | CodegenFailure::InvalidArtifactContent { artifact, .. } => (
-            DiagnosticKind::CodegenArtifactConstructionFailed,
-            Some(*artifact),
-        ),
-        CodegenFailure::ArtifactRead { artifact, .. } => {
-            (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact))
+        | CodegenFailure::InvalidArtifactContent { artifact, .. } => {
+            (DiagnosticKind::CodegenArtifactConstructionFailed, Some(*artifact))
         }
+        CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
@@ -284,15 +250,13 @@ pub fn codegen_failure_diagnostic(
     }
 
     match failure {
-        CodegenFailure::BackendLibrary { report }
-        | CodegenFailure::InvalidConfigurationReport { report } => {
-            diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
+        CodegenFailure::BackendLibrary { report } | CodegenFailure::InvalidConfigurationReport { report } => {
+            diagnostic = diagnostic
+                .with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
         }
-        CodegenFailure::UnsupportedTargetReport { report }
-        | CodegenFailure::ArtifactSerialization { report, .. } => {
-            diagnostic =
-                diagnostic.with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
+        CodegenFailure::UnsupportedTargetReport { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
+            diagnostic = diagnostic
+                .with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
         }
         CodegenFailure::UnsupportedTargetValue { constraint, actual } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
@@ -307,10 +271,8 @@ pub fn codegen_failure_diagnostic(
             ]));
         }
         CodegenFailure::InvalidArtifactContent { cause, .. } => {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([key_field(
-                "cause",
-                cause.as_str(),
-            )]));
+            diagnostic =
+                diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([key_field("cause", cause.as_str())]));
         }
         CodegenFailure::ArtifactRead { kind, .. } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::io_error_kind((*kind).into()));
@@ -375,16 +337,10 @@ mod tests {
     fn every_terminal_codegen_failure_publishes_its_exact_diagnostic() {
         let fixture = codegen_request();
 
-        let unsupported_target = CodegenOutcome::failed(
-            fixture.request(),
-            CodegenFailure::UnsupportedTarget,
-            DiagnosticBag::new(),
-        );
+        let unsupported_target =
+            CodegenOutcome::failed(fixture.request(), CodegenFailure::UnsupportedTarget, DiagnosticBag::new());
 
-        assert_goal_state_diagnostic_kind(
-            unsupported_target.diagnostics(),
-            DiagnosticKind::CodegenUnsupportedTarget,
-        );
+        assert_goal_state_diagnostic_kind(unsupported_target.diagnostics(), DiagnosticKind::CodegenUnsupportedTarget);
 
         let unsupported_artifact = CodegenOutcome::failed(
             fixture.request(),
@@ -397,27 +353,18 @@ mod tests {
             DiagnosticKind::CodegenUnsupportedArtifact,
         );
 
-        let invalid_configuration = CodegenOutcome::failed(
-            fixture.request(),
-            CodegenFailure::InvalidConfiguration,
-            DiagnosticBag::new(),
-        );
+        let invalid_configuration =
+            CodegenOutcome::failed(fixture.request(), CodegenFailure::InvalidConfiguration, DiagnosticBag::new());
 
         assert_goal_state_diagnostic_kind(
             invalid_configuration.diagnostics(),
             DiagnosticKind::CodegenInvalidConfiguration,
         );
 
-        let resource_exhausted = CodegenOutcome::failed(
-            fixture.request(),
-            CodegenFailure::ResourceExhausted,
-            DiagnosticBag::new(),
-        );
+        let resource_exhausted =
+            CodegenOutcome::failed(fixture.request(), CodegenFailure::ResourceExhausted, DiagnosticBag::new());
 
-        assert_goal_state_diagnostic_kind(
-            resource_exhausted.diagnostics(),
-            DiagnosticKind::CodegenResourceExhausted,
-        );
+        assert_goal_state_diagnostic_kind(resource_exhausted.diagnostics(), DiagnosticKind::CodegenResourceExhausted);
 
         let backend_library = CodegenOutcome::failed(
             fixture.request(),
@@ -425,28 +372,18 @@ mod tests {
             DiagnosticBag::new(),
         );
 
-        assert_goal_state_diagnostic_kind(
-            backend_library.diagnostics(),
-            DiagnosticKind::CodegenBackendLibraryFailed,
-        );
+        assert_goal_state_diagnostic_kind(backend_library.diagnostics(), DiagnosticKind::CodegenBackendLibraryFailed);
 
         let backend_tool_exit = CodegenOutcome::failed(
             fixture.request(),
             CodegenFailure::BackendToolExited {
                 program: std::path::PathBuf::from("opt"),
-                exit: Box::new(bray_diagnostics::DiagnosticExternalToolExit::new(
-                    Some(1),
-                    &[],
-                    b"optimizer failure",
-                )),
+                exit: Box::new(bray_diagnostics::DiagnosticExternalToolExit::new(Some(1), &[], b"optimizer failure")),
             },
             DiagnosticBag::new(),
         );
 
-        assert_goal_state_diagnostic_kind(
-            backend_tool_exit.diagnostics(),
-            DiagnosticKind::CodegenBackendToolExited,
-        );
+        assert_goal_state_diagnostic_kind(backend_tool_exit.diagnostics(), DiagnosticKind::CodegenBackendToolExited);
 
         let artifact_construction = CodegenOutcome::failed(
             fixture.request(),
@@ -513,10 +450,7 @@ mod tests {
             detail.as_ref(),
             [
                 super::key_field("resource", "callbr_argument_count"),
-                super::natural_field(
-                    "actual",
-                    u128::try_from(usize::MAX).expect("usize fits in u128"),
-                ),
+                super::natural_field("actual", u128::try_from(usize::MAX).expect("usize fits in u128"),),
             ],
         );
     }

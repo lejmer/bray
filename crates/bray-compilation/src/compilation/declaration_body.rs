@@ -4,10 +4,10 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     CallableParameterDefaultQuery, CallableParameterSymbolId, CheckedCallableParameterDefault,
-    CheckedStructFieldDefault, CheckedUnionPayloadDefault, PredicateDefinitionQuery,
-    PredicateDefinitionState, PredicateDefinitionSymbolId, StructFieldDefaultQuery,
-    StructFieldSymbolId, SymbolQueryRequest, TraitPredicateFulfillmentDefinitionQuery,
-    TraitPredicateMemberDefinitionQuery, UnionPayloadFieldDefaultQuery, UnionPayloadFieldSymbolId,
+    CheckedStructFieldDefault, CheckedUnionPayloadDefault, PredicateDefinitionQuery, PredicateDefinitionState,
+    PredicateDefinitionSymbolId, StructFieldDefaultQuery, StructFieldSymbolId, SymbolQueryRequest,
+    TraitPredicateFulfillmentDefinitionQuery, TraitPredicateMemberDefinitionQuery, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldSymbolId,
 };
 
 use super::Compilation;
@@ -23,9 +23,7 @@ impl Compilation {
         let binding_context = self.binding_context(&self.state.cancellation)?;
 
         binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(
-                owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(owner))
             .map_err(binding_query_error)
     }
 
@@ -49,9 +47,7 @@ impl Compilation {
         let binding_context = self.binding_context(&self.state.cancellation)?;
 
         binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(
-                owner,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(owner))
             .map_err(binding_query_error)
     }
 
@@ -59,8 +55,7 @@ impl Compilation {
     pub fn predicate_definition(
         &self,
         owner: PredicateDefinitionSymbolId,
-    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError>
-    {
+    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError> {
         self.predicate_definition_with_cancellation(owner, &self.state.cancellation)
     }
 
@@ -68,8 +63,7 @@ impl Compilation {
         &self,
         owner: PredicateDefinitionSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError>
-    {
+    ) -> Result<Arc<DiagnosticResult<PredicateDefinitionState>>, FactQueryError> {
         let binding_context = self.binding_context(cancellation)?;
 
         match owner {
@@ -77,14 +71,10 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<PredicateDefinitionQuery>::new(owner))
                 .map_err(binding_query_error),
             PredicateDefinitionSymbolId::TraitMember(owner) => binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<TraitPredicateMemberDefinitionQuery>::new(owner),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<TraitPredicateMemberDefinitionQuery>::new(owner))
                 .map_err(binding_query_error),
             PredicateDefinitionSymbolId::TraitFulfillment(owner) => binding_context
-                .resolve_symbol_query(
-                    SymbolQueryRequest::<TraitPredicateFulfillmentDefinitionQuery>::new(owner),
-                )
+                .resolve_symbol_query(SymbolQueryRequest::<TraitPredicateFulfillmentDefinitionQuery>::new(owner))
                 .map_err(binding_query_error),
         }
     }

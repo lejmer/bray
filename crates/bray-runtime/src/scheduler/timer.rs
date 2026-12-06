@@ -16,15 +16,11 @@ impl Scheduler {
         wake: &TaskWakeHandle,
     ) -> Result<TimerRegistration, SchedulerError> {
         let (task, registration, scheduler) = match &wake.owner {
-            WakeOwner::Scheduler {
-                task,
-                registration,
-                scheduler,
-            } => (task, registration, scheduler),
+            WakeOwner::Scheduler { task, registration, scheduler } => (task, registration, scheduler),
             WakeOwner::Native(cancellation) => {
-                return Err(SchedulerError::UnknownTask(
-                    crate::TaskId::from_bray_handle(cancellation.native_reference().task()),
-                ));
+                return Err(SchedulerError::UnknownTask(crate::TaskId::from_bray_handle(
+                    cancellation.native_reference().task(),
+                )));
             }
         };
 
@@ -48,8 +44,7 @@ impl Scheduler {
 
         let deadline = deadline::deadline_after(duration)?;
 
-        let resources = NativeCallback::task(cancellation, wake.clone())
-            .map_err(SchedulerError::TimerResources)?;
+        let resources = NativeCallback::task(cancellation, wake.clone()).map_err(SchedulerError::TimerResources)?;
 
         let descriptor = resources.retain_timer();
 
@@ -59,11 +54,7 @@ impl Scheduler {
             let deadlines = self.deadlines()?;
             let state = self.lock_state()?;
 
-            if !state
-                .tasks
-                .get(task)
-                .is_some_and(|task| task.registration == *registration)
-            {
+            if !state.tasks.get(task).is_some_and(|task| task.registration == *registration) {
                 return Err(SchedulerError::UnknownTask(*task));
             }
 
@@ -87,10 +78,7 @@ impl Scheduler {
                 // Rejection leaves the descriptor with its native producer.
                 let status = (descriptor.call)(descriptor.context, 0);
 
-                assert!(
-                    status.is_success(),
-                    "rejected deadline releases its callback resources"
-                );
+                assert!(status.is_success(), "rejected deadline releases its callback resources");
 
                 Err(error)
             }
@@ -102,30 +90,19 @@ impl Scheduler {
             return Ok(deadlines);
         }
 
-        let prepared =
-            BrayDeadlines::new(&self.data.source.reference, self.data.limits.timers().get())?;
+        let prepared = BrayDeadlines::new(&self.data.source.reference, self.data.limits.timers().get())?;
 
         let _ = self.data.deadlines.set(prepared);
 
-        Ok(self
-            .data
-            .deadlines
-            .get()
-            .expect("a competing deadline owner is published"))
+        Ok(self.data.deadlines.get().expect("a competing deadline owner is published"))
     }
 
     pub(super) fn promote_elapsed_timers(&self) -> Result<(), SchedulerError> {
-        self.data
-            .deadlines
-            .get()
-            .map_or(Ok(()), BrayDeadlines::dispatch)
+        self.data.deadlines.get().map_or(Ok(()), BrayDeadlines::dispatch)
     }
 
     pub(super) fn timer_remaining(&self) -> Result<Option<Duration>, SchedulerError> {
-        self.data
-            .deadlines
-            .get()
-            .map_or(Ok(None), BrayDeadlines::remaining)
+        self.data.deadlines.get().map_or(Ok(None), BrayDeadlines::remaining)
     }
 
     pub(crate) fn close_timers(&self) {
@@ -153,10 +130,7 @@ impl TimerRegistration {
             "an execution timer retains its actual timeout resources"
         );
 
-        Self {
-            identity,
-            owner: TimerOwner::Execution(owner),
-        }
+        Self { identity, owner: TimerOwner::Execution(owner) }
     }
 }
 

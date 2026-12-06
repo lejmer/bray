@@ -1,9 +1,6 @@
 use bray_symbols::IntegerConstant;
 
-pub(crate) fn known_array_length(
-    values: &bray_symbols::SemanticValueStore,
-    ty: bray_symbols::TypeId,
-) -> Option<usize> {
+pub(crate) fn known_array_length(values: &bray_symbols::SemanticValueStore, ty: bray_symbols::TypeId) -> Option<usize> {
     let data = values.type_data(ty);
 
     let bray_symbols::TypeData::Array { length, .. } = data else {
@@ -41,11 +38,7 @@ pub fn check_array_length(value: &IntegerConstant) -> Result<(), ArrayLengthErro
     Ok(())
 }
 
-pub(super) fn slice_elements<T>(
-    elements: &[T],
-    lower: Option<usize>,
-    upper: Option<usize>,
-) -> Option<&[T]> {
+pub(super) fn slice_elements<T>(elements: &[T], lower: Option<usize>, upper: Option<usize>) -> Option<&[T]> {
     elements.get(lower.unwrap_or(0)..upper.unwrap_or(elements.len()))
 }
 
@@ -65,9 +58,6 @@ mod tests {
 
         assert_eq!(check_array_length(&zero), Ok(()));
 
-        assert_eq!(
-            check_array_length(&negative),
-            Err(ArrayLengthError::Negative)
-        );
+        assert_eq!(check_array_length(&negative), Err(ArrayLengthError::Negative));
     }
 }

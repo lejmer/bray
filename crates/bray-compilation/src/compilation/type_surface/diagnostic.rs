@@ -6,19 +6,14 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{AnySymbolId, TypeAssociatedSurface};
 
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::{
-    SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
-};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
 pub(super) fn lifecycle_slot_diagnostics(
     binding_context: &CompilationBindingContext<'_>,
     surface: &TypeAssociatedSurface,
 ) -> Result<DiagnosticBag, FactQueryError> {
-    let declarations = binding_context
-        .compilation()
-        .product_source_graph()?
-        .declarations();
+    let declarations = binding_context.compilation().product_source_graph()?.declarations();
 
     let mut first_by_slot: BTreeMap<_, &bray_declarations::DeclarationRecord> = BTreeMap::new();
     let mut diagnostics = Vec::new();
@@ -54,10 +49,7 @@ fn source_declaration(
     binding_context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
 ) -> Option<bray_declarations::DeclarationId> {
-    binding_context
-        .symbols()
-        .symbol_key(symbol)?
-        .source_declaration_id()
+    binding_context.symbols().symbol_key(symbol)?.source_declaration_id()
 }
 
 #[cfg(test)]

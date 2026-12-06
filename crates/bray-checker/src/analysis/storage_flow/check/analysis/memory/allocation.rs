@@ -1,10 +1,13 @@
-use bray_bound_tree::{CheckedExpressionTypes, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations, StorageCapturedValue, StorageProjection};
+use bray_bound_tree::{
+    CheckedExpressionTypes, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,
+    StorageCapturedValue, StorageProjection,
+};
 use bray_symbols::{DependencyProjection, NamedTypeSymbolId, TypeData};
 
-use crate::{CheckerRequestContext, CheckerUnitView};
+use super::super::core::StorageFlowCollector;
 use crate::analysis::guarantee::ExecutionState;
 use crate::analysis::storage_flow::model::StorageFlowInput;
-use super::super::core::StorageFlowCollector;
+use crate::{CheckerRequestContext, CheckerUnitView};
 
 impl StorageFlowInput {
     pub(in crate::analysis::storage_flow) fn prepare_allocation_pointer<C: CheckerRequestContext + ?Sized>(
@@ -13,9 +16,9 @@ impl StorageFlowInput {
         operations: &CheckedMemoryOperations,
         types: &CheckedExpressionTypes,
     ) -> crate::CheckerQueryResult<(), C::UpstreamError> {
-        let Some(operation) = operations.operations().iter().find(|operation| matches!(
-            operation.kind(), CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::Deallocate,
-        )) else {
+        let Some(operation) = operations.operations().iter().find(|operation| {
+            matches!(operation.kind(), CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::Deallocate,)
+        }) else {
             return Ok(());
         };
 
@@ -25,20 +28,24 @@ impl StorageFlowInput {
             _ => unreachable!("selected allocation operation"),
         };
 
-        let ty = request.semantic_values().unborrowed_type(types.expression(expression)
-            .expect("checked allocation operation retains its record type").ty());
+        let ty = request.semantic_values().unborrowed_type(
+            types.expression(expression).expect("checked allocation operation retains its record type").ty(),
+        );
 
-        let TypeData::Named { definition: NamedTypeSymbolId::Struct(structure), .. } =
-            *request.semantic_values().type_data(ty)
+        let TypeData::Named {
+            definition: NamedTypeSymbolId::Struct(structure), ..
+        } = *request.semantic_values().type_data(ty)
         else {
             panic!("recognized allocation operation requires its ordinary record: {ty:?}");
         };
 
         let pointer = crate::representation::struct_field(request.context(), structure, "pointer")?;
-        let pointer_type = crate::storage::projected_value_type(request, ty, DependencyProjection::ProductField(pointer))?;
 
-        self.allocation_pointer = Some((pointer, pointer_type.value()
-            .expect("recognized allocation pointer has its checked type")));
+        let pointer_type =
+            crate::storage::projected_value_type(request, ty, DependencyProjection::ProductField(pointer))?;
+
+        self.allocation_pointer =
+            Some((pointer, pointer_type.value().expect("recognized allocation pointer has its checked type")));
 
         Ok(())
     }

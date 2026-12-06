@@ -1,6 +1,6 @@
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy,
-    ValidatedPackageInterface, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, ValidatedPackageInterface,
+    encode_package_interface,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
@@ -11,9 +11,7 @@ use bray_symbols::{
 use crate::test_support::source_function_body_key;
 use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
-use super::fixtures::{
-    compilation, compilation_from_sources, execution_consumer, export, implementation_dependency,
-};
+use super::fixtures::{compilation, compilation_from_sources, execution_consumer, export, implementation_dependency};
 
 #[test]
 fn imported_generic_references_preserve_declared_argument_counts() {
@@ -32,21 +30,9 @@ fn imported_generic_references_preserve_declared_argument_counts() {
 
     for (expression, ty, valid) in [
         ("example.package.api.identity<bool>", REFERENCE_TYPE, false),
-        (
-            "example.package.api.identity<bool, bool, bool>",
-            REFERENCE_TYPE,
-            false,
-        ),
-        (
-            "example.package.api.identity<bool, bool>",
-            REFERENCE_TYPE,
-            true,
-        ),
-        (
-            "example.package.api.identity<bool>(true, true)",
-            "bool",
-            true,
-        ),
+        ("example.package.api.identity<bool, bool, bool>", REFERENCE_TYPE, false),
+        ("example.package.api.identity<bool, bool>", REFERENCE_TYPE, true),
+        ("example.package.api.identity<bool>(true, true)", "bool", true),
     ] {
         let source = format!(
             r#"
@@ -226,11 +212,7 @@ fn abstract_trait_results_survive_package_interfaces() {
             let flow = crate::test_support::source_function_storage_flow(&consumer, "caller");
 
             if valid {
-                assert!(
-                    !flow.diagnostics().has_errors(),
-                    "{source}: {:?}",
-                    flow.diagnostics()
-                );
+                assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     flow.diagnostics(),
@@ -353,8 +335,8 @@ fn public_callable_and_type_semantics_round_trip_without_source() {
 
     let bundle = export(&compilation);
 
-    let artifact = encode_package_interface(bundle)
-        .unwrap_or_else(|error| panic!("public interface must encode: {error:?}"));
+    let artifact =
+        encode_package_interface(bundle).unwrap_or_else(|error| panic!("public interface must encode: {error:?}"));
 
     let validated = ValidatedPackageInterface::try_new(
         artifact.shared_bytes(),
@@ -362,13 +344,11 @@ fn public_callable_and_type_semantics_round_trip_without_source() {
     )
     .unwrap_or_else(|error| panic!("public interface must validate: {error:?}"));
 
-    let surface = validated
-        .decode_identity_surface()
-        .unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
+    let surface =
+        validated.decode_identity_surface().unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
 
-    let semantics = validated
-        .decode_semantics(&surface)
-        .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
+    let semantics =
+        validated.decode_semantics(&surface).unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
     assert_eq!(semantics.callable_signatures().len(), 2);
     assert_eq!(semantics.generic_declarations().len(), 4);
@@ -396,7 +376,9 @@ fn callable_signatures_export_fixed_array_lengths() {
 
     assert_eq!(bundle.semantics().callable_signatures().len(), 1);
 
-    let consumer = execution_consumer(&compilation, r#"
+    let consumer = execution_consumer(
+        &compilation,
+        r#"
         module app;
         using internal example.package.api.first;
 
@@ -404,7 +386,8 @@ fn callable_signatures_export_fixed_array_lengths() {
         {
             return example.package.api.first(array);
         }
-    "#);
+    "#,
+    );
 
     assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
 }
@@ -474,17 +457,12 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         "#,
     );
 
-    let request = CompilationRequest::new(consumer_package, vec![source])
-        .with_dependency_interfaces([dependency]);
+    let request = CompilationRequest::new(consumer_package, vec![source]).with_dependency_interfaces([dependency]);
 
-    let consumer = Compilation::load(request)
-        .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    let consumer =
+        Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
 
-    assert!(
-        consumer.imported_diagnostics().is_empty(),
-        "{:?}",
-        consumer.imported_diagnostics()
-    );
+    assert!(consumer.imported_diagnostics().is_empty(), "{:?}", consumer.imported_diagnostics());
 
     let imported = consumer
         .imported_symbol_skeleton_result()
@@ -515,11 +493,7 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
             .static_instance_template(declaration)
             .unwrap_or_else(|error| panic!("imported {duration:?} static must resolve: {error:?}"));
 
-        assert!(
-            template.diagnostics().is_empty(),
-            "{:?}",
-            template.diagnostics()
-        );
+        assert!(template.diagnostics().is_empty(), "{:?}", template.diagnostics());
 
         assert_eq!(template.value().duration(), duration);
     }
@@ -541,16 +515,9 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
             .unwrap_or_else(|error| panic!("imported type semantics must resolve: {error:?}"))
             .unwrap_or_else(|| panic!("imported symbol must carry a declared type"));
 
-        assert!(
-            semantics.diagnostics().is_empty(),
-            "{:?}",
-            semantics.diagnostics()
-        );
+        assert!(semantics.diagnostics().is_empty(), "{:?}", semantics.diagnostics());
 
-        assert!(matches!(
-            semantics.value(),
-            TypeExpressionTemplate::Resolved(_)
-        ));
+        assert!(matches!(semantics.value(), TypeExpressionTemplate::Resolved(_)));
     }
 
     let [parameter] = skeleton.callable_parameters() else {
@@ -561,20 +528,13 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         .callable_parameter_default(parameter.id())
         .unwrap_or_else(|error| panic!("imported parameter default must resolve: {error:?}"));
 
-    assert!(
-        default.diagnostics().is_empty(),
-        "{:?}",
-        default.diagnostics()
-    );
+    assert!(default.diagnostics().is_empty(), "{:?}", default.diagnostics());
 
     let CallableParameterDefaultValue::Valid(default) = default.value().value() else {
         panic!("imported parameter default must be valid");
     };
 
-    assert!(matches!(
-        default.template_reference(),
-        RuntimeDefaultTemplateReference::Interface { .. }
-    ));
+    assert!(matches!(default.template_reference(), RuntimeDefaultTemplateReference::Interface { .. }));
 }
 
 #[test]
@@ -608,11 +568,7 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     let artifact = encode_package_interface(export(&provider))
         .unwrap_or_else(|error| panic!("provider interface must encode: {error:?}"));
@@ -655,17 +611,12 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
         "#,
     );
 
-    let request = CompilationRequest::new(consumer_package, vec![source])
-        .with_dependency_interfaces([dependency]);
+    let request = CompilationRequest::new(consumer_package, vec![source]).with_dependency_interfaces([dependency]);
 
-    let consumer = Compilation::load(request)
-        .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    let consumer =
+        Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
 
-    assert!(
-        consumer.check_diagnostics().is_empty(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
     let lowered = consumer
         .lowered_unit(source_function_body_key(&consumer, "run"))
@@ -744,10 +695,7 @@ fn member_access_distinguishes_trait_applications_from_value_arguments() {
         for (expression, failure) in [
             (format!("flag({prefix}Reader<bool>).read()"), None),
             (format!("{prefix}identity(Reader).value"), None),
-            (
-                format!("{prefix}generic_identity<{prefix}Flag>(Reader).value"),
-                None,
-            ),
+            (format!("{prefix}generic_identity<{prefix}Flag>(Reader).value"), None),
             (
                 format!("{prefix}identity<{prefix}Flag>(Reader).value"),
                 Some(bray_diagnostics::DiagnosticKind::CheckingIncompatibleCandidate),
@@ -775,9 +723,7 @@ fn member_access_distinguishes_trait_applications_from_value_arguments() {
             let consumer = if imported {
                 execution_consumer(
                     &provider,
-                    &format!(
-                        "module app;\nusing example.package.api;\nusing example.package.api.FlagReader;\n{body}"
-                    ),
+                    &format!("module app;\nusing example.package.api;\nusing example.package.api.FlagReader;\n{body}"),
                 )
             } else {
                 compilation_from_sources([
@@ -841,11 +787,7 @@ fn imported_array_extents_normalize_closed_definitions_calls_and_substitutions()
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
 }
 
 #[test]
@@ -909,11 +851,7 @@ fn imported_const_array_extents_normalize_return_values_and_nested_helpers() {
         [dependency.clone()],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
 
     let invalid = crate::test_support::compilation_with_dependencies(
         r#"
@@ -943,9 +881,7 @@ fn imported_const_array_extents_normalize_return_values_and_nested_helpers() {
     assert!(
         diagnostic
             .args()
-            .contains(&bray_diagnostics::DiagnosticArg::actual_type(
-                bray_diagnostics::DiagnosticType::U8,
-            ))
+            .contains(&bray_diagnostics::DiagnosticArg::actual_type(bray_diagnostics::DiagnosticType::U8,))
     );
 }
 
@@ -988,17 +924,16 @@ fn imported_const_array_extents_normalize_mutated_component_types() {
         [dependency],
     );
 
-    assert!(
-        !consumer.check_diagnostics().has_errors(),
-        "{:#?}",
-        consumer.check_diagnostics()
-    );
+    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
 
     for (name, expected) in [("UPDATED", 11), ("SECOND", 5)] {
         let value = crate::test_support::source_constant_value(&consumer, name);
 
-        assert!(matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value)
-            if value.to_u64() == Some(expected)), "{name}: {value:?}");
+        assert!(
+            matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value)
+            if value.to_u64() == Some(expected)),
+            "{name}: {value:?}"
+        );
     }
 }
 
@@ -1016,11 +951,7 @@ fn checked_type_equalities_apply_to_exported_bodies_and_imported_calls() {
         "#,
     );
 
-    assert!(
-        provider.check_diagnostics().is_empty(),
-        "{:#?}",
-        provider.check_diagnostics()
-    );
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
 
     for (ty, value, valid) in [("bool", "true", true), ("u8", "1", false)] {
         let source = format!(

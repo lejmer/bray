@@ -1,20 +1,29 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundExecutionSite;
-use bray_symbols::{
-    DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot,
-};
+use bray_symbols::{DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot};
 
 use super::core::Transfer;
 use crate::{CheckerQueryError, CheckerRequestContext};
 
 impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
-    pub(super) fn borrowed_input_receiver(&self, input: BoundExecutionSite) -> Option<bray_bound_tree::BoundExpressionId> {
-        let BoundExecutionSite::CallInput { expression, ordinal } = input else { return None; };
+    pub(super) fn borrowed_input_receiver(
+        &self,
+        input: BoundExecutionSite,
+    ) -> Option<bray_bound_tree::BoundExpressionId> {
+        let BoundExecutionSite::CallInput { expression, ordinal } = input else {
+            return None;
+        };
 
-        let bray_bound_tree::SelectedInput::Receiver(receiver) = self.selections.expression(expression)
+        let bray_bound_tree::SelectedInput::Receiver(receiver) = self
+            .selections
+            .expression(expression)
             .expect("input dependency transfer retains its invocation")
-            .input(ordinal).expect("input dependency transfer retains its exact input") else { return None; };
+            .input(ordinal)
+            .expect("input dependency transfer retains its exact input")
+        else {
+            return None;
+        };
 
         matches!(receiver.mode(), bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable)
             .then_some(receiver.expression())
@@ -30,23 +39,16 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             return Ok(BTreeSet::new());
         }
 
-        let BoundExecutionSite::CallInput {
-            expression,
-            ordinal,
-        } = input
-        else {
+        let BoundExecutionSite::CallInput { expression, ordinal } = input else {
             panic!("input dependency transfer has an exact input occurrence");
         };
 
-        let selection = self
-            .selections
-            .expression(expression)
-            .expect("input dependency transfer retains its invocation");
+        let selection =
+            self.selections.expression(expression).expect("input dependency transfer retains its invocation");
 
         if let Some(receiver) = self.borrowed_input_receiver(site) {
             if self.types.expression(receiver).is_some_and(|ty| {
-                matches!(self.request.semantic_values().type_data(ty.ty()),
-                    bray_symbols::TypeData::Borrow { .. })
+                matches!(self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Borrow { .. })
             }) {
                 // Implicit receiver borrowing reaches the existing referent. The
                 // temporary slot containing its descriptor is not a lifetime anchor.
@@ -56,12 +58,9 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             return Ok(self.borrowed_values(receiver, &[]));
         }
 
-        let template =
-            crate::dependency::call::selected_input_template(self.request, selection, ordinal)?;
+        let template = crate::dependency::call::selected_input_template(self.request, selection, ordinal)?;
 
-        self.mapped_result_values(template.requirements(), |root| {
-            self.input_argument_site(site, root)
-        })
+        self.mapped_result_values(template.requirements(), |root| self.input_argument_site(site, root))
     }
 
     pub(super) fn input_argument_site(
@@ -73,10 +72,7 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             panic!("input mapping has an exact input occurrence");
         };
 
-        let selection = self
-            .selections
-            .expression(expression)
-            .expect("input mapping retains its invocation");
+        let selection = self.selections.expression(expression).expect("input mapping retains its invocation");
 
         selection.invocation_input_site(input, root)
     }
@@ -91,18 +87,20 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
                 return self.mapped_input_values(expression, path, kind);
             }
-            BoundExecutionSite::CallInput {
-                expression,
-                ordinal,
-            } => {
-                let input = self.selections.expression(expression)
+            BoundExecutionSite::CallInput { expression, ordinal } => {
+                let input = self
+                    .selections
+                    .expression(expression)
                     .expect("staged input retains its invocation")
                     .input(ordinal)
                     .expect("staged input retains its checked type");
 
                 if matches!(kind, DependencyRequirementKind::BorrowCapabilityActive(_))
                     && let Some((source, path)) = self.inputs.projected_input_value(
-                        self.request.semantic_values(), self.selections, argument, path,
+                        self.request.semantic_values(),
+                        self.selections,
+                        argument,
+                        path,
                     )
                 {
                     return self.mapped_input_values(source, path, kind);
@@ -111,7 +109,10 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                 if kind == DependencyRequirementKind::ValueDependencies
                     && !path.is_empty()
                     && let Some((source, path)) = self.inputs.projected_input_value(
-                        self.request.semantic_values(), self.selections, argument, path,
+                        self.request.semantic_values(),
+                        self.selections,
+                        argument,
+                        path,
                     )
                 {
                     // The source expression already has its evaluated snapshot. A copied
@@ -150,19 +151,13 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         };
 
         if kind == DependencyRequirementKind::ValueDependencies
-            || matches!(
-                self.request.semantic_values().type_data(ty),
-                bray_symbols::TypeData::Borrow { .. }
-            )
+            || matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. })
         {
             // The implicit result is an immutable evaluated value. Keeping all its
             // requirements is conservative when the requested path selects one field.
             return Ok(self.state.value_requirements(argument).cloned().collect());
         }
 
-        Ok(vec![DependencyRequirement::direct(
-            DependencySubject::root(DependencySubjectRoot::EvaluationStorage),
-            kind,
-        )])
+        Ok(vec![DependencyRequirement::direct(DependencySubject::root(DependencySubjectRoot::EvaluationStorage), kind)])
     }
 }

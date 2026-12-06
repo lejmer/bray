@@ -1,8 +1,7 @@
 use bray_diagnostics::DiagnosticArtifactKind;
 
 use crate::{
-    BuildProgressAction, BuildProgressConfiguration, BuildProgressLineKind, BuildProgressOperation,
-    ProgressField,
+    BuildProgressAction, BuildProgressConfiguration, BuildProgressLineKind, BuildProgressOperation, ProgressField,
 };
 
 const PACKAGE_FIELDS: &[ProgressField] = &[
@@ -30,11 +29,7 @@ const FINISHED_PRODUCT_FIELDS: &[ProgressField] = &[
     ProgressField::Duration,
 ];
 
-const INSPECTION_FIELDS: &[ProgressField] = &[
-    ProgressField::Operation,
-    ProgressField::Subject,
-    ProgressField::Path,
-];
+const INSPECTION_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject, ProgressField::Path];
 
 pub(crate) const fn fields(kind: BuildProgressLineKind) -> &'static [ProgressField] {
     match kind {

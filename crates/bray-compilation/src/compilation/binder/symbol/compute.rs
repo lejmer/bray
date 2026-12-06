@@ -2,21 +2,18 @@ use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
-    ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery,
-    GenericConstParameterSymbolId, ImplementationCoherenceKey, ImplementationCoherenceQuery,
-    ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery,
-    StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
-    TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
+    ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
+    ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
+    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
     ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, StaticDeclarationSyntax,
     StructFieldDeclarationSyntax, SyntaxKind, SyntaxWalkControl, TraitApplicationSyntax,
-    TraitConstantMemberDeclarationSyntax, TypeExpressionSyntax, UnionPayloadFieldSyntax,
-    walk_direct_child_nodes,
+    TraitConstantMemberDeclarationSyntax, TypeExpressionSyntax, UnionPayloadFieldSyntax, walk_direct_child_nodes,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -38,9 +35,7 @@ impl CompilationSymbolQueryEvaluator<CallableSignatureQuery> for CompilationSymb
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<CallableSignatureQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <CallableSignatureQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<CallableSignatureQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         bind_callable_signature(context, request.owner())
     }
@@ -58,13 +53,9 @@ macro_rules! impl_declared_type_query {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
-                bind_declaration_type::<$syntax>(context, request.symbol(), |syntax| {
-                    syntax.type_expression()
-                })
+                bind_declaration_type::<$syntax>(context, request.symbol(), |syntax| syntax.type_expression())
             }
         }
     };
@@ -80,41 +71,23 @@ impl CompilationSymbolQueryEvaluator<ConstantDeclaredTypeQuery> for CompilationS
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<ConstantDeclaredTypeQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <ConstantDeclaredTypeQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<ConstantDeclaredTypeQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
-        if let Some(property) = context
-            .compilation()
-            .available_compiler_known_symbols()
-            .provider()
-            .symbol_target_property(request.owner())
+        if let Some(property) =
+            context.compilation().available_compiler_known_symbols().provider().symbol_target_property(request.owner())
         {
-            let ty = context
-                .compilation()
-                .target_property_type(property)
-                .map_err(super::binding::binder_error)?;
+            let ty = context.compilation().target_property_type(property).map_err(super::binding::binder_error)?;
 
-            return Ok(DiagnosticResult::without_diagnostics(
-                bray_symbols::TypeExpressionTemplate::Resolved(ty),
-            ));
+            return Ok(DiagnosticResult::without_diagnostics(bray_symbols::TypeExpressionTemplate::Resolved(ty)));
         }
 
-        bind_declaration_type::<ConstantDeclarationSyntax>(context, request.symbol(), |syntax| {
-            syntax.type_expression()
-        })
+        bind_declaration_type::<ConstantDeclarationSyntax>(context, request.symbol(), |syntax| syntax.type_expression())
     }
 }
 
-impl_declared_type_query!(
-    StaticDeclaredTypeQuery,
-    static_declared_types,
-    StaticDeclarationSyntax
-);
+impl_declared_type_query!(StaticDeclaredTypeQuery, static_declared_types, StaticDeclarationSyntax);
 
-impl CompilationSymbolQueryEvaluator<GenericConstParameterDeclaredTypeQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<GenericConstParameterDeclaredTypeQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<GenericConstParameterDeclaredTypeQuery> {
         &self.generic_const_parameter_declared_types
     }
@@ -145,29 +118,25 @@ impl CompilationSymbolQueryEvaluator<GenericConstParameterDeclaredTypeQuery>
             )
         })?;
 
-        let origin = context
-            .symbols()
-            .generic_const_parameter(parameter)
-            .map(|parameter| parameter.origin())
-            .ok_or_else(|| {
-                query_contract(
-                    symbol,
-                    GenericConstParameterDeclaredTypeQuery::KIND,
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let origin =
+            context.symbols().generic_const_parameter(parameter).map(|parameter| parameter.origin()).ok_or_else(
+                || {
+                    query_contract(
+                        symbol,
+                        GenericConstParameterDeclaredTypeQuery::KIND,
+                        SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                    )
+                },
+            )?;
 
         match origin {
-            SymbolOrigin::Source => {
-                bind_declaration_type::<GenericConstParameterSyntax>(context, symbol, |syntax| {
-                    syntax.typed_identifier().type_expression()
-                })
-            }
+            SymbolOrigin::Source => bind_declaration_type::<GenericConstParameterSyntax>(context, symbol, |syntax| {
+                syntax.typed_identifier().type_expression()
+            }),
             SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => {
                 let syntax = compiler_known_generic_const_parameter(context, parameter)?;
 
-                type_binder(context, symbol)?
-                    .bind_type_expression(&syntax.typed_identifier().type_expression())
+                type_binder(context, symbol)?.bind_type_expression(&syntax.typed_identifier().type_expression())
             }
             SymbolOrigin::Synthesized => inferred_constant_parameter_type(context, parameter),
             SymbolOrigin::Imported => Err(query_contract(
@@ -185,20 +154,16 @@ fn inferred_constant_parameter_type(
     context: &CompilationBindingContext<'_>,
     parameter: GenericConstParameterSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<bray_symbols::TypeExpressionTemplate>> {
-    let parameter = context
-        .symbols()
-        .generic_const_parameter(parameter)
-        .expect("inferred constant parameter retains its symbol");
+    let parameter =
+        context.symbols().generic_const_parameter(parameter).expect("inferred constant parameter retains its symbol");
 
     let owner = ImplementationSymbolId::try_from_any(parameter.owner().symbol())
         .expect("inferred constant parameter belongs to an implementation");
 
-    let subject = context
-        .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
+    let subject = context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
 
-    let application = context.resolve_symbol_query(SymbolQueryRequest::<
-        ImplementedTraitApplicationQuery,
-    >::new(owner))?;
+    let application =
+        context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(owner))?;
 
     let mut diagnostics = subject.diagnostics().merged(application.diagnostics());
 
@@ -207,19 +172,13 @@ fn inferred_constant_parameter_type(
         .ty()
         .constant_expressions()
         .into_iter()
-        .chain(
-            application
-                .value()
-                .iter()
-                .flat_map(|application| application.constant_expressions()),
-        );
+        .chain(application.value().iter().flat_map(|application| application.constant_expressions()));
 
     for occurrence in occurrences {
         let syntax = occurrence.key().syntax();
 
         if !parameter.inference_sources().iter().any(|source| {
-            source.source_id() == syntax.source_id()
-                && syntax.full_range().contains_range(source.full_range())
+            source.source_id() == syntax.source_id() && syntax.full_range().contains_range(source.full_range())
         }) {
             continue;
         }
@@ -242,36 +201,27 @@ fn inferred_constant_parameter_type(
         return Ok(DiagnosticResult::new(ty, diagnostics));
     }
 
-    assert!(
-        diagnostics.has_errors(),
-        "inferred constant parameter must retain a typed header occurrence"
-    );
+    assert!(diagnostics.has_errors(), "inferred constant parameter must retain a typed header occurrence");
 
     let ty = context
         .semantic_values()
         .intern_type(bray_symbols::TypeData::Error)
         .expect("error type is a valid semantic value");
 
-    Ok(DiagnosticResult::new(
-        bray_symbols::TypeExpressionTemplate::Resolved(ty),
-        diagnostics,
-    ))
+    Ok(DiagnosticResult::new(bray_symbols::TypeExpressionTemplate::Resolved(ty), diagnostics))
 }
 
 fn compiler_known_generic_const_parameter(
     context: &CompilationBindingContext<'_>,
     symbol: GenericConstParameterSymbolId,
 ) -> BindingQueryResult<GenericConstParameterSyntax> {
-    let parameter = context
-        .symbols()
-        .generic_const_parameter(symbol)
-        .ok_or_else(|| {
-            query_contract(
-                symbol.into(),
-                GenericConstParameterDeclaredTypeQuery::KIND,
-                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-            )
-        })?;
+    let parameter = context.symbols().generic_const_parameter(symbol).ok_or_else(|| {
+        query_contract(
+            symbol.into(),
+            GenericConstParameterDeclaredTypeQuery::KIND,
+            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+        )
+    })?;
 
     let owner = parameter.owner().symbol();
 
@@ -295,10 +245,7 @@ fn compiler_known_generic_const_parameter(
             }
 
             walk_direct_child_nodes(&child, |candidate| {
-                if !matches!(
-                    candidate.kind(),
-                    SyntaxKind::GenericTypeParameter | SyntaxKind::GenericConstParameter
-                ) {
+                if !matches!(candidate.kind(), SyntaxKind::GenericTypeParameter | SyntaxKind::GenericConstParameter) {
                     return SyntaxWalkControl::Continue;
                 }
 
@@ -346,23 +293,11 @@ impl_declared_type_query!(
     ConstantDeclarationSyntax
 );
 
-impl_declared_type_query!(
-    CallableContractTypeQuery,
-    callable_contract_types,
-    CallableContractDeclarationSyntax
-);
+impl_declared_type_query!(CallableContractTypeQuery, callable_contract_types, CallableContractDeclarationSyntax);
 
-impl_declared_type_query!(
-    StructFieldTypeQuery,
-    struct_field_types,
-    StructFieldDeclarationSyntax
-);
+impl_declared_type_query!(StructFieldTypeQuery, struct_field_types, StructFieldDeclarationSyntax);
 
-impl_declared_type_query!(
-    UnionPayloadFieldTypeQuery,
-    union_payload_field_types,
-    UnionPayloadFieldSyntax
-);
+impl_declared_type_query!(UnionPayloadFieldTypeQuery, union_payload_field_types, UnionPayloadFieldSyntax);
 
 fn bind_declaration_type<T>(
     context: &CompilationBindingContext<'_>,
@@ -394,9 +329,7 @@ macro_rules! impl_type_member_value_query {
                 context: &CompilationBindingContext<'_>,
                 request: SymbolQueryRequest<$contract>,
             ) -> BindingQueryResult<
-                bray_diagnostics::DiagnosticResult<
-                    <$contract as bray_symbols::SymbolQueryContract>::Value,
-                >,
+                bray_diagnostics::DiagnosticResult<<$contract as bray_symbols::SymbolQueryContract>::Value>,
             > {
                 bind_type_member_value::<$contract>(context, request.symbol())
             }
@@ -406,17 +339,12 @@ macro_rules! impl_type_member_value_query {
 
 impl_type_member_value_query!(InherentTypeMemberValueQuery, inherent_type_member_values);
 
-impl_type_member_value_query!(
-    TraitTypeFulfillmentValueQuery,
-    trait_type_fulfillment_values
-);
+impl_type_member_value_query!(TraitTypeFulfillmentValueQuery, trait_type_fulfillment_values);
 
 fn bind_type_member_value<C>(
     context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
-) -> BindingQueryResult<
-    bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>,
->
+) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>
 where
     C: SymbolQueryContract<Value = bray_symbols::TypeExpressionTemplate>,
 {
@@ -439,9 +367,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationSubjectQuery> for Compilation
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<ImplementationSubjectQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <ImplementationSubjectQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<ImplementationSubjectQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         let symbol = request.symbol();
 
@@ -462,9 +388,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationSubjectQuery> for Compilation
     }
 }
 
-impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery>
-    for CompilationSymbolSemantics
-{
+impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery> for CompilationSymbolSemantics {
     fn cache(&self) -> &SymbolQueryCache<ImplementedTraitApplicationQuery> {
         &self.implemented_traits
     }
@@ -513,9 +437,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
         context: &CompilationBindingContext<'_>,
         request: SymbolQueryRequest<ImplementationCoherenceQuery>,
     ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            <ImplementationCoherenceQuery as bray_symbols::SymbolQueryContract>::Value,
-        >,
+        bray_diagnostics::DiagnosticResult<<ImplementationCoherenceQuery as bray_symbols::SymbolQueryContract>::Value>,
     > {
         let owner = request.owner();
 
@@ -523,42 +445,28 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             let imported = super::imported::imported_implementation(context, address)?;
 
             return Ok(imported.map(|implementation| {
-                ImplementationCoherenceKey::new(
-                    implementation.subject().ty(),
-                    implementation.trait_application(),
-                )
+                ImplementationCoherenceKey::new(implementation.subject().ty(), implementation.trait_application())
             }));
         }
 
-        let subject = context
-            .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
+        let subject = context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(owner))?;
 
-        let trait_application = context.resolve_symbol_query(SymbolQueryRequest::<
-            ImplementedTraitApplicationQuery,
-        >::new(owner))?;
+        let trait_application =
+            context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(owner))?;
 
-        let checked = context
-            .compilation()
-            .checked_constant_terms_for_occurrences(
-                subject
-                    .value()
-                    .ty()
-                    .constant_expressions()
-                    .into_iter()
-                    .chain(
-                        trait_application
-                            .value()
-                            .iter()
-                            .flat_map(|application| application.constant_expressions()),
+        let checked =
+            context
+                .compilation()
+                .checked_constant_terms_for_occurrences(
+                    subject.value().ty().constant_expressions().into_iter().chain(
+                        trait_application.value().iter().flat_map(|application| application.constant_expressions()),
                     ),
-                context.cancellation(),
-            )
-            .map_err(bray_binder::BindingQueryError::Upstream)?;
+                    context.cancellation(),
+                )
+                .map_err(bray_binder::BindingQueryError::Upstream)?;
 
-        let mut diagnostics = subject
-            .diagnostics()
-            .merged(trait_application.diagnostics())
-            .merged(checked.diagnostics());
+        let mut diagnostics =
+            subject.diagnostics().merged(trait_application.diagnostics()).merged(checked.diagnostics());
 
         let subject = bray_checker::resolve_type_expression_template(
             context.semantic_values(),
@@ -585,13 +493,9 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 let checker = crate::compilation::checker::CompilationCheckerContext::new(*context);
                 let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
-                let application = normalizer
-                    .normalize_trait_application(application)
-                    .map_err(|error| {
-                        bray_binder::BindingQueryError::Upstream(crate::fact::FactQueryError::from(
-                            error,
-                        ))
-                    })?;
+                let application = normalizer.normalize_trait_application(application).map_err(|error| {
+                    bray_binder::BindingQueryError::Upstream(crate::fact::FactQueryError::from(error))
+                })?;
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
@@ -600,10 +504,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             None => None,
         };
 
-        Ok(DiagnosticResult::new(
-            ImplementationCoherenceKey::new(subject, trait_application),
-            diagnostics,
-        ))
+        Ok(DiagnosticResult::new(ImplementationCoherenceKey::new(subject, trait_application), diagnostics))
     }
 }
 
@@ -611,9 +512,7 @@ fn bind_callable_signature(
     context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
 ) -> BindingQueryResult<
-    bray_diagnostics::DiagnosticResult<
-        <CallableSignatureQuery as bray_symbols::SymbolQueryContract>::Value,
-    >,
+    bray_diagnostics::DiagnosticResult<<CallableSignatureQuery as bray_symbols::SymbolQueryContract>::Value>,
 > {
     let symbol = callable.into_any();
 
@@ -621,16 +520,13 @@ fn bind_callable_signature(
         return super::imported::imported_callable_signature(context, address);
     }
 
-    let (parameters, receiver) = context
-        .symbols
-        .callable_parameters_and_receiver(callable)
-        .ok_or_else(|| {
-            query_contract(
-                symbol,
-                CallableSignatureQuery::KIND,
-                SemanticQueryViolation::Missing(SemanticDataKind::CallableSignature),
-            )
-        })?;
+    let (parameters, receiver) = context.symbols.callable_parameters_and_receiver(callable).ok_or_else(|| {
+        query_contract(
+            symbol,
+            CallableSignatureQuery::KIND,
+            SemanticQueryViolation::Missing(SemanticDataKind::CallableSignature),
+        )
+    })?;
 
     let surface = declaration_callable_surface(context, symbol)?;
 
@@ -646,17 +542,14 @@ fn bind_callable_signature(
     let native_body = if let CallableSymbolId::Function(function) = callable {
         let compilation = context.compilation();
 
-        let platform =
-            crate::compilation::foreign::platform::platform_service_role(compilation, function)
-                .map_err(super::binding::binder_error)?;
+        let platform = crate::compilation::foreign::platform::platform_service_role(compilation, function)
+            .map_err(super::binding::binder_error)?;
 
         let runtime = crate::compilation::foreign::runtime::runtime_role(compilation, function)
             .map_err(super::binding::binder_error)?;
 
         platform.is_some()
-            || runtime.is_some_and(|role| {
-                bray_runtime_interface::NativeEntryKind::for_runtime_role(role).is_none()
-            })
+            || runtime.is_some_and(|role| bray_runtime_interface::NativeEntryKind::for_runtime_role(role).is_none())
     } else {
         false
     };
@@ -668,9 +561,7 @@ fn bind_callable_signature(
             signature.invocation()
         };
 
-        signature
-            .with_body(surface.has_body)
-            .with_invocation(invocation)
+        signature.with_body(surface.has_body).with_invocation(invocation)
     }))
 }
 
@@ -681,19 +572,19 @@ mod tests {
     use bray_binder::{BindingQueryError, SymbolQueryProvider};
     use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{
-        AnySymbolId, BorrowKind, CallableAbi, CallableContractTypeQuery, CallableExecution,
-        CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
-        ConstantExpressionExpectedType, ConstantExpressionOccurrence, GenericArgument,
-        GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery,
-        ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery,
-        InherentTypeMemberValueQuery, NamedTypeSymbolId, ReceiverMode, StructSymbolId,
-        SymbolOrigin, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-        TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData,
-        TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
+        AnySymbolId, BorrowKind, CallableAbi, CallableContractTypeQuery, CallableExecution, CallableSignatureQuery,
+        CallableSymbolId, ConstantDeclaredTypeQuery, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
+        GenericArgument, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery, ImplementationSubjectQuery,
+        ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, NamedTypeSymbolId,
+        ReceiverMode, StructSymbolId, SymbolOrigin, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+        TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
+        UnionPayloadFieldTypeQuery,
     };
     use bray_syntax::SyntaxKind;
 
-    use crate::compilation::binder::symbol::test_support::{binding_context, resolved_query, resolved_type, source_id, type_data};
+    use crate::compilation::binder::symbol::test_support::{
+        binding_context, resolved_query, resolved_type, source_id, type_data,
+    };
     use crate::fact::CancellationToken;
     use crate::test_support::{compilation, symbol_graph};
 
@@ -796,10 +687,7 @@ func identity<T>(value: T) -> T
             ("&&bool", vec![BorrowKind::Shared, BorrowKind::Shared]),
             ("&&mut bool", vec![BorrowKind::Shared, BorrowKind::Mutable]),
             ("&mut &bool", vec![BorrowKind::Mutable, BorrowKind::Shared]),
-            (
-                "&mut &mut bool",
-                vec![BorrowKind::Mutable, BorrowKind::Mutable],
-            ),
+            ("&mut &mut bool", vec![BorrowKind::Mutable, BorrowKind::Mutable]),
             ("&&&&bool", vec![BorrowKind::Shared; 4]),
         ] {
             let source = format!(
@@ -818,22 +706,14 @@ func identity<T>(value: T) -> T
             let cancellation = CancellationToken::new();
             let context = binding_context(&compilation, &cancellation);
 
-            let function = source_id(
-                symbols.functions(),
-                |symbol| symbol.origin(),
-                |symbol| symbol.id(),
-            );
+            let function = source_id(symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
             let signature = resolved_query(
                 &context,
                 SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function)),
             );
 
-            assert!(
-                signature.diagnostics().is_empty(),
-                "{ty}: {:?}",
-                signature.diagnostics()
-            );
+            assert!(signature.diagnostics().is_empty(), "{ty}: {:?}", signature.diagnostics());
 
             let callable_type = type_data(&compilation, signature.value().callable_type());
 
@@ -848,11 +728,7 @@ func identity<T>(value: T) -> T
             for expected in kinds {
                 let data = type_data(&compilation, target);
 
-                let TypeData::Borrow {
-                    kind,
-                    target: inner,
-                } = data
-                else {
+                let TypeData::Borrow { kind, target: inner } = data else {
                     panic!("expected borrow: {data:?}");
                 };
 
@@ -869,14 +745,9 @@ func identity<T>(value: T) -> T
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let function = source_id(
-            symbols.functions(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let function = source_id(symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let signature_request =
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function));
+        let signature_request = SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function));
 
         let first_signature = resolved_query(&binding_context, signature_request);
         let second_signature = resolved_query(&binding_context, signature_request);
@@ -898,10 +769,7 @@ func identity<T>(value: T) -> T
             panic!("generic source function must retain one callable parameter type");
         };
 
-        assert!(matches!(
-            type_data(&compilation, callable_parameter.ty()),
-            TypeData::TypeParameter(_)
-        ));
+        assert!(matches!(type_data(&compilation, callable_parameter.ty()), TypeData::TypeParameter(_)));
 
         assert_eq!(callable_parameter.ty(), callable.result());
 
@@ -916,92 +784,51 @@ func identity<T>(value: T) -> T
             TypeData::Callable(callable) if callable.abi() == CallableAbi::C
         ));
 
-        let callable_contract = source_id(
-            symbols.callable_contracts(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let callable_contract = source_id(symbols.callable_contracts(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let callable_contract_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<CallableContractTypeQuery>::new(callable_contract),
-        );
+        let callable_contract_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<CallableContractTypeQuery>::new(callable_contract));
 
         assert!(matches!(
             type_data(&compilation, callable_contract_type.value()),
             TypeData::Callable(callable) if callable.abi() == CallableAbi::System
         ));
 
-        let constant = source_id(
-            symbols.constants(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let constant = source_id(symbols.constants(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let constant_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(constant),
-        );
+        let constant_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<ConstantDeclaredTypeQuery>::new(constant));
 
-        assert!(matches!(
-            type_data(&compilation, constant_type.value()),
-            TypeData::Named { .. }
-        ));
+        assert!(matches!(type_data(&compilation, constant_type.value()), TypeData::Named { .. }));
 
-        let field = source_id(
-            symbols.struct_fields(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let field = source_id(symbols.struct_fields(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let field_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field),
-        );
+        let field_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field));
 
-        assert!(matches!(
-            type_data(&compilation, field_type.value()),
-            TypeData::Named { .. }
-        ));
+        assert!(matches!(type_data(&compilation, field_type.value()), TypeData::Named { .. }));
 
-        let payload = source_id(
-            symbols.union_payload_fields(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let payload = source_id(symbols.union_payload_fields(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let payload_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(payload),
-        );
+        let payload_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(payload));
 
-        assert!(matches!(
-            type_data(&compilation, payload_type.value()),
-            TypeData::Named { .. }
-        ));
+        assert!(matches!(type_data(&compilation, payload_type.value()), TypeData::Named { .. }));
     }
 
     #[test]
     fn implementation_subjects_bind_inferred_type_parameter_ids() {
-        let compilation = compilation(concat!(
-            "module app;\n",
-            "struct Buffer<T>\n",
-            "{\n",
-            "}\n",
-            "impl Buffer<T>\n",
-            "{\n",
-            "}\n",
-        ));
+        let compilation =
+            compilation(
+                concat!("module app;\n", "struct Buffer<T>\n", "{\n", "}\n", "impl Buffer<T>\n", "{\n", "}\n",),
+            );
 
         let symbols = symbol_graph(&compilation);
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let implementation = source_id(
-            symbols.inherent_implementations(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let implementation =
+            source_id(symbols.inherent_implementations(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let Some(implementation_symbol) = symbols.inherent_implementation(implementation) else {
             panic!("implementation ID should resolve");
@@ -1013,9 +840,7 @@ func identity<T>(value: T) -> T
 
         let subject = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<ImplementationSubjectQuery>::new(ImplementationSymbolId::from(
-                implementation,
-            )),
+            SymbolQueryRequest::<ImplementationSubjectQuery>::new(ImplementationSymbolId::from(implementation)),
         );
 
         let subject_type = type_data(&compilation, subject.value().ty());
@@ -1039,10 +864,7 @@ func identity<T>(value: T) -> T
             panic!("implementation subject argument should be a type");
         };
 
-        assert_eq!(
-            type_data(&compilation, argument),
-            &TypeData::TypeParameter(*parameter)
-        );
+        assert_eq!(type_data(&compilation, argument), &TypeData::TypeParameter(*parameter));
 
         assert!(subject.diagnostics().is_empty());
     }
@@ -1063,17 +885,12 @@ func identity<T>(value: T) -> T
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let implementation = source_id(
-            symbols.named_trait_implementations(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let implementation =
+            source_id(symbols.named_trait_implementations(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let subject = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<ImplementationSubjectQuery>::new(ImplementationSymbolId::from(
-                implementation,
-            )),
+            SymbolQueryRequest::<ImplementationSubjectQuery>::new(ImplementationSymbolId::from(implementation)),
         );
 
         let subject_type = type_data(&compilation, subject.value().ty());
@@ -1104,24 +921,15 @@ func identity<T>(value: T) -> T
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let member = source_id(
-            symbols.trait_constant_members(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let member = source_id(symbols.trait_constant_members(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let member_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(member),
-        );
+        let member_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<TraitConstantMemberDeclaredTypeQuery>::new(member));
 
         assert!(member_type.diagnostics().is_empty());
 
-        let fulfillment = source_id(
-            symbols.trait_constant_fulfillments(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let fulfillment =
+            source_id(symbols.trait_constant_fulfillments(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let fulfillment_type = resolved_query(
             &binding_context,
@@ -1130,11 +938,8 @@ func identity<T>(value: T) -> T
 
         assert_eq!(member_type.value(), fulfillment_type.value());
 
-        let type_fulfillment = source_id(
-            symbols.trait_type_fulfillments(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let type_fulfillment =
+            source_id(symbols.trait_type_fulfillments(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let type_value = resolved_query(
             &binding_context,
@@ -1143,11 +948,8 @@ func identity<T>(value: T) -> T
 
         assert_eq!(member_type.value(), type_value.value());
 
-        let inherent_type_member = source_id(
-            symbols.inherent_type_members(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let inherent_type_member =
+            source_id(symbols.inherent_type_members(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let inherent_type_value = resolved_query(
             &binding_context,
@@ -1188,10 +990,8 @@ func identity<T>(value: T) -> T
             |symbol| ImplementationSymbolId::from(symbol.id()),
         );
 
-        let subject = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation),
-        );
+        let subject =
+            resolved_query(&binding_context, SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation));
 
         let implemented_trait = resolved_query(
             &binding_context,
@@ -1208,17 +1008,12 @@ func identity<T>(value: T) -> T
 
         assert!(implemented_trait.value().is_some());
 
-        let callable_fulfillment = source_id(
-            symbols.trait_callable_fulfillments(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let callable_fulfillment =
+            source_id(symbols.trait_callable_fulfillments(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                callable_fulfillment,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(callable_fulfillment)),
         );
 
         assert!(signature.diagnostics().is_empty());
@@ -1232,11 +1027,7 @@ func identity<T>(value: T) -> T
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let constructor = source_id(
-            symbols.constructors(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let constructor = source_id(symbols.constructors(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let constructor_signature = resolved_query(
             &binding_context,
@@ -1246,16 +1037,9 @@ func identity<T>(value: T) -> T
         assert_eq!(constructor_signature.value().parameters().len(), 1);
         assert!(constructor_signature.value().receiver().is_none());
 
-        assert!(matches!(
-            type_data(&compilation, constructor_signature.value().result()),
-            TypeData::ContextualSelf(_)
-        ));
+        assert!(matches!(type_data(&compilation, constructor_signature.value().result()), TypeData::ContextualSelf(_)));
 
-        let finalizer = source_id(
-            symbols.finalizers(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let finalizer = source_id(symbols.finalizers(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let finalizer_signature = resolved_query(
             &binding_context,
@@ -1268,19 +1052,9 @@ func identity<T>(value: T) -> T
                 if callable.execution() == CallableExecution::Asynchronous
         ));
 
-        assert_eq!(
-            finalizer_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
-            Some(ReceiverMode::Mutable)
-        );
+        assert_eq!(finalizer_signature.value().receiver().map(|receiver| receiver.mode()), Some(ReceiverMode::Mutable));
 
-        let destructor = source_id(
-            symbols.destructors(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let destructor = source_id(symbols.destructors(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let destructor_signature = resolved_query(
             &binding_context,
@@ -1288,18 +1062,11 @@ func identity<T>(value: T) -> T
         );
 
         assert_eq!(
-            destructor_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            destructor_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::ConsumingMutable)
         );
 
-        let scope_enter = source_id(
-            symbols.scope_enters(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let scope_enter = source_id(symbols.scope_enters(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let scope_enter_signature = resolved_query(
             &binding_context,
@@ -1307,18 +1074,11 @@ func identity<T>(value: T) -> T
         );
 
         assert_eq!(
-            scope_enter_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            scope_enter_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::ConsumingMutable)
         );
 
-        let scope_exit = source_id(
-            symbols.scope_exits(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let scope_exit = source_id(symbols.scope_exits(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let scope_exit_signature = resolved_query(
             &binding_context,
@@ -1327,124 +1087,77 @@ func identity<T>(value: T) -> T
 
         assert!(scope_exit_signature.value().receiver().is_none());
 
-        let trait_finalizer = source_id(
-            symbols.trait_finalizer_requirements(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_finalizer =
+            source_id(symbols.trait_finalizer_requirements(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_finalizer_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_finalizer,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_finalizer)),
         );
 
         assert_eq!(
-            trait_finalizer_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            trait_finalizer_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::Mutable)
         );
 
-        let trait_destructor = source_id(
-            symbols.trait_destructor_requirements(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_destructor =
+            source_id(symbols.trait_destructor_requirements(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_destructor_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_destructor,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_destructor)),
         );
 
         assert_eq!(
-            trait_destructor_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            trait_destructor_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::ConsumingMutable)
         );
 
-        let trait_scope_enter = source_id(
-            symbols.trait_scope_enter_requirements(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_scope_enter =
+            source_id(symbols.trait_scope_enter_requirements(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_scope_enter_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_scope_enter,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_scope_enter)),
         );
 
         assert_eq!(
-            trait_scope_enter_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            trait_scope_enter_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::Consuming)
         );
 
-        let trait_scope_exit = source_id(
-            symbols.trait_scope_exit_requirements(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_scope_exit =
+            source_id(symbols.trait_scope_exit_requirements(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_scope_exit_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_scope_exit,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_scope_exit)),
         );
 
         assert!(trait_scope_exit_signature.value().receiver().is_none());
 
-        let trait_scope_enter_fulfillment = source_id(
-            symbols.trait_scope_enter_fulfillments(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_scope_enter_fulfillment =
+            source_id(symbols.trait_scope_enter_fulfillments(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_scope_enter_fulfillment_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_scope_enter_fulfillment,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_scope_enter_fulfillment)),
         );
 
         assert_eq!(
-            trait_scope_enter_fulfillment_signature
-                .value()
-                .receiver()
-                .map(|receiver| receiver.mode()),
+            trait_scope_enter_fulfillment_signature.value().receiver().map(|receiver| receiver.mode()),
             Some(ReceiverMode::Consuming)
         );
 
-        let trait_scope_exit_fulfillment = source_id(
-            symbols.trait_scope_exit_fulfillments(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let trait_scope_exit_fulfillment =
+            source_id(symbols.trait_scope_exit_fulfillments(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let trait_scope_exit_fulfillment_signature = resolved_query(
             &binding_context,
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-                trait_scope_exit_fulfillment,
-            )),
+            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(trait_scope_exit_fulfillment)),
         );
 
-        assert!(
-            trait_scope_exit_fulfillment_signature
-                .value()
-                .receiver()
-                .is_none()
-        );
+        assert!(trait_scope_exit_fulfillment_signature.value().receiver().is_none());
     }
 
     #[test]
@@ -1454,34 +1167,18 @@ func identity<T>(value: T) -> T
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let fields = symbols
-            .struct_fields()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let fields =
+            symbols.struct_fields().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
-        let [
-            value,
-            default_box,
-            explicit_box,
-            grouped,
-            tuple,
-            slice,
-            array,
-            trait_view,
-            fixed,
-        ] = fields.as_slice()
+        let [value, default_box, explicit_box, grouped, tuple, slice, array, trait_view, fixed] = fields.as_slice()
         else {
             panic!("test source must contain all structural type-form fields: {fields:?}");
         };
 
         let field_type = |field: &bray_symbols::StructFieldSymbol| {
-            resolved_query(
-                &binding_context,
-                SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field.id()),
-            )
-            .value()
-            .clone()
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field.id()))
+                .value()
+                .clone()
         };
 
         let value = field_type(value);
@@ -1522,24 +1219,15 @@ func identity<T>(value: T) -> T
 
         assert_eq!(resolved_type(&element), value);
 
-        assert!(matches!(
-            length.expected_type(),
-            ConstantExpressionExpectedType::Resolved(_)
-        ));
+        assert!(matches!(length.expected_type(), ConstantExpressionExpectedType::Resolved(_)));
 
-        assert!(matches!(
-            type_data(&compilation, &trait_view),
-            TypeData::TraitView(_)
-        ));
+        assert!(matches!(type_data(&compilation, &trait_view), TypeData::TraitView(_)));
 
         let TypeExpressionTemplate::Named { arguments, .. } = fixed else {
             panic!("constant generic application must remain a named type template");
         };
 
-        assert!(matches!(
-            arguments.as_ref(),
-            [GenericArgumentTemplate::Constant(_)]
-        ));
+        assert!(matches!(arguments.as_ref(), [GenericArgumentTemplate::Constant(_)]));
     }
 
     #[test]
@@ -1566,30 +1254,19 @@ struct Values<const count: usize>
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let fields = symbols
-            .struct_fields()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let fields =
+            symbols.struct_fields().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
-        let [
-            symbolic_array,
-            symbolic_application,
-            target_sensitive_application,
-            compound_application,
-            direct_array,
-        ] = fields.as_slice()
+        let [symbolic_array, symbolic_application, target_sensitive_application, compound_application, direct_array] =
+            fields.as_slice()
         else {
             panic!("test source must contain five source fields: {fields:?}");
         };
 
         let field_type = |field: &bray_symbols::StructFieldSymbol| {
-            resolved_query(
-                &binding_context,
-                SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field.id()),
-            )
-            .value()
-            .clone()
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field.id()))
+                .value()
+                .clone()
         };
 
         let symbolic_length = array_length(&field_type(symbolic_array));
@@ -1630,46 +1307,21 @@ struct Values<const count: usize>
             "count + 1",
         );
 
-        assert_constant_occurrence(
-            &compilation,
-            direct_length,
-            direct_array.id().into(),
-            SyntaxKind::Expression,
-            "4",
-        );
+        assert_constant_occurrence(&compilation, direct_length, direct_array.id().into(), SyntaxKind::Expression, "4");
 
-        assert_eq!(
-            symbolic_argument.expected_type(),
-            literal_argument.expected_type()
-        );
+        assert_eq!(symbolic_argument.expected_type(), literal_argument.expected_type());
 
-        assert_eq!(
-            symbolic_argument.expected_type(),
-            compound_argument.expected_type()
-        );
+        assert_eq!(symbolic_argument.expected_type(), compound_argument.expected_type());
 
-        assert!(matches!(
-            symbolic_argument.expected_type(),
-            ConstantExpressionExpectedType::GenericParameter(_)
-        ));
+        assert!(matches!(symbolic_argument.expected_type(), ConstantExpressionExpectedType::GenericParameter(_)));
 
-        assert!(matches!(
-            symbolic_length.expected_type(),
-            ConstantExpressionExpectedType::Resolved(_)
-        ));
+        assert!(matches!(symbolic_length.expected_type(), ConstantExpressionExpectedType::Resolved(_)));
 
-        assert_eq!(
-            symbolic_length.expected_type(),
-            direct_length.expected_type()
-        );
+        assert_eq!(symbolic_length.expected_type(), direct_length.expected_type());
 
         assert_ne!(symbolic_length.key(), direct_length.key());
 
-        let parameter = source_id(
-            symbols.generic_const_parameters(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let parameter = source_id(symbols.generic_const_parameters(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let declared_type = resolved_query(
             &binding_context,
@@ -1681,9 +1333,7 @@ struct Values<const count: usize>
         let usize_symbol = symbols
             .compiler_known_provider()
             .role_registry()
-            .representation_symbol::<StructSymbolId>(
-                bray_compiler_known::RepresentationRole::ScalarUsize,
-            )
+            .representation_symbol::<StructSymbolId>(bray_compiler_known::RepresentationRole::ScalarUsize)
             .unwrap_or_else(|| panic!("compiler-known usize must be available"));
 
         assert!(matches!(
@@ -1725,44 +1375,27 @@ impl Subject(Provides)
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let field = source_id(
-            symbols.struct_fields(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let field = source_id(symbols.struct_fields(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let result = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field),
-        );
+        let result =
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field));
 
         assert!(result.diagnostics().is_empty());
 
         let projection = type_data(&compilation, result.value());
 
-        let TypeData::TypeValuedMemberProjection {
-            subject,
-            application,
-            member,
-        } = projection
-        else {
+        let TypeData::TypeValuedMemberProjection { subject, application, member } = projection else {
             panic!("qualified type-valued member must retain projection identity");
         };
 
-        assert!(matches!(
-            type_data(&compilation, *subject),
-            TypeData::Named { .. }
-        ));
+        assert!(matches!(type_data(&compilation, *subject), TypeData::Named { .. }));
 
         compilation
             .semantic_value_store()
             .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"))
             .trait_application_data(*application);
 
-        assert_eq!(
-            symbols.trait_type_member(*member).map(|value| value.id()),
-            Some(*member)
-        );
+        assert_eq!(symbols.trait_type_member(*member).map(|value| value.id()), Some(*member));
     }
 
     #[test]
@@ -1782,11 +1415,8 @@ struct Broken<const flag: bool>
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let fields = symbols
-            .struct_fields()
-            .iter()
-            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
-            .collect::<Vec<_>>();
+        let fields =
+            symbols.struct_fields().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
 
         let [zero, non_integer] = fields.as_slice() else {
             panic!("test source must contain two source fields: {fields:?}");
@@ -1795,10 +1425,8 @@ struct Broken<const flag: bool>
         let zero_field = zero.id();
         let non_integer_field = non_integer.id();
 
-        let zero = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(zero_field),
-        );
+        let zero =
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(zero_field));
 
         let non_integer = resolved_query(
             &binding_context,
@@ -1811,13 +1439,7 @@ struct Broken<const flag: bool>
         let zero_length = array_length(zero.value());
         let non_integer_length = array_length(non_integer.value());
 
-        assert_constant_occurrence(
-            &compilation,
-            zero_length,
-            zero_field.into(),
-            SyntaxKind::Expression,
-            "0",
-        );
+        assert_constant_occurrence(&compilation, zero_length, zero_field.into(), SyntaxKind::Expression, "0");
 
         assert_constant_occurrence(
             &compilation,
@@ -1827,10 +1449,7 @@ struct Broken<const flag: bool>
             "flag",
         );
 
-        assert_eq!(
-            zero_length.expected_type(),
-            non_integer_length.expected_type()
-        );
+        assert_eq!(zero_length.expected_type(), non_integer_length.expected_type());
     }
 
     #[test]
@@ -1859,39 +1478,20 @@ func invalid()
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let field = source_id(
-            symbols.struct_fields(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let field = source_id(symbols.struct_fields(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let field_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field),
-        );
+        let field_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field));
 
         let argument = constant_argument(field_type.value());
 
-        assert_constant_occurrence(
-            &compilation,
-            argument,
-            field.into(),
-            SyntaxKind::Expression,
-            "true",
-        );
+        assert_constant_occurrence(&compilation, argument, field.into(), SyntaxKind::Expression, "true");
 
-        assert!(matches!(
-            argument.expected_type(),
-            ConstantExpressionExpectedType::GenericParameter(_)
-        ));
+        assert!(matches!(argument.expected_type(), ConstantExpressionExpectedType::GenericParameter(_)));
 
         assert!(field_type.diagnostics().is_empty());
 
-        let function = source_id(
-            symbols.functions(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let function = source_id(symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let signature = resolved_query(
             &binding_context,
@@ -1930,21 +1530,12 @@ struct Broken
         let cancellation = CancellationToken::new();
         let binding_context = binding_context(&compilation, &cancellation);
 
-        let field = source_id(
-            symbols.struct_fields(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let field = source_id(symbols.struct_fields(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let field_type = resolved_query(
-            &binding_context,
-            SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field),
-        );
+        let field_type =
+            resolved_query(&binding_context, SymbolQueryRequest::<bray_symbols::StructFieldTypeQuery>::new(field));
 
-        assert!(matches!(
-            type_data(&compilation, field_type.value()),
-            TypeData::Error
-        ));
+        assert!(matches!(type_data(&compilation, field_type.value()), TypeData::Error));
     }
 
     #[test]
@@ -1960,17 +1551,12 @@ func invalid(value: MissingType)
 
         let symbols = symbol_graph(&invalid_compilation);
 
-        let function = source_id(
-            symbols.functions(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let function = source_id(symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let cancellation = CancellationToken::new();
         let invalid_binding_context = binding_context(&invalid_compilation, &cancellation);
 
-        let request =
-            SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function));
+        let request = SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function));
 
         let signature = resolved_query(&invalid_binding_context, request);
 
@@ -1981,11 +1567,8 @@ func invalid(value: MissingType)
         let cancelled_compilation = compilation(SOURCE);
         let cancelled_symbols = symbol_graph(&cancelled_compilation);
 
-        let cancelled_function = source_id(
-            cancelled_symbols.functions(),
-            |symbol| symbol.origin(),
-            |symbol| symbol.id(),
-        );
+        let cancelled_function =
+            source_id(cancelled_symbols.functions(), |symbol| symbol.origin(), |symbol| symbol.id());
 
         let cancellation = CancellationToken::new();
 
@@ -1993,14 +1576,9 @@ func invalid(value: MissingType)
 
         let cancelled_binding_context = binding_context(&cancelled_compilation, &cancellation);
 
-        let request = SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
-            cancelled_function,
-        ));
+        let request = SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(cancelled_function));
 
-        assert_eq!(
-            cancelled_binding_context.resolve_symbol_query(request),
-            Err(BindingQueryError::Cancelled)
-        );
+        assert_eq!(cancelled_binding_context.resolve_symbol_query(request), Err(BindingQueryError::Cancelled));
     }
 
     fn array_length(template: &TypeExpressionTemplate) -> ConstantExpressionOccurrence {

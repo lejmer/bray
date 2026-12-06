@@ -32,10 +32,7 @@ pub(super) fn prepare(root: &Path, options: &Options) -> Result<PreparedToolchai
 
     let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, options.target)?;
 
-    Ok(PreparedToolchain {
-        runtime: runtime.metadata,
-        standard_library,
-    })
+    Ok(PreparedToolchain { runtime: runtime.metadata, standard_library })
 }
 
 #[cfg(test)]
@@ -44,10 +41,9 @@ mod tests {
     fn pinned_inputs_do_not_rebuild_or_overwrite_the_selected_packages() {
         let root = xtask::workspace::temporary_directory();
 
-        for standard_library in [
-            std::path::PathBuf::from("shared/standard-library"),
-            root.path().join("retained/standard-library"),
-        ] {
+        for standard_library in
+            [std::path::PathBuf::from("shared/standard-library"), root.path().join("retained/standard-library")]
+        {
             let options = super::Options::parse(
                 [
                     "--output".to_owned(),
@@ -63,22 +59,11 @@ mod tests {
 
             let prepared = super::prepare(root.path(), &options).expect("select prebuilt inputs");
 
-            assert_eq!(
-                prepared.standard_library(),
-                root.path().join(standard_library)
-            );
+            assert_eq!(prepared.standard_library(), root.path().join(standard_library));
 
-            assert_eq!(
-                prepared.runtime(),
-                root.path().join("shared/runtime/bray-runtime.brayrt")
-            );
+            assert_eq!(prepared.runtime(), root.path().join("shared/runtime/bray-runtime.brayrt"));
 
-            assert_eq!(
-                std::fs::read_dir(root.path())
-                    .expect("checkout contents")
-                    .count(),
-                0
-            );
+            assert_eq!(std::fs::read_dir(root.path()).expect("checkout contents").count(), 0);
         }
     }
 }

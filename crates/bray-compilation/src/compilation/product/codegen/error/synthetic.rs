@@ -6,9 +6,7 @@ use crate::fact::FactQueryError;
 impl From<SyntheticLoweringError> for CodegenPreparationError {
     fn from(error: SyntheticLoweringError) -> Self {
         match error {
-            SyntheticLoweringError::SemanticValue(cause) => {
-                FactQueryError::SemanticValueStore(cause).into()
-            }
+            SyntheticLoweringError::SemanticValue(cause) => FactQueryError::SemanticValueStore(cause).into(),
             SyntheticLoweringError::ExactIntegerCapacity { minimum_bits } => {
                 Self::ExactIntegerCapacity { minimum_bits }
             }
@@ -30,9 +28,8 @@ mod tests {
 
     #[test]
     fn synthetic_capacity_failures_render_product_context() {
-        let error = CodegenPreparationError::from(SyntheticLoweringError::Capacity(
-            MirCapacityError::IdentityCapacityExceeded,
-        ));
+        let error =
+            CodegenPreparationError::from(SyntheticLoweringError::Capacity(MirCapacityError::IdentityCapacityExceeded));
 
         let failure = codegen_preparation_failure_kind(&error)
             .expect("fixture `codegen_preparation_failure_kind` call must succeed");
@@ -43,8 +40,7 @@ mod tests {
         )
         .expect("fixture product identity must be valid");
 
-        let diagnostic =
-            native_product_preparation_diagnostic(
+        let diagnostic = native_product_preparation_diagnostic(
             failure,
             &product,
             &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")

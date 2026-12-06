@@ -1,12 +1,9 @@
 use bray_runtime_abi::{
-    NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState,
-    NativeProductHostStatus, NativeRuntimeStatus, NativeStaticIdentity,
+    NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
+    NativeRuntimeStatus, NativeStaticIdentity,
 };
 
-#[expect(
-    unsafe_code,
-    reason = "the resident Bray provider owns product state and admitted static metadata"
-)]
+#[expect(unsafe_code, reason = "the resident Bray provider owns product state and admitted static metadata")]
 unsafe extern "C" {
     safe fn bray_runtime_product_host_control(
         product: usize,
@@ -35,9 +32,7 @@ fn host_failure(status: NativeRuntimeStatus) -> NativeProductHostObservation {
     NativeProductHostObservation::new(
         match status {
             NativeRuntimeStatus::IDENTITY_EXHAUSTED => NativeProductHostStatus::IDENTITY_EXHAUSTED,
-            NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE => {
-                NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE
-            }
+            NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE => NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE,
             _ => NativeProductHostStatus::RUNTIME_FAILURE,
         },
         NativeProductHostState::FAILED,
@@ -58,18 +53,9 @@ mod tests {
     #[test]
     fn transport_failures_preserve_specific_admission_causes() {
         for (native, expected) in [
-            (
-                NativeRuntimeStatus::IDENTITY_EXHAUSTED,
-                NativeProductHostStatus::IDENTITY_EXHAUSTED,
-            ),
-            (
-                NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE,
-                NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE,
-            ),
-            (
-                NativeRuntimeStatus::RUNTIME_FAILURE,
-                NativeProductHostStatus::RUNTIME_FAILURE,
-            ),
+            (NativeRuntimeStatus::IDENTITY_EXHAUSTED, NativeProductHostStatus::IDENTITY_EXHAUSTED),
+            (NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE, NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE),
+            (NativeRuntimeStatus::RUNTIME_FAILURE, NativeProductHostStatus::RUNTIME_FAILURE),
         ] {
             assert_eq!(super::host_failure(native).status(), expected);
         }

@@ -1,16 +1,13 @@
 use bray_syntax::{
-    CallableContractDeclarationSyntax, CallableContractDeclarationSyntaxBuilder,
-    CallableContractModifiersSyntax, SyntaxKind,
+    CallableContractDeclarationSyntax, CallableContractDeclarationSyntaxBuilder, CallableContractModifiersSyntax,
+    SyntaxKind,
 };
 
 use super::module::MODULE_ITEM_START_KINDS;
 use super::state::Parser;
 
-const CALLABLE_CONTRACT_DECLARATION_START_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::PublicKeyword,
-    SyntaxKind::InternalKeyword,
-    SyntaxKind::CallableKeyword,
-];
+const CALLABLE_CONTRACT_DECLARATION_START_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::CallableKeyword];
 
 const CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::WithKeyword,
@@ -20,16 +17,11 @@ const CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const CALLABLE_CONTRACT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] = [
-    SyntaxKind::SemicolonToken,
-    SyntaxKind::CloseBraceToken,
-    SyntaxKind::EndOfFileToken,
-];
+const CALLABLE_CONTRACT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] =
+    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
 
 impl Parser {
-    pub(super) fn parse_callable_contract_declaration(
-        &mut self,
-    ) -> CallableContractDeclarationSyntax {
+    pub(super) fn parse_callable_contract_declaration(&mut self) -> CallableContractDeclarationSyntax {
         let start = self.peek().full_range().start();
         let mut builder = CallableContractDeclarationSyntax::builder(self.syntax_source(), start);
 
@@ -63,16 +55,12 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_callable_contract_constraints(
-        &mut self,
-        builder: &mut CallableContractDeclarationSyntaxBuilder,
-    ) {
+    fn parse_callable_contract_constraints(&mut self, builder: &mut CallableContractDeclarationSyntaxBuilder) {
         self.parse_with_clauses(builder, Parser::at_callable_contract_constraint_boundary);
     }
 
     fn at_callable_contract_constraint_boundary(&mut self) -> bool {
-        self.at_any(&CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS)
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS) || self.at_any(&MODULE_ITEM_START_KINDS)
     }
 
     fn at_callable_contract_type_boundary(&mut self) -> bool {
@@ -119,9 +107,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .callable_contract_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.callable_contract_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable contract declaration: {declarations:?}");
@@ -129,23 +115,14 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "public callable Mapper = func(value: Int) -> Bool;"
-        );
+        assert_eq!(declaration.full_text(), "public callable Mapper = func(value: Int) -> Bool;");
 
         assert_eq!(
-            declaration
-                .callable_contract_modifiers()
-                .visibility_token()
-                .map(|token| token.kind()),
+            declaration.callable_contract_modifiers().visibility_token().map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
-        assert_eq!(
-            declaration.type_expression().full_text(),
-            "func(value: Int) -> Bool"
-        );
+        assert_eq!(declaration.type_expression().full_text(), "func(value: Int) -> Bool");
 
         assert_eq!(declaration.skipped_syntax().count(), 0);
 
@@ -160,9 +137,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let declarations = source_unit
-            .callable_contract_declarations()
-            .collect::<Vec<_>>();
+        let declarations = source_unit.callable_contract_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable contract declaration: {declarations:?}");
@@ -170,10 +145,7 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "callable Mapper<T> with(copyable) = func(value: T) -> Bool;"
-        );
+        assert_eq!(declaration.full_text(), "callable Mapper<T> with(copyable) = func(value: T) -> Bool;");
 
         let generic_parameter_list = match declaration.generic_parameter_list() {
             Some(list) => list,
@@ -185,10 +157,7 @@ mod tests {
         assert_eq!(declaration.with_clauses().count(), 1);
         assert_eq!(declaration.skipped_syntax().count(), 0);
 
-        assert_eq!(
-            declaration.type_expression().full_text(),
-            "func(value: T) -> Bool"
-        );
+        assert_eq!(declaration.type_expression().full_text(), "func(value: T) -> Bool");
 
         assert!(result.diagnostics().is_empty());
     }
@@ -206,10 +175,7 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let declarations = module
-            .module_body()
-            .callable_contract_declarations()
-            .collect::<Vec<_>>();
+        let declarations = module.module_body().callable_contract_declarations().collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one callable contract declaration: {declarations:?}");
@@ -217,15 +183,9 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(
-            declaration.full_text(),
-            "callable Mapper = func(value: Int); "
-        );
+        assert_eq!(declaration.full_text(), "callable Mapper = func(value: Int); ");
 
-        assert_eq!(
-            declaration.type_expression().full_text(),
-            "func(value: Int)"
-        );
+        assert_eq!(declaration.type_expression().full_text(), "func(value: Int)");
 
         assert!(result.diagnostics().is_empty());
     }
@@ -238,9 +198,7 @@ mod tests {
 
         let source_unit = &result.syntax_tree().root().source_units()[0];
 
-        let contracts = source_unit
-            .callable_contract_declarations()
-            .collect::<Vec<_>>();
+        let contracts = source_unit.callable_contract_declarations().collect::<Vec<_>>();
 
         let functions = source_unit.function_declarations().collect::<Vec<_>>();
 
@@ -258,9 +216,6 @@ mod tests {
         assert!(contract.semicolon_token().is_missing());
         assert_eq!(function.full_text(), "func main() {}");
 
-        assert_eq!(
-            parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken]
-        );
+        assert_eq!(parse_diagnostic_kinds(&result), [DiagnosticKind::SyntaxExpectedToken]);
     }
 }

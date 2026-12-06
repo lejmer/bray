@@ -1,31 +1,28 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundExpression, ConversionTarget, IndexTarget, OperatorTarget, SelectedCompoundAssignment,
-    SelectedConversion, SelectedOperation,
+    BoundExpression, ConversionTarget, IndexTarget, OperatorTarget, SelectedCompoundAssignment, SelectedConversion,
+    SelectedOperation,
 };
 use bray_checker::{CompilerKnownOperationEvidence, ImplementationSelectionEvidence};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallableParameterSignature, CallableSignature, CallableSignatureQuery,
-    CheckedConstraint, CheckedConstraintKind, GenericArgument, GenericParameterSymbolId,
-    ImplementationSelection, NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature,
-    SymbolQueryRequest, TraitConstraintDispatch, TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallableParameterSignature, CallableSignature, CallableSignatureQuery, CheckedConstraint,
+    CheckedConstraintKind, GenericArgument, GenericParameterSymbolId, ImplementationSelection, NamedTypeSymbolId,
+    ReceiverMode, ReceiverParameterSignature, SymbolQueryRequest, TraitConstraintDispatch, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
 use super::super::implementation::{
-    TypeValuedMemberResolution, callable_instance, implementation_callable_instance,
-    implementation_fulfillments, implementation_requirement, selected_type_valued_member,
+    TypeValuedMemberResolution, callable_instance, implementation_callable_instance, implementation_fulfillments,
+    implementation_requirement, selected_type_valued_member,
 };
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate};
-use super::query::{
-    expression_type, operation_contract_failure, symbol_contract_failure, unit_contract_failure,
-};
+use super::query::{expression_type, operation_contract_failure, symbol_contract_failure, unit_contract_failure};
 use super::signature::operation_callable_type;
 
 impl Compilation {
@@ -39,10 +36,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let expression = unit.view().expression(key.expression()).ok_or_else(|| {
-            operation_contract_failure(
-                key,
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-            )
+            operation_contract_failure(key, SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression))
         })?;
 
         let (operator, operands) = match expression {
@@ -62,15 +56,10 @@ impl Compilation {
             return Ok(None);
         };
 
-        let operand_types = operands
-            .iter()
-            .copied()
-            .map(|operand| expression_type(types, operand))
-            .collect::<Result<Vec<_>, _>>()?;
+        let operand_types =
+            operands.iter().copied().map(|operand| expression_type(types, operand)).collect::<Result<Vec<_>, _>>()?;
 
-        let Some((subject, arguments)) = operand_types
-            .split_first()
-            .map(|(subject, arguments)| (*subject, arguments))
+        let Some((subject, arguments)) = operand_types.split_first().map(|(subject, arguments)| (*subject, arguments))
         else {
             return Err(operation_contract_failure(
                 key,
@@ -85,15 +74,9 @@ impl Compilation {
         let candidate = self
             .trait_operation_candidate_data(
                 binding_context,
-                binding_context
-                    .symbols()
-                    .symbol_for_key(unit.key().declared_owner())
-                    .ok_or_else(|| {
-                        unit_contract_failure(
-                            unit.key(),
-                            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                        )
-                    })?,
+                binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
+                    unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+                })?,
                 role,
                 subject,
                 arguments,
@@ -150,14 +133,10 @@ impl Compilation {
 
         let assignment_type = expression_type(types, key.expression())?;
 
-        let operation_type = resolution
-            .result_type()
-            .expect("selected operator determines its result type");
+        let operation_type = resolution.result_type().expect("selected operator determines its result type");
 
-        let Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Operator {
-            target,
-            ..
-        })) = resolution.selection()
+        let Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Operator { target, .. })) =
+            resolution.selection()
         else {
             return Err(operation_contract_failure(
                 key,
@@ -196,25 +175,16 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
-        let contract = self
-            .available_compiler_known_symbols()
-            .operation_contract(role)
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    owner,
-                    SemanticQueryViolation::Missing(SemanticDataKind::OperationSelection),
-                )
-            })?;
+        let contract = self.available_compiler_known_symbols().operation_contract(role).ok_or_else(|| {
+            symbol_contract_failure(owner, SemanticQueryViolation::Missing(SemanticDataKind::OperationSelection))
+        })?;
 
-        let trait_symbol = binding_context
-            .symbols()
-            .trait_symbol(contract.trait_definition())
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    contract.trait_definition().into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let trait_symbol = binding_context.symbols().trait_symbol(contract.trait_definition()).ok_or_else(|| {
+            symbol_contract_failure(
+                contract.trait_definition().into(),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
 
         let parameters = trait_symbol
             .generic_type_parameters()
@@ -249,8 +219,7 @@ impl Compilation {
             ));
         };
 
-        let constraints =
-            super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
+        let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, diagnostics)?;
 
         if let Some((generic_owner, constraint)) = constraints.iter().find(|(_, constraint)| {
             matches!(
@@ -278,8 +247,7 @@ impl Compilation {
             );
         }
 
-        let selected =
-            self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+        let selected = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
 
         *diagnostics = diagnostics.merged(selected.diagnostics());
 
@@ -287,9 +255,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let instance = binding_context
-            .semantic_values()
-            .implementation_instance_data(*witness);
+        let instance = binding_context.semantic_values().implementation_instance_data(*witness);
 
         let fulfillments = implementation_fulfillments(binding_context, instance.definition())?;
 
@@ -308,25 +274,17 @@ impl Compilation {
             return Ok(None);
         };
 
-        let result_type = self.operation_expression_result_type(
-            binding_context,
-            role,
-            operation_result_type,
-            member.into(),
-        )?;
+        let result_type =
+            self.operation_expression_result_type(binding_context, role, operation_result_type, member.into())?;
 
         let callable_result_type =
             self.operation_callable_result_type(binding_context, operation, operation_result_type)?;
 
-        let trait_application = binding_context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
+        let trait_application =
+            binding_context.semantic_values().trait_application_data(requirement.trait_application());
 
-        let member_instance = callable_instance(
-            binding_context.semantic_values(),
-            member.into(),
-            [trait_application.substitution()],
-        )?;
+        let member_instance =
+            callable_instance(binding_context.semantic_values(), member.into(), [trait_application.substitution()])?;
 
         let Some(fulfillment_instance) = implementation_callable_instance(
             binding_context,
@@ -362,25 +320,21 @@ impl Compilation {
                 },
                 result_type,
             },
-            TraitOperation::Conversion(target) => {
-                SelectedOperation::Conversion(SelectedConversion::new(
-                    subject,
-                    target,
-                    ConversionTarget::Trait {
-                        member: member_instance,
-                        fulfillment: fulfillment_instance,
-                        requirement,
-                        witness: *witness,
-                    },
-                ))
-            }
+            TraitOperation::Conversion(target) => SelectedOperation::Conversion(SelectedConversion::new(
+                subject,
+                target,
+                ConversionTarget::Trait {
+                    member: member_instance,
+                    fulfillment: fulfillment_instance,
+                    requirement,
+                    witness: *witness,
+                },
+            )),
         };
 
         let receiver_mode = match operation {
             TraitOperation::Conversion(_) => ReceiverMode::Consuming,
-            TraitOperation::Operator(_) | TraitOperation::Index(BorrowKind::Shared) => {
-                ReceiverMode::Shared
-            }
+            TraitOperation::Operator(_) | TraitOperation::Index(BorrowKind::Shared) => ReceiverMode::Shared,
             TraitOperation::Index(BorrowKind::Mutable) => ReceiverMode::Mutable,
         };
 
@@ -394,8 +348,7 @@ impl Compilation {
             diagnostics,
         )?;
 
-        let evidence =
-            CompilerKnownOperationEvidence::new(role, requirement, member_instance, signature);
+        let evidence = CompilerKnownOperationEvidence::new(role, requirement, member_instance, signature);
 
         let key = binding_context
             .symbol_key(instance.definition().into_any())
@@ -411,13 +364,8 @@ impl Compilation {
         Ok(Some(TraitOperationCandidate {
             key: key.clone(),
             operation: selected_operation,
-            operand_types: std::iter::once(subject)
-                .chain(operand_types.iter().copied())
-                .collect(),
-            implementation_selection: Some(ImplementationSelectionEvidence::new(
-                requirement,
-                selected.value().clone(),
-            )),
+            operand_types: std::iter::once(subject).chain(operand_types.iter().copied()).collect(),
+            implementation_selection: Some(ImplementationSelectionEvidence::new(requirement, selected.value().clone())),
             compiler_known_operation: evidence,
         }))
     }
@@ -441,15 +389,10 @@ impl Compilation {
         dispatch: TraitConstraintDispatch,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
-        let application = binding_context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
+        let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
 
-        let member_instance = callable_instance(
-            binding_context.semantic_values(),
-            member.into(),
-            [application.substitution()],
-        )?;
+        let member_instance =
+            callable_instance(binding_context.semantic_values(), member.into(), [application.substitution()])?;
 
         let operation_result_type = match operation {
             TraitOperation::Conversion(target) => target,
@@ -463,19 +406,12 @@ impl Compilation {
                     diagnostics,
                 )?
                 .ok_or_else(|| {
-                    symbol_contract_failure(
-                        member.into(),
-                        SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    )
+                    symbol_contract_failure(member.into(), SemanticQueryViolation::Missing(SemanticDataKind::Type))
                 })?,
         };
 
-        let result_type = self.operation_expression_result_type(
-            binding_context,
-            role,
-            operation_result_type,
-            member.into(),
-        )?;
+        let result_type =
+            self.operation_expression_result_type(binding_context, role, operation_result_type, member.into())?;
 
         let callable_result_type =
             self.operation_callable_result_type(binding_context, operation, operation_result_type)?;
@@ -499,24 +435,16 @@ impl Compilation {
                 },
                 result_type,
             },
-            TraitOperation::Conversion(target) => {
-                SelectedOperation::Conversion(SelectedConversion::new(
-                    subject,
-                    target,
-                    ConversionTarget::TraitConstraint {
-                        member: member_instance,
-                        requirement,
-                        dispatch,
-                    },
-                ))
-            }
+            TraitOperation::Conversion(target) => SelectedOperation::Conversion(SelectedConversion::new(
+                subject,
+                target,
+                ConversionTarget::TraitConstraint { member: member_instance, requirement, dispatch },
+            )),
         };
 
         let receiver_mode = match operation {
             TraitOperation::Conversion(_) => ReceiverMode::Consuming,
-            TraitOperation::Operator(_) | TraitOperation::Index(BorrowKind::Shared) => {
-                ReceiverMode::Shared
-            }
+            TraitOperation::Operator(_) | TraitOperation::Index(BorrowKind::Shared) => ReceiverMode::Shared,
             TraitOperation::Index(BorrowKind::Mutable) => ReceiverMode::Mutable,
         };
 
@@ -530,25 +458,16 @@ impl Compilation {
             diagnostics,
         )?;
 
-        let evidence =
-            CompilerKnownOperationEvidence::new(role, requirement, member_instance, signature);
+        let evidence = CompilerKnownOperationEvidence::new(role, requirement, member_instance, signature);
 
-        let key = binding_context
-            .symbol_key(member.into())
-            .map_err(binding_query_error)?
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    member.into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
+        let key = binding_context.symbol_key(member.into()).map_err(binding_query_error)?.ok_or_else(|| {
+            symbol_contract_failure(member.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+        })?;
 
         Ok(Some(TraitOperationCandidate {
             key: key.clone(),
             operation: selected_operation,
-            operand_types: std::iter::once(subject)
-                .chain(operand_types.iter().copied())
-                .collect(),
+            operand_types: std::iter::once(subject).chain(operand_types.iter().copied()).collect(),
             implementation_selection: None,
             compiler_known_operation: evidence,
         }))
@@ -566,16 +485,11 @@ impl Compilation {
         if let Some(member) = contract.result_type_member() {
             let projection = binding_context
                 .semantic_values()
-                .intern_type(TypeData::TypeValuedMemberProjection {
-                    subject,
-                    application,
-                    member,
-                })
+                .intern_type(TypeData::TypeValuedMemberProjection { subject, application, member })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let checker =
-                crate::compilation::checker::CompilationCheckerContext::new(*binding_context)
-                    .with_type_constraints(constraints);
+            let checker = crate::compilation::checker::CompilationCheckerContext::new(*binding_context)
+                .with_type_constraints(constraints);
 
             return bray_checker::normalize_type_valued_members(&checker, projection, diagnostics)
                 .map(Some)
@@ -583,11 +497,7 @@ impl Compilation {
         }
 
         if let Some(definition) = contract.fixed_callable_result_type() {
-            return super::super::substitution::named_type(
-                binding_context.semantic_values(),
-                definition,
-            )
-            .map(Some);
+            return super::super::substitution::named_type(binding_context.semantic_values(), definition).map(Some);
         }
 
         if contract.role() == bray_compiler_known::CompilerKnownOperationRole::Equality {
@@ -612,26 +522,15 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TypeId>, FactQueryError> {
         if let Some(member) = contract.result_type_member() {
-            return match selected_type_valued_member(
-                binding_context,
-                substitution,
-                fulfillments,
-                member,
-                diagnostics,
-            )? {
+            return match selected_type_valued_member(binding_context, substitution, fulfillments, member, diagnostics)?
+            {
                 TypeValuedMemberResolution::Resolved(ty) => Ok(Some(ty)),
-                TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => {
-                    Ok(None)
-                }
+                TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => Ok(None),
             };
         }
 
         if let Some(definition) = contract.fixed_callable_result_type() {
-            return super::super::substitution::named_type(
-                binding_context.semantic_values(),
-                definition,
-            )
-            .map(Some);
+            return super::super::substitution::named_type(binding_context.semantic_values(), definition).map(Some);
         }
 
         if contract.role() == bray_compiler_known::CompilerKnownOperationRole::Equality {
@@ -656,17 +555,9 @@ impl Compilation {
         let definition = self
             .available_compiler_known_symbols()
             .representation_symbol::<bray_symbols::StructSymbolId>(role)
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    subject,
-                    SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                )
-            })?;
+            .ok_or_else(|| symbol_contract_failure(subject, SemanticQueryViolation::Missing(SemanticDataKind::Type)))?;
 
-        super::super::substitution::named_type(
-            binding_context.semantic_values(),
-            NamedTypeSymbolId::Struct(definition),
-        )
+        super::super::substitution::named_type(binding_context.semantic_values(), NamedTypeSymbolId::Struct(definition))
     }
 
     fn operation_expression_result_type(
@@ -699,10 +590,7 @@ impl Compilation {
 
         binding_context
             .semantic_values()
-            .intern_type(TypeData::Borrow {
-                kind,
-                target: result,
-            })
+            .intern_type(TypeData::Borrow { kind, target: result })
             .map_err(FactQueryError::SemanticValueStore)
     }
 
@@ -721,9 +609,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<CallableSignature, FactQueryError> {
         let template = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(
-                member.into(),
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member.into()))
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(template.diagnostics());
@@ -768,11 +654,7 @@ impl Compilation {
 
         Ok(CallableSignature::new(
             callable_type,
-            Some(ReceiverParameterSignature::new(
-                receiver_parameter,
-                receiver,
-                receiver_mode,
-            )),
+            Some(ReceiverParameterSignature::new(receiver_parameter, receiver, receiver_mode)),
             parameters,
             result,
         )

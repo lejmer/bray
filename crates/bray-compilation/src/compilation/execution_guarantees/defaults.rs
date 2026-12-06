@@ -20,13 +20,10 @@ impl Compilation {
             .defaults()
             .iter()
             .map(|provider| {
-                let summary = binder::default_result_dependencies(&context, *provider)
-                    .map_err(binder::binding_query_error)?;
+                let summary =
+                    binder::default_result_dependencies(&context, *provider).map_err(binder::binding_query_error)?;
 
-                Ok((
-                    ResultDependencyOwner::Declaration(provider.symbol()),
-                    summary,
-                ))
+                Ok((ResultDependencyOwner::Declaration(provider.symbol()), summary))
             })
             .collect()
     }

@@ -1,6 +1,6 @@
 use crate::test_support::{
-    compilation, source_callable_body_key, source_function_body_key,
-    source_trait_callable_fulfillment_body_key, source_type_callable_member_body_key,
+    compilation, source_callable_body_key, source_function_body_key, source_trait_callable_fulfillment_body_key,
+    source_type_callable_member_body_key,
 };
 use bray_bound_tree::SemanticSelection;
 use bray_diagnostics::DiagnosticKind;
@@ -34,11 +34,7 @@ fn successive_returned_views_retain_their_own_borrow_capabilities() {
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "probe");
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 
     assert!(lowered.value().is_some());
 }
@@ -71,11 +67,7 @@ fn mutable_receiver_authority_reaches_mutable_projected_fields() {
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("method selection must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
     assert!(selections.value().entries().iter().any(|entry| {
         matches!(
@@ -190,31 +182,18 @@ func run(pos counter: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("call reborrow flow");
+        let flow = compilation.storage_flow(key.clone()).expect("call reborrow flow");
 
-        assert!(
-            !flow.diagnostics().has_errors(),
-            "{body}: {:?}",
-            flow.diagnostics()
-        );
+        assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
 
-        let lowered = compilation
-            .lowered_unit(key)
-            .expect("call reborrow lowering");
+        let lowered = compilation.lowered_unit(key).expect("call reborrow lowering");
 
-        assert!(
-            !lowered.diagnostics().has_errors(),
-            "{body}: {:?}",
-            lowered.diagnostics()
-        );
+        assert!(!lowered.diagnostics().has_errors(), "{body}: {:?}", lowered.diagnostics());
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        let values = compilation
-            .semantic_value_store()
-            .expect("fixture compilation must provide its semantic value store");
+        let values =
+            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
 
         for operation in mir.operations() {
             let bray_ir::MirOperationKind::Borrow { place, .. } = operation.kind() else {
@@ -222,11 +201,7 @@ func run(pos counter: &mut Counter)
             };
 
             let result = mir
-                .value(
-                    operation
-                        .result()
-                        .expect("fixture `result` call must succeed"),
-                )
+                .value(operation.result().expect("fixture `result` call must succeed"))
                 .expect("fixture `value` call must succeed");
 
             let ty = values.type_data(result.ty());
@@ -305,9 +280,7 @@ func run(pos counter: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation
-            .storage_flow(key)
-            .unwrap_or_else(|error| panic!("{body}: {error:?}"));
+        let flow = compilation.storage_flow(key).unwrap_or_else(|error| panic!("{body}: {error:?}"));
 
         assert_goal_state_diagnostic_kind(flow.diagnostics(), expected);
     }
@@ -357,14 +330,9 @@ func run(pos counter: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation
-            .storage_flow(key)
-            .expect("overlapping argument flow");
+        let flow = compilation.storage_flow(key).expect("overlapping argument flow");
 
-        assert_goal_state_diagnostic_kind(
-            flow.diagnostics(),
-            DiagnosticKind::CheckingConflictingBorrow,
-        );
+        assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
     }
 }
 
@@ -422,29 +390,17 @@ func pair(pos first: &mut Counter, pos second: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("field reborrow flow");
+        let flow = compilation.storage_flow(key.clone()).expect("field reborrow flow");
 
         if let Some(expected) = expected {
             assert!(flow.diagnostics().has_errors(), "{body}");
             assert_goal_state_diagnostic_kind(flow.diagnostics(), expected);
         } else {
-            assert!(
-                !flow.diagnostics().has_errors(),
-                "{body}: {:?}",
-                flow.diagnostics()
-            );
+            assert!(!flow.diagnostics().has_errors(), "{body}: {:?}", flow.diagnostics());
 
-            let lowered = compilation
-                .lowered_unit(key)
-                .expect("disjoint field reborrows lower");
+            let lowered = compilation.lowered_unit(key).expect("disjoint field reborrows lower");
 
-            assert!(
-                !lowered.diagnostics().has_errors(),
-                "{body}: {:?}",
-                lowered.diagnostics()
-            );
+            assert!(!lowered.diagnostics().has_errors(), "{body}: {:?}", lowered.diagnostics());
         }
     }
 }
@@ -470,21 +426,12 @@ fn mutable_borrow_receivers_reborrow_for_mutable_methods() {
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("borrowed receiver selection must publish: {error:?}"));
 
-    assert!(
-        selections.diagnostics().is_empty(),
-        "{:?}",
-        selections.diagnostics()
-    );
+    assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .unwrap_or_else(|error| panic!("borrowed receiver call must lower: {error:?}"));
+    let lowered =
+        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrowed receiver call must lower: {error:?}"));
 
-    assert!(
-        lowered.diagnostics().is_empty(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }
 
 #[test]
@@ -554,10 +501,7 @@ fn explicit_receiver_loans_are_reused_and_still_cover_argument_evaluation() {
 
             assert!(lowered.value().is_some(), "{lowered:#?}");
         } else {
-            assert_goal_state_diagnostic_kind(
-                diagnostics,
-                DiagnosticKind::CheckingConflictingBorrow,
-            );
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
         }
     }
 }

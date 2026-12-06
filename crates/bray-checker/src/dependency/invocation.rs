@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_symbols::{
-    DependencyContractTemplateData, DependencyEffectInvocation, DependencyMutationKind,
-    DependencyProjection, DependencyStorageEffect as Effect, DependencySubject,
+    DependencyContractTemplateData, DependencyEffectInvocation, DependencyMutationKind, DependencyProjection,
+    DependencyStorageEffect as Effect, DependencySubject,
 };
 
 use super::parameters::ResultKey;
@@ -25,16 +25,23 @@ pub(super) fn resolve<C: CheckerRequestContext + ?Sized>(
         return Ok(template);
     }
 
-    let mut resolver = Resolver { request, active: BTreeSet::new(), resolved: BTreeMap::new() };
+    let mut resolver = Resolver {
+        request,
+        active: BTreeSet::new(),
+        resolved: BTreeMap::new(),
+    };
 
     template.try_flat_map_effects(|effect| {
         let resolved = resolver.effect(effect)?;
 
         Ok(if recursive {
-            resolved.into_iter().flat_map(|effect| match effect {
-                Effect::Invocation(_) => Effect::opaque_call().to_vec(),
-                effect => vec![effect],
-            }).collect()
+            resolved
+                .into_iter()
+                .flat_map(|effect| match effect {
+                    Effect::Invocation(_) => Effect::opaque_call().to_vec(),
+                    effect => vec![effect],
+                })
+                .collect()
         } else {
             resolved
         })
@@ -59,7 +66,9 @@ impl<C: CheckerRequestContext + ?Sized> Resolver<'_, C> {
 
         let request = self.request;
 
-        let Some((selected, context, _)) = request.context().witness_callable(invocation.callable, invocation.requirement, &[])? else {
+        let Some((selected, context, _)) =
+            request.context().witness_callable(invocation.callable, invocation.requirement, &[])?
+        else {
             return Ok(match super::witness::built_in_operation(request, invocation.requirement) {
                 // A built-in operation only reads its operands.
                 Some(_) => Vec::new(),
@@ -120,12 +129,23 @@ fn bind(effect: &Effect, inputs: &InvocationInputs) -> Vec<Effect> {
             vec![effect.clone()]
         }
         // Discharge facts describe cells of the callee's admitted inputs, not the caller's.
-        Effect::OrderedRetirement { retirement, .. } => bind(retirement, inputs).into_iter().map(Effect::into_region).collect(),
-        Effect::Direct { subject, .. } | Effect::Indirect { reference: subject, .. } if subject.subject_root().is_static() => {
+        Effect::OrderedRetirement { retirement, .. } => {
+            bind(retirement, inputs).into_iter().map(Effect::into_region).collect()
+        }
+        Effect::Direct { subject, .. } | Effect::Indirect { reference: subject, .. }
+            if subject.subject_root().is_static() =>
+        {
             vec![effect.clone()]
         }
         Effect::Direct { kind, .. } => opaque(*kind),
-        Effect::Indirect { addressed, reference, reads, projections, kind, access_type } => {
+        Effect::Indirect {
+            addressed,
+            reference,
+            reads,
+            projections,
+            kind,
+            access_type,
+        } => {
             let Some(routes) = routes(reference, inputs) else {
                 return opaque(*kind);
             };
@@ -138,24 +158,39 @@ fn bind(effect: &Effect, inputs: &InvocationInputs) -> Vec<Effect> {
                 projection => *projection,
             });
 
-            routes.iter().map(|route| {
-                let Effect::Indirect { addressed: reached, reference: source, reads: prefix_reads, projections: prefix, .. } = route else {
-                    panic!("a pending invocation binds its inputs through indirect routes: {route:?}");
-                };
+            routes
+                .iter()
+                .map(|route| {
+                    let Effect::Indirect {
+                        addressed: reached,
+                        reference: source,
+                        reads: prefix_reads,
+                        projections: prefix,
+                        ..
+                    } = route
+                    else {
+                        panic!("a pending invocation binds its inputs through indirect routes: {route:?}");
+                    };
 
-                let offset = u32::try_from(prefix.len()).expect("a checked projection path fits its read positions");
+                    let offset =
+                        u32::try_from(prefix.len()).expect("a checked projection path fits its read positions");
 
-                let bound = Effect::Indirect {
-                    addressed: *addressed && *reached && exact,
-                    reference: source.clone(),
-                    reads: prefix_reads.iter().copied().chain(reads.iter().map(|read| read + offset)).collect(),
-                    projections: prefix.iter().copied().chain(projections.clone()).collect(),
-                    kind: *kind,
-                    access_type: *access_type,
-                };
+                    let bound = Effect::Indirect {
+                        addressed: *addressed && *reached && exact,
+                        reference: source.clone(),
+                        reads: prefix_reads.iter().copied().chain(reads.iter().map(|read| read + offset)).collect(),
+                        projections: prefix.iter().copied().chain(projections.clone()).collect(),
+                        kind: *kind,
+                        access_type: *access_type,
+                    };
 
-                if *addressed && *reached && exact { bound } else { bound.into_region() }
-            }).collect()
+                    if *addressed && *reached && exact {
+                        bound
+                    } else {
+                        bound.into_region()
+                    }
+                })
+                .collect()
         }
         Effect::Invocation(nested) => {
             let mut rebound = Vec::with_capacity(nested.inputs.len());
@@ -193,15 +228,27 @@ fn routes<'a>(reference: &DependencySubject, inputs: &'a InvocationInputs) -> Op
         return None;
     }
 
-    inputs.iter().find(|(root, _)| root == reference).map(|(_, routes)| routes.as_ref()).filter(|routes| !routes.is_empty())
+    inputs
+        .iter()
+        .find(|(root, _)| root == reference)
+        .map(|(_, routes)| routes.as_ref())
+        .filter(|routes| !routes.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
     use super::bind;
-    use bray_symbols::{DependencyMutationKind, DependencyProjection, DependencyStorageEffect as Effect, DependencySubject, DependencySubjectRoot, SymbolOrdinal};
+    use bray_symbols::{
+        DependencyMutationKind, DependencyProjection, DependencyStorageEffect as Effect, DependencySubject,
+        DependencySubjectRoot, SymbolOrdinal,
+    };
 
-    fn indirect(reference: DependencySubject, reads: &[u32], projections: &[DependencyProjection], kind: DependencyMutationKind) -> Effect {
+    fn indirect(
+        reference: DependencySubject,
+        reads: &[u32],
+        projections: &[DependencyProjection],
+        kind: DependencyMutationKind,
+    ) -> Effect {
         Effect::Indirect {
             addressed: true,
             reference,
@@ -217,20 +264,26 @@ mod tests {
         let receiver = DependencySubject::root(DependencySubjectRoot::Receiver);
         let parameter = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
-        let route = indirect(parameter.clone(), &[], &[DependencyProjection::AnyElement], DependencyMutationKind::Write)
-            .into_region();
+        let route =
+            indirect(parameter.clone(), &[], &[DependencyProjection::AnyElement], DependencyMutationKind::Write)
+                .into_region();
 
         let inputs = [(receiver.clone(), [route].into())];
-        let escape = indirect(receiver.clone(), &[0], &[DependencyProjection::OwnedTarget], DependencyMutationKind::Escape);
 
-        assert_eq!(bind(&escape, &inputs), [Effect::Indirect {
-            addressed: false,
-            reference: parameter,
-            reads: [1].into(),
-            projections: [DependencyProjection::AnyElement, DependencyProjection::OwnedTarget].into(),
-            kind: DependencyMutationKind::Escape,
-            access_type: None,
-        }]);
+        let escape =
+            indirect(receiver.clone(), &[0], &[DependencyProjection::OwnedTarget], DependencyMutationKind::Escape);
+
+        assert_eq!(
+            bind(&escape, &inputs),
+            [Effect::Indirect {
+                addressed: false,
+                reference: parameter,
+                reads: [1].into(),
+                projections: [DependencyProjection::AnyElement, DependencyProjection::OwnedTarget].into(),
+                kind: DependencyMutationKind::Escape,
+                access_type: None,
+            }]
+        );
 
         let unbound = indirect(receiver, &[], &[DependencyProjection::OwnedTarget], DependencyMutationKind::Escape);
         let other = [(DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1))), [].into())];

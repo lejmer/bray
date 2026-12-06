@@ -2,9 +2,9 @@ use super::encoding::{OrderKey, integer, real, sequence};
 use super::values::OrderEncoder;
 use crate::compilation::CodegenPreparationError;
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId,
-    ImplementationInstanceId, ImplementationRequirementKey, IntegerConstant, RealConstantBits,
-    SemanticValue, SemanticVisitor, StaticReferenceId, SymbolIds, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationRequirementKey, IntegerConstant, RealConstantBits, SemanticValue, SemanticVisitor, StaticReferenceId,
+    SymbolIds, TypeId,
 };
 
 impl OrderEncoder<'_, '_> {
@@ -13,10 +13,7 @@ impl OrderEncoder<'_, '_> {
         &self,
         values: &[T],
     ) -> Result<OrderKey, CodegenPreparationError> {
-        let mut keys = values
-            .iter()
-            .map(|value| self.value(value))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut keys = values.iter().map(|value| self.value(value)).collect::<Result<Vec<_>, _>>()?;
 
         keys.sort_unstable();
 

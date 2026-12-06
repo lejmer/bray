@@ -17,21 +17,13 @@ pub(crate) fn claim_storage<'context>(
     let context = types.context();
     let pointer = context.ptr_type(AddressSpace::default());
 
-    let descriptor = crate::mapping::cleanup::descriptors(
-        module,
-        builder,
-        std::slice::from_ref(requirement),
-        types,
-    )?;
+    let descriptor = crate::mapping::cleanup::descriptors(module, builder, std::slice::from_ref(requirement), types)?;
 
     let lease_type = crate::mapping::cleanup::lease_type(context, types.target());
 
-    let lease =
-        crate::translation::allocate_temporary(context, builder, lease_type, "incident.lease")?;
+    let lease = crate::translation::allocate_temporary(context, builder, lease_type, "incident.lease")?;
 
-    builder
-        .build_store(lease, lease_type.const_zero())
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(lease, lease_type.const_zero()).map_err(CodegenFailure::backend_library)?;
 
     let claim = crate::native::declare_runtime_function(
         module,
@@ -40,9 +32,7 @@ pub(crate) fn claim_storage<'context>(
         bray_runtime_interface::RuntimeAbiRole::CleanupStorageClaim,
     )?;
 
-    builder
-        .build_call(claim, &[descriptor.into(), lease.into()], "")
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_call(claim, &[descriptor.into(), lease.into()], "").map_err(CodegenFailure::backend_library)?;
 
     let backing = builder
         .build_load(lease_type, lease, "incident.backing")
@@ -54,9 +44,8 @@ pub(crate) fn claim_storage<'context>(
         .map_err(CodegenFailure::backend_library)?
         .into_int_value();
 
-    let payload = builder
-        .build_int_to_ptr(address, pointer, "incident.payload")
-        .map_err(CodegenFailure::backend_library)?;
+    let payload =
+        builder.build_int_to_ptr(address, pointer, "incident.payload").map_err(CodegenFailure::backend_library)?;
 
     Ok((backing, payload))
 }
@@ -78,40 +67,24 @@ pub(crate) fn declare_reporter<'context>(
         module,
         name,
         "incident.report",
-        context.i32_type().fn_type(
-            &[
-                usize.into(),
-                context.ptr_type(AddressSpace::default()).into(),
-            ],
-            false,
-        ),
+        context.i32_type().fn_type(&[usize.into(), context.ptr_type(AddressSpace::default()).into()], false),
         types.target(),
     );
 
     let builder = context.create_builder();
 
-    let entry = callback
-        .get_first_basic_block()
-        .expect("incident reporter has an entry block");
+    let entry = callback.get_first_basic_block().expect("incident reporter has an entry block");
 
     builder.position_at_end(entry);
 
-    let outcome = callback
-        .get_nth_param(1)
-        .expect("incident reporter receives its outcome")
-        .into_pointer_value();
+    let outcome = callback.get_nth_param(1).expect("incident reporter receives its outcome").into_pointer_value();
 
     builder
-        .build_store(
-            outcome,
-            crate::native::run_outcome_type(context, types.target()).const_zero(),
-        )
+        .build_store(outcome, crate::native::run_outcome_type(context, types.target()).const_zero())
         .map_err(CodegenFailure::backend_library)?;
 
     // Source reports the descriptor identity. No checked value formatter is selected.
-    builder
-        .build_return(Some(&context.i32_type().const_zero()))
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(Some(&context.i32_type().const_zero())).map_err(CodegenFailure::backend_library)?;
 
     Ok(callback)
 }
@@ -138,22 +111,16 @@ pub(crate) fn declare_destroyer<'context>(
         module,
         &name,
         "incident.destroy",
-        context
-            .void_type()
-            .fn_type(&[pointer.into(), pointer.into(), pointer.into()], false),
+        context.void_type().fn_type(&[pointer.into(), pointer.into(), pointer.into()], false),
         types.target(),
     );
 
     let builder = context.create_builder();
 
-    let entry = callback
-        .get_first_basic_block()
-        .expect("incident destruction requires its checked cleanup mapping");
+    let entry = callback.get_first_basic_block().expect("incident destruction requires its checked cleanup mapping");
 
-    let incident = callback
-        .get_first_param()
-        .expect("incident destructor receives its owned transport")
-        .into_pointer_value();
+    let incident =
+        callback.get_first_param().expect("incident destructor receives its owned transport").into_pointer_value();
 
     builder.position_at_end(entry);
 
@@ -172,14 +139,11 @@ pub(crate) fn declare_destroyer<'context>(
         .build_struct_gep(incident_type, incident, 5, "incident.backing")
         .map_err(CodegenFailure::backend_library)?;
 
-    let payload_pointer = builder
-        .build_int_to_ptr(payload, pointer, "incident.pointer")
-        .map_err(CodegenFailure::backend_library)?;
+    let payload_pointer =
+        builder.build_int_to_ptr(payload, pointer, "incident.pointer").map_err(CodegenFailure::backend_library)?;
 
-    let destruction_outcome = callback
-        .get_nth_param(1)
-        .expect("incident destructor receives its destruction outcome")
-        .into_pointer_value();
+    let destruction_outcome =
+        callback.get_nth_param(1).expect("incident destructor receives its destruction outcome").into_pointer_value();
 
     let release_outcome = callback
         .get_nth_param(2)
@@ -190,10 +154,7 @@ pub(crate) fn declare_destroyer<'context>(
     // may leave its failure context untouched, and backing release returns a status.
     for outcome in [destruction_outcome, release_outcome] {
         builder
-            .build_store(
-                outcome,
-                crate::native::run_outcome_type(context, types.target()).const_zero(),
-            )
+            .build_store(outcome, crate::native::run_outcome_type(context, types.target()).const_zero())
             .map_err(CodegenFailure::backend_library)?;
     }
 
@@ -204,20 +165,11 @@ pub(crate) fn declare_destroyer<'context>(
 
         let mut arguments = vec![payload_pointer.into()];
 
-        if role
-            == bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Dynamic,
-            )
-        {
+        if role == bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic) {
             arguments.push(context.bool_type().const_int(1, false).into());
         }
 
-        let collection = crate::mapping::cleanup::begin_collection(
-            module,
-            &builder,
-            destruction_outcome,
-            types,
-        )?;
+        let collection = crate::mapping::cleanup::begin_collection(module, &builder, destruction_outcome, types)?;
 
         arguments.extend(collection.map(inkwell::values::BasicMetadataValueEnum::from));
 
@@ -250,20 +202,13 @@ pub(crate) fn declare_destroyer<'context>(
         .into_int_value();
 
     let valid = builder
-        .build_int_compare(
-            IntPredicate::EQ,
-            status,
-            context.i32_type().const_zero(),
-            "incident.backing.valid",
-        )
+        .build_int_compare(IntPredicate::EQ, status, context.i32_type().const_zero(), "incident.backing.valid")
         .map_err(CodegenFailure::backend_library)?;
 
     let completed = context.append_basic_block(callback, "incident.released");
     let invalid = context.append_basic_block(callback, "incident.invalid.lease");
 
-    builder
-        .build_conditional_branch(valid, completed, invalid)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_conditional_branch(valid, completed, invalid).map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(invalid);
 
@@ -272,20 +217,13 @@ pub(crate) fn declare_destroyer<'context>(
         .get_declaration(module, &[])
         .expect("trap is not overloaded");
 
-    builder
-        .build_call(trap, &[], "")
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_call(trap, &[], "").map_err(CodegenFailure::backend_library)?;
 
-    builder
-        .build_unreachable()
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_unreachable().map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(completed);
 
-    if types
-        .mappings()
-        .product_host()
-        .is_some_and(bray_codegen::CodegenProductHostMapping::requires_provider_reference)
+    if types.mappings().product_host().is_some_and(bray_codegen::CodegenProductHostMapping::requires_provider_reference)
     {
         let provider = builder
             .build_struct_gep(incident_type, incident, 6, "incident.provider")
@@ -298,14 +236,10 @@ pub(crate) fn declare_destroyer<'context>(
             bray_runtime_interface::RuntimeAbiRole::ProviderReferenceRelease,
         )?;
 
-        builder
-            .build_call(release_provider, &[provider.into()], "")
-            .map_err(CodegenFailure::backend_library)?;
+        builder.build_call(release_provider, &[provider.into()], "").map_err(CodegenFailure::backend_library)?;
     }
 
-    builder
-        .build_return(None)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     Ok(callback)
 }
@@ -326,9 +260,8 @@ pub(crate) fn record_value<'context>(
 
     let (backing, payload) = storage;
 
-    let address = builder
-        .build_ptr_to_int(payload, usize, "incident.address")
-        .map_err(CodegenFailure::backend_library)?;
+    let address =
+        builder.build_ptr_to_int(payload, usize, "incident.address").map_err(CodegenFailure::backend_library)?;
 
     let provider = super::provider::acquire(module, builder, types)?;
 

@@ -41,20 +41,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let root_type = self.pointer_integer_type();
             let root_storage = self.allocate_temporary(root_type, "root.handle")?;
 
-            llvm(
-                self.builder
-                    .build_store(root_storage, root_type.const_zero()),
-            )?;
+            llvm(self.builder.build_store(root_storage, root_type.const_zero()))?;
 
             let backing = self.admit_root_frame(root, outcome)?;
 
-            let admission = llvm(
-                self.builder
-                    .build_load(outcome_type, outcome, "root.admission"),
-            )?;
+            let admission = llvm(self.builder.build_load(outcome_type, outcome, "root.admission"))?;
 
-            let (state, _) =
-                crate::translation::unit::support::native_run_outcome(&self.builder, admission)?;
+            let (state, _) = crate::translation::unit::support::native_run_outcome(&self.builder, admission)?;
 
             let admitted = crate::translation::unit::support::native_run_state_is(
                 &self.builder,
@@ -66,26 +59,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let construct = context.append_basic_block(self.function, "root.construct");
             let joined = context.append_basic_block(self.function, "root.admission.finished");
 
-            llvm(
-                self.builder
-                    .build_conditional_branch(admitted, construct, joined),
-            )?;
+            llvm(self.builder.build_conditional_branch(admitted, construct, joined))?;
 
             self.builder.position_at_end(construct);
 
             let start = self.start_admitted_root(root, runtime, backing, outcome)?;
 
-            let status =
-                crate::translation::unit::support::extract_value(&self.builder, start.into(), 0)?;
+            let status = crate::translation::unit::support::extract_value(&self.builder, start.into(), 0)?;
 
-            let status =
-                int_value(status).expect("root-start results must contain an integer status");
+            let status = int_value(status).expect("root-start results must contain an integer status");
 
-            let root =
-                crate::translation::unit::support::extract_value(&self.builder, start.into(), 1)?;
+            let root = crate::translation::unit::support::extract_value(&self.builder, start.into(), 1)?;
 
-            let root =
-                int_value(root).expect("root-start results must contain an integer root handle");
+            let root = int_value(root).expect("root-start results must contain an integer root handle");
 
             let started = llvm(self.builder.build_int_compare(
                 IntPredicate::EQ,
@@ -94,12 +80,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 "root.started",
             ))?;
 
-            let root = llvm(self.builder.build_select(
-                started,
-                root,
-                root.get_type().const_zero(),
-                "root.handle",
-            ))?;
+            let root = llvm(self.builder.build_select(started, root, root.get_type().const_zero(), "root.handle"))?;
 
             llvm(self.builder.build_store(root_storage, root))?;
 
@@ -108,24 +89,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 &self.builder,
                 self.request.target(),
                 bray_runtime_abi::NativeRunState::RUNTIME_FAILURE,
-                Some(llvm(self.builder.build_int_cast(
-                    status,
-                    root_type,
-                    "root.failure.status",
-                ))?),
+                Some(llvm(self.builder.build_int_cast(status, root_type, "root.failure.status"))?),
                 None,
             )?;
 
             // Observation replaces this only for a successfully started root. Failed
             // admission retains its original outcome and still reaches host teardown.
-            let previous = llvm(self.builder.build_load(
-                outcome_type,
-                outcome,
-                "root.start.outcome",
-            ))?;
+            let previous = llvm(self.builder.build_load(outcome_type, outcome, "root.start.outcome"))?;
 
-            let (state, _) =
-                crate::translation::unit::support::native_run_outcome(&self.builder, previous)?;
+            let (state, _) = crate::translation::unit::support::native_run_outcome(&self.builder, previous)?;
 
             let detailed = crate::translation::unit::support::native_run_state_is(
                 &self.builder,
@@ -136,27 +108,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             let generic = context.append_basic_block(self.function, "root.start.failure");
 
-            llvm(
-                self.builder
-                    .build_conditional_branch(detailed, joined, generic),
-            )?;
+            llvm(self.builder.build_conditional_branch(detailed, joined, generic))?;
 
             self.builder.position_at_end(generic);
             llvm(self.builder.build_store(outcome, failure))?;
             llvm(self.builder.build_unconditional_branch(joined))?;
             self.builder.position_at_end(joined);
 
-            self.host_root = Some(llvm(self.builder.build_load(
-                root_type,
-                root_storage,
-                "root.handle.value",
-            ))?);
+            self.host_root = Some(llvm(self.builder.build_load(root_type, root_storage, "root.handle.value"))?);
 
-            self.host_result = Some(llvm(self.builder.build_load(
-                outcome_type,
-                outcome,
-                "root.initial.outcome",
-            ))?);
+            self.host_result = Some(llvm(self.builder.build_load(outcome_type, outcome, "root.initial.outcome"))?);
 
             return Ok(None);
         }
@@ -187,12 +148,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let context = crate::translation::unit::support::extract_value(&self.builder, inactive, 0)?;
 
-        let context =
-            pointer_value(context).expect("inactive root frames must contain a pointer context");
+        let context = pointer_value(context).expect("inactive root frames must contain a pointer context");
 
         let descriptor =
-            crate::translation::unit::support::extract_value(&self.builder, inactive, 1)?
-                .into_pointer_value();
+            crate::translation::unit::support::extract_value(&self.builder, inactive, 1)?.into_pointer_value();
 
         let frame = crate::native::activation::inactive_token(
             self.types.context(),
@@ -202,19 +161,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             descriptor,
         )?;
 
-        let frame_storage =
-            self.allocate_temporary(frame.get_type(), "root.frame.transfer.storage")?;
+        let frame_storage = self.allocate_temporary(frame.get_type(), "root.frame.transfer.storage")?;
 
         llvm(self.builder.build_store(frame_storage, frame))?;
 
-        let usize =
-            crate::native::pointer_integer_type(self.types.context(), self.request.target());
+        let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());
 
-        let frame_transfer = llvm(self.builder.build_ptr_to_int(
-            frame_storage,
-            usize,
-            "root.frame.transfer",
-        ))?;
+        let frame_transfer = llvm(self.builder.build_ptr_to_int(frame_storage, usize, "root.frame.transfer"))?;
 
         let start = self
             .invoke_native_runtime(runtime, &[frame_transfer.into(), outcome.into()])?
@@ -224,9 +177,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             })
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let status =
-            crate::translation::unit::support::extract_value(&self.builder, start.into(), 0)?
-                .into_int_value();
+        let status = crate::translation::unit::support::extract_value(&self.builder, start.into(), 0)?.into_int_value();
 
         let accepted = llvm(self.builder.build_int_compare(
             IntPredicate::EQ,
@@ -235,20 +186,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "root.frame.transferred",
         ))?;
 
-        let rejected = self
-            .types
-            .context()
-            .append_basic_block(self.function, "root.frame.rejected");
+        let rejected = self.types.context().append_basic_block(self.function, "root.frame.rejected");
 
-        let joined = self
-            .types
-            .context()
-            .append_basic_block(self.function, "root.frame.finished");
+        let joined = self.types.context().append_basic_block(self.function, "root.frame.finished");
 
-        llvm(
-            self.builder
-                .build_conditional_branch(accepted, joined, rejected),
-        )?;
+        llvm(self.builder.build_conditional_branch(accepted, joined, rejected))?;
 
         self.builder.position_at_end(rejected);
 
@@ -300,13 +242,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             None
         };
 
-        let result = self.invoke_function_with_panic_report_context(
-            function,
-            signature,
-            &[],
-            "root",
-            context,
-        )?;
+        let result = self.invoke_function_with_panic_report_context(function, signature, &[], "root", context)?;
 
         if matches!(
             self.request.options().runtime_observations(),
@@ -340,13 +276,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        let synchronous = host
-            .entry(entry)
-            .is_some_and(|entry| entry.root() == RootExecution::Synchronous);
+        let synchronous = host.entry(entry).is_some_and(|entry| entry.root() == RootExecution::Synchronous);
 
-        if synchronous
-            || self.host_role_implementation(runtime) == RuntimeRoleImplementation::CompilerLowering
-        {
+        if synchronous || self.host_role_implementation(runtime) == RuntimeRoleImplementation::CompilerLowering {
             return Ok(None);
         }
 
@@ -356,41 +288,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .copied()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let failure = self
-            .host_result
-            .take()
-            .expect("root admission retains its outcome");
+        let failure = self.host_result.take().expect("root admission retains its outcome");
 
-        let current = self
-            .builder
-            .get_insert_block()
-            .expect("root observation has a current block");
+        let current = self.builder.get_insert_block().expect("root observation has a current block");
 
         let context = self.types.context();
         let observe = context.append_basic_block(self.function, "root.observe");
         let joined = context.append_basic_block(self.function, "root.observation.finished");
 
-        let present = crate::translation::unit::support::nonzero_integer(
-            &self.builder,
-            root.into_int_value(),
-            "root.present",
-        )?;
+        let present =
+            crate::translation::unit::support::nonzero_integer(&self.builder, root.into_int_value(), "root.present")?;
 
-        llvm(
-            self.builder
-                .build_conditional_branch(present, observe, joined),
-        )?;
+        llvm(self.builder.build_conditional_branch(present, observe, joined))?;
 
         self.builder.position_at_end(observe);
 
-        let observed = self
-            .invoke_native_runtime(runtime, &[root])?
-            .expect("root observation returns an outcome");
+        let observed = self.invoke_native_runtime(runtime, &[root])?.expect("root observation returns an outcome");
 
-        let observed_block = self
-            .builder
-            .get_insert_block()
-            .expect("root observation has a completion block");
+        let observed_block = self.builder.get_insert_block().expect("root observation has a completion block");
 
         llvm(self.builder.build_unconditional_branch(joined))?;
         self.builder.position_at_end(joined);
@@ -408,25 +323,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         root: &BoundUnitKey,
         execution: RootExecution,
     ) -> Result<
-        (
-            inkwell::values::FunctionValue<'context>,
-            &'request bray_codegen::CodegenCallableSignature,
-        ),
+        (inkwell::values::FunctionValue<'context>, &'request bray_codegen::CodegenCallableSignature),
         CodegenFailure,
     > {
         let instance = self.request.unit().executable_root_instance(root);
 
-        let symbol =
-            match execution {
-                RootExecution::Synchronous => self.request.mappings().instance_symbol(instance),
-                RootExecution::Asynchronous { frame } => self.request.mappings().symbol(
-                    &bray_codegen::CodegenSymbolKey::ProtectedFrame {
-                        frame,
-                        operation: ProtectedFrameOperation::Resume,
-                    },
-                ),
+        let symbol = match execution {
+            RootExecution::Synchronous => self.request.mappings().instance_symbol(instance),
+            RootExecution::Asynchronous { frame } => {
+                self.request.mappings().symbol(&bray_codegen::CodegenSymbolKey::ProtectedFrame {
+                    frame,
+                    operation: ProtectedFrameOperation::Resume,
+                })
             }
-            .expect("checked MIR effect translation requires an established mapping or value");
+        }
+        .expect("checked MIR effect translation requires an established mapping or value");
 
         let function = self
             .module

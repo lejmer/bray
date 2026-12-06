@@ -31,20 +31,12 @@ fn copied_callbacks_outlive_the_borrow_used_to_select_their_field() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
 fn returned_assignments_preserve_disjoint_fields() {
-    for returned in [
-        "pair.first",
-        "first(pair)",
-        "tuple_first((pair.first, pair.second))",
-    ] {
+    for returned in ["pair.first", "first(pair)", "tuple_first((pair.first, pair.second))"] {
         let source = r#"
                 module app;
 
@@ -84,11 +76,7 @@ fn returned_assignments_preserve_disjoint_fields() {
 
         let compilation = compilation(&source.replace("RETURNED", returned));
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
     }
 }
 
@@ -351,11 +339,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
 
         let caller_owned = compilation(&source.replace("&local", "caller"));
 
-        assert!(
-            caller_owned.check_diagnostics().is_empty(),
-            "{source}\n{:?}",
-            caller_owned.check_diagnostics()
-        );
+        assert!(caller_owned.check_diagnostics().is_empty(), "{source}\n{:?}", caller_owned.check_diagnostics());
 
         let compilation = compilation(&source);
 
@@ -364,8 +348,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
         assert!(
             flow.diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.kind()
-                    == DiagnosticKind::CheckingEscapingStorageDependency),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEscapingStorageDependency),
             "{source}\n{:?}",
             flow.diagnostics()
         );
@@ -514,11 +497,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
         let compilation = compilation(&source);
 
         if valid {
-            assert!(
-                compilation.check_diagnostics().is_empty(),
-                "{:?}",
-                compilation.check_diagnostics()
-            );
+            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
         } else {
             let flow = source_function_storage_flow(&compilation, "caller");
 

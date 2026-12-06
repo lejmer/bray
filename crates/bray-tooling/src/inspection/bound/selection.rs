@@ -1,9 +1,9 @@
 //! Typed semantic-selection inspection records.
 
 use bray_bound_tree::{
-    BoundCallableTarget, BoundReferenceTarget, CheckedSemanticSelections, ConstructionTarget,
-    ConversionTarget, IndexTarget, OperatorTarget, SelectedConversion, SelectedIterationSource,
-    SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+    BoundCallableTarget, BoundReferenceTarget, CheckedSemanticSelections, ConstructionTarget, ConversionTarget,
+    IndexTarget, OperatorTarget, SelectedConversion, SelectedIterationSource, SelectedOperation, SelectedPropagation,
+    SelectedPropagationBoundary, SemanticSelection,
 };
 use bray_symbols::{
     AnyLocalSymbolId, CallableInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
@@ -121,16 +121,8 @@ impl InspectionSelectionTarget {
     fn text(&self) -> String {
         match self {
             Self::Surface { symbol } => symbol.text(),
-            Self::Local {
-                symbol_kind,
-                region,
-                id,
-                name,
-            } => {
-                let name = name
-                    .as_ref()
-                    .map(|name| format!(" {name}"))
-                    .unwrap_or_default();
+            Self::Local { symbol_kind, region, id, name } => {
+                let name = name.as_ref().map(|name| format!(" {name}")).unwrap_or_default();
 
                 format!("{symbol_kind}{name} [local:{region}:{id}]")
             }
@@ -142,29 +134,16 @@ impl InspectionSelectionTarget {
                 format!("{} as {}", subject.text(), view.text())
             }
             Self::BuiltInOperator { operator } => format!("built-in {operator}"),
-            Self::TraitOperator {
-                operator,
-                fulfillment,
-                ..
-            } => format!("trait {operator} via {}", fulfillment.text()),
-            Self::TraitConstraintOperator {
-                operator, member, ..
-            } => format!("trait {operator} via constraint for {}", member.text()),
+            Self::TraitOperator { operator, fulfillment, .. } => format!("trait {operator} via {}", fulfillment.text()),
+            Self::TraitConstraintOperator { operator, member, .. } => {
+                format!("trait {operator} via constraint for {}", member.text())
+            }
             Self::BuiltInIndex { operation } => format!("built-in {operation}"),
-            Self::CustomIndex {
-                capability,
-                fulfillment,
-                ..
-            } => {
+            Self::CustomIndex { capability, fulfillment, .. } => {
                 format!("custom {capability} index via {}", fulfillment.text())
             }
-            Self::TraitConstraintIndex {
-                capability, member, ..
-            } => {
-                format!(
-                    "custom {capability} index via constraint for {}",
-                    member.text()
-                )
+            Self::TraitConstraintIndex { capability, member, .. } => {
+                format!("custom {capability} index via constraint for {}", member.text())
             }
             Self::Construction { callable, .. } => {
                 format!("type-form construction via {}", callable.text())
@@ -180,11 +159,7 @@ impl InspectionSelectionTarget {
             Self::ScopedUse { enter, exit, .. } => {
                 format!("enter {} then exit {}", enter.text(), exit.text())
             }
-            Self::Propagation {
-                boundary,
-                result_type,
-                ..
-            } => result_type.as_ref().map_or_else(
+            Self::Propagation { boundary, result_type, .. } => result_type.as_ref().map_or_else(
                 || format!("propagate within {boundary}"),
                 |result_type| format!("propagate to {boundary} as {}", result_type.text()),
             ),
@@ -237,12 +212,7 @@ struct InspectionConversion {
 
 impl InspectionConversion {
     fn text(&self) -> String {
-        format!(
-            "{} {} -> {}",
-            self.rule.kind_name(),
-            self.source_type.text(),
-            self.target_type.text()
-        )
+        format!("{} {} -> {}", self.rule.kind_name(), self.source_type.text(), self.target_type.text())
     }
 }
 
@@ -324,53 +294,24 @@ fn selection_target(
     semantic_values: &SemanticValueStore,
 ) -> Result<Option<InspectionSelectionTarget>, TypeInspectionError> {
     match selection {
-        SemanticSelection::Reference(target) => {
-            reference_target(*target, locals, symbols).map(Some)
-        }
-        SemanticSelection::CallableReference(callable) => {
-            Ok(Some(InspectionSelectionTarget::Surface {
-                symbol: InspectionSymbolIdentity::from_symbol(
-                    symbols,
-                    callable.definition().symbol(),
-                ),
-            }))
-        }
-        SemanticSelection::StaticReference(reference) => {
-            Ok(Some(InspectionSelectionTarget::Surface {
-                symbol: InspectionSymbolIdentity::from_symbol(
-                    symbols,
-                    reference.template().declaration().into(),
-                ),
-            }))
-        }
-        SemanticSelection::Call(call) => {
-            callable_target(call.target(), locals, symbols, semantic_values).map(Some)
-        }
-        SemanticSelection::Predicate(predicate) => Ok(Some(InspectionSelectionTarget::Surface {
-            symbol: InspectionSymbolIdentity::from_symbol(
-                symbols,
-                predicate.predicate().into_any(),
-            ),
+        SemanticSelection::Reference(target) => reference_target(*target, locals, symbols).map(Some),
+        SemanticSelection::CallableReference(callable) => Ok(Some(InspectionSelectionTarget::Surface {
+            symbol: InspectionSymbolIdentity::from_symbol(symbols, callable.definition().symbol()),
         })),
-        SemanticSelection::Operation(operation) => {
-            operation_target(operation, symbols, semantic_values).map(Some)
-        }
-        SemanticSelection::Iteration(iteration) => {
-            iteration_target(iteration, symbols, semantic_values).map(Some)
-        }
+        SemanticSelection::StaticReference(reference) => Ok(Some(InspectionSelectionTarget::Surface {
+            symbol: InspectionSymbolIdentity::from_symbol(symbols, reference.template().declaration().into()),
+        })),
+        SemanticSelection::Call(call) => callable_target(call.target(), locals, symbols, semantic_values).map(Some),
+        SemanticSelection::Predicate(predicate) => Ok(Some(InspectionSelectionTarget::Surface {
+            symbol: InspectionSymbolIdentity::from_symbol(symbols, predicate.predicate().into_any()),
+        })),
+        SemanticSelection::Operation(operation) => operation_target(operation, symbols, semantic_values).map(Some),
+        SemanticSelection::Iteration(iteration) => iteration_target(iteration, symbols, semantic_values).map(Some),
         SemanticSelection::ScopedUse(selection) => Ok(Some(InspectionSelectionTarget::ScopedUse {
             enter: callable_identity(symbols, selection.enter().0),
             exit: callable_identity(symbols, selection.exit().0),
-            source_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                selection.source_type(),
-            )?,
-            capability_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                selection.capability_type(),
-            )?,
+            source_type: InspectionType::from_type(semantic_values, symbols, selection.source_type())?,
+            capability_type: InspectionType::from_type(semantic_values, symbols, selection.capability_type())?,
         })),
         SemanticSelection::Propagation(propagation) => {
             propagation_target(propagation, symbols, semantic_values).map(Some)
@@ -389,10 +330,8 @@ fn propagation_target(
         None => "current_run",
     };
 
-    let result_type = propagation
-        .result_type()
-        .map(|ty| InspectionType::from_type(semantic_values, symbols, ty))
-        .transpose()?;
+    let result_type =
+        propagation.result_type().map(|ty| InspectionType::from_type(semantic_values, symbols, ty)).transpose()?;
 
     let error_conversion = propagation
         .error_conversion()
@@ -400,11 +339,7 @@ fn propagation_target(
         .transpose()?
         .map(Box::new);
 
-    Ok(InspectionSelectionTarget::Propagation {
-        boundary,
-        result_type,
-        error_conversion,
-    })
+    Ok(InspectionSelectionTarget::Propagation { boundary, result_type, error_conversion })
 }
 
 fn reference_target(
@@ -431,18 +366,10 @@ fn callable_target(
             symbol: InspectionSymbolIdentity::from_symbol(symbols, instance.definition().symbol()),
         }),
         BoundCallableTarget::Predicate(instance) => Ok(InspectionSelectionTarget::Surface {
-            symbol: InspectionSymbolIdentity::from_symbol(
-                symbols,
-                instance.definition().into_any(),
-            ),
+            symbol: InspectionSymbolIdentity::from_symbol(symbols, instance.definition().into_any()),
         }),
         BoundCallableTarget::Anonymous(callable) => Ok(local_target(callable.into(), locals)),
-        BoundCallableTarget::TraitView {
-            member,
-            slot,
-            defaults,
-            ty,
-        } => Ok(InspectionSelectionTarget::TraitViewCall {
+        BoundCallableTarget::TraitView { member, slot, defaults, ty } => Ok(InspectionSelectionTarget::TraitViewCall {
             member: callable_identity(symbols, member),
             slot: slot.raw(),
             defaults: defaults.raw(),
@@ -458,26 +385,19 @@ fn operation_target(
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match operation {
-        SelectedOperation::TraitView {
-            requirement,
-            result_type,
-            ..
-        } => Ok(InspectionSelectionTarget::TraitViewFormation {
-            subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
-            view: InspectionType::from_type(semantic_values, symbols, *result_type)?,
-            witnesses: operation
-                .witnesses()
-                .into_iter()
-                .map(|witness| {
-                    implementation_evidence(
-                        witness.requirement(),
-                        witness.witness(),
-                        symbols,
-                        semantic_values,
-                    )
-                })
-                .collect::<Result<_, _>>()?,
-        }),
+        SelectedOperation::TraitView { requirement, result_type, .. } => {
+            Ok(InspectionSelectionTarget::TraitViewFormation {
+                subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
+                view: InspectionType::from_type(semantic_values, symbols, *result_type)?,
+                witnesses: operation
+                    .witnesses()
+                    .into_iter()
+                    .map(|witness| {
+                        implementation_evidence(witness.requirement(), witness.witness(), symbols, semantic_values)
+                    })
+                    .collect::<Result<_, _>>()?,
+            })
+        }
         SelectedOperation::Member(target) => Ok(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, target.member()),
         }),
@@ -488,23 +408,14 @@ fn operation_target(
             ConstructionTarget::UnionVariant(symbol) => Ok(InspectionSelectionTarget::Surface {
                 symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol.into()),
             }),
-            ConstructionTarget::TypeForm {
-                callable,
-                requirement,
-                witness,
-            } => Ok(InspectionSelectionTarget::Construction {
-                callable: callable_identity(symbols, callable),
-                evidence: Box::new(implementation_evidence(
-                    requirement,
-                    witness,
-                    symbols,
-                    semantic_values,
-                )?),
-            }),
+            ConstructionTarget::TypeForm { callable, requirement, witness } => {
+                Ok(InspectionSelectionTarget::Construction {
+                    callable: callable_identity(symbols, callable),
+                    evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
+                })
+            }
         },
-        SelectedOperation::Operator { target, .. } => {
-            operator_target(*target, symbols, semantic_values)
-        }
+        SelectedOperation::Operator { target, .. } => operator_target(*target, symbols, semantic_values),
         SelectedOperation::CompoundAssignment(selection) => {
             operator_target(selection.target(), symbols, semantic_values)
         }
@@ -512,16 +423,14 @@ fn operation_target(
         SelectedOperation::Conversion(conversion) => Ok(InspectionSelectionTarget::Conversion {
             conversion: Box::new(inspection_conversion(conversion, symbols, semantic_values)?),
         }),
-        SelectedOperation::Implementation(witness) => {
-            Ok(InspectionSelectionTarget::Implementation {
-                evidence: Box::new(implementation_evidence(
-                    witness.requirement(),
-                    witness.witness(),
-                    symbols,
-                    semantic_values,
-                )?),
-            })
-        }
+        SelectedOperation::Implementation(witness) => Ok(InspectionSelectionTarget::Implementation {
+            evidence: Box::new(implementation_evidence(
+                witness.requirement(),
+                witness.witness(),
+                symbols,
+                semantic_values,
+            )?),
+        }),
     }
 }
 
@@ -531,9 +440,9 @@ fn operator_target(
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match target {
-        OperatorTarget::BuiltIn(operator) => Ok(InspectionSelectionTarget::BuiltInOperator {
-            operator: operator.as_str(),
-        }),
+        OperatorTarget::BuiltIn(operator) => {
+            Ok(InspectionSelectionTarget::BuiltInOperator { operator: operator.as_str() })
+        }
         OperatorTarget::Trait {
             operator,
             member,
@@ -544,23 +453,11 @@ fn operator_target(
             operator: operator.as_str(),
             member: callable_identity(symbols, member),
             fulfillment: callable_identity(symbols, fulfillment),
-            evidence: Box::new(implementation_evidence(
-                requirement,
-                witness,
-                symbols,
-                semantic_values,
-            )?),
+            evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
         }),
-        OperatorTarget::TraitConstraint {
-            operator,
-            member,
-            dispatch,
-            ..
-        } => {
+        OperatorTarget::TraitConstraint { operator, member, dispatch, .. } => {
             let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!(
-                    "selected trait-constraint operation requires constraint dispatch: {dispatch:?}"
-                )
+                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
             });
 
             Ok(InspectionSelectionTarget::TraitConstraintOperator {
@@ -594,24 +491,12 @@ fn index_target(
                 capability: borrow_kind.as_str(),
                 member: callable_identity(symbols, member),
                 fulfillment: callable_identity(symbols, fulfillment),
-                evidence: Box::new(implementation_evidence(
-                    requirement,
-                    witness,
-                    symbols,
-                    semantic_values,
-                )?),
+                evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
             });
         }
-        IndexTarget::TraitConstraint {
-            borrow_kind,
-            member,
-            dispatch,
-            ..
-        } => {
+        IndexTarget::TraitConstraint { borrow_kind, member, dispatch, .. } => {
             let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!(
-                    "selected trait-constraint operation requires constraint dispatch: {dispatch:?}"
-                )
+                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
             });
 
             return Ok(InspectionSelectionTarget::TraitConstraintIndex {
@@ -643,28 +528,14 @@ fn inspection_conversion(
                 .map(|component| inspection_conversion(component, symbols, semantic_values))
                 .collect::<Result<_, _>>()?,
         },
-        ConversionTarget::Trait {
-            member,
-            fulfillment,
-            requirement,
-            witness,
-        } => InspectionConversionRule::Trait {
+        ConversionTarget::Trait { member, fulfillment, requirement, witness } => InspectionConversionRule::Trait {
             member: callable_identity(symbols, *member),
             fulfillment: callable_identity(symbols, *fulfillment),
-            evidence: Box::new(implementation_evidence(
-                *requirement,
-                *witness,
-                symbols,
-                semantic_values,
-            )?),
+            evidence: Box::new(implementation_evidence(*requirement, *witness, symbols, semantic_values)?),
         },
-        ConversionTarget::TraitConstraint {
-            member, dispatch, ..
-        } => {
+        ConversionTarget::TraitConstraint { member, dispatch, .. } => {
             let (owner, ordinal) = dispatch.constraint().unwrap_or_else(|| {
-                panic!(
-                    "selected trait-constraint operation requires constraint dispatch: {dispatch:?}"
-                )
+                panic!("selected trait-constraint operation requires constraint dispatch: {dispatch:?}")
             });
 
             InspectionConversionRule::TraitConstraint {
@@ -690,21 +561,9 @@ fn iteration_target(
     Ok(InspectionSelectionTarget::Iteration {
         iteration: Box::new(InspectionIteration {
             mode: iteration.mode().as_str(),
-            source_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                iteration.source_type(),
-            )?,
-            cursor_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                iteration.cursor_type(),
-            )?,
-            element_type: InspectionType::from_type(
-                semantic_values,
-                symbols,
-                iteration.element_type(),
-            )?,
+            source_type: InspectionType::from_type(semantic_values, symbols, iteration.source_type())?,
+            cursor_type: InspectionType::from_type(semantic_values, symbols, iteration.cursor_type())?,
+            element_type: InspectionType::from_type(semantic_values, symbols, iteration.element_type())?,
             iterate: protocol_operation(
                 iteration.iterate_member(),
                 iteration.iterate(),
@@ -737,12 +596,7 @@ fn protocol_operation(
     Ok(InspectionProtocolOperation {
         member: callable_identity(symbols, member),
         fulfillment: callable_identity(symbols, fulfillment),
-        evidence: Box::new(implementation_evidence(
-            requirement,
-            witness,
-            symbols,
-            semantic_values,
-        )?),
+        evidence: Box::new(implementation_evidence(requirement, witness, symbols, semantic_values)?),
     })
 }
 
@@ -758,21 +612,12 @@ fn implementation_evidence(
 
     Ok(InspectionImplementationEvidence {
         subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
-        required_trait: InspectionSymbolIdentity::from_symbol(
-            symbols,
-            trait_application.definition().into(),
-        ),
-        implementation: InspectionSymbolIdentity::from_symbol(
-            symbols,
-            implementation.definition().into_any(),
-        ),
+        required_trait: InspectionSymbolIdentity::from_symbol(symbols, trait_application.definition().into()),
+        implementation: InspectionSymbolIdentity::from_symbol(symbols, implementation.definition().into_any()),
     })
 }
 
-fn callable_identity(
-    symbols: &SymbolGraph,
-    callable: CallableInstanceData,
-) -> InspectionSymbolIdentity {
+fn callable_identity(symbols: &SymbolGraph, callable: CallableInstanceData) -> InspectionSymbolIdentity {
     InspectionSymbolIdentity::from_symbol(symbols, callable.definition().symbol())
 }
 
@@ -786,15 +631,9 @@ fn indirect_target(
     })
 }
 
-fn local_target(
-    target: AnyLocalSymbolId,
-    locals: &LocalSymbolSnapshot,
-) -> InspectionSelectionTarget {
+fn local_target(target: AnyLocalSymbolId, locals: &LocalSymbolSnapshot) -> InspectionSelectionTarget {
     let (id, name) = local_identity(target, locals).unwrap_or_else(|| {
-        panic!(
-            "selected local must belong to its retained snapshot: target={target:?}, region={:?}",
-            locals.region()
-        )
+        panic!("selected local must belong to its retained snapshot: target={target:?}, region={:?}", locals.region())
     });
 
     InspectionSelectionTarget::Local {
@@ -805,26 +644,23 @@ fn local_target(
     }
 }
 
-fn local_identity(
-    target: AnyLocalSymbolId,
-    locals: &LocalSymbolSnapshot,
-) -> Option<(u32, Option<String>)> {
+fn local_identity(target: AnyLocalSymbolId, locals: &LocalSymbolSnapshot) -> Option<(u32, Option<String>)> {
     match target {
-        AnyLocalSymbolId::Binding(target) => locals
-            .binding(target)
-            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
-        AnyLocalSymbolId::Constant(target) => locals
-            .constant(target)
-            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
+        AnyLocalSymbolId::Binding(target) => {
+            locals.binding(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
+        }
+        AnyLocalSymbolId::Constant(target) => {
+            locals.constant(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
+        }
         // A checked anonymous-call target identifies the callable in its own child region.
         // Its identity needs no name lookup in the caller's local snapshot.
         AnyLocalSymbolId::AnonymousCallable(target) => Some((target.ordinal(), None)),
-        AnyLocalSymbolId::AnonymousCallableParameter(target) => locals
-            .anonymous_parameter(target)
-            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
-        AnyLocalSymbolId::PostconditionResult(target) => locals
-            .postcondition_result(target)
-            .map(|_| (target.ordinal(), None)),
+        AnyLocalSymbolId::AnonymousCallableParameter(target) => {
+            locals.anonymous_parameter(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
+        }
+        AnyLocalSymbolId::PostconditionResult(target) => {
+            locals.postcondition_result(target).map(|_| (target.ordinal(), None))
+        }
     }
 }
 
@@ -854,8 +690,7 @@ func main()
         );
 
         let compilation = Compilation::load_sources(
-            PackageIdentity::try_new("test.package")
-                .expect("fixture package identity must be valid"),
+            PackageIdentity::try_new("test.package").expect("fixture package identity must be valid"),
             vec![input],
         )
         .expect("fixture `Compilation::load_sources` call must succeed");

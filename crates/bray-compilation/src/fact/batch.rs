@@ -11,17 +11,11 @@ pub(crate) struct BatchWork<K, T> {
 
 impl<K, T> BatchWork<K, T> {
     pub(crate) fn new(value: T, required: impl IntoIterator<Item = K>) -> Self {
-        Self {
-            value,
-            required: required.into_iter().collect(),
-        }
+        Self { value, required: required.into_iter().collect() }
     }
 
     pub(crate) fn leaf(value: T) -> Self {
-        Self {
-            value,
-            required: Vec::new(),
-        }
+        Self { value, required: Vec::new() }
     }
 }
 
@@ -29,7 +23,10 @@ impl<K, T> BatchWork<K, T> {
 #[derive(Debug)]
 pub(crate) enum BatchCompletionError<K, E> {
     Cancelled,
-    Evaluation { key: K, error: E },
+    Evaluation {
+        key: K,
+        error: E,
+    },
     Scheduler(FactQueryError),
 }
 
@@ -104,9 +101,7 @@ impl FactRuntime {
     }
 }
 
-fn check_batch_cancellation<K, E>(
-    cancellation: &CancellationToken,
-) -> Result<(), BatchCompletionError<K, E>> {
+fn check_batch_cancellation<K, E>(cancellation: &CancellationToken) -> Result<(), BatchCompletionError<K, E>> {
     match cancellation.check() {
         Ok(()) => Ok(()),
         Err(FactQueryError::Cancelled) => Err(BatchCompletionError::Cancelled),
@@ -184,23 +179,20 @@ mod tests {
     fn serial_and_parallel_closures_are_deduplicated_and_ordered() {
         let serial = completion(WorkerBudget::serial());
 
-        let parallel_budget = WorkerBudget::new(4)
-            .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+        let parallel_budget =
+            WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
         let parallel = completion(parallel_budget);
 
         assert_eq!(serial, parallel);
 
-        assert_eq!(
-            serial,
-            [(1, 10), (3, 30), (2, 20), (4, 40), (5, 50), (6, 60)]
-        );
+        assert_eq!(serial, [(1, 10), (3, 30), (2, 20), (4, 40), (5, 50), (6, 60)]);
     }
 
     #[test]
     fn work_never_exceeds_the_runtime_worker_budget() {
-        let budget = WorkerBudget::new(4)
-            .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+        let budget =
+            WorkerBudget::new(4).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
         let runtime = FactRuntime::new(budget);
         let cancellation = CancellationToken::new();
@@ -229,9 +221,7 @@ mod tests {
 
         let completed = runtime.run(QueryPriority::Interactive, || {
             runtime
-                .complete_batch([1], &cancellation, |_| {
-                    runtime.current_priority().map(BatchWork::<u32, _>::leaf)
-                })
+                .complete_batch([1], &cancellation, |_| runtime.current_priority().map(BatchWork::<u32, _>::leaf))
                 .map_err(BatchCompletionError::into_fact_query_error)
         });
 
@@ -263,10 +253,7 @@ mod tests {
         let visited = Mutex::new(Vec::new());
 
         let result = runtime.complete_batch([1], &cancellation, |key| {
-            visited
-                .lock()
-                .unwrap_or_else(|_| panic!("visited work must remain available"))
-                .push(*key);
+            visited.lock().unwrap_or_else(|_| panic!("visited work must remain available")).push(*key);
 
             cancellation.cancel();
 
@@ -275,18 +262,13 @@ mod tests {
 
         assert!(matches!(result, Err(BatchCompletionError::Cancelled)));
 
-        assert_eq!(
-            *visited
-                .lock()
-                .unwrap_or_else(|_| panic!("visited work must remain available")),
-            [1]
-        );
+        assert_eq!(*visited.lock().unwrap_or_else(|_| panic!("visited work must remain available")), [1]);
     }
 
     #[test]
     fn parallel_failure_selection_follows_plan_order() {
-        let budget = WorkerBudget::new(2)
-            .unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+        let budget =
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
 
         let runtime = FactRuntime::new(budget);
         let cancellation = CancellationToken::new();
@@ -299,9 +281,7 @@ mod tests {
                 if *key == 1 {
                     let (lock, completed) = &*later_finished;
 
-                    let finished = lock
-                        .lock()
-                        .unwrap_or_else(|_| panic!("completion state must remain available"));
+                    let finished = lock.lock().unwrap_or_else(|_| panic!("completion state must remain available"));
 
                     let _finished = completed
                         .wait_while(finished, |finished| !*finished)
@@ -309,9 +289,7 @@ mod tests {
                 } else {
                     let (lock, completed) = &*later_finished;
 
-                    let mut finished = lock
-                        .lock()
-                        .unwrap_or_else(|_| panic!("completion state must remain available"));
+                    let mut finished = lock.lock().unwrap_or_else(|_| panic!("completion state must remain available"));
 
                     *finished = true;
                     completed.notify_all();
@@ -321,10 +299,7 @@ mod tests {
             }
         });
 
-        assert!(matches!(
-            result,
-            Err(BatchCompletionError::Evaluation { key: 1, error: 1 })
-        ));
+        assert!(matches!(result, Err(BatchCompletionError::Evaluation { key: 1, error: 1 })));
     }
 
     fn completion(worker_budget: WorkerBudget) -> Vec<(u32, u32)> {

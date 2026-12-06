@@ -3,9 +3,9 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_symbols::{
-    CallableAbi, DirectiveKind, ForeignCallableDirection, ForeignStaticContract,
-    NativeSymbolBinding, NativeSymbolPresence, StaticDeclaredTypeQuery, StaticSymbolId,
-    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    CallableAbi, DirectiveKind, ForeignCallableDirection, ForeignStaticContract, NativeSymbolBinding,
+    NativeSymbolPresence, StaticDeclaredTypeQuery, StaticSymbolId, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 use bray_syntax::StaticDeclarationSyntax;
 
@@ -34,10 +34,8 @@ impl Compilation {
     ) -> Result<Arc<DiagnosticResult<Option<ForeignStaticContract>>>, FactQueryError> {
         let key = CompilationFactKey::ForeignStaticContract(declaration);
 
-        if let Some(validation) = self
-            .state
-            .foreign_callable_validation
-            .get_if_published(&CompilationFactKey::ForeignCallableValidation)
+        if let Some(validation) =
+            self.state.foreign_callable_validation.get_if_published(&CompilationFactKey::ForeignCallableValidation)
             && let Some(result) = validation.statics.get(&declaration)
         {
             return self.reuse_validated_foreign_contract(key, result, cancellation);
@@ -45,11 +43,7 @@ impl Compilation {
 
         let binder = self.binding_context(cancellation)?;
 
-        if binder
-            .imported_semantic_address(declaration.into())
-            .map_err(binding_query_error)?
-            .is_some()
-        {
+        if binder.imported_semantic_address(declaration.into()).map_err(binding_query_error)?.is_some() {
             return Ok(Arc::new(DiagnosticResult::without_diagnostics(None)));
         }
 
@@ -72,36 +66,25 @@ impl Compilation {
         let binder = self.binding_context(cancellation)?;
 
         let record = binder.symbols().static_symbol(declaration).ok_or_else(|| {
-            ForeignQueryFailure::missing(
-                ForeignQueryContext::Static(declaration),
-                ForeignDataKind::StaticBindingRecord,
-            )
+            ForeignQueryFailure::missing(ForeignQueryContext::Static(declaration), ForeignDataKind::StaticBindingRecord)
         })?;
 
         let anchor = record.syntax_anchor().ok_or_else(|| {
-            ForeignQueryFailure::missing(
-                ForeignQueryContext::Static(declaration),
-                ForeignDataKind::SourceAnchor,
-            )
+            ForeignQueryFailure::missing(ForeignQueryContext::Static(declaration), ForeignDataKind::SourceAnchor)
         })?;
 
-        let syntax = anchor
-            .find_descendant::<StaticDeclarationSyntax>(self.syntax_tree())
-            .ok_or_else(|| {
-                ForeignQueryFailure::missing(
-                    ForeignQueryContext::Static(declaration),
-                    ForeignDataKind::StaticDeclarationSyntax,
-                )
-            })?;
+        let syntax = anchor.find_descendant::<StaticDeclarationSyntax>(self.syntax_tree()).ok_or_else(|| {
+            ForeignQueryFailure::missing(
+                ForeignQueryContext::Static(declaration),
+                ForeignDataKind::StaticDeclarationSyntax,
+            )
+        })?;
 
         let directives = self.declaration_directives(declaration.into())?;
         let mut diagnostics = directives.diagnostics().clone();
         let symbol_directive = first_directive(directives.value(), DirectiveKind::Symbol);
 
-        let is_extern = syntax
-            .static_declaration_modifiers()
-            .extern_token()
-            .is_some();
+        let is_extern = syntax.static_declaration_modifiers().extern_token().is_some();
 
         let direction = match (is_extern, symbol_directive.is_some()) {
             (true, _) => Some(ForeignCallableDirection::Import),
@@ -116,14 +99,9 @@ impl Compilation {
         validate_static_surface(record, &syntax, direction, anchor, &mut diagnostics);
 
         let symbol = match symbol_directive {
-            Some(directive) => {
-                foreign_symbol_contract(self, directive, cancellation, &mut diagnostics)?
-            }
+            Some(directive) => foreign_symbol_contract(self, directive, cancellation, &mut diagnostics)?,
             None => {
-                diagnostics.add(missing_directive(
-                    anchor,
-                    bray_syntax::SyntaxKind::SymbolDirective,
-                ));
+                diagnostics.add(missing_directive(anchor, bray_syntax::SyntaxKind::SymbolDirective));
 
                 None
             }
@@ -142,12 +120,7 @@ impl Compilation {
                     ));
                 }
                 (ForeignCallableDirection::Import, _, NativeSymbolPresence::Optional)
-                    if !self
-                        .requested_target()
-                        .profile()
-                        .properties()
-                        .native_symbols()
-                        .optional_data() =>
+                    if !self.requested_target().profile().properties().native_symbols().optional_data() =>
                 {
                     diagnostics.add(invalid_symbol_policy(
                         symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax),
@@ -165,28 +138,17 @@ impl Compilation {
         }
 
         let declared_type = binder
-            .resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(
-                declaration,
-            ))
+            .resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(declaration))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(declared_type.diagnostics().iter().cloned());
 
         if !native_static_type_is_supported(self, declared_type.value(), direction, cancellation)? {
-            diagnostics.add(source_diagnostic(
-                anchor,
-                DiagnosticKind::CheckingNativeStaticTypeUnsupported,
-            ));
+            diagnostics.add(source_diagnostic(anchor, DiagnosticKind::CheckingNativeStaticTypeUnsupported));
         }
 
         let links = if direction == ForeignCallableDirection::Import {
-            foreign_link_requirements(
-                self,
-                declaration.into(),
-                directives.value(),
-                cancellation,
-                &mut diagnostics,
-            )?
+            foreign_link_requirements(self, declaration.into(), directives.value(), cancellation, &mut diagnostics)?
         } else {
             Vec::new()
         };
@@ -195,13 +157,7 @@ impl Compilation {
             None
         } else {
             symbol.map(|symbol| {
-                ForeignStaticContract::new(
-                    declaration,
-                    direction,
-                    symbol,
-                    syntax.mut_token().is_some(),
-                    links,
-                )
+                ForeignStaticContract::new(declaration, direction, symbol, syntax.mut_token().is_some(), links)
             })
         };
 
@@ -222,37 +178,22 @@ fn validate_static_surface(
 
     let valid = match direction {
         ForeignCallableDirection::Import => {
-            syntax
-                .static_declaration_modifiers()
-                .trusted_token()
-                .is_some()
+            syntax.static_declaration_modifiers().trusted_token().is_some()
                 && syntax.expression().is_none()
                 && !has_generics
         }
         ForeignCallableDirection::Export => {
             syntax.expression().is_some()
                 && !has_generics
-                && syntax
-                    .static_directives()
-                    .thread_local_directives()
-                    .next()
-                    .is_none()
-                && (syntax.mut_token().is_none()
-                    || syntax
-                        .static_declaration_modifiers()
-                        .trusted_token()
-                        .is_some())
+                && syntax.static_directives().thread_local_directives().next().is_none()
+                && (syntax.mut_token().is_none() || syntax.static_declaration_modifiers().trusted_token().is_some())
         }
     };
 
     if !valid {
         let kind = match direction {
-            ForeignCallableDirection::Import => {
-                DiagnosticKind::CheckingExternStaticSurfaceUnsupported
-            }
-            ForeignCallableDirection::Export => {
-                DiagnosticKind::CheckingExportedStaticSurfaceUnsupported
-            }
+            ForeignCallableDirection::Import => DiagnosticKind::CheckingExternStaticSurfaceUnsupported,
+            ForeignCallableDirection::Export => DiagnosticKind::CheckingExportedStaticSurfaceUnsupported,
         };
 
         diagnostics.add(source_diagnostic(anchor, kind));
@@ -265,8 +206,7 @@ fn native_static_type_is_supported(
     direction: ForeignCallableDirection,
     cancellation: &CancellationToken,
 ) -> Result<bool, FactQueryError> {
-    if direction == ForeignCallableDirection::Import
-        && native_static_type_is_incomplete(compilation, ty, cancellation)?
+    if direction == ForeignCallableDirection::Import && native_static_type_is_incomplete(compilation, ty, cancellation)?
     {
         return Ok(true);
     }
@@ -293,8 +233,7 @@ fn native_static_type_is_incomplete(
         _ => return Ok(false),
     };
 
-    let representation =
-        compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
+    let representation = compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
 
     Ok(representation.value().is_incomplete())
 }
@@ -310,9 +249,8 @@ mod tests {
     fn foreign_static_diagnostics(source: &str) -> DiagnosticBag {
         let compilation = compilation(source);
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()
@@ -336,10 +274,7 @@ mod tests {
             "extern static FOREIGN_VALUE: i32;\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            &imported,
-            DiagnosticKind::CheckingExternStaticSurfaceUnsupported,
-        );
+        assert_goal_state_diagnostic_kind(&imported, DiagnosticKind::CheckingExternStaticSurfaceUnsupported);
 
         let exported = foreign_static_diagnostics(concat!(
             "module app;\n",
@@ -347,10 +282,7 @@ mod tests {
             "static EXPORTED_VALUE<T>: i32 = 0;\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            &exported,
-            DiagnosticKind::CheckingExportedStaticSurfaceUnsupported,
-        );
+        assert_goal_state_diagnostic_kind(&exported, DiagnosticKind::CheckingExportedStaticSurfaceUnsupported);
 
         let unsupported_type = foreign_static_diagnostics(concat!(
             "module app;\n",
@@ -358,10 +290,7 @@ mod tests {
             "extern trusted static CALLBACK: func() -> i32;\n",
         ));
 
-        assert_goal_state_diagnostic_kind(
-            &unsupported_type,
-            DiagnosticKind::CheckingNativeStaticTypeUnsupported,
-        );
+        assert_goal_state_diagnostic_kind(&unsupported_type, DiagnosticKind::CheckingNativeStaticTypeUnsupported);
     }
 
     #[test]
@@ -369,10 +298,9 @@ mod tests {
         let compilation = compilation("module app;\n");
         let declaration = StaticSymbolId::from_symbol_id(SymbolId::new(37));
 
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.foreign_static_contract(declaration)
-        }))
-        .expect_err("compiler invariant must panic");
+        let panic =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.foreign_static_contract(declaration)))
+                .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -390,9 +318,8 @@ mod tests {
             "static EXPORTED_VALUE: i32 = 41;\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()
@@ -406,11 +333,7 @@ mod tests {
             .foreign_static_contract(declaration)
             .unwrap_or_else(|error| panic!("foreign static contract must be available: {error:?}"));
 
-        assert!(
-            contract.diagnostics().is_empty(),
-            "{:#?}",
-            contract.diagnostics()
-        );
+        assert!(contract.diagnostics().is_empty(), "{:#?}", contract.diagnostics());
 
         assert!(contract.value().is_some());
     }
@@ -423,9 +346,8 @@ mod tests {
             "extern trusted static FOREIGN_COUNTER: i32;\n",
         ));
 
-        let symbols = compilation
-            .symbol_graph()
-            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols =
+            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()
@@ -440,9 +362,6 @@ mod tests {
 
         assert!(contract.value().is_none());
 
-        assert_goal_state_diagnostic_kind(
-            contract.diagnostics(),
-            DiagnosticKind::CheckingInvalidNativeSymbolDirective,
-        );
+        assert_goal_state_diagnostic_kind(contract.diagnostics(), DiagnosticKind::CheckingInvalidNativeSymbolDirective);
     }
 }

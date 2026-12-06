@@ -1,13 +1,12 @@
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, SemanticValueStore, StaticReferenceId, SymbolIds,
-    TypeId,
+    ImplementationRequirementKey, SemanticValue, SemanticValueStore, StaticReferenceId, SymbolIds, TypeId,
 };
 
 use crate::{
-    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId,
-    InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference,
-    InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
+    InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
+    InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceStaticReference, InterfaceSymbolReference,
+    InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
 use super::common::resolve;
@@ -77,7 +76,10 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
         self.state.substitution_id(*id).ok_or(None)
     }
 
-    fn trait_application(&mut self, id: &InterfaceTraitApplicationId) -> InternResult<bray_symbols::TraitApplicationId> {
+    fn trait_application(
+        &mut self,
+        id: &InterfaceTraitApplicationId,
+    ) -> InternResult<bray_symbols::TraitApplicationId> {
         self.state.trait_application_id(*id).ok_or(None)
     }
 

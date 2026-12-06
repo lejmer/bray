@@ -1,13 +1,11 @@
 use std::sync::Arc;
 
 use crate::{
-    AvailabilityRule, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook,
-    RepresentationRole,
+    AvailabilityRule, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole,
 };
 
 use super::super::{
-    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogMetadataKind,
-    CatalogSourceAnchor,
+    CatalogDeclarationKind, CatalogDiagnostic, CatalogDiagnosticKind, CatalogMetadataKind, CatalogSourceAnchor,
 };
 
 pub(super) fn declaration_kind(

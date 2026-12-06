@@ -1,7 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure,
-    DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionPlanningFailure, DiagnosticId,
-    DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
+    DiagnosticEmissionPlanningFailure, DiagnosticId, DiagnosticKind, SeverityKind,
 };
 use bray_package_interface::InterfaceValidationError;
 use bray_symbols::ProductIdentity;
@@ -14,9 +13,7 @@ use super::model::ProductEmissionErrorKind;
 use super::planning::planning_failure_diagnostics;
 use super::terminal::{codegen_failure_diagnostics, package_interface_failure_diagnostics};
 
-const fn package_interface_validation_error(
-    kind: &ProductEmissionErrorKind,
-) -> Option<&InterfaceValidationError> {
+const fn package_interface_validation_error(kind: &ProductEmissionErrorKind) -> Option<&InterfaceValidationError> {
     match kind {
         ProductEmissionErrorKind::PackageInterfaceEncoding(error)
         | ProductEmissionErrorKind::PackageImplementationValidation(error) => Some(error),
@@ -31,105 +28,63 @@ pub(super) fn product_emission_failure_diagnostics(
 ) -> DiagnosticBag {
     match kind {
         ProductEmissionErrorKind::Cancelled => DiagnosticBag::new(),
-        ProductEmissionErrorKind::ProductMismatch {
-            requested,
-            selected_package,
-            ..
-        } => DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::EmissionProductMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_product_identity(
-                bray_diagnostics::DiagnosticName::of(&requested),
-            ))
-            .with_arg(DiagnosticArg::expected_package_identity(
-                bray_diagnostics::DiagnosticName::of(&selected_package),
-            )),
+        ProductEmissionErrorKind::ProductMismatch { requested, selected_package, .. } => DiagnosticBag::single(
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionProductMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&requested)))
+                .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &selected_package,
+                ))),
         ),
-        ProductEmissionErrorKind::TargetMismatch {
-            requested,
-            selected,
-        } => DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::EmissionTargetMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-            .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
-            .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
+        ProductEmissionErrorKind::TargetMismatch { requested, selected } => DiagnosticBag::single(
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
         ),
         ProductEmissionErrorKind::PackageInterfaceUnavailable
         | ProductEmissionErrorKind::PackageInterface(_)
         | ProductEmissionErrorKind::PackageInterfaceEncoding(_)
         | ProductEmissionErrorKind::PackageImplementationValidation(_)
-        | ProductEmissionErrorKind::PackageImplementationContent(_) => {
-            match package_interface_validation_error(kind) {
-                Some(error) => {
-                    DiagnosticBag::single(error.clone().into_diagnostic(DiagnosticId::new(0)))
-                }
-                None => {
-                    package_interface_failure_diagnostics(kind, product, target).unwrap_or_default()
-                }
-            }
+        | ProductEmissionErrorKind::PackageImplementationContent(_) => match package_interface_validation_error(kind) {
+            Some(error) => DiagnosticBag::single(error.clone().into_diagnostic(DiagnosticId::new(0))),
+            None => package_interface_failure_diagnostics(kind, product, target).unwrap_or_default(),
+        },
+        ProductEmissionErrorKind::NativeIndexSizeLimitExceeded => {
+            emission_failure_diagnostics(DiagnosticEmissionFailure::NativeIndexSizeLimitExceeded, product, target)
         }
-        ProductEmissionErrorKind::NativeIndexSizeLimitExceeded => emission_failure_diagnostics(
-            DiagnosticEmissionFailure::NativeIndexSizeLimitExceeded,
-            product,
-            target,
-        ),
         ProductEmissionErrorKind::NativeRead { path, kind } => emission_failure_diagnostics(
-            DiagnosticEmissionFailure::NativeRead {
-                path: path.clone(),
-                kind: (*kind).into(),
-            },
+            DiagnosticEmissionFailure::NativeRead { path: path.clone(), kind: (*kind).into() },
             product,
             target,
         ),
-        ProductEmissionErrorKind::Planning(error) => {
-            planning_failure_diagnostics(error, product, target)
-        }
+        ProductEmissionErrorKind::Planning(error) => planning_failure_diagnostics(error, product, target),
         ProductEmissionErrorKind::MissingTestCatalogArtifact => emission_failure_diagnostics(
-            DiagnosticEmissionFailure::Planning(
-                DiagnosticEmissionPlanningFailure::MissingTestCatalogArtifact,
-            ),
+            DiagnosticEmissionFailure::Planning(DiagnosticEmissionPlanningFailure::MissingTestCatalogArtifact),
             product,
             target,
         ),
-        ProductEmissionErrorKind::TestCatalogContent(_) => emission_failure_diagnostics(
-            DiagnosticEmissionFailure::TestCatalogCapacityExceeded,
-            product,
-            target,
-        ),
+        ProductEmissionErrorKind::TestCatalogContent(_) => {
+            emission_failure_diagnostics(DiagnosticEmissionFailure::TestCatalogCapacityExceeded, product, target)
+        }
         ProductEmissionErrorKind::InvalidCompilation => emission_failure_diagnostics(
             // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
             DiagnosticEmissionFailure::IncompleteProduct,
             product,
             target,
         ),
-        ProductEmissionErrorKind::Codegen(error) => {
-            codegen_failure_diagnostics(error, product, target)
-        }
+        ProductEmissionErrorKind::Codegen(error) => codegen_failure_diagnostics(error, product, target),
         ProductEmissionErrorKind::MissingLinker => emission_failure_diagnostics(
             DiagnosticEmissionFailure::LinkPlan(DiagnosticEmissionLinkPlanFailure::MissingLinker),
             product,
             target,
         ),
         ProductEmissionErrorKind::UnexpectedLinker => emission_failure_diagnostics(
-            DiagnosticEmissionFailure::LinkPlan(
-                DiagnosticEmissionLinkPlanFailure::UnexpectedLinker,
-            ),
+            DiagnosticEmissionFailure::LinkPlan(DiagnosticEmissionLinkPlanFailure::UnexpectedLinker),
             product,
             target,
         ),
-        ProductEmissionErrorKind::Staging(error) => {
-            staging_failure_diagnostics(error, product, target)
-        }
-        ProductEmissionErrorKind::LinkPlan(error) => {
-            link_plan_failure_diagnostics(error, product, target)
-        }
+        ProductEmissionErrorKind::Staging(error) => staging_failure_diagnostics(error, product, target),
+        ProductEmissionErrorKind::LinkPlan(error) => link_plan_failure_diagnostics(error, product, target),
         ProductEmissionErrorKind::Query(error) => query_failure_diagnostics(error, product, target),
     }
 }
@@ -168,10 +123,7 @@ mod tests {
             &selected_target,
         );
 
-        assert_goal_state_diagnostic_kind(
-            &product_mismatch,
-            DiagnosticKind::EmissionProductMismatch,
-        );
+        assert_goal_state_diagnostic_kind(&product_mismatch, DiagnosticKind::EmissionProductMismatch);
 
         let requested_target = TargetIdentity::try_new("requested-target")
             .unwrap_or_else(|| panic!("requested target identity must be valid"));

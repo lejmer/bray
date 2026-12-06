@@ -1,7 +1,6 @@
 use bray_symbols::{
-    CallableDependencyContracts, DependencyContractTemplateId, DependencyGuard,
-    DependencyProjection, DependencyRequirement, DependencySubject, DependencySubjectRoot,
-    SemanticValueStoreError,
+    CallableDependencyContracts, DependencyContractTemplateId, DependencyGuard, DependencyProjection,
+    DependencyRequirement, DependencySubject, DependencySubjectRoot, SemanticValueStoreError,
 };
 
 use super::header::HeaderMatcher;
@@ -94,14 +93,8 @@ impl HeaderMatcher<'_> {
     ) -> Result<bool, SemanticValueStoreError> {
         match (pattern, actual) {
             (
-                DependencyRequirement::CleanupDependencies {
-                    ty: pattern,
-                    requirements: a,
-                },
-                DependencyRequirement::CleanupDependencies {
-                    ty: actual,
-                    requirements: b,
-                },
+                DependencyRequirement::CleanupDependencies { ty: pattern, requirements: a },
+                DependencyRequirement::CleanupDependencies { ty: actual, requirements: b },
             ) => {
                 if !self.match_type(*pattern, *actual)? {
                     return Ok(false);
@@ -110,24 +103,12 @@ impl HeaderMatcher<'_> {
                 self.match_dependency_requirements(a, b)
             }
             (
-                DependencyRequirement::Variable {
-                    depth: a,
-                    ordinal: b,
-                },
-                DependencyRequirement::Variable {
-                    depth: c,
-                    ordinal: d,
-                },
+                DependencyRequirement::Variable { depth: a, ordinal: b },
+                DependencyRequirement::Variable { depth: c, ordinal: d },
             ) => Ok(a == c && b == d),
             (
-                DependencyRequirement::FixedPoint {
-                    definitions: a,
-                    result: b,
-                },
-                DependencyRequirement::FixedPoint {
-                    definitions: c,
-                    result: d,
-                },
+                DependencyRequirement::FixedPoint { definitions: a, result: b },
+                DependencyRequirement::FixedPoint { definitions: c, result: d },
             ) => {
                 if a.len() != c.len() || !self.match_dependency_requirements(b, d)? {
                     return Ok(false);
@@ -165,10 +146,7 @@ impl HeaderMatcher<'_> {
                 match (pattern_requirement, actual_requirement) {
                     (Some(pattern), Some(actual)) => {
                         if !self.match_type(pattern.subject(), actual.subject())?
-                            || !self.match_trait_application(
-                                pattern.trait_application(),
-                                actual.trait_application(),
-                            )?
+                            || !self.match_trait_application(pattern.trait_application(), actual.trait_application())?
                         {
                             return Ok(false);
                         }
@@ -180,17 +158,9 @@ impl HeaderMatcher<'_> {
                 self.match_dependency_call_inputs(pattern_inputs, actual_inputs)
             }
             (
-                DependencyRequirement::Direct {
-                    subject: pattern_subject,
-                    kind: pattern_kind,
-                },
-                DependencyRequirement::Direct {
-                    subject: actual_subject,
-                    kind: actual_kind,
-                },
-            ) if pattern_kind == actual_kind => {
-                self.match_dependency_subject(pattern_subject, actual_subject)
-            }
+                DependencyRequirement::Direct { subject: pattern_subject, kind: pattern_kind },
+                DependencyRequirement::Direct { subject: actual_subject, kind: actual_kind },
+            ) if pattern_kind == actual_kind => self.match_dependency_subject(pattern_subject, actual_subject),
             (DependencyRequirement::Guarded(pattern), DependencyRequirement::Guarded(actual)) => {
                 if !self.match_dependency_guard(pattern.guard(), actual.guard())? {
                     return Ok(false);
@@ -229,22 +199,13 @@ impl HeaderMatcher<'_> {
         actual: &DependencyGuard,
     ) -> Result<bool, SemanticValueStoreError> {
         match (pattern, actual) {
-            (
-                DependencyGuard::NullablePresent(pattern),
-                DependencyGuard::NullablePresent(actual),
-            ) => self.match_dependency_subject(pattern, actual),
-            (
-                DependencyGuard::ActiveUnionVariant {
-                    subject: pattern_subject,
-                    variant: pattern_variant,
-                },
-                DependencyGuard::ActiveUnionVariant {
-                    subject: actual_subject,
-                    variant: actual_variant,
-                },
-            ) if pattern_variant == actual_variant => {
-                self.match_dependency_subject(pattern_subject, actual_subject)
+            (DependencyGuard::NullablePresent(pattern), DependencyGuard::NullablePresent(actual)) => {
+                self.match_dependency_subject(pattern, actual)
             }
+            (
+                DependencyGuard::ActiveUnionVariant { subject: pattern_subject, variant: pattern_variant },
+                DependencyGuard::ActiveUnionVariant { subject: actual_subject, variant: actual_variant },
+            ) if pattern_variant == actual_variant => self.match_dependency_subject(pattern_subject, actual_subject),
             _ => Ok(false),
         }
     }
@@ -290,10 +251,7 @@ impl HeaderMatcher<'_> {
                 DependencySubjectRoot::ImplementationRequirement(pattern),
                 DependencySubjectRoot::ImplementationRequirement(actual),
             ) => Ok(self.match_type(pattern.subject(), actual.subject())?
-                && self.match_trait_application(
-                    pattern.trait_application(),
-                    actual.trait_application(),
-                )?),
+                && self.match_trait_application(pattern.trait_application(), actual.trait_application())?),
             (pattern, actual) => Ok(pattern == actual),
         }
     }
@@ -302,18 +260,17 @@ impl HeaderMatcher<'_> {
 #[cfg(test)]
 mod tests {
     use bray_symbols::{
-        CallableDependencyContracts, ConstantTermData, DependencyContractTemplateData,
-        DependencyProjection, DependencyRequirement, DependencyRequirementKind, DependencySubject,
-        DependencySubjectRoot, GenericArgument, GenericConstParameterSymbolId,
-        GenericParameterSymbolId, SemanticValueStore, SymbolId, SymbolOrdinal,
+        CallableDependencyContracts, ConstantTermData, DependencyContractTemplateData, DependencyProjection,
+        DependencyRequirement, DependencyRequirementKind, DependencySubject, DependencySubjectRoot, GenericArgument,
+        GenericConstParameterSymbolId, GenericParameterSymbolId, SemanticValueStore, SymbolId, SymbolOrdinal,
     };
 
     use super::HeaderMatcher;
 
     #[test]
     fn dependency_contracts_infer_nested_constant_parameters() {
-        let values = SemanticValueStore::try_new()
-            .unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
+        let values =
+            SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic value store must build: {error:?}"));
 
         let pattern_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(1));
         let actual_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2));
@@ -331,15 +288,9 @@ mod tests {
         let actual = dependency_contract(&values, actual_term);
         let mut matcher = HeaderMatcher::new(&[parameter], &values);
 
-        assert_eq!(
-            matcher.match_dependency_contracts(pattern, actual),
-            Ok(true)
-        );
+        assert_eq!(matcher.match_dependency_contracts(pattern, actual), Ok(true));
 
-        assert_eq!(
-            matcher.arguments.get(&parameter),
-            Some(&GenericArgument::Constant(actual_term))
-        );
+        assert_eq!(matcher.arguments.get(&parameter), Some(&GenericArgument::Constant(actual_term)));
     }
 
     fn dependency_contract(
@@ -351,8 +302,7 @@ mod tests {
             [DependencyProjection::Element(element)],
         );
 
-        let requirement =
-            DependencyRequirement::direct(subject, DependencyRequirementKind::StorageInitialized);
+        let requirement = DependencyRequirement::direct(subject, DependencyRequirementKind::StorageInitialized);
 
         let template = values
             .intern_dependency_contract_template(DependencyContractTemplateData::new([requirement]))

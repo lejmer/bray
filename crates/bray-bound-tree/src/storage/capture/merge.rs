@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use crate::{StorageContents, StorageTarget as Target, StorageValueBinding};
+use std::collections::BTreeMap;
 
 pub fn merge_storage_contents(
     target: &mut BTreeMap<Target, StorageContents>,
@@ -37,9 +37,10 @@ pub fn merge_storage_bindings(
     known_incoming_absent: impl Fn(&Target) -> bool,
 ) -> bool {
     let physical_absence = |values: &BTreeMap<Target, StorageValueBinding>| {
-        values.iter().filter_map(|(slot, value)| {
-            value.is_no_payload().then(|| slot.storage_path()).flatten().cloned()
-        }).collect::<Vec<_>>()
+        values
+            .iter()
+            .filter_map(|(slot, value)| value.is_no_payload().then(|| slot.storage_path()).flatten().cloned())
+            .collect::<Vec<_>>()
     };
 
     let target_no_payload = physical_absence(target);
@@ -60,7 +61,7 @@ pub fn merge_storage_bindings(
                 *value = other.clone();
                 changed = true;
             }
-            Some(_) if incoming_absent(slot) => {},
+            Some(_) if incoming_absent(slot) => {}
             Some(other) => {
                 let previous = value.clone();
 
@@ -75,7 +76,6 @@ pub fn merge_storage_bindings(
             }
             None => {}
         }
-
     }
 
     for (slot, value) in incoming {

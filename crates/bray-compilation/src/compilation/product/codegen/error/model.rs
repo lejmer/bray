@@ -79,9 +79,7 @@ impl NativeProductPlanningError {
     /// Returns structured diagnostics produced while deriving native product plans.
     pub const fn diagnostics(&self) -> Option<&DiagnosticBag> {
         match self {
-            Self::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
-                diagnostics,
-            )) => Some(diagnostics),
+            Self::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(diagnostics)) => Some(diagnostics),
             _ => None,
         }
     }
@@ -91,23 +89,15 @@ impl NativeProductPlanningError {
         matches!(
             self,
             Self::Query(FactQueryError::Cancelled)
-                | Self::Codegen(crate::compilation::CodegenPreparationError::Query(
-                    FactQueryError::Cancelled
-                ))
+                | Self::Codegen(crate::compilation::CodegenPreparationError::Query(FactQueryError::Cancelled))
         )
     }
 
     /// Converts one terminal native-product planning failure with exact product and target context.
-    pub fn diagnostic(
-        &self,
-        product: &ProductIdentity,
-        target: &bray_target::TargetIdentity,
-    ) -> Option<DiagnosticBag> {
+    pub fn diagnostic(&self, product: &ProductIdentity, target: &bray_target::TargetIdentity) -> Option<DiagnosticBag> {
         let failure = native_product_failure_kind(self)?;
 
-        let outer = DiagnosticBag::single(native_product_preparation_diagnostic(
-            failure, product, target,
-        ));
+        let outer = DiagnosticBag::single(native_product_preparation_diagnostic(failure, product, target));
 
         Some(outer)
     }

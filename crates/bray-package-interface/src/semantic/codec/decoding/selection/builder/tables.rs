@@ -41,8 +41,7 @@ impl<'bytes> SelectedTables<'bytes> {
                 | InterfaceSemanticRecordKind::TargetProperty
                 | InterfaceSemanticRecordKind::Runtime
         ) {
-            let section =
-                bundle::required_section(sections, InterfaceSectionTag::TargetDependencies)?;
+            let section = bundle::required_section(sections, InterfaceSectionTag::TargetDependencies)?;
 
             Some(surface::decode_target_tables(section, context)?)
         } else {
@@ -57,8 +56,7 @@ impl<'bytes> SelectedTables<'bytes> {
                 | InterfaceSemanticRecordKind::DeclaredType
                 | InterfaceSemanticRecordKind::TypeRepresentation
         ) {
-            let section =
-                bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
+            let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationSemantics)?;
 
             Some(declaration::decode_declaration_tables(section, context)?)
         } else {

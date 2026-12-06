@@ -1,13 +1,6 @@
 use super::fixtures::{compilation, execution_dependency};
 
-const NESTED_ORDERS: [[usize; 3]; 6] = [
-    [0, 1, 2],
-    [0, 2, 1],
-    [1, 0, 2],
-    [1, 2, 0],
-    [2, 0, 1],
-    [2, 1, 0],
-];
+const NESTED_ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
 const API: &str = r#"
     trusted module api;
@@ -316,11 +309,7 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
     (
         "nullable_choice",
         "api.Choice?",
-        [
-            "api.Choice.Existing(api.make())",
-            "api.Choice.Backing",
-            "none",
-        ],
+        ["api.Choice.Existing(api.make())", "api.Choice.Backing", "none"],
         r"
         match consume selected
         {
@@ -358,11 +347,7 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
     (
         "result_nullable_choice",
         "Result<api.Choice?, usize>",
-        [
-            "Ok(api.Choice.Backing)",
-            "Error(1)",
-            "Ok(api.Choice.Existing(api.make()))",
-        ],
+        ["Ok(api.Choice.Backing)", "Error(1)", "Ok(api.Choice.Existing(api.make()))"],
         r"
         match consume selected
         {
@@ -1560,14 +1545,10 @@ fn witness_ownership_survives_imported_control_flow() {
     let provider = compilation(&api_source());
     let mut failures = Vec::new();
 
-    assert!(
-        !provider.check_diagnostics().has_errors(),
-        "{:?}",
-        provider.check_diagnostics()
-    );
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let contract = crate::compilation::result_dependencies::source_function_dependencies(
-        &provider, "create_owned_tuple_inferred");
+    let contract =
+        crate::compilation::result_dependencies::source_function_dependencies(&provider, "create_owned_tuple_inferred");
 
     let values = provider.semantic_value_store().unwrap();
 
@@ -1626,7 +1607,11 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
             })
             .collect::<String>();
 
-        let base = if valid { "direct" } else { "forged" };
+        let base = if valid {
+            "direct"
+        } else {
+            "forged"
+        };
 
         let body = CASES
             .iter()
@@ -1637,26 +1622,20 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
         (name.to_owned(), format!("{prefix}{body}"), valid)
     });
 
-    let nested = NESTED_SHAPES
-        .iter()
-        .flat_map(|&(kind, ty, values, matching)| {
-            NESTED_ORDERS.into_iter().flat_map(move |order| {
-                [true, false].into_iter().map(move |valid| {
-                    let values = nested_values(values, valid);
-                    let selection = nested_selection(order, values.each_ref().map(String::as_str));
+    let nested = NESTED_SHAPES.iter().flat_map(|&(kind, ty, values, matching)| {
+        NESTED_ORDERS.into_iter().flat_map(move |order| {
+            [true, false].into_iter().map(move |valid| {
+                let values = nested_values(values, valid);
+                let selection = nested_selection(order, values.each_ref().map(String::as_str));
 
-                    let [first, second, third] = order;
+                let [first, second, third] = order;
 
-                    let body = format!("let selected: {ty} = {selection}; {matching}");
+                let body = format!("let selected: {ty} = {selection}; {matching}");
 
-                    (
-                        format!("{kind}_{first}_{second}_{third}_{valid}"),
-                        body,
-                        valid,
-                    )
-                })
+                (format!("{kind}_{first}_{second}_{third}_{valid}"), body, valid)
             })
-        });
+        })
+    });
 
     let provider = NESTED_SHAPES.iter().flat_map(|&(kind, _, _, matching)| {
         NESTED_ORDERS.into_iter().enumerate().flat_map(move |(index, _)| {
@@ -1683,16 +1662,28 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
 
     let declared = [
         ("authored_active_payload", "api.observe(&value);", true),
-        ("authored_replaced_payload", "let mut replacement = value; replacement.marker = api.Marker {}; api.observe(&replacement);", false),
-    ].into_iter().map(|(name, body, valid)| {
-        (name.to_owned(), format!("
+        (
+            "authored_replaced_payload",
+            "let mut replacement = value; replacement.marker = api.Marker {}; api.observe(&replacement);",
+            false,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, body, valid)| {
+        (
+            name.to_owned(),
+            format!(
+                "
             let completed = api.guarded_receipt(existing, repeat);
             match consume completed
             {{
                 case Ok(value) {{ {body} }}
                 case Error(_) {{}}
             }}
-        "), valid)
+        "
+            ),
+            valid,
+        )
     });
 
     CASES
@@ -1708,12 +1699,19 @@ fn cases() -> impl Iterator<Item = (String, String, bool)> {
 fn collect_witness_failure(name: &str, compilation: &crate::Compilation, valid: bool, failures: &mut Vec<String>) {
     let diagnostics = compilation.check_diagnostics();
 
-    if diagnostics.has_errors() == valid || !valid && !diagnostics.iter().any(|diagnostic|
-        diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+    if diagnostics.has_errors() == valid
+        || !valid
+            && !diagnostics.iter().any(|diagnostic| {
+                diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+            })
     {
         let rendered = bray_messages::DiagnosticRenderer::default().render_bag(diagnostics);
 
-        failures.push(format!("{name}: expected valid={valid}, actual valid={}, diagnostics={rendered:?}", !diagnostics.has_errors()));
+        failures.push(format!(
+            "{name}: expected valid={valid}, actual valid={}, diagnostics={rendered:?}",
+            !diagnostics.has_errors()
+        ));
+
         return;
     }
 

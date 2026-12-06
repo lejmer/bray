@@ -2,9 +2,7 @@ use bray_bound_tree::{
     BoundBlockId, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpression,
     BoundStructuredExpressionKind,
 };
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind,
-};
+use bray_ir::{MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirTerminatorKind};
 use bray_symbols::ConstantValueKind;
 
 use super::super::super::LoweringError;
@@ -19,21 +17,18 @@ impl Lowerer<'_> {
         matched: MirBlockId,
         unmatched: MirBlockId,
     ) -> Result<bool, LoweringError> {
-        let expression = self.input.unit().view().expression(id).unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingBoundNode {value:?}",
-                value = id
-            )
-        });
+        let expression = self
+            .input
+            .unit()
+            .view()
+            .expression(id)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         if let BoundExpression::Structured(condition) = expression
             && condition.kind() == BoundStructuredExpressionKind::Condition
         {
             let [operand] = condition.operands() else {
-                panic!(
-                    "lowering contract violation: UnsupportedExpression {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
             };
 
             return self.lower_condition(*operand, current, matched, unmatched);
@@ -50,25 +45,17 @@ impl Lowerer<'_> {
         }
 
         if let BoundExpression::Binary(binary) = expression
-            && matches!(
-                binary.operator(),
-                BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-            )
+            && matches!(binary.operator(), BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
         {
             let [left, right] = binary.operands() else {
-                panic!(
-                    "lowering contract violation: UnsupportedExpression {value:?}",
-                    value = id
-                );
+                panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
             };
 
             let (left, right) = (*left, *right);
 
             let source = self.expression_source(id);
 
-            let next = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let next = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             let (left_matched, left_unmatched) = if binary.operator() == BoundOperator::LogicalAnd {
                 (next, unmatched)
@@ -104,10 +91,7 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = condition.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = id);
         };
 
         let terminator = match self.known_condition(id, &value) {
@@ -126,8 +110,7 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn begin_condition_scope(&mut self, id: BoundExpressionId) -> Option<BoundBlockId> {
-        let Some(BoundExpression::Structured(test)) = self.input.unit().view().expression(id)
-        else {
+        let Some(BoundExpression::Structured(test)) = self.input.unit().view().expression(id) else {
             return None;
         };
 
@@ -136,10 +119,7 @@ impl Lowerer<'_> {
         }
 
         let [scope] = test.blocks() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let scope = *scope;
@@ -158,10 +138,7 @@ impl Lowerer<'_> {
         unmatched: MirBlockId,
     ) -> Result<bool, LoweringError> {
         let ([subject_id], [pattern]) = (test.operands(), test.patterns()) else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         let subject = self.lower_expression(*subject_id, current)?;
@@ -172,10 +149,7 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = subject.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = *subject_id
-            );
+            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *subject_id);
         };
 
         self.lower_pattern_branch(*pattern, value, current, matched, unmatched)?;
@@ -189,11 +163,7 @@ impl Lowerer<'_> {
         source: &bray_ir::MirSourceAnchor,
     ) -> Result<(), LoweringError> {
         for block in blocks {
-            self.set_terminator(
-                *block,
-                Self::retained_source(source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(*block, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
         }
 
         Ok(())
@@ -208,21 +178,14 @@ impl Lowerer<'_> {
         let source = self.source(expression.origin());
 
         let [scope] = expression.blocks() else {
-            panic!(
-                "lowering contract violation: UnsupportedExpression {value:?}",
-                value = id
-            );
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
         };
 
         self.active_scopes.push((*scope).into());
 
-        let matched = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let matched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let unmatched = self
-            .builder
-            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let unmatched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         if !self.lower_pattern_condition(id, expression, current, matched, unmatched)? {
             self.finish_unreachable_blocks(&[matched, unmatched], &source)?;
@@ -256,18 +219,10 @@ impl Lowerer<'_> {
 
         self.active_scopes.pop();
 
-        Ok(LoweredExpression::continuing(
-            continuation,
-            Some(MirOperand::Value(completed_result)),
-            source,
-        ))
+        Ok(LoweredExpression::continuing(continuation, Some(MirOperand::Value(completed_result)), source))
     }
 
-    pub(super) fn known_condition(
-        &self,
-        expression: BoundExpressionId,
-        operand: &MirOperand,
-    ) -> Option<bool> {
+    pub(super) fn known_condition(&self, expression: BoundExpressionId, operand: &MirOperand) -> Option<bool> {
         if let Some(value) = self.input.storage_flow().condition_value(expression) {
             return Some(value);
         }

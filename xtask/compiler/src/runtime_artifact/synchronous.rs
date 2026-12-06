@@ -2,9 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use bray_compilation::{
-    BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget,
-};
+use bray_compilation::{BuildConfiguration, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
@@ -16,11 +14,7 @@ use super::smoke::{command_output, standard_library};
 
 /// Exercise ordinary compiler emission, including source and native standard-library reuse.
 /// The release hello world must stay within 5% of its Rust peer's size.
-pub(super) fn smoke_test(
-    runtime: &Package,
-    target: NativeTarget,
-    directory: &Path,
-) -> Result<(), CommandError> {
+pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let mut release_sizes = Vec::new();
 
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
@@ -28,62 +22,14 @@ pub(super) fn smoke_test(
     let probe = super::execution::allocation_probe(target, directory)?;
 
     for (name, source, expected, stdout, stderr) in [
-        (
-            "direct",
-            include_str!("../../../fixtures/native-execution/sync-direct.bray"),
-            0,
-            "",
-            "",
-        ),
-        (
-            "empty",
-            include_str!("../../../fixtures/native-execution/sync-empty.bray"),
-            0,
-            "",
-            "",
-        ),
-        (
-            "output",
-            include_str!("../../../fixtures/native-execution/sync-output.bray"),
-            0,
-            "sync output\n",
-            "",
-        ),
-        (
-            "layout",
-            include_str!("../../../fixtures/native-execution/sync-layout.bray"),
-            0,
-            "",
-            "",
-        ),
-        (
-            "numeric",
-            include_str!("../../../fixtures/native-execution/sync-numeric.bray"),
-            0,
-            "",
-            "",
-        ),
-        (
-            "wide-division",
-            include_str!("../../../fixtures/native-execution/sync-wide-division.bray"),
-            0,
-            "",
-            "",
-        ),
-        (
-            "panic",
-            include_str!("../../../fixtures/native-execution/sync-panic.bray"),
-            1,
-            "",
-            "panic",
-        ),
-        (
-            "static",
-            include_str!("../../../fixtures/native-execution/sync-static.bray"),
-            0,
-            "static cleanup\n",
-            "",
-        ),
+        ("direct", include_str!("../../../fixtures/native-execution/sync-direct.bray"), 0, "", ""),
+        ("empty", include_str!("../../../fixtures/native-execution/sync-empty.bray"), 0, "", ""),
+        ("output", include_str!("../../../fixtures/native-execution/sync-output.bray"), 0, "sync output\n", ""),
+        ("layout", include_str!("../../../fixtures/native-execution/sync-layout.bray"), 0, "", ""),
+        ("numeric", include_str!("../../../fixtures/native-execution/sync-numeric.bray"), 0, "", ""),
+        ("wide-division", include_str!("../../../fixtures/native-execution/sync-wide-division.bray"), 0, "", ""),
+        ("panic", include_str!("../../../fixtures/native-execution/sync-panic.bray"), 1, "", "panic"),
+        ("static", include_str!("../../../fixtures/native-execution/sync-static.bray"), 0, "static cleanup\n", ""),
         (
             "thread-static",
             include_str!("../../../fixtures/native-execution/thread-static-cleanup.bray"),
@@ -112,30 +58,18 @@ pub(super) fn smoke_test(
             "",
             "panic\npanic\npanic\npanic\n",
         ),
-        (
-            "hello-world",
-            crate::performance::HELLO_WORLD_SOURCE,
-            0,
-            "Hello world!",
-            "",
-        ),
+        ("hello-world", crate::performance::HELLO_WORLD_SOURCE, 0, "Hello world!", ""),
     ] {
         let preparing = Instant::now();
 
-        let package = PackageIdentity::try_new("bray.runtime.synchronous.smoke")
-            .expect("fixture package identity is valid");
+        let package =
+            PackageIdentity::try_new("bray.runtime.synchronous.smoke").expect("fixture package identity is valid");
 
-        let product = ProductIdentity::try_new(package.clone(), name)
-            .expect("fixture product identity is valid");
+        let product = ProductIdentity::try_new(package.clone(), name).expect("fixture product identity is valid");
 
         let request = CompilationRequest::with_options(
             package,
-            vec![SourceInput::virtual_text(
-                SourceIdentity::new(0),
-                name,
-                SourceVersion::new(0),
-                source,
-            )],
+            vec![SourceInput::virtual_text(SourceIdentity::new(0), name, SourceVersion::new(0), source)],
             CompilationOptions::new(
                 WorkerBudget::default(),
                 ProductKind::Executable,
@@ -145,16 +79,14 @@ pub(super) fn smoke_test(
         )
         .with_standard_library_root(standard_library(target)?);
 
-        let compilation = bray_tooling::load_llvm_compilation(request).map_err(|error| {
-            CommandError::EntrySmoke(format!("could not load {name}: {error:?}"))
-        })?;
+        let compilation = bray_tooling::load_llvm_compilation(request)
+            .map_err(|error| CommandError::EntrySmoke(format!("could not load {name}: {error:?}")))?;
 
         let preparation_seconds = preparing.elapsed().as_secs_f64();
 
-        for (mode, configuration) in [
-            ("development", BuildConfiguration::Development),
-            ("release", BuildConfiguration::Release),
-        ] {
+        for (mode, configuration) in
+            [("development", BuildConfiguration::Development), ("release", BuildConfiguration::Release)]
+        {
             let output = directory.join(format!("synchronous-{name}-{mode}"));
             let map = output.with_extension("map");
             let started = Instant::now();
@@ -165,11 +97,8 @@ pub(super) fn smoke_test(
                 target,
                 &runtime.metadata,
                 &output,
-                [bray_linker::LinkSearchPath::try_new(
-                    bray_linker::LinkSearchPathKind::Library,
-                    directory,
-                )
-                .expect("fixture directory is a valid search path")],
+                [bray_linker::LinkSearchPath::try_new(bray_linker::LinkSearchPathKind::Library, directory)
+                    .expect("fixture directory is a valid search path")],
                 bray_linker::SystemLinkerMapOutput::try_new(&map),
                 configuration,
             )
@@ -177,23 +106,14 @@ pub(super) fn smoke_test(
 
             let build_seconds = started.elapsed().as_secs_f64();
 
-            audit_synchronous_product(
-                &native,
-                &bray_units,
-                &output,
-            )
-            .map_err(CommandError::EntrySmoke)?;
+            audit_synchronous_product(&native, &bray_units, &output).map_err(CommandError::EntrySmoke)?;
 
             super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
 
-            let destination = crate::native_product::managed_destination(&output)
-                .map_err(CommandError::EntrySmoke)?;
+            let destination = crate::native_product::managed_destination(&output).map_err(CommandError::EntrySmoke)?;
 
-            let executable =
-                resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
-                    .map_err(|error| {
-                        CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}"))
-                    })?;
+            let executable = resolve_published_artifact(destination, &product, ArtifactKind::Executable, 0)
+                .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}")))?;
 
             let started = Instant::now();
             let result = command_output(Exec::cmd(executable.path()), "synchronous product")?;
@@ -213,9 +133,8 @@ pub(super) fn smoke_test(
                 )));
             }
 
-            let bytes = fs::metadata(executable.path())
-                .map_err(|error| CommandError::read(executable.path(), error))?
-                .len();
+            let bytes =
+                fs::metadata(executable.path()).map_err(|error| CommandError::read(executable.path(), error))?.len();
 
             if configuration == BuildConfiguration::Release {
                 release_sizes.push((name, bytes));
@@ -241,10 +160,7 @@ pub(super) fn smoke_test(
         }
     }
 
-    assert!(
-        release_sizes[0].1 < release_sizes[1].1,
-        "direct product must avoid the hosted synchronous closure"
-    );
+    assert!(release_sizes[0].1 < release_sizes[1].1, "direct product must avoid the hosted synchronous closure");
 
     Ok(())
 }
@@ -272,14 +188,8 @@ fn audit_synchronous_product(
         return Err("synchronous executable must retain its entry contract".to_owned());
     };
 
-    if host
-        .requirements()
-        .capabilities()
-        .contains(&bray_runtime_interface::RuntimeCapability::CooperativeExecution)
-        || host
-            .entries()
-            .iter()
-            .any(|entry| entry.root() != bray_runtime_interface::RootExecution::Synchronous)
+    if host.requirements().capabilities().contains(&bray_runtime_interface::RuntimeCapability::CooperativeExecution)
+        || host.entries().iter().any(|entry| entry.root() != bray_runtime_interface::RootExecution::Synchronous)
     {
         return Err("synchronous product acquired asynchronous execution demand".to_owned());
     }

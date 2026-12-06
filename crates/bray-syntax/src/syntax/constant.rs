@@ -1,8 +1,6 @@
 use super::expression::first_expression;
 use crate::node::define_source_syntax_node;
-use crate::{
-    ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax,
-};
+use crate::{ExpressionSyntax, SyntaxKind, SyntaxToken, TypeExpressionSyntax, TypedIdentifierSyntax};
 
 define_source_syntax_node! {
     /// Optional constant declaration modifiers in source order.
@@ -24,8 +22,7 @@ define_source_syntax_node! {
 impl ConstantModifiersSyntax {
     /// Returns the optional visibility modifier token.
     pub fn visibility_token(&self) -> Option<SyntaxToken> {
-        self.tokens()
-            .find(|token| token.kind().is_visibility_modifier())
+        self.tokens().find(|token| token.kind().is_visibility_modifier())
     }
 }
 

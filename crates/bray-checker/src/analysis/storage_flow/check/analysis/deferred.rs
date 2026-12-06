@@ -2,17 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundCallStorage, BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite,
-    ReportDependencies,
+    BoundCallStorage, BoundDependencyRequirementKind, BoundDependencySubject, BoundExecutionSite, ReportDependencies,
     StorageMutationTarget, StoragePath, StorageValueConsumptionPhase,
 };
 use bray_symbols::{DependencySubject, DependencySubjectRoot};
 
 use super::core::StorageFlowCollector;
 use super::effect_rows::{EffectRows, SelectedEffectRows};
+use crate::CheckerRequestContext;
 use crate::analysis::storage_flow::memory::{Effect, EffectOutcomes, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
-use crate::CheckerRequestContext;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(super) fn awaited_dependencies(
@@ -24,19 +23,27 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Default::default();
         }
 
-        let Some(expression) = operation.awaited_expression() else { return Default::default(); };
+        let Some(expression) = operation.awaited_expression() else {
+            return Default::default();
+        };
 
         let execution = state.execution.as_ref().expect("a reached suspension retains execution facts");
 
-        let Some(value) = self.execution.frame_execution_value(execution, operation) else { return Default::default(); };
+        let Some(value) = self.execution.frame_execution_value(execution, operation) else {
+            return Default::default();
+        };
 
-        let Some(frame) = value.deferred_value() else { return Default::default(); };
+        let Some(frame) = value.deferred_value() else {
+            return Default::default();
+        };
 
         let mut inputs = self.storage.value_consumptions(expression.into(), StorageValueConsumptionPhase::Admission);
 
         let Some(input) = inputs.next() else {
-            assert!(state.recovered || self.storage.is_recovered() || frame.producers.is_empty(),
-                "awaited frame retains its planned input: {expression:?}");
+            assert!(
+                state.recovered || self.storage.is_recovered() || frame.producers.is_empty(),
+                "awaited frame retains its planned input: {expression:?}"
+            );
 
             return Default::default();
         };
@@ -46,7 +53,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut retained = Vec::new();
 
         let unavailable = self.check_frame_execution_requirements(
-            state, frame, &execution.ordinary_proof(), BoundDependencySubject::Storage(input.root),
+            state,
+            frame,
+            &execution.ordinary_proof(),
+            BoundDependencySubject::Storage(input.root),
             |subject| retained.push(subject),
         );
 
@@ -63,65 +73,99 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Vec<(BoundDependencySubject, BoundDependencyRequirementKind)> {
         let mut unavailable = Vec::new();
 
-        for (source, producer) in frame.producers.iter().filter(|(_, producer)| {
-            crate::execution_guarantees::deferred_possible(&producer.selection, proof)
-        }) {
-            self.execution.visit_frame_execution_requirements(source, producer, proof, owner, |storage, formal, subject, kind| {
-                if let Some((ty, path)) = storage.subject(formal).filter(|(_, path)| !path.steps().is_empty()) {
-                    let targets = if formal.subject_root().is_static() {
-                        self.static_location(&DependencySubject::root(formal.subject_root()))
-                            .and_then(|start| state.memory.reference_locations(self.request.semantic_values(), start, path, None))
-                            .map(|targets| (targets, None))
-                    } else {
-                        formal.subject_root().input_ordinal(producer.has_receiver())
-                            .and_then(|ordinal| producer.entry.argument_storage(ordinal))
-                            .and_then(|captured| state.memory.captured_dependency_targets(
-                                self.request.semantic_values(), captured, path,
-                            ))
-                    };
+        for (source, producer) in frame
+            .producers
+            .iter()
+            .filter(|(_, producer)| crate::execution_guarantees::deferred_possible(&producer.selection, proof))
+        {
+            self.execution.visit_frame_execution_requirements(
+                source,
+                producer,
+                proof,
+                owner,
+                |storage, formal, subject, kind| {
+                    if let Some((ty, path)) = storage.subject(formal).filter(|(_, path)| !path.steps().is_empty()) {
+                        let targets = if formal.subject_root().is_static() {
+                            self.static_location(&DependencySubject::root(formal.subject_root()))
+                                .and_then(|start| {
+                                    state.memory.reference_locations(self.request.semantic_values(), start, path, None)
+                                })
+                                .map(|targets| (targets, None))
+                        } else {
+                            formal
+                                .subject_root()
+                                .input_ordinal(producer.has_receiver())
+                                .and_then(|ordinal| producer.entry.argument_storage(ordinal))
+                                .and_then(|captured| {
+                                    state.memory.captured_dependency_targets(
+                                        self.request.semantic_values(),
+                                        captured,
+                                        path,
+                                    )
+                                })
+                        };
 
-                    let Some((targets, loan)) = targets.filter(|(targets, _)| !targets.is_empty()) else {
-                        unavailable.push((subject.unwrap_or(owner), kind));
+                        let Some((targets, loan)) = targets.filter(|(targets, _)| !targets.is_empty()) else {
+                            unavailable.push((subject.unwrap_or(owner), kind));
+                            return;
+                        };
+
+                        let values = self.request.semantic_values();
+                        let borrowed = matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. });
+
+                        for target in &targets {
+                            let loan = if borrowed {
+                                state.memory.reached_borrow_capability(target)
+                            } else {
+                                loan
+                            };
+
+                            let subject = match kind {
+                                BoundDependencyRequirementKind::BorrowCapabilityActive(_)
+                                | BoundDependencyRequirementKind::ExclusiveMutationAuthority => {
+                                    loan.map(BoundDependencySubject::BorrowCapability)
+                                }
+                                _ => None,
+                            }
+                            .or_else(|| target.dependency_subject(values, self.storage))
+                            .unwrap_or(owner);
+
+                            retain(subject);
+
+                            if !super::dependencies::reached_dependency_is_satisfied(
+                                values,
+                                self.storage,
+                                state,
+                                target,
+                                ty,
+                                loan,
+                                kind,
+                            ) {
+                                unavailable.push((subject, kind));
+                            }
+                        }
+
+                        return;
+                    }
+
+                    let Some(subject) = subject else {
+                        unavailable.push((owner, kind));
                         return;
                     };
 
-                    let values = self.request.semantic_values();
-                    let borrowed = matches!(values.type_data(ty), bray_symbols::TypeData::Borrow { .. });
+                    retain(subject);
 
-                    for target in &targets {
-                        let loan = if borrowed { state.memory.reached_borrow_capability(target) } else { loan };
-
-                        let subject = match kind {
-                            BoundDependencyRequirementKind::BorrowCapabilityActive(_)
-                            | BoundDependencyRequirementKind::ExclusiveMutationAuthority => loan.map(BoundDependencySubject::BorrowCapability),
-                            _ => None,
-                        }.or_else(|| target.dependency_subject(values, self.storage)).unwrap_or(owner);
-
-                        retain(subject);
-
-                        if !super::dependencies::reached_dependency_is_satisfied(
-                            values, self.storage, state, target, ty, loan, kind,
-                        ) {
-                            unavailable.push((subject, kind));
-                        }
+                    if !super::dependencies::dependency_subject_is_satisfied(
+                        self.request.semantic_values(),
+                        self.storage,
+                        state,
+                        subject,
+                        kind,
+                    ) {
+                        unavailable.push((subject, kind));
                     }
-
-                    return;
-                }
-
-                let Some(subject) = subject else {
-                    unavailable.push((owner, kind));
-                    return;
-                };
-
-                retain(subject);
-
-                if !super::dependencies::dependency_subject_is_satisfied(
-                    self.request.semantic_values(), self.storage, state, subject, kind,
-                ) {
-                    unavailable.push((subject, kind));
-                }
-            });
+                },
+            );
         }
 
         unavailable
@@ -139,14 +183,20 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         let Some(access) = self.storage.invocation_input(expression, bray_symbols::SymbolOrdinal::new(0)) else {
-            assert!(state.recovered || self.storage.is_recovered(),
-                "a selected task start stages its owned receiver: {expression:?}");
+            assert!(
+                state.recovered || self.storage.is_recovered(),
+                "a selected task start stages its owned receiver: {expression:?}"
+            );
 
             return;
         };
 
         let unavailable = self.check_frame_execution_requirements(
-            state, frame, proof, BoundDependencySubject::StorageAccess(access), |_| {},
+            state,
+            frame,
+            proof,
+            BoundDependencySubject::StorageAccess(access),
+            |_| {},
         );
 
         if !unavailable.is_empty() {
@@ -154,14 +204,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
     }
 
-    pub(super) fn publish_frame_captures(
-        &self,
-        state: &mut StorageFlowState,
-        occurrence: BoundExecutionSite,
-    ) {
-        let Some(expression) = occurrence.expression() else { return; };
+    pub(super) fn publish_frame_captures(&self, state: &mut StorageFlowState, occurrence: BoundExecutionSite) {
+        let Some(expression) = occurrence.expression() else {
+            return;
+        };
 
-        let Some(result) = self.expression_result_storage(expression) else { return; };
+        let Some(result) = self.expression_result_storage(expression) else {
+            return;
+        };
 
         let execution = state.execution.as_ref().expect("a completed value has its paired execution state");
         let value = self.execution.value(execution, expression);
@@ -173,7 +223,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let proof = execution.ordinary_proof();
 
-        let captures = frames.into_iter().flat_map(|frame| frame.producers.values())
+        let captures = frames
+            .into_iter()
+            .flat_map(|frame| frame.producers.values())
             .filter(|producer| crate::execution_guarantees::deferred_possible(&producer.selection, &proof))
             .flat_map(|producer| producer.entry.positional_arguments())
             .filter_map(|(_, value)| value.inline_captured_storage());
@@ -206,7 +258,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             };
 
-            let outcomes = rows.iter().enumerate()
+            let outcomes = rows
+                .iter()
+                .enumerate()
                 .filter(|(row, _)| producer.entry.outputs.is_admitted(*row))
                 .map(|(_, outcome)| outcome);
 
@@ -225,11 +279,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             self.stage_invocation_outputs(state, occurrence, invocation, &mut references, outcomes, None);
 
-            let prepared = state.memory.take_transition(occurrence)
-                .expect("a selected frame has a prepared output transition");
+            let prepared =
+                state.memory.take_transition(occurrence).expect("a selected frame has a prepared output transition");
 
-            if let Some(previous) = &mut completed { previous.merge(&prepared); }
-            else { completed = Some(prepared); }
+            if let Some(previous) = &mut completed {
+                previous.merge(&prepared);
+            } else {
+                completed = Some(prepared);
+            }
         }
 
         state.memory.stage_transition(occurrence, completed.unwrap_or_default());
@@ -245,37 +302,51 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         use crate::execution_guarantees::{FrameReportOwner, deferred_possible};
 
-        let producers = frame.producers.iter()
-            .filter(|(_, producer)| deferred_possible(&producer.selection, proof));
+        let producers = frame.producers.iter().filter(|(_, producer)| deferred_possible(&producer.selection, proof));
 
         let mut payloads = BTreeMap::<_, (Target, Arc<ReportDependencies>)>::new();
         let root = Target::storage(result);
 
         for (source, producer) in producers.clone() {
-            let Some((storage, _)) = self.execution.frame_storage_outcomes(source, producer) else { continue; };
+            let Some((storage, _)) = self.execution.frame_storage_outcomes(source, producer) else {
+                continue;
+            };
 
             for (owner, reports) in &producer.reports {
-                let FrameReportOwner::Payload(destination) = owner else { continue; };
+                let FrameReportOwner::Payload(destination) = owner else {
+                    continue;
+                };
 
-                let Some((_, path)) = storage.subject(destination).filter(|(_, path)| path.steps().is_empty()) else { continue; };
+                let Some((_, path)) = storage.subject(destination).filter(|(_, path)| path.steps().is_empty()) else {
+                    continue;
+                };
 
-                let Some(report) = reports.admitted(|row| producer.entry.outputs.is_admitted(row)) else { continue; };
+                let Some(report) = reports.admitted(|row| producer.entry.outputs.is_admitted(row)) else {
+                    continue;
+                };
 
-                payloads.entry(destination).and_modify(|(_, support)| {
-                    support.merge(&report);
-                }).or_insert_with(|| (root.project(path.projections()), report));
+                payloads
+                    .entry(destination)
+                    .and_modify(|(_, support)| {
+                        support.merge(&report);
+                    })
+                    .or_insert_with(|| (root.project(path.projections()), report));
             }
         }
 
         for (destination, (payload, report)) in payloads {
-            let complete = !frame.unknown_possible(proof) && producers.clone().all(|(source, producer)| {
-                let Some((_, rows)) = self.execution.frame_storage_outcomes(source, producer) else { return false; };
+            let complete = !frame.unknown_possible(proof)
+                && producers.clone().all(|(source, producer)| {
+                    let Some((_, rows)) = self.execution.frame_storage_outcomes(source, producer) else {
+                        return false;
+                    };
 
-                !rows.is_empty() && rows.iter().enumerate().all(|(row, outcome)| {
-                    !producer.entry.outputs.is_admitted(row)
-                        || outcome.accounts_for_report_payload(destination, DependencySubject::contains)
-                })
-            });
+                    !rows.is_empty()
+                        && rows.iter().enumerate().all(|(row, outcome)| {
+                            !producer.entry.outputs.is_admitted(row)
+                                || outcome.accounts_for_report_payload(destination, DependencySubject::contains)
+                        })
+                });
 
             state.memory.stage_report(occurrence, root.clone(), payload, report, complete);
         }
@@ -287,13 +358,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         execution: &mut crate::analysis::guarantee::ExecutionState,
         operation: crate::analysis::AnalysisOperationKind,
     ) {
-        let Some(value) = self.execution.frame_execution_value(execution, operation) else { return; };
+        let Some(value) = self.execution.frame_execution_value(execution, operation) else {
+            return;
+        };
 
-        let Some(frame) = value.deferred_value() else { return; };
+        let Some(frame) = value.deferred_value() else {
+            return;
+        };
 
         let proof = execution.ordinary_proof();
 
-        if self.publish && let Some(expression) = operation.explicit_attempt_expression() {
+        if self.publish
+            && let Some(expression) = operation.explicit_attempt_expression()
+        {
             self.check_started_dependencies(state, expression, frame, &proof);
         }
 
@@ -301,14 +378,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut started = Arc::clone(frame);
 
         for (source, candidate) in &frame.producers {
-            if !crate::execution_guarantees::deferred_possible(&candidate.selection, &proof) { continue; }
+            if !crate::execution_guarantees::deferred_possible(&candidate.selection, &proof) {
+                continue;
+            }
 
             // A started or observed task drives its body on its own selected lane.
-            let phase = if operation.awaited_expression().is_some() && !self.execution.is_task_observation(source.clone()) {
-                bray_bound_tree::BodyBehaviorPhase::DeferredExecution
-            } else {
-                bray_bound_tree::BodyBehaviorPhase::StartedExecution
-            };
+            let phase =
+                if operation.awaited_expression().is_some() && !self.execution.is_task_observation(source.clone()) {
+                    bray_bound_tree::BodyBehaviorPhase::DeferredExecution
+                } else {
+                    bray_bound_tree::BodyBehaviorPhase::StartedExecution
+                };
 
             if self.publish
                 && let Some(call) = self.execution.deferred_behavior(source, candidate, operation.occurrence(), phase)
@@ -317,11 +397,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             let (effects, rows) = if self.execution.is_task_observation(source.clone()) {
-                let effects = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0)).value_in(&candidate.entry.arguments).and_then(|task| {
-                    let task = task.deferred_value()?;
+                let effects = crate::ValueName::argument(bray_symbols::SymbolOrdinal::new(0))
+                    .value_in(&candidate.entry.arguments)
+                    .and_then(|task| {
+                        let task = task.deferred_value()?;
 
-                    super::effects::task_effects(task.effects(&proof), task.cleanup_effects(false, &proof)?)
-                });
+                        super::effects::task_effects(task.effects(&proof), task.cleanup_effects(false, &proof)?)
+                    });
 
                 (effects, None)
             } else {
@@ -331,31 +413,34 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let previous = candidate.transition.as_deref();
 
-            let cleanup = if previous.is_some_and(|transition| {
-                transition.captured_cleanup.is_some() && transition.result_cleanup.is_some()
-            }) {
+            let cleanup = if previous
+                .is_some_and(|transition| transition.captured_cleanup.is_some() && transition.result_cleanup.is_some())
+            {
                 None
             } else {
                 self.frame_cleanup_contract(source, candidate).map(|(storage, count, [captures, result])| {
                     [
-                        self.resolve_frame_cleanup(memory, candidate, storage, captures, Some(count)).into_iter().collect(),
+                        self.resolve_frame_cleanup(memory, candidate, storage, captures, Some(count))
+                            .into_iter()
+                            .collect(),
                         self.resolve_frame_cleanup(memory, candidate, storage, result, None).into_iter().collect(),
                     ]
                 })
             };
 
-            if cleanup.is_none() && previous.and_then(|transfer| transfer.effects.as_ref()) == effects.as_ref()
+            if cleanup.is_none()
+                && previous.and_then(|transfer| transfer.effects.as_ref()) == effects.as_ref()
                 && previous.and_then(|transfer| transfer.effect_rows.as_ref()) == rows.as_ref()
             {
                 continue;
             }
 
-            let candidate = Arc::make_mut(&mut started).producers.get_mut(source)
-                .expect("execution starts the selected frame");
+            let candidate =
+                Arc::make_mut(&mut started).producers.get_mut(source).expect("execution starts the selected frame");
 
-            let transition = candidate.transition.get_or_insert_with(|| Arc::new(
-                bray_bound_tree::StorageDeferredTransition::default()
-            ));
+            let transition = candidate
+                .transition
+                .get_or_insert_with(|| Arc::new(bray_bound_tree::StorageDeferredTransition::default()));
 
             let transfer = Arc::make_mut(transition);
 
@@ -374,7 +459,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     fn bind_frame_effects(
-        &self, memory: &crate::analysis::storage_flow::memory::State,
+        &self,
+        memory: &crate::analysis::storage_flow::memory::State,
         source: &bray_bound_tree::StorageDeferredProducer,
         candidate: &crate::execution_guarantees::ExecutionDeferredInvocation,
     ) -> Option<(EffectOutcomes, Option<EffectRows>)> {
@@ -411,16 +497,21 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             (summary.effect_outcomes(), &body.storage, rows, body.capture_types.len())
         };
 
-        for (index, row) in rows.iter().enumerate().filter(|(index, _)| {
-            entry.outputs.is_admitted(*index)
-        }) {
+        for (index, row) in rows.iter().enumerate().filter(|(index, _)| entry.outputs.is_admitted(*index)) {
             selection.select_normal(index, row, true);
         }
 
         let (effects, rows) = selection.bind(templates, |effect| {
-            self.resolve_effects(memory, routes, (std::slice::from_ref(effect), Some(entry), None), || entry.argument_regions(count), |subject, path, indirect| {
-                self.frame_effect_targets(memory, candidate, subject, path, indirect)
-            }, |subject, path, ty, include_inline| self.frame_carried_cleanup(memory, candidate, subject, path, ty, include_inline))
+            self.resolve_effects(
+                memory,
+                routes,
+                (std::slice::from_ref(effect), Some(entry), None),
+                || entry.argument_regions(count),
+                |subject, path, indirect| self.frame_effect_targets(memory, candidate, subject, path, indirect),
+                |subject, path, ty, include_inline| {
+                    self.frame_carried_cleanup(memory, candidate, subject, path, ty, include_inline)
+                },
+            )
         });
 
         Some((effects, (!rows.is_empty()).then_some(rows)))
@@ -450,9 +541,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         memory.captured_effect_targets(values, captured, path, indirect)
     }
 
-    fn frame_effect_capture(candidate: &crate::ExecutionDeferredInvocation, root: DependencySubjectRoot) -> Option<&bray_bound_tree::StorageCapturedValue> {
+    fn frame_effect_capture(
+        candidate: &crate::ExecutionDeferredInvocation,
+        root: DependencySubjectRoot,
+    ) -> Option<&bray_bound_tree::StorageCapturedValue> {
         if root == DependencySubjectRoot::Result {
-            candidate.entry.outputs.common_value(&bray_bound_tree::StorageValueDestination::Result)?
+            candidate
+                .entry
+                .outputs
+                .common_value(&bray_bound_tree::StorageValueDestination::Result)?
                 .inline_captured_storage()
         } else {
             let ordinal = root.input_ordinal(candidate.has_receiver())?;
@@ -462,9 +559,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     fn frame_carried_cleanup(
-        &self, memory: &crate::analysis::storage_flow::memory::State,
-        candidate: &crate::ExecutionDeferredInvocation, subject: &DependencySubject, path: &bray_bound_tree::StorageReferencePath,
-        ty: bray_symbols::TypeId, include_inline: bool,
+        &self,
+        memory: &crate::analysis::storage_flow::memory::State,
+        candidate: &crate::ExecutionDeferredInvocation,
+        subject: &DependencySubject,
+        path: &bray_bound_tree::StorageReferencePath,
+        ty: bray_symbols::TypeId,
+        include_inline: bool,
     ) -> Option<Vec<Effect>> {
         let captured = Self::frame_effect_capture(candidate, subject.subject_root())?;
 
@@ -477,12 +578,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         frame: &crate::ExecutionDeferredValue,
         proof: &crate::execution_guarantees::ExecutionProof<'_>,
     ) -> Option<Vec<Effect>> {
-        if frame.unknown_possible(proof) { return None; }
+        if frame.unknown_possible(proof) {
+            return None;
+        }
 
         let mut cleanup = BTreeSet::new();
 
         for (source, candidate) in &frame.producers {
-            if !crate::execution_guarantees::deferred_possible(&candidate.selection, proof) { continue; }
+            if !crate::execution_guarantees::deferred_possible(&candidate.selection, proof) {
+                continue;
+            }
 
             let (storage, count, [captures, _]) = self.frame_cleanup_contract(source, candidate)?;
 
@@ -500,7 +605,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if let Some(site) = source.local() {
             let call = self.dependencies.calls().get(&site)?;
 
-            Some((call.storage(), call.input_count(), [call.deferred_capture_cleanup()?, call.deferred_result_cleanup()?]))
+            Some((
+                call.storage(),
+                call.input_count(),
+                [call.deferred_capture_cleanup()?, call.deferred_result_cleanup()?],
+            ))
         } else {
             let body = self.dependencies.frame_callees().get(candidate.callee.as_deref()?)?;
 
@@ -522,18 +631,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             (templates, Some(&candidate.entry), None),
             || match capture_count {
                 Some(count) => candidate.entry.argument_regions(count),
-                None => candidate.entry.outputs.common_value(&bray_bound_tree::StorageValueDestination::Result)
+                None => candidate
+                    .entry
+                    .outputs
+                    .common_value(&bray_bound_tree::StorageValueDestination::Result)
                     .and_then(crate::ExecutionCondition::captured_input_regions)
                     .map(|(raw, borrowed)| {
-                        (
-                            bray_base::sorted_unique_shared_slice(raw),
-                            bray_base::sorted_unique_shared_slice(borrowed),
-                        )
+                        (bray_base::sorted_unique_shared_slice(raw), bray_base::sorted_unique_shared_slice(borrowed))
                     }),
             },
             |subject, path, indirect| {
-                if !subject.subject_root().is_static() && !indirect
-                    && path.is_some_and(|path| path.steps().is_empty())
+                if !subject.subject_root().is_static() && !indirect && path.is_some_and(|path| path.steps().is_empty())
                 {
                     // Inline disposal reaches caller memory through separately captured descriptors.
                     return Some(Vec::new());
@@ -541,8 +649,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 self.frame_effect_targets(memory, candidate, subject, path, indirect)
             },
-            |subject, path, ty, include_inline| self.frame_carried_cleanup(memory, candidate, subject, path, ty, include_inline),
+            |subject, path, ty, include_inline| {
+                self.frame_carried_cleanup(memory, candidate, subject, path, ty, include_inline)
+            },
         )
     }
-
 }

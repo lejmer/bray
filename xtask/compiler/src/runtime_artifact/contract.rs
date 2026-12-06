@@ -7,10 +7,7 @@ use quote::ToTokens;
 pub(super) fn validate(root: &Path) -> Result<(), String> {
     let mut paths = Vec::new();
 
-    xtask::workspace::collect_rust_files(
-        &root.join("crates/bray-runtime-adapter/src"),
-        &mut paths,
-    )?;
+    xtask::workspace::collect_rust_files(&root.join("crates/bray-runtime-adapter/src"), &mut paths)?;
 
     paths.sort();
 
@@ -23,11 +20,10 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
     let mut implementations = BTreeMap::new();
 
     for path in paths {
-        let source = std::fs::read_to_string(&path)
-            .map_err(|error| xtask::workspace::io_error("read", &path, error))?;
+        let source =
+            std::fs::read_to_string(&path).map_err(|error| xtask::workspace::io_error("read", &path, error))?;
 
-        let file = syn::parse_file(&source)
-            .map_err(|error| format!("could not parse {}: {error}", path.display()))?;
+        let file = syn::parse_file(&source).map_err(|error| format!("could not parse {}: {error}", path.display()))?;
 
         for item in file.items {
             let syn::Item::Macro(item) = item else {
@@ -38,9 +34,8 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
                 continue;
             }
 
-            let function = syn::parse2::<syn::ItemFn>(item.mac.tokens).map_err(|error| {
-                format!("invalid native adapter in {}: {error}", path.display())
-            })?;
+            let function = syn::parse2::<syn::ItemFn>(item.mac.tokens)
+                .map_err(|error| format!("invalid native adapter in {}: {error}", path.display()))?;
 
             let name = function.sig.ident.to_string();
 
@@ -51,10 +46,7 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
                 ));
             }
 
-            implementations
-                .entry(name)
-                .or_insert_with(Vec::new)
-                .push((path.clone(), function.sig));
+            implementations.entry(name).or_insert_with(Vec::new).push((path.clone(), function.sig));
         }
     }
 
@@ -67,16 +59,12 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
             continue;
         }
 
-        let signatures = implementations.get(symbol).ok_or_else(|| {
-            format!(
-                "runtime role {} has no native adapter for {symbol}",
-                role.as_str()
-            )
-        })?;
+        let signatures = implementations
+            .get(symbol)
+            .ok_or_else(|| format!("runtime role {} has no native adapter for {symbol}", role.as_str()))?;
 
         for (path, signature) in signatures {
-            validate_signature(role, signature)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
+            validate_signature(role, signature).map_err(|error| format!("{}: {error}", path.display()))?;
         }
     }
 
@@ -84,31 +72,18 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
 }
 
 fn validate_signature(role: RuntimeAbiRole, signature: &syn::Signature) -> Result<(), String> {
-    let expected = role.native_signature().ok_or_else(|| {
-        format!(
-            "compiler-owned role {} cannot have a native adapter",
-            role.as_str()
-        )
-    })?;
+    let expected = role
+        .native_signature()
+        .ok_or_else(|| format!("compiler-owned role {} cannot have a native adapter", role.as_str()))?;
 
-    let abi = signature
-        .abi
-        .as_ref()
-        .and_then(|abi| abi.name.as_ref())
-        .map(syn::LitStr::value);
+    let abi = signature.abi.as_ref().and_then(|abi| abi.name.as_ref()).map(syn::LitStr::value);
 
     if !matches!(abi.as_deref(), Some("C" | "C-unwind")) || signature.variadic.is_some() {
-        return Err(format!(
-            "runtime role {} requires a non-variadic C ABI",
-            role.as_str()
-        ));
+        return Err(format!("runtime role {} requires a non-variadic C ABI", role.as_str()));
     }
 
     if signature.asyncness.is_some() || !signature.generics.params.is_empty() {
-        return Err(format!(
-            "runtime role {} requires a synchronous non-generic adapter",
-            role.as_str()
-        ));
+        return Err(format!("runtime role {} requires a synchronous non-generic adapter", role.as_str()));
     }
 
     let parameters = signature
@@ -148,19 +123,13 @@ fn native_type(ty: &syn::Type) -> Result<RuntimeAbiType, String> {
         syn::Type::Never(_) => return Ok(RuntimeAbiType::Never),
         syn::Type::Ptr(pointer) => return pointer_kind(&pointer.elem),
         syn::Type::Reference(reference) => return pointer_kind(&reference.elem),
-        syn::Type::Path(path) => path
-            .path
-            .segments
-            .last()
-            .map(|segment| segment.ident.to_string()),
+        syn::Type::Path(path) => path.path.segments.last().map(|segment| segment.ident.to_string()),
         _ => None,
     };
 
     Ok(match name.as_deref() {
         Some("u8") => RuntimeAbiType::U8,
-        Some("u32" | "NativeRuntimeStatus" | "NativeRunState" | "NativeProductHostOperation") => {
-            RuntimeAbiType::U32
-        }
+        Some("u32" | "NativeRuntimeStatus" | "NativeRunState" | "NativeProductHostOperation") => RuntimeAbiType::U32,
         Some("u64" | "NativeRootHandle" | "NativeTaskHandle") => RuntimeAbiType::U64,
         Some("usize" | "NativeInactiveFrameTransfer") => RuntimeAbiType::Usize,
         Some("NativeRuntimeConfiguration") => RuntimeAbiType::Configuration,
@@ -179,10 +148,7 @@ fn native_type(ty: &syn::Type) -> Result<RuntimeAbiType, String> {
         ) => RuntimeAbiType::Pointer,
         Some("Option") if is_optional_cleanup_callback(ty) => RuntimeAbiType::Pointer,
         _ => {
-            return Err(format!(
-                "unsupported native adapter type {}",
-                ty.to_token_stream()
-            ));
+            return Err(format!("unsupported native adapter type {}", ty.to_token_stream()));
         }
     })
 }
@@ -201,10 +167,7 @@ fn pointer_kind(ty: &syn::Type) -> Result<RuntimeAbiType, String> {
     if matches!(ty, syn::Type::Slice(_) | syn::Type::TraitObject(_))
         || matches!(ty, syn::Type::Path(path) if path.path.is_ident("str"))
     {
-        return Err(format!(
-            "native adapter pointer has unsized target {}",
-            ty.to_token_stream()
-        ));
+        return Err(format!("native adapter pointer has unsized target {}", ty.to_token_stream()));
     }
 
     if matches!(ty, syn::Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "NativePanicReport"))
@@ -247,11 +210,8 @@ mod tests {
 
         let source = sources.join("unprojected.rs");
 
-        std::fs::write(
-            &source,
-            "native_adapter! { pub extern \"C\" fn forgotten_adapter() {} }",
-        )
-        .expect("adapter source writes");
+        std::fs::write(&source, "native_adapter! { pub extern \"C\" fn forgotten_adapter() {} }")
+            .expect("adapter source writes");
 
         assert_eq!(
             validate(directory.path()),
@@ -273,13 +233,9 @@ mod tests {
 
     #[test]
     fn report_values_and_slots_have_distinct_native_kinds() {
-        let value = syn::parse_str::<syn::Type>("bray_runtime_abi::NativePanicReport")
-            .expect("type parses");
+        let value = syn::parse_str::<syn::Type>("bray_runtime_abi::NativePanicReport").expect("type parses");
 
-        assert_eq!(
-            native_type(&value),
-            Ok(bray_runtime_interface::RuntimeAbiType::PanicReport)
-        );
+        assert_eq!(native_type(&value), Ok(bray_runtime_interface::RuntimeAbiType::PanicReport));
 
         for source in [
             "&mut NativePanicReport",
@@ -288,20 +244,12 @@ mod tests {
         ] {
             let ty = syn::parse_str::<syn::Type>(source).expect("type parses");
 
-            assert_eq!(
-                native_type(&ty),
-                Ok(bray_runtime_interface::RuntimeAbiType::PanicReportPointer),
-                "{source}",
-            );
+            assert_eq!(native_type(&ty), Ok(bray_runtime_interface::RuntimeAbiType::PanicReportPointer), "{source}",);
         }
 
-        let ty =
-            syn::parse_str::<syn::Type>("&mut std::mem::MaybeUninit<u32>").expect("type parses");
+        let ty = syn::parse_str::<syn::Type>("&mut std::mem::MaybeUninit<u32>").expect("type parses");
 
-        assert_eq!(
-            native_type(&ty),
-            Ok(bray_runtime_interface::RuntimeAbiType::Pointer)
-        );
+        assert_eq!(native_type(&ty), Ok(bray_runtime_interface::RuntimeAbiType::Pointer));
     }
 
     #[test]
@@ -313,19 +261,15 @@ mod tests {
 
     #[test]
     fn role_signature_mismatches_identify_the_role_and_shapes() {
-        let signature = syn::parse_str::<syn::ItemFn>(
-            "pub extern \"C\" fn bray_runtime_task_event_creation() -> u32 { 0 }",
-        )
-        .expect("signature parses")
-        .sig;
+        let signature =
+            syn::parse_str::<syn::ItemFn>("pub extern \"C\" fn bray_runtime_task_event_creation() -> u32 { 0 }")
+                .expect("signature parses")
+                .sig;
 
-        let error = validate_signature(RuntimeAbiRole::TaskEventCreation, &signature)
-            .expect_err("wrong result kind must fail");
+        let error =
+            validate_signature(RuntimeAbiRole::TaskEventCreation, &signature).expect_err("wrong result kind must fail");
 
-        assert_eq!(
-            error,
-            "runtime role task_event_creation has signature [] -> U32, expected [] -> Usize"
-        );
+        assert_eq!(error, "runtime role task_event_creation has signature [] -> U32, expected [] -> Usize");
     }
 
     #[test]
@@ -336,9 +280,7 @@ mod tests {
             "pub async extern \"C\" fn operation(value: usize) -> u32 { 0 }",
             "pub extern \"C\" fn operation<T>(value: usize) -> u32 { 0 }",
         ] {
-            let signature = syn::parse_str::<syn::ItemFn>(source)
-                .expect("signature parses")
-                .sig;
+            let signature = syn::parse_str::<syn::ItemFn>(source).expect("signature parses").sig;
 
             assert!(validate_signature(RuntimeAbiRole::TaskEventSignal, &signature).is_err());
         }

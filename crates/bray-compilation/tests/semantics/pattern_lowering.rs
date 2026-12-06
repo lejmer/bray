@@ -10,12 +10,7 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
         "match make() { case ?value { let (first, second) = value; return first; } case none { return 0; } }",
         "if let ?value = make() { let (first, second) = value; return first; } return 0;",
     ] {
-        for subject in [
-            "make()",
-            "trusted make()",
-            "trusted internal make()",
-            "(trusted internal make())",
-        ] {
+        for subject in ["make()", "trusted make()", "trusted internal make()", "(trusted internal make())"] {
             let body = body.replace("make()", subject);
 
             let (module, requirement) = if subject.contains("trusted") {
@@ -43,10 +38,7 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
                 .filter(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Call(_)))
                 .count();
 
-            assert_eq!(
-                calls, 1,
-                "the subject must be evaluated only before entering the arm: {mir:?}"
-            );
+            assert_eq!(calls, 1, "the subject must be evaluated only before entering the arm: {mir:?}");
         }
     }
 }
@@ -57,16 +49,10 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
         ("", false),
         ("destruct() {}", true),
         ("finalize() {}", true),
-        (
-            "consume enter() -> bool { return true; } exit(pos lease: bool) {}",
-            false,
-        ),
+        ("consume enter() -> bool { return true; } exit(pos lease: bool) {}", false),
     ] {
         for (declaration, body) in [
-            (
-                format!("struct Wrapper {{ value: Item; {lifecycle} }}"),
-                "return wrapper.value;",
-            ),
+            (format!("struct Wrapper {{ value: Item; {lifecycle} }}"), "return wrapper.value;"),
             (
                 format!("union Wrapper {{ Only(value: Item); {lifecycle} }}"),
                 "match wrapper { case Only(value = item) { return item; } }",
@@ -79,20 +65,13 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
             let compilation = compilation(&source);
             let key = source_function_body_key(&compilation, "unpack");
 
-            let storage = compilation
-                .storage_plan(key.clone())
-                .expect("fixture callable must have a storage plan");
+            let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
 
-            let flow = compilation
-                .storage_flow(key.clone())
-                .expect("fixture callable must complete storage-flow analysis");
+            let flow =
+                compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
             if !whole_value_cleanup {
-                assert!(
-                    !flow.diagnostics().has_errors(),
-                    "{source}: {:?}",
-                    flow.diagnostics()
-                );
+                assert!(!flow.diagnostics().has_errors(), "{source}: {:?}", flow.diagnostics());
             } else {
                 assert_goal_state_diagnostic_kind(
                     flow.diagnostics(),
@@ -119,45 +98,36 @@ fn singleton_member_moves_preserve_containing_lifecycle_obligations() {
             );
 
             if !whole_value_cleanup {
-                assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .all(|exit| !exit.initialization().is_live(root)),
-                    "{source}"
-                );
+                assert!(flow.value().exits().iter().all(|exit| !exit.initialization().is_live(root)), "{source}");
             } else {
                 assert!(
-                    flow.value()
-                        .exits()
-                        .iter()
-                        .any(|exit| exit.initialization().moves(Some(root)).next().is_some()),
+                    flow.value().exits().iter().any(|exit| exit.initialization().moves(Some(root)).next().is_some()),
                     "{source}"
                 );
 
                 assert!(
-                    !flow
-                        .value()
-                        .exits()
-                        .iter()
-                        .any(|exit| exit.initialization().is_fully_moved(root)),
+                    !flow.value().exits().iter().any(|exit| exit.initialization().is_fully_moved(root)),
                     "{source}"
                 );
 
-                let analysis = compilation
-                    .async_analysis(key)
-                    .expect("fixture callable must complete async analysis");
+                let analysis = compilation.async_analysis(key).expect("fixture callable must complete async analysis");
 
                 bray_testing::assert_goal_state_diagnostic_kind(
                     analysis.diagnostics(),
                     DiagnosticKind::CheckingIncompleteLifecycleStorage,
                 );
 
-                assert!(flow.value().exits().iter().flat_map(|exit| exit.cleanup_recoveries()).any(|decision|
-                        decision.identity() == root && decision.disposition() ==
-                            bray_bound_tree::AsyncStorageExitDisposition::Recovered(
-                                bray_bound_tree::AsyncStorageExitRecoveryCause::UnavailablePartialCleanup)),
-                        "{source}: {:?}", flow.value().exits());
+                assert!(
+                    flow.value().exits().iter().flat_map(|exit| exit.cleanup_recoveries()).any(|decision| decision
+                        .identity()
+                        == root
+                        && decision.disposition()
+                            == bray_bound_tree::AsyncStorageExitDisposition::Recovered(
+                                bray_bound_tree::AsyncStorageExitRecoveryCause::UnavailablePartialCleanup
+                            )),
+                    "{source}: {:?}",
+                    flow.value().exits()
+                );
             }
         }
     }
@@ -181,32 +151,20 @@ fn cleanup_mutation_does_not_fold_branches_using_old_contents() {
     let compilation = compilation(source);
     let key = source_function_body_key(&compilation, "main");
 
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation.storage_flow(key).expect("fixture callable must complete storage-flow analysis");
 
     let writes = flow
         .value()
         .operations()
         .iter()
-        .filter(|operation| {
-            operation.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment
-        })
+        .filter(|operation| operation.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
         .collect::<Vec<_>>();
 
     assert_eq!(writes.len(), 1);
 
-    assert_eq!(
-        writes[0].status(),
-        bray_bound_tree::StorageOperationStatus::Valid,
-        "{flow:?}"
-    );
+    assert_eq!(writes[0].status(), bray_bound_tree::StorageOperationStatus::Valid, "{flow:?}");
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
@@ -223,9 +181,7 @@ fn literal_string_cleanup_publishes_its_proven_empty_effect() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let flow = compilation
-        .storage_flow(key)
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation.storage_flow(key).expect("fixture callable must complete storage-flow analysis");
 
     let mut checked = 0;
 
@@ -249,24 +205,14 @@ fn literal_string_cleanup_publishes_its_proven_empty_effect() {
         }
     }
 
-    assert!(
-        checked > 0,
-        "literal cleanup must publish a selected transition"
-    );
+    assert!(checked > 0, "literal cleanup must publish a selected transition");
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
 fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
-    for body in [
-        "take(value); value = Value { value = false };",
-        "value = identity(value);",
-    ] {
+    for body in ["take(value); value = Value { value = false };", "value = identity(value);"] {
         let compilation = compilation(&format!(
             r#"
             module example;
@@ -293,22 +239,13 @@ fn moved_destination_reinitialization_has_no_old_finalizer_transition() {
 
         let key = source_function_body_key(&compilation, "main");
 
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{body}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
 
         assert_eq!(flow.value().replacements().len(), 1, "{body}: {flow:?}");
 
-        assert_eq!(
-            flow.value().replacements()[0].state(),
-            bray_bound_tree::StorageReplacementState::Absent
-        );
+        assert_eq!(flow.value().replacements()[0].state(), bray_bound_tree::StorageReplacementState::Absent);
 
         assert!(
             compilation
@@ -348,24 +285,15 @@ fn replacement_cleanup_retains_the_previous_nullable_presence() {
 
         let key = source_function_body_key(&compilation, "main");
 
-        let flow = compilation
-            .storage_flow(key.clone())
-            .expect("fixture callable must complete storage-flow analysis");
+        let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
         let decisions = flow.value().replacements();
 
         assert_eq!(decisions.len(), 1);
 
-        assert_eq!(
-            decisions[0].definitely_absent().is_empty(),
-            initializer != "none"
-        );
+        assert_eq!(decisions[0].definitely_absent().is_empty(), initializer != "none");
 
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{initializer}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(compilation.check_diagnostics().is_empty(), "{initializer}: {:?}", compilation.check_diagnostics());
 
         assert!(
             compilation
@@ -416,20 +344,14 @@ fn replacement_cleanup_retains_the_previous_union_variant() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
     let decisions = flow.value().replacements();
 
     assert_eq!(decisions.len(), 1);
     assert!(!decisions[0].definitely_absent().is_empty());
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     assert!(
         compilation
@@ -460,17 +382,11 @@ fn compound_assignment_publishes_replacement_after_the_operation_completes() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
     assert_eq!(flow.value().replacements().len(), 1);
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     assert!(
         compilation
@@ -516,17 +432,11 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
         "#,
     );
 
-    assert!(
-        compilation.check_diagnostics().is_empty(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
 
     let key = source_function_body_key(&compilation, "main");
 
-    let flow = compilation
-        .storage_flow(key.clone())
-        .expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
 
     let replacement = flow.value().replacements()[0].expression();
 
@@ -534,8 +444,7 @@ fn compound_assignment_retains_its_async_replacement_cleanup() {
         flow.value()
             .suspensions()
             .iter()
-            .any(|snapshot| snapshot.occurrence()
-                == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
+            .any(|snapshot| snapshot.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(replacement.into()))
     );
 
     assert!(

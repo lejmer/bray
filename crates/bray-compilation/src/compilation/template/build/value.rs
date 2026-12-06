@@ -1,15 +1,13 @@
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpressionId, BoundOperator, BoundReferenceTarget, CheckedTemplateInput,
-    CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateNodeId,
-    CheckedTemplateOperation, CheckedTemplateShortCircuitKind, ConstructionTarget,
-    SelectedConstruction, SelectedConstructionInput, SelectedOperation, SemanticSelection,
+    BoundExpressionId, BoundOperator, BoundReferenceTarget, CheckedTemplateInput, CheckedTemplateInputId,
+    CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
+    ConstructionTarget, SelectedConstruction, SelectedConstructionInput, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{
-    AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation,
-    ConstantValueData, ConstantValueId, ConstantValueKind, GenericSubstitutionId,
-    ImplementationInstanceId, TypeId,
+    AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
+    ConstantValueId, ConstantValueKind, GenericSubstitutionId, ImplementationInstanceId, TypeId,
 };
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
@@ -19,10 +17,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expression: BoundExpressionId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let value = self
-            .literals
-            .expression(expression)
-            .ok_or_else(|| incomplete("missing_literal_value"))?;
+        let value = self.literals.expression(expression).ok_or_else(|| incomplete("missing_literal_value"))?;
 
         Ok(CheckedTemplateOperation::Constant {
             term: self.constant_value_term(value)?,
@@ -49,55 +44,47 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
         let substitution = match construction.target() {
             ConstructionTarget::TypeForm { callable, .. } => callable.substitution(),
-            ConstructionTarget::Struct(_) | ConstructionTarget::UnionVariant(_) => match self
-                .context
-                .semantic_values()
-                .type_data(construction.result_type())
-            {
-                bray_symbols::TypeData::Named { substitution, .. } => *substitution,
-                _ => panic!("checked nominal construction retains its named application"),
-            },
+            ConstructionTarget::Struct(_) | ConstructionTarget::UnionVariant(_) => {
+                match self.context.semantic_values().type_data(construction.result_type()) {
+                    bray_symbols::TypeData::Named { substitution, .. } => *substitution,
+                    _ => panic!("checked nominal construction retains its named application"),
+                }
+            }
         };
 
         let nominal = !matches!(construction.target(), ConstructionTarget::TypeForm { .. });
         let count = construction.inputs().len();
-        let mut fields = Vec::with_capacity(if nominal { count } else { 0 });
-        let mut arguments = Vec::with_capacity(if nominal { 0 } else { count });
-        let mut ordinals = Vec::with_capacity(if nominal { 0 } else { count });
+
+        let mut fields = Vec::with_capacity(if nominal {
+            count
+        } else {
+            0
+        });
+
+        let mut arguments = Vec::with_capacity(if nominal {
+            0
+        } else {
+            count
+        });
+
+        let mut ordinals = Vec::with_capacity(if nominal {
+            0
+        } else {
+            count
+        });
 
         for selected in construction.inputs() {
             let (input, value, ordinal) = match selected {
-                SelectedConstructionInput::Explicit {
-                    expression,
-                    input,
-                    conversion,
-                    ordinal,
-                } => (
-                    *input,
-                    self.converted_expression(*expression, conversion)?,
-                    *ordinal,
-                ),
-                SelectedConstructionInput::Default {
-                    input,
-                    provider,
-                    ordinal,
-                    ..
-                } => {
-                    let checked = self
-                        .context
-                        .compilation()
-                        .checked_default_template(*provider, self.context.cancellation())?;
+                SelectedConstructionInput::Explicit { expression, input, conversion, ordinal } => {
+                    (*input, self.converted_expression(*expression, conversion)?, *ordinal)
+                }
+                SelectedConstructionInput::Default { input, provider, ordinal, .. } => {
+                    let checked =
+                        self.context.compilation().checked_default_template(*provider, self.context.cancellation())?;
 
-                    let template = checked
-                        .value()
-                        .as_ref()
-                        .expect("checked default construction retains its template");
+                    let template = checked.value().as_ref().expect("checked default construction retains its template");
 
-                    (
-                        *input,
-                        self.apply_template(template, &[], None, Some(substitution), None)?,
-                        *ordinal,
-                    )
+                    (*input, self.apply_template(template, &[], None, Some(substitution), None)?, *ordinal)
                 }
             };
 
@@ -111,13 +98,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
         match construction.target() {
             ConstructionTarget::Struct(_) => Ok(CheckedTemplateOperation::construct(None, fields)),
-            ConstructionTarget::UnionVariant(variant) => Ok(CheckedTemplateOperation::construct(
-                Some(variant.into()),
-                fields,
-            )),
-            ConstructionTarget::TypeForm {
-                callable, witness, ..
-            } => {
+            ConstructionTarget::UnionVariant(variant) => {
+                Ok(CheckedTemplateOperation::construct(Some(variant.into()), fields))
+            }
+            ConstructionTarget::TypeForm { callable, witness, .. } => {
                 let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
 
                 let (witness, witness_substitution) = self.implementation_reference(witness);
@@ -127,10 +111,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     substitution,
                     arguments,
                     ordinals,
-                    Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(
-                        witness,
-                        witness_substitution,
-                    )),
+                    Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(witness, witness_substitution)),
                 ))
             }
         }
@@ -147,18 +128,13 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         }
 
         let BoundReferenceTarget::Surface(symbol) = target else {
-            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::PostconditionResult(_)) =
-                target
-            else {
+            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::PostconditionResult(_)) = target else {
                 return Err(incomplete("invalid_reference_selection"));
             };
 
             let input = CheckedTemplateInputId::new(index(self.inputs.len()));
 
-            self.inputs.push(CheckedTemplateInput::new(
-                CheckedTemplateInputKind::PostconditionResult,
-                ty,
-            ));
+            self.inputs.push(CheckedTemplateInput::new(CheckedTemplateInputKind::PostconditionResult, ty));
 
             self.input_ids.insert(target, input);
 
@@ -168,10 +144,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_some() {
             let term = self.context.compilation().constant_reference_term(symbol)?;
 
-            return Ok(CheckedTemplateOperation::Constant {
-                term,
-                usage: Default::default(),
-            });
+            return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }
 
         let substitution = match self.selections.expression(expression) {
@@ -179,10 +152,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             _ => None,
         };
 
-        Ok(CheckedTemplateOperation::Declaration {
-            declaration: symbol,
-            substitution,
-        })
+        Ok(CheckedTemplateOperation::Declaration { declaration: symbol, substitution })
     }
 
     pub(in crate::compilation::template) fn unary(
@@ -194,8 +164,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Err(incomplete("invalid_unary_operand_count"));
         };
 
-        let operation =
-            unary_operator(operator).ok_or_else(|| incomplete("unsupported_unary_operator"))?;
+        let operation = unary_operator(operator).ok_or_else(|| incomplete("unsupported_unary_operator"))?;
 
         let operand = self.expression(*operand)?;
 
@@ -218,10 +187,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let left = self.expression(*left)?;
         let path = self.path;
 
-        if matches!(
-            operator,
-            BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        ) {
+        if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
             self.path = self.refine_path(path, left, operator == BoundOperator::LogicalAnd)?;
         }
 
@@ -229,10 +195,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let evaluation = self.evaluation;
         let right = self.expression(*right)?;
 
-        if matches!(
-            operator,
-            BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        ) {
+        if matches!(operator, BoundOperator::LogicalAnd | BoundOperator::LogicalOr) {
             self.evaluation = evaluation;
 
             let updates = self.take_state_updates(checkpoint).outer;
@@ -243,20 +206,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             let constant = self.boolean_constant(operator == BoundOperator::LogicalOr)?;
             let ty = self.nodes[usize::try_from(left.raw()).expect("Boolean input fits host")].ty();
 
-            let (when_true, when_false, true_updates, false_updates) =
-                if operator == BoundOperator::LogicalAnd {
-                    (right, constant, updates, Default::default())
-                } else {
-                    (constant, right, Default::default(), updates)
-                };
+            let (when_true, when_false, true_updates, false_updates) = if operator == BoundOperator::LogicalAnd {
+                (right, constant, updates, Default::default())
+            } else {
+                (constant, right, Default::default(), updates)
+            };
 
-            let value =
-                self.commit_choice(left, when_true, when_false, ty, true_updates, false_updates);
+            let value = self.commit_choice(left, when_true, when_false, ty, true_updates, false_updates);
 
-            return Ok(CheckedTemplateOperation::Sequence {
-                before: value,
-                value,
-            });
+            return Ok(CheckedTemplateOperation::Sequence { before: value, value });
         }
 
         match operator {
@@ -271,21 +229,12 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 right,
             }),
             _ => {
-                let operation = binary_operator(operator)
-                    .ok_or_else(|| incomplete("unsupported_binary_operator"))?;
+                let operation = binary_operator(operator).ok_or_else(|| incomplete("unsupported_binary_operator"))?;
 
                 Ok(if self.unit.key().kind().uses_machine_arithmetic() {
-                    CheckedTemplateOperation::MachineBinary {
-                        operation,
-                        left,
-                        right,
-                    }
+                    CheckedTemplateOperation::MachineBinary { operation, left, right }
                 } else {
-                    CheckedTemplateOperation::Binary {
-                        operation,
-                        left,
-                        right,
-                    }
+                    CheckedTemplateOperation::Binary { operation, left, right }
                 })
             }
         }
@@ -295,11 +244,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expressions: &[BoundExpressionId],
     ) -> Result<Vec<CheckedTemplateNodeId>, FactQueryError> {
-        expressions
-            .iter()
-            .copied()
-            .map(|expression| self.expression(expression))
-            .collect()
+        expressions.iter().copied().map(|expression| self.expression(expression)).collect()
     }
 }
 
@@ -313,9 +258,7 @@ fn unary_operator(operator: BoundOperator) -> Option<ConstantUnaryOperation> {
     }
 }
 
-pub(in crate::compilation::template) fn binary_operator(
-    operator: BoundOperator,
-) -> Option<ConstantBinaryOperation> {
+pub(in crate::compilation::template) fn binary_operator(operator: BoundOperator) -> Option<ConstantBinaryOperation> {
     match operator {
         BoundOperator::LogicalOr => Some(ConstantBinaryOperation::LogicalOr),
         BoundOperator::LogicalAnd => Some(ConstantBinaryOperation::LogicalAnd),
@@ -345,10 +288,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &self,
         instance: ImplementationInstanceId,
     ) -> (AnySymbolId, GenericSubstitutionId) {
-        let data = self
-            .context
-            .semantic_values()
-            .implementation_instance_data(instance);
+        let data = self.context.semantic_values().implementation_instance_data(instance);
 
         (data.definition().into_any(), data.substitution())
     }
@@ -357,18 +297,12 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> Result<(TypeId, GenericSubstitutionId), FactQueryError> {
-        let application = self
-            .context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
+        let application = self.context.semantic_values().trait_application_data(requirement.trait_application());
 
         Ok((requirement.subject(), application.substitution()))
     }
 
-    pub(super) fn constant_value_term(
-        &self,
-        value: ConstantValueId,
-    ) -> Result<ConstantTermId, FactQueryError> {
+    pub(super) fn constant_value_term(&self, value: ConstantValueId) -> Result<ConstantTermId, FactQueryError> {
         self.context
             .semantic_values()
             .intern_constant_term(ConstantTermData::Value(value))
@@ -379,13 +313,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &self,
         ty: TypeId,
     ) -> Result<ConstantTermId, FactQueryError> {
-        let value =
-            self.context
-                .semantic_values()
-                .intern_constant_value(ConstantValueData::new(
-                    ty,
-                    ConstantValueKind::NullableAbsent,
-                ))?;
+        let value = self
+            .context
+            .semantic_values()
+            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::NullableAbsent))?;
 
         self.constant_value_term(value)
     }

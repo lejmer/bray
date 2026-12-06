@@ -5,10 +5,9 @@ use bray_declarations::SyntaxAnchor;
 
 use crate::{
     AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    DependencyContractTemplateId, ExternalSymbolKey, GenericParameterSymbolId,
-    GenericSubstitutionId, ImportedInterfaceId, LifecycleObligationKind,
-    ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId, StructFieldSymbolId,
-    TrustedCapabilitySymbolId, TypeId, UnionPayloadDefaultProviderSymbolId,
+    DependencyContractTemplateId, ExternalSymbolKey, GenericParameterSymbolId, GenericSubstitutionId,
+    ImportedInterfaceId, LifecycleObligationKind, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
+    StructFieldSymbolId, TrustedCapabilitySymbolId, TypeId, UnionPayloadDefaultProviderSymbolId,
     UnionPayloadFieldSymbolId,
 };
 
@@ -74,10 +73,7 @@ impl RuntimeDefaultGenericArguments {
             return None;
         }
 
-        Some(Self {
-            parameters: shared_slice(parameters),
-            substitution,
-        })
+        Some(Self { parameters: shared_slice(parameters), substitution })
     }
 
     /// Returns generic parameters in declaration order.
@@ -326,11 +322,7 @@ macro_rules! define_runtime_default_contract {
         impl $checked {
             /// Creates a checked runtime-default value.
             pub const fn new(owner: $owner, provider: $provider, value: $value) -> Self {
-                Self {
-                    owner,
-                    provider,
-                    value,
-                }
+                Self { owner, provider, value }
             }
 
             /// Returns the exact parameter or field that owns the default.
@@ -373,19 +365,9 @@ impl CallableParameterDefaultSurface {
         let inputs = receiver
             .map(RuntimeDefaultProviderInput::Receiver)
             .into_iter()
-            .chain(
-                earlier_parameters
-                    .into_iter()
-                    .map(RuntimeDefaultProviderInput::EarlierParameter),
-            );
+            .chain(earlier_parameters.into_iter().map(RuntimeDefaultProviderInput::EarlierParameter));
 
-        Self(RuntimeDefaultSurfaceData::new(
-            inputs,
-            generic_context,
-            result,
-            behavior,
-            template,
-        ))
+        Self(RuntimeDefaultSurfaceData::new(inputs, generic_context, result, behavior, template))
     }
 }
 
@@ -406,13 +388,7 @@ impl StructFieldDefaultSurface {
         behavior: RuntimeDefaultBehavior,
         template: RuntimeDefaultTemplateReference,
     ) -> Self {
-        Self(RuntimeDefaultSurfaceData::new(
-            [],
-            generic_context,
-            result,
-            behavior,
-            template,
-        ))
+        Self(RuntimeDefaultSurfaceData::new([], generic_context, result, behavior, template))
     }
 }
 
@@ -433,13 +409,7 @@ impl UnionPayloadDefaultSurface {
         behavior: RuntimeDefaultBehavior,
         template: RuntimeDefaultTemplateReference,
     ) -> Self {
-        Self(RuntimeDefaultSurfaceData::new(
-            [],
-            generic_context,
-            result,
-            behavior,
-            template,
-        ))
+        Self(RuntimeDefaultSurfaceData::new([], generic_context, result, behavior, template))
     }
 }
 
@@ -452,22 +422,17 @@ fn all_distinct<T: Ord>(items: &[T]) -> bool {
 #[cfg(test)]
 mod tests {
     use crate::{
-        AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId,
-        CallableParameterDefaultSurface, CallableParameterDefaultValue, CallableParameterSymbolId,
-        DependencyContractTemplateData, FunctionSymbolId, ImportedInterfaceId,
-        LifecycleObligationKind, ReceiverParameterSymbolId,
-        RuntimeDefaultBehavior, RuntimeDefaultCapabilityRequirement,
-        RuntimeDefaultEffectRequirement, RuntimeDefaultGenericContext, RuntimeDefaultOwnership,
-        RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
+        AnySymbolId, BorrowKind, CallableParameterDefaultProviderSymbolId, CallableParameterDefaultSurface,
+        CallableParameterDefaultValue, CallableParameterSymbolId, DependencyContractTemplateData, FunctionSymbolId,
+        ImportedInterfaceId, LifecycleObligationKind, ReceiverParameterSymbolId, RuntimeDefaultBehavior,
+        RuntimeDefaultCapabilityRequirement, RuntimeDefaultEffectRequirement, RuntimeDefaultGenericContext,
+        RuntimeDefaultOwnership, RuntimeDefaultProviderInput, RuntimeDefaultTemplateReference,
         RuntimeDefaultTrustedObligation, SemanticValueStore, StructFieldDefaultProviderSymbolId,
-        StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TrustedCapabilitySymbolId,
-        TypeData, UnionPayloadDefaultProviderSymbolId, UnionPayloadDefaultValue,
-        UnionPayloadFieldSymbolId,
+        StructFieldDefaultValue, StructFieldSymbolId, SymbolId, TrustedCapabilitySymbolId, TypeData,
+        UnionPayloadDefaultProviderSymbolId, UnionPayloadDefaultValue, UnionPayloadFieldSymbolId,
     };
 
-    use super::{
-        CheckedCallableParameterDefault, CheckedStructFieldDefault, CheckedUnionPayloadDefault,
-    };
+    use super::{CheckedCallableParameterDefault, CheckedStructFieldDefault, CheckedUnionPayloadDefault};
 
     #[test]
     fn owner_specific_defaults_are_send_and_sync() {
@@ -491,8 +456,7 @@ mod tests {
 
         let payload = UnionPayloadFieldSymbolId::from_symbol_id(SymbolId::new(3));
 
-        let payload_provider =
-            UnionPayloadDefaultProviderSymbolId::from_symbol_id(SymbolId::new(4));
+        let payload_provider = UnionPayloadDefaultProviderSymbolId::from_symbol_id(SymbolId::new(4));
 
         let payload_default = CheckedUnionPayloadDefault::new(
             payload,
@@ -517,8 +481,7 @@ mod tests {
             panic!("error type must be valid");
         };
 
-        let Ok(dependencies) =
-            store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
+        let Ok(dependencies) = store.intern_dependency_contract_template(DependencyContractTemplateData::new([]))
         else {
             panic!("empty dependency contract must be valid");
         };
@@ -528,9 +491,7 @@ mod tests {
         let effect = RuntimeDefaultEffectRequirement::new(declaration);
         let capability = RuntimeDefaultCapabilityRequirement::new(declaration);
 
-        let trusted = RuntimeDefaultTrustedObligation::new(
-            TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(2)),
-        );
+        let trusted = RuntimeDefaultTrustedObligation::new(TrustedCapabilitySymbolId::from_symbol_id(SymbolId::new(2)));
 
         let behavior = RuntimeDefaultBehavior::new(
             RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared),
@@ -563,28 +524,19 @@ mod tests {
 
         assert_eq!(
             surface.inputs(),
-            &[
-                RuntimeDefaultProviderInput::Receiver(receiver),
-                RuntimeDefaultProviderInput::EarlierParameter(earlier),
-            ]
+            &[RuntimeDefaultProviderInput::Receiver(receiver), RuntimeDefaultProviderInput::EarlierParameter(earlier),]
         );
 
         assert!(surface.generic_context().parameters().is_empty());
         assert_eq!(surface.result(), result);
 
-        assert_eq!(
-            surface.behavior().ownership(),
-            RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
-        );
+        assert_eq!(surface.behavior().ownership(), RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared));
 
         assert_eq!(surface.behavior().effects(), &[effect]);
         assert_eq!(surface.behavior().capabilities(), &[capability]);
         assert_eq!(surface.behavior().trusted_obligations(), &[trusted]);
 
-        assert_eq!(
-            surface.behavior().lifecycle_obligations(),
-            &[LifecycleObligationKind::Finalization]
-        );
+        assert_eq!(surface.behavior().lifecycle_obligations(), &[LifecycleObligationKind::Finalization]);
 
         assert_eq!(surface.behavior().dependency_contract(), dependencies);
         assert_eq!(surface.template_reference(), &interface_template());
@@ -630,10 +582,9 @@ mod tests {
             panic!("generic substitution must be internable");
         };
 
-        let Some(context) = RuntimeDefaultGenericContext::generic(
-            [GenericParameterSymbolId::from(parameter)],
-            substitution,
-        ) else {
+        let Some(context) =
+            RuntimeDefaultGenericContext::generic([GenericParameterSymbolId::from(parameter)], substitution)
+        else {
             panic!("one distinct generic parameter must form a generic context");
         };
 
@@ -642,10 +593,7 @@ mod tests {
 
         assert!(
             RuntimeDefaultGenericContext::generic(
-                [
-                    GenericParameterSymbolId::from(parameter),
-                    GenericParameterSymbolId::from(parameter),
-                ],
+                [GenericParameterSymbolId::from(parameter), GenericParameterSymbolId::from(parameter),],
                 substitution,
             )
             .is_none()

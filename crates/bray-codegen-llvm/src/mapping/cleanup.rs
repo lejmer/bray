@@ -4,38 +4,19 @@ use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::{GlobalValue, StructValue};
 
-pub(crate) fn lease_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
+pub(crate) fn lease_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let integer = crate::native::pointer_integer_type(context, target);
 
     context.struct_type(
-        &[
-            integer.into(),
-            integer.into(),
-            integer.into(),
-            context.i64_type().into(),
-            integer.into(),
-        ],
+        &[integer.into(), integer.into(), integer.into(), context.i64_type().into(), integer.into()],
         false,
     )
 }
 
-pub(crate) fn descriptor_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
+pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let integer = crate::native::pointer_integer_type(context, target);
 
-    context.struct_type(
-        &[
-            context.i8_type().array_type(32).into(),
-            integer.into(),
-            integer.into(),
-        ],
-        false,
-    )
+    context.struct_type(&[context.i8_type().array_type(32).into(), integer.into(), integer.into()], false)
 }
 
 pub(crate) fn descriptor_value<'context>(
@@ -67,8 +48,7 @@ pub(crate) fn descriptors<'context>(
     let context = types.context();
     let descriptor = descriptor_type(context, types.target());
 
-    let count =
-        u32::try_from(requirements.len()).expect("cleanup descriptor count fits native array");
+    let count = u32::try_from(requirements.len()).expect("cleanup descriptor count fits native array");
 
     let ty = descriptor.array_type(count);
     let mut value = ty.get_undef();
@@ -104,16 +84,9 @@ pub(crate) fn descriptors<'context>(
             .into_array_value();
     }
 
-    let pointer = crate::translation::allocate_temporary(
-        context,
-        builder,
-        ty,
-        "cleanup.descriptors.address",
-    )?;
+    let pointer = crate::translation::allocate_temporary(context, builder, ty, "cleanup.descriptors.address")?;
 
-    builder
-        .build_store(pointer, value)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(pointer, value).map_err(CodegenFailure::backend_library)?;
 
     Ok(pointer)
 }
@@ -128,23 +101,14 @@ pub(crate) fn bundle<'context>(
 
     let context = types.context();
 
-    let span_type = context.struct_type(
-        &[descriptors.get_type().into(), count.get_type().into()],
-        false,
-    );
+    let span_type = context.struct_type(&[descriptors.get_type().into(), count.get_type().into()], false);
 
     let span = builder
-        .build_insert_value(
-            span_type.get_undef(),
-            descriptors,
-            0,
-            "cleanup.span.pointer",
-        )
+        .build_insert_value(span_type.get_undef(), descriptors, 0, "cleanup.span.pointer")
         .map_err(CodegenFailure::backend_library)?;
 
-    let span = builder
-        .build_insert_value(span, count, 1, "cleanup.span.count")
-        .map_err(CodegenFailure::backend_library)?;
+    let span =
+        builder.build_insert_value(span, count, 1, "cleanup.span.count").map_err(CodegenFailure::backend_library)?;
 
     let bundle_type = context.struct_type(&[count.get_type().into(), span_type.into()], false);
 
@@ -156,12 +120,9 @@ pub(crate) fn bundle<'context>(
         .build_insert_value(value, span, 1, "cleanup.bundle.descriptors")
         .map_err(CodegenFailure::backend_library)?;
 
-    let pointer =
-        crate::translation::allocate_temporary(context, builder, bundle_type, "cleanup.bundle")?;
+    let pointer = crate::translation::allocate_temporary(context, builder, bundle_type, "cleanup.bundle")?;
 
-    builder
-        .build_store(pointer, value)
-        .map_err(CodegenFailure::backend_library)?;
+    builder.build_store(pointer, value).map_err(CodegenFailure::backend_library)?;
 
     Ok(pointer)
 }
@@ -173,14 +134,10 @@ pub(crate) fn storage_descriptor<'context>(
     instance: &bray_codegen::CodegenInstanceKey,
 ) -> GlobalValue<'context> {
     let mapping = mappings
-        .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(
-            instance.clone(),
-        ))
+        .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(instance.clone()))
         .expect("concrete frame backing must have a mapped descriptor");
 
-    module
-        .get_global(mapping.name().as_str())
-        .expect("concrete frame backing descriptor must have been declared")
+    module.get_global(mapping.name().as_str()).expect("concrete frame backing descriptor must have been declared")
 }
 
 /// Native callback outcomes provide the storage for their own cleanup collection.
@@ -198,9 +155,7 @@ pub(crate) fn begin_collection<'context>(
         bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
     )?;
 
-    builder
-        .build_call(shield, &[], "")
-        .map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder.build_call(shield, &[], "").map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     let ty = crate::native::run_outcome_type(types.context(), types.target());
 
@@ -232,9 +187,7 @@ pub(crate) fn publish_collection<'context>(
         bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
     )?;
 
-    builder
-        .build_call(shield, &[], "")
-        .map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder.build_call(shield, &[], "").map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     let ty = context.i32_type();
 
@@ -243,20 +196,11 @@ pub(crate) fn publish_collection<'context>(
         .map_err(bray_codegen::CodegenFailure::backend_library)?
         .into_int_value();
 
-    let mut native = ty.const_int(
-        u64::from(bray_runtime_abi::NativeRunState::COMPLETED.code()),
-        false,
-    );
+    let mut native = ty.const_int(u64::from(bray_runtime_abi::NativeRunState::COMPLETED.code()), false);
 
     for (collected, terminal) in [
-        (
-            bray_ir::MirCleanupState::Cancelled,
-            bray_runtime_abi::NativeRunState::CANCELLED,
-        ),
-        (
-            bray_ir::MirCleanupState::Panicked,
-            bray_runtime_abi::NativeRunState::PANICKED,
-        ),
+        (bray_ir::MirCleanupState::Cancelled, bray_runtime_abi::NativeRunState::CANCELLED),
+        (bray_ir::MirCleanupState::Panicked, bray_runtime_abi::NativeRunState::PANICKED),
     ] {
         let matches = builder
             .build_int_compare(
@@ -268,19 +212,12 @@ pub(crate) fn publish_collection<'context>(
             .map_err(bray_codegen::CodegenFailure::backend_library)?;
 
         native = builder
-            .build_select(
-                matches,
-                ty.const_int(u64::from(terminal.code()), false),
-                native,
-                "cleanup.native.state",
-            )
+            .build_select(matches, ty.const_int(u64::from(terminal.code()), false), native, "cleanup.native.state")
             .map_err(bray_codegen::CodegenFailure::backend_library)?
             .into_int_value();
     }
 
-    builder
-        .build_store(state, native)
-        .map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder.build_store(state, native).map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     Ok(())
 }

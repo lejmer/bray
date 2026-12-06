@@ -1,7 +1,5 @@
 use crate::node::define_source_syntax_node;
-use crate::{
-    BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax, SyntaxKind, SyntaxToken,
-};
+use crate::{BlockExpressionSyntax, ExpressionSyntax, IrrefutablePatternSyntax, SyntaxKind, SyntaxToken};
 
 use super::root::first_expression;
 
@@ -234,20 +232,12 @@ mod tests {
 
         source.push_mut_keyword(keyword(SyntaxKind::MutKeyword, 0, 3, true));
 
-        source.push_expression(token_expression(
-            snapshot,
-            SyntaxKind::IdentifierToken,
-            4,
-            10,
-        ));
+        source.push_expression(token_expression(snapshot, SyntaxKind::IdentifierToken, 4, 10));
 
         let source = source.build();
 
         assert_eq!(source.full_text(), "mut values");
 
-        assert_eq!(
-            source.mode_token().map(|token| token.kind()),
-            Some(SyntaxKind::MutKeyword)
-        );
+        assert_eq!(source.mode_token().map(|token| token.kind()), Some(SyntaxKind::MutKeyword));
     }
 }

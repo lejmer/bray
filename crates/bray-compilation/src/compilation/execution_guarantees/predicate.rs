@@ -1,7 +1,8 @@
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::{ExecutionObligation, ExecutionProperty};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::PredicateDefinitionSymbolId;
@@ -22,28 +23,20 @@ impl Compilation {
             return Ok(diagnostics);
         }
 
-        let pure = &checked.result().value()
-            [&ExecutionObligation::Property(ExecutionProperty::Pure, None)];
+        let pure = &checked.result().value()[&ExecutionObligation::Property(ExecutionProperty::Pure, None)];
 
         let mut failure = pure.constant_failure();
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         let sites = pure
             .invocations()
-            .chain(
-                pure.dependencies()
-                    .iter()
-                    .map(|dependency| dependency.occurrence),
-            )
+            .chain(pure.dependencies().iter().map(|dependency| dependency.occurrence))
             .collect::<std::collections::BTreeSet<_>>();
 
         let mut targets = std::collections::BTreeSet::new();
 
         for site in sites {
-            for target in bray_checker::constant_invocation_targets(
-                semantics.result().value().selections(),
-                site,
-            ) {
+            for target in bray_checker::constant_invocation_targets(semantics.result().value().selections(), site) {
                 if !targets.insert(target) {
                     continue;
                 }
@@ -54,14 +47,12 @@ impl Compilation {
 
                         diagnostics.add_range(template.diagnostics().iter().cloned());
 
-                        template.value().as_ref().is_some_and(|template| {
-                            template.behavior().execution().constant_eligible()
-                        })
+                        template
+                            .value()
+                            .as_ref()
+                            .is_some_and(|template| template.behavior().execution().constant_eligible())
                     }
-                    _ => match target
-                        .callable()
-                        .expect("non-default invocation retains its callable")
-                    {
+                    _ => match target.callable().expect("non-default invocation retains its callable") {
                         bray_bound_tree::BoundCallableTarget::Declaration(callable) => {
                             self.declares_constant_callable(callable.definition(), cancellation)?
                         }
@@ -80,23 +71,14 @@ impl Compilation {
                 if !permitted {
                     let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                    failure.get_or_insert(super::failure::execution_site_span(
-                        bound.result().value(), key, site));
+                    failure.get_or_insert(super::failure::execution_site_span(bound.result().value(), key, site));
                 }
             }
         }
 
-        for obligation in [
-            ExecutionObligation::Observation,
-            ExecutionObligation::Termination,
-        ] {
-            let (rejected, _, _) = self.certify_execution_obligation(
-                key,
-                obligation,
-                &mut diagnostics,
-                false,
-                cancellation,
-            )?;
+        for obligation in [ExecutionObligation::Observation, ExecutionObligation::Termination] {
+            let (rejected, _, _) =
+                self.certify_execution_obligation(key, obligation, &mut diagnostics, false, cancellation)?;
 
             if let Some(rejected) = rejected {
                 failure.get_or_insert(rejected.source);
@@ -182,7 +164,9 @@ impl Compilation {
         predicate: PredicateDefinitionSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<std::collections::BTreeSet<PredicateDefinitionSymbolId>, FactQueryError> {
-        let Some(key) = self.predicate_definition_key(predicate)? else { return Ok(Default::default()); };
+        let Some(key) = self.predicate_definition_key(predicate)? else {
+            return Ok(Default::default());
+        };
 
         let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
@@ -197,7 +181,12 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Diagnostic, FactQueryError> {
-        self.condition_diagnostic(key, DiagnosticKind::CheckingRecursiveCondition, DiagnosticLabelKind::RecursiveCondition, cancellation)
+        self.condition_diagnostic(
+            key,
+            DiagnosticKind::CheckingRecursiveCondition,
+            DiagnosticLabelKind::RecursiveCondition,
+            cancellation,
+        )
     }
 
     fn condition_diagnostic(
@@ -238,18 +227,11 @@ impl Compilation {
         for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
             let obligation = ExecutionObligation::Property(property, None);
 
-            let (failure, _, _) = self.certify_execution_obligation(
-                key,
-                obligation,
-                &mut diagnostics,
-                true,
-                cancellation,
-            )?;
+            let (failure, _, _) =
+                self.certify_execution_obligation(key, obligation, &mut diagnostics, true, cancellation)?;
 
             if let Some(failure) = failure {
-                diagnostics.add(super::failure::guarantee_diagnostic(
-                    obligation, source, failure,
-                ));
+                diagnostics.add(super::failure::guarantee_diagnostic(obligation, source, failure));
             }
         }
 
@@ -264,11 +246,7 @@ mod tests {
 
     #[test]
     fn named_constants_bound_arithmetic_without_trusted_obligations() {
-        for (guard, valid) in [
-            ("index != MAXIMUM", true),
-            ("index <= MAXIMUM - 1", true),
-            ("true", false),
-        ] {
+        for (guard, valid) in [("index != MAXIMUM", true), ("index <= MAXIMUM - 1", true), ("true", false)] {
             let source = format!(
                 r"
                 module app;
@@ -428,11 +406,7 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert!(
-                !checked.check_diagnostics().has_errors(),
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:#?}", checked.check_diagnostics());
         }
     }
 
@@ -441,12 +415,7 @@ mod tests {
         for (parameter, argument, body, valid) in [
             ("value: usize", "value", "", true),
             ("mut value: usize", "value", "value = 0;", false),
-            (
-                "value: &mut Record",
-                "value.number",
-                "value.number = 0;",
-                false,
-            ),
+            ("value: &mut Record", "value.number", "value.number = 0;", false),
         ] {
             let source = format!(
                 r#"
@@ -577,10 +546,7 @@ mod tests {
     #[test]
     fn const_modifiers_do_not_prove_external_mutation_recursion_or_unbounded_execution() {
         for (parameters, body) in [
-            (
-                "pos state: &mut State",
-                "state.value = true; return state.value;",
-            ),
+            ("pos state: &mut State", "state.value = true; return state.value;"),
             ("", "return selected();"),
             ("", "loop {}"),
         ] {
@@ -603,14 +569,11 @@ mod tests {
             let checked = compilation(&source);
 
             assert!(
-                checked
-                    .check_diagnostics()
-                    .iter()
-                    .any(|diagnostic| matches!(
-                        diagnostic.kind(),
-                        DiagnosticKind::CheckingExecutionGuaranteeNotProven
-                            | DiagnosticKind::CheckingCircularExecutionGuarantee
-                    )),
+                checked.check_diagnostics().iter().any(|diagnostic| matches!(
+                    diagnostic.kind(),
+                    DiagnosticKind::CheckingExecutionGuaranteeNotProven
+                        | DiagnosticKind::CheckingCircularExecutionGuarantee
+                )),
                 "{source}: {:#?}",
                 checked.check_diagnostics()
             );
@@ -648,16 +611,15 @@ mod tests {
     }
 
     #[test]
-    fn closed_union_guards_use_all_variants_of_the_same_input()
-    {
+    fn closed_union_guards_use_all_variants_of_the_same_input() {
         for (third, guard, valid) in [
             ("", "value matches .Second", true),
             ("Third;", "value matches .Second", false),
             ("Third;", "value matches .Second || value matches .Third", true),
             ("", "other matches .Second", false),
-        ]
-        {
-            let source = format!(r#"
+        ] {
+            let source = format!(
+                r#"
                 module app;
 
                 union Choice
@@ -675,7 +637,8 @@ mod tests {
                 }}
 
                 predicate selected(value: &Choice, other: &Choice) = {guard} || first(value);
-            "#);
+            "#
+            );
 
             bray_testing::assert_goal_state_diagnostic_outcome(
                 compilation(&source).check_diagnostics(),
@@ -706,19 +669,14 @@ mod tests {
         "#,
         );
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
     fn compound_execution_requirements_use_ordinary_caller_evidence() {
-        for requirement in [
-            "ready || blocking_execution()",
-            "if ready { yield true; } else { yield blocking_execution(); }",
-        ] {
+        for requirement in
+            ["ready || blocking_execution()", "if ready { yield true; } else { yield blocking_execution(); }"]
+        {
             for (body, valid) in [
                 ("if ready { selected(ready); }", true),
                 ("selected(true);", true),
@@ -799,11 +757,7 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert!(
-                !checked.check_diagnostics().has_errors(),
-                "{source}: {:#?}",
-                checked.check_diagnostics()
-            );
+            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:#?}", checked.check_diagnostics());
         }
     }
 
@@ -833,11 +787,7 @@ mod tests {
         "#,
         );
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
@@ -863,11 +813,7 @@ mod tests {
         "#,
         );
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
@@ -1067,10 +1013,7 @@ mod tests {
 
     #[test]
     fn joined_payload_fields_ignore_branches_with_another_variant() {
-        for (condition, valid) in [
-            ("shape matches Circle(..)", true),
-            ("ready && shape matches Circle(..)", false),
-        ] {
+        for (condition, valid) in [("shape matches Circle(..)", true), ("ready && shape matches Circle(..)", false)] {
             let source = format!(
                 r"
                 module app;
@@ -1154,11 +1097,7 @@ mod tests {
         "#,
         );
 
-        assert!(
-            checked.check_diagnostics().is_empty(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(checked.check_diagnostics().is_empty(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
@@ -1239,43 +1178,25 @@ mod tests {
 
         let checked = compilation(source);
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
 
         crate::test_support::assert_boolean_constants(
             &checked,
-            &[
-                ("EMPTY", true),
-                ("ONE", true),
-                ("MANY", true),
-                ("EAGER", true),
-                ("BRANCHED", true),
-            ],
+            &[("EMPTY", true), ("ONE", true), ("MANY", true), ("EAGER", true), ("BRANCHED", true)],
         );
     }
 
     #[test]
     fn predicate_generator_storage_elision_requires_exclusive_fold_observation() {
         for (body, valid) in [
-            (
-                "let values = { each item in 0..3 { yield item > 0; } }; let alias = values; return any(alias);",
-                true,
-            ),
-            (
-                "let mut values = { each item in 0..3 { yield item > 0; } }; return any(values);",
-                false,
-            ),
+            ("let values = { each item in 0..3 { yield item > 0; } }; let alias = values; return any(alias);", true),
+            ("let mut values = { each item in 0..3 { yield item > 0; } }; return any(values);", false),
             (
                 "let values = { each item in 0..3 { yield item > 0; } }; for value in values { _ = value; } return true;",
                 false,
             ),
         ] {
-            let source = format!(
-                "module app; const func sample() -> bool {{ {body} }} const RESULT: bool = sample();"
-            );
+            let source = format!("module app; const func sample() -> bool {{ {body} }} const RESULT: bool = sample();");
 
             let checked = compilation(&source);
 
@@ -1347,11 +1268,7 @@ mod tests {
 
         let checked = compilation(&source);
 
-        assert!(
-            !checked.check_diagnostics().has_errors(),
-            "{:#?}",
-            checked.check_diagnostics()
-        );
+        assert!(!checked.check_diagnostics().has_errors(), "{:#?}", checked.check_diagnostics());
     }
 
     #[test]
@@ -1364,21 +1281,13 @@ mod tests {
 
         let body = crate::test_support::source_function_body_key(&checked, "scalar_slice_data");
 
-        let declaration = checked
-            .execution_unit_declaration(&body)
-            .expect("fixture `execution_unit_declaration` call must succeed");
+        let declaration =
+            checked.execution_unit_declaration(&body).expect("fixture `execution_unit_declaration` call must succeed");
 
-        for anchor in declaration
-            .value()
-            .domains()
-            .iter()
-            .flat_map(|domain| &domain.postconditions)
-        {
+        for anchor in declaration.value().domains().iter().flat_map(|domain| &domain.postconditions) {
             let key = bray_bound_tree::BoundUnitKey::contract_clause(
                 body.declared_owner().clone(),
-                checked
-                    .bound_source(*anchor)
-                    .expect("fixture `bound_source` call must succeed"),
+                checked.bound_source(*anchor).expect("fixture `bound_source` call must succeed"),
             )
             .expect("production postcondition has a clause key");
 

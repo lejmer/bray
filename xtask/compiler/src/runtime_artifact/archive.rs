@@ -6,22 +6,14 @@ use bray_target::NativeTarget;
 
 use super::command::{CommandError, Package, RuntimeArchiveKind};
 
-pub(super) fn validate(
-    root: &Path,
-    package: &Package,
-    target: NativeTarget,
-) -> Result<(), CommandError> {
+pub(super) fn validate(root: &Path, package: &Package, target: NativeTarget) -> Result<(), CommandError> {
     for component in &package.components {
         let Some(kind) = component.kind else {
             continue;
         };
 
-        let symbols = crate::native_symbols::defined_external_symbols(
-            root,
-            &component.archive,
-            target.object_format(),
-        )
-        .map_err(CommandError::NativeSymbolInspection)?;
+        let symbols = crate::native_symbols::defined_external_symbols(root, &component.archive, target.object_format())
+            .map_err(CommandError::NativeSymbolInspection)?;
 
         let strong = symbols
             .iter()
@@ -41,18 +33,11 @@ pub(super) fn validate(
     Ok(())
 }
 
-fn validate_exports(
-    kind: RuntimeArchiveKind,
-    strong: &[String],
-    weak: &[String],
-) -> Result<(), CommandError> {
+fn validate_exports(kind: RuntimeArchiveKind, strong: &[String], weak: &[String]) -> Result<(), CommandError> {
     let required = kind
         .runtime_roles()
         .filter_map(RuntimeAbiRole::native_symbol)
-        .chain(
-            kind.platform_services()
-                .map(PlatformServiceRole::native_symbol),
-        );
+        .chain(kind.platform_services().map(PlatformServiceRole::native_symbol));
 
     crate::native_symbols::validate_role_exports(strong, required)
         .map_err(|error| CommandError::RuntimeRoleExports { kind, error })?;
@@ -62,14 +47,9 @@ fn validate_exports(
         .chain(weak)
         .filter(|symbol| {
             kind == RuntimeArchiveKind::Bootstrap
-                && ["__rust_", "rust_"]
-                    .iter()
-                    .any(|prefix| symbol.starts_with(prefix))
-                || ["bray_runtime_string_", "bray_runtime_character_"]
-                    .iter()
-                    .any(|prefix| symbol.starts_with(prefix))
-                || kind != RuntimeArchiveKind::Observation
-                    && symbol.starts_with("bray_runtime_memory_")
+                && ["__rust_", "rust_"].iter().any(|prefix| symbol.starts_with(prefix))
+                || ["bray_runtime_string_", "bray_runtime_character_"].iter().any(|prefix| symbol.starts_with(prefix))
+                || kind != RuntimeArchiveKind::Observation && symbol.starts_with("bray_runtime_memory_")
         })
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -83,19 +63,11 @@ fn validate_exports(
     Ok(())
 }
 
-fn is_fallback(
-    kind: RuntimeArchiveKind,
-    symbol: &crate::native_symbols::DefinedExternalSymbol,
-) -> bool {
+fn is_fallback(kind: RuntimeArchiveKind, symbol: &crate::native_symbols::DefinedExternalSymbol) -> bool {
     symbol.is_weak()
         || symbol.is_coff_comdat()
-            && matches!(
-                kind,
-                RuntimeArchiveKind::Bootstrap | RuntimeArchiveKind::Observation
-            )
-            && !kind
-                .platform_services()
-                .any(|role| role.native_symbol() == symbol.name())
+            && matches!(kind, RuntimeArchiveKind::Bootstrap | RuntimeArchiveKind::Observation)
+            && !kind.platform_services().any(|role| role.native_symbol() == symbol.name())
 }
 
 #[cfg(test)]
@@ -107,10 +79,7 @@ mod tests {
     fn exports(kind: RuntimeArchiveKind) -> Vec<String> {
         kind.runtime_roles()
             .filter_map(RuntimeAbiRole::native_symbol)
-            .chain(
-                kind.platform_services()
-                    .map(PlatformServiceRole::native_symbol),
-            )
+            .chain(kind.platform_services().map(PlatformServiceRole::native_symbol))
             .map(str::to_owned)
             .collect()
     }
@@ -156,16 +125,10 @@ mod tests {
         let outgoing = include_str!("../../../../crates/bray-runtime/src/outgoing.rs");
 
         for obsolete in ["struct Record", "static RECORDS", "Mutex", "Vec<"] {
-            assert!(
-                !outgoing.contains(obsolete),
-                "Rust report storage remains: {obsolete}"
-            );
+            assert!(!outgoing.contains(obsolete), "Rust report storage remains: {obsolete}");
         }
 
-        assert!(
-            !include_str!("../../../../crates/bray-runtime/src/frame.rs")
-                .contains("consume_native_report")
-        );
+        assert!(!include_str!("../../../../crates/bray-runtime/src/frame.rs").contains("consume_native_report"));
 
         assert!(
             !include_str!("../../../../crates/bray-runtime/src/native/callback.rs")
@@ -175,10 +138,7 @@ mod tests {
 
     #[test]
     fn rejects_unprojected_and_source_owned_exports() {
-        for symbol in [
-            "bray_runtime_unprojected_operation",
-            "bray_platform_unprojected_operation",
-        ] {
+        for symbol in ["bray_runtime_unprojected_operation", "bray_platform_unprojected_operation"] {
             let mut host = exports(RuntimeArchiveKind::Host);
 
             host.push(symbol.to_owned());
@@ -188,9 +148,8 @@ mod tests {
                 if error.unexpected == [symbol]));
         }
 
-        let misplaced = RuntimeAbiRole::RootExecution
-            .native_symbol()
-            .expect("root execution has a Source-owned native symbol");
+        let misplaced =
+            RuntimeAbiRole::RootExecution.native_symbol().expect("root execution has a Source-owned native symbol");
 
         let mut callback = exports(RuntimeArchiveKind::Callback);
 
@@ -204,10 +163,7 @@ mod tests {
     #[test]
     fn each_archive_requires_its_projected_roles_once() {
         for kind in RuntimeArchiveKind::ALL {
-            for symbol in kind
-                .runtime_roles()
-                .filter_map(RuntimeAbiRole::native_symbol)
-            {
+            for symbol in kind.runtime_roles().filter_map(RuntimeAbiRole::native_symbol) {
                 let mut missing = exports(kind);
 
                 missing.retain(|candidate| candidate != symbol);
@@ -240,13 +196,7 @@ mod tests {
 
         host.retain(|candidate| candidate != symbol);
 
-        assert!(
-            validate(
-                RuntimeArchiveKind::TestHost,
-                &exports(RuntimeArchiveKind::TestHost)
-            )
-            .is_ok()
-        );
+        assert!(validate(RuntimeArchiveKind::TestHost, &exports(RuntimeArchiveKind::TestHost)).is_ok());
 
         assert!(matches!(validate(RuntimeArchiveKind::Host, &host),
             Err(CommandError::RuntimeRoleExports { error, .. }) if error.missing == [symbol]));

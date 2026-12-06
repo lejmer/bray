@@ -1,6 +1,4 @@
-use bray_codegen::{
-    CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenParameterMapping,
-};
+use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenParameterMapping};
 use bray_ir::{MirBinaryOperator, MirHelperReference};
 use bray_runtime_abi::NativeRunState;
 use bray_symbols::{IntegerConstant, IntegerSign, RealConstantBits};
@@ -37,31 +35,21 @@ pub(super) fn next_helper<'mapping>(
     helpers: &mut impl Iterator<Item = &'mapping CodegenHelperMapping>,
     expected: &MirHelperReference,
 ) -> &'mapping CodegenHelperMapping {
-    let helper = helpers
-        .next()
-        .unwrap_or_else(|| panic!("checked MIR is missing helper {expected:?}"));
+    let helper = helpers.next().unwrap_or_else(|| panic!("checked MIR is missing helper {expected:?}"));
 
     if helper.reference() != expected {
-        panic!(
-            "checked MIR expected helper {expected:?}, got {:?}",
-            helper.reference()
-        );
+        panic!("checked MIR expected helper {expected:?}, got {:?}", helper.reference());
     }
 
     helper
 }
 
-pub(super) fn parameter_type(
-    signature: &CodegenCallableSignature,
-    parameter: usize,
-) -> bray_symbols::TypeId {
+pub(super) fn parameter_type(signature: &CodegenCallableSignature, parameter: usize) -> bray_symbols::TypeId {
     match signature.parameters().get(parameter) {
         Some(CodegenParameterMapping::Direct { ty, .. }) => *ty,
         Some(CodegenParameterMapping::Indirect { pointee, .. }) => *pointee,
         Some(CodegenParameterMapping::Ignore) | None => {
-            panic!(
-                "callable signature has no represented type for parameter {parameter}: {signature:?}"
-            )
+            panic!("callable signature has no represented type for parameter {parameter}: {signature:?}")
         }
     }
 }
@@ -81,9 +69,7 @@ pub(super) fn insert_value<'context>(
         BasicValueEnum::StructValue(aggregate) => {
             llvm(builder.build_insert_value(aggregate, value, index, "aggregate.field"))?
         }
-        unexpected => panic!(
-            "checked MIR translation violated an established compiler contract: {unexpected:?}"
-        ),
+        unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
     };
 
     match value {
@@ -101,9 +87,7 @@ pub(super) fn extract_value<'context>(
         index < aggregate_value_length(aggregate),
         "LLVM aggregate projection {index} is outside {aggregate:?} in function {:?}",
         builder.get_insert_block().and_then(|block| {
-            block
-                .get_parent()
-                .map(|function| function.get_name().to_string_lossy().into_owned())
+            block.get_parent().map(|function| function.get_name().to_string_lossy().into_owned())
         }),
     );
 
@@ -114,9 +98,7 @@ pub(super) fn extract_value<'context>(
         BasicValueEnum::StructValue(aggregate) => {
             llvm(builder.build_extract_value(aggregate, index, "projection.value"))
         }
-        unexpected => panic!(
-            "checked MIR translation violated an established compiler contract: {unexpected:?}"
-        ),
+        unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
     }
 }
 
@@ -124,13 +106,11 @@ pub(crate) fn native_run_outcome<'context>(
     builder: &Builder<'context>,
     outcome: BasicValueEnum<'context>,
 ) -> Result<(IntValue<'context>, IntValue<'context>), CodegenFailure> {
-    let state = extract_value(builder, outcome, 0).map(|value| {
-        int_value(value).expect("checked MIR translation requires an established mapping or value")
-    })?;
+    let state = extract_value(builder, outcome, 0)
+        .map(|value| int_value(value).expect("checked MIR translation requires an established mapping or value"))?;
 
-    let payload = extract_value(builder, outcome, 1).map(|value| {
-        int_value(value).expect("checked MIR translation requires an established mapping or value")
-    })?;
+    let payload = extract_value(builder, outcome, 1)
+        .map(|value| int_value(value).expect("checked MIR translation requires an established mapping or value"))?;
 
     Ok((state, payload))
 }
@@ -143,14 +123,9 @@ pub(super) fn native_run_outcome_value<'context>(
     payload: Option<IntValue<'context>>,
     report: Option<BasicValueEnum<'context>>,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-    let outcome = crate::native::run_outcome_type(context, target)
-        .const_zero()
-        .into();
+    let outcome = crate::native::run_outcome_type(context, target).const_zero().into();
 
-    let state = context
-        .i32_type()
-        .const_int(u64::from(state.code()), false)
-        .into();
+    let state = context.i32_type().const_int(u64::from(state.code()), false).into();
 
     let mut outcome = insert_value(builder, outcome, state, 0)?;
 
@@ -171,25 +146,19 @@ pub(crate) fn native_run_state_is<'context>(
     expected: NativeRunState,
     name: &str,
 ) -> Result<IntValue<'context>, CodegenFailure> {
-    llvm(
-        builder.build_int_compare(
-            IntPredicate::EQ,
-            state,
-            state
-                .get_type()
-                .const_int(u64::from(expected.code()), false),
-            name,
-        ),
-    )
+    llvm(builder.build_int_compare(
+        IntPredicate::EQ,
+        state,
+        state.get_type().const_int(u64::from(expected.code()), false),
+        name,
+    ))
 }
 
 pub(super) fn aggregate_value_length(value: BasicValueEnum<'_>) -> u32 {
     match value {
         BasicValueEnum::ArrayValue(value) => value.get_type().len(),
         BasicValueEnum::StructValue(value) => value.get_type().count_fields(),
-        unexpected => panic!(
-            "checked MIR translation violated an established compiler contract: {unexpected:?}"
-        ),
+        unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
     }
 }
 
@@ -199,10 +168,7 @@ pub(super) fn physical_aggregate_element(
     field_size: impl Fn(&bray_codegen::CodegenFieldLayout) -> Result<u64, CodegenFailure>,
 ) -> Result<u32, CodegenFailure> {
     if semantic_index >= fields.len() {
-        panic!(
-            "aggregate semantic field index {semantic_index} exceeds field count {}",
-            fields.len()
-        );
+        panic!("aggregate semantic field index {semantic_index} exceeds field count {}", fields.len());
     }
 
     let mut element = 0_u32;
@@ -210,25 +176,18 @@ pub(super) fn physical_aggregate_element(
 
     for (index, field) in fields.iter().enumerate() {
         if field.offset_bytes() > previous_end {
-            element = element
-                .checked_add(1)
-                .ok_or(CodegenFailure::ResourceExhausted)?;
+            element = element.checked_add(1).ok_or(CodegenFailure::ResourceExhausted)?;
         }
 
         if index == semantic_index {
             return Ok(element);
         }
 
-        element = element
-            .checked_add(1)
-            .ok_or(CodegenFailure::ResourceExhausted)?;
+        element = element.checked_add(1).ok_or(CodegenFailure::ResourceExhausted)?;
 
         let field_size = field_size(field)?;
 
-        previous_end = field
-            .offset_bytes()
-            .checked_add(field_size)
-            .ok_or(CodegenFailure::ResourceExhausted)?;
+        previous_end = field.offset_bytes().checked_add(field_size).ok_or(CodegenFailure::ResourceExhausted)?;
     }
 
     panic!("checked MIR translation violated an established compiler contract")
@@ -237,11 +196,7 @@ pub(super) fn physical_aggregate_element(
 pub(super) fn integer_words(magnitude: &[u8]) -> Vec<u64> {
     let mut words: Vec<_> = magnitude
         .rchunks(8)
-        .map(|chunk| {
-            chunk
-                .iter()
-                .fold(0_u64, |word, byte| (word << 8) | u64::from(*byte))
-        })
+        .map(|chunk| chunk.iter().fold(0_u64, |word, byte| (word << 8) | u64::from(*byte)))
         .collect();
 
     if words.is_empty() {
@@ -279,13 +234,10 @@ pub(crate) fn real_words(bits: RealConstantBits) -> Vec<u64> {
         RealConstantBits::Binary32(bits) => vec![u64::from(bits)],
         RealConstantBits::Binary64(bits) => vec![bits],
         RealConstantBits::Binary128(bits) => {
-            let high = u64::from_be_bytes([
-                bits[0], bits[1], bits[2], bits[3], bits[4], bits[5], bits[6], bits[7],
-            ]);
+            let high = u64::from_be_bytes([bits[0], bits[1], bits[2], bits[3], bits[4], bits[5], bits[6], bits[7]]);
 
-            let low = u64::from_be_bytes([
-                bits[8], bits[9], bits[10], bits[11], bits[12], bits[13], bits[14], bits[15],
-            ]);
+            let low =
+                u64::from_be_bytes([bits[8], bits[9], bits[10], bits[11], bits[12], bits[13], bits[14], bits[15]]);
 
             vec![low, high]
         }
@@ -394,23 +346,16 @@ mod tests {
             panic!("test type must intern");
         };
 
-        let adjacent = [
-            CodegenFieldLayout::new(None, ty, 0),
-            CodegenFieldLayout::new(None, ty, 4),
-        ];
+        let adjacent = [CodegenFieldLayout::new(None, ty, 0), CodegenFieldLayout::new(None, ty, 4)];
 
-        let padded = [
-            CodegenFieldLayout::new(None, ty, 0),
-            CodegenFieldLayout::new(None, ty, 8),
-        ];
+        let padded = [CodegenFieldLayout::new(None, ty, 0), CodegenFieldLayout::new(None, ty, 8)];
 
         assert_eq!(physical_aggregate_element(&adjacent, 1, |_| Ok(4)), Ok(1));
 
         assert_eq!(physical_aggregate_element(&padded, 1, |_| Ok(4)), Ok(2));
 
-        let panic =
-            std::panic::catch_unwind(|| physical_aggregate_element(&adjacent, 2, |_| Ok(4)))
-                .expect_err("out-of-range aggregate field must panic");
+        let panic = std::panic::catch_unwind(|| physical_aggregate_element(&adjacent, 2, |_| Ok(4)))
+            .expect_err("out-of-range aggregate field must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 

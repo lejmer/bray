@@ -1,8 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, SelectedConversion};
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue,
-    MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind,
-    MirSourceAnchor, MirTerminatorKind,
+    MirAggregate, MirAggregateKind, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirTerminatorKind,
 };
 use bray_symbols::TypeData;
 
@@ -18,13 +17,10 @@ impl Lowerer<'_> {
         conversion: &SelectedConversion,
         children: &[SelectedConversion],
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        match self
-            .input
-            .semantic_values()
-            .type_data(conversion.source_type())
-        {
-            TypeData::Tuple(_) => self
-                .convert_tuple_operand(expression, current, source, operand, conversion, children),
+        match self.input.semantic_values().type_data(conversion.source_type()) {
+            TypeData::Tuple(_) => {
+                self.convert_tuple_operand(expression, current, source, operand, conversion, children)
+            }
             TypeData::Array { .. } => {
                 let [child] = children else {
                     panic!("array conversion retains its single element plan");
@@ -37,9 +33,7 @@ impl Lowerer<'_> {
                     panic!("nullable conversion retains its single payload plan");
                 };
 
-                self.convert_nullable_operand(
-                    expression, current, source, operand, conversion, child,
-                )
+                self.convert_nullable_operand(expression, current, source, operand, conversion, child)
             }
             _ => panic!("source-calling composite conversion retains its checked aggregate shape"),
         }
@@ -56,12 +50,8 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         // Decomposition is infallible. Establish every child owner before the first
         // call, so ordinary input cleanup owns all unconverted components.
-        let place = self.materialize_synthetic_place(
-            block,
-            Self::retained_source(source),
-            operand,
-            conversion.source_type(),
-        )?;
+        let place =
+            self.materialize_synthetic_place(block, Self::retained_source(source), operand, conversion.source_type())?;
 
         let mut inputs = Vec::with_capacity(children.len());
 
@@ -70,8 +60,7 @@ impl Lowerer<'_> {
                 place.storage(),
                 [MirProjection::new(
                     MirProjectionKind::TupleField(
-                        u32::try_from(ordinal)
-                            .expect("tuple component ordinal fits its checked type"),
+                        u32::try_from(ordinal).expect("tuple component ordinal fits its checked type"),
                     ),
                     conversion.source_type(),
                     child.source_type(),
@@ -90,27 +79,18 @@ impl Lowerer<'_> {
         let mut output = Vec::with_capacity(children.len());
 
         for (input, child) in inputs.into_iter().zip(children) {
-            let (continued, converted) = self.convert_operand(
-                expression,
-                block,
-                Self::retained_source(source),
-                input,
-                child,
-            )?;
+            let (continued, converted) =
+                self.convert_operand(expression, block, Self::retained_source(source), input, child)?;
 
             block = continued;
 
-            output.push(self.materialize_owned_input(
-                block,
-                source,
-                converted,
-                child.target_type(),
-            )?);
+            output.push(self.materialize_owned_input(block, source, converted, child.target_type())?);
         }
 
-        let tuple = self.input.semantic_values().intern_type(TypeData::tuple(
-            children.iter().map(SelectedConversion::target_type),
-        ))?;
+        let tuple = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::tuple(children.iter().map(SelectedConversion::target_type)))?;
 
         let value = self.push_typed_value_operation(
             expression,
@@ -141,13 +121,7 @@ impl Lowerer<'_> {
             ),
         );
 
-        self.convert_operand(
-            expression,
-            block,
-            Self::retained_source(source),
-            value,
-            &conversion,
-        )
+        self.convert_operand(expression, block, Self::retained_source(source), value, &conversion)
     }
 
     fn convert_nullable_operand(
@@ -159,30 +133,20 @@ impl Lowerer<'_> {
         conversion: &SelectedConversion,
         child: &SelectedConversion,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let stored =
-            self.materialize_owned_input(current, source, operand, conversion.source_type())?;
+        let stored = self.materialize_owned_input(current, source, operand, conversion.source_type())?;
 
         let MirOperand::Move(place) = stored else {
             panic!("nullable conversion owns its addressable input");
         };
 
-        let matched = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let matched = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let absent = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let absent = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let join = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let join = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(
-            join,
-            Self::retained_source(source),
-            conversion.target_type(),
-        )?;
+        let result =
+            self.builder.push_block_parameter(join, Self::retained_source(source), conversion.target_type())?;
 
         self.set_terminator(
             current,
@@ -197,30 +161,16 @@ impl Lowerer<'_> {
 
         let payload = MirPlace::new(
             place.storage(),
-            [MirProjection::new(
-                MirProjectionKind::NullableValue,
-                conversion.source_type(),
-                child.source_type(),
-            )],
+            [MirProjection::new(MirProjectionKind::NullableValue, conversion.source_type(), child.source_type())],
             child.source_type(),
         );
 
-        let payload = self.materialize_owned_input(
-            matched,
-            source,
-            MirOperand::Move(payload),
-            child.source_type(),
-        )?;
+        let payload = self.materialize_owned_input(matched, source, MirOperand::Move(payload), child.source_type())?;
 
         self.set_storage_initialized(matched, source, &place, false)?;
 
-        let (matched, converted) = self.convert_operand(
-            expression,
-            matched,
-            Self::retained_source(source),
-            payload,
-            child,
-        )?;
+        let (matched, converted) =
+            self.convert_operand(expression, matched, Self::retained_source(source), payload, child)?;
 
         let converted = self.push_nullable_present(
             expression,
@@ -243,10 +193,7 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(
                 join,
-                [Self::immediate_operand(
-                    conversion.target_type(),
-                    MirImmediateValue::NullableAbsent,
-                )],
+                [Self::immediate_operand(conversion.target_type(), MirImmediateValue::NullableAbsent)],
             )),
         )?;
 

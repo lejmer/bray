@@ -1,6 +1,4 @@
-use crate::{
-    StorageAccessId, StorageIdentityId, StoragePlan, StorageProjection, StorageRelationship,
-};
+use crate::{StorageAccessId, StorageIdentityId, StoragePlan, StorageProjection, StorageRelationship};
 use std::sync::Arc;
 
 /// A storage slot, distinct from the target of a reference held in that slot.
@@ -14,11 +12,7 @@ pub struct StoragePath {
 
 impl StoragePath {
     pub(crate) fn is_valid_for(&self, unit: crate::BoundUnitId) -> bool {
-        self.root.unit() == unit
-            && self
-                .projections
-                .iter()
-                .all(|projection| projection.is_valid_for(unit))
+        self.root.unit() == unit && self.projections.iter().all(|projection| projection.is_valid_for(unit))
     }
 
     /// Whether this logical path is a prefix of the selected subvalue path.
@@ -29,8 +23,7 @@ impl StoragePath {
 
     /// Whether this path contains the other slot without crossing an owned allocation boundary.
     pub fn contains_storage(&self, other: &Self) -> bool {
-        self.contains(other)
-            && StorageProjection::remains_in_allocation(&other.projections[self.projections.len()..])
+        self.contains(other) && StorageProjection::remains_in_allocation(&other.projections[self.projections.len()..])
     }
 
     /// Expresses a known subpath relative to another base with the same value shape.
@@ -58,10 +51,7 @@ impl StoragePath {
 
     /// Identifies the whole storage instance.
     pub fn root(root: StorageIdentityId) -> Self {
-        Self {
-            root,
-            projections: Arc::from([]),
-        }
+        Self { root, projections: Arc::from([]) }
     }
 
     /// Finds a source access with this path, when that path was explicitly evaluated.
@@ -94,8 +84,6 @@ impl StoragePath {
 
     /// Whether each selector identifies one component independently of evaluation.
     pub fn is_exact(&self) -> bool {
-        self.projections
-            .iter()
-            .all(|projection| projection.is_exact())
+        self.projections.iter().all(|projection| projection.is_exact())
     }
 }

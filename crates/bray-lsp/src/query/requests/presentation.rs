@@ -23,23 +23,19 @@ fn source_for_anchor(
     compilation: &bray_compilation::Compilation,
     anchor: BoundSourceAnchor,
 ) -> Result<&SourceSnapshot, QueryError> {
-    compilation
-        .source(anchor.syntax().source_id())
-        .filter(|source| source.version() == anchor.source_version())
-        .ok_or(QueryError::MissingSource {
+    compilation.source(anchor.syntax().source_id()).filter(|source| source.version() == anchor.source_version()).ok_or(
+        QueryError::MissingSource {
             source: anchor.syntax().source_id(),
             expected_version: Some(anchor.source_version().raw()),
-        })
+        },
+    )
 }
 
 pub(in crate::query) fn source(document: &DocumentSnapshot) -> Result<&SourceSnapshot, QueryError> {
     document
         .compilation
         .source(document.source_id)
-        .ok_or(QueryError::MissingSource {
-            source: document.source_id,
-            expected_version: None,
-        })
+        .ok_or(QueryError::MissingSource { source: document.source_id, expected_version: None })
 }
 
 pub(in crate::query) fn lsp_range(source: &SourceSnapshot, range: TextRange) -> Option<Range> {
@@ -47,10 +43,7 @@ pub(in crate::query) fn lsp_range(source: &SourceSnapshot, range: TextRange) -> 
     let start = index.lsp_position(range.start())?;
     let end = index.lsp_position(range.end())?;
 
-    Some(Range {
-        start: position(start),
-        end: position(end),
-    })
+    Some(Range { start: position(start), end: position(end) })
 }
 
 const fn position(position: LspPosition) -> Position {
@@ -60,30 +53,18 @@ const fn position(position: LspPosition) -> Position {
     }
 }
 
-pub(super) fn declaration_label(
-    source: &SourceSnapshot,
-    declaration: &DeclarationRecord,
-) -> String {
-    let text = source
-        .text_slice(declaration.range())
-        .unwrap_or_default();
+pub(super) fn declaration_label(source: &SourceSnapshot, declaration: &DeclarationRecord) -> String {
+    let text = source.text_slice(declaration.range()).unwrap_or_default();
 
-    text.split(['{', ';'])
-        .next()
-        .unwrap_or(text)
-        .trim()
-        .to_owned()
+    text.split(['{', ';']).next().unwrap_or(text).trim().to_owned()
 }
 
 pub(super) fn declaration_name(name: Option<&DeclarationName>) -> Option<String> {
     match name? {
         DeclarationName::Identifier(name) => Some(name.clone()),
-        DeclarationName::Keyword(kind) => Some(
-            kind.as_str()
-                .strip_suffix("_keyword")
-                .unwrap_or(kind.as_str())
-                .to_owned(),
-        ),
+        DeclarationName::Keyword(kind) => {
+            Some(kind.as_str().strip_suffix("_keyword").unwrap_or(kind.as_str()).to_owned())
+        }
         DeclarationName::Path(path) => Some(path.dotted()),
         DeclarationName::Implementation(name) => {
             let subject = name.subject().dotted();
@@ -131,9 +112,7 @@ pub(super) const fn declaration_symbol_kind(kind: DeclarationKind) -> u32 {
         DeclarationKind::Struct => 23,
         DeclarationKind::Union => 10,
         DeclarationKind::Trait => 11,
-        DeclarationKind::Function
-        | DeclarationKind::Predicate
-        | DeclarationKind::CallableContract => 12,
+        DeclarationKind::Function | DeclarationKind::Predicate | DeclarationKind::CallableContract => 12,
         DeclarationKind::TypeCallableMember
         | DeclarationKind::TraitCallableMember
         | DeclarationKind::TypeConstructorMember

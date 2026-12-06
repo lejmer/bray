@@ -1,19 +1,16 @@
 use bray_syntax::{
-    BlockModuleDeclarationSyntax, CallableContractDeclarationSyntax,
-    CallableOverloadDeclarationSyntax, ConstantDeclarationSyntax,
-    DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax, FunctionDeclarationSyntax,
-    ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax,
-    NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax,
-    PredicateParameterSyntax, ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax,
-    SourceSyntaxNode, SourceUnitModuleDeclarationSyntax, StaticDeclarationSyntax,
-    StructDeclarationSyntax, StructFieldDeclarationSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken,
-    TraitCallableMemberDeclarationSyntax, TraitDeclarationSyntax,
+    BlockModuleDeclarationSyntax, CallableContractDeclarationSyntax, CallableOverloadDeclarationSyntax,
+    ConstantDeclarationSyntax, DestructorMemberDeclarationSyntax, FinalizerMemberDeclarationSyntax,
+    FunctionDeclarationSyntax, ImplementationOverloadDeclarationSyntax, InherentImplementationDeclarationSyntax,
+    NamedTraitImplementationDeclarationSyntax, PredicateDeclarationSyntax, PredicateParameterSyntax,
+    ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceSyntaxNode,
+    SourceUnitModuleDeclarationSyntax, StaticDeclarationSyntax, StructDeclarationSyntax, StructFieldDeclarationSyntax,
+    SyntaxKind, SyntaxNodeView, SyntaxToken, TraitCallableMemberDeclarationSyntax, TraitDeclarationSyntax,
     TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax,
     TraitPredicateMemberDeclarationSyntax, TraitScopeEnterRequirementDeclarationSyntax,
     TraitScopeExitRequirementDeclarationSyntax, TypeCallableMemberDeclarationSyntax,
     TypeConstructorMemberDeclarationSyntax, UnionDeclarationSyntax, UnionPayloadFieldSyntax,
-    UnionVariantDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax,
-    UsingDeclarationSyntax,
+    UnionVariantDeclarationSyntax, UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
 };
 
 use super::syntax::cast_node;
@@ -23,8 +20,7 @@ use crate::surface::{DeclarationBodyKind, DeclarationSurface, SyntaxAnchor};
 pub(super) fn module_surface(view: SyntaxNodeView<'_>) -> DeclarationSurface {
     match view.kind() {
         SyntaxKind::SourceUnitModuleDeclaration => {
-            let declaration =
-                cast_node::<SourceUnitModuleDeclarationSyntax>(view, "source-unit module");
+            let declaration = cast_node::<SourceUnitModuleDeclarationSyntax>(view, "source-unit module");
 
             module_declaration_surface(
                 declaration.module_modifiers().tokens(),
@@ -44,10 +40,7 @@ pub(super) fn module_surface(view: SyntaxNodeView<'_>) -> DeclarationSurface {
 }
 
 // rust-style: allow(function-too-large, reason = "the exhaustive declaration-kind dispatch is kept centralized so every syntax kind has one visible mapping")
-pub(super) fn declaration_surface(
-    view: SyntaxNodeView<'_>,
-    declaration_kind: DeclarationKind,
-) -> DeclarationSurface {
+pub(super) fn declaration_surface(view: SyntaxNodeView<'_>, declaration_kind: DeclarationKind) -> DeclarationSurface {
     match declaration_kind {
         DeclarationKind::Using => {
             let declaration = cast_node::<UsingDeclarationSyntax>(view, "using declaration");
@@ -57,12 +50,8 @@ pub(super) fn declaration_surface(
         DeclarationKind::Constant => {
             let declaration = cast_node::<ConstantDeclarationSyntax>(view, "constant declaration");
 
-            modifier_token_surface(declaration.constant_modifiers().tokens()).with_body_kind(
-                body_kind(
-                    declaration.expression().is_some(),
-                    DeclarationBodyKind::Expression,
-                ),
-            )
+            modifier_token_surface(declaration.constant_modifiers().tokens())
+                .with_body_kind(body_kind(declaration.expression().is_some(), DeclarationBodyKind::Expression))
         }
         DeclarationKind::Static => {
             let declaration = cast_node::<StaticDeclarationSyntax>(view, "static declaration");
@@ -73,10 +62,7 @@ pub(super) fn declaration_surface(
                 syntax_anchors(declaration.with_clauses()),
                 [],
             )
-            .with_body_kind(body_kind(
-                declaration.expression().is_some(),
-                DeclarationBodyKind::Expression,
-            ))
+            .with_body_kind(body_kind(declaration.expression().is_some(), DeclarationBodyKind::Expression))
         }
         DeclarationKind::Function => {
             let declaration = cast_node::<FunctionDeclarationSyntax>(view, "function declaration");
@@ -98,21 +84,13 @@ pub(super) fn declaration_surface(
             ))
         }
         DeclarationKind::Predicate => {
-            let declaration =
-                cast_node::<PredicateDeclarationSyntax>(view, "predicate declaration");
+            let declaration = cast_node::<PredicateDeclarationSyntax>(view, "predicate declaration");
 
-            modifier_token_surface(declaration.predicate_modifiers().tokens()).with_body_kind(
-                body_kind(
-                    declaration.expression().is_some(),
-                    DeclarationBodyKind::Expression,
-                ),
-            )
+            modifier_token_surface(declaration.predicate_modifiers().tokens())
+                .with_body_kind(body_kind(declaration.expression().is_some(), DeclarationBodyKind::Expression))
         }
         DeclarationKind::CallableContract => {
-            let declaration = cast_node::<CallableContractDeclarationSyntax>(
-                view,
-                "callable contract declaration",
-            );
+            let declaration = cast_node::<CallableContractDeclarationSyntax>(view, "callable contract declaration");
 
             declaration_surface_from_parts(
                 declaration.callable_contract_modifiers().tokens(),
@@ -122,10 +100,7 @@ pub(super) fn declaration_surface(
             )
         }
         DeclarationKind::CallableOverload => {
-            let declaration = cast_node::<CallableOverloadDeclarationSyntax>(
-                view,
-                "callable overload declaration",
-            );
+            let declaration = cast_node::<CallableOverloadDeclarationSyntax>(view, "callable overload declaration");
 
             overload_surface(
                 modifier_token_surface(declaration.overload_modifiers().tokens()),
@@ -133,10 +108,8 @@ pub(super) fn declaration_surface(
             )
         }
         DeclarationKind::ImplementationOverload => {
-            let declaration = cast_node::<ImplementationOverloadDeclarationSyntax>(
-                view,
-                "implementation overload declaration",
-            );
+            let declaration =
+                cast_node::<ImplementationOverloadDeclarationSyntax>(view, "implementation overload declaration");
 
             overload_surface(
                 modifier_token_surface(declaration.overload_modifiers().tokens()),
@@ -174,10 +147,8 @@ pub(super) fn declaration_surface(
             )
         }
         DeclarationKind::InherentImplementation => {
-            let declaration = cast_node::<InherentImplementationDeclarationSyntax>(
-                view,
-                "inherent implementation declaration",
-            );
+            let declaration =
+                cast_node::<InherentImplementationDeclarationSyntax>(view, "inherent implementation declaration");
 
             constraint_surface(declaration.with_clauses())
         }
@@ -190,16 +161,13 @@ pub(super) fn declaration_surface(
             constraint_surface(declaration.with_clauses())
         }
         DeclarationKind::NamedTraitImplementation => {
-            let declaration = cast_node::<NamedTraitImplementationDeclarationSyntax>(
-                view,
-                "named trait implementation declaration",
-            );
+            let declaration =
+                cast_node::<NamedTraitImplementationDeclarationSyntax>(view, "named trait implementation declaration");
 
             constraint_surface(declaration.with_clauses())
         }
         DeclarationKind::StructField => {
-            let declaration =
-                cast_node::<StructFieldDeclarationSyntax>(view, "struct field declaration");
+            let declaration = cast_node::<StructFieldDeclarationSyntax>(view, "struct field declaration");
 
             runtime_default_surface(
                 modifier_token_surface(declaration.field_modifiers().tokens()),
@@ -209,33 +177,20 @@ pub(super) fn declaration_surface(
             )
         }
         DeclarationKind::UnionVariant => {
-            let declaration =
-                cast_node::<UnionVariantDeclarationSyntax>(view, "union variant declaration");
+            let declaration = cast_node::<UnionVariantDeclarationSyntax>(view, "union variant declaration");
 
-            declaration_surface_from_parts(
-                [],
-                variant_directives(declaration.variant_directives()),
-                [],
-                [],
-            )
+            declaration_surface_from_parts([], variant_directives(declaration.variant_directives()), [], [])
         }
         DeclarationKind::TraitPredicateMember => {
-            let declaration = cast_node::<TraitPredicateMemberDeclarationSyntax>(
-                view,
-                "trait predicate member declaration",
-            );
+            let declaration =
+                cast_node::<TraitPredicateMemberDeclarationSyntax>(view, "trait predicate member declaration");
 
             modifier_token_surface(declaration.trait_predicate_member_modifiers().tokens())
-                .with_body_kind(body_kind(
-                    declaration.expression().is_some(),
-                    DeclarationBodyKind::Expression,
-                ))
+                .with_body_kind(body_kind(declaration.expression().is_some(), DeclarationBodyKind::Expression))
         }
         DeclarationKind::TraitCallableMember => {
-            let declaration = cast_node::<TraitCallableMemberDeclarationSyntax>(
-                view,
-                "trait callable member declaration",
-            );
+            let declaration =
+                cast_node::<TraitCallableMemberDeclarationSyntax>(view, "trait callable member declaration");
 
             declaration_surface_from_parts(
                 declaration.trait_callable_member_modifiers().tokens(),
@@ -260,9 +215,7 @@ pub(super) fn declaration_surface(
             );
 
             lifecycle_surface(
-                declaration
-                    .async_capable_lifecycle_member_modifiers()
-                    .tokens(),
+                declaration.async_capable_lifecycle_member_modifiers().tokens(),
                 declaration.requires_clauses(),
                 declaration.ensures_clauses(),
                 declaration.with_clauses(),
@@ -304,9 +257,7 @@ pub(super) fn declaration_surface(
             );
 
             lifecycle_surface(
-                declaration
-                    .async_capable_lifecycle_member_modifiers()
-                    .tokens(),
+                declaration.async_capable_lifecycle_member_modifiers().tokens(),
                 declaration.requires_clauses(),
                 declaration.ensures_clauses(),
                 declaration.with_clauses(),
@@ -314,10 +265,8 @@ pub(super) fn declaration_surface(
             )
         }
         DeclarationKind::TypeConstructorMember => {
-            let declaration = cast_node::<TypeConstructorMemberDeclarationSyntax>(
-                view,
-                "type constructor member declaration",
-            );
+            let declaration =
+                cast_node::<TypeConstructorMemberDeclarationSyntax>(view, "type constructor member declaration");
 
             declaration_surface_from_parts(
                 declaration.constructor_member_modifiers().tokens(),
@@ -333,13 +282,10 @@ pub(super) fn declaration_surface(
             .with_body_kind(DeclarationBodyKind::Block)
         }
         DeclarationKind::FinalizerMember => {
-            let declaration =
-                cast_node::<FinalizerMemberDeclarationSyntax>(view, "finalizer member declaration");
+            let declaration = cast_node::<FinalizerMemberDeclarationSyntax>(view, "finalizer member declaration");
 
             lifecycle_surface(
-                declaration
-                    .async_capable_lifecycle_member_modifiers()
-                    .tokens(),
+                declaration.async_capable_lifecycle_member_modifiers().tokens(),
                 declaration.requires_clauses(),
                 declaration.ensures_clauses(),
                 declaration.with_clauses(),
@@ -348,10 +294,7 @@ pub(super) fn declaration_surface(
             .with_body_kind(DeclarationBodyKind::Block)
         }
         DeclarationKind::DestructorMember => {
-            let declaration = cast_node::<DestructorMemberDeclarationSyntax>(
-                view,
-                "destructor member declaration",
-            );
+            let declaration = cast_node::<DestructorMemberDeclarationSyntax>(view, "destructor member declaration");
 
             lifecycle_surface(
                 declaration.sync_lifecycle_member_modifiers().tokens(),
@@ -363,10 +306,7 @@ pub(super) fn declaration_surface(
             .with_body_kind(DeclarationBodyKind::Block)
         }
         DeclarationKind::ScopeEnterMember => {
-            let declaration = cast_node::<ScopeEnterMemberDeclarationSyntax>(
-                view,
-                "scope-enter member declaration",
-            );
+            let declaration = cast_node::<ScopeEnterMemberDeclarationSyntax>(view, "scope-enter member declaration");
 
             lifecycle_surface(
                 declaration.scope_enter_member_modifiers().tokens(),
@@ -378,15 +318,10 @@ pub(super) fn declaration_surface(
             .with_body_kind(DeclarationBodyKind::Block)
         }
         DeclarationKind::ScopeExitMember => {
-            let declaration = cast_node::<ScopeExitMemberDeclarationSyntax>(
-                view,
-                "scope-exit member declaration",
-            );
+            let declaration = cast_node::<ScopeExitMemberDeclarationSyntax>(view, "scope-exit member declaration");
 
             lifecycle_surface(
-                declaration
-                    .async_capable_lifecycle_member_modifiers()
-                    .tokens(),
+                declaration.async_capable_lifecycle_member_modifiers().tokens(),
                 declaration.requires_clauses(),
                 declaration.ensures_clauses(),
                 declaration.with_clauses(),
@@ -395,10 +330,8 @@ pub(super) fn declaration_surface(
             .with_body_kind(DeclarationBodyKind::Block)
         }
         DeclarationKind::TypeCallableMember => {
-            let declaration = cast_node::<TypeCallableMemberDeclarationSyntax>(
-                view,
-                "type callable member declaration",
-            );
+            let declaration =
+                cast_node::<TypeCallableMemberDeclarationSyntax>(view, "type callable member declaration");
 
             declaration_surface_from_parts(
                 declaration.type_callable_member_modifiers().tokens(),
@@ -448,9 +381,7 @@ pub(super) fn declaration_surface(
     }
 }
 
-pub(super) fn modifier_token_surface(
-    tokens: impl IntoIterator<Item = SyntaxToken>,
-) -> DeclarationSurface {
+pub(super) fn modifier_token_surface(tokens: impl IntoIterator<Item = SyntaxToken>) -> DeclarationSurface {
     declaration_surface_from_parts(tokens, [], [], [])
 }
 
@@ -467,9 +398,7 @@ where
     let has_equals = equals_token.is_some_and(|token| !token.is_missing());
 
     let runtime_default = match expression.as_ref() {
-        Some(expression) if has_equals && !expression.is_recovered() => {
-            Some(SyntaxAnchor::from_node(expression))
-        }
+        Some(expression) if has_equals && !expression.is_recovered() => Some(SyntaxAnchor::from_node(expression)),
         Some(_) => Some(SyntaxAnchor::from_node(owner)),
         None if has_equals => Some(SyntaxAnchor::from_node(owner)),
         None => None,
@@ -478,14 +407,8 @@ where
     surface.with_runtime_default(runtime_default)
 }
 
-fn overload_surface(
-    surface: DeclarationSurface,
-    arms: bray_syntax::OverloadArmListSyntax,
-) -> DeclarationSurface {
-    surface.with_overload_arms(
-        arms.overload_arms()
-            .map(|arm| SyntaxAnchor::from_node(&arm.path())),
-    )
+fn overload_surface(surface: DeclarationSurface, arms: bray_syntax::OverloadArmListSyntax) -> DeclarationSurface {
+    surface.with_overload_arms(arms.overload_arms().map(|arm| SyntaxAnchor::from_node(&arm.path())))
 }
 
 fn module_declaration_surface(
@@ -519,12 +442,7 @@ where
         modifiers,
         [],
         [],
-        contract_clauses(
-            requires_clauses,
-            ensures_clauses,
-            with_clauses,
-            uses_clauses,
-        ),
+        contract_clauses(requires_clauses, ensures_clauses, with_clauses, uses_clauses),
     )
 }
 
@@ -650,10 +568,7 @@ fn syntax_anchors<N>(nodes: impl IntoIterator<Item = N>) -> Vec<SyntaxAnchor>
 where
     N: SourceSyntaxNode,
 {
-    nodes
-        .into_iter()
-        .map(|node| SyntaxAnchor::from_node(&node))
-        .collect()
+    nodes.into_iter().map(|node| SyntaxAnchor::from_node(&node)).collect()
 }
 
 fn sorted_anchors(anchors: impl IntoIterator<Item = SyntaxAnchor>) -> Vec<SyntaxAnchor> {

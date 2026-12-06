@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundStructuredExpressionKind,
-    CheckedExpressionSemantics, SemanticSelection,
+    BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundStructuredExpressionKind, CheckedExpressionSemantics,
+    SemanticSelection,
 };
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::TypeData;
@@ -36,9 +36,7 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
                 return None;
             };
 
-            (request
-                .available_compiler_known_symbols()
-                .type_representation(request.semantic_values(), element)
+            (request.available_compiler_known_symbols().type_representation(request.semantic_values(), element)
                 == Some(RepresentationRole::ScalarBool))
             .then_some(id)
         })
@@ -87,9 +85,7 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
                 break;
             };
 
-            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) =
-                name.target()
-            else {
+            let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() else {
                 break;
             };
 
@@ -103,12 +99,7 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
 
     let mut invalid = invalid_bindings
         .iter()
-        .filter_map(|binding| {
-            initializers
-                .get(binding)
-                .and_then(|id| aliases.get(id))
-                .copied()
-        })
+        .filter_map(|binding| initializers.get(binding).and_then(|id| aliases.get(id)).copied())
         .collect::<BTreeSet<_>>();
 
     let mut folds = BTreeMap::new();
@@ -137,23 +128,13 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
 
     let bindings = initializers
         .into_iter()
-        .filter_map(|(binding, initializer)| {
-            aliases
-                .get(&initializer)
-                .map(|producer| (binding, *producer))
-        })
+        .filter_map(|(binding, initializer)| aliases.get(&initializer).map(|producer| (binding, *producer)))
         .collect();
 
     let ranges = producers
         .difference(&invalid)
         .map(|producer| {
-            request
-                .view()
-                .expression(*producer)
-                .expect("generator producer exists")
-                .origin()
-                .source_anchor()
-                .syntax()
+            request.view().expression(*producer).expect("generator producer exists").origin().source_anchor().syntax()
         })
         .collect::<Vec<_>>();
 
@@ -167,8 +148,7 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
             ranges
                 .iter()
                 .any(|range| {
-                    range.source_id() == anchor.source_id()
-                        && range.full_range().contains_range(anchor.full_range())
+                    range.source_id() == anchor.source_id() && range.full_range().contains_range(anchor.full_range())
                 })
                 .then_some(id)
         })

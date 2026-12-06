@@ -92,9 +92,7 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
         let key = source_function_body_key(&application, name);
         let source_id = key.source().syntax().source_id();
 
-        let checked = application
-            .lowered_unit(key)
-            .expect("fixture callable must lower successfully");
+        let checked = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
         let Some((kind, site)) = expected else {
             assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
@@ -104,10 +102,7 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
 
         bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), kind);
 
-        let mut errors = checked
-            .diagnostics()
-            .iter()
-            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error);
+        let mut errors = checked.diagnostics().iter().filter(|diagnostic| diagnostic.severity() == SeverityKind::Error);
 
         assert!(
             errors.all(|diagnostic| diagnostic_at_call(diagnostic, source_id, THREAD_STATE, site)),

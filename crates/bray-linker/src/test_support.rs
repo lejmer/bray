@@ -9,11 +9,10 @@ use bray_target::{CodeModel, ObjectFormat, RelocationModel, TargetArchitecture, 
 use tempfile::TempDir;
 
 use crate::{
-    DeadStripPolicy, DebugLinkPolicy, ExternalToolFailure, ExternalToolHost,
-    ExternalToolInvocation, ExternalToolOutput, LinkInput, LinkInputId, LinkInputKind,
-    LinkInputMode, LinkInputProvenance, LinkInputSource, LinkModel, LinkPlan, LinkPlanBuilder,
-    LinkPolicy, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement, LinkedProductKind,
-    LinkerDriverIdentity, LinkerDriverKind, PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
+    DeadStripPolicy, DebugLinkPolicy, ExternalToolFailure, ExternalToolHost, ExternalToolInvocation,
+    ExternalToolOutput, LinkInput, LinkInputId, LinkInputKind, LinkInputMode, LinkInputProvenance, LinkInputSource,
+    LinkModel, LinkPlan, LinkPlanBuilder, LinkPolicy, LinkTarget, LinkedArtifactKind, LinkedArtifactRequirement,
+    LinkedProductKind, LinkerDriverIdentity, LinkerDriverKind, PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
     StagingDestination, StagingDestinationId, StagingPathKey,
 };
 
@@ -50,10 +49,7 @@ impl RecordingExternalToolHost {
         }
     }
 
-    pub(crate) fn writing_with_incomplete_optimization_report(
-        output: &Path,
-        report: &[u8],
-    ) -> Self {
+    pub(crate) fn writing_with_incomplete_optimization_report(output: &Path, report: &[u8]) -> Self {
         Self {
             invocations: Mutex::new(Vec::new()),
             output: Some(output.to_path_buf()),
@@ -87,9 +83,7 @@ impl RecordingExternalToolHost {
     }
 
     pub(crate) fn invocations(&self) -> MutexGuard<'_, Vec<ExternalToolInvocation>> {
-        self.invocations
-            .lock()
-            .unwrap_or_else(|error| panic!("test invocation lock must be available: {error:?}"))
+        self.invocations.lock().unwrap_or_else(|error| panic!("test invocation lock must be available: {error:?}"))
     }
 
     pub(crate) fn only_invocation(&self) -> ExternalToolInvocation {
@@ -115,26 +109,21 @@ impl ExternalToolHost for RecordingExternalToolHost {
         }
 
         if let Some(output) = &self.output {
-            std::fs::write(output, b"linked")
-                .unwrap_or_else(|error| panic!("test output must be written: {error:?}"));
+            std::fs::write(output, b"linked").unwrap_or_else(|error| panic!("test output must be written: {error:?}"));
         }
 
         if let Some(report) = &self.optimization_report {
             let path = optimization_report_path(invocation);
 
-            std::fs::write(path, report).unwrap_or_else(|error| {
-                panic!("test optimization report must be written: {error}")
-            });
+            std::fs::write(path, report)
+                .unwrap_or_else(|error| panic!("test optimization report must be written: {error}"));
         }
 
         if let Some(report) = &self.incomplete_optimization_report {
-            let path = crate::optimization::partial_report_path(Path::new(
-                optimization_report_path(invocation),
-            ));
+            let path = crate::optimization::partial_report_path(Path::new(optimization_report_path(invocation)));
 
-            std::fs::write(path, report).unwrap_or_else(|error| {
-                panic!("incomplete test optimization report must be written: {error}")
-            });
+            std::fs::write(path, report)
+                .unwrap_or_else(|error| panic!("incomplete test optimization report must be written: {error}"));
         }
 
         if let Some(output) = &self.tool_output {
@@ -150,9 +139,7 @@ fn optimization_report_path(invocation: &ExternalToolInvocation) -> &std::ffi::O
     invocation
         .environment()
         .iter()
-        .find_map(|(name, value)| {
-            (name == crate::optimization::REPORT_ENVIRONMENT).then_some(value.as_os_str())
-        })
+        .find_map(|(name, value)| (name == crate::optimization::REPORT_ENVIRONMENT).then_some(value.as_os_str()))
         .unwrap_or_else(|| panic!("optimization report destination must be configured"))
 }
 
@@ -166,10 +153,7 @@ impl TestOutput {
         let directory = bray_testing::temporary_directory();
         let path = directory.path().join(file_name);
 
-        Self {
-            _directory: directory,
-            path,
-        }
+        Self { _directory: directory, path }
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -178,19 +162,11 @@ impl TestOutput {
 }
 
 pub(crate) fn link_plan_builder() -> LinkPlanBuilder {
-    link_plan_builder_for(
-        LinkedProductKind::Executable,
-        driver(),
-        crate::LinkStartupMode::PlatformCompilerDriver,
-    )
+    link_plan_builder_for(LinkedProductKind::Executable, driver(), crate::LinkStartupMode::PlatformCompilerDriver)
 }
 
 pub(crate) fn link_plan_builder_with_driver(driver: LinkerDriverIdentity) -> LinkPlanBuilder {
-    link_plan_builder_for(
-        LinkedProductKind::Executable,
-        driver,
-        crate::LinkStartupMode::PlatformCompilerDriver,
-    )
+    link_plan_builder_for(LinkedProductKind::Executable, driver, crate::LinkStartupMode::PlatformCompilerDriver)
 }
 
 pub(crate) fn link_plan_builder_for(
@@ -268,11 +244,7 @@ pub(crate) fn planned_output_with_key(
     path: &str,
     path_key: &str,
 ) -> PlannedLinkedArtifact {
-    PlannedLinkedArtifact::new(
-        kind,
-        requirement,
-        staging_destination_with_key(ordinal, path, path_key),
-    )
+    PlannedLinkedArtifact::new(kind, requirement, staging_destination_with_key(ordinal, path, path_key))
 }
 
 pub(crate) fn staging_destination(ordinal: u32, path: &str) -> StagingDestination {
@@ -284,9 +256,7 @@ fn staging_destination_with_key(ordinal: u32, path: &str, path_key: &str) -> Sta
         panic!("test staging path key must be valid");
     };
 
-    let Ok(destination) =
-        StagingDestination::try_new(StagingDestinationId::new(ordinal), path, path_key)
-    else {
+    let Ok(destination) = StagingDestination::try_new(StagingDestinationId::new(ordinal), path, path_key) else {
         panic!("test staging destination must be valid");
     };
 
@@ -310,26 +280,11 @@ pub(crate) fn product() -> ProductIdentity {
 }
 
 pub(crate) fn target(architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {
-    target_with_identity(
-        "test-target",
-        "test-target-triple",
-        architecture,
-        object_format,
-        LinkModel::Dynamic,
-    )
+    target_with_identity("test-target", "test-target-triple", architecture, object_format, LinkModel::Dynamic)
 }
 
-pub(crate) fn archive_target(
-    architecture: TargetArchitecture,
-    object_format: ObjectFormat,
-) -> LinkTarget {
-    target_with_identity(
-        "test-target",
-        "test-target-triple",
-        architecture,
-        object_format,
-        LinkModel::Static,
-    )
+pub(crate) fn archive_target(architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {
+    target_with_identity("test-target", "test-target-triple", architecture, object_format, LinkModel::Static)
 }
 
 fn target_with_identity(
@@ -366,9 +321,7 @@ fn link_target() -> LinkTarget {
 }
 
 fn driver() -> LinkerDriverIdentity {
-    let Some(driver) =
-        LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", "20")
-    else {
+    let Some(driver) = LinkerDriverIdentity::try_new(LinkerDriverKind::EmbeddedLld, "lld", "1", "20") else {
         panic!("test linker-driver identity must be valid");
     };
 

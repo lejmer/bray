@@ -1,10 +1,9 @@
 use std::path::PathBuf;
 
 use crate::{
-    DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticAssemblySyntaxKind,
-    DiagnosticDebugInformationMode, DiagnosticDebugOutputMode, DiagnosticFactRuntimeFailure,
-    DiagnosticIoErrorKind, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind,
-    DiagnosticLinkedProductKind, DiagnosticOutputSink, DiagnosticProductKind,
+    DiagnosticArtifactDigest, DiagnosticArtifactKind, DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode,
+    DiagnosticDebugOutputMode, DiagnosticFactRuntimeFailure, DiagnosticIoErrorKind, DiagnosticLinkInputKind,
+    DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticOutputSink, DiagnosticProductKind,
     DiagnosticProductQueryFailure,
 };
 
@@ -244,14 +243,8 @@ pub struct DiagnosticEvaluationFailureDetail {
 
 impl DiagnosticEvaluationFailureDetail {
     /// Creates one exact evaluation failure and its typed machine context.
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
-        Self {
-            reason,
-            context: context.into(),
-        }
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+        Self { reason, context: context.into() }
     }
 
     /// Returns the stable machine key for the exact failure.
@@ -280,11 +273,7 @@ impl DiagnosticSemanticQueryFailure {
         reason: &'static str,
         context: impl Into<Box<[crate::DiagnosticFailureField]>>,
     ) -> Self {
-        Self {
-            category,
-            reason,
-            context: context.into(),
-        }
+        Self { category, reason, context: context.into() }
     }
 
     /// Returns the stable semantic-query domain category.
@@ -318,10 +307,7 @@ pub struct DiagnosticBindingFailure {
 
 impl DiagnosticBindingFailure {
     /// Creates one binding failure with its stable reason and typed leaf context.
-    pub fn new(
-        reason: &'static str,
-        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
-    ) -> Self {
+    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
         Self {
             reason,
             context: context.into(),
@@ -352,7 +338,9 @@ impl DiagnosticBindingFailure {
 /// Exact canonical-value failure that prevented semantic binding.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticSemanticValueFailure {
-    CapacityExhausted { kind: &'static str },
+    CapacityExhausted {
+        kind: &'static str,
+    },
 }
 
 impl DiagnosticEmissionFailure {

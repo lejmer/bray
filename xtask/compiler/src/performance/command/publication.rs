@@ -41,12 +41,7 @@ pub(super) fn publish(
         report::write_comparison(&comparison_html, &comparison)?;
         progress::report("Comparison HTML", &comparison_html);
 
-        failures.extend(
-            comparison
-                .baseline_conformance_failures
-                .iter()
-                .map(|failure| format!("baseline: {failure}")),
-        );
+        failures.extend(comparison.baseline_conformance_failures.iter().map(|failure| format!("baseline: {failure}")));
     }
 
     println!("{}", candidate_path.display());
@@ -54,18 +49,13 @@ pub(super) fn publish(
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "performance conformance failed after measurement:\n- {}",
-            failures.join("\n- ")
-        ))
+        Err(format!("performance conformance failed after measurement:\n- {}", failures.join("\n- ")))
     }
 }
 
 fn validate_candidate(output: &Path, candidate: &PerformanceReport) -> Result<(), String> {
     if let Err(error) = validation::validate_measurements(candidate) {
-        if let Err(write_error) =
-            xtask::json::write_pretty(&output.join("candidate-unvalidated.json"), candidate)
-        {
+        if let Err(write_error) = xtask::json::write_pretty(&output.join("candidate-unvalidated.json"), candidate) {
             return Err(format!("{error}\n{write_error}"));
         }
 
@@ -76,8 +66,7 @@ fn validate_candidate(output: &Path, candidate: &PerformanceReport) -> Result<()
 }
 
 pub(in crate::performance) fn read_report(path: &Path) -> Result<Vec<u8>, String> {
-    let file = fs::File::open(path)
-        .map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
+    let file = fs::File::open(path).map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
 
     let read_limit = u64::try_from(MAX_BASELINE_REPORT_BYTES.saturating_add(1))
         .map_err(|_| "baseline report limit cannot be represented by this host".to_owned())?;
@@ -85,16 +74,10 @@ pub(in crate::performance) fn read_report(path: &Path) -> Result<Vec<u8>, String
     let mut reader = file.take(read_limit);
     let mut bytes = Vec::new();
 
-    reader
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
+    reader.read_to_end(&mut bytes).map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
 
     if bytes.len() > MAX_BASELINE_REPORT_BYTES {
-        return Err(format!(
-            "baseline {} exceeds the {} byte report limit",
-            path.display(),
-            MAX_BASELINE_REPORT_BYTES
-        ));
+        return Err(format!("baseline {} exceeds the {} byte report limit", path.display(), MAX_BASELINE_REPORT_BYTES));
     }
 
     Ok(bytes)
@@ -111,13 +94,12 @@ mod tests {
 
         candidate.schema_revision = 0;
 
-        let error = validate_candidate(directory.path(), &candidate)
-            .expect_err("invalid candidate remains rejected");
+        let error = validate_candidate(directory.path(), &candidate).expect_err("invalid candidate remains rejected");
 
         assert!(error.contains("unsupported report schema revision"));
 
-        let bytes = std::fs::read(directory.path().join("candidate-unvalidated.json"))
-            .expect("unvalidated measurements");
+        let bytes =
+            std::fs::read(directory.path().join("candidate-unvalidated.json")).expect("unvalidated measurements");
 
         let retained: super::super::super::model::PerformanceReport =
             serde_json::from_slice(&bytes).expect("existing report format");
@@ -125,10 +107,7 @@ mod tests {
         assert_eq!(retained.schema_revision, 0);
         assert_eq!(retained.workloads.len(), candidate.workloads.len());
 
-        assert_eq!(
-            retained.workloads[0].bray_execution,
-            candidate.workloads[0].bray_execution
-        );
+        assert_eq!(retained.workloads[0].bray_execution, candidate.workloads[0].bray_execution);
 
         assert!(!directory.path().join("candidate.json").exists());
         assert!(!directory.path().join("candidate.html").exists());
@@ -158,15 +137,9 @@ mod tests {
 
         let mut candidate = baseline.clone();
 
-        candidate.workloads[0].artifacts[0]
-            .dependencies
-            .static_archives
-            .entries
-            .insert(0, "libcmt.lib".to_owned());
+        candidate.workloads[0].artifacts[0].dependencies.static_archives.entries.insert(0, "libcmt.lib".to_owned());
 
-        candidate
-            .conformance_failures
-            .push("retained forbidden provider <callback>".to_owned());
+        candidate.conformance_failures.push("retained forbidden provider <callback>".to_owned());
 
         let error = publish(directory.path(), Some(&baseline_path), &mut candidate)
             .expect_err("conformance remains unsuccessful");
@@ -174,17 +147,11 @@ mod tests {
         assert!(error.contains("retains static Windows CRT input libcmt.lib"));
         assert!(error.contains("retained forbidden provider <callback>"));
 
-        for file in [
-            "candidate.json",
-            "candidate.html",
-            "comparison.json",
-            "comparison.html",
-        ] {
+        for file in ["candidate.json", "candidate.html", "comparison.json", "comparison.html"] {
             assert!(directory.path().join(file).is_file(), "{file}");
         }
 
-        let html = std::fs::read_to_string(directory.path().join("candidate.html"))
-            .expect("candidate HTML");
+        let html = std::fs::read_to_string(directory.path().join("candidate.html")).expect("candidate HTML");
 
         assert!(html.contains("Candidate conformance: FAILED"));
         assert!(html.contains("retained forbidden provider &lt;callback&gt;"));
@@ -193,17 +160,13 @@ mod tests {
         assert!(html.contains("Compiler breakdown"));
         assert!(!html.contains("class=\"metric-best\""));
 
-        let comparison: crate::performance::model::ComparisonReport = serde_json::from_slice(
-            &std::fs::read(directory.path().join("comparison.json")).expect("comparison bytes"),
-        )
-        .expect("comparison model");
+        let comparison: crate::performance::model::ComparisonReport =
+            serde_json::from_slice(&std::fs::read(directory.path().join("comparison.json")).expect("comparison bytes"))
+                .expect("comparison model");
 
         assert!(comparison.baseline_conformance_failures.is_empty());
 
-        assert_eq!(
-            comparison.candidate_conformance_failures,
-            candidate.conformance_failures
-        );
+        assert_eq!(comparison.candidate_conformance_failures, candidate.conformance_failures);
 
         assert_eq!(comparison.workloads.len(), candidate.workloads.len());
     }
@@ -215,11 +178,8 @@ mod tests {
             let mut baseline = crate::performance::tests::report("other corpus", 100, 1);
 
             if malformed {
-                baseline.workloads[0].artifacts[0]
-                    .linker_map
-                    .as_mut()
-                    .expect("linker map")
-                    .sha256 = "invalid".to_owned();
+                baseline.workloads[0].artifacts[0].linker_map.as_mut().expect("linker map").sha256 =
+                    "invalid".to_owned();
             }
 
             let baseline_path = directory.path().join("baseline.json");
@@ -239,31 +199,18 @@ mod tests {
         let directory = xtask::workspace::temporary_directory();
         let mut candidate = crate::performance::tests::report("corpus", 100, 1);
 
-        candidate
-            .conformance_failures
-            .push("retained forbidden runtime".to_owned());
+        candidate.conformance_failures.push("retained forbidden runtime".to_owned());
 
-        candidate.workloads[0]
-            .peers
-            .values_mut()
-            .next()
-            .expect("peer")
-            .artifacts[0]
+        candidate.workloads[0].peers.values_mut().next().expect("peer").artifacts[0]
             .dependencies
             .dynamic_libraries
             .omitted_count = 1;
 
-        let error =
-            publish(directory.path(), None, &mut candidate).expect_err("incomplete measurement");
+        let error = publish(directory.path(), None, &mut candidate).expect_err("incomplete measurement");
 
         assert!(error.contains("omits dependencies required to prove"));
 
-        assert!(
-            directory
-                .path()
-                .join("candidate-unvalidated.json")
-                .is_file()
-        );
+        assert!(directory.path().join("candidate-unvalidated.json").is_file());
 
         assert!(!directory.path().join("candidate.html").exists());
         assert!(!directory.path().join("comparison.json").exists());
@@ -274,9 +221,7 @@ mod tests {
         let directory = xtask::workspace::temporary_directory();
         let mut baseline = crate::performance::tests::report("corpus", 100, 1);
 
-        baseline
-            .conformance_failures
-            .push("retained forbidden runtime".to_owned());
+        baseline.conformance_failures.push("retained forbidden runtime".to_owned());
 
         let path = directory.path().join("baseline.json");
 
@@ -301,11 +246,9 @@ mod tests {
 
         xtask::json::write_pretty(&baseline_path, &candidate).expect("baseline writes");
 
-        publish(directory.path(), Some(&baseline_path), &mut candidate)
-            .expect("matching successful reports");
+        publish(directory.path(), Some(&baseline_path), &mut candidate).expect("matching successful reports");
 
-        let html = std::fs::read_to_string(directory.path().join("comparison.html"))
-            .expect("comparison HTML");
+        let html = std::fs::read_to_string(directory.path().join("comparison.html")).expect("comparison HTML");
 
         assert!(html.contains("Candidate conformance: Passed"));
         assert!(html.contains("Baseline conformance: Passed"));

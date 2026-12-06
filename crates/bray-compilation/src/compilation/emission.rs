@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_codegen::{
-    BackendArtifactContribution, CodegenFailure, CodegenMappings, CodegenOptions, CodegenStatus,
-    CodegenTarget, CodegenUnit, CodegenUnitKey,
+    BackendArtifactContribution, CodegenFailure, CodegenMappings, CodegenOptions, CodegenStatus, CodegenTarget,
+    CodegenUnit, CodegenUnitKey,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_emitter::{BackendContributionMergeError, BackendContributionSet, EmissionPlan};
@@ -44,16 +44,7 @@ impl Compilation {
         crate::profile::profile_operation(
             self.state.fact_runtime.profile(),
             crate::profile::ProfileOperation::EmissionCodeGeneration,
-            || {
-                self.emission_backend_contributions_inner(
-                    plan,
-                    units,
-                    mappings,
-                    target,
-                    options,
-                    cancellation,
-                )
-            },
+            || self.emission_backend_contributions_inner(plan, units, mappings, target, options, cancellation),
             crate::profile::result_outcome,
         )
     }
@@ -77,36 +68,22 @@ impl Compilation {
             .map_indexed(requests.len(), |index| {
                 let request = &requests[index];
 
-                let unit = inputs.unit(request.unit()).unwrap_or_else(|| {
-                    panic!("emission plan must retain unit for {:?}", request.unit())
-                });
+                let unit = inputs
+                    .unit(request.unit())
+                    .unwrap_or_else(|| panic!("emission plan must retain unit for {:?}", request.unit()));
 
-                let mappings = inputs.mappings(request.unit()).unwrap_or_else(|| {
-                    panic!(
-                        "emission plan must retain mappings for {:?}",
-                        request.unit()
-                    )
-                });
+                let mappings = inputs
+                    .mappings(request.unit())
+                    .unwrap_or_else(|| panic!("emission plan must retain mappings for {:?}", request.unit()));
 
-                self.codegen_artifact_with_cancellation(
-                    unit,
-                    mappings,
-                    target,
-                    options,
-                    request,
-                    cancellation,
+                self.codegen_artifact_with_cancellation(unit, mappings, target, options, request, cancellation).map_err(
+                    |error| EmissionCodegenErrorKind::Request {
+                        unit: request.unit().clone(),
+                        error: Box::new(error),
+                    },
                 )
-                .map_err(|error| EmissionCodegenErrorKind::Request {
-                    unit: request.unit().clone(),
-                    error: Box::new(error),
-                })
             })
-            .map_err(|error| {
-                EmissionCodegenError::new(
-                    EmissionCodegenErrorKind::Query(error),
-                    DiagnosticBag::new(),
-                )
-            })?;
+            .map_err(|error| EmissionCodegenError::new(EmissionCodegenErrorKind::Query(error), DiagnosticBag::new()))?;
 
         finish_backend_contributions(plan, requests, &outcomes, cancellation)
     }
@@ -177,29 +154,17 @@ impl<'inputs> CodegenUnitLookup<'inputs> {
         let mut entries = BTreeMap::new();
 
         for unit in units {
-            let entry = entries
-                .entry(unit.key())
-                .or_insert_with(CodegenUnitEntry::default);
+            let entry = entries.entry(unit.key()).or_insert_with(CodegenUnitEntry::default);
 
-            assert!(
-                entry.unit.is_none(),
-                "emission inputs repeat unit {:?}",
-                unit.key()
-            );
+            assert!(entry.unit.is_none(), "emission inputs repeat unit {:?}", unit.key());
 
             entry.unit = Some(unit);
         }
 
         for mappings in mappings {
-            let entry = entries
-                .entry(mappings.unit())
-                .or_insert_with(CodegenUnitEntry::default);
+            let entry = entries.entry(mappings.unit()).or_insert_with(CodegenUnitEntry::default);
 
-            assert!(
-                entry.mappings.is_none(),
-                "emission inputs repeat mappings for {:?}",
-                mappings.unit()
-            );
+            assert!(entry.mappings.is_none(), "emission inputs repeat mappings for {:?}", mappings.unit());
 
             entry.mappings = Some(mappings);
         }
@@ -255,10 +220,7 @@ fn finish_backend_contributions(
     cancellation: &CancellationToken,
 ) -> Result<DiagnosticResult<BackendContributionSet>, EmissionCodegenError> {
     let diagnostics = DiagnosticBag::merged_all(
-        outcomes
-            .iter()
-            .filter_map(|outcome| outcome.as_ref().ok())
-            .map(|outcome| outcome.diagnostics()),
+        outcomes.iter().filter_map(|outcome| outcome.as_ref().ok()).map(|outcome| outcome.diagnostics()),
     );
 
     let completed = match complete_contributions(requests, outcomes) {
@@ -266,16 +228,12 @@ fn finish_backend_contributions(
         Err(kind) => return Err(EmissionCodegenError::new(kind, diagnostics)),
     };
 
-    let contributions =
-        match BackendContributionSet::try_from_backend(plan, completed, cancellation) {
-            Ok(contributions) => contributions,
-            Err(error) => {
-                return Err(EmissionCodegenError::new(
-                    EmissionCodegenErrorKind::InvalidContributions(error),
-                    diagnostics,
-                ));
-            }
-        };
+    let contributions = match BackendContributionSet::try_from_backend(plan, completed, cancellation) {
+        Ok(contributions) => contributions,
+        Err(error) => {
+            return Err(EmissionCodegenError::new(EmissionCodegenErrorKind::InvalidContributions(error), diagnostics));
+        }
+    };
 
     Ok(DiagnosticResult::new(contributions, diagnostics))
 }
@@ -288,17 +246,14 @@ mod tests {
         CodegenRequestFixture, codegen_backend_capabilities, codegen_request_for_seed_and_backend,
     };
     use bray_codegen::{
-        ArtifactContent, BackendArtifactContribution, BackendArtifactKind, BackendCapabilities,
-        BackendIdentity, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration,
-        CodegenFailure, CodegenOutcome, CodegenRequest,
+        ArtifactContent, BackendArtifactContribution, BackendArtifactKind, BackendCapabilities, BackendIdentity,
+        CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure, CodegenOutcome, CodegenRequest,
     };
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
-    };
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
     use bray_emitter::{
-        ArtifactKind, ArtifactProducer, ArtifactRequirement, BackendEmissionPolicy,
-        EmissionBackend, EmissionPlan, EmissionPlanner, EmissionRequest, OutputSinkId,
-        ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
+        ArtifactKind, ArtifactProducer, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlan,
+        EmissionPlanner, EmissionRequest, OutputSinkId, ReplacementPolicy, RequestedArtifact,
+        RequestedArtifactDestination,
     };
     use bray_symbols::{ProductIdentity, ProductKind};
     use bray_target::{TargetOutputDescription, TargetOutputKind, TargetOutputName};
@@ -318,15 +273,9 @@ mod tests {
 
         let compilation = compilation_with_backend(&first, Arc::clone(&observer));
 
-        let units = vec![
-            second.request().unit().clone(),
-            first.request().unit().clone(),
-        ];
+        let units = vec![second.request().unit().clone(), first.request().unit().clone()];
 
-        let mappings = vec![
-            second.request().mappings().clone(),
-            first.request().mappings().clone(),
-        ];
+        let mappings = vec![second.request().mappings().clone(), first.request().mappings().clone()];
 
         let result = compilation
             .emission_backend_contributions(
@@ -338,11 +287,7 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("planned code generation must complete: {error:?}"));
 
-        let expected_units = plan
-            .backend_requests()
-            .iter()
-            .map(|request| request.unit().clone())
-            .collect::<Vec<_>>();
+        let expected_units = plan.backend_requests().iter().map(|request| request.unit().clone()).collect::<Vec<_>>();
 
         let actual_units = result
             .value()
@@ -359,29 +304,16 @@ mod tests {
 
         assert_eq!(actual_units, expected_units);
 
-        assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.id().raw())
-                .collect::<Vec<_>>(),
-            [10, 20]
-        );
+        assert_eq!(result.diagnostics().iter().map(|diagnostic| diagnostic.id().raw()).collect::<Vec<_>>(), [10, 20]);
 
         let observed = observer.snapshot();
 
-        assert_eq!(
-            observed.completed,
-            expected_units.into_iter().rev().collect::<Vec<_>>()
-        );
+        assert_eq!(observed.completed, expected_units.into_iter().rev().collect::<Vec<_>>());
 
         assert_eq!(observed.requested.len(), 2);
 
         assert!(
-            observed
-                .requested
-                .iter()
-                .all(|kinds| { kinds.as_slice() == [BackendArtifactKind::RelocatableObject] })
+            observed.requested.iter().all(|kinds| { kinds.as_slice() == [BackendArtifactKind::RelocatableObject] })
         );
     }
 
@@ -389,39 +321,24 @@ mod tests {
     fn codegen_unit_lookup_rejects_duplicate_units_and_mappings() {
         let fixture = codegen_request_for_seed_and_backend(1, backend_identity());
 
-        let units = [
-            fixture.request().unit().clone(),
-            fixture.request().unit().clone(),
-        ];
+        let units = [fixture.request().unit().clone(), fixture.request().unit().clone()];
 
         let panic = std::panic::catch_unwind(|| CodegenUnitLookup::new(&units, &[]))
             .err()
             .expect("compiler invariant must panic");
 
-        assert!(
-            bray_testing::panic_payload_text(panic.as_ref())
-                .contains("emission inputs repeat unit")
-        );
+        assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("emission inputs repeat unit"));
 
-        let mappings = [
-            fixture.request().mappings().clone(),
-            fixture.request().mappings().clone(),
-        ];
+        let mappings = [fixture.request().mappings().clone(), fixture.request().mappings().clone()];
 
         let panic = std::panic::catch_unwind(|| CodegenUnitLookup::new(&[], &mappings))
             .err()
             .expect("compiler invariant must panic");
 
-        assert!(
-            bray_testing::panic_payload_text(panic.as_ref())
-                .contains("emission inputs repeat mappings")
-        );
+        assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("emission inputs repeat mappings"));
     }
 
-    fn emission_plan(
-        first: &CodegenRequestFixture,
-        second: &CodegenRequestFixture,
-    ) -> EmissionPlan {
+    fn emission_plan(first: &CodegenRequestFixture, second: &CodegenRequestFixture) -> EmissionPlan {
         let request = first.request();
         let target = request.target();
         let capabilities = capabilities(request);
@@ -429,10 +346,7 @@ mod tests {
         let backend = EmissionBackend::new(
             request.backend().clone(),
             capabilities,
-            [
-                second.request().unit().key().clone(),
-                request.unit().key().clone(),
-            ],
+            [second.request().unit().key().clone(), request.unit().key().clone()],
             BackendEmissionPolicy::default(),
         );
 
@@ -445,8 +359,8 @@ mod tests {
         let product = ProductIdentity::try_new(package_identity(), "library")
             .unwrap_or_else(|| panic!("test product identity must be valid"));
 
-        let collector = OutputSinkId::try_new("test.codegen")
-            .unwrap_or_else(|| panic!("test collector identity must be valid"));
+        let collector =
+            OutputSinkId::try_new("test.codegen").unwrap_or_else(|| panic!("test collector identity must be valid"));
 
         let request = EmissionRequest::try_new(
             product,
@@ -454,10 +368,7 @@ mod tests {
             None,
             target.identity().clone(),
             RequestedArtifactDestination::Memory(collector),
-            [RequestedArtifact::new(
-                ArtifactKind::RelocatableObject,
-                ArtifactRequirement::Required,
-            )],
+            [RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required)],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -467,10 +378,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("test emission plan must be valid: {error:?}"))
     }
 
-    fn compilation_with_backend(
-        fixture: &CodegenRequestFixture,
-        observer: Arc<GenerationObserver>,
-    ) -> Compilation {
+    fn compilation_with_backend(fixture: &CodegenRequestFixture, observer: Arc<GenerationObserver>) -> Compilation {
         let generator = Arc::new(RecordingCodeGenerator {
             identity: fixture.request().backend().clone(),
             capabilities: capabilities(fixture.request()),
@@ -485,8 +393,8 @@ mod tests {
         let codegen = CodegenConfiguration::try_new(registry, selected)
             .unwrap_or_else(|error| panic!("test backend must select: {error:?}"));
 
-        let workers = WorkerBudget::new(2)
-            .unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"));
+        let workers =
+            WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget must be valid: {error:?}"));
 
         let request = CompilationRequest::with_options(
             package_identity(),
@@ -522,20 +430,12 @@ mod tests {
             &self.capabilities
         }
 
-        fn validate_target(
-            &self,
-            _target: &bray_codegen::CodegenTarget,
-        ) -> Result<(), CodegenFailure> {
+        fn validate_target(&self, _target: &bray_codegen::CodegenTarget) -> Result<(), CodegenFailure> {
             Ok(())
         }
 
         fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {
-            let kinds = request
-                .artifacts()
-                .entries()
-                .iter()
-                .map(|entry| entry.id().kind())
-                .collect();
+            let kinds = request.artifacts().entries().iter().map(|entry| entry.id().kind()).collect();
 
             let ordinal = self.observer.complete(request.unit().key(), kinds);
             let bytes = [u8::try_from(ordinal).unwrap_or(u8::MAX)];
@@ -543,9 +443,11 @@ mod tests {
             let content = ArtifactContent::try_memory(bytes.as_slice())
                 .unwrap_or_else(|error| panic!("test content must be valid: {error:?}"));
 
-            let contributions = request.artifacts().entries().iter().map(|entry| {
-                BackendArtifactContribution::new(entry.id().clone(), content.clone(), None)
-            });
+            let contributions = request
+                .artifacts()
+                .entries()
+                .iter()
+                .map(|entry| BackendArtifactContribution::new(entry.id().clone(), content.clone(), None));
 
             let diagnostic = Diagnostic::new(
                 DiagnosticId::new(ordinal),
@@ -575,11 +477,7 @@ mod tests {
             }
         }
 
-        fn complete(
-            &self,
-            unit: &bray_codegen::CodegenUnitKey,
-            kinds: Vec<BackendArtifactKind>,
-        ) -> u32 {
+        fn complete(&self, unit: &bray_codegen::CodegenUnitKey, kinds: Vec<BackendArtifactKind>) -> u32 {
             self.state
                 .lock()
                 .unwrap_or_else(|_| panic!("test observation must remain available"))
@@ -591,9 +489,8 @@ mod tests {
             let ordinal = if unit == &self.slow_unit {
                 let (completed, changed) = &self.fast_completed;
 
-                let completed = completed
-                    .lock()
-                    .unwrap_or_else(|_| panic!("test completion gate must remain available"));
+                let completed =
+                    completed.lock().unwrap_or_else(|_| panic!("test completion gate must remain available"));
 
                 let waited = changed
                     .wait_while(completed, |completed| !*completed)
@@ -615,9 +512,8 @@ mod tests {
             if ordinal == 20 {
                 let (completed, changed) = &self.fast_completed;
 
-                let mut completed = completed
-                    .lock()
-                    .unwrap_or_else(|_| panic!("test completion gate must remain available"));
+                let mut completed =
+                    completed.lock().unwrap_or_else(|_| panic!("test completion gate must remain available"));
 
                 *completed = true;
                 changed.notify_all();
@@ -627,10 +523,7 @@ mod tests {
         }
 
         fn snapshot(&self) -> GenerationObservation {
-            self.state
-                .lock()
-                .unwrap_or_else(|_| panic!("test observation must remain available"))
-                .clone()
+            self.state.lock().unwrap_or_else(|_| panic!("test observation must remain available")).clone()
         }
     }
 

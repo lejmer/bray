@@ -61,12 +61,18 @@ impl Ord for ValueTypes {
             (&types.names, &types.expressions, &types.exact, types.result, &types.parts, &types.scalars, &types.sizes)
         }
 
-        if std::ptr::eq(self, other) { std::cmp::Ordering::Equal } else { parts(self).cmp(&parts(other)) }
+        if std::ptr::eq(self, other) {
+            std::cmp::Ordering::Equal
+        } else {
+            parts(self).cmp(&parts(other))
+        }
     }
 }
 
 impl PartialOrd for ValueTypes {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(other)) }
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 impl std::hash::Hash for ValueTypes {
@@ -87,10 +93,12 @@ impl ValueTypes {
 
         for part in parts.into_iter().map(any_element).collect::<BTreeSet<_>>() {
             let owner = match part {
-                StorageProjection::ProductField(field) =>
-                    request.context().struct_field(field)?.map(|field| field.containing_symbol()),
-                StorageProjection::ActiveUnionPayloadField { variant, .. } =>
-                    request.context().union_variant(variant)?.map(|variant| variant.containing_symbol()),
+                StorageProjection::ProductField(field) => {
+                    request.context().struct_field(field)?.map(|field| field.containing_symbol())
+                }
+                StorageProjection::ActiveUnionPayloadField { variant, .. } => {
+                    request.context().union_variant(variant)?.map(|variant| variant.containing_symbol())
+                }
                 StorageProjection::SliceRange { .. } => continue,
                 _ => None,
             };
@@ -102,18 +110,24 @@ impl ValueTypes {
         let mut known = BTreeSet::new();
 
         while let Some(ty) = pending.pop() {
-            if !known.insert(ty) { continue; }
+            if !known.insert(ty) {
+                continue;
+            }
 
             match crate::representation::type_representation(request, ty) {
-                Some(RepresentationRole::ScalarBool) => { self.scalars.insert(ty, ScalarType::Boolean); }
+                Some(RepresentationRole::ScalarBool) => {
+                    self.scalars.insert(ty, ScalarType::Boolean);
+                }
                 Some(RepresentationRole::ScalarChar) => {
                     let range = Range::new(BigInt::ZERO, u32::from(char::MAX).into());
 
                     self.scalars.insert(ty, ScalarType::Integer(range));
                 }
-                Some(_) => if let Some(range) = crate::representation::integer_range(request, ty) {
-                    self.scalars.insert(ty, ScalarType::Integer(range));
-                },
+                Some(_) => {
+                    if let Some(range) = crate::representation::integer_range(request, ty) {
+                        self.scalars.insert(ty, ScalarType::Integer(range));
+                    }
+                }
                 None => {}
             }
 
@@ -145,63 +159,77 @@ impl ValueTypes {
         let values = request.semantic_values();
         let known = request.context().available_compiler_known_symbols();
 
-        let key = |name| bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
-            .expect("closed size limit declaration key must be valid");
+        let key = |name| {
+            bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
+                .expect("closed size limit declaration key must be valid")
+        };
 
         let predicate = |name| known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&key(name)).map(Into::into);
 
-        let pointees = types.iter().filter_map(|ty| {
-            if crate::representation::type_representation(request, *ty) != Some(RepresentationRole::RawPointer) {
-                return None;
-            }
+        let pointees = types
+            .iter()
+            .filter_map(|ty| {
+                if crate::representation::type_representation(request, *ty) != Some(RepresentationRole::RawPointer) {
+                    return None;
+                }
 
-            let TypeData::Named { substitution, .. } = values.type_data(*ty) else { return None; };
+                let TypeData::Named { substitution, .. } = values.type_data(*ty) else {
+                    return None;
+                };
 
-            match values.generic_substitution_data(*substitution).bindings() {
-                [binding] => match binding.argument() {
-                    GenericArgument::Type(pointee) => Some((*ty, pointee)),
-                    GenericArgument::Constant(_) => None,
-                },
-                _ => None,
-            }
-        }).collect::<Vec<_>>();
+                match values.generic_substitution_data(*substitution).bindings() {
+                    [binding] => match binding.argument() {
+                        GenericArgument::Type(pointee) => Some((*ty, pointee)),
+                        GenericArgument::Constant(_) => None,
+                    },
+                    _ => None,
+                }
+            })
+            .collect::<Vec<_>>();
 
-        let has_slices = types.iter().any(|ty| matches!(values.type_data(values.unborrowed_type(*ty)), TypeData::Slice(_)));
+        let has_slices =
+            types.iter().any(|ty| matches!(values.type_data(values.unborrowed_type(*ty)), TypeData::Slice(_)));
 
-        if pointees.is_empty() && !has_slices { return Ok(()); }
+        if pointees.is_empty() && !has_slices {
+            return Ok(());
+        }
 
         let stride = request.context().recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
         let usize = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
 
-        let strides = pointees.into_iter().filter_map(|(pointer, pointee)| {
-            let (callable, parameters) = stride.clone()?;
+        let strides = pointees
+            .into_iter()
+            .filter_map(|(pointer, pointee)| {
+                let (callable, parameters) = stride.clone()?;
 
-            let substitution = bray_symbols::GenericSubstitutionData::try_new(
-                bray_symbols::GenericOwnerId::try_new(callable.into_any()).expect("stride_of owns its substitution"),
-                parameters,
-                [GenericArgument::Type(pointee)],
-            )
-            .expect("stride_of has one type parameter");
+                let substitution = bray_symbols::GenericSubstitutionData::try_new(
+                    bray_symbols::GenericOwnerId::try_new(callable.into_any())
+                        .expect("stride_of owns its substitution"),
+                    parameters,
+                    [GenericArgument::Type(pointee)],
+                )
+                .expect("stride_of has one type parameter");
 
-            let substitution = values.intern_generic_substitution(substitution)
-                .expect("the stride substitution belongs to this semantic store");
+                let substitution = values
+                    .intern_generic_substitution(substitution)
+                    .expect("the stride substitution belongs to this semantic store");
 
-            let callable = CallableInstanceData::new(
-                bray_symbols::CallableDefinitionId::try_new(callable.into_any()).expect("stride_of is a callable definition"),
-                substitution,
-            );
+                let callable = CallableInstanceData::new(
+                    bray_symbols::CallableDefinitionId::try_new(callable.into_any())
+                        .expect("stride_of is a callable definition"),
+                    substitution,
+                );
 
-            let returned = super::super::ExecutionCallResult::new(values, usize);
+                let returned = super::super::ExecutionCallResult::new(values, usize);
 
-            Some((pointer, ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned))))
-        }).collect();
+                Some((pointer, ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned))))
+            })
+            .collect();
 
         let limit = request.selected_target().machine().size_limit();
 
-        let literal = ConstantValueData::new(
-            usize,
-            ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(limit)),
-        );
+        let literal =
+            ConstantValueData::new(usize, ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(limit)));
 
         self.sizes = Some(Sizes {
             range: Range::new(BigInt::ZERO, BigInt::from(limit)),
@@ -218,34 +246,47 @@ impl ValueTypes {
     /// What the size limit adds to trusted evidence: its count, the bytes of the counted values and the size of an
     /// allocation are within the size limit.
     pub(crate) fn size_bounds(&self, trusted: &ExecutionCondition) -> Vec<ExecutionCondition> {
-        let (Some(sizes), K::Trusted(condition)) = (&self.sizes, trusted.kind()) else { return Vec::new(); };
+        let (Some(sizes), K::Trusted(condition)) = (&self.sizes, trusted.kind()) else {
+            return Vec::new();
+        };
 
-        let K::Predicate(predicate, _, operands) = condition.kind() else { return Vec::new(); };
+        let K::Predicate(predicate, _, operands) = condition.kind() else {
+            return Vec::new();
+        };
 
-        let [pointer, count, ..] = &operands[..] else { return Vec::new(); };
+        let [pointer, count, ..] = &operands[..] else {
+            return Vec::new();
+        };
 
         let bytes = if sizes.counts.contains(predicate) {
-            self.type_of(pointer).and_then(|pointer| sizes.strides.get(&pointer))
-                .map(|stride| ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()]))
+            self.type_of(pointer).and_then(|pointer| sizes.strides.get(&pointer)).map(|stride| {
+                ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()])
+            })
         } else if sizes.allocation == Some(*predicate) {
             None
         } else {
             return Vec::new();
         };
 
-        [Some(count.clone()), bytes].into_iter().flatten()
+        [Some(count.clone()), bytes]
+            .into_iter()
+            .flatten()
             .map(|value| ExecutionCondition::operation(BoundOperator::LessEqual, vec![value, sizes.limit.clone()]))
             .collect()
     }
 
     pub(crate) fn type_of(&self, value: &ExecutionCondition) -> Option<TypeId> {
         match value.kind() {
-            K::CapturedValue { value, .. } | K::DeferredValue { value, .. } | K::ScalarValue(value)
+            K::CapturedValue { value, .. }
+            | K::DeferredValue { value, .. }
+            | K::ScalarValue(value)
             | K::PostState(_, value) => self.type_of(value),
             K::Result => self.result,
             K::Input(name) => self.named(name),
             K::Joined(_, place) => self.named(&ValueName::initial(place)),
-            K::Projection(part, owner) => value.selector_name().and_then(|name| self.names.get(&name).copied())
+            K::Projection(part, owner) => value
+                .selector_name()
+                .and_then(|name| self.names.get(&name).copied())
                 .or_else(|| self.part(self.type_of(owner)?, *part)),
             K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
@@ -257,7 +298,10 @@ impl ValueTypes {
     fn named(&self, name: &ValueName) -> Option<TypeId> {
         self.names.get(name).copied().or_else(|| match &name.root {
             _ if !name.projections.is_empty() => {
-                let root = ValueName { root: name.root.clone(), projections: Arc::default() };
+                let root = ValueName {
+                    root: name.root.clone(),
+                    projections: Arc::default(),
+                };
 
                 name.projections.iter().try_fold(self.named(&root)?, |owner, part| self.part(owner, *part))
             }
@@ -291,11 +335,14 @@ impl ValueTypes {
         match value.computed_value().kind() {
             K::Literal(value) => literal_integer(value).is_some(),
             // The exponent and the shift count can have another type.
-            K::Operation(BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight, operands) =>
-                self.is_integer(&operands[0]),
+            K::Operation(
+                BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight,
+                operands,
+            ) => self.is_integer(&operands[0]),
             // Long calculations nest in the first operand.
-            K::Operation(operator, operands) => is_arithmetic(*operator)
-                && operands.iter().rev().any(|operand| self.is_integer(operand)),
+            K::Operation(operator, operands) => {
+                is_arithmetic(*operator) && operands.iter().rev().any(|operand| self.is_integer(operand))
+            }
             _ => matches!(self.scalar(value), Some(ScalarType::Integer(_))),
         }
     }
@@ -303,8 +350,10 @@ impl ValueTypes {
     /// The integers of the type in which an operation calculates.
     pub(super) fn operation_range(&self, value: &ExecutionCondition) -> Option<&Range> {
         match value.computed_value().kind() {
-            K::Operation(BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight, operands) =>
-                self.operation_range(&operands[0]),
+            K::Operation(
+                BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight,
+                operands,
+            ) => self.operation_range(&operands[0]),
             K::Operation(_, operands) => operands.iter().rev().find_map(|operand| self.operation_range(operand)),
             _ => match self.scalar(value)? {
                 ScalarType::Integer(range) => Some(range),
@@ -333,15 +382,25 @@ pub(super) fn literal_integer(value: &ConstantValueData) -> Option<BigInt> {
 /// All elements of a sequence have the same type.
 pub(crate) const fn any_element(part: StorageProjection) -> StorageProjection {
     match part {
-        StorageProjection::Element(_) | StorageProjection::ElementFromInput(_) | StorageProjection::ElementFromStart(_)
+        StorageProjection::Element(_)
+        | StorageProjection::ElementFromInput(_)
+        | StorageProjection::ElementFromStart(_)
         | StorageProjection::ElementFromEnd(_) => StorageProjection::AnyElement,
         part => part,
     }
 }
 
 pub(super) const fn is_arithmetic(operator: BoundOperator) -> bool {
-    !matches!(operator, BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-        | BoundOperator::Equal | BoundOperator::NotEqual | BoundOperator::Less | BoundOperator::LessEqual
-        | BoundOperator::Greater | BoundOperator::GreaterEqual)
+    !matches!(
+        operator,
+        BoundOperator::LogicalNot
+            | BoundOperator::LogicalAnd
+            | BoundOperator::LogicalOr
+            | BoundOperator::Equal
+            | BoundOperator::NotEqual
+            | BoundOperator::Less
+            | BoundOperator::LessEqual
+            | BoundOperator::Greater
+            | BoundOperator::GreaterEqual
+    )
 }
-

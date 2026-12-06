@@ -1,16 +1,15 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget,
-    ExpressionTypeResult, SelectedConstruction, SelectedOperation, SelectionKind,
+    BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget, ExpressionTypeResult,
+    SelectedConstruction, SelectedOperation, SelectionKind,
 };
 
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
-    CandidateSelection, ImplementationSelectionEvidence, OperationCandidate,
-    OperationCandidatePlan, OperationCandidateState, OperationSelectionRequest,
-    SelectionCandidateRejectionReason, SelectionCandidateSignature, SelectionFailure,
-    SelectionFailureCandidate, SelectionInaccessibility, SelectionRejectedCandidate,
+    CandidateSelection, ImplementationSelectionEvidence, OperationCandidate, OperationCandidatePlan,
+    OperationCandidateState, OperationSelectionRequest, SelectionCandidateRejectionReason, SelectionCandidateSignature,
+    SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility, SelectionRejectedCandidate,
 };
 use super::construction::{ConstructionInputMapping, map_construction_inputs};
 use super::conversion::{is_builtin_conversion, validate_conversion};
@@ -28,38 +27,20 @@ where
         return Ok(None);
     }
 
-    assert_unit_inputs(
-        request,
-        [("expression types", (types.unit(), types.kind()))],
-    );
+    assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
-    assert_ne!(
-        input.kind(),
-        SelectionKind::Callable,
-        "operation selection must use a non-call request"
-    );
+    assert_ne!(input.kind(), SelectionKind::Callable, "operation selection must use a non-call request");
 
-    let OperationSelectionRequest {
-        expression,
-        kind,
-        operands,
-        mut candidates,
-    } = input;
+    let OperationSelectionRequest { expression, kind, operands, mut candidates } = input;
 
     if !super::super::order::canonicalize_by_key(&mut candidates, OperationCandidate::key) {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in select"
-        );
+        panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in select");
     }
 
     let actual_types = expression_types(types, &operands);
 
-    if kind != SelectionKind::Construction
-        && actual_types.iter().any(|result| result.is_recovered())
-    {
-        return Ok(Some(CandidateSelection::Failed(
-            SelectionFailure::Recovered,
-        )));
+    if kind != SelectionKind::Construction && actual_types.iter().any(|result| result.is_recovered()) {
+        return Ok(Some(CandidateSelection::Failed(SelectionFailure::Recovered)));
     }
 
     let mut applicable = Vec::new();
@@ -84,8 +65,7 @@ where
             }
         }
 
-        let (key, plan, implementation_selections, compiler_known_operations, _) =
-            candidate.into_parts();
+        let (key, plan, implementation_selections, compiler_known_operations, _) = candidate.into_parts();
 
         let diagnostic_candidate = operation_failure_candidate(key.clone(), &plan);
 
@@ -97,32 +77,21 @@ where
             actual_types: &actual_types,
         };
 
-        match check_candidate(
-            context,
-            plan,
-            &implementation_selections,
-            &compiler_known_operations,
-        )? {
-            CandidateCheck::Applicable(_operation)
-                if state == OperationCandidateState::Inaccessible =>
-            {
+        match check_candidate(context, plan, &implementation_selections, &compiler_known_operations)? {
+            CandidateCheck::Applicable(_operation) if state == OperationCandidateState::Inaccessible => {
                 inaccessible.push(diagnostic_candidate);
             }
             CandidateCheck::Applicable(operation) => {
                 applicable.push((diagnostic_candidate, key, operation));
             }
-            CandidateCheck::Incompatible(reason) => rejected.push(SelectionRejectedCandidate::new(
-                diagnostic_candidate,
-                reason,
-            )),
+            CandidateCheck::Incompatible(reason) => {
+                rejected.push(SelectionRejectedCandidate::new(diagnostic_candidate, reason))
+            }
             CandidateCheck::Recovered => has_recovered = true,
         }
     }
 
-    if kind == SelectionKind::Conversion
-        && applicable
-            .iter()
-            .any(|(_, _, operation)| is_builtin_conversion(operation))
+    if kind == SelectionKind::Conversion && applicable.iter().any(|(_, _, operation)| is_builtin_conversion(operation))
     {
         applicable.retain(|(_, _, operation)| is_builtin_conversion(operation));
     }
@@ -130,21 +99,14 @@ where
     let selection = match applicable.len() {
         1 => CandidateSelection::Selected(applicable.remove(0).2),
         count if count > 1 => CandidateSelection::Failed(SelectionFailure::Ambiguous(
-            applicable
-                .into_iter()
-                .map(|(candidate, _, _)| candidate)
-                .collect(),
+            applicable.into_iter().map(|(candidate, _, _)| candidate).collect(),
         )),
-        _ if !inaccessible.is_empty() => {
-            CandidateSelection::Failed(SelectionFailure::Inaccessible {
-                candidates: inaccessible.into(),
-                reason: SelectionInaccessibility::NotVisibleFromRequestingContext,
-            })
-        }
+        _ if !inaccessible.is_empty() => CandidateSelection::Failed(SelectionFailure::Inaccessible {
+            candidates: inaccessible.into(),
+            reason: SelectionInaccessibility::NotVisibleFromRequestingContext,
+        }),
         _ if has_recovered => CandidateSelection::Failed(SelectionFailure::Recovered),
-        _ if !rejected.is_empty() => {
-            CandidateSelection::Failed(SelectionFailure::Incompatible(rejected.into()))
-        }
+        _ if !rejected.is_empty() => CandidateSelection::Failed(SelectionFailure::Incompatible(rejected.into())),
         _ => CandidateSelection::Failed(SelectionFailure::Unavailable),
     };
 
@@ -156,27 +118,13 @@ fn operation_failure_candidate(
     plan: &OperationCandidatePlan,
 ) -> SelectionFailureCandidate {
     let (operand_types, result_type) = match plan {
-        OperationCandidatePlan::Exact {
-            operation,
-            operand_types,
-        } => (operand_types.clone(), operation.result_type()),
-        OperationCandidatePlan::Construction {
-            result_type,
-            inputs,
-            ..
-        } => (
-            inputs.iter().map(|input| input.ty()).collect(),
-            Some(*result_type),
-        ),
+        OperationCandidatePlan::Exact { operation, operand_types } => (operand_types.clone(), operation.result_type()),
+        OperationCandidatePlan::Construction { result_type, inputs, .. } => {
+            (inputs.iter().map(|input| input.ty()).collect(), Some(*result_type))
+        }
     };
 
-    SelectionFailureCandidate::new(
-        key,
-        SelectionCandidateSignature::Operation {
-            operand_types,
-            result_type,
-        },
-    )
+    SelectionFailureCandidate::new(key, SelectionCandidateSignature::Operation { operand_types, result_type })
 }
 
 enum CandidateCheck {
@@ -206,44 +154,25 @@ fn check_candidate<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let CandidateContext {
-        request,
-        types,
-        expression,
-        kind,
-        actual_types,
-    } = context;
+    let CandidateContext { request, types, expression, kind, actual_types } = context;
 
     let operation = match plan {
-        OperationCandidatePlan::Exact {
-            operation,
-            operand_types,
-        } => {
+        OperationCandidatePlan::Exact { operation, operand_types } => {
             if operation.kind() != kind || operand_types.len() != actual_types.len() {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_candidate"
                 );
             }
 
-            if !operand_types
-                .iter()
-                .zip(actual_types)
-                .all(|(expected, actual)| *expected == actual.ty())
-            {
-                return Ok(CandidateCheck::Incompatible(
-                    SelectionCandidateRejectionReason::OperandTypes {
-                        provided: actual_types.iter().map(|actual| actual.ty()).collect(),
-                    },
-                ));
+            if !operand_types.iter().zip(actual_types).all(|(expected, actual)| *expected == actual.ty()) {
+                return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::OperandTypes {
+                    provided: actual_types.iter().map(|actual| actual.ty()).collect(),
+                }));
             }
 
             operation
         }
-        OperationCandidatePlan::Construction {
-            target,
-            result_type,
-            inputs,
-        } => {
+        OperationCandidatePlan::Construction { target, result_type, inputs } => {
             if kind != SelectionKind::Construction {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in check_candidate"
@@ -261,23 +190,17 @@ where
                     }
                 };
 
-                if representation
-                    .value()
-                    .has_flexible_trailing_member(request.semantic_values())
-                {
-                    return Ok(CandidateCheck::Incompatible(
-                        SelectionCandidateRejectionReason::ExpressionForm,
-                    ));
+                if representation.value().has_flexible_trailing_member(request.semantic_values()) {
+                    return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::ExpressionForm));
                 }
             }
 
-            let inputs = match map_construction_inputs(request, types, expression, target, &inputs)
-            {
+            let inputs = match map_construction_inputs(request, types, expression, target, &inputs) {
                 ConstructionInputMapping::Mapped(inputs) => inputs,
                 ConstructionInputMapping::Rejected(reason) => {
-                    return Ok(CandidateCheck::Incompatible(
-                        SelectionCandidateRejectionReason::ConstructionInput(reason),
-                    ));
+                    return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::ConstructionInput(
+                        reason,
+                    )));
                 }
             };
 
@@ -285,11 +208,7 @@ where
                 return Ok(CandidateCheck::Recovered);
             }
 
-            SelectedOperation::Construction(SelectedConstruction::new(
-                target,
-                result_type,
-                inputs.values,
-            ))
+            SelectedOperation::Construction(SelectedConstruction::new(target, result_type, inputs.values))
         }
     };
 
@@ -299,20 +218,14 @@ where
         );
     };
 
-    if !operation.matches_expression(source_expression)
-        || !operation_is_valid(request, types, expression, &operation)
-    {
-        return Ok(CandidateCheck::Incompatible(
-            SelectionCandidateRejectionReason::ExpressionForm,
-        ));
+    if !operation.matches_expression(source_expression) || !operation_is_valid(request, types, expression, &operation) {
+        return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::ExpressionForm));
     }
 
     validate_operation_instances(&operation);
 
     if !implementation_selections_match(&operation, evidence) {
-        return Ok(CandidateCheck::Incompatible(
-            SelectionCandidateRejectionReason::RequiredImplementation,
-        ));
+        return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::RequiredImplementation));
     }
 
     if !super::validation::compiler_known_operations_match(
@@ -322,24 +235,19 @@ where
         actual_types,
         compiler_known_operations,
     ) {
-        return Ok(CandidateCheck::Incompatible(
-            SelectionCandidateRejectionReason::RequiredLanguageOperation,
-        ));
+        return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::RequiredLanguageOperation));
     }
 
     Ok(CandidateCheck::Applicable(operation))
 }
 
-fn expression_types(
-    types: &CheckedExpressionTypes,
-    expressions: &[BoundExpressionId],
-) -> Vec<ExpressionTypeResult> {
+fn expression_types(types: &CheckedExpressionTypes, expressions: &[BoundExpressionId]) -> Vec<ExpressionTypeResult> {
     expressions
         .iter()
         .map(|expression| {
-            types.expression(*expression).unwrap_or_else(|| {
-                panic!("operation selection requires a checked type for {expression:?}")
-            })
+            types
+                .expression(*expression)
+                .unwrap_or_else(|| panic!("operation selection requires a checked type for {expression:?}"))
         })
         .collect()
 }
@@ -355,15 +263,15 @@ where
 {
     match operation {
         SelectedOperation::Conversion(conversion) => {
-            let Some(BoundExpression::Conversion(source)) = request.view().expression(expression)
-            else {
+            let Some(BoundExpression::Conversion(source)) = request.view().expression(expression) else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in operation_is_valid"
                 );
             };
 
-            let source_type = types
-                .expression(source.operand()).unwrap_or_else(|| panic!("operation_is_valid requires checked expression type or node, expression: {expression:?}"));
+            let source_type = types.expression(source.operand()).unwrap_or_else(|| {
+                panic!("operation_is_valid requires checked expression type or node, expression: {expression:?}")
+            });
 
             if source_type.is_recovered() || conversion.source_type() != source_type.ty() {
                 return false;
@@ -372,8 +280,9 @@ where
             validate_conversion(request, conversion)
         }
         SelectedOperation::Implementation(witness) => {
-            let subject = types
-                .expression(expression).unwrap_or_else(|| panic!("operation_is_valid requires checked expression type or node, expression: {expression:?}"));
+            let subject = types.expression(expression).unwrap_or_else(|| {
+                panic!("operation_is_valid requires checked expression type or node, expression: {expression:?}")
+            });
 
             !subject.is_recovered() && witness.requirement().subject() == subject.ty()
         }
@@ -384,31 +293,28 @@ where
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{
-        BoundAssignmentExpression, BoundAssignmentOperator, BoundBinaryExpression,
-        BoundConversionExpression, BoundExpression, BoundExpressionId, BoundOperator,
-        BoundStructConstructionExpression, BoundStructFieldInitializer, BoundStructuredExpression,
-        BoundStructuredExpressionKind, BoundUnit, BoundUnitId, CheckedExpressionTypes,
-        ConstructionInputId, ConstructionTarget, ConversionTarget, ExpressionTypeEntry,
+        BoundAssignmentExpression, BoundAssignmentOperator, BoundBinaryExpression, BoundConversionExpression,
+        BoundExpression, BoundExpressionId, BoundOperator, BoundStructConstructionExpression,
+        BoundStructFieldInitializer, BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnit, BoundUnitId,
+        CheckedExpressionTypes, ConstructionInputId, ConstructionTarget, ConversionTarget, ExpressionTypeEntry,
         ExpressionTypeResult, ExpressionTypeStatus, IndexTarget, MemberTarget, OperatorTarget,
-        SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness,
-        SelectedOperation, SelectionKind,
+        SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness, SelectedOperation, SelectionKind,
     };
     use bray_symbols::DefaultValueProvider;
     use bray_symbols::{
-        CallablePosition, FunctionSymbolId, ImplementationSelection,
-        StructFieldDefaultProviderSymbolId, StructFieldSymbolId, StructSymbolId, SymbolId,
-        SymbolKind, TraitSymbolId, TypeId,
+        CallablePosition, FunctionSymbolId, ImplementationSelection, StructFieldDefaultProviderSymbolId,
+        StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKind, TraitSymbolId, TypeId,
     };
 
     use crate::test_support::{
-        TestCheckerContext, callable_entry, checked_expression_types,
-        checked_expression_types_from_entries, compiler_known_symbol, declaration_key,
-        expression_unit, push_expression, semantic_values, symbol_name, tuple_type,
+        TestCheckerContext, callable_entry, checked_expression_types, checked_expression_types_from_entries,
+        compiler_known_symbol, declaration_key, expression_unit, push_expression, semantic_values, symbol_name,
+        tuple_type,
     };
     use crate::{
         CandidateSelection, CheckerUnitView, ConstructionInputSurface, DefaultSemanticSelector,
-        ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState,
-        OperationSelectionRequest, SelectionCandidateKey, SelectionFailure, SemanticSelector,
+        ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState, OperationSelectionRequest,
+        SelectionCandidateKey, SelectionFailure, SemanticSelector,
     };
 
     #[test]
@@ -437,15 +343,11 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(114), |tree, origin| {
-            let destination = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let destination =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
-            let value = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let value =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let assignment = push_expression(
                 tree,
@@ -498,10 +400,7 @@ mod tests {
 
         let result = select(&fixture, candidates);
 
-        assert!(matches!(
-            result.value(),
-            CandidateSelection::Failed(SelectionFailure::Ambiguous(_))
-        ));
+        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Ambiguous(_))));
     }
 
     #[test]
@@ -519,10 +418,7 @@ mod tests {
 
         let result = select(&fixture, [candidate]);
 
-        assert!(matches!(
-            result.value(),
-            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
-        ));
+        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
     }
 
     #[test]
@@ -531,10 +427,8 @@ mod tests {
         let target_type = tuple_type([source_type]);
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(87), |tree, origin| {
-            let operand = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(source_type)),
-            );
+            let operand =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(source_type)));
 
             let conversion = push_expression(
                 tree,
@@ -554,14 +448,8 @@ mod tests {
         let types = checked_expression_types_from_entries(
             &unit,
             [
-                (
-                    expressions[0],
-                    ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid),
-                ),
-                (
-                    expressions[1],
-                    ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid),
-                ),
+                (expressions[0], ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid)),
+                (expressions[1], ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid)),
             ],
         );
 
@@ -575,19 +463,12 @@ mod tests {
             OperationCandidateState::Available,
         );
 
-        let input = OperationSelectionRequest::new(
-            expressions[1],
-            SelectionKind::Conversion,
-            [expressions[0]],
-            [candidate],
-        );
+        let input =
+            OperationSelectionRequest::new(expressions[1], SelectionKind::Conversion, [expressions[0]], [candidate]);
 
         let result = select_request(&unit, &types, input);
 
-        assert!(matches!(
-            result.value(),
-            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
-        ));
+        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
     }
 
     #[test]
@@ -633,9 +514,7 @@ mod tests {
 
         let result = select_request(&fixture.unit, &fixture.types, input);
 
-        let CandidateSelection::Selected(SelectedOperation::Construction(construction)) =
-            result.value()
-        else {
+        let CandidateSelection::Selected(SelectedOperation::Construction(construction)) = result.value() else {
             panic!("construction candidate must be selected");
         };
 
@@ -708,10 +587,7 @@ mod tests {
 
         let result = select_request(&fixture.unit, &types, input);
 
-        assert!(matches!(
-            result.value(),
-            CandidateSelection::Selected(SelectedOperation::Construction(_))
-        ));
+        assert!(matches!(result.value(), CandidateSelection::Selected(SelectedOperation::Construction(_))));
     }
 
     #[test]
@@ -722,10 +598,7 @@ mod tests {
             fixture.member,
             SelectionKind::Member,
             [fixture.receiver],
-            [
-                member_candidate(2, fixture.value_type),
-                member_candidate(1, fixture.value_type),
-            ],
+            [member_candidate(2, fixture.value_type), member_candidate(1, fixture.value_type)],
         );
 
         let result = select_request(&fixture.unit, &fixture.types, input);
@@ -735,9 +608,7 @@ mod tests {
         };
 
         assert_eq!(
-            keys.iter()
-                .map(|candidate| candidate.key())
-                .collect::<Vec<_>>(),
+            keys.iter().map(|candidate| candidate.key()).collect::<Vec<_>>(),
             [
                 &SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 1)),
                 &SelectionCandidateKey::Symbol(declaration_key(SymbolKind::Function, 2)),
@@ -751,46 +622,24 @@ mod tests {
 
         let inaccessible = select(
             &fixture,
-            [operator_candidate_with_state(
-                fixture.value_type,
-                OperationCandidateState::Inaccessible,
-            )],
+            [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Inaccessible)],
         );
 
-        assert!(matches!(
-            inaccessible.value(),
-            CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })
-        ));
+        assert!(matches!(inaccessible.value(), CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })));
 
         assert!(inaccessible.diagnostics().is_empty());
 
-        let unavailable = select(
-            &fixture,
-            [operator_candidate_with_state(
-                fixture.value_type,
-                OperationCandidateState::Unavailable,
-            )],
-        );
+        let unavailable =
+            select(&fixture, [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Unavailable)]);
 
-        assert!(matches!(
-            unavailable.value(),
-            CandidateSelection::Failed(SelectionFailure::Unavailable)
-        ));
+        assert!(matches!(unavailable.value(), CandidateSelection::Failed(SelectionFailure::Unavailable)));
 
         assert!(!unavailable.diagnostics().is_empty());
 
-        let recovered = select(
-            &fixture,
-            [operator_candidate_with_state(
-                fixture.value_type,
-                OperationCandidateState::Recovered,
-            )],
-        );
+        let recovered =
+            select(&fixture, [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Recovered)]);
 
-        assert!(matches!(
-            recovered.value(),
-            CandidateSelection::Failed(SelectionFailure::Recovered)
-        ));
+        assert!(matches!(recovered.value(), CandidateSelection::Failed(SelectionFailure::Recovered)));
 
         assert!(recovered.diagnostics().is_empty());
     }
@@ -822,12 +671,7 @@ mod tests {
             OperationCandidateState::Available,
         );
 
-        let input = OperationSelectionRequest::new(
-            fixture.index,
-            SelectionKind::Index,
-            fixture.operands,
-            [candidate],
-        );
+        let input = OperationSelectionRequest::new(fixture.index, SelectionKind::Index, fixture.operands, [candidate]);
 
         let result = select_request(&fixture.unit, &fixture.types, input);
 
@@ -840,19 +684,13 @@ mod tests {
         let fixture = implementation_fixture(BoundUnitId::new(89));
         let operation = SelectedOperation::Implementation(fixture.selection);
 
-        let candidate =
-            OperationCandidate::built_in(operation.clone(), [], OperationCandidateState::Available)
-                .with_implementation_selections([ImplementationSelectionEvidence::new(
-                    fixture.selection.requirement(),
-                    ImplementationSelection::Selected(fixture.selection.witness()),
-                )]);
+        let candidate = OperationCandidate::built_in(operation.clone(), [], OperationCandidateState::Available)
+            .with_implementation_selections([ImplementationSelectionEvidence::new(
+                fixture.selection.requirement(),
+                ImplementationSelection::Selected(fixture.selection.witness()),
+            )]);
 
-        let input = OperationSelectionRequest::new(
-            fixture.expression,
-            SelectionKind::Implementation,
-            [],
-            [candidate],
-        );
+        let input = OperationSelectionRequest::new(fixture.expression, SelectionKind::Implementation, [], [candidate]);
 
         let result = select_request(&fixture.unit, &fixture.types, input);
 
@@ -903,15 +741,10 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let left = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let left = push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
-            let right = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let right =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let operation = push_expression(
                 tree,
@@ -943,21 +776,15 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let value = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let value =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let construction = push_expression(
                 tree,
                 BoundExpression::StructConstruction(BoundStructConstructionExpression::new(
                     origin,
                     None,
-                    [BoundStructFieldInitializer::new(
-                        Some(symbol_name("second")),
-                        value,
-                        false,
-                    )],
+                    [BoundStructFieldInitializer::new(Some(symbol_name("second")), value, false)],
                     None,
                     false,
                 )),
@@ -984,10 +811,8 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let receiver = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let receiver =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let member = push_expression(
                 tree,
@@ -1020,15 +845,11 @@ mod tests {
         let value_type = tuple_type([]);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let receiver = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let receiver =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
-            let selector = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(value_type)),
-            );
+            let selector =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
 
             let index = push_expression(
                 tree,
@@ -1064,20 +885,14 @@ mod tests {
 
         let trait_definition = compiler_known_symbol::<TraitSymbolId>("Storage");
 
-        let requirement = bray_symbols::testing::implementation_requirement(
-            semantic_values(),
-            trait_definition,
-            subject,
-            argument,
-        );
+        let requirement =
+            bray_symbols::testing::implementation_requirement(semantic_values(), trait_definition, subject, argument);
 
         let witness = bray_symbols::testing::implementation_instance(semantic_values(), 32);
 
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let expression = push_expression(
-                tree,
-                crate::test_support::integer_literal_expression(origin, Some(subject)),
-            );
+            let expression =
+                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(subject)));
 
             vec![expression]
         });
@@ -1093,11 +908,7 @@ mod tests {
         }
     }
 
-    fn operator_candidate(
-        declaration: u32,
-        operand_type: TypeId,
-        result_type: TypeId,
-    ) -> OperationCandidate {
+    fn operator_candidate(declaration: u32, operand_type: TypeId, result_type: TypeId) -> OperationCandidate {
         OperationCandidate::symbol(
             declaration_key(SymbolKind::Function, declaration),
             SelectedOperation::Operator {
@@ -1109,10 +920,7 @@ mod tests {
         )
     }
 
-    fn operator_candidate_with_state(
-        operand_type: TypeId,
-        state: OperationCandidateState,
-    ) -> OperationCandidate {
+    fn operator_candidate_with_state(operand_type: TypeId, state: OperationCandidateState) -> OperationCandidate {
         OperationCandidate::built_in(
             SelectedOperation::Operator {
                 target: OperatorTarget::BuiltIn(BoundOperator::Add),
@@ -1147,12 +955,7 @@ mod tests {
         fixture: &OperatorFixture,
         candidates: impl IntoIterator<Item = OperationCandidate>,
     ) -> OperationSelectionRequest {
-        OperationSelectionRequest::new(
-            fixture.operation,
-            SelectionKind::Operator,
-            fixture.operands,
-            candidates,
-        )
+        OperationSelectionRequest::new(fixture.operation, SelectionKind::Operator, fixture.operands, candidates)
     }
 
     fn select_request(

@@ -189,11 +189,7 @@ fn utf8_safe_suffix_start(bytes: &[u8], minimum_start: usize) -> usize {
     let maximum_start = minimum_start.saturating_add(3).min(bytes.len());
 
     (minimum_start..=maximum_start)
-        .find(|start| {
-            bytes
-                .get(*start)
-                .is_none_or(|byte| byte & 0b1100_0000 != 0b1000_0000)
-        })
+        .find(|start| bytes.get(*start).is_none_or(|byte| byte & 0b1100_0000 != 0b1000_0000))
         .unwrap_or(maximum_start)
 }
 
@@ -245,8 +241,7 @@ mod tests {
 
         assert_eq!(
             capture.original_byte_count(),
-            u64::try_from(bytes.len())
-                .unwrap_or_else(|_| panic!("test byte count must fit the diagnostic contract")),
+            u64::try_from(bytes.len()).unwrap_or_else(|_| panic!("test byte count must fit the diagnostic contract")),
         );
 
         assert_eq!(capture.captured_byte_count(), 16 * 1024);

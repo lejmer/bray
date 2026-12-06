@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_codegen::{CodegenInstance, CodegenInstanceKey, CodegenTarget};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirGeneratedLifecycleRole, MirOperand, MirOperationId,
-    MirOperationKind, MirTerminatorKind, MirUnit, MirValueOrigin,
+    MirAsyncOperation, MirBlockId, MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirOperationKind,
+    MirTerminatorKind, MirUnit, MirValueOrigin,
 };
 use bray_runtime_interface::ExecutionLaneRequirement;
 
@@ -32,19 +32,22 @@ impl Compilation {
             .map(|(instance, owner)| (instance.key(), (instance, owner)))
             .collect::<BTreeMap<_, _>>();
 
-        let frames =
-            instances
-                .iter()
-                .copied()
-                .filter(|(instance, _)| {
-                    instance.mir().frame_descriptor().is_some()
-                || instance.mir().operations_with_ids().any(|(_, operation)| matches!(
-                    operation.kind(), MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                        initializer: bray_ir::MirFrameInitializer::TaskObservation { .. }, ..
+        let frames = instances
+            .iter()
+            .copied()
+            .filter(|(instance, _)| {
+                instance.mir().frame_descriptor().is_some()
+                    || instance.mir().operations_with_ids().any(|(_, operation)| {
+                        matches!(
+                            operation.kind(),
+                            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                                initializer: bray_ir::MirFrameInitializer::TaskObservation { .. },
+                                ..
+                            })
+                        )
                     })
-                ))
-                })
-                .collect::<Vec<_>>();
+            })
+            .collect::<Vec<_>>();
 
         if frames.is_empty() {
             return Ok((BTreeMap::new(), BTreeMap::new()));
@@ -55,20 +58,16 @@ impl Compilation {
         // Resolve each selected lifecycle operation once, including callbacks retained
         // by observation frames. Construction does not execute those callbacks.
         for (instance, owner) in &frames {
-            let selected =
-                self.frame_operation_dependencies(instance, owner, target, cancellation)?;
+            let selected = self.frame_operation_dependencies(instance, owner, target, cancellation)?;
 
             roots.insert(instance.key(), selected);
         }
 
         let demanded = bray_base::transitive_dependencies(
-            roots
-                .values()
-                .flat_map(|operations| operations.values().flatten().cloned()),
+            roots.values().flat_map(|operations| operations.values().flatten().cloned()),
             |key| {
-                let (instance, _) = helpers
-                    .get(key)
-                    .expect("frame operation retains its concrete lifecycle dependency");
+                let (instance, _) =
+                    helpers.get(key).expect("frame operation retains its concrete lifecycle dependency");
 
                 instance
                     .dependencies()
@@ -115,12 +114,9 @@ impl Compilation {
             });
 
             for callable in invocations {
-                let selected =
-                    self.lifecycle_invocation_lanes(callable, &mut calls, cancellation)?;
+                let selected = self.lifecycle_invocation_lanes(callable, &mut calls, cancellation)?;
 
-                requirements = ExecutionLaneRequirement::set(
-                    requirements.iter().chain(selected.iter()).copied(),
-                );
+                requirements = ExecutionLaneRequirement::set(requirements.iter().chain(selected.iter()).copied());
             }
 
             local.push(requirements);
@@ -138,10 +134,8 @@ impl Compilation {
 
         let requirements = close_requirements(local, &edges);
 
-        let helper_requirements = positions
-            .iter()
-            .map(|(key, position)| (*key, requirements[*position]))
-            .collect::<BTreeMap<_, _>>();
+        let helper_requirements =
+            positions.iter().map(|(key, position)| (*key, requirements[*position])).collect::<BTreeMap<_, _>>();
 
         let mut result = BTreeMap::new();
 
@@ -163,10 +157,7 @@ impl Compilation {
             result.insert(instance.key().clone(), states);
         }
 
-        let helpers = helper_requirements
-            .into_iter()
-            .map(|(key, lanes)| (key.clone(), lanes))
-            .collect();
+        let helpers = helper_requirements.into_iter().map(|(key, lanes)| (key.clone(), lanes)).collect();
 
         Ok((result, helpers))
     }
@@ -203,20 +194,12 @@ impl Compilation {
                 let key = match references.entry(reference) {
                     std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
                     std::collections::btree_map::Entry::Vacant(entry) => {
-                        let concrete = self.concrete_codegen_helper_reference(
-                            owner,
-                            entry.key(),
-                            cancellation,
-                        )?;
+                        let concrete = self.concrete_codegen_helper_reference(owner, entry.key(), cancellation)?;
 
                         let key = if self.codegen_lifecycle_is_trivial(&concrete, cancellation)? {
                             None
                         } else {
-                            Some(
-                                self.concrete_codegen_lifecycle(concrete, target)?
-                                    .key()
-                                    .clone(),
-                            )
+                            Some(self.concrete_codegen_lifecycle(concrete, target)?.key().clone())
                         };
 
                         entry.insert(key)
@@ -242,9 +225,7 @@ impl Compilation {
         calls: &mut BTreeMap<bray_symbols::CallableInstanceData, Vec<ExecutionLaneRequirement>>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<[&'static [ExecutionLaneRequirement]; 3]>, CodegenPreparationError> {
-        let frame = mir
-            .frame_descriptor()
-            .expect("selected frame retains its descriptor");
+        let frame = mir.frame_descriptor().expect("selected frame retains its descriptor");
 
         let mut local = Vec::with_capacity(mir.blocks().len());
 
@@ -252,21 +233,14 @@ impl Compilation {
             let mut lanes = ExecutionLaneRequirement::set([]);
 
             for id in block.operations() {
-                let operation = mir
-                    .operation(*id)
-                    .expect("checked block owns its operation");
+                let operation = mir.operation(*id).expect("checked block owns its operation");
 
-                if matches!(
-                    operation.kind(),
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })
-                ) {
+                if matches!(operation.kind(), MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })) {
                     continue;
                 }
 
                 for helper in &operations[id] {
-                    lanes = ExecutionLaneRequirement::set(
-                        lanes.iter().chain(helpers[helper].iter()).copied(),
-                    );
+                    lanes = ExecutionLaneRequirement::set(lanes.iter().chain(helpers[helper].iter()).copied());
                 }
 
                 if let MirOperationKind::Call(call) = operation.kind() {
@@ -284,15 +258,9 @@ impl Compilation {
                     } else if let bray_ir::MirCallTarget::Direct(reference) = call.target() {
                         // Structural expansion preserves the selected call, rather than
                         // a source invocation's phase summary. Resolve its contract once.
-                        let selected = self.lifecycle_invocation_lanes(
-                            reference.instance(),
-                            calls,
-                            cancellation,
-                        )?;
+                        let selected = self.lifecycle_invocation_lanes(reference.instance(), calls, cancellation)?;
 
-                        lanes = ExecutionLaneRequirement::set(
-                            lanes.iter().chain(selected.iter()).copied(),
-                        );
+                        lanes = ExecutionLaneRequirement::set(lanes.iter().chain(selected.iter()).copied());
                     }
                 }
             }
@@ -329,10 +297,7 @@ impl Compilation {
     fn lifecycle_invocation_lanes<'cache>(
         &self,
         callable: bray_symbols::CallableInstanceData,
-        calls: &'cache mut BTreeMap<
-            bray_symbols::CallableInstanceData,
-            Vec<ExecutionLaneRequirement>,
-        >,
+        calls: &'cache mut BTreeMap<bray_symbols::CallableInstanceData, Vec<ExecutionLaneRequirement>>,
         cancellation: &CancellationToken,
     ) -> Result<&'cache [ExecutionLaneRequirement], CodegenPreparationError> {
         let entry = match calls.entry(callable) {
@@ -343,15 +308,13 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let signature =
-            self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        let signature = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let signature =
-            signature.expect("selected lifecycle invocation retains its checked signature");
+        let signature = signature.expect("selected lifecycle invocation retains its checked signature");
 
         let known = self.available_compiler_known_symbols();
         let values = self.semantic_value_store()?;
@@ -361,16 +324,9 @@ impl Compilation {
             panic!("selected lifecycle signature retains a checked callable type");
         };
 
-        let requirements = bray_checker::invocation_execution_requirements(
-            values,
-            known,
-            callable.phase_behaviors(),
-        );
+        let requirements = bray_checker::invocation_execution_requirements(values, known, callable.phase_behaviors());
 
-        Ok(entry.insert(bray_lowering::lower_execution_requirements(
-            known,
-            requirements,
-        )))
+        Ok(entry.insert(bray_lowering::lower_execution_requirements(known, requirements)))
     }
 }
 
@@ -389,17 +345,12 @@ fn close_requirements(
     // There are three lane requirements. Each visits the existing helper graph once,
     // including cycles, without re-expanding types or iterating to a fixed point.
     for requirement in ExecutionLaneRequirement::ALL {
-        let roots = local
-            .iter()
-            .enumerate()
-            .filter_map(|(index, own)| own.contains(&requirement).then_some(index));
+        let roots = local.iter().enumerate().filter_map(|(index, own)| own.contains(&requirement).then_some(index));
 
-        let affected =
-            bray_base::transitive_dependencies(roots, |index| callers[*index].iter().copied());
+        let affected = bray_base::transitive_dependencies(roots, |index| callers[*index].iter().copied());
 
         for index in affected {
-            local[index] =
-                ExecutionLaneRequirement::set(local[index].iter().copied().chain([requirement]));
+            local[index] = ExecutionLaneRequirement::set(local[index].iter().copied().chain([requirement]));
         }
     }
 
@@ -415,15 +366,15 @@ fn callback_edges(mir: &MirUnit, cancelling: bool) -> Vec<Vec<usize>> {
 
             match block.terminator().kind() {
                 MirTerminatorKind::Suspend { .. } => {}
-                MirTerminatorKind::Branch {
-                    condition,
-                    then_edge,
-                    else_edge,
-                } if observes_cancellation(mir, condition) => visit(if cancelling {
-                    then_edge.target()
-                } else {
-                    else_edge.target()
-                }),
+                MirTerminatorKind::Branch { condition, then_edge, else_edge }
+                    if observes_cancellation(mir, condition) =>
+                {
+                    visit(if cancelling {
+                        then_edge.target()
+                    } else {
+                        else_edge.target()
+                    })
+                }
                 terminator => terminator.for_each_successor(visit),
             }
 
@@ -437,18 +388,14 @@ fn observes_cancellation(mir: &MirUnit, operand: &MirOperand) -> bool {
         return false;
     };
 
-    let MirValueOrigin::Operation(operation) = mir
-        .value(*value)
-        .expect("checked branch condition has its definition")
-        .origin()
+    let MirValueOrigin::Operation(operation) =
+        mir.value(*value).expect("checked branch condition has its definition").origin()
     else {
         return false;
     };
 
     matches!(
-        mir.operation(operation)
-            .expect("checked value has its producer")
-            .kind(),
+        mir.operation(operation).expect("checked value has its producer").kind(),
         MirOperationKind::Async(MirAsyncOperation::ObserveFrameCancellation)
     )
 }

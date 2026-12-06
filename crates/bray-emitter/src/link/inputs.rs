@@ -55,26 +55,14 @@ impl ProductLinkInputs {
     }
 
     /// Adds selected package object and bitcode units to the resolved native input set.
-    pub fn with_additional_native_inputs(
-        mut self,
-        inputs: impl IntoIterator<Item = LinkInputSpec>,
-    ) -> Self {
-        self.native_inputs = self
-            .native_inputs
-            .iter()
-            .cloned()
-            .chain(inputs)
-            .collect::<Vec<_>>()
-            .into();
+    pub fn with_additional_native_inputs(mut self, inputs: impl IntoIterator<Item = LinkInputSpec>) -> Self {
+        self.native_inputs = self.native_inputs.iter().cloned().chain(inputs).collect::<Vec<_>>().into();
 
         self
     }
 
     /// Supplies target termination inputs in driver-visible order.
-    pub fn with_termination_inputs(
-        mut self,
-        inputs: impl IntoIterator<Item = LinkInputSpec>,
-    ) -> Self {
+    pub fn with_termination_inputs(mut self, inputs: impl IntoIterator<Item = LinkInputSpec>) -> Self {
         self.termination_inputs = inputs.into_iter().collect::<Vec<_>>().into();
 
         self
@@ -95,40 +83,28 @@ impl ProductLinkInputs {
     }
 
     /// Supplies exported binary symbols.
-    pub fn with_exported_symbols(
-        mut self,
-        symbols: impl IntoIterator<Item = BinarySymbolName>,
-    ) -> Self {
+    pub fn with_exported_symbols(mut self, symbols: impl IntoIterator<Item = BinarySymbolName>) -> Self {
         self.exported_symbols = symbols.into_iter().collect::<Vec<_>>().into();
 
         self
     }
 
     /// Supplies binary definitions that dead stripping must retain.
-    pub fn with_retained_symbols(
-        mut self,
-        symbols: impl IntoIterator<Item = BinarySymbolName>,
-    ) -> Self {
+    pub fn with_retained_symbols(mut self, symbols: impl IntoIterator<Item = BinarySymbolName>) -> Self {
         self.retained_symbols = symbols.into_iter().collect::<Vec<_>>().into();
 
         self
     }
 
     /// Supplies library and framework search paths in driver-visible order.
-    pub fn with_search_paths(
-        mut self,
-        search_paths: impl IntoIterator<Item = LinkSearchPath>,
-    ) -> Self {
+    pub fn with_search_paths(mut self, search_paths: impl IntoIterator<Item = LinkSearchPath>) -> Self {
         self.search_paths = search_paths.into_iter().collect::<Vec<_>>().into();
 
         self
     }
 
     /// Appends library and framework search paths after the selected product paths.
-    pub fn with_additional_search_paths(
-        mut self,
-        search_paths: impl IntoIterator<Item = LinkSearchPath>,
-    ) -> Self {
+    pub fn with_additional_search_paths(mut self, search_paths: impl IntoIterator<Item = LinkSearchPath>) -> Self {
         let mut combined = self.search_paths.to_vec();
 
         combined.extend(search_paths);

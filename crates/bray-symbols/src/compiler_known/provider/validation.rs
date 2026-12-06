@@ -25,12 +25,10 @@ pub(super) fn resolve_declaration_symbol_kinds(
         descriptors.keys().copied(),
         |id| descriptors.get(&id).copied(),
         |id| {
-            catalog
-                .compiler_known_scope(id)
-                .map(|scope| match scope.location() {
-                    CatalogScopeLocation::Ambient => SymbolKind::CompilerKnownEnvironment,
-                    CatalogScopeLocation::Module(_) => SymbolKind::Module,
-                })
+            catalog.compiler_known_scope(id).map(|scope| match scope.location() {
+                CatalogScopeLocation::Ambient => SymbolKind::CompilerKnownEnvironment,
+                CatalogScopeLocation::Module(_) => SymbolKind::Module,
+            })
         },
     )
 }
@@ -74,13 +72,7 @@ fn resolve_symbol_kinds(
     let mut resolving = BTreeSet::new();
 
     for declaration in declarations {
-        resolve_symbol_kind(
-            declaration,
-            &descriptor,
-            &scope_kind,
-            &mut resolved,
-            &mut resolving,
-        )?;
+        resolve_symbol_kind(declaration, &descriptor, &scope_kind, &mut resolved, &mut resolving)?;
     }
 
     Ok(resolved)
@@ -108,20 +100,14 @@ fn resolve_symbol_kind(
     let owner_kind = match owner {
         CompilerKnownDeclarationOwner::Scope(scope) => {
             let Some(kind) = scope_kind(scope) else {
-                return Err(CompilerKnownSymbolBuildError::MissingScopeOwner {
-                    declaration,
-                    scope,
-                });
+                return Err(CompilerKnownSymbolBuildError::MissingScopeOwner { declaration, scope });
             };
 
             kind
         }
         CompilerKnownDeclarationOwner::Declaration(owner) => {
             if descriptor(owner).is_none() {
-                return Err(CompilerKnownSymbolBuildError::MissingDeclarationOwner {
-                    declaration,
-                    owner,
-                });
+                return Err(CompilerKnownSymbolBuildError::MissingDeclarationOwner { declaration, owner });
             }
 
             resolve_symbol_kind(owner, descriptor, scope_kind, resolved, resolving)?
@@ -131,9 +117,9 @@ fn resolve_symbol_kind(
     let kind = match declaration_kind {
         CatalogDeclarationKind::TrustedCapability => SymbolKind::TrustedCapability,
         _ => {
-            let surface = declaration_kind.try_into().map_err(|_| {
-                CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration }
-            })?;
+            let surface = declaration_kind
+                .try_into()
+                .map_err(|_| CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration })?;
 
             declaration_symbol_kind(surface, owner_kind)
         }
@@ -150,8 +136,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use bray_compiler_known::{
-        CatalogDeclarationKind, CompilerKnownDeclarationId, CompilerKnownDeclarationOwner,
-        CompilerKnownScopeId,
+        CatalogDeclarationKind, CompilerKnownDeclarationId, CompilerKnownDeclarationOwner, CompilerKnownScopeId,
     };
 
     use super::{resolve_symbol_kinds, validate_declaration_id, validate_scope_id};
@@ -173,10 +158,7 @@ mod tests {
             ),
             (
                 implementation,
-                (
-                    CompilerKnownDeclarationOwner::Scope(scope),
-                    CatalogDeclarationKind::NamedTraitImplementation,
-                ),
+                (CompilerKnownDeclarationOwner::Scope(scope), CatalogDeclarationKind::NamedTraitImplementation),
             ),
         ]);
 
@@ -191,15 +173,9 @@ mod tests {
             Err(error) => panic!("nested test descriptors must resolve: {error:?}"),
         };
 
-        assert_eq!(
-            kinds.get(&implementation),
-            Some(&SymbolKind::NamedTraitImplementation)
-        );
+        assert_eq!(kinds.get(&implementation), Some(&SymbolKind::NamedTraitImplementation));
 
-        assert_eq!(
-            kinds.get(&callable),
-            Some(&SymbolKind::TraitCallableFulfillment)
-        );
+        assert_eq!(kinds.get(&callable), Some(&SymbolKind::TraitCallableFulfillment));
     }
 
     #[test]
@@ -208,19 +184,10 @@ mod tests {
         let second = CompilerKnownDeclarationId::new(1);
 
         let descriptors = BTreeMap::from([
-            (
-                first,
-                (
-                    CompilerKnownDeclarationOwner::Declaration(second),
-                    CatalogDeclarationKind::TypeCallableMember,
-                ),
-            ),
+            (first, (CompilerKnownDeclarationOwner::Declaration(second), CatalogDeclarationKind::TypeCallableMember)),
             (
                 second,
-                (
-                    CompilerKnownDeclarationOwner::Declaration(first),
-                    CatalogDeclarationKind::NamedTraitImplementation,
-                ),
+                (CompilerKnownDeclarationOwner::Declaration(first), CatalogDeclarationKind::NamedTraitImplementation),
             ),
         ]);
 
@@ -263,10 +230,8 @@ mod tests {
             resolve_symbol_kinds(
                 [declaration],
                 |id| {
-                    (id == declaration).then_some((
-                        CompilerKnownDeclarationOwner::Scope(scope),
-                        CatalogDeclarationKind::Function,
-                    ))
+                    (id == declaration)
+                        .then_some((CompilerKnownDeclarationOwner::Scope(scope), CatalogDeclarationKind::Function))
                 },
                 |_| None,
             ),

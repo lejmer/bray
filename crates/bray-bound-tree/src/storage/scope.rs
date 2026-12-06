@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use bray_symbols::SymbolKind;
 
 use crate::{
-    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundPatternId, BoundUnit,
-    BoundUnitView, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, StorageIdentity,
-    StorageIdentityId, StoragePlan, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundPatternId, BoundUnit, BoundUnitView,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, StorageIdentity, StorageIdentityId, StoragePlan,
+    walk_bound_unit_view,
 };
 
 /// The owner of storage whose cleanup runs at one checked boundary.
@@ -48,7 +48,9 @@ impl StorageScope {
     pub const fn node(self) -> AnyBoundNodeId {
         match self {
             Self::Block(block) => AnyBoundNodeId::Block(block),
-            Self::Iteration(expression) | Self::ScopedResultReplacement(expression) => AnyBoundNodeId::Expression(expression),
+            Self::Iteration(expression) | Self::ScopedResultReplacement(expression) => {
+                AnyBoundNodeId::Expression(expression)
+            }
             Self::AbandonedTransfer { transfer, .. } => transfer,
         }
     }
@@ -75,9 +77,13 @@ impl From<StorageScope> for AnyBoundNodeId {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StorageScopeBuildError {
     /// Bound traversal ended with a mismatched scope stack.
-    UnbalancedScopes { open_scope: Option<StorageScope> },
+    UnbalancedScopes {
+        open_scope: Option<StorageScope>,
+    },
     /// A referenced pattern is absent from the bound unit.
-    MissingPattern { pattern: BoundPatternId },
+    MissingPattern {
+        pattern: BoundPatternId,
+    },
 }
 
 /// Returns whether the selected exit determines its with expression's normal typed result.
@@ -94,12 +100,7 @@ pub fn scoped_exit_completes_result(
         panic!("selected scoped use retains its body");
     };
 
-    let syntax = view
-        .block(*body)
-        .expect("scoped body belongs to its unit")
-        .origin()
-        .source_anchor()
-        .syntax();
+    let syntax = view.block(*body).expect("scoped body belongs to its unit").origin().source_anchor().syntax();
 
     match exit {
         Some(crate::AnyBoundNodeId::Block(block)) => block == *body,
@@ -111,10 +112,7 @@ pub fn scoped_exit_completes_result(
 }
 
 /// Returns whether one identity transfers through its checked unit boundary.
-pub fn storage_identity_transfers_at_unit_exit(
-    storage: &StoragePlan,
-    identity: StorageIdentityId,
-) -> bool {
+pub fn storage_identity_transfers_at_unit_exit(storage: &StoragePlan, identity: StorageIdentityId) -> bool {
     match storage.identity(identity) {
         Some(StorageIdentity::Result(_)) => true,
         Some(
@@ -148,10 +146,8 @@ pub fn storage_identity_is_destructor_receiver(
     storage: &StoragePlan,
     identity: StorageIdentityId,
 ) -> bool {
-    matches!(
-        storage.identity(identity),
-        Some(StorageIdentity::Receiver(_))
-    ) && unit.key().kind() == crate::BoundUnitKind::CallableBody
+    matches!(storage.identity(identity), Some(StorageIdentity::Receiver(_)))
+        && unit.key().kind() == crate::BoundUnitKind::CallableBody
         && unit.key().declared_owner().kind() == SymbolKind::Destructor
 }
 
@@ -166,22 +162,14 @@ pub fn storage_expression_republishes_destructor_receiver(
     }
 
     storage.node_plans((expression).into()).find_map(|plan| {
-        if !matches!(
-            plan.purpose(),
-            crate::StorageAccessPurpose::Move | crate::StorageAccessPurpose::ValueTransfer
-        ) || storage.resolved_projections(plan.access()) != Some(&[])
-            || !storage_identity_is_destructor_receiver(
-                unit,
-                storage,
-                storage.root_identity(plan.access())?,
-            )
+        if !matches!(plan.purpose(), crate::StorageAccessPurpose::Move | crate::StorageAccessPurpose::ValueTransfer)
+            || storage.resolved_projections(plan.access()) != Some(&[])
+            || !storage_identity_is_destructor_receiver(unit, storage, storage.root_identity(plan.access())?)
         {
             return None;
         }
 
-        storage
-            .access(plan.access())
-            .map(|access| access.reached_type())
+        storage.access(plan.access()).map(|access| access.reached_type())
     })
 }
 
@@ -230,10 +218,8 @@ impl StorageScopeOwners {
                     }
                 }
                 BoundWalkEvent::Exit(AnyBoundNodeId::Expression(id)) => {
-                    if let Some(scope) = unit
-                        .tree()
-                        .expression(id)
-                        .and_then(|expression| StorageScope::for_iteration(id, expression))
+                    if let Some(scope) =
+                        unit.tree().expression(id).and_then(|expression| StorageScope::for_iteration(id, expression))
                         && scopes.pop() != Some(scope)
                     {
                         return BoundWalkControl::Stop;
@@ -246,9 +232,7 @@ impl StorageScopeOwners {
         });
 
         if outcome != BoundWalkOutcome::Completed || !scopes.is_empty() {
-            return Err(StorageScopeBuildError::UnbalancedScopes {
-                open_scope: scopes.last().copied(),
-            });
+            return Err(StorageScopeBuildError::UnbalancedScopes { open_scope: scopes.last().copied() });
         }
 
         let mut invocation_owners = BTreeMap::new();
@@ -266,30 +250,14 @@ impl StorageScopeOwners {
                     }
                 }
                 BoundExpression::For(expression) => {
-                    invocation_owners.insert(
-                        crate::BoundExecutionSite::Next(id),
-                        expression.body().into(),
-                    );
+                    invocation_owners.insert(crate::BoundExecutionSite::Next(id), expression.body().into());
 
-                    assign_pattern_scope(
-                        unit.view(),
-                        expression.pattern(),
-                        expression.body(),
-                        &mut nodes,
-                    )?;
+                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes)?;
                 }
                 BoundExpression::Generator(expression) => {
-                    invocation_owners.insert(
-                        crate::BoundExecutionSite::Next(id),
-                        expression.body().into(),
-                    );
+                    invocation_owners.insert(crate::BoundExecutionSite::Next(id), expression.body().into());
 
-                    assign_pattern_scope(
-                        unit.view(),
-                        expression.pattern(),
-                        expression.body(),
-                        &mut nodes,
-                    )?;
+                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes)?;
                 }
                 BoundExpression::Structured(expression) => {
                     if expression.kind() == crate::BoundStructuredExpressionKind::With {
@@ -297,8 +265,7 @@ impl StorageScopeOwners {
                             panic!("with occurrence {id:?} retains its sole body scope");
                         };
 
-                        invocation_owners
-                            .insert(crate::BoundExecutionSite::ScopedEnter(id), (*scope).into());
+                        invocation_owners.insert(crate::BoundExecutionSite::ScopedEnter(id), (*scope).into());
 
                         for pattern in expression.patterns() {
                             assign_pattern_scope(unit.view(), *pattern, *scope, &mut nodes)?;
@@ -357,11 +324,12 @@ impl StorageScopeOwners {
     pub fn scope(&self, identity: Option<StorageIdentity>) -> Option<StorageScope> {
         match identity {
             Some(StorageIdentity::Static(_)) | None => None,
-            Some(StorageIdentity::ScopedCapability { expression, .. }) => self
-                .invocation_owners
-                .get(&crate::BoundExecutionSite::ScopedEnter(expression))
-                .copied(),
-            Some(StorageIdentity::ScopedResultReplacement(expression)) => Some(StorageScope::ScopedResultReplacement(expression)),
+            Some(StorageIdentity::ScopedCapability { expression, .. }) => {
+                self.invocation_owners.get(&crate::BoundExecutionSite::ScopedEnter(expression)).copied()
+            }
+            Some(StorageIdentity::ScopedResultReplacement(expression)) => {
+                Some(StorageScope::ScopedResultReplacement(expression))
+            }
             Some(StorageIdentity::InvocationResult(occurrence)) => self
                 .invocation_owners
                 .get(&occurrence)
@@ -377,11 +345,7 @@ impl StorageScopeOwners {
     }
 
     /// Returns the lexical owner for one identity in a storage plan.
-    pub fn identity_scope(
-        &self,
-        storage: &StoragePlan,
-        identity: StorageIdentityId,
-    ) -> Option<StorageScope> {
+    pub fn identity_scope(&self, storage: &StoragePlan, identity: StorageIdentityId) -> Option<StorageScope> {
         self.scope(storage.identity(identity))
     }
 }
@@ -418,9 +382,7 @@ fn assign_condition_bindings(
 
     while let Some(condition) = pending.pop() {
         match view.expression(condition) {
-            Some(BoundExpression::Binary(binary))
-                if binary.operator() == crate::BoundOperator::LogicalAnd =>
-            {
+            Some(BoundExpression::Binary(binary)) if binary.operator() == crate::BoundOperator::LogicalAnd => {
                 pending.extend(binary.operands());
             }
             Some(BoundExpression::Structured(binding))
@@ -446,9 +408,7 @@ fn assign_pattern_scope(
     let mut pending = vec![pattern];
 
     while let Some(pattern) = pending.pop() {
-        let pattern_node = view
-            .pattern(pattern)
-            .ok_or(StorageScopeBuildError::MissingPattern { pattern })?;
+        let pattern_node = view.pattern(pattern).ok_or(StorageScopeBuildError::MissingPattern { pattern })?;
 
         nodes.insert(pattern.into(), scope.into());
         pending.extend(pattern_node.children().iter().copied());

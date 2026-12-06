@@ -1,8 +1,5 @@
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_ir::{
-    MirBlockId, MirFieldReference, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
-    MirStoreKind,
-};
+use bray_ir::{MirBlockId, MirFieldReference, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirStoreKind};
 use bray_symbols::AnySymbolId;
 
 use super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
@@ -15,18 +12,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         destination: MirPlace,
         value: MirOperand,
     ) -> Result<(), C::Error> {
-        let operation = self.local_operation(
-            block,
-            MirOperationKind::Store {
-                kind,
-                destination,
-                value,
-            },
-        )?;
+        let operation = self.local_operation(block, MirOperationKind::Store { kind, destination, value })?;
 
-        self.builder
-            .push_operation(block, self.source.clone(), operation, None)
-            .map_err(capacity)?;
+        self.builder.push_operation(block, self.source.clone(), operation, None).map_err(capacity)?;
 
         Ok(())
     }
@@ -39,8 +27,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
         let index = usize::try_from(temporary.raw()).expect("checked temporary fits host");
 
-        let canonical =
-            self.temporary_nodes[index].expect("materialized temporary retains its read node");
+        let canonical = self.temporary_nodes[index].expect("materialized temporary retains its read node");
 
         if canonical != node {
             return self.node(block, canonical);
@@ -102,15 +89,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok((block, MirOperand::Copy(subject)))
     }
 
-    pub(super) fn private_owner(
-        &mut self,
-        block: MirBlockId,
-        subject: MirOperand,
-    ) -> Result<MirPlace, C::Error> {
+    pub(super) fn private_owner(&mut self, block: MirBlockId, subject: MirOperand) -> Result<MirPlace, C::Error> {
         let subject = match subject {
             MirOperand::Copy(place) | MirOperand::Move(place)
-                if place.projections().is_empty()
-                    && self.private_homes.contains(&place.storage()) =>
+                if place.projections().is_empty() && self.private_homes.contains(&place.storage()) =>
             {
                 place
             }
@@ -149,15 +131,12 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             return Ok((block, root));
         }
 
-        let node = &self.template.nodes()
-            [usize::try_from(component.raw()).expect("checked component fits host")];
+        let node = &self.template.nodes()[usize::try_from(component.raw()).expect("checked component fits host")];
 
         let ty = self.context.predicate_type(node.ty())?;
         let operation = node.operation().clone();
 
-        let parent = operation
-            .inline_projection_subject()
-            .expect("checked update has inline components");
+        let parent = operation.inline_projection_subject().expect("checked update has inline components");
 
         let (block, parent) = self.component_place(block, root, base, parent)?;
 
@@ -171,15 +150,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 (block, MirProjectionKind::Field(field))
             }
-            CheckedTemplateOperation::TupleElement { index, .. } => {
-                (block, MirProjectionKind::TupleField(index.raw()))
-            }
-            CheckedTemplateOperation::NullableValue { .. } => {
-                (block, MirProjectionKind::NullableValue)
-            }
-            CheckedTemplateOperation::Index {
-                index, call: None, ..
-            } => {
+            CheckedTemplateOperation::TupleElement { index, .. } => (block, MirProjectionKind::TupleField(index.raw())),
+            CheckedTemplateOperation::NullableValue { .. } => (block, MirProjectionKind::NullableValue),
+            CheckedTemplateOperation::Index { index, call: None, .. } => {
                 let (block, index) = self.node(block, index)?;
 
                 (block, MirProjectionKind::Index(index))

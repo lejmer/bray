@@ -5,8 +5,8 @@ use bray_symbols::TypeId;
 use super::super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
 use super::mapping::{LocalIds, copy_unit_layout, predict_results};
 use crate::{
-    MirBlockId, MirCapacityError, MirEdge, MirOperationKind, MirPlace, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirBlockId, MirCapacityError, MirEdge, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
+    MirUnit, MirUnitBuilder,
 };
 
 /// Appends the selected checked receiver tail to its owner's existing continuation.
@@ -32,9 +32,7 @@ pub fn append_cleanup_continuation(
 ) -> Result<BTreeMap<u32, MirBlockId>, MirCapacityError> {
     builder.retain_checked_sources();
 
-    let descriptor = unit
-        .cleanup_continuation()
-        .expect("a receiver tail has its checked descriptor");
+    let descriptor = unit.cleanup_continuation().expect("a receiver tail has its checked descriptor");
 
     let selected = |entry: &crate::MirCleanupEntry| {
         if abandoned {
@@ -44,17 +42,10 @@ pub fn append_cleanup_continuation(
         }
     };
 
-    let roots = descriptor
-        .entries()
-        .iter()
-        .filter(|entry| entry.is_initial())
-        .map(&selected);
+    let roots = descriptor.entries().iter().filter(|entry| entry.is_initial()).map(&selected);
 
-    let handoffs = descriptor
-        .entries()
-        .iter()
-        .map(|entry| (entry.handoff(), vec![selected(entry)]))
-        .collect::<BTreeMap<_, _>>();
+    let handoffs =
+        descriptor.entries().iter().map(|entry| (entry.handoff(), vec![selected(entry)])).collect::<BTreeMap<_, _>>();
 
     let blocks = crate::reachable_blocks(unit, roots, &handoffs);
     let mut ids = LocalIds::new(unit, concrete_types);
@@ -69,9 +60,7 @@ pub fn append_cleanup_continuation(
 
         for operation in block.operations() {
             crate::for_each_operation_storage(
-                unit.operation(*operation)
-                    .expect("tail operation exists")
-                    .kind(),
+                unit.operation(*operation).expect("tail operation exists").kind(),
                 |id| {
                     storage.insert(id);
                 },
@@ -87,18 +76,11 @@ pub fn append_cleanup_continuation(
         unit,
         &mut ids,
         builder,
-        blocks
-            .iter()
-            .map(|id| (*id, unit.block(*id).expect("selected tail block exists"))),
-        storage
-            .into_iter()
-            .map(|id| (id, unit.storage(id).expect("tail storage exists"))),
+        blocks.iter().map(|id| (*id, unit.block(*id).expect("selected tail block exists"))),
+        storage.into_iter().map(|id| (id, unit.storage(id).expect("tail storage exists"))),
         |kind| {
             assert!(
-                !matches!(
-                    kind,
-                    MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_)
-                ),
+                !matches!(kind, MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_)),
                 "receiver tail parameters must be supplied by their caller"
             );
 
@@ -110,14 +92,7 @@ pub fn append_cleanup_continuation(
     let output_unit = completed.target().unit();
     let mut next_value = builder.value_count();
 
-    predict_results(
-        unit,
-        &mut ids,
-        blocks.iter().copied(),
-        None,
-        &mut next_value,
-        output_unit,
-    )?;
+    predict_results(unit, &mut ids, blocks.iter().copied(), None, &mut next_value, output_unit)?;
 
     for id in &blocks {
         let block = unit.block(*id).expect("tail block exists");
@@ -139,12 +114,9 @@ pub fn append_cleanup_continuation(
                 collection.retention = retention.cloned();
             }
 
-            let result = operation
-                .result()
-                .map(|value| ids.ty(unit.value(value).expect("tail result exists").ty()));
+            let result = operation.result().map(|value| ids.ty(unit.value(value).expect("tail result exists").ty()));
 
-            let actual =
-                builder.push_operation(ids.block(*id), operation.source().clone(), kind, result)?;
+            let actual = builder.push_operation(ids.block(*id), operation.source().clone(), kind, result)?;
 
             assert_eq!(
                 actual.result(),
@@ -161,10 +133,7 @@ pub fn append_cleanup_continuation(
             MirTerminatorKind::Goto(MirEdge::new(ids.block(next[0]), []))
         } else {
             match terminal {
-                MirTerminatorKind::Return {
-                    value: None,
-                    report,
-                } => {
+                MirTerminatorKind::Return { value: None, report } => {
                     let edge = if let Some(report) = report {
                         assert_eq!(
                             completed.arguments().len(),
@@ -189,11 +158,7 @@ pub fn append_cleanup_continuation(
             }
         };
 
-        builder.set_terminator(
-            ids.block(*id),
-            block.terminator().source().clone(),
-            terminal,
-        );
+        builder.set_terminator(ids.block(*id), block.terminator().source().clone(), terminal);
     }
 
     Ok(descriptor
@@ -202,10 +167,7 @@ pub fn append_cleanup_continuation(
         .enumerate()
         .filter(|(_, entry)| entry.is_initial())
         .map(|(index, entry)| {
-            (
-                u32::try_from(index + 1).expect("entry capacity is bounded by MIR blocks"),
-                ids.block(selected(entry)),
-            )
+            (u32::try_from(index + 1).expect("entry capacity is bounded by MIR blocks"), ids.block(selected(entry)))
         })
         .collect())
 }

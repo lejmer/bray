@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use bray_codegen::ArtifactDigest;
 
-use crate::{
-    ArtifactId, ArtifactProducer, ArtifactRole, EmissionPlan, OutputSink, ProductIdentity,
-};
+use crate::{ArtifactId, ArtifactProducer, ArtifactRole, EmissionPlan, OutputSink, ProductIdentity};
 
 /// Immutable record of one completely published external artifact.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -27,14 +25,7 @@ impl EmittedArtifact {
         byte_len: u64,
         digest: ArtifactDigest,
     ) -> Self {
-        Self {
-            id,
-            sink,
-            producer,
-            role,
-            byte_len,
-            digest,
-        }
+        Self { id, sink, producer, role, byte_len, digest }
     }
 
     /// Returns the planned logical artifact identity.
@@ -77,10 +68,7 @@ pub struct EmittedArtifactSet {
 }
 
 impl EmittedArtifactSet {
-    pub(crate) fn from_publication(
-        plan: &EmissionPlan,
-        artifacts: impl IntoIterator<Item = EmittedArtifact>,
-    ) -> Self {
+    pub(crate) fn from_publication(plan: &EmissionPlan, artifacts: impl IntoIterator<Item = EmittedArtifact>) -> Self {
         let mut artifacts: Vec<_> = artifacts.into_iter().collect();
 
         artifacts.sort_unstable_by(|left, right| left.id().cmp(right.id()));
@@ -110,10 +98,7 @@ impl EmittedArtifactSet {
 
     /// Returns one emitted artifact by logical identity.
     pub fn artifact(&self, id: &ArtifactId) -> Option<&EmittedArtifact> {
-        self.artifacts
-            .binary_search_by(|artifact| artifact.id().cmp(id))
-            .ok()
-            .map(|index| &self.artifacts[index])
+        self.artifacts.binary_search_by(|artifact| artifact.id().cmp(id)).ok().map(|index| &self.artifacts[index])
     }
 }
 

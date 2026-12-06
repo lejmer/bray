@@ -1,18 +1,12 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
-use bray_checker::{
-    ConstantEvaluationLimits, EvaluatedConstantCall, evaluate_static_initializer_template,
-};
-use bray_diagnostics::{DiagnosticResult};
+use bray_checker::{ConstantEvaluationLimits, EvaluatedConstantCall, evaluate_static_initializer_template};
+use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
-use bray_symbols::{
-    StaticInstanceKey, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolQueryRequest,
-};
+use bray_symbols::{StaticInstanceKey, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolQueryRequest};
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{
-    binding_query_error, imported_declaration_template, visible_generic_parameters,
-};
+use crate::compilation::binder::{binding_query_error, imported_declaration_template, visible_generic_parameters};
 use crate::compilation::checker::checker_result;
 use crate::compilation::constant::call::CompilationConstantTemplateResolver;
 use crate::compilation::template::generic_template_inputs;
@@ -37,23 +31,16 @@ impl Compilation {
 
         let (template, span) = if let Some(key) = self.static_initializer_key(declaration)? {
             let declared = binding
-                .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(
-                    declaration,
-                ))
+                .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
 
-            let span = SourceSpan::new(
-                key.source().syntax().source_id(),
-                key.source().syntax().range(),
-            );
+            let span = SourceSpan::new(key.source().syntax().source_id(), key.source().syntax().range());
 
             let template = if declared.diagnostics().has_errors() {
                 DiagnosticResult::new(None, declared.diagnostics().clone())
             } else {
-                let inputs = generic_template_inputs(
-                    self,
-                    visible_generic_parameters(binding.symbols(), declaration.into()),
-                )?;
+                let inputs =
+                    generic_template_inputs(self, visible_generic_parameters(binding.symbols(), declaration.into()))?;
 
                 let expression = key.source().syntax();
 
@@ -97,10 +84,7 @@ impl Compilation {
 
             let context = self.checker_context(cancellation)?;
 
-            let resolver = CompilationConstantTemplateResolver::new(
-                self,
-                cancellation,
-            );
+            let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
             let evaluated = checker_result(evaluate_static_initializer_template(
                 &context,
@@ -120,14 +104,9 @@ impl Compilation {
         let value = match value {
             Some(value) => value,
             None => {
-                assert!(
-                    diagnostics.has_errors(),
-                    "static initialization without a value retains its source failure"
-                );
+                assert!(diagnostics.has_errors(), "static initialization without a value retains its source failure");
 
-                let value = self
-                    .semantic_value_store()?
-                    .intern_error_constant_value(result_type)?;
+                let value = self.semantic_value_store()?.intern_error_constant_value(result_type)?;
 
                 EvaluatedConstantCall::new(value, Default::default())
             }

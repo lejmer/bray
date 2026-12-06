@@ -25,12 +25,8 @@ pub(crate) fn summary(report: &CompilationProfileReport) -> String {
         report.context.target.as_str()
     );
 
-    let _ = writeln!(
-        output,
-        "{:<LABEL_WIDTH$} {}",
-        "Elapsed",
-        duration(Duration::from_nanos(report.elapsed_nanoseconds))
-    );
+    let _ =
+        writeln!(output, "{:<LABEL_WIDTH$} {}", "Elapsed", duration(Duration::from_nanos(report.elapsed_nanoseconds)));
 
     write_time_breakdown(&mut output, report);
     write_scheduler_summary(&mut output, report);
@@ -63,12 +59,7 @@ fn write_runtime_artifacts(output: &mut String, report: &CompilationProfileRepor
     let _ = writeln!(output, "\nSelected runtime artifacts");
 
     for artifact in &report.runtime_artifacts {
-        let _ = writeln!(
-            output,
-            "  {:<NAME_WIDTH$} {:>12}",
-            artifact.identity.as_str(),
-            bytes(artifact.bytes)
-        );
+        let _ = writeln!(output, "  {:<NAME_WIDTH$} {:>12}", artifact.identity.as_str(), bytes(artifact.bytes));
     }
 }
 
@@ -87,18 +78,9 @@ pub(crate) fn comparison(comparison: CompilationProfileComparison<'_>) -> String
         after.context.target.as_str()
     );
 
-    let _ = writeln!(
-        output,
-        "{:<LABEL_WIDTH$} {:>12} {:>12} {:>20}",
-        "Measure", "Before", "After", "Change"
-    );
+    let _ = writeln!(output, "{:<LABEL_WIDTH$} {:>12} {:>12} {:>20}", "Measure", "Before", "After", "Change");
 
-    write_duration_change(
-        &mut output,
-        "Elapsed",
-        before.elapsed_nanoseconds,
-        after.elapsed_nanoseconds,
-    );
+    write_duration_change(&mut output, "Elapsed", before.elapsed_nanoseconds, after.elapsed_nanoseconds);
 
     write_duration_change(
         &mut output,
@@ -168,33 +150,21 @@ fn write_time_breakdown(output: &mut String, report: &CompilationProfileReport) 
         output,
         "{:<LABEL_WIDTH$} {}",
         "Summed worker self time",
-        duration(Duration::from_nanos(
-            report.time.same_thread_self_nanoseconds
-        ))
+        duration(Duration::from_nanos(report.time.same_thread_self_nanoseconds))
     );
 
     for (label, nanoseconds) in [
-        (
-            "  Active compiler work",
-            report.time.active_work_nanoseconds,
-        ),
+        ("  Active compiler work", report.time.active_work_nanoseconds),
         ("  Scheduler queue", report.time.scheduler_queue_nanoseconds),
         ("  Dependency wait", report.time.dependency_wait_nanoseconds),
         ("  External tools", report.time.external_work_nanoseconds),
     ] {
         if nanoseconds > 0 {
-            let _ = writeln!(
-                output,
-                "{label:<LABEL_WIDTH$} {}",
-                duration(Duration::from_nanos(nanoseconds))
-            );
+            let _ = writeln!(output, "{label:<LABEL_WIDTH$} {}", duration(Duration::from_nanos(nanoseconds)));
         }
     }
 
-    let _ = writeln!(
-        output,
-        "  Summed across workers and operation totals can overlap through nesting"
-    );
+    let _ = writeln!(output, "  Summed across workers and operation totals can overlap through nesting");
 }
 
 fn write_cache_summary(output: &mut String, summary: CompilationProfileSummary<'_>) {
@@ -233,9 +203,7 @@ fn write_cache_summary(output: &mut String, summary: CompilationProfileSummary<'
 fn write_scheduler_summary(output: &mut String, report: &CompilationProfileReport) {
     let scheduler = &report.scheduler;
 
-    let available = report
-        .elapsed_nanoseconds
-        .saturating_mul(scheduler.worker_budget);
+    let available = report.elapsed_nanoseconds.saturating_mul(scheduler.worker_budget);
 
     let _ = writeln!(
         output,
@@ -248,9 +216,7 @@ fn write_scheduler_summary(output: &mut String, report: &CompilationProfileRepor
     let _ = writeln!(
         output,
         "Query critical path          {}",
-        duration(Duration::from_nanos(
-            scheduler.query_critical_path_nanoseconds
-        ))
+        duration(Duration::from_nanos(scheduler.query_critical_path_nanoseconds))
     );
 
     if scheduler.ready_waves > 0 {
@@ -278,17 +244,13 @@ fn write_scheduling_wave_table(output: &mut String, report: &CompilationProfileR
     );
 
     for class in &report.scheduler.wave_classes {
-        let context =
-            if let Some(descriptor) = class.query_id.and_then(|id| report.query_descriptor(id)) {
-                display_name(&descriptor.name)
-            } else if let Some(descriptor) = class
-                .operation_id
-                .and_then(|id| report.operation_descriptor(id))
-            {
-                display_name(&descriptor.name)
-            } else {
-                "unscoped".to_owned()
-            };
+        let context = if let Some(descriptor) = class.query_id.and_then(|id| report.query_descriptor(id)) {
+            display_name(&descriptor.name)
+        } else if let Some(descriptor) = class.operation_id.and_then(|id| report.operation_descriptor(id)) {
+            display_name(&descriptor.name)
+        } else {
+            "unscoped".to_owned()
+        };
 
         let _ = writeln!(
             output,
@@ -355,19 +317,12 @@ fn write_query_table(output: &mut String, summary: CompilationProfileSummary<'_>
             grouped(statistics.evaluations),
             duration(Duration::from_nanos(statistics.evaluation_nanoseconds)),
             duration(Duration::from_nanos(statistics.evaluation_self_nanoseconds)),
-            duration(Duration::from_nanos(
-                statistics.evaluation_latency.median_upper_bound_nanoseconds
-            )),
-            duration(Duration::from_nanos(
-                statistics.evaluation_latency.p95_upper_bound_nanoseconds
-            ))
+            duration(Duration::from_nanos(statistics.evaluation_latency.median_upper_bound_nanoseconds)),
+            duration(Duration::from_nanos(statistics.evaluation_latency.p95_upper_bound_nanoseconds))
         );
     }
 
-    let _ = writeln!(
-        output,
-        "  Evaluation times are inclusive and can overlap through nesting and parallel work"
-    );
+    let _ = writeln!(output, "  Evaluation times are inclusive and can overlap through nesting and parallel work");
 }
 
 fn write_ready_query_table(output: &mut String, summary: CompilationProfileSummary<'_>) {
@@ -393,9 +348,7 @@ fn write_ready_query_table(output: &mut String, summary: CompilationProfileSumma
             grouped(statistics.cache_hits),
             percentage_ratio(statistics.cache_hits, statistics.requests),
             duration(Duration::from_nanos(statistics.ready_value_nanoseconds)),
-            duration(Duration::from_nanos(
-                statistics.ready_value_maximum_nanoseconds
-            ))
+            duration(Duration::from_nanos(statistics.ready_value_maximum_nanoseconds))
         );
     }
 }
@@ -485,11 +438,7 @@ fn write_operation_changes(output: &mut String, comparison: CompilationProfileCo
 
     let _ = writeln!(output, "\nLargest operation self-time changes");
 
-    let _ = writeln!(
-        output,
-        "  {:<NAME_WIDTH$} {:>12} {:>12} {:>20}",
-        "Operation", "Before", "After", "Change"
-    );
+    let _ = writeln!(output, "  {:<NAME_WIDTH$} {:>12} {:>12} {:>20}", "Operation", "Before", "After", "Change");
 
     for change in changes {
         write_named_duration_change(
@@ -510,11 +459,7 @@ fn write_query_changes(output: &mut String, comparison: CompilationProfileCompar
 
     let _ = writeln!(output, "\nLargest query evaluation self-time changes");
 
-    let _ = writeln!(
-        output,
-        "  {:<NAME_WIDTH$} {:>12} {:>12} {:>20}",
-        "Query", "Before", "After", "Change"
-    );
+    let _ = writeln!(output, "  {:<NAME_WIDTH$} {:>12} {:>12} {:>20}", "Query", "Before", "After", "Change");
 
     for change in changes {
         write_named_duration_change(
@@ -575,17 +520,18 @@ fn duration_change(before: u64, after: u64) -> String {
     }
 
     let magnitude = before.abs_diff(after);
-    let sign = if after >= before { "+" } else { "-" };
+
+    let sign = if after >= before {
+        "+"
+    } else {
+        "-"
+    };
 
     if before == 0 {
         return format!("{sign}{} (new)", duration(Duration::from_nanos(magnitude)));
     }
 
-    format!(
-        "{sign}{} ({sign}{})",
-        duration(Duration::from_nanos(magnitude)),
-        percentage_ratio(magnitude, before)
-    )
+    format!("{sign}{} ({sign}{})", duration(Duration::from_nanos(magnitude)), percentage_ratio(magnitude, before))
 }
 
 fn metric_value(descriptor: &CompilationProfileMetricDescriptor, value: u64) -> String {
@@ -597,10 +543,7 @@ fn metric_value(descriptor: &CompilationProfileMetricDescriptor, value: u64) -> 
 }
 
 fn display_name(canonical: &str) -> String {
-    let name = canonical
-        .strip_prefix("compiler.")
-        .unwrap_or(canonical)
-        .replace(['.', '_'], " ");
+    let name = canonical.strip_prefix("compiler.").unwrap_or(canonical).replace(['.', '_'], " ");
 
     if name.chars().count() <= NAME_WIDTH {
         return name;

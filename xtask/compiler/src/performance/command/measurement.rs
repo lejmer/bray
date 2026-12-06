@@ -3,12 +3,9 @@ use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::Instant;
 
-use super::super::corpus::{
-    CALIBRATION_SAMPLE_COUNT, CALIBRATION_TARGET_NANOSECONDS, ExpectedSideEffects, Workload,
-};
+use super::super::corpus::{CALIBRATION_SAMPLE_COUNT, CALIBRATION_TARGET_NANOSECONDS, ExpectedSideEffects, Workload};
 use super::super::model::{
-    BRAY_EXECUTION_SCOPE, ExecutionStatistics, PROCESS_EXECUTION_SCOPE, PeerLanguage,
-    WorkloadBatching,
+    BRAY_EXECUTION_SCOPE, ExecutionStatistics, PROCESS_EXECUTION_SCOPE, PeerLanguage, WorkloadBatching,
 };
 use super::super::statistics;
 
@@ -80,9 +77,7 @@ pub(super) fn calibrate_inner_iterations(
     calibrated_batch(samples, seed_inner_iterations)
 }
 
-fn require_calibration_implementations(
-    implementations: &[ImplementationTarget<'_>],
-) -> Result<(), String> {
+fn require_calibration_implementations(implementations: &[ImplementationTarget<'_>]) -> Result<(), String> {
     let expected = [
         ImplementationKey::Bray,
         ImplementationKey::Peer(PeerLanguage::Rust),
@@ -91,10 +86,7 @@ fn require_calibration_implementations(
     .into_iter()
     .collect::<BTreeSet<_>>();
 
-    let actual = implementations
-        .iter()
-        .map(|implementation| implementation.key)
-        .collect::<BTreeSet<_>>();
+    let actual = implementations.iter().map(|implementation| implementation.key).collect::<BTreeSet<_>>();
 
     if actual != expected || actual.len() != implementations.len() {
         return Err("batch calibration requires Bray, Rust, and C++ exactly once".to_owned());
@@ -107,9 +99,7 @@ fn calibrated_batch(
     mut samples: BTreeMap<ImplementationKey, Vec<u64>>,
     seed_inner_iterations: NonZeroU64,
 ) -> Result<(NonZeroU64, WorkloadBatching), String> {
-    let bray = samples
-        .remove(&ImplementationKey::Bray)
-        .ok_or_else(|| "calibration omitted Bray".to_owned())?;
+    let bray = samples.remove(&ImplementationKey::Bray).ok_or_else(|| "calibration omitted Bray".to_owned())?;
 
     let rust = samples
         .remove(&ImplementationKey::Peer(PeerLanguage::Rust))
@@ -151,8 +141,8 @@ pub(super) fn execute_interleaved(
     timer_resolution_nanoseconds: u64,
     inner_iterations: NonZeroU64,
 ) -> Result<BTreeMap<ImplementationKey, ImplementationExecution>, String> {
-    let sample_capacity = usize::try_from(samples)
-        .map_err(|_| "sample count cannot be represented by this host".to_owned())?;
+    let sample_capacity =
+        usize::try_from(samples).map_err(|_| "sample count cannot be represented by this host".to_owned())?;
 
     if implementations.is_empty() {
         return Err("performance execution requires at least one implementation".to_owned());
@@ -195,12 +185,7 @@ pub(super) fn execute_interleaved(
         )?;
     }
 
-    summarize_implementations(
-        measured,
-        workload,
-        inner_iterations,
-        timer_resolution_nanoseconds,
-    )
+    summarize_implementations(measured, workload, inner_iterations, timer_resolution_nanoseconds)
 }
 
 fn execute_process_round(
@@ -299,13 +284,7 @@ fn summarize_implementations(
             )
             .ok_or_else(|| "at least one controlled execution sample is required".to_owned())?;
 
-            Ok((
-                key,
-                ImplementationExecution {
-                    process,
-                    controlled,
-                },
-            ))
+            Ok((key, ImplementationExecution { process, controlled }))
         })
         .collect()
 }
@@ -321,10 +300,7 @@ fn validate_timing_artifacts(implementations: &[ImplementationTarget<'_>]) -> Re
 }
 
 fn rotation_start(iteration: u32, implementations: usize, phase_offset: usize) -> usize {
-    usize::try_from(iteration)
-        .unwrap_or(usize::MAX)
-        .wrapping_add(phase_offset)
-        .wrapping_rem(implementations)
+    usize::try_from(iteration).unwrap_or(usize::MAX).wrapping_add(phase_offset).wrapping_rem(implementations)
 }
 
 fn execute_process_sample(
@@ -335,10 +311,9 @@ fn execute_process_sample(
 ) -> Result<u64, String> {
     let started = Instant::now();
 
-    let output =
-        super::super::execution::workload_command(executable, executable, working_directory)
-            .output()
-            .map_err(|error| format!("could not execute {}: {error}", executable.display()))?;
+    let output = super::super::execution::workload_command(executable, executable, working_directory)
+        .output()
+        .map_err(|error| format!("could not execute {}: {error}", executable.display()))?;
 
     let elapsed = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
 
@@ -350,12 +325,7 @@ fn execute_process_sample(
         ));
     }
 
-    super::validate_output(
-        &output,
-        expected_output_sha256,
-        expected_side_effects,
-        working_directory,
-    )?;
+    super::validate_output(&output, expected_output_sha256, expected_side_effects, working_directory)?;
 
     Ok(elapsed)
 }
@@ -366,18 +336,8 @@ mod tests {
 
     #[test]
     fn process_and_controlled_rounds_rotate_language_priority() {
-        assert_eq!(
-            (0..6)
-                .map(|iteration| rotation_start(iteration, 3, 0))
-                .collect::<Vec<_>>(),
-            [0, 1, 2, 0, 1, 2]
-        );
+        assert_eq!((0..6).map(|iteration| rotation_start(iteration, 3, 0)).collect::<Vec<_>>(), [0, 1, 2, 0, 1, 2]);
 
-        assert_eq!(
-            (0..6)
-                .map(|iteration| rotation_start(iteration, 3, 1))
-                .collect::<Vec<_>>(),
-            [1, 2, 0, 1, 2, 0]
-        );
+        assert_eq!((0..6).map(|iteration| rotation_start(iteration, 3, 1)).collect::<Vec<_>>(), [1, 2, 0, 1, 2, 0]);
     }
 }

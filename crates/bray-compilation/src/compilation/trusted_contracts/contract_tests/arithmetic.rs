@@ -1,13 +1,11 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn spare_capacity_bounds_prove_unsigned_sums_without_wrapping_subtraction() {
-    for (ty, bounds, valid) in [
-        ("u8", "initialized <= capacity", true),
-        ("u8", "true", false),
-        ("r64", "initialized <= capacity", false),
-    ] {
+    for (ty, bounds, valid) in
+        [("u8", "initialized <= capacity", true), ("u8", "true", false), ("r64", "initialized <= capacity", false)]
+    {
         let source = format!(
             r#"
             module app;
@@ -84,7 +82,8 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
         ("supplied", split, true),
         ("opaque_stride()", compound, true),
     ] {
-        let source = format!(r"
+        let source = format!(
+            r"
             trusted module app;
 
             struct Owner
@@ -123,28 +122,26 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
 
                 inspect(&owner, stride, capacity);
             }}
-        ");
+        "
+        );
 
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
         bray_testing::assert_error_free(diagnostics, valid, format_args!("source={source_value}, guard={guard}"));
 
-        assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
-            "the negative must reach its ownership requirement: {diagnostics:#?}");
+        assert!(
+            diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven),
+            "the negative must reach its ownership requirement: {diagnostics:#?}"
+        );
     }
 }
 
 #[test]
 fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations() {
-    for (operator, valid) in [
-        ("+", true),
-        ("-", true),
-        ("*", true),
-        ("/", false),
-        ("%", false),
-        ("<<", false),
-    ] {
+    for (operator, valid) in [("+", true), ("-", true), ("*", true), ("/", false), ("%", false), ("<<", false)] {
         for body in [
             format!("return left {operator} right;"),
             format!("let mut value: u64 = left; value {operator}= right; return value;"),
@@ -168,26 +165,39 @@ fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations()
 #[test]
 fn a_factor_of_one_changes_nothing() {
     let unproven = |cases: &[(&str, &str)]| {
-        let functions = cases.iter().enumerate().map(|(index, (left, right))| format!("
+        let functions = cases
+            .iter()
+            .enumerate()
+            .map(|(index, (left, right))| {
+                format!(
+                    "
             func left{index}(value: u32) -> u32
                 when(value < 100) {{ ensures(result == {left}) }}
             {{
                 return {right};
             }}
-        ")).collect::<String>();
+        "
+                )
+            })
+            .collect::<String>();
 
         let compilation = compilation(&format!("module app;\n{functions}"));
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
-            "{diagnostics:#?}");
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
+            "{diagnostics:#?}"
+        );
 
         diagnostics.iter().count()
     };
 
-    let proven = [("1 * value", "value"), ("value * 1", "value"), ("1 * (value + 2)", "value + 2"), ("value", "1 * value")];
+    let proven =
+        [("1 * value", "value"), ("value * 1", "value"), ("1 * (value + 2)", "value + 2"), ("value", "1 * value")];
 
-    for case in proven { assert_eq!(unproven(&[case]), 0, "{case:?}"); }
+    for case in proven {
+        assert_eq!(unproven(&[case]), 0, "{case:?}");
+    }
 
     let rejected = [("2 * value", "value"), ("1 * value", "value + 1")];
 

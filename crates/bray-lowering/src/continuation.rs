@@ -1,8 +1,7 @@
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError,
-    MirCleanupEdge, MirCleanupPhase, MirEdge, MirFrameReference, MirFrameState, MirOperand,
-    MirOperationKind, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
-    MirSuspensionKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
+    MirAsyncOperation, MirBlockId, MirBlockKind, MirCallFailureEdge, MirCapacityError, MirCleanupEdge, MirCleanupPhase,
+    MirEdge, MirFrameReference, MirFrameState, MirOperand, MirOperationKind, MirPlace, MirRuntimeReference,
+    MirSourceAnchor, MirStorageKind, MirSuspensionKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, RuntimeAbiRole};
 use bray_symbols::TypeId;
@@ -26,26 +25,13 @@ pub(crate) fn await_frame(
     cancellation: MirCleanupEdge,
 ) -> Result<Option<MirValueId>, MirCapacityError> {
     // Emitted nodes independently retain the same immutable source provenance.
-    let destination = completion
-        .map(|ty| builder.push_storage(source.clone(), MirStorageKind::Temporary, ty))
-        .transpose()?;
+    let destination =
+        completion.map(|ty| builder.push_storage(source.clone(), MirStorageKind::Temporary, ty)).transpose()?;
 
-    let composition = destination.map_or(
-        bray_ir::MirFrameComposition::Abandon,
-        bray_ir::MirFrameComposition::Completion,
-    );
+    let composition =
+        destination.map_or(bray_ir::MirFrameComposition::Abandon, bray_ir::MirFrameComposition::Completion);
 
-    compose_frame(
-        builder,
-        current,
-        source,
-        parent,
-        frame,
-        composition,
-        state,
-        cancellation,
-        completion,
-    )
+    compose_frame(builder, current, source, parent, frame, composition, state, cancellation, completion)
 }
 
 /// Composes the checked child disposition using the enclosing continuation and collection.
@@ -99,10 +85,7 @@ pub(crate) fn compose_frame(
     let value = builder.push_operation(
         state.entry(),
         source.clone(),
-        MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion {
-            child,
-            completion: destination,
-        }),
+        MirOperationKind::Async(MirAsyncOperation::CommitAwaitedCompletion { child, completion: destination }),
         completion,
     )?;
 
@@ -130,9 +113,7 @@ pub(crate) fn check_call_outcome(
 
     let parameter = value
         .as_ref()
-        .map(|value| {
-            builder.push_block_parameter(completed, source.clone(), builder.operand_type(value))
-        })
+        .map(|value| builder.push_block_parameter(completed, source.clone(), builder.operand_type(value)))
         .transpose()?;
 
     if matches!(builder.last_operation(block).map(|operation| operation.kind()),
@@ -144,10 +125,7 @@ pub(crate) fn check_call_outcome(
             block,
             source.clone(),
             match completed_report {
-                Some(report) => MirTerminatorKind::TakeCallReport {
-                    completed: edge,
-                    report,
-                },
+                Some(report) => MirTerminatorKind::TakeCallReport { completed: edge, report },
                 None => MirTerminatorKind::Goto(edge),
             },
         );
@@ -155,20 +133,19 @@ pub(crate) fn check_call_outcome(
         return Ok((completed, parameter.map(MirOperand::Value)));
     }
 
-    let (panicked, cancelled) =
-        if kind == MirBlockKind::CleanupBroadcast && builder.block_kind(panicked) != kind {
-            let panic_bridge = builder.push_block(source.clone(), kind)?;
+    let (panicked, cancelled) = if kind == MirBlockKind::CleanupBroadcast && builder.block_kind(panicked) != kind {
+        let panic_bridge = builder.push_block(source.clone(), kind)?;
 
-            let cancel_bridge = builder.push_block(source.clone(), kind)?;
+        let cancel_bridge = builder.push_block(source.clone(), kind)?;
 
-            transfer_cleanup(builder, panic_bridge, source, MirEdge::new(panicked, []));
+        transfer_cleanup(builder, panic_bridge, source, MirEdge::new(panicked, []));
 
-            transfer_cleanup(builder, cancel_bridge, source, MirEdge::new(cancelled, []));
+        transfer_cleanup(builder, cancel_bridge, source, MirEdge::new(cancelled, []));
 
-            (panic_bridge, cancel_bridge)
-        } else {
-            (panicked, cancelled)
-        };
+        (panic_bridge, cancel_bridge)
+    } else {
+        (panicked, cancelled)
+    };
 
     builder.set_terminator(
         block,
@@ -194,10 +171,7 @@ pub(crate) fn transfer_cleanup(
     let next = if builder.block_kind(block) == MirBlockKind::CleanupBroadcast
         && builder.block_kind(edge.target()) == MirBlockKind::LifecycleResolution
     {
-        MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(
-            MirCleanupPhase::LifecycleResolution,
-            edge,
-        ))
+        MirTerminatorKind::ContinueCleanup(MirCleanupEdge::new(MirCleanupPhase::LifecycleResolution, edge))
     } else {
         MirTerminatorKind::Goto(edge)
     };
@@ -215,11 +189,7 @@ pub(crate) fn forward_cleanup_edge(
     let mut parameters = Vec::with_capacity(continuation.arguments().len());
 
     for operand in continuation.arguments() {
-        let parameter = builder.push_block_parameter(
-            intermediate,
-            source.clone(),
-            builder.operand_type(operand),
-        )?;
+        let parameter = builder.push_block_parameter(intermediate, source.clone(), builder.operand_type(operand))?;
 
         parameters.push(MirOperand::Value(parameter));
     }

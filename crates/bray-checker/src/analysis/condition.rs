@@ -1,6 +1,4 @@
-use bray_bound_tree::{
-    BoundBlockId, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
-};
+use bray_bound_tree::{BoundBlockId, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind};
 
 use crate::CheckerRequestContext;
 
@@ -37,9 +35,8 @@ where
             let completion = self.build_result_branch(expression, branch, entry, join, depth)?;
 
             if let Some(completion) = completion {
-                let completion = scope.map_or(completion, |scope| {
-                    self.push_scope_exit(completion, scope.into(), branch.into(), None)
-                });
+                let completion = scope
+                    .map_or(completion, |scope| self.push_scope_exit(completion, scope.into(), branch.into(), None));
 
                 self.push_edge(completion, join, AnalysisEdgeKind::Sequential, None);
             }
@@ -71,9 +68,7 @@ where
         condition: BoundExpressionId,
         current: AnalysisBlockId,
     ) -> Option<BoundBlockId> {
-        let bray_bound_tree::BoundExpression::Structured(test) =
-            self.view().expression(condition)?
-        else {
+        let bray_bound_tree::BoundExpression::Structured(test) = self.view().expression(condition)? else {
             return None;
         };
 
@@ -100,8 +95,7 @@ where
         matched: (AnalysisBlockId, AnalysisEdgeKind),
         unmatched: (AnalysisBlockId, AnalysisEdgeKind),
     ) -> Option<()> {
-        if let bray_bound_tree::BoundExpression::Structured(condition) =
-            self.view().expression(id)?
+        if let bray_bound_tree::BoundExpression::Structured(condition) = self.view().expression(id)?
             && condition.kind() == BoundStructuredExpressionKind::Condition
         {
             let operand = *condition.operands().first()?;
@@ -111,8 +105,7 @@ where
             let success = self.condition_result_outcome(id, true, matched);
             let failure = self.condition_result_outcome(id, false, unmatched);
 
-            return self.build_condition(operand, current,
-                (success, matched.1), (failure, unmatched.1));
+            return self.build_condition(operand, current, (success, matched.1), (failure, unmatched.1));
         }
 
         if let bray_bound_tree::BoundExpression::Unary(unary) = self.view().expression(id)?
@@ -125,14 +118,15 @@ where
             let success = self.condition_result_outcome(id, true, matched);
             let failure = self.condition_result_outcome(id, false, unmatched);
 
-            return self.build_condition(operand, current,
-                (failure, unmatched.1), (success, matched.1));
+            return self.build_condition(operand, current, (failure, unmatched.1), (success, matched.1));
         }
 
         if let bray_bound_tree::BoundExpression::Binary(binary) = self.view().expression(id)?
             && matches!(binary.operator(), BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
         {
-            let [left, right] = binary.operands() else { return None; };
+            let [left, right] = binary.operands() else {
+                return None;
+            };
 
             let (left, right) = (*left, *right);
 
@@ -148,11 +142,9 @@ where
             let unmatched = (failure, unmatched.1);
 
             if conjunction {
-                self.build_condition(left, current,
-                    (next, AnalysisEdgeKind::ConditionalTrue), unmatched)?;
+                self.build_condition(left, current, (next, AnalysisEdgeKind::ConditionalTrue), unmatched)?;
             } else {
-                self.build_condition(left, current,
-                    matched, (next, AnalysisEdgeKind::ConditionalFalse))?;
+                self.build_condition(left, current, matched, (next, AnalysisEdgeKind::ConditionalFalse))?;
             }
 
             self.build_condition(right, next, matched, unmatched)?;
@@ -174,10 +166,7 @@ where
             bray_bound_tree::BoundExpression::Structured(expression)
                 if expression.kind() == BoundStructuredExpressionKind::PatternBinding =>
             {
-                Some((
-                    *expression.operands().first()?,
-                    *expression.patterns().first()?,
-                ))
+                Some((*expression.operands().first()?, *expression.patterns().first()?))
             }
             _ => None,
         };
@@ -193,23 +182,22 @@ where
         }
 
         if pattern.is_none()
-            && let Some(value) = self
-                .completion_semantics
-                .and_then(|expressions| expressions.literals().expression(id))
+            && let Some(value) = self.completion_semantics.and_then(|expressions| expressions.literals().expression(id))
         {
             let value = self.request().semantic_values().constant_value_data(value);
 
             if let bray_symbols::ConstantValueKind::Boolean(value) = value.kind() {
-                let (target, kind) = if *value { matched } else { unmatched };
+                let (target, kind) = if *value {
+                    matched
+                } else {
+                    unmatched
+                };
 
                 self.push_edge(
                     current,
                     target,
                     kind,
-                    Some(AnalysisRefinement::Condition {
-                        expression: id,
-                        value: *value,
-                    }),
+                    Some(AnalysisRefinement::Condition { expression: id, value: *value }),
                 );
 
                 return Some(());
@@ -226,20 +214,14 @@ where
             current,
             success,
             matched.1,
-            Some(AnalysisRefinement::Condition {
-                expression: id,
-                value: true,
-            }),
+            Some(AnalysisRefinement::Condition { expression: id, value: true }),
         );
 
         self.push_edge(
             current,
             unmatched.0,
             unmatched.1,
-            Some(AnalysisRefinement::Condition {
-                expression: id,
-                value: false,
-            }),
+            Some(AnalysisRefinement::Condition { expression: id, value: false }),
         );
 
         if let Some((_, pattern)) = pattern
@@ -261,8 +243,7 @@ where
         let outcome = self.push_block();
         let completed = self.push_block();
 
-        self.push_edge(outcome, completed, destination.1,
-            Some(AnalysisRefinement::Condition { expression, value }));
+        self.push_edge(outcome, completed, destination.1, Some(AnalysisRefinement::Condition { expression, value }));
 
         self.push_result(completed, expression, AnalysisResultPhase::Completion);
         self.push_edge(completed, destination.0, AnalysisEdgeKind::Sequential, None);

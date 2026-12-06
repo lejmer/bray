@@ -1,14 +1,14 @@
 use bray_bound_tree::{
-    BoundCallableBody, BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder,
-    BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
+    BoundCallableBody, BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder, BoundUnit, BoundUnitId,
+    BoundUnitKey, BoundUnitRoot,
 };
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
 use bray_parser::parse_source_unit;
 use bray_source::TextSize;
 use bray_symbols::{
-    LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole,
-    LocalSymbolSnapshot, LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SymbolKey,
-    SymbolKind, SymbolOrdinal, SymbolQueryKind, SymbolRootKey, SynthesizedSymbolKey,
+    LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshot,
+    LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SymbolKey, SymbolKind, SymbolOrdinal, SymbolQueryKind,
+    SymbolRootKey, SynthesizedSymbolKey,
 };
 
 use crate::test_source_snapshot;
@@ -72,13 +72,7 @@ fn test_expression_unit(
     let mut tree = BoundTreeBuilder::new(BoundUnitId::new(unit));
     let root = build(&mut tree, origin);
 
-    BoundUnit::new(
-        key,
-        tree.finish(),
-        local_symbols,
-        [],
-        BoundUnitRoot::Expression(root),
-    )
+    BoundUnit::new(key, tree.finish(), local_symbols, [], BoundUnitRoot::Expression(root))
 }
 
 fn callable_unit_identity(unit: u32, declaration: u32) -> (BoundUnitKey, LocalSymbolSnapshot) {
@@ -100,14 +94,9 @@ fn runtime_default_unit_identity(unit: u32) -> (BoundUnitKey, LocalSymbolSnapsho
 
     let callable = source_declaration(SymbolKind::Function, 0);
 
-    let parameter = SymbolKey::synthesized(SynthesizedSymbolKey::callable_parameter(
-        callable,
-        SymbolOrdinal::new(0),
-    ));
+    let parameter = SymbolKey::synthesized(SynthesizedSymbolKey::callable_parameter(callable, SymbolOrdinal::new(0)));
 
-    let owner = SymbolKey::synthesized(SynthesizedSymbolKey::callable_parameter_default_provider(
-        parameter,
-    ));
+    let owner = SymbolKey::synthesized(SynthesizedSymbolKey::callable_parameter_default_provider(parameter));
 
     let Some(key) = BoundUnitKey::runtime_default(owner.clone(), source) else {
         panic!("default provider must support a runtime-default unit");
@@ -173,8 +162,7 @@ fn source_declaration(kind: SymbolKind, declaration: u32) -> SymbolKey {
 
     let module = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-    let Some(owner) = SymbolKey::source_declaration(module, kind, DeclarationId::new(declaration))
-    else {
+    let Some(owner) = SymbolKey::source_declaration(module, kind, DeclarationId::new(declaration)) else {
         panic!("test symbol kind must support source declarations");
     };
 

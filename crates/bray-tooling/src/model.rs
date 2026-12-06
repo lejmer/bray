@@ -47,18 +47,12 @@ pub struct InspectionTarget {
 impl InspectionTarget {
     /// Creates a target covering every independently checked unit in one source.
     pub const fn source(source_id: u32) -> Self {
-        Self {
-            source_id,
-            position: None,
-        }
+        Self { source_id, position: None }
     }
 
     /// Creates a target for the innermost unit covering one UTF-8 byte offset.
     pub const fn at(source_id: u32, position: TextSize) -> Self {
-        Self {
-            source_id,
-            position: Some(position),
-        }
+        Self { source_id, position: Some(position) }
     }
 
     /// Returns the raw loaded-source identity.

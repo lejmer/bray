@@ -1,11 +1,9 @@
-use std::sync::Arc;
 use super::Source;
+use super::model::{AddressValue, Contents, Place, Retirement, State, Target, Transfer, ValueBinding};
 use super::references::{storage_subtree, take_subtree};
-use super::model::{Place, AddressValue, Contents, Retirement, State, Target, Transfer, ValueBinding};
-use bray_bound_tree::{
-    BoundExecutionSite, BoundExpressionId, MemoryOperationStatus, MemoryReadKind, StorageDischarge,
-};
+use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, MemoryOperationStatus, MemoryReadKind, StorageDischarge};
 use bray_symbols::TypeId;
+use std::sync::Arc;
 
 impl State {
     pub(in crate::analysis::storage_flow) fn observe_effect_types(
@@ -14,10 +12,12 @@ impl State {
         occurrence: Option<BoundExecutionSite>,
     ) {
         for effect in effects {
-            if let super::Effect::Mutation { address: Some(target), kind: bray_symbols::DependencyMutationKind::Replace(ty), .. } = effect
-                && target
-                    .projections()
-                    .contains(&bray_bound_tree::StorageProjection::OwnedTarget)
+            if let super::Effect::Mutation {
+                address: Some(target),
+                kind: bray_symbols::DependencyMutationKind::Replace(ty),
+                ..
+            } = effect
+                && target.projections().contains(&bray_bound_tree::StorageProjection::OwnedTarget)
             {
                 // A checked owning-region write retains its backing element type,
                 // without establishing initialized contents or retyping known storage.
@@ -43,14 +43,20 @@ impl State {
 
     #[cfg(test)]
     pub(in crate::analysis::storage_flow) fn write_target(
-        &mut self, target: Target, ty: TypeId, origin: BoundExpressionId,
+        &mut self,
+        target: Target,
+        ty: TypeId,
+        origin: BoundExpressionId,
         invalidation: Option<&bray_bound_tree::StorageInvalidation>,
     ) {
         self.write_locations(&AddressValue::one(target), ty, origin, invalidation);
     }
 
     pub(in crate::analysis::storage_flow) fn write_locations(
-        &mut self, address: &AddressValue, ty: TypeId, origin: BoundExpressionId,
+        &mut self,
+        address: &AddressValue,
+        ty: TypeId,
+        origin: BoundExpressionId,
         invalidation: Option<&bray_bound_tree::StorageInvalidation>,
     ) {
         if self.tracks_locations(address) {
@@ -61,8 +67,7 @@ impl State {
     fn tracks_locations(&self, address: &AddressValue) -> bool {
         // Logical-only admission must retain already prepared reference values. Keep
         // every alternative when physical tracking is needed, so weak writes stay weak.
-        address.targets.iter().any(|target| target.storage_path().is_none()
-            || self.has_addressed_storage(target))
+        address.targets.iter().any(|target| target.storage_path().is_none() || self.has_addressed_storage(target))
     }
 
     #[cfg(test)]
@@ -134,11 +139,7 @@ impl State {
             let mut incoming = ValueBinding::from(AddressValue::unknown());
 
             if let (Some(source), Some(destination)) = (source.as_ref(), affected.first()) {
-                for value in self
-                    .capture_source(source, destination)
-                    .values
-                    .into_values()
-                {
+                for value in self.capture_source(source, destination).values.into_values() {
                     incoming.merge(&value);
                 }
             }
@@ -189,23 +190,22 @@ impl State {
 
             value.completeness.lose_completeness();
 
-            Arc::make_mut(&mut self.values).entry(slot).and_modify(|previous| { previous.merge(&value); }).or_insert(value);
+            Arc::make_mut(&mut self.values)
+                .entry(slot)
+                .and_modify(|previous| {
+                    previous.merge(&value);
+                })
+                .or_insert(value);
         }
 
         for (slot, mut contents) in transfer.payloads {
             contents.clear_initialization();
 
-            self.contents
-                .entry(slot.clone())
-                .or_default()
-                .merge(&contents, &slot);
+            self.contents.entry(slot.clone()).or_default().merge(&contents, &slot);
         }
 
         for (reference, bounds) in transfer.returned_inputs {
-            self.returned_inputs
-                .entry(reference)
-                .or_default()
-                .merge(&bounds);
+            self.returned_inputs.entry(reference).or_default().merge(&bounds);
         }
     }
 
@@ -257,10 +257,7 @@ impl State {
         // Retired bounds stay in their historical epoch. This completion publishes
         // only the regions of the newly produced reference.
         for (reference, bounds) in transfer.returned_inputs {
-            self.returned_inputs
-                .entry(reference)
-                .or_default()
-                .merge(&bounds);
+            self.returned_inputs.entry(reference).or_default().merge(&bounds);
         }
 
         if !transfer.cell_changes.is_empty() {
@@ -268,13 +265,15 @@ impl State {
 
             self.apply_cell_changes(transfer.cell_changes, occurrence);
         }
-
     }
 
     fn retire_value_producers(&mut self, transfer: &mut Transfer, occurrence: Option<BoundExecutionSite>) -> bool {
-        let producers = transfer.payloads.keys()
+        let producers = transfer
+            .payloads
+            .keys()
             .filter(|target| target.is_staged() && target.projections().is_empty())
-            .map(|target| target.clone().commit_producer()).collect::<Vec<_>>();
+            .map(|target| target.clone().commit_producer())
+            .collect::<Vec<_>>();
 
         for producer in &producers {
             if let Some(occurrence) = occurrence {
@@ -343,8 +342,7 @@ impl State {
                 contents.record_write(ty);
 
                 Arc::make_mut(&mut self.values).remove(&target);
-            } else if !invalidation
-                .is_some_and(|invalidation| Self::stable_reference_slot(&target, invalidation))
+            } else if !invalidation.is_some_and(|invalidation| Self::stable_reference_slot(&target, invalidation))
                 && let Some(stored) = Arc::make_mut(&mut self.values).get_mut(&target)
             {
                 for references in stored.references_mut() {
@@ -452,9 +450,7 @@ impl State {
             // Actual pointer slots retain their captured reference uncertainty below.
             transfer.values.entry(destination).or_default();
 
-            if !references.has_values()
-                || references.targets.iter().any(|target| !target.is_exact())
-            {
+            if !references.has_values() || references.targets.iter().any(|target| !target.is_exact()) {
                 for value in transfer.values.values_mut() {
                     for references in value.references_mut() {
                         references.forget_value();
@@ -507,11 +503,7 @@ impl State {
     }
 
     #[cfg(test)]
-    pub(in crate::analysis::storage_flow) fn consume(
-        &mut self,
-        slot: &Target,
-        ty: TypeId,
-    ) -> MemoryOperationStatus {
+    pub(in crate::analysis::storage_flow) fn consume(&mut self, slot: &Target, ty: TypeId) -> MemoryOperationStatus {
         if self.invalidated(slot) {
             return MemoryOperationStatus::InvalidatedAllocation;
         }
@@ -556,7 +548,8 @@ impl State {
 
         for target in &self.affected_targets(references) {
             if let Some(contents) = self.contents.get_mut(target) {
-                if preserve_evaluated && exact
+                if preserve_evaluated
+                    && exact
                     && references.targets.iter().any(|source| {
                         source.contains_storage(target)
                             && target.projections()[source.projections().len()..]
@@ -572,12 +565,7 @@ impl State {
                 // Consumption ends initialized ownership, not the evaluated value's identity.
                 // Normal value transfer still needs its reference fields before slot retirement.
 
-                if exact
-                    && references
-                        .targets
-                        .iter()
-                        .any(|source| source.contains_storage(target))
-                {
+                if exact && references.targets.iter().any(|source| source.contains_storage(target)) {
                     if references.targets.contains(target) {
                         contents.record_consumption(ty);
                     } else {
@@ -655,7 +643,9 @@ impl State {
         MemoryOperationStatus::Valid
     }
 
-    pub(in crate::analysis::storage_flow::memory) fn retire_backing(&mut self, target: Target,
+    pub(in crate::analysis::storage_flow::memory) fn retire_backing(
+        &mut self,
+        target: Target,
         origin: BoundExecutionSite,
     ) {
         self.contents.entry(target.clone()).or_default().retire(origin);
@@ -680,12 +670,8 @@ impl State {
             .collect()
     }
 
-    fn outstanding_storage<'a>(
-        &'a self,
-        targets: &'a [Target],
-    ) -> impl Iterator<Item = &'a Contents> + 'a {
-        targets.iter().filter_map(|target| self.contents.get(target))
-            .filter(|contents| !contents.pending.is_empty())
+    fn outstanding_storage<'a>(&'a self, targets: &'a [Target]) -> impl Iterator<Item = &'a Contents> + 'a {
+        targets.iter().filter_map(|target| self.contents.get(target)).filter(|contents| !contents.pending.is_empty())
     }
 
     pub(in crate::analysis::storage_flow) fn retirement_discharges<'a>(
@@ -694,8 +680,12 @@ impl State {
         occurrence: Option<BoundExecutionSite>,
     ) -> impl Iterator<Item = StorageDischarge> + 'a {
         self.retirement_payloads(target, occurrence).iter().flat_map(move |(cell, contents)| {
-            contents.consumed_types().filter(move |_| cell.is_exact()
-                && self.target_relationship(target, cell) != bray_bound_tree::StorageRelationship::Disjoint)
+            contents
+                .consumed_types()
+                .filter(move |_| {
+                    cell.is_exact()
+                        && self.target_relationship(target, cell) != bray_bound_tree::StorageRelationship::Disjoint
+                })
                 .map(move |ty| StorageDischarge { cell: cell.clone(), ty })
         })
     }
@@ -707,31 +697,43 @@ impl State {
         discharged: &[StorageDischarge],
         occurrence: Option<BoundExecutionSite>,
     ) -> Option<Vec<BoundExpressionId>> {
-        let mut outstanding = self.retirement_payloads(target, occurrence).iter().filter(|(candidate, contents)| {
-            !contents.pending.is_empty()
-                && self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
-        }).flat_map(|(candidate, contents)| {
-            contents.pending.iter().filter(move |(ty, _)| {
-                !(candidate.is_exact() && discharged.iter().any(|duty| {
-                    // The routed discharge is the typed transfer evidence. The
-                    // source cell may already have been retired in this state.
-                    if &duty.cell == candidate {
-                        duty.ty == **ty
-                    } else {
-                        duty.cell.contains_storage(candidate)
-                    }
-                }))
-            }).map(|(_, origins)| origins)
-        }).peekable();
+        let mut outstanding = self
+            .retirement_payloads(target, occurrence)
+            .iter()
+            .filter(|(candidate, contents)| {
+                !contents.pending.is_empty()
+                    && self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
+            })
+            .flat_map(|(candidate, contents)| {
+                contents
+                    .pending
+                    .iter()
+                    .filter(move |(ty, _)| {
+                        !(candidate.is_exact()
+                            && discharged.iter().any(|duty| {
+                                // The routed discharge is the typed transfer evidence. The
+                                // source cell may already have been retired in this state.
+                                if &duty.cell == candidate {
+                                    duty.ty == **ty
+                                } else {
+                                    duty.cell.contains_storage(candidate)
+                                }
+                            }))
+                    })
+                    .map(|(_, origins)| origins)
+            })
+            .peekable();
 
         outstanding.peek()?;
 
         Some(outstanding.flatten().copied().collect())
     }
 
-    fn retirement_payloads(&self, target: &Target, occurrence: Option<BoundExecutionSite>)
-        -> &std::collections::BTreeMap<Target, Contents>
-    {
+    fn retirement_payloads(
+        &self,
+        target: &Target,
+        occurrence: Option<BoundExecutionSite>,
+    ) -> &std::collections::BTreeMap<Target, Contents> {
         if target.is_staged() {
             let occurrence = occurrence.expect("a private retirement retains its producing operation");
 
@@ -743,6 +745,5 @@ impl State {
 }
 
 fn captured_address(pointer: Option<&ValueBinding>) -> AddressValue {
-    pointer.and_then(ValueBinding::captured_reference)
-        .unwrap_or_else(AddressValue::unknown)
+    pointer.and_then(ValueBinding::captured_reference).unwrap_or_else(AddressValue::unknown)
 }

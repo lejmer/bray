@@ -1,8 +1,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use bray_runtime_abi::{
-    NativeActivationInvocation, NativeActivationOperation, NativeFrameProgress,
-    NativeFrameProgressKind, NativeReportRecords,
+    NativeActivationInvocation, NativeActivationOperation, NativeFrameProgress, NativeFrameProgressKind,
+    NativeReportRecords,
 };
 
 use crate::{RuntimePanic, outgoing::OutgoingRecords};
@@ -21,9 +21,7 @@ pub(in crate::native) fn invoke(
         RuntimePanic::record(&mut report, payload, outgoing);
 
         *destination = NativeFrameProgress::panicked(
-            report
-                .expect("a caught native unwind supplies its owned report")
-                .into_native(),
+            report.expect("a caught native unwind supplies its owned report").into_native(),
         );
     }
 
@@ -69,9 +67,7 @@ pub extern "C" fn bray_runtime_activation_callback_admission(
 extern "C" fn bray_runtime_activation_callback(invocation: &mut NativeActivationInvocation<'_>) {
     let execution = invocation.execution;
 
-    if invocation.operation.is_resumable()
-        || crate::context::current_task_execution_lane().is_some()
-    {
+    if invocation.operation.is_resumable() || crate::context::current_task_execution_lane().is_some() {
         super::execution::with_execution(execution, || invoke_producer(invocation));
     } else {
         invoke_producer(invocation);
@@ -104,9 +100,7 @@ pub(in crate::native) fn invoke_producer(invocation: &mut NativeActivationInvoca
         NativeActivationOperation::Resume => (descriptor.resume)(destination, context),
         NativeActivationOperation::Cancel => (descriptor.cancel)(destination, context),
         NativeActivationOperation::Broadcast => (descriptor.broadcast)(destination, context),
-        NativeActivationOperation::Resolve(exit) => {
-            (descriptor.resolve)(destination, context, exit)
-        }
+        NativeActivationOperation::Resolve(exit) => (descriptor.resolve)(destination, context, exit),
         NativeActivationOperation::Move(address) => (descriptor.move_completion)(context, address),
         NativeActivationOperation::Destroy => (descriptor.destroy)(context),
     });
@@ -126,10 +120,9 @@ mod tests {
 
     use crate::{RuntimePanic, outgoing::OutgoingRecords};
     use bray_runtime_abi::{
-        NativeActivationDescriptor, NativeActivationInvocation, NativeActivationOperation,
-        NativeCleanupStorageShape, NativeFrameAffinity, NativeFrameExit, NativeFrameProgress,
-        NativeFrameProgressKind, NativeFrameState, NativeLaneRequirements, NativeReportRecords,
-        NativeRuntimeStatus,
+        NativeActivationDescriptor, NativeActivationInvocation, NativeActivationOperation, NativeCleanupStorageShape,
+        NativeFrameAffinity, NativeFrameExit, NativeFrameProgress, NativeFrameProgressKind, NativeFrameState,
+        NativeLaneRequirements, NativeReportRecords, NativeRuntimeStatus,
     };
 
     thread_local! {
@@ -163,9 +156,7 @@ mod tests {
                 super::super::execution::with_execution(&nested, || {
                     assert_eq!(
                         crate::current_task_execution_context()
-                            .expect(
-                                "fixture `crate::current_task_execution_context` call must succeed"
-                            )
+                            .expect("fixture `crate::current_task_execution_context` call must succeed")
                             .state()
                             .raw(),
                         8
@@ -200,14 +191,8 @@ mod tests {
             CALLS.with_borrow_mut(|calls| calls.push((2, context, 0)));
         }
 
-        extern "C-unwind" fn resolve(
-            destination: &mut NativeFrameProgress,
-            context: usize,
-            exit: NativeFrameExit,
-        ) {
-            CALLS.with_borrow_mut(|calls| {
-                calls.push((3, context, usize::from(exit == NativeFrameExit::PANICKED)))
-            });
+        extern "C-unwind" fn resolve(destination: &mut NativeFrameProgress, context: usize, exit: NativeFrameExit) {
+            CALLS.with_borrow_mut(|calls| calls.push((3, context, usize::from(exit == NativeFrameExit::PANICKED))));
 
             if exit != NativeFrameExit::RETAINED_DESTRUCTION
                 && exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL
@@ -256,10 +241,7 @@ mod tests {
         if std::env::var_os(INVALID_CONTEXT).is_some() {
             let mut records = NativeReportRecords::default();
 
-            assert_eq!(
-                super::bray_runtime_activation_callback_admission(4, &mut records),
-                0
-            );
+            assert_eq!(super::bray_runtime_activation_callback_admission(4, &mut records), 0);
 
             let mut progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
 
@@ -283,8 +265,7 @@ mod tests {
 
         let _isolation = crate::native::test_runtime_isolation();
 
-        let thread = crate::bootstrap::RuntimeThreadScope::enter()
-            .expect("fixture execution scope must admit entry");
+        let thread = crate::bootstrap::RuntimeThreadScope::enter().expect("fixture execution scope must admit entry");
 
         let task = crate::TaskControlBlock::start(
             crate::test_support::admit_task(),
@@ -301,12 +282,9 @@ mod tests {
         )
         .expect("scheduler backing must be admitted");
 
-        let registration =
-            crate::test_support::register_task(&scheduler, &task, thread.runtime().id());
+        let registration = crate::test_support::register_task(&scheduler, &task, thread.runtime().id());
 
-        let lane = registration
-            .lane()
-            .expect("fixture `lane` call must succeed");
+        let lane = registration.lane().expect("fixture `lane` call must succeed");
 
         let native_context = crate::TaskExecutionContext::new(
             task.id(),
@@ -330,8 +308,7 @@ mod tests {
                 NativeActivationOperation::Move(37),
                 NativeActivationOperation::Destroy,
             ] {
-                let mut progress =
-                    NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
+                let mut progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
 
                 super::bray_runtime_activation_callback(&mut NativeActivationInvocation {
                     admission: 0,
@@ -369,17 +346,7 @@ mod tests {
         );
 
         CALLS.with_borrow(|calls| {
-            assert_eq!(
-                calls.as_slice(),
-                [
-                    (0, 17, 0),
-                    (1, 17, 0),
-                    (2, 17, 0),
-                    (3, 17, 1),
-                    (4, 17, 37),
-                    (5, 17, 0)
-                ]
-            )
+            assert_eq!(calls.as_slice(), [(0, 17, 0), (1, 17, 0), (2, 17, 0), (3, 17, 1), (4, 17, 37), (5, 17, 0)])
         });
 
         assert_eq!((records.head, records.tail, records.count), (0, 0, 0));
@@ -411,10 +378,7 @@ mod tests {
         }
 
         CALLS.with_borrow(|calls| {
-            assert_eq!(
-                calls.as_slice(),
-                [(2, 17, 0), (3, 17, 0), (3, 17, 0), (3, 17, 0), (4, 17, 37), (5, 17, 0)]
-            );
+            assert_eq!(calls.as_slice(), [(2, 17, 0), (3, 17, 0), (3, 17, 0), (3, 17, 0), (4, 17, 37), (5, 17, 0)]);
         });
 
         assert_eq!((records.head, records.tail, records.count), (0, 0, 0));

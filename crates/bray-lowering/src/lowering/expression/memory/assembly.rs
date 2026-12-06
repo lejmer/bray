@@ -1,11 +1,10 @@
 use bray_bound_tree::{
-    BoundCallResult, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind,
-    CheckedMemoryOperationKind, InlineAssemblyContract,
+    BoundCallResult, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedMemoryOperationKind,
+    InlineAssemblyContract,
 };
 use bray_ir::{
-    MirAggregate, MirAggregateKind, MirBlockId, MirBlockKind, MirCall, MirCallTarget,
-    MirCallableReference, MirInlineAssemblyTerminator, MirOperand, MirOperationKind,
-    MirSourceAnchor, MirTerminatorKind,
+    MirAggregate, MirAggregateKind, MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference,
+    MirInlineAssemblyTerminator, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -43,30 +42,18 @@ impl Lowerer<'_> {
         };
 
         let [inputs] = operands else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
         };
 
         let labels = labels.unwrap_or_else(|| {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            )
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
         });
 
         let alternates = self.inline_assembly_alternates(expression, source, labels)?;
 
-        let normal = self
-            .builder
-            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let normal = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let output = self.builder.push_block_parameter(
-            normal,
-            Self::retained_source(source),
-            *output_type,
-        )?;
+        let output = self.builder.push_block_parameter(normal, Self::retained_source(source), *output_type)?;
 
         self.set_terminator(
             current,
@@ -84,11 +71,7 @@ impl Lowerer<'_> {
             ))),
         )?;
 
-        Ok(Some(LoweredExpression::continuing(
-            normal,
-            Some(MirOperand::Value(output)),
-            source.clone(),
-        )))
+        Ok(Some(LoweredExpression::continuing(normal, Some(MirOperand::Value(output)), source.clone())))
     }
 
     pub(super) fn lower_inline_assembly_inputs(
@@ -97,30 +80,17 @@ impl Lowerer<'_> {
         mut current: MirBlockId,
         contract: InlineAssemblyContract,
     ) -> Result<LoweredExpression, LoweringError> {
-        let Some(BoundExpression::Structured(tuple)) =
-            self.input.unit().view().expression(expression)
-        else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+        let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
         };
 
         if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
         }
 
         let mut runtime = contract
             .operands()
-            .filter_map(|operand| {
-                operand
-                    .runtime_input()
-                    .zip(operand.input())
-                    .map(|pair| (pair, operand.ty()))
-            })
+            .filter_map(|operand| operand.runtime_input().zip(operand.input()).map(|pair| (pair, operand.ty())))
             .collect::<Vec<_>>();
 
         runtime.sort_unstable_by_key(|((runtime, _), _)| *runtime);
@@ -129,17 +99,11 @@ impl Lowerer<'_> {
 
         for ((runtime_ordinal, source_ordinal), _) in runtime {
             if usize::from(runtime_ordinal) != operands.len() {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = expression
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
             }
 
             let Some(element) = tuple.operands().get(usize::from(source_ordinal)).copied() else {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = expression
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
             };
 
             let lowered = self.lower_expression(element, current)?;
@@ -150,10 +114,7 @@ impl Lowerer<'_> {
             };
 
             let Some(value) = lowered.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = element
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = element);
             };
 
             current = continuation;
@@ -179,20 +140,12 @@ impl Lowerer<'_> {
         expression: BoundExpressionId,
         mut current: MirBlockId,
     ) -> Result<(MirBlockId, Vec<InlineAssemblyLabel>), LoweringError> {
-        let Some(BoundExpression::Structured(tuple)) =
-            self.input.unit().view().expression(expression)
-        else {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+        let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
         };
 
         if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            );
+            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
         }
 
         let elements = tuple.operands().to_vec();
@@ -205,25 +158,16 @@ impl Lowerer<'_> {
             let lowered = self.materialize_for_later_evaluation(element, lowered)?;
 
             let Some(continuation) = lowered.block else {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = element
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = element);
             };
 
             let Some(callable) = lowered.value else {
-                panic!(
-                    "lowering contract violation: MissingOperationResult {value:?}",
-                    value = element
-                );
+                panic!("lowering contract violation: MissingOperationResult {value:?}", value = element);
             };
 
             current = continuation;
 
-            labels.push(InlineAssemblyLabel {
-                callable,
-                ty: self.expression_type(element),
-            });
+            labels.push(InlineAssemblyLabel { callable, ty: self.expression_type(element) });
         }
 
         Ok((current, labels))
@@ -241,21 +185,13 @@ impl Lowerer<'_> {
             let data = self.input.semantic_values().type_data(label.ty);
 
             let TypeData::Callable(callable) = data else {
-                panic!(
-                    "lowering contract violation: MissingSemanticSelection {value:?}",
-                    value = expression
-                );
+                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
             };
 
-            let alternate = self
-                .builder
-                .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+            let alternate = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
             let call = MirCall::selected(
-                MirCallTarget::Indirect {
-                    callee: label.callable,
-                    abi: callable.abi(),
-                },
+                MirCallTarget::Indirect { callee: label.callable, abi: callable.abi() },
                 BoundCallResult::Immediate(callable.result()),
                 [],
                 // The trampoline call owns the callable type's immutable phase snapshot.
@@ -266,19 +202,10 @@ impl Lowerer<'_> {
                 [],
             );
 
-            let (completed, _) = self.push_checked_call(
-                expression,
-                alternate,
-                Self::retained_source(source),
-                call,
-                callable.result(),
-            )?;
+            let (completed, _) =
+                self.push_checked_call(expression, alternate, Self::retained_source(source), call, callable.result())?;
 
-            self.set_terminator(
-                completed,
-                Self::retained_source(source),
-                MirTerminatorKind::Unreachable,
-            )?;
+            self.set_terminator(completed, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
             alternates.push(alternate);
         }
@@ -292,11 +219,7 @@ impl Lowerer<'_> {
     ) -> Result<TypeId, LoweringError> {
         let mut runtime = contract
             .operands()
-            .filter_map(|operand| {
-                operand
-                    .runtime_input()
-                    .map(|ordinal| (ordinal, operand.ty()))
-            })
+            .filter_map(|operand| operand.runtime_input().map(|ordinal| (ordinal, operand.ty())))
             .collect::<Vec<_>>();
 
         runtime.sort_unstable_by_key(|(ordinal, _)| *ordinal);
@@ -311,13 +234,7 @@ impl Lowerer<'_> {
 pub(super) fn lower_inline_assembly_contract(
     kind: &CheckedMemoryOperationKind,
 ) -> (CheckedMemoryOperationKind, Vec<MirCallableReference>) {
-    let CheckedMemoryOperationKind::InlineAssembly {
-        inputs,
-        output,
-        labels,
-        contract,
-    } = kind
-    else {
+    let CheckedMemoryOperationKind::InlineAssembly { inputs, output, labels, contract } = kind else {
         return (kind.clone(), Vec::new());
     };
 

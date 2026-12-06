@@ -12,8 +12,7 @@ pub(super) fn convert_scalar(
     match value {
         ConstantValueKind::Integer(value) => {
             if let Some(representation) = target.integer_representation() {
-                if !super::integer::fits_integer_representation(value, representation, target_width)
-                {
+                if !super::integer::fits_integer_representation(value, representation, target_width) {
                     return Err(ConstantOperationError::NotRepresentable);
                 }
 
@@ -23,9 +22,7 @@ pub(super) fn convert_scalar(
 
             integer_to_real(value, target).map(ConstantValueKind::Real)
         }
-        ConstantValueKind::Real(value)
-            if target.numeric_kind() == Some(NumericRepresentationKind::Real) =>
-        {
+        ConstantValueKind::Real(value) if target.numeric_kind() == Some(NumericRepresentationKind::Real) => {
             convert_real(*value, target).map(ConstantValueKind::Real)
         }
         ConstantValueKind::Complex { real, imaginary }
@@ -52,10 +49,7 @@ pub(super) fn complex_from_components(
 
     match (real.kind(), imaginary.kind()) {
         (ConstantValueKind::Real(real), ConstantValueKind::Real(imaginary)) => {
-            Some(ConstantValueKind::Complex {
-                real: *real,
-                imaginary: *imaginary,
-            })
+            Some(ConstantValueKind::Complex { real: *real, imaginary: *imaginary })
         }
         _ => None,
     }
@@ -76,8 +70,7 @@ mod tests {
     fn conversion_observes_the_target_only_for_target_sized_integers() {
         let observations = Cell::new(0);
 
-        let value =
-            ConstantValueKind::Integer(IntegerConstant::new(IntegerSign::NonNegative, [0xff]));
+        let value = ConstantValueKind::Integer(IntegerConstant::new(IntegerSign::NonNegative, [0xff]));
 
         let fixed = convert_scalar(&value, RepresentationRole::ScalarU16, || {
             observations.set(observations.get() + 1);
@@ -88,10 +81,7 @@ mod tests {
         assert!(fixed.is_ok());
         assert_eq!(observations.get(), 0);
 
-        let too_wide = ConstantValueKind::Integer(IntegerConstant::new(
-            IntegerSign::NonNegative,
-            [1, 0, 0, 0, 0],
-        ));
+        let too_wide = ConstantValueKind::Integer(IntegerConstant::new(IntegerSign::NonNegative, [1, 0, 0, 0, 0]));
 
         let target_sized = convert_scalar(&too_wide, RepresentationRole::ScalarUsize, || {
             observations.set(observations.get() + 1);

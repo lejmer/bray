@@ -4,18 +4,15 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{BackendArtifactKind, CodegenSpecialization, CodegenSymbolKey, CodegenUnitKey};
-use bray_emitter::{
-    ArtifactKind, ArtifactRole, EmissionPlan, LinkStaging, LinkStagingError, StagedArtifact,
-};
+use bray_emitter::{ArtifactKind, ArtifactRole, EmissionPlan, LinkStaging, LinkStagingError, StagedArtifact};
 use bray_linker::{LinkInputMode, LinkInputProvenance, LinkInputSource, LinkInputSpec};
 use bray_native_artifact::{
-    NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind,
-    NativeUnitSummary,
+    NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
 };
 use bray_package_interface::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceArtifact,
-    InterfaceNativeBinding, InterfaceValidationLimits, PackageImplementationArtifact,
-    PackageImplementationSpecializationKey, PackageInterfaceExportBundle,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceArtifact, InterfaceNativeBinding,
+    InterfaceValidationLimits, PackageImplementationArtifact, PackageImplementationSpecializationKey,
+    PackageInterfaceExportBundle,
 };
 use bray_symbols::{NativeSymbolIdentity, SymbolKeyData};
 use bray_target::NativeTarget;
@@ -58,16 +55,12 @@ pub(super) fn stage_selected_native_inputs(
                 LinkInputMode::Ordinary,
             )
             .map_err(|error| {
-                ProductEmissionErrorKind::LinkPlan(
-                    bray_emitter::LinkPlanConstructionError::InvalidInput(error),
-                )
+                ProductEmissionErrorKind::LinkPlan(bray_emitter::LinkPlanConstructionError::InvalidInput(error))
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let native_links = selected
-        .iter()
-        .flat_map(|unit| unit.native_links.iter().cloned());
+    let native_links = selected.iter().flat_map(|unit| unit.native_links.iter().cloned());
 
     Ok(imported.into_iter().chain(native_links).collect())
 }
@@ -108,21 +101,15 @@ pub(super) fn package_native_implementation(
     let mut payloads = Vec::new();
     let mut unit_digests = BTreeMap::new();
 
-    let wants_bitcode = plan
-        .request()
-        .artifact(ArtifactKind::PackageNativeImplementation)
-        .is_some();
+    let wants_bitcode = plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_some();
 
     let mut bitcode_units = Vec::new();
     let mut bitcode_payloads = Vec::new();
     let mut bitcode_members = Vec::new();
     let mut bitcode_is_opaque = false;
 
-    let contributions: BTreeMap<_, _> = contributions
-        .contributions()
-        .iter()
-        .map(|contribution| (contribution.id(), contribution))
-        .collect();
+    let contributions: BTreeMap<_, _> =
+        contributions.contributions().iter().map(|contribution| (contribution.id(), contribution)).collect();
 
     let mut mappings_by_unit = BTreeMap::new();
 
@@ -131,29 +118,23 @@ pub(super) fn package_native_implementation(
     }
 
     for staged in staging.inputs() {
-        let result = native_contribution_unit(
-            plan,
-            staged,
-            contributions[staged.artifact()],
-            native.native_links(),
-        )?;
+        let result = native_contribution_unit(plan, staged, contributions[staged.artifact()], native.native_links())?;
 
         let Some((key, unit, bytes)) = result else {
             continue;
         };
 
-        let mapping = mappings_by_unit
-            .get(&key)
-            .expect("staged native unit must have mappings");
+        let mapping = mappings_by_unit.get(&key).expect("staged native unit must have mappings");
 
         let unit = unit.with_statics(
             native
                 .native_statics()
                 .iter()
                 .filter(|entry| {
-                    mapping.static_storages().iter().any(|storage| {
-                        storage.defines_storage() && storage.host_name() == entry.symbol()
-                    })
+                    mapping
+                        .static_storages()
+                        .iter()
+                        .any(|storage| storage.defines_storage() && storage.host_name() == entry.symbol())
                 })
                 .cloned(),
         );
@@ -171,10 +152,7 @@ pub(super) fn package_native_implementation(
             }
         }
 
-        if plan
-            .artifact(staged.artifact())
-            .expect("staged native artifact must be planned")
-            .role()
+        if plan.artifact(staged.artifact()).expect("staged native artifact must be planned").role()
             != ArtifactRole::LinkInput
         {
             continue;
@@ -197,23 +175,10 @@ pub(super) fn package_native_implementation(
     // of the complete representation so the native linker can finish that unknown closure.
     let primary_archive = primary_is_opaque
         .then(|| {
-            package_opaque_archive(
-                compilation,
-                plan,
-                staging,
-                &primary_members,
-                linking,
-                cancellation,
-                &contributions,
-            )
+            package_opaque_archive(compilation, plan, staging, &primary_members, linking, cancellation, &contributions)
         })
         .transpose()?
-        .map(|(unit, bytes)| {
-            (
-                unit.with_statics(native.native_statics().iter().cloned()),
-                bytes,
-            )
-        });
+        .map(|(unit, bytes)| (unit.with_statics(native.native_statics().iter().cloned()), bytes));
 
     if let Some((unit, bytes)) = &primary_archive {
         unit_digests.extend(opaque_keys.into_iter().map(|key| (key, unit.digest())));
@@ -257,16 +222,13 @@ pub(super) fn package_native_implementation(
     )
     .map_err(ProductEmissionErrorKind::from)?;
 
-    artifact
-        .native_artifact()
-        .expect("compiler-produced native package must authenticate before publication");
+    artifact.native_artifact().expect("compiler-produced native package must authenticate before publication");
 
     let mut artifacts = Vec::new();
 
     if wants_bitcode {
         if bitcode_is_opaque {
-            let (unit, bytes) = match primary_archive.filter(|_| primary_members == bitcode_members)
-            {
+            let (unit, bytes) = match primary_archive.filter(|_| primary_members == bitcode_members) {
                 Some(archive) => archive,
                 None => package_opaque_archive(
                     compilation,
@@ -288,9 +250,7 @@ pub(super) fn package_native_implementation(
             .with_bitcode_toolchain(native.backend().identity().toolchain_revision());
 
         let bytes = index.encode().map_err(|error| match error {
-            NativeIndexError::SizeLimitExceeded => {
-                ProductEmissionErrorKind::NativeIndexSizeLimitExceeded
-            }
+            NativeIndexError::SizeLimitExceeded => ProductEmissionErrorKind::NativeIndexSizeLimitExceeded,
             error => panic!("compiler-produced bitcode index must encode: {error:?}"),
         })?;
 
@@ -301,11 +261,7 @@ pub(super) fn package_native_implementation(
         artifacts.push((ArtifactKind::PackageNativeImplementation, bitcode));
     }
 
-    if plan
-        .request()
-        .artifact(ArtifactKind::PackageImplementation)
-        .is_some()
-    {
+    if plan.request().artifact(ArtifactKind::PackageImplementation).is_some() {
         artifacts.push((ArtifactKind::PackageImplementation, artifact));
     }
 
@@ -323,9 +279,8 @@ fn package_opaque_archive(
 ) -> Result<(NativeUnit, Arc<[u8]>), ProductEmissionErrorKind> {
     let (linker, inputs) = linking.ok_or(ProductEmissionErrorKind::MissingLinker)?;
 
-    let archive =
-        bray_emitter::construct_package_archive_plan(plan, staging, members, inputs, linker)
-            .map_err(ProductEmissionErrorKind::LinkPlan)?;
+    let archive = bray_emitter::construct_package_archive_plan(plan, staging, members, inputs, linker)
+        .map_err(ProductEmissionErrorKind::LinkPlan)?;
 
     let outcome = compilation
         .link_product_with_cancellation(linker, &archive, cancellation)
@@ -335,18 +290,16 @@ fn package_opaque_archive(
         bray_linker::LinkStatus::Complete(_) => {}
         bray_linker::LinkStatus::Cancelled => return Err(ProductEmissionErrorKind::Cancelled),
         bray_linker::LinkStatus::Failed(failure) => {
-            return Err(ProductEmissionErrorKind::LinkPlan(
-                bray_emitter::LinkPlanConstructionError::Linker(failure.clone()),
-            ));
+            return Err(ProductEmissionErrorKind::LinkPlan(bray_emitter::LinkPlanConstructionError::Linker(
+                failure.clone(),
+            )));
         }
     }
 
     let path = archive.outputs()[0].destination().path();
 
-    let bytes = std::fs::read(path).map_err(|error| ProductEmissionErrorKind::NativeRead {
-        path: path.to_path_buf(),
-        kind: error.kind(),
-    })?;
+    let bytes = std::fs::read(path)
+        .map_err(|error| ProductEmissionErrorKind::NativeRead { path: path.to_path_buf(), kind: error.kind() })?;
 
     let digest = NativeContentDigest::new(
         bray_base::sha256_reader(bytes.as_slice()).expect("hashing archive memory cannot fail"),
@@ -362,14 +315,8 @@ fn package_opaque_archive(
         .collect::<Vec<_>>();
 
     let summary = NativeUnitSummary::opaque_archive(
-        member_units
-            .iter()
-            .flat_map(|unit| unit.summary().defined_symbols())
-            .cloned(),
-        member_units
-            .iter()
-            .flat_map(|unit| unit.summary().references())
-            .cloned(),
+        member_units.iter().flat_map(|unit| unit.summary().defined_symbols()).cloned(),
+        member_units.iter().flat_map(|unit| unit.summary().references()).cloned(),
     );
 
     Ok((
@@ -377,9 +324,7 @@ fn package_opaque_archive(
             digest,
             NativeUnitKind::OpaqueArchive,
             summary,
-            member_units
-                .iter()
-                .flat_map(|unit| unit.native_links().iter().cloned()),
+            member_units.iter().flat_map(|unit| unit.native_links().iter().cloned()),
         ),
         Arc::from(bytes),
     ))
@@ -390,13 +335,8 @@ fn exact_native_binding_symbol(
     object_name: &str,
 ) -> Option<NonEmptySharedStr> {
     // NativeUnit canonicalization orders names lexically before ordinal identities.
-    let position = definitions.partition_point(|definition| {
-        definition
-            .symbol()
-            .identity()
-            .name()
-            .is_some_and(|name| name < object_name)
-    });
+    let position = definitions
+        .partition_point(|definition| definition.symbol().identity().name().is_some_and(|name| name < object_name));
 
     let definition = definitions.get(position)?;
 
@@ -415,9 +355,7 @@ fn native_bindings(
     index: &NativeArtifactIndex,
     unit_digests: &BTreeMap<CodegenUnitKey, NativeContentDigest>,
 ) -> Result<Vec<InterfaceNativeBinding>, ProductEmissionErrorKind> {
-    let graph = compilation
-        .symbol_graph()
-        .map_err(ProductEmissionErrorKind::Query)?;
+    let graph = compilation.symbol_graph().map_err(ProductEmissionErrorKind::Query)?;
 
     let mut bindings = Vec::new();
 
@@ -465,16 +403,12 @@ fn native_bindings(
                     external.clone()
                 }
                 SymbolKeyData::SourceDeclaration { .. } | SymbolKeyData::Synthesized(_) => {
-                    let symbol = graph.symbol_for_key(bound.declared_owner()).expect(
-                        "emitted source declaration must belong to the loaded symbol graph",
-                    );
+                    let symbol = graph
+                        .symbol_for_key(bound.declared_owner())
+                        .expect("emitted source declaration must belong to the loaded symbol graph");
 
-                    crate::compilation::export::external_symbol_key(
-                        graph,
-                        compilation.package_identity(),
-                        symbol,
-                    )
-                    .map_err(ProductEmissionErrorKind::PackageInterface)?
+                    crate::compilation::export::external_symbol_key(graph, compilation.package_identity(), symbol)
+                        .map_err(ProductEmissionErrorKind::PackageInterface)?
                 }
                 _ => continue,
             };
@@ -528,30 +462,23 @@ fn native_contribution_unit(
     contribution: &bray_emitter::ArtifactContribution,
     native_links: &[bray_symbols::NativeLinkRequirement],
 ) -> Result<Option<NativeContributionUnit>, ProductEmissionErrorKind> {
-    let planned = plan
-        .artifact(staged.artifact())
-        .expect("staged native input must belong to the immutable emission plan");
+    let planned =
+        plan.artifact(staged.artifact()).expect("staged native input must belong to the immutable emission plan");
 
     let Some(artifact) = planned.producer().backend_artifact() else {
         return Ok(None);
     };
 
-    if !matches!(
-        artifact.kind(),
-        BackendArtifactKind::RelocatableObject | BackendArtifactKind::BackendBitcode
-    ) {
+    if !matches!(artifact.kind(), BackendArtifactKind::RelocatableObject | BackendArtifactKind::BackendBitcode) {
         return Ok(None);
     }
 
-    let unit = contribution
-        .native_unit()
-        .expect("compiler-produced native contribution must carry final-byte obligations");
+    let unit =
+        contribution.native_unit().expect("compiler-produced native contribution must carry final-byte obligations");
 
-    let bytes = contribution.content().read_shared().map_err(|error| {
-        ProductEmissionErrorKind::NativeRead {
-            path: staged.path().to_path_buf(),
-            kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-        }
+    let bytes = contribution.content().read_shared().map_err(|error| ProductEmissionErrorKind::NativeRead {
+        path: staged.path().to_path_buf(),
+        kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
     })?;
 
     // The index retains shared summary arrays after the contribution set is released.
@@ -569,12 +496,9 @@ fn native_contribution_unit(
 mod tests {
     use bray_base::NonEmptySharedStr;
     use bray_native_artifact::{
-        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit,
-        NativeUnitKind, NativeUnitSummary,
+        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
-    use bray_symbols::{
-        NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
-    };
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
 
     use super::exact_native_binding_symbol;
 
@@ -583,33 +507,27 @@ mod tests {
         use bray_codegen::CodeGenerator;
 
         use bray_package_interface::{
-            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-            PackageInterfaceIdentity,
+            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
         };
 
         use std::sync::Arc;
 
         let backend = Arc::new(
-            bray_codegen_llvm::LlvmCodeGenerator::try_new()
-                .expect("fixture llvm code generator must be valid"),
+            bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid"),
         );
 
-        let registry = bray_codegen::CodeGeneratorRegistry::try_new([
-            Arc::clone(&backend) as Arc<dyn CodeGenerator>
-        ])
-        .expect("fixture code generator registry must be valid");
+        let registry = bray_codegen::CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
+            .expect("fixture code generator registry must be valid");
 
-        let codegen =
-            bray_codegen::CodegenConfiguration::try_new(registry, backend.identity().clone())
-                .expect("fixture codegen configuration must be valid");
+        let codegen = bray_codegen::CodegenConfiguration::try_new(registry, backend.identity().clone())
+            .expect("fixture codegen configuration must be valid");
 
         let package = crate::test_support::package_identity();
 
         let identity = PackageInterfaceIdentity::try_new(
             package.clone(),
             crate::test_support::package_version(),
-            InterfaceProductIdentity::try_new("library")
-                .expect("fixture interface product identity must be valid"),
+            InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
             InterfaceProductKind::Library,
             "public",
         )
@@ -670,9 +588,7 @@ mod tests {
             let mut bytes = [0; 32];
 
             bytes[..8].copy_from_slice(
-                &u64::try_from(ordinal)
-                    .expect("fixture value must fit the requested representation")
-                    .to_le_bytes(),
+                &u64::try_from(ordinal).expect("fixture value must fit the requested representation").to_le_bytes(),
             );
 
             let digest = NativeContentDigest::new(bytes);
@@ -706,28 +622,16 @@ mod tests {
             ));
         }
 
-        assert!(
-            symbols >= 3,
-            "the native plan must retain both local callable definitions"
-        );
+        assert!(symbols >= 3, "the native plan must retain both local callable definitions");
 
-        let index = bray_native_artifact::NativeArtifactIndex::try_new(
-            target,
-            NativeContentDigest::new([255; 32]),
-            units,
-            [],
-        )
-        .expect("fixture native artifact index must be valid");
+        let index =
+            bray_native_artifact::NativeArtifactIndex::try_new(target, NativeContentDigest::new([255; 32]), units, [])
+                .expect("fixture native artifact index must be valid");
 
-        let bindings =
-            super::native_bindings(&compilation, &native, bundle, target, &index, &digests)
-                .expect("fixture `super::native_bindings` call must succeed");
+        let bindings = super::native_bindings(&compilation, &native, bundle, target, &index, &digests)
+            .expect("fixture `super::native_bindings` call must succeed");
 
-        assert_eq!(
-            bindings.len(),
-            1,
-            "only the declared exported function has a package binding"
-        );
+        assert_eq!(bindings.len(), 1, "only the declared exported function has a package binding");
     }
 
     #[test]
@@ -760,8 +664,7 @@ mod tests {
             });
 
             assert_eq!(
-                exact_native_binding_symbol(definitions, candidate)
-                    .map(|name| name.as_str().to_owned()),
+                exact_native_binding_symbol(definitions, candidate).map(|name| name.as_str().to_owned()),
                 expected,
                 "binding lookup must preserve name-only semantics for {candidate:?}",
             );
@@ -772,24 +675,18 @@ mod tests {
 
     #[test]
     fn exact_binding_names_cover_large_mandatory_units_without_copying_names() {
-        let unit = exact_unit((0..10_000).rev().map(|index| {
-            definition(
-                &format!("entry_{index:05}"),
-                None,
-                NativeDefinitionSelection::Ordinary,
-            )
-        }));
+        let unit = exact_unit(
+            (0..10_000)
+                .rev()
+                .map(|index| definition(&format!("entry_{index:05}"), None, NativeDefinitionSelection::Ordinary)),
+        );
 
         let NativeUnitSummary::Exact { definitions, .. } = unit.summary() else {
             panic!("test unit must have exact definitions");
         };
 
         for definition in definitions.iter() {
-            let expected = definition
-                .symbol()
-                .identity()
-                .name()
-                .expect("test definition must have a name");
+            let expected = definition.symbol().identity().name().expect("test definition must have a name");
 
             let actual = exact_native_binding_symbol(definitions, expected)
                 .expect("every named definition in the mandatory unit must resolve");
@@ -801,11 +698,7 @@ mod tests {
         assert!(exact_native_binding_symbol(definitions, "entry_10000").is_none());
     }
 
-    fn definition(
-        name: &str,
-        version: Option<&str>,
-        selection: NativeDefinitionSelection,
-    ) -> NativeDefinition {
+    fn definition(name: &str, version: Option<&str>, selection: NativeDefinitionSelection) -> NativeDefinition {
         NativeDefinition::new(
             NativeSymbolContract::new(
                 NativeSymbolIdentity::Name(shared_name(name)),

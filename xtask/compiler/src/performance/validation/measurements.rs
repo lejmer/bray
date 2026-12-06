@@ -7,27 +7,21 @@ use bray_target::NativeTarget;
 
 use super::super::command::expected_output_digest;
 use super::super::corpus::{
-    BatchingPolicy, CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS,
-    CALIBRATION_TARGET_NANOSECONDS, WORKLOADS,
+    BatchingPolicy, CALIBRATION_SAMPLE_COUNT, CALIBRATION_SEED_INNER_ITERATIONS, CALIBRATION_TARGET_NANOSECONDS,
+    WORKLOADS,
 };
 use super::super::model::{
-    ArtifactKind, ArtifactReport, BoundedList, MAX_DYNAMIC_LIBRARY_COUNT,
-    MAX_PLATFORM_OPERATION_COUNT, MAX_RETAINED_INPUT_COUNT, MAX_SAMPLE_COUNT, MAX_SECTION_COUNT,
-    Observation, PeerLanguage, PerformanceReport, RetainedInput, RuntimeLinkage, SCHEMA_REVISION,
-    WorkloadBatching,
+    ArtifactKind, ArtifactReport, BoundedList, MAX_DYNAMIC_LIBRARY_COUNT, MAX_PLATFORM_OPERATION_COUNT,
+    MAX_RETAINED_INPUT_COUNT, MAX_SAMPLE_COUNT, MAX_SECTION_COUNT, Observation, PeerLanguage, PerformanceReport,
+    RetainedInput, RuntimeLinkage, SCHEMA_REVISION, WorkloadBatching,
 };
 
 const MINIMUM_BATCH_INTERVAL_NANOSECONDS: u64 = 10_000_000;
 const MINIMUM_TIMER_RESOLUTION_MULTIPLE: u64 = 10_000;
 
-pub(in crate::performance) fn validate_measurements(
-    report: &PerformanceReport,
-) -> Result<(), String> {
+pub(in crate::performance) fn validate_measurements(report: &PerformanceReport) -> Result<(), String> {
     if report.schema_revision != SCHEMA_REVISION {
-        return Err(format!(
-            "unsupported report schema revision: {}",
-            report.schema_revision
-        ));
+        return Err(format!("unsupported report schema revision: {}", report.schema_revision));
     }
 
     if report.workloads.is_empty() || report.workloads.len() > WORKLOADS.len() {
@@ -37,14 +31,9 @@ pub(in crate::performance) fn validate_measurements(
     let target = validate_identity(report)?;
 
     if report.conformance_failures.len() > MAX_RETAINED_INPUT_COUNT
-        || report
-            .conformance_failures
-            .iter()
-            .any(|failure| failure.is_empty() || failure.len() > 4096)
+        || report.conformance_failures.iter().any(|failure| failure.is_empty() || failure.len() > 4096)
     {
-        return Err(
-            "report conformance failures are incomplete or outside their bounds".to_owned(),
-        );
+        return Err("report conformance failures are incomplete or outside their bounds".to_owned());
     }
 
     super::super::compilation::validate(&report.application_compilation, target)?;
@@ -58,9 +47,7 @@ pub(in crate::performance) fn validate_measurements(
         return Err("library compilation report uses the wrong comparison kind".to_owned());
     }
 
-    if report.application_compilation.contract
-        != super::super::compilation::MATCHED_APPLICATION_CONTRACT
-    {
+    if report.application_compilation.contract != super::super::compilation::MATCHED_APPLICATION_CONTRACT {
         return Err("application compilation report uses the wrong source contract".to_owned());
     }
 
@@ -68,11 +55,7 @@ pub(in crate::performance) fn validate_measurements(
         return Err("library compilation report uses the wrong source contract".to_owned());
     }
 
-    validate_compiler_profiles(
-        &report.application_compilation,
-        target,
-        "application compilation",
-    )?;
+    validate_compiler_profiles(&report.application_compilation, target, "application compilation")?;
 
     validate_compiler_profiles(&report.library_compilation, target, "library compilation")?;
 
@@ -91,15 +74,8 @@ pub(in crate::performance) fn validate_measurements(
     Ok(())
 }
 
-fn validate_optimization_artifacts(
-    report: &PerformanceReport,
-    workload_ids: &BTreeSet<&str>,
-) -> Result<(), String> {
-    if !report
-        .optimization_artifacts
-        .windows(2)
-        .all(|pair| pair[0].partition < pair[1].partition)
-    {
+fn validate_optimization_artifacts(report: &PerformanceReport, workload_ids: &BTreeSet<&str>) -> Result<(), String> {
+    if !report.optimization_artifacts.windows(2).all(|pair| pair[0].partition < pair[1].partition) {
         return Err("performance optimization artifacts are not canonical".to_owned());
     }
 
@@ -118,15 +94,9 @@ fn validate_optimization_artifacts(
         }
 
         if !strictly_sorted(&artifact.selected_by_workloads)
-            || artifact
-                .selected_by_workloads
-                .iter()
-                .any(|workload| !workload_ids.contains(workload.as_str()))
+            || artifact.selected_by_workloads.iter().any(|workload| !workload_ids.contains(workload.as_str()))
         {
-            return Err(format!(
-                "optimization artifact {} has an invalid workload selection",
-                artifact.partition
-            ));
+            return Err(format!("optimization artifact {} has an invalid workload selection", artifact.partition));
         }
     }
 
@@ -147,10 +117,7 @@ pub(super) fn validate_identity(report: &PerformanceReport) -> Result<NativeTarg
         || !sha_is_valid(&identity.corpus_sha256)
         || identity.target.is_empty()
         || identity.host.is_empty()
-        || identity
-            .host_class
-            .as_ref()
-            .is_some_and(|label| label.trim().is_empty() || label.len() > 256)
+        || identity.host_class.as_ref().is_some_and(|label| label.trim().is_empty() || label.len() > 256)
         || identity.worker_budget == 0
         || identity.rustc_version.is_empty()
         || !sha_is_valid(&identity.standard_library_sha256)
@@ -193,28 +160,19 @@ fn validate_workload(
         || workload.expected_output_sha256 != expected_output
         || workload.peer_contract != expected_peer_contract
     {
-        return Err(format!(
-            "workload {} does not match the canonical corpus",
-            workload.id
-        ));
+        return Err(format!("workload {} does not match the canonical corpus", workload.id));
     }
 
     let profile = &workload.compiler_profile;
 
-    profile.validate().map_err(|error| {
-        format!(
-            "workload {} has an invalid compiler profile: {error:?}",
-            workload.id
-        )
-    })?;
+    profile
+        .validate()
+        .map_err(|error| format!("workload {} has an invalid compiler profile: {error:?}", workload.id))?;
 
     validate_workload_compilation(&workload.compilation, &["brayc"])?;
 
     if profile.context.target.as_str() != report.identity.target {
-        return Err(format!(
-            "workload {} compiler target differs from the report",
-            workload.id
-        ));
+        return Err(format!("workload {} compiler target differs from the report", workload.id));
     }
 
     let expected_samples = usize::try_from(report.identity.sample_iterations)
@@ -223,11 +181,7 @@ fn validate_workload(
     let controlled_inner_iterations = NonZeroU64::new(workload.bray_execution.inner_iterations)
         .ok_or_else(|| format!("workload {} has a zero repetition count", workload.id))?;
 
-    validate_batching(
-        canonical.batching,
-        &workload.batching,
-        controlled_inner_iterations,
-    )?;
+    validate_batching(canonical.batching, &workload.batching, controlled_inner_iterations)?;
 
     if workload.process_execution.scope != super::super::model::PROCESS_EXECUTION_SCOPE
         || workload.bray_execution.scope != super::super::model::BRAY_EXECUTION_SCOPE
@@ -246,17 +200,11 @@ fn validate_workload(
             report.identity.timer_resolution_nanoseconds,
         )
     {
-        return Err(format!(
-            "workload {} has invalid execution statistics",
-            workload.id
-        ));
+        return Err(format!("workload {} has invalid execution statistics", workload.id));
     }
 
     if workload.artifacts.is_empty() || workload.artifacts.len() > 2 {
-        return Err(format!(
-            "workload {} has an invalid artifact count",
-            workload.id
-        ));
+        return Err(format!("workload {} has an invalid artifact count", workload.id));
     }
 
     let mut artifact_kinds = BTreeSet::new();
@@ -271,10 +219,7 @@ fn validate_workload(
     }
 
     if !artifact_kinds.contains(&ArtifactKind::Executable) {
-        return Err(format!(
-            "workload {} is missing its executable artifact",
-            workload.id
-        ));
+        return Err(format!("workload {} is missing its executable artifact", workload.id));
     }
 
     validate_observation(&workload.observations.allocation_count)?;
@@ -296,37 +241,20 @@ fn validate_workload(
             )
         })
     {
-        return Err(format!(
-            "workload {} has invalid storage observation scope",
-            workload.id
-        ));
+        return Err(format!("workload {} has invalid storage observation scope", workload.id));
     }
 
     if workload.observations.platform_operations.len() > MAX_PLATFORM_OPERATION_COUNT {
-        return Err(format!(
-            "workload {} has too many platform observations",
-            workload.id
-        ));
+        return Err(format!("workload {} has too many platform observations", workload.id));
     }
 
-    let expected_operations = canonical
-        .platform_operations
-        .iter()
-        .copied()
-        .collect::<BTreeSet<_>>();
+    let expected_operations = canonical.platform_operations.iter().copied().collect::<BTreeSet<_>>();
 
-    let actual_operations = workload
-        .observations
-        .platform_operations
-        .keys()
-        .map(String::as_str)
-        .collect::<BTreeSet<_>>();
+    let actual_operations =
+        workload.observations.platform_operations.keys().map(String::as_str).collect::<BTreeSet<_>>();
 
     if actual_operations != expected_operations {
-        return Err(format!(
-            "workload {} platform observations do not match the canonical corpus",
-            workload.id
-        ));
+        return Err(format!("workload {} platform observations do not match the canonical corpus", workload.id));
     }
 
     for observation in workload.observations.platform_operations.values() {
@@ -354,10 +282,8 @@ fn validate_compiler_profiles(
         super::super::model::CompilationLanguage::Rust,
         super::super::model::CompilationLanguage::Cpp,
     ] {
-        let build = comparison
-            .builds
-            .get(&language)
-            .ok_or_else(|| format!("{owner} is missing its {language:?} build"))?;
+        let build =
+            comparison.builds.get(&language).ok_or_else(|| format!("{owner} is missing its {language:?} build"))?;
 
         match (language, build.profile.as_ref()) {
             (super::super::model::CompilationLanguage::Bray, Some(profile))
@@ -397,20 +323,12 @@ fn validate_batching(
                 selected_inner_iterations: recorded_inner_iterations,
             },
         ) => {
-            let expected_sample_count =
-                usize::try_from(CALIBRATION_SAMPLE_COUNT).map_err(|_| {
-                    "calibration sample count cannot be represented by this host".to_owned()
-                })?;
+            let expected_sample_count = usize::try_from(CALIBRATION_SAMPLE_COUNT)
+                .map_err(|_| "calibration sample count cannot be represented by this host".to_owned())?;
 
-            let samples_are_valid = [
-                bray_samples_nanoseconds,
-                rust_samples_nanoseconds,
-                cpp_samples_nanoseconds,
-            ]
-            .into_iter()
-            .all(|samples| {
-                samples.len() == expected_sample_count && samples.iter().all(|sample| *sample > 0)
-            });
+            let samples_are_valid = [bray_samples_nanoseconds, rust_samples_nanoseconds, cpp_samples_nanoseconds]
+                .into_iter()
+                .all(|samples| samples.len() == expected_sample_count && samples.iter().all(|sample| *sample > 0));
 
             let seed = NonZeroU64::new(*seed_inner_iterations)
                 .ok_or_else(|| "batch calibration seed must be nonzero".to_owned())?;
@@ -418,24 +336,17 @@ fn validate_batching(
             let expected = super::super::statistics::calibrated_inner_iterations(
                 seed,
                 *target_interval_nanoseconds,
-                [
-                    &bray_samples_nanoseconds[..],
-                    &rust_samples_nanoseconds[..],
-                    &cpp_samples_nanoseconds[..],
-                ],
+                [&bray_samples_nanoseconds[..], &rust_samples_nanoseconds[..], &cpp_samples_nanoseconds[..]],
             )?;
 
             if *seed_inner_iterations != CALIBRATION_SEED_INNER_ITERATIONS
                 || *target_interval_nanoseconds != CALIBRATION_TARGET_NANOSECONDS
-                || *target_interval_nanoseconds
-                    < MINIMUM_BATCH_INTERVAL_NANOSECONDS.saturating_mul(10)
+                || *target_interval_nanoseconds < MINIMUM_BATCH_INTERVAL_NANOSECONDS.saturating_mul(10)
                 || !samples_are_valid
                 || *recorded_inner_iterations != expected.get()
                 || selected_inner_iterations != expected
             {
-                return Err(
-                    "workload batch calibration does not match its measured contract".to_owned(),
-                );
+                return Err("workload batch calibration does not match its measured contract".to_owned());
             }
 
             Ok(())
@@ -453,15 +364,8 @@ fn validate_peers(
 ) -> Result<(), String> {
     let languages = workload.peers.keys().copied().collect::<BTreeSet<_>>();
 
-    if languages
-        != [PeerLanguage::Rust, PeerLanguage::Cpp]
-            .into_iter()
-            .collect()
-    {
-        return Err(format!(
-            "workload {} does not contain both peer languages",
-            workload.id
-        ));
+    if languages != [PeerLanguage::Rust, PeerLanguage::Cpp].into_iter().collect() {
+        return Err(format!("workload {} does not contain both peer languages", workload.id));
     }
 
     for (language, report) in &workload.peers {
@@ -473,10 +377,7 @@ fn validate_peers(
         validate_workload_compilation(&report.compilation, expected_components)?;
 
         if report.artifacts.len() != 1 || report.artifacts[0].kind != ArtifactKind::Executable {
-            return Err(format!(
-                "workload {} {language:?} peer report has an invalid artifact count",
-                workload.id
-            ));
+            return Err(format!("workload {} {language:?} peer report has an invalid artifact count", workload.id));
         }
 
         if report.toolchain.is_empty()
@@ -484,8 +385,7 @@ fn validate_peers(
             || report.build_configuration.production.arguments.is_empty()
             || report.build_configuration.timed.arguments.is_empty()
             || report.build_configuration.linker.is_empty()
-            || report.build_configuration.runtime_linkage
-                != super::super::peer::runtime_linkage(target)?
+            || report.build_configuration.runtime_linkage != super::super::peer::runtime_linkage(target)?
             || !super::super::peer::build_configuration_matches(
                 *language,
                 &workload.id,
@@ -514,10 +414,7 @@ fn validate_peers(
                 timer_resolution_nanoseconds,
             )
         {
-            return Err(format!(
-                "workload {} {language:?} peer report is invalid",
-                workload.id
-            ));
+            return Err(format!("workload {} {language:?} peer report is invalid", workload.id));
         }
 
         validate_artifact(&report.artifacts[0])?;
@@ -538,19 +435,9 @@ fn validate_workload_compilation(
         || report.compiler_elapsed_nanoseconds == 0
         || report.compiler_components_nanoseconds.is_empty()
         || report.compiler_components_nanoseconds.len() > 2
-        || !report
-            .compiler_components_nanoseconds
-            .keys()
-            .map(String::as_str)
-            .eq(expected_components.iter().copied())
-        || report
-            .compiler_components_nanoseconds
-            .iter()
-            .any(|(name, elapsed)| name.is_empty() || *elapsed == 0)
-        || report
-            .compiler_components_nanoseconds
-            .values()
-            .try_fold(0_u64, |total, elapsed| total.checked_add(*elapsed))
+        || !report.compiler_components_nanoseconds.keys().map(String::as_str).eq(expected_components.iter().copied())
+        || report.compiler_components_nanoseconds.iter().any(|(name, elapsed)| name.is_empty() || *elapsed == 0)
+        || report.compiler_components_nanoseconds.values().try_fold(0_u64, |total, elapsed| total.checked_add(*elapsed))
             != Some(report.compiler_elapsed_nanoseconds)
     {
         return Err("workload compilation timing is invalid".to_owned());
@@ -561,13 +448,9 @@ fn validate_workload_compilation(
     super::super::compilation::validate_invocation(&report.profiled_invocation)
 }
 
-fn validate_runtime_dependency_inventory(
-    artifact: &ArtifactReport,
-    target: NativeTarget,
-) -> Result<(), String> {
+fn validate_runtime_dependency_inventory(artifact: &ArtifactReport, target: NativeTarget) -> Result<(), String> {
     let incomplete = artifact.dependencies.dynamic_libraries.omitted_count != 0
-        || (super::super::peer::runtime_linkage(target)?
-            == RuntimeLinkage::DynamicApplicationRuntime
+        || (super::super::peer::runtime_linkage(target)? == RuntimeLinkage::DynamicApplicationRuntime
             && (artifact.dependencies.static_archives.omitted_count != 0
                 || artifact.dependencies.static_inputs.omitted_count != 0));
 
@@ -577,10 +460,7 @@ fn validate_runtime_dependency_inventory(
             RuntimeLinkage::DynamicApplicationRuntime => "dynamic Windows CRT linkage",
         };
 
-        return Err(format!(
-            "{:?} artifact omits dependencies required to prove {contract}",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact omits dependencies required to prove {contract}", artifact.kind));
     }
 
     Ok(())
@@ -590,13 +470,9 @@ fn validate_unavailable_peer_observations(
     observations: &super::super::model::WorkloadObservations,
 ) -> Result<(), String> {
     if !observations.platform_operations.is_empty()
-        || [
-            &observations.allocation_count,
-            &observations.allocated_bytes,
-            &observations.copied_bytes,
-        ]
-        .into_iter()
-        .any(|observation| !matches!(observation, Observation::Unavailable { reason } if !reason.is_empty()))
+        || [&observations.allocation_count, &observations.allocated_bytes, &observations.copied_bytes]
+            .into_iter()
+            .any(|observation| !matches!(observation, Observation::Unavailable { reason } if !reason.is_empty()))
     {
         return Err("peer observations must explain unavailable runtime measurements".to_owned());
     }
@@ -642,45 +518,23 @@ fn validate_artifact(artifact: &ArtifactReport) -> Result<(), String> {
         || artifact.dependencies.static_inputs.entries.len() > MAX_RETAINED_INPUT_COUNT
         || artifact.dependencies.dynamic_libraries.entries.len() > MAX_DYNAMIC_LIBRARY_COUNT
     {
-        return Err(format!(
-            "{:?} artifact is incomplete or outside its bounds",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact is incomplete or outside its bounds", artifact.kind));
     }
 
-    if !artifact
-        .sections
-        .entries
-        .windows(2)
-        .all(|pair| pair[0].name < pair[1].name)
-        || artifact
-            .sections
-            .entries
-            .iter()
-            .any(|section| section.name.is_empty())
+    if !artifact.sections.entries.windows(2).all(|pair| pair[0].name < pair[1].name)
+        || artifact.sections.entries.iter().any(|section| section.name.is_empty())
         || !strictly_sorted(&artifact.dependencies.static_archives.entries)
-        || artifact
-            .dependencies
-            .static_archives
-            .entries
-            .iter()
-            .any(String::is_empty)
+        || artifact.dependencies.static_archives.entries.iter().any(String::is_empty)
         || !strictly_sorted(&artifact.dependencies.static_inputs.entries)
         || !strictly_sorted(&artifact.dependencies.dynamic_libraries.entries)
     {
-        return Err(format!(
-            "{:?} artifact collections are not canonical",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact collections are not canonical", artifact.kind));
     }
 
     if let Some(map) = &artifact.linker_map
         && (map.sha256.len() != 64 || !is_lowercase_hex(&map.sha256))
     {
-        return Err(format!(
-            "{:?} artifact linker-map digest is invalid",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact linker-map digest is invalid", artifact.kind));
     }
 
     if let Some(map) = &artifact.linker_map
@@ -688,19 +542,18 @@ fn validate_artifact(artifact: &ArtifactReport) -> Result<(), String> {
             || !strictly_sorted(&map.logical_provenance.entries)
             || map.logical_provenance.entries.iter().any(String::is_empty))
     {
-        return Err(format!(
-            "{:?} artifact logical provenance is outside its bounds",
-            artifact.kind
-        ));
+        return Err(format!("{:?} artifact logical provenance is outside its bounds", artifact.kind));
     }
 
     validate_retained_inputs(&artifact.dependencies.static_inputs)
 }
 
 fn validate_retained_inputs(inputs: &BoundedList<RetainedInput>) -> Result<(), String> {
-    if inputs.entries.iter().any(|input| {
-        input.artifact.is_empty() || input.member.as_ref().is_some_and(String::is_empty)
-    }) {
+    if inputs
+        .entries
+        .iter()
+        .any(|input| input.artifact.is_empty() || input.member.as_ref().is_some_and(String::is_empty))
+    {
         return Err("retained linker inputs must have nonempty identities".to_owned());
     }
 

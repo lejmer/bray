@@ -1,16 +1,16 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundExpressionId, BoundMemberSelector, BoundStructuredExpression, BoundUnit,
-    CheckedExpressionTypes, MemberTarget, SelectedOperation,
+    BoundExpressionId, BoundMemberSelector, BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, MemberTarget,
+    SelectedOperation,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticSelectionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    ExactSymbolId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult,
-    SelfTypeContext, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    ExactSymbolId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, SelfTypeContext,
+    TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -30,10 +30,7 @@ impl Compilation {
         borrow: &BoundStructuredExpression,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
-        let Some(result) = types
-            .expression(key.expression())
-            .filter(|ty| !ty.is_recovered())
-        else {
+        let Some(result) = types.expression(key.expression()).filter(|ty| !ty.is_recovered()) else {
             return Ok(None);
         };
 
@@ -69,10 +66,7 @@ impl Compilation {
         let subject = values.unborrowed_type(subject);
         let requirement = ImplementationRequirementKey::new(subject, *application);
 
-        let selected = self.implementation_selection_result_with_cancellation(
-            requirement,
-            context.cancellation(),
-        )?;
+        let selected = self.implementation_selection_result_with_cancellation(requirement, context.cancellation())?;
 
         diagnostics.add_range(selected.diagnostics().clone());
 
@@ -87,9 +81,7 @@ impl Compilation {
 
         let constraints = enclosing_generic_constraints(context, owner, diagnostics)?;
 
-        let dispatch = Self::trait_constraint_requirements(&constraints, subject)
-            .get(application)
-            .copied();
+        let dispatch = Self::trait_constraint_requirements(&constraints, subject).get(application).copied();
 
         let constrained = dispatch.is_some();
 
@@ -111,35 +103,26 @@ impl Compilation {
         let mut defaults = Vec::new();
 
         for &member in members {
-            if self
-                .trait_view_signature(context, member, *application, result_type, diagnostics)?
-                .is_none()
-            {
+            if self.trait_view_signature(context, member, *application, result_type, diagnostics)?.is_none() {
                 methods.push(None);
 
-                defaults.extend(
-                    view_member(context, member)?
-                        .parameters()
-                        .iter()
-                        .map(|_| None),
-                );
+                defaults.extend(view_member(context, member)?.parameters().iter().map(|_| None));
 
                 continue;
             }
 
             let resolution = match selected.value() {
-                ImplementationSelection::Selected(witness) => self
-                    .resolve_selected_trait_member_operation(
-                        context,
-                        unit,
-                        key.expression(),
-                        subject,
-                        *application,
-                        member,
-                        requirement,
-                        *witness,
-                        diagnostics,
-                    )?,
+                ImplementationSelection::Selected(witness) => self.resolve_selected_trait_member_operation(
+                    context,
+                    unit,
+                    key.expression(),
+                    subject,
+                    *application,
+                    member,
+                    requirement,
+                    *witness,
+                    diagnostics,
+                )?,
                 _ => self.resolve_constrained_trait_member_operation(
                     context,
                     unit,
@@ -153,17 +136,14 @@ impl Compilation {
                 )?,
             };
 
-            let Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Member(
-                method,
-            ))) = resolution.as_ref().and_then(SemanticResolution::selection)
+            let Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Member(method))) =
+                resolution.as_ref().and_then(SemanticResolution::selection)
             else {
                 if let ImplementationSelection::Selected(witness) = selected.value() {
                     let implementation = values.implementation_instance_data(*witness).definition();
 
-                    let conformance = self.trait_implementation_conformance_with_cancellation(
-                        implementation,
-                        context.cancellation(),
-                    )?;
+                    let conformance = self
+                        .trait_implementation_conformance_with_cancellation(implementation, context.cancellation())?;
 
                     diagnostics.add_range(conformance.diagnostics().iter().cloned());
                 }
@@ -172,9 +152,7 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                panic!(
-                    "view formation retains its selected callable fulfillment: {requirement:?}, {member:?}"
-                );
+                panic!("view formation retains its selected callable fulfillment: {requirement:?}, {member:?}");
             };
 
             let (instance, signature) = self
@@ -183,15 +161,12 @@ impl Compilation {
 
             let providers = self.resolve_callable_defaults(context, &signature, diagnostics)?;
 
-            let default_owner = MemberTarget::new(
-                member.into(),
-                signature.callable_type(),
-                method.witnesses().iter().copied(),
-            )
-            .with_callable(instance, signature, [])
-            .with_trait_dispatch(dispatch.unwrap_or_else(|| {
-                bray_symbols::TraitConstraintDispatch::trait_default(requirement)
-            }));
+            let default_owner =
+                MemberTarget::new(member.into(), signature.callable_type(), method.witnesses().iter().copied())
+                    .with_callable(instance, signature, [])
+                    .with_trait_dispatch(
+                        dispatch.unwrap_or_else(|| bray_symbols::TraitConstraintDispatch::trait_default(requirement)),
+                    );
 
             let declaration = view_member(context, member)?;
 
@@ -244,13 +219,10 @@ impl Compilation {
 
             let application_id = application;
 
-            let application = context
-                .semantic_values()
-                .trait_application_data(application);
+            let application = context.semantic_values().trait_application_data(application);
 
-            let MemberLookupResult::Found(member) = context
-                .lookup_member(application.definition().into(), name.as_str())
-                .map_err(binding_query_error)?
+            let MemberLookupResult::Found(member) =
+                context.lookup_member(application.definition().into(), name.as_str()).map_err(binding_query_error)?
             else {
                 return Ok(None);
             };
@@ -284,10 +256,8 @@ impl Compilation {
 
             let members = view_trait(context, application.definition())?.callable_members();
 
-            let slot = members
-                .iter()
-                .position(|candidate| *candidate == member)
-                .expect("view callable belongs to its trait");
+            let slot =
+                members.iter().position(|candidate| *candidate == member).expect("view callable belongs to its trait");
 
             let mut default_base = members.len();
 
@@ -296,8 +266,7 @@ impl Compilation {
             }
 
             let default_base = bray_symbols::SymbolOrdinal::new(
-                u32::try_from(default_base)
-                    .expect("view default ordinal fits its declaration table"),
+                u32::try_from(default_base).expect("view default ordinal fits its declaration table"),
             );
 
             let slot = bray_symbols::SymbolOrdinal::new(
@@ -308,20 +277,11 @@ impl Compilation {
                 .with_callable(instance, signature, defaults)
                 .with_trait_view_dispatch(slot, default_base);
 
-            Ok(Some(SemanticResolution::new(
-                expression,
-                result_type,
-                [],
-                Some(SelectedOperation::Member(target)),
-            )))
+            Ok(Some(SemanticResolution::new(expression, result_type, [], Some(SelectedOperation::Member(target)))))
         })()?;
 
         if resolution.is_none() && diagnostics.len() == before {
-            diagnostics.add(unavailable_view_operation(
-                unit,
-                expression,
-                DiagnosticSelectionKind::Member,
-            ));
+            diagnostics.add(unavailable_view_operation(unit, expression, DiagnosticSelectionKind::Member));
         }
 
         Ok(resolution)
@@ -334,13 +294,11 @@ impl Compilation {
         view: TypeId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<bool, FactQueryError> {
-        let owner = bray_symbols::GenericOwnerId::try_new(member.into())
-            .expect("trait member owns its static constraints");
+        let owner =
+            bray_symbols::GenericOwnerId::try_new(member.into()).expect("trait member owns its static constraints");
 
         let constraints = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
-                bray_symbols::GenericConstraintsQuery,
-            >::new(owner))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(constraints.diagnostics().iter().cloned());
@@ -363,16 +321,10 @@ impl Compilation {
 
         for constraint in constraints.value().constraints() {
             let independent = match constraint.kind() {
-                bray_symbols::CheckedConstraintKind::TraitSatisfaction {
-                    subject,
-                    application,
-                } => {
+                bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => {
                     independent_type(subject)?
-                        && values.substitute_contextual_self_in_application(
-                            application,
-                            self_context,
-                            view,
-                        )? == application
+                        && values.substitute_contextual_self_in_application(application, self_context, view)?
+                            == application
                 }
                 bray_symbols::CheckedConstraintKind::TypeEquality { left, right } => {
                     independent_type(left)? && independent_type(right)?
@@ -397,31 +349,17 @@ impl Compilation {
         application: TraitApplicationId,
         view: TypeId,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<
-        Option<(
-            bray_symbols::CallableInstanceData,
-            bray_symbols::CallableSignature,
-        )>,
-        FactQueryError,
-    > {
+    ) -> Result<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>, FactQueryError> {
         let declaration = view_member(context, member)?;
 
-        if !declaration.generic_type_parameters().is_empty()
-            || !declaration.generic_const_parameters().is_empty()
-        {
+        if !declaration.generic_type_parameters().is_empty() || !declaration.generic_const_parameters().is_empty() {
             return Ok(None);
         }
 
-        let application = context
-            .semantic_values()
-            .trait_application_data(application);
+        let application = context.semantic_values().trait_application_data(application);
 
-        let Some(callable) = self.resolve_callable_signature(
-            context,
-            member.into(),
-            [application.substitution()],
-            diagnostics,
-        )?
+        let Some(callable) =
+            self.resolve_callable_signature(context, member.into(), [application.substitution()], diagnostics)?
         else {
             return Ok(None);
         };
@@ -483,10 +421,7 @@ pub(super) fn unavailable_view_operation(
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::SelectionFailure,
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
     .with_arg(DiagnosticArg::selection_kind(kind))
 }
 

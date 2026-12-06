@@ -12,8 +12,7 @@ mod test_support;
 
 pub use lexer::{LexResult, LexerCachePolicy, LexerTokenSource, lex_source_unit};
 pub use parser::{
-    DeclarationFragmentContext, DeclarationFragmentSyntax, DeclarationFragmentSyntaxResult,
-    SourceUnitSyntaxResult, SyntaxTreeResult, TypeExpressionFragmentSyntaxResult,
-    parse_compilation_unit, parse_declaration_fragment, parse_source_unit,
-    parse_type_expression_fragment,
+    DeclarationFragmentContext, DeclarationFragmentSyntax, DeclarationFragmentSyntaxResult, SourceUnitSyntaxResult,
+    SyntaxTreeResult, TypeExpressionFragmentSyntaxResult, parse_compilation_unit, parse_declaration_fragment,
+    parse_source_unit, parse_type_expression_fragment,
 };

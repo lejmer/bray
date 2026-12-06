@@ -1,6 +1,4 @@
-use bray_diagnostics::{
-    DiagnosticAlignmentKind, DiagnosticCallableAbi, DiagnosticTargetRepresentation,
-};
+use bray_diagnostics::{DiagnosticAlignmentKind, DiagnosticCallableAbi, DiagnosticTargetRepresentation};
 
 pub(crate) const fn format_english_callable_abi(abi: DiagnosticCallableAbi) -> &'static str {
     match abi {
@@ -18,9 +16,7 @@ pub(crate) const fn format_english_alignment_kind(kind: DiagnosticAlignmentKind)
     }
 }
 
-pub(crate) const fn format_english_target_representation(
-    kind: DiagnosticTargetRepresentation,
-) -> &'static str {
+pub(crate) const fn format_english_target_representation(kind: DiagnosticTargetRepresentation) -> &'static str {
     match kind {
         DiagnosticTargetRepresentation::Unsupported => "value without a foreign ABI representation",
         DiagnosticTargetRepresentation::Bool => "bool",
@@ -50,15 +46,11 @@ pub(crate) const fn format_english_target_representation(
         DiagnosticTargetRepresentation::DefaultLayoutAggregate => "default-layout aggregate",
         DiagnosticTargetRepresentation::StableLayoutAggregate => "stable-layout aggregate",
         DiagnosticTargetRepresentation::CLayoutAggregate => "C-layout aggregate",
-        DiagnosticTargetRepresentation::TransparentLayoutAggregate => {
-            "transparent-layout aggregate"
-        }
+        DiagnosticTargetRepresentation::TransparentLayoutAggregate => "transparent-layout aggregate",
     }
 }
 
-pub(crate) const fn format_english_selection_kind(
-    kind: bray_diagnostics::DiagnosticSelectionKind,
-) -> &'static str {
+pub(crate) const fn format_english_selection_kind(kind: bray_diagnostics::DiagnosticSelectionKind) -> &'static str {
     use bray_diagnostics::DiagnosticSelectionKind;
 
     match kind {

@@ -1,31 +1,26 @@
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
 use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize,
-    TextSizeOverflow,
+    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize, TextSizeOverflow,
 };
 use bray_symbols::{
-    LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole,
-    LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SemanticValueStore, SymbolKey,
-    SymbolKind, SymbolRootKey, SynthesizedSymbolKey, TypeData,
+    LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshotBuilder,
+    ModulePathKey, PackageIdentity, SemanticValueStore, SymbolKey, SymbolKind, SymbolRootKey, SynthesizedSymbolKey,
+    TypeData,
 };
 use bray_syntax::{
-    ModuleDirectivesSyntax, ModuleModifiersSyntax, PathSyntax, SourceUnitModuleDeclarationSyntax,
-    SourceUnitSyntax, SyntaxKind, SyntaxToken, SyntaxTrivia,
+    ModuleDirectivesSyntax, ModuleModifiersSyntax, PathSyntax, SourceUnitModuleDeclarationSyntax, SourceUnitSyntax,
+    SyntaxKind, SyntaxToken, SyntaxTrivia,
 };
 
 use crate::{
-    BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression, BoundExpression,
-    BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder, BoundUnit,
-    BoundUnitId, BoundUnitKey, BoundUnitRoot,
+    BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression, BoundExpression, BoundExpressionId,
+    BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
 };
 
 pub(crate) use crate::testing::push_expression;
 
 pub(crate) fn error_expression() -> BoundExpression {
-    BoundExpression::Error(BoundErrorExpression::new(
-        BoundNodeOrigin::source(source_anchor()),
-        error_type(),
-    ))
+    BoundExpression::Error(BoundErrorExpression::new(BoundNodeOrigin::source(source_anchor()), error_type()))
 }
 
 pub(crate) fn error_type() -> bray_symbols::TypeId {
@@ -66,10 +61,7 @@ pub(crate) fn source_anchor_with_version(version: u64) -> BoundSourceAnchor {
 
     assert!(declarations.diagnostics().is_empty());
 
-    BoundSourceAnchor::new(
-        module_anchor(declarations.chunk()),
-        SourceVersion::new(version),
-    )
+    BoundSourceAnchor::new(module_anchor(declarations.chunk()), SourceVersion::new(version))
 }
 
 pub(crate) fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
@@ -83,8 +75,7 @@ pub(crate) fn symbol_key(kind: SymbolKind, declaration: u32) -> SymbolKey {
 
     let owner = SymbolKey::module(SymbolRootKey::Package(package), path);
 
-    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration))
-    else {
+    let Some(key) = SymbolKey::source_declaration(owner, kind, DeclarationId::new(declaration)) else {
         panic!("test symbol kind must be source-declared");
     };
 
@@ -127,12 +118,9 @@ pub(crate) fn expression_unit(
 
     let region = LocalSymbolRegionId::new(unit.raw());
 
-    let Some(region_key) = LocalSymbolRegionKey::try_new(
-        owner,
-        LocalSymbolRegionRole::CallableBody,
-        [key.source().syntax()],
-        None,
-    ) else {
+    let Some(region_key) =
+        LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [key.source().syntax()], None)
+    else {
         panic!("callable test key must form a local symbol region");
     };
 
@@ -181,21 +169,15 @@ fn source_unit(snapshot: SourceSnapshot) -> SourceUnitSyntax {
 }
 
 fn module_declaration(snapshot: SourceSnapshot) -> SourceUnitModuleDeclarationSyntax {
-    let mut declaration =
-        SourceUnitModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
+    let mut declaration = SourceUnitModuleDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-    declaration.push_module_directives(
-        ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-    );
+    declaration.push_module_directives(ModuleDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-    declaration.push_module_modifiers(
-        ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build(),
-    );
+    declaration.push_module_modifiers(ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
     declaration.push_module_keyword(
-        token(SyntaxKind::ModuleKeyword, 0, 6).with_trailing_trivia([SyntaxTrivia::whitespace(
-            TextRange::new(TextSize::new(6), TextSize::new(7)),
-        )]),
+        token(SyntaxKind::ModuleKeyword, 0, 6)
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]),
     );
 
     let mut path = PathSyntax::builder(snapshot);
@@ -209,10 +191,7 @@ fn module_declaration(snapshot: SourceSnapshot) -> SourceUnitModuleDeclarationSy
 }
 
 fn token(kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
-    SyntaxToken::new(
-        kind,
-        TextRange::new(TextSize::new(start), TextSize::new(end)),
-    )
+    SyntaxToken::new(kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
 }
 
 fn test_source() -> Result<SourceSnapshot, TextSizeOverflow> {

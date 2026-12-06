@@ -15,9 +15,7 @@ pub struct DiagnosticCallableParameter {
 
 impl DiagnosticArg {
     /// Creates an exact invalid native-link directive problem argument.
-    pub const fn native_link_directive_problem(
-        problem: crate::DiagnosticNativeLinkDirectiveProblem,
-    ) -> Self {
+    pub const fn native_link_directive_problem(problem: crate::DiagnosticNativeLinkDirectiveProblem) -> Self {
         Self::new(
             DiagnosticArgName::NativeLinkDirectiveProblem,
             DiagnosticArgValue::NativeLinkDirectiveProblem(problem),
@@ -25,9 +23,7 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact invalid native-symbol directive problem argument.
-    pub const fn native_symbol_directive_problem(
-        problem: crate::DiagnosticNativeSymbolDirectiveProblem,
-    ) -> Self {
+    pub const fn native_symbol_directive_problem(problem: crate::DiagnosticNativeSymbolDirectiveProblem) -> Self {
         Self::new(
             DiagnosticArgName::NativeSymbolDirectiveProblem,
             DiagnosticArgValue::NativeSymbolDirectiveProblem(problem),
@@ -35,9 +31,7 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact platform-service signature mismatch argument.
-    pub const fn platform_service_signature_problem(
-        problem: crate::DiagnosticPlatformServiceSignatureProblem,
-    ) -> Self {
+    pub const fn platform_service_signature_problem(problem: crate::DiagnosticPlatformServiceSignatureProblem) -> Self {
         Self::new(
             DiagnosticArgName::PlatformServiceSignatureProblem,
             DiagnosticArgValue::PlatformServiceSignatureProblem(problem),
@@ -45,19 +39,12 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact trait-fulfillment mismatch argument.
-    pub const fn trait_fulfillment_mismatch(
-        mismatch: crate::DiagnosticTraitFulfillmentMismatch,
-    ) -> Self {
-        Self::new(
-            DiagnosticArgName::TraitFulfillmentMismatch,
-            DiagnosticArgValue::TraitFulfillmentMismatch(mismatch),
-        )
+    pub const fn trait_fulfillment_mismatch(mismatch: crate::DiagnosticTraitFulfillmentMismatch) -> Self {
+        Self::new(DiagnosticArgName::TraitFulfillmentMismatch, DiagnosticArgValue::TraitFulfillmentMismatch(mismatch))
     }
 
     /// Creates an exact invalid implementation-overload problem argument.
-    pub const fn implementation_overload_problem(
-        problem: crate::DiagnosticImplementationOverloadProblem,
-    ) -> Self {
+    pub const fn implementation_overload_problem(problem: crate::DiagnosticImplementationOverloadProblem) -> Self {
         Self::new(
             DiagnosticArgName::ImplementationOverloadProblem,
             DiagnosticArgValue::ImplementationOverloadProblem(problem),
@@ -65,21 +52,13 @@ impl DiagnosticArg {
     }
 
     /// Creates an exact callable-overload arm or family problem argument.
-    pub const fn callable_overload_problem(
-        problem: crate::DiagnosticCallableOverloadProblem,
-    ) -> Self {
-        Self::new(
-            DiagnosticArgName::CallableOverloadProblem,
-            DiagnosticArgValue::CallableOverloadProblem(problem),
-        )
+    pub const fn callable_overload_problem(problem: crate::DiagnosticCallableOverloadProblem) -> Self {
+        Self::new(DiagnosticArgName::CallableOverloadProblem, DiagnosticArgValue::CallableOverloadProblem(problem))
     }
 
     /// Creates a callable ABI argument.
     pub const fn callable_abi(abi: DiagnosticCallableAbi) -> Self {
-        Self::new(
-            DiagnosticArgName::CallableAbi,
-            DiagnosticArgValue::CallableAbi(abi),
-        )
+        Self::new(DiagnosticArgName::CallableAbi, DiagnosticArgValue::CallableAbi(abi))
     }
 }
 

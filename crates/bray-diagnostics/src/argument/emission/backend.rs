@@ -3,42 +3,27 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, Diagnos
 impl DiagnosticArg {
     /// Creates the exact report returned by a native-code generator.
     pub const fn codegen_backend_report(report: DiagnosticForeignText) -> Self {
-        Self::new(
-            DiagnosticArgName::CodegenBackendReport,
-            DiagnosticArgValue::CodegenBackendReport(report),
-        )
+        Self::new(DiagnosticArgName::CodegenBackendReport, DiagnosticArgValue::CodegenBackendReport(report))
     }
 
     /// Creates the exact limit or cause retained from a code generation failure.
     pub fn codegen_failure_detail(fields: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
-        Self::new(
-            DiagnosticArgName::CodegenFailureDetail,
-            DiagnosticArgValue::CodegenFailureDetail(fields.into()),
-        )
+        Self::new(DiagnosticArgName::CodegenFailureDetail, DiagnosticArgValue::CodegenFailureDetail(fields.into()))
     }
 
     /// Creates the debug-information amount rejected by a backend.
     pub const fn actual_debug_information_mode(kind: DiagnosticDebugInformationMode) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualDebugInformationMode,
-            DiagnosticArgValue::DebugInformationMode(kind),
-        )
+        Self::new(DiagnosticArgName::ActualDebugInformationMode, DiagnosticArgValue::DebugInformationMode(kind))
     }
 
     /// Creates the debug-information placement rejected by a backend.
     pub const fn actual_debug_output_mode(kind: DiagnosticDebugOutputMode) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualDebugOutputMode,
-            DiagnosticArgValue::DebugOutputMode(kind),
-        )
+        Self::new(DiagnosticArgName::ActualDebugOutputMode, DiagnosticArgValue::DebugOutputMode(kind))
     }
 
     /// Creates the assembly syntax rejected by a backend.
     pub const fn actual_assembly_syntax(kind: DiagnosticAssemblySyntaxKind) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualAssemblySyntax,
-            DiagnosticArgValue::AssemblySyntax(kind),
-        )
+        Self::new(DiagnosticArgName::ActualAssemblySyntax, DiagnosticArgValue::AssemblySyntax(kind))
     }
 }
 

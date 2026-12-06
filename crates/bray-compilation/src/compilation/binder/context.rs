@@ -2,20 +2,19 @@ use crate::compilation::binder::BindingQueryResult;
 use std::sync::Arc;
 
 use bray_binder::{
-    BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, NameAccess,
-    SymbolQueryProvider, bind_owner_surface_path, bind_surface_path_with_member_lookup,
+    BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, NameAccess, SymbolQueryProvider,
+    bind_owner_surface_path, bind_surface_path_with_member_lookup,
 };
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableContractTypeQuery, CallableParameterDefaultProviderSymbolId,
-    CallableParameterSymbol, CallableParameterSymbolId, FunctionSymbol, FunctionSymbolId,
-    ImportedSemanticAddress, ImportedSymbolSkeleton, MemberLookupResult, ModuleSurfaceQuery,
-    ModuleSymbolId, NamedTypeSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
-    SemanticValueStore, StaticSymbol, StaticSymbolId, StructFieldSymbol, StructFieldSymbolId,
-    StructSymbol, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface,
-    TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol,
-    UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
+    AnySymbolId, CallableContractTypeQuery, CallableParameterDefaultProviderSymbolId, CallableParameterSymbol,
+    CallableParameterSymbolId, FunctionSymbol, FunctionSymbolId, ImportedSemanticAddress, ImportedSymbolSkeleton,
+    MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, NamedTypeSymbolId, ReceiverParameterSymbol,
+    ReceiverParameterSymbolId, SemanticValueStore, StaticSymbol, StaticSymbolId, StructFieldSymbol,
+    StructFieldSymbolId, StructSymbol, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface,
+    TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId,
+    UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_syntax::{PathSyntax, SyntaxTree};
 
@@ -62,13 +61,9 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         path: &PathSyntax,
         access: NameAccess,
     ) -> BindingQueryResult<DiagnosticResult<MemberLookupResult<AnySymbolId>>> {
-        bind_surface_path_with_member_lookup(
-            self,
-            module,
-            path,
-            access,
-            &mut |owner, name, access| self.semantic_member_lookup(owner, name, access),
-        )
+        bind_surface_path_with_member_lookup(self, module, path, access, &mut |owner, name, access| {
+            self.semantic_member_lookup(owner, name, access)
+        })
     }
 
     pub(in crate::compilation) fn bind_owner_surface_path(
@@ -99,10 +94,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         Ok(None)
     }
 
-    pub(super) fn imported_path_root(
-        &self,
-        components: &[&str],
-    ) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
+    pub(super) fn imported_path_root(&self, components: &[&str]) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
         let mut package_prefix = String::new();
         let mut selected = None;
 
@@ -116,9 +108,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             let dependency = self
                 .compilation
                 .dependency_interfaces()
-                .binary_search_by(|dependency| {
-                    dependency.package().as_str().cmp(package_prefix.as_str())
-                })
+                .binary_search_by(|dependency| dependency.package().as_str().cmp(package_prefix.as_str()))
                 .ok();
 
             if let Some(dependency) = dependency {
@@ -141,19 +131,15 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             BindingQueryError::Binding(BindingError::ImportedPackageUnavailable(identity.clone()))
         })?;
 
-        ImportedPathRoot::for_path(symbols, package.id(), components)
-            .map(Some)
-            .ok_or(BindingQueryError::Binding(
-                BindingError::ImportedPathUnavailable {
-                    package: package.id(),
-                    component_count: components.len(),
-                },
-            ))
+        ImportedPathRoot::for_path(symbols, package.id(), components).map(Some).ok_or(BindingQueryError::Binding(
+            BindingError::ImportedPathUnavailable {
+                package: package.id(),
+                component_count: components.len(),
+            },
+        ))
     }
 
-    pub(in crate::compilation) fn imported_symbols(
-        &self,
-    ) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>> {
+    pub(in crate::compilation) fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>> {
         let result = self
             .compilation
             .imported_symbol_skeleton_result_with_cancellation(self.cancellation)
@@ -170,9 +156,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(None);
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.imported_semantic_address(symbol)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.imported_semantic_address(symbol)))
     }
 
     pub(in crate::compilation) fn lookup_member(
@@ -184,11 +168,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(self.symbols.lookup_member(owner, name));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .map_or(MemberLookupResult::NotFound, |symbols| {
-                symbols.lookup_member(owner, name)
-            }))
+        Ok(self.imported_symbols()?.map_or(MemberLookupResult::NotFound, |symbols| symbols.lookup_member(owner, name)))
     }
 
     pub(in crate::compilation) fn member_name(
@@ -199,22 +179,15 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(name));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.member_name(member)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.member_name(member)))
     }
 
-    pub(in crate::compilation) fn structure(
-        &self,
-        id: StructSymbolId,
-    ) -> BindingQueryResult<Option<&StructSymbol>> {
+    pub(in crate::compilation) fn structure(&self, id: StructSymbolId) -> BindingQueryResult<Option<&StructSymbol>> {
         if let Some(record) = self.symbols.structure(id) {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.structure(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.structure(id)))
     }
 
     pub(in crate::compilation) fn struct_field(
@@ -225,22 +198,15 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.struct_field(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.struct_field(id)))
     }
 
-    pub(in crate::compilation) fn function(
-        &self,
-        id: FunctionSymbolId,
-    ) -> BindingQueryResult<Option<&FunctionSymbol>> {
+    pub(in crate::compilation) fn function(&self, id: FunctionSymbolId) -> BindingQueryResult<Option<&FunctionSymbol>> {
         if let Some(record) = self.symbols.function(id) {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.function(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.function(id)))
     }
 
     pub(in crate::compilation) fn static_symbol(
@@ -251,9 +217,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.static_symbol(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.static_symbol(id)))
     }
 
     pub(in crate::compilation) fn callable_parameter(
@@ -264,9 +228,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.callable_parameter(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.callable_parameter(id)))
     }
 
     pub(in crate::compilation) fn receiver_parameter(
@@ -277,22 +239,15 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.receiver_parameter(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.receiver_parameter(id)))
     }
 
-    pub(in crate::compilation) fn union(
-        &self,
-        id: UnionSymbolId,
-    ) -> BindingQueryResult<Option<&UnionSymbol>> {
+    pub(in crate::compilation) fn union(&self, id: UnionSymbolId) -> BindingQueryResult<Option<&UnionSymbol>> {
         if let Some(record) = self.symbols.union(id) {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.union(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.union(id)))
     }
 
     pub(in crate::compilation) fn union_variant(
@@ -303,9 +258,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.union_variant(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.union_variant(id)))
     }
 
     pub(in crate::compilation) fn union_payload_field(
@@ -316,9 +269,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(Some(record));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.union_payload_field(id)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.union_payload_field(id)))
     }
 }
 
@@ -339,17 +290,12 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         self.symbols
     }
 
-    fn symbol_key(
-        &self,
-        symbol: AnySymbolId,
-    ) -> BindingQueryResult<Option<&bray_symbols::SymbolKey>> {
+    fn symbol_key(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<&bray_symbols::SymbolKey>> {
         if let Some(key) = self.symbols.symbol_key(symbol) {
             return Ok(Some(key));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.symbol_key(symbol)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.symbol_key(symbol)))
     }
 
     fn symbol_is_recovered(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<bool>> {
@@ -357,9 +303,7 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             return Ok(Some(is_recovered));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.symbol_is_recovered(symbol)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.symbol_is_recovered(symbol)))
     }
 
     fn containing_symbol(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<AnySymbolId>> {
@@ -367,19 +311,15 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             return Ok(Some(owner));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.containing_symbol(symbol)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.containing_symbol(symbol)))
     }
 
     fn callable_parameter_default_provider(
         &self,
         parameter: CallableParameterSymbolId,
     ) -> BindingQueryResult<Option<CallableParameterDefaultProviderSymbolId>> {
-        if let Some(provider) = self
-            .symbols
-            .callable_parameter(parameter)
-            .and_then(|parameter| parameter.default_provider())
+        if let Some(provider) =
+            self.symbols.callable_parameter(parameter).and_then(|parameter| parameter.default_provider())
         {
             return Ok(Some(provider));
         }
@@ -390,31 +330,19 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             .and_then(|parameter| parameter.default_provider()))
     }
 
-    fn runtime_default_subject(
-        &self,
-        provider: AnySymbolId,
-    ) -> BindingQueryResult<Option<AnySymbolId>> {
+    fn runtime_default_subject(&self, provider: AnySymbolId) -> BindingQueryResult<Option<AnySymbolId>> {
         if let Some(subject) = self.symbols.runtime_default_subject(provider) {
             return Ok(Some(subject));
         }
 
-        Ok(self
-            .imported_symbols()?
-            .and_then(|symbols| symbols.runtime_default_subject(provider)))
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.runtime_default_subject(provider)))
     }
 
-    fn lookup_member(
-        &self,
-        owner: AnySymbolId,
-        name: &str,
-    ) -> BindingQueryResult<MemberLookupResult<AnySymbolId>> {
+    fn lookup_member(&self, owner: AnySymbolId, name: &str) -> BindingQueryResult<MemberLookupResult<AnySymbolId>> {
         CompilationBindingContext::lookup_member(self, owner, name)
     }
 
-    fn imported_path_root(
-        &self,
-        components: &[&str],
-    ) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
+    fn imported_path_root(&self, components: &[&str]) -> BindingQueryResult<Option<ImportedPathRoot<'_>>> {
         CompilationBindingContext::imported_path_root(self, components)
     }
 
@@ -436,22 +364,16 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         definition: AnySymbolId,
     ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>> {
         let value = match definition {
-            AnySymbolId::CallableContract(definition) => self.resolve_symbol_query(
-                SymbolQueryRequest::<CallableContractTypeQuery>::new(definition),
-            ),
-            AnySymbolId::InherentTypeMember(definition) => {
-                self.resolve_symbol_query(SymbolQueryRequest::<
-                    bray_symbols::InherentTypeMemberValueQuery,
-                >::new(definition))
+            AnySymbolId::CallableContract(definition) => {
+                self.resolve_symbol_query(SymbolQueryRequest::<CallableContractTypeQuery>::new(definition))
             }
-            AnySymbolId::TraitTypeFulfillment(definition) => {
-                self.resolve_symbol_query(SymbolQueryRequest::<
-                    bray_symbols::TraitTypeFulfillmentValueQuery,
-                >::new(definition))
-            }
-            _ => panic!(
-                "type-definition lookup requires a checked type-valued declaration: {definition:?}"
-            ),
+            AnySymbolId::InherentTypeMember(definition) => self.resolve_symbol_query(SymbolQueryRequest::<
+                bray_symbols::InherentTypeMemberValueQuery,
+            >::new(definition)),
+            AnySymbolId::TraitTypeFulfillment(definition) => self.resolve_symbol_query(SymbolQueryRequest::<
+                bray_symbols::TraitTypeFulfillmentValueQuery,
+            >::new(definition)),
+            _ => panic!("type-definition lookup requires a checked type-valued declaration: {definition:?}"),
         };
 
         match value {
@@ -506,15 +428,10 @@ impl Compilation {
             self.binding_context(cancellation)?
         };
 
-        if !binding_context
-            .symbols
-            .contains_symbol_key(key.declared_owner())
-        {
+        if !binding_context.symbols.contains_symbol_key(key.declared_owner()) {
             return Err(crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Unit(key.clone()),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SymbolKey,
-                ),
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::SymbolKey),
             )
             .into());
         }
@@ -564,19 +481,15 @@ mod tests {
 
     use bray_binder::{BindingQueryContext, BindingQueryError, bind_expression_candidates};
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallableBody,
-        BoundExpression, BoundExpressionId, BoundNameExpression, BoundNodeOrigin,
-        BoundReferenceTarget, BoundTreeBuilder, BoundUnit, BoundUnitRoot, BoundWalkControl,
-        BoundWalkEvent, DeclaredValueTypeTerm, SelectionKind, testing::push_expression,
-        walk_bound_unit_view,
+        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallableBody, BoundExpression,
+        BoundExpressionId, BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget, BoundTreeBuilder, BoundUnit,
+        BoundUnitRoot, BoundWalkControl, BoundWalkEvent, DeclaredValueTypeTerm, SelectionKind,
+        testing::push_expression, walk_bound_unit_view,
     };
-    use bray_bound_tree::{
-        CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet,
-    };
+    use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet};
     use bray_diagnostics::DiagnosticKind;
     use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceValidationPolicy,
-        test_support::encoded_semantic_test_interface,
+        InterfaceLanguageRevision, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{
@@ -606,13 +519,7 @@ mod tests {
 
         assert!(compilation.state.imported_symbol_skeleton.get().is_none());
 
-        assert!(
-            compilation
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
+        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
     }
 
     #[test]
@@ -632,18 +539,9 @@ mod tests {
         assert!(root.is_some());
         assert!(compilation.state.imported_symbol_skeleton.get().is_some());
 
-        assert!(
-            compilation
-                .state
-                .imported_semantic_graphs
-                .iter()
-                .all(|graph| graph.get().is_none())
-        );
+        assert!(compilation.state.imported_semantic_graphs.iter().all(|graph| graph.get().is_none()));
 
-        assert_eq!(
-            root.map(|root| root.consumed_components()),
-            Some(components.len())
-        );
+        assert_eq!(root.map(|root| root.consumed_components()), Some(components.len()));
     }
 
     #[test]
@@ -665,23 +563,19 @@ mod tests {
             .package_by_identity(&fixture.package)
             .unwrap_or_else(|| panic!("test dependency package must be present"));
 
-        let path = ModulePathKey::try_new(["templates"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let module = symbols
             .module_by_path(package.id(), &path)
             .unwrap_or_else(|| panic!("test dependency module must be present"));
 
-        let MemberLookupResult::Found(structure) = symbols.lookup(module.id().into(), "Record")
-        else {
+        let MemberLookupResult::Found(structure) = symbols.lookup(module.id().into(), "Record") else {
             panic!("test imported structure must resolve");
         };
 
         assert!(matches!(
             BindingQueryContext::lookup_member(&binding_context, structure, "direct"),
-            Ok(MemberLookupResult::Found(AnySymbolId::TypeCallableMember(
-                _
-            )))
+            Ok(MemberLookupResult::Found(AnySymbolId::TypeCallableMember(_)))
         ));
     }
 
@@ -725,10 +619,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("binder context must be available: {error:?}"));
 
         assert!(matches!(
-            CompilationBindingContext::imported_path_root(
-                &binding_context,
-                &["invalid", "package"]
-            ),
+            CompilationBindingContext::imported_path_root(&binding_context, &["invalid", "package"]),
             Ok(None)
         ));
     }
@@ -772,9 +663,8 @@ mod tests {
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound =
+            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -795,11 +685,8 @@ mod tests {
             .collect::<Vec<_>>();
 
         let direct = results.iter().find_map(|result| match result.value() {
-            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present {
-                candidates,
-                ..
-            }) if candidates.len() == 1
-                && matches!(candidates[0], CallableCandidateTemplate::Declaration(_)) =>
+            ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present { candidates, .. })
+                if candidates.len() == 1 && matches!(candidates[0], CallableCandidateTemplate::Declaration(_)) =>
             {
                 Some(candidates)
             }
@@ -814,10 +701,7 @@ mod tests {
             panic!("direct call must produce one declared callable");
         };
 
-        assert!(matches!(
-            direct.signature().callable_type(),
-            TypeExpressionTemplate::Callable(_)
-        ));
+        assert!(matches!(direct.signature().callable_type(), TypeExpressionTemplate::Callable(_)));
 
         let [parameter] = direct.signature().parameters() else {
             panic!("direct callable must retain one parameter identity");
@@ -828,15 +712,9 @@ mod tests {
             .parameter_type_template(*parameter, 0, semantic_values)
             .unwrap_or_else(|error| panic!("parameter template must be available: {error:?}"));
 
-        assert!(matches!(
-            parameter_type,
-            TypeExpressionTemplate::Array { .. }
-        ));
+        assert!(matches!(parameter_type, TypeExpressionTemplate::Array { .. }));
 
-        assert!(matches!(
-            direct.defaults()[0].value(),
-            UnevaluatedDefaultTemplate::Present(_)
-        ));
+        assert!(matches!(direct.defaults()[0].value(), UnevaluatedDefaultTemplate::Present(_)));
 
         assert!(direct.defaults()[0].provider().is_some());
 
@@ -854,29 +732,22 @@ mod tests {
             panic!("overload call must expand its exact arm templates: {results:?}");
         };
 
-        let ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present {
-            candidates: overload,
-            ..
-        }) = first_overload.value()
+        let ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present { candidates: overload, .. }) =
+            first_overload.value()
         else {
             unreachable!("overload result was classified above");
         };
 
         assert_eq!(overload.len(), 2);
 
-        assert!(
-            overload
-                .iter()
-                .all(|candidate| matches!(candidate, CallableCandidateTemplate::Declaration(_)))
-        );
+        assert!(overload.iter().all(|candidate| matches!(candidate, CallableCandidateTemplate::Declaration(_))));
 
         let values = results
             .iter()
             .filter_map(|result| match result.value() {
-                ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present {
-                    candidates,
-                    ..
-                }) if matches!(candidates.as_ref(), [CallableCandidateTemplate::Value(_)]) => {
+                ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present { candidates, .. })
+                    if matches!(candidates.as_ref(), [CallableCandidateTemplate::Value(_)]) =>
+                {
                     Some(candidates)
                 }
                 _ => None,
@@ -899,9 +770,7 @@ mod tests {
                 return false;
             };
 
-            let Some(BoundExpression::Call(call)) =
-                bound.value().view().expression(operation.expression())
-            else {
+            let Some(BoundExpression::Call(call)) = bound.value().view().expression(operation.expression()) else {
                 return false;
             };
 
@@ -929,11 +798,7 @@ mod tests {
             );
         }
 
-        let repeated = candidates(
-            &binding_context,
-            bound.value(),
-            first_overload.value().expression(),
-        );
+        let repeated = candidates(&binding_context, bound.value(), first_overload.value().expression());
 
         assert_eq!(&repeated, first_overload);
     }
@@ -962,9 +827,8 @@ mod tests {
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound =
+            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -986,9 +850,8 @@ mod tests {
         let scope = super::super::symbol::type_scope(&binding_context, owner)
             .unwrap_or_else(|error| panic!("candidate type scope must bind: {error:?}"));
 
-        let result =
-            bind_expression_candidates(&binding_context, bound.value(), *expression, &scope)
-                .unwrap_or_else(|error| panic!("candidate enumeration must complete: {error:?}"));
+        let result = bind_expression_candidates(&binding_context, bound.value(), *expression, &scope)
+            .unwrap_or_else(|error| panic!("candidate enumeration must complete: {error:?}"));
 
         assert!(matches!(
             result.value(),
@@ -1009,21 +872,14 @@ mod tests {
         let fixture = encoded_semantic_test_interface();
 
         let compilation = compilation_with_source(
-            concat!(
-                "module current.package;\n",
-                "\n",
-                "func main()\n",
-                "{\n",
-                "}\n",
-            ),
+            concat!("module current.package;\n", "\n", "func main()\n", "{\n", "}\n",),
             [crate::test_support::encoded_semantic_dependency(&fixture)],
         );
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound = compilation
-            .bound_unit(key.clone())
-            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound =
+            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -1037,10 +893,7 @@ mod tests {
 
         let result = candidates(&binding_context, &unit, expression);
 
-        let ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present {
-            candidates,
-            ..
-        }) = result.value()
+        let ExpressionCandidateSet::Callable(CallableCandidateTemplates::Present { candidates, .. }) = result.value()
         else {
             panic!("imported callable must publish one candidate: {result:?}");
         };
@@ -1054,10 +907,7 @@ mod tests {
         assert_eq!(candidate.generic().constraints().len(), 1);
         assert_eq!(candidate.defaults().len(), 1);
 
-        assert_eq!(
-            candidate.defaults()[0].value(),
-            UnevaluatedDefaultTemplate::Resolved
-        );
+        assert_eq!(candidate.defaults()[0].value(), UnevaluatedDefaultTemplate::Resolved);
 
         assert!(candidate.defaults()[0].provider().is_some());
 
@@ -1082,15 +932,15 @@ mod tests {
 
         let length = binding_context.semantic_values.constant_term_data(*length);
 
-        assert!(matches!(
-            length,
-            bray_symbols::ConstantTermData::Parameter(_)
-        ));
+        assert!(matches!(length, bray_symbols::ConstantTermData::Parameter(_)));
 
         let selected = compilation.state.imported_semantics.keys();
 
-        assert!(selected.iter().any(|key| key.kind()
-            == bray_package_interface::InterfaceSemanticRecordKind::CallableContracts));
+        assert!(
+            selected
+                .iter()
+                .any(|key| key.kind() == bray_package_interface::InterfaceSemanticRecordKind::CallableContracts)
+        );
 
         assert!(selected.iter().all(|key| {
             compilation
@@ -1100,13 +950,7 @@ mod tests {
                 .expect("selected imported records must have available cache state")
         }));
 
-        assert!(
-            compilation
-                .state
-                .imported_semantic_graphs
-                .iter()
-                .all(|graph| graph.get().is_none())
-        );
+        assert!(compilation.state.imported_semantic_graphs.iter().all(|graph| graph.get().is_none()));
     }
 
     fn candidates(
@@ -1183,8 +1027,7 @@ mod tests {
             .package_by_identity(package_identity)
             .unwrap_or_else(|| panic!("test dependency package must be present"));
 
-        let path = ModulePathKey::try_new(["templates"])
-            .unwrap_or_else(|| panic!("test module path must be valid"));
+        let path = ModulePathKey::try_new(["templates"]).unwrap_or_else(|| panic!("test module path must be valid"));
 
         let module = symbols
             .module_by_path(package.id(), &path)
@@ -1196,10 +1039,7 @@ mod tests {
         }
     }
 
-    fn imported_call_unit(
-        template: &BoundUnit,
-        imported: AnySymbolId,
-    ) -> (BoundUnit, BoundExpressionId) {
+    fn imported_call_unit(template: &BoundUnit, imported: AnySymbolId) -> (BoundUnit, BoundExpressionId) {
         let origin = BoundNodeOrigin::source(template.key().source());
         let mut tree = BoundTreeBuilder::new(template.unit());
 
@@ -1214,17 +1054,11 @@ mod tests {
             )),
         );
 
-        let call = push_expression(
-            &mut tree,
-            BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
-        );
+        let call =
+            push_expression(&mut tree, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
 
         let block = tree
-            .push_block(BoundBlock::new(
-                origin,
-                [BoundBlockItem::Expression(call)],
-                false,
-            ))
+            .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(call)], false))
             .unwrap_or_else(|error| panic!("test block must be valid: {error:?}"));
 
         let body = tree
@@ -1245,9 +1079,7 @@ mod tests {
         (unit, call)
     }
 
-    fn compilation(
-        dependencies: impl IntoIterator<Item = DependencyInterfaceInput>,
-    ) -> Compilation {
+    fn compilation(dependencies: impl IntoIterator<Item = DependencyInterfaceInput>) -> Compilation {
         compilation_with_source("module current.package;", dependencies)
     }
 
@@ -1257,21 +1089,14 @@ mod tests {
     ) -> Compilation {
         let request = CompilationRequest::new(
             package("current.package"),
-            vec![SourceInput::virtual_text(
-                SourceIdentity::new(1),
-                "main.bray",
-                SourceVersion::new(1),
-                source,
-            )],
+            vec![SourceInput::virtual_text(SourceIdentity::new(1), "main.bray", SourceVersion::new(1), source)],
         )
         .with_dependency_interfaces(dependencies);
 
-        Compilation::load(request)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn package(value: &str) -> PackageIdentity {
-        PackageIdentity::try_new(value)
-            .unwrap_or_else(|| panic!("test package identity must be valid"))
+        PackageIdentity::try_new(value).unwrap_or_else(|| panic!("test package identity must be valid"))
     }
 }

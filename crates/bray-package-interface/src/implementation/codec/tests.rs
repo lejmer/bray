@@ -1,6 +1,5 @@
 use bray_symbols::{
-    ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal,
-    SynthesizedSymbolRole,
+    ExternalSymbolKey, ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole,
 };
 
 use super::configuration::{read_configuration, read_ordinals, write_configuration};
@@ -9,10 +8,9 @@ use super::wire::read_arguments;
 use crate::decode::DecodeBudget;
 use crate::wire::{WireEncoder, WireReader};
 use crate::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind,
-    ImplementationSpecializationWitness, InterfaceValidationError, InterfaceValidationLimits,
-    PackageImplementationSpecializationKey,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationError,
+    InterfaceValidationLimits, PackageImplementationSpecializationKey,
 };
 
 #[test]
@@ -20,10 +18,7 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
     let declaration = nested_external_key();
 
     let witness = ExternalSymbolKey::named(
-        declaration
-            .owner()
-            .cloned()
-            .unwrap_or_else(|| panic!("declaration must have an owner")),
+        declaration.owner().cloned().unwrap_or_else(|| panic!("declaration must have an owner")),
         SymbolKind::NamedTraitImplementation,
         symbol_name("Printable"),
     )
@@ -31,14 +26,8 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
 
     let key = PackageImplementationSpecializationKey::new(
         ImplementationExternalSymbolIdentity::new(&declaration),
-        [ImplementationSpecializationArgument::new(
-            ImplementationSpecializationArgumentKind::Type,
-            [7; 32],
-        )],
-        [ImplementationSpecializationWitness::new(
-            ImplementationExternalSymbolIdentity::new(&witness),
-            [],
-        )],
+        [ImplementationSpecializationArgument::new(ImplementationSpecializationArgumentKind::Type, [7; 32])],
+        [ImplementationSpecializationWitness::new(ImplementationExternalSymbolIdentity::new(&witness), [])],
         crate::test_support::implementation_configuration(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,
         [],
@@ -53,9 +42,7 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
     let decoded = decode_specialization_key(&mut reader, InterfaceValidationLimits::default())
         .unwrap_or_else(|error| panic!("structured specialization key must decode: {error:?}"));
 
-    reader
-        .finish()
-        .unwrap_or_else(|error| panic!("specialization key must consume its payload: {error:?}"));
+    reader.finish().unwrap_or_else(|error| panic!("specialization key must consume its payload: {error:?}"));
 
     assert_eq!(decoded, key);
     assert_eq!(decoded.cache_identity(), key.cache_identity());
@@ -72,8 +59,7 @@ fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
         Err(InterfaceValidationError::ResourceLimitExceeded {
             limit: crate::InterfaceLimit::RecordCount,
             actual: u64::from(u32::MAX),
-            maximum: InterfaceValidationLimits::default()
-                .maximum(crate::InterfaceLimit::RecordCount),
+            maximum: InterfaceValidationLimits::default().maximum(crate::InterfaceLimit::RecordCount),
         })
     );
 
@@ -110,20 +96,16 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
 
     assert_eq!(
         read_configuration(&mut reader, &mut budget),
-        Err(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::TargetProperty
-        ))
+        Err(crate::implementation::invalid_value(crate::InterfaceValidationField::TargetProperty))
     );
 }
 
 fn nested_external_key() -> ExternalSymbolKey {
-    let package = PackageIdentity::try_new("example.codec")
-        .unwrap_or_else(|| panic!("package identity must be valid"));
+    let package = PackageIdentity::try_new("example.codec").unwrap_or_else(|| panic!("package identity must be valid"));
 
     let module = ExternalSymbolKey::module(
         ExternalSymbolKey::package(package),
-        ModulePathKey::try_new(["text", "format"])
-            .unwrap_or_else(|| panic!("module path must be valid")),
+        ModulePathKey::try_new(["text", "format"]).unwrap_or_else(|| panic!("module path must be valid")),
     )
     .unwrap_or_else(|| panic!("module key must be valid"));
 

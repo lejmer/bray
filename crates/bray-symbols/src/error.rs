@@ -83,65 +83,38 @@ impl std::fmt::Display for SymbolGraphBuildError {
                 write!(formatter, "compiler-known symbols failed: {error}")
             }
             Self::SymbolCapacityExceeded { index } => {
-                write!(
-                    formatter,
-                    "symbol index {index} exceeds compact identity capacity"
-                )
+                write!(formatter, "symbol index {index} exceeds compact identity capacity")
             }
-            Self::MissingContainer {
-                declaration,
-                container,
-            } => write!(
-                formatter,
-                "declaration {declaration:?} refers to missing container {container:?}"
-            ),
-            Self::MissingModuleOwner {
-                declaration,
-                container,
-            } => write!(
-                formatter,
-                "declaration {declaration:?} has module container {container:?} without a symbol"
-            ),
+            Self::MissingContainer { declaration, container } => {
+                write!(formatter, "declaration {declaration:?} refers to missing container {container:?}")
+            }
+            Self::MissingModuleOwner { declaration, container } => {
+                write!(formatter, "declaration {declaration:?} has module container {container:?} without a symbol")
+            }
             Self::MissingModulePath { container } => {
                 write!(formatter, "module container {container:?} has no path")
             }
-            Self::MissingModulePart {
-                container,
-                module_part,
-            } => write!(
-                formatter,
-                "module container {container:?} refers to missing part {module_part:?}"
-            ),
-            Self::MissingContainingDeclaration {
-                declaration,
-                container,
-            } => write!(
+            Self::MissingModulePart { container, module_part } => {
+                write!(formatter, "module container {container:?} refers to missing part {module_part:?}")
+            }
+            Self::MissingContainingDeclaration { declaration, container } => write!(
                 formatter,
                 "declaration {declaration:?} has container {container:?} without an introducing declaration"
             ),
-            Self::MissingContainingSymbol {
-                declaration,
-                containing_declaration,
-            } => write!(
+            Self::MissingContainingSymbol { declaration, containing_declaration } => write!(
                 formatter,
                 "declaration {declaration:?} has containing declaration {containing_declaration:?} without a symbol"
             ),
-            Self::MissingSourceSymbol { declaration } => write!(
-                formatter,
-                "declaration {declaration:?} did not produce its required source symbol"
-            ),
-            Self::InvalidSourceSymbolKind {
-                declaration,
-                declaration_kind,
-                symbol_kind,
-            } => write!(
+            Self::MissingSourceSymbol { declaration } => {
+                write!(formatter, "declaration {declaration:?} did not produce its required source symbol")
+            }
+            Self::InvalidSourceSymbolKind { declaration, declaration_kind, symbol_kind } => write!(
                 formatter,
                 "declaration {declaration:?} with syntax kind {declaration_kind:?} cannot use symbol kind {symbol_kind:?}"
             ),
-            Self::MissingRecoveredModuleAnchor { container } => write!(
-                formatter,
-                "recovered module container {container:?} has no declaration anchor"
-            ),
+            Self::MissingRecoveredModuleAnchor { container } => {
+                write!(formatter, "recovered module container {container:?} has no declaration anchor")
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 use bray_ir::{
-    MirBlockKind, MirEdge, MirHelperReference, MirOperand, MirOperationKind, MirPlace,
-    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
+    MirBlockKind, MirEdge, MirHelperReference, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
+    MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::TypeId;
@@ -17,26 +17,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let role =
-            bray_ir::MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
-                panic!(
-                    "synthetic lowering contract violation: MissingHelper {value:?}",
-                    value = reference.clone()
-                )
-            });
+        let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
+            panic!("synthetic lowering contract violation: MissingHelper {value:?}", value = reference.clone())
+        });
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
 
-        self.expand_lifecycle_action(
-            builder,
-            block,
-            source,
-            role,
-            place,
-            runtime_abi,
-            action,
-            None,
-        )
+        self.expand_lifecycle_action(builder, block, source, role, place, runtime_abi, action, None)
     }
 
     #[expect(
@@ -64,12 +51,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 Ok(block)
             }
-            LifecycleAction::Call(callable) => self
-                .push_checked_lifecycle_call(builder, block, source, place, callable)
-                .map(|(block, _)| block),
-            LifecycleAction::Resolve => {
-                self.push_owner_resolution(builder, block, source, place, retirement)
+            LifecycleAction::Call(callable) => {
+                self.push_checked_lifecycle_call(builder, block, source, place, callable).map(|(block, _)| block)
             }
+            LifecycleAction::Resolve => self.push_owner_resolution(builder, block, source, place, retirement),
             LifecycleAction::Future => {
                 let outcome = self.cleanup_outcome(builder, block, source)?;
 
@@ -90,15 +75,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         // checked admission of synchronous inactive captures.
                         bray_ir::MirAsyncOperation::QuiesceInactiveFrame {
                             frame: MirOperand::Copy(place),
-                            runtime: MirRuntimeReference::new(
-                                RuntimeAbiRole::InactiveFrameQuiescence,
-                                runtime_abi,
-                            ),
+                            runtime: MirRuntimeReference::new(RuntimeAbiRole::InactiveFrameQuiescence, runtime_abi),
                         }
                     }
-                    bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                        bray_ir::MirCleanupPhase::LifecycleResolution,
-                    ) => {
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                         if let Some(retirement) = retirement {
                             self.push_lifecycle_operation(builder, block, source, retirement)?;
                         }
@@ -118,28 +98,19 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         // checked admission of synchronous inactive captures.
                         bray_ir::MirAsyncOperation::ResolveInactiveFrame {
                             frame: MirOperand::Move(place),
-                            runtime: MirRuntimeReference::new(
-                                RuntimeAbiRole::InactiveFrameResolution,
-                                runtime_abi,
-                            ),
+                            runtime: MirRuntimeReference::new(RuntimeAbiRole::InactiveFrameResolution, runtime_abi),
                         }
                     }
-                    bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                        bray_ir::MirCleanupPhase::TaskCancellation,
-                    ) => bray_ir::MirAsyncOperation::BroadcastInactiveFrame {
-                        frame: MirOperand::Copy(place),
-                        runtime: MirRuntimeReference::new(
-                            RuntimeAbiRole::InactiveFrameBroadcast,
-                            runtime_abi,
-                        ),
-                    },
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation) => {
+                        bray_ir::MirAsyncOperation::BroadcastInactiveFrame {
+                            frame: MirOperand::Copy(place),
+                            runtime: MirRuntimeReference::new(RuntimeAbiRole::InactiveFrameBroadcast, runtime_abi),
+                        }
+                    }
                     bray_ir::MirGeneratedLifecycleRole::Destroy(_) => {
                         bray_ir::MirAsyncOperation::DestroyInactiveFrame {
                             frame: MirOperand::Move(place),
-                            runtime: MirRuntimeReference::new(
-                                RuntimeAbiRole::InactiveFrameDestruction,
-                                runtime_abi,
-                            ),
+                            runtime: MirRuntimeReference::new(RuntimeAbiRole::InactiveFrameDestruction, runtime_abi),
                         }
                     }
                     bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
@@ -150,28 +121,18 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     }
                 };
 
-                self.push_lifecycle_operation(
-                    builder,
-                    block,
-                    source,
-                    MirOperationKind::Async(operation),
-                )?;
+                self.push_lifecycle_operation(builder, block, source, MirOperationKind::Async(operation))?;
 
                 // Cancellation broadcast only issues requests and completes without incidents,
                 // as task broadcast does. Resolution and destruction can retain them.
-                let reports = role
-                    != bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                        bray_ir::MirCleanupPhase::TaskCancellation,
-                    );
+                let reports =
+                    role != bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation);
 
-                outcome
-                    .check(builder, block, source, reports)
-                    .map_err(|cause| self.capacity_error(cause))
+                outcome.check(builder, block, source, reports).map_err(|cause| self.capacity_error(cause))
             }
             LifecycleAction::Members(members) => {
                 let children = members.iter().copied().enumerate().map(|(index, ty)| {
-                    let index = u32::try_from(index)
-                        .map_err(|_| SyntheticLoweringError::LayoutOverflow(place.ty()))?;
+                    let index = u32::try_from(index).map_err(|_| SyntheticLoweringError::LayoutOverflow(place.ty()))?;
 
                     Ok(place.project(MirProjectionKind::TupleField(index), ty))
                 });
@@ -187,14 +148,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             LifecycleAction::Array { element, length } => {
                 self.push_array_lifecycle(builder, block, source, role, place, element, length)
             }
-            LifecycleAction::Owned {
-                storage,
-                target,
-                borrow,
-                release,
-            } => self.push_owned_indirection_lifecycle_operations(
-                builder, block, source, role, place, storage, target, borrow, release,
-            ),
+            LifecycleAction::Owned { storage, target, borrow, release } => self
+                .push_owned_indirection_lifecycle_operations(
+                    builder, block, source, role, place, storage, target, borrow, release,
+                ),
             action @ (LifecycleAction::Generator(_)
             | LifecycleAction::RawBuffer(_)
             | LifecycleAction::ReleaseString
@@ -223,17 +180,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let kind = builder.block_kind(block);
 
-        let present = builder
-            .push_block(source.clone(), kind)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let present = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
-        let absent = builder
-            .push_block(source.clone(), kind)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let absent = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
-        let merge = builder
-            .push_block(source.clone(), kind)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let merge = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
             block,
@@ -248,15 +199,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let child = place.project(MirProjectionKind::NullableValue, target);
 
-        let present =
-            self.push_child_lifecycle_operations(builder, present, source, role, [Ok(child)])?;
+        let present = self.push_child_lifecycle_operations(builder, present, source, role, [Ok(child)])?;
 
         for branch in [present, absent] {
-            builder.set_terminator(
-                branch,
-                source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(merge, [])),
-            );
+            builder.set_terminator(branch, source.clone(), MirTerminatorKind::Goto(MirEdge::new(merge, [])));
         }
 
         Ok(merge)
@@ -273,20 +219,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let kind = builder.block_kind(block);
 
-        let merge = builder
-            .push_block(source.clone(), kind)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let merge = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
         let mut current = block;
 
         for (variant, members) in variants {
-            let matched = builder
-                .push_block(source.clone(), kind)
-                .map_err(|cause| self.capacity_error(cause))?;
+            let matched = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
-            let unmatched = builder
-                .push_block(source.clone(), kind)
-                .map_err(|cause| self.capacity_error(cause))?;
+            let unmatched = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
 
             builder.set_terminator(
                 current,
@@ -305,22 +245,16 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 let projection = MirProjectionKind::ActiveUnionPayloadElement {
                     variant: *variant,
                     ordinal: bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(index)
-                            .map_err(|_| SyntheticLoweringError::LayoutOverflow(place.ty()))?,
+                        u32::try_from(index).map_err(|_| SyntheticLoweringError::LayoutOverflow(place.ty()))?,
                     ),
                 };
 
                 Ok(place.project(projection, ty))
             });
 
-            let matched =
-                self.push_child_lifecycle_operations(builder, matched, source, role, children)?;
+            let matched = self.push_child_lifecycle_operations(builder, matched, source, role, children)?;
 
-            builder.set_terminator(
-                matched,
-                source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(merge, [])),
-            );
+            builder.set_terminator(matched, source.clone(), MirTerminatorKind::Goto(MirEdge::new(merge, [])));
 
             current = unmatched;
         }
@@ -357,9 +291,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         for (index, child) in children.iter().enumerate() {
             retained.push(remaining.clone());
 
-            if index + 1 < children.len()
-                && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_))
-            {
+            if index + 1 < children.len() && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_)) {
                 // Each callback adds one still-owned sibling to a shared prefix.
                 remaining = self.retain_cleanup_owner(builder, source, child, &remaining)?;
             }
@@ -368,9 +300,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let mut block = block;
 
         for (child, retained) in children.into_iter().zip(retained).rev() {
-            block = self.push_child_lifecycle_operation(
-                builder, block, source, role, child, &retained, None,
-            )?;
+            block = self.push_child_lifecycle_operation(builder, block, source, role, child, &retained, None)?;
         }
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
@@ -391,44 +321,31 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         if retirement.is_some()
-            && matches!(
-                role,
-                bray_ir::MirGeneratedLifecycleRole::Destroy(
-                    bray_ir::MirDestructionDisposition::Ordinary
-                )
-            )
+            && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary))
         {
             return self.push_child_resolution(builder, block, source, child, outcome, retirement);
         }
 
         let operation = match role {
-            bray_ir::MirGeneratedLifecycleRole::Quiesce => MirOperationKind::Quiesce {
-                place: child,
-                collection: None,
-            },
-            bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Abandoned,
-            ) => MirOperationKind::Destroy {
-                place: child,
-                collection: None,
-                abandoned: self.abandoned.clone(),
-            },
-            bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Ordinary,
-            ) => MirOperationKind::Cleanup {
-                collection: None,
-                phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                place: child,
-            },
-            bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Dynamic,
-            )
+            bray_ir::MirGeneratedLifecycleRole::Quiesce => MirOperationKind::Quiesce { place: child, collection: None },
+            bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Abandoned) => {
+                MirOperationKind::Destroy {
+                    place: child,
+                    collection: None,
+                    abandoned: self.abandoned.clone(),
+                }
+            }
+            bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary) => {
+                MirOperationKind::Cleanup {
+                    collection: None,
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place: child,
+                }
+            }
+            bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                 // Both branches retain the compact incoming disposition as frame states grow.
-                let inherited = self
-                    .abandoned
-                    .clone()
-                    .expect("generated destruction retains its invocation argument");
+                let inherited = self.abandoned.clone().expect("generated destruction retains its invocation argument");
 
                 let abandoned = builder
                     .push_block(source.clone(), builder.block_kind(block))
@@ -468,14 +385,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     },
                 )?;
 
-                let abandoned = outcome
-                    .check(builder, abandoned, source, false)
-                    .map_err(|cause| self.capacity_error(cause))?;
+                let abandoned =
+                    outcome.check(builder, abandoned, source, false).map_err(|cause| self.capacity_error(cause))?;
 
                 let ordinary = if retirement.is_some() {
-                    self.push_child_resolution(
-                        builder, ordinary, source, child, outcome, retirement,
-                    )?
+                    self.push_child_resolution(builder, ordinary, source, child, outcome, retirement)?
                 } else {
                     self.push_lifecycle_operation(
                         builder,
@@ -488,9 +402,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         },
                     )?;
 
-                    outcome
-                        .check(builder, ordinary, source, false)
-                        .map_err(|cause| self.capacity_error(cause))?
+                    outcome.check(builder, ordinary, source, false).map_err(|cause| self.capacity_error(cause))?
                 };
 
                 for end in [abandoned, ordinary] {
@@ -503,11 +415,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 return Ok(continuation);
             }
-            bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => MirOperationKind::Cleanup {
-                collection: None,
-                phase,
-                place: child,
-            },
+            bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => {
+                MirOperationKind::Cleanup { collection: None, phase, place: child }
+            }
             bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
                 panic!("lifecycle cleanup sequence does not support role {role:?}")
             }
@@ -519,9 +429,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         self.push_lifecycle_operation(builder, block, source, operation)?;
 
-        outcome
-            .check(builder, block, source, false)
-            .map_err(|cause| self.capacity_error(cause))
+        outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))
     }
 
     fn push_child_resolution(
@@ -533,9 +441,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         outcome: &crate::cleanup_outcome::CleanupOutcome,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let action = self
-            .context
-            .lifecycle_action(child.ty(), bray_bound_tree::LifecyclePhase::Resolve)?;
+        let action = self.context.lifecycle_action(child.ty(), bray_bound_tree::LifecyclePhase::Resolve)?;
 
         let collection = self.collection.replace(outcome.clone());
 
@@ -543,9 +449,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder,
             block,
             source,
-            bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                bray_ir::MirCleanupPhase::LifecycleResolution,
-            ),
+            bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
             child,
             builder.target().runtime_abi(),
             action,

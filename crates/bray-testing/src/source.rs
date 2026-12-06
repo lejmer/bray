@@ -1,6 +1,5 @@
 use bray_source::{
-    SourceId, SourceIdentity, SourceInput, SourceLoadError, SourceOrigin, SourceSnapshot,
-    SourceStore, SourceVersion,
+    SourceId, SourceIdentity, SourceInput, SourceLoadError, SourceOrigin, SourceSnapshot, SourceStore, SourceVersion,
 };
 
 /// Creates a virtual source snapshot for tests.
@@ -26,10 +25,7 @@ pub fn test_source_store(texts: impl IntoIterator<Item = impl AsRef<str>>) -> So
 }
 
 /// Creates indexed virtual source inputs with readable test names.
-pub fn test_source_inputs(
-    name_prefix: &str,
-    texts: impl IntoIterator<Item = impl AsRef<str>>,
-) -> Vec<SourceInput> {
+pub fn test_source_inputs(name_prefix: &str, texts: impl IntoIterator<Item = impl AsRef<str>>) -> Vec<SourceInput> {
     texts
         .into_iter()
         .enumerate()
@@ -55,9 +51,7 @@ pub fn test_source_at(sources: &SourceStore, index: u32) -> &SourceSnapshot {
 }
 
 /// Tries to create a source store containing virtual source snapshots for tests.
-pub fn try_test_source_store(
-    texts: impl IntoIterator<Item = impl AsRef<str>>,
-) -> Result<SourceStore, SourceLoadError> {
+pub fn try_test_source_store(texts: impl IntoIterator<Item = impl AsRef<str>>) -> Result<SourceStore, SourceLoadError> {
     let mut store = SourceStore::new();
 
     for (index, text) in texts.into_iter().enumerate() {

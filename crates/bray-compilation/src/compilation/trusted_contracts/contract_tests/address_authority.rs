@@ -1,5 +1,5 @@
-use bray_diagnostics::{DiagnosticKind};
-use crate::test_support::{compilation};
+use crate::test_support::compilation;
+use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn native_pointer_types_do_not_bound_unknown_effects() {
@@ -57,13 +57,11 @@ fn native_pointer_types_do_not_bound_unknown_effects() {
         "#
         );
 
-        let options = crate::CompilationOptions::default().with_native_link_inputs([
-            bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("native")
-                    .expect("fixture non empty shared str must be valid"),
+        let options =
+            crate::CompilationOptions::default().with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
+                bray_base::NonEmptySharedStr::try_new("native").expect("fixture non empty shared str must be valid"),
                 bray_symbols::NativeLinkKind::Dynamic,
-            ),
-        ]);
+            )]);
 
         let compilation = crate::test_support::compilation_with_options(&source, options);
         let diagnostics = compilation.check_diagnostics();
@@ -101,11 +99,7 @@ fn borrowed_addresses_establish_live_access_conditions() {
             "#,
         ));
 
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{nested}: {:?}",
-            compilation.check_diagnostics()
-        );
+        assert!(!compilation.check_diagnostics().has_errors(), "{nested}: {:?}", compilation.check_diagnostics());
     }
 }
 
@@ -149,10 +143,7 @@ fn copied_callable_addresses_preserve_validity_without_creating_it() {
             "trusted core.memory.function.reinterpret<Callback, Callback>(core.memory.function_address<Callback>(entry))",
             true,
         ),
-        (
-            "trusted core.memory.function.from_data<Callback>(core.memory.null<u8>())",
-            false,
-        ),
+        ("trusted core.memory.function.from_data<Callback>(core.memory.null<u8>())", false),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -215,26 +206,31 @@ fn raw_addresses_cannot_bypass_custom_witness_copy_contracts() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    let failure = diagnostics.iter().flat_map(|diagnostic| diagnostic.args())
+    let failure = diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.args())
         .find_map(|argument| match argument.value() {
             bray_diagnostics::DiagnosticArgValue::WitnessTransfer(failure) => Some(failure),
             _ => None,
-        }).expect("rejected copy retains its transfer cause");
+        })
+        .expect("rejected copy retains its transfer cause");
 
     assert_eq!(failure.kind, bray_diagnostics::DiagnosticWitnessTransferKind::Copy);
 
-    assert!(matches!(&failure.guarantee,
+    assert!(
+        matches!(&failure.guarantee,
         bray_diagnostics::DiagnosticCondition::Application { path, arguments, .. }
             if path.last().is_some_and(|name| name == "live") && arguments.len() == 1),
-        "{:?}", failure.guarantee);
+        "{:?}",
+        failure.guarantee
+    );
 }
 
 #[test]
 fn conditional_storage_guarantees_preserve_copyable_addresses() {
-    for (ty, predicate) in [
-        ("DataPointer<u8>", "core.memory.valid_read<u8>"),
-        ("DevicePointer<u8>", "core.target.device_valid_read<u8>"),
-    ] {
+    for (ty, predicate) in
+        [("DataPointer<u8>", "core.memory.valid_read<u8>"), ("DevicePointer<u8>", "core.target.device_valid_read<u8>")]
+    {
         for guard in ["flag", "enabled(flag)"] {
             let compilation = compilation(&format!(
                 r#"
@@ -287,7 +283,11 @@ fn device_addresses_cannot_bypass_custom_witness_copy_contracts() {
 #[test]
 fn address_guarantees_expire_with_the_borrowed_storage_owner() {
     for (invocation, valid) in [("observe(pointer);", true), ("", false)] {
-        let later = if valid { "" } else { "observe(pointer);" };
+        let later = if valid {
+            ""
+        } else {
+            "observe(pointer);"
+        };
 
         let compilation = compilation(&format!(
             r#"
@@ -331,11 +331,7 @@ fn address_guarantees_expire_with_the_borrowed_storage_owner() {
 
 #[test]
 fn returned_addresses_preserve_only_the_checked_input_authority() {
-    for (returned, valid) in [
-        ("pointer", true),
-        ("other", false),
-        ("core.memory.null<u8>()", false),
-    ] {
+    for (returned, valid) in [("pointer", true), ("other", false), ("core.memory.null<u8>()", false)] {
         let source = format!(
             r#"
             trusted module app;
@@ -420,20 +416,13 @@ fn address_formation_keeps_the_value_owner_distinct_from_the_address_witness() {
     "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 }
 
 #[test]
 fn returned_borrow_alias_keeps_address_authority_tied_to_physical_storage() {
     for (body, valid) in [
-        (
-            "let value: u8 = 1; let pointer = locate(&value); return core.memory.read<u8>(pointer);",
-            true,
-        ),
+        ("let value: u8 = 1; let pointer = locate(&value); return core.memory.read<u8>(pointer);", true),
         (
             "let mut pointer = core.memory.null<u8>(); { let value: u8 = 1; pointer = locate(&value); }; return core.memory.read<u8>(pointer);",
             false,
@@ -483,11 +472,7 @@ fn opaque_effects_preserve_unexposed_pointer_identity_without_preserving_authori
     for (exposure, preserve, valid) in [
         ("", true, true),
         ("", false, false),
-        (
-            "let escaped = core.memory.address_of_mut<DataPointer<u8>>(&mut pointer); publish(escaped);",
-            true,
-            false,
-        ),
+        ("let escaped = core.memory.address_of_mut<DataPointer<u8>>(&mut pointer); publish(escaped);", true, false),
     ] {
         let postcondition = if preserve {
             "ensures(trusted core.memory.valid_read<u8>(pointer = value, count = 1), trusted core.memory.valid_write<u8>(pointer = value, count = 1), trusted core.memory.aligned_for<u8>(pointer = value), trusted core.memory.initialized_as<u8>(pointer = value))"
@@ -520,13 +505,7 @@ fn opaque_effects_preserve_unexposed_pointer_identity_without_preserving_authori
 
 #[test]
 fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
-    for (write, valid) in [
-        (
-            "core.memory.write<DataPointer<u8>>(slot, replacement);",
-            true,
-        ),
-        ("opaque();", false),
-    ] {
+    for (write, valid) in [("core.memory.write<DataPointer<u8>>(slot, replacement);", true), ("opaque();", false)] {
         let source = format!(
             r#"
             trusted module app;
@@ -559,17 +538,9 @@ fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
 #[test]
 fn conditional_calls_rejoin_preserved_borrowed_pointer_records() {
     for (guarantee, observation, valid) in [
-        (
-            "ensures(trusted selected(cursor))",
-            "observe(cursor);",
-            true,
-        ),
+        ("ensures(trusted selected(cursor))", "observe(cursor);", true),
         ("", "observe(cursor);", false),
-        (
-            "ensures(trusted selected(cursor))",
-            "observe(other);",
-            false,
-        ),
+        ("ensures(trusted selected(cursor))", "observe(other);", false),
         (
             "ensures(trusted selected(cursor))",
             "let rebuilt: Cursor = { root = cursor.root, member = cursor.member }; observe(&rebuilt);",

@@ -41,23 +41,13 @@ fn returned_borrow_aliases_lower_inside_nested_scopes() {
             "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 
     let key = source_function_body_key(&compilation, "inspect");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("stored borrow aliases must lower");
+    let lowered = compilation.lowered_unit(key).expect("stored borrow aliases must lower");
 
-    assert!(
-        !lowered.diagnostics().has_errors(),
-        "{:?}",
-        lowered.diagnostics()
-    );
+    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }
 
 #[test]
@@ -88,31 +78,22 @@ fn returned_slice_receiver_uses_the_call_result_representation() {
             "#,
     );
 
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
 
     let key = source_function_body_key(&compilation, "inspect");
 
-    let lowered = compilation
-        .lowered_unit(key)
-        .expect("chained returned slice must lower");
+    let lowered = compilation.lowered_unit(key).expect("chained returned slice must lower");
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    let values = compilation
-        .semantic_value_store()
-        .expect("fixture compilation must provide its semantic value store");
+    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
 
     let length = mir
         .operations()
         .iter()
         .find_map(|operation| match operation.kind() {
             bray_ir::MirOperationKind::Memory(memory)
-                if memory.kind()
-                    == &bray_bound_tree::CheckedMemoryOperationKind::SequenceLength =>
+                if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::SequenceLength =>
             {
                 Some(memory)
             }
@@ -127,7 +108,9 @@ fn returned_slice_receiver_uses_the_call_result_representation() {
     let place = match receiver {
         bray_ir::MirOperand::Copy(place) | bray_ir::MirOperand::Move(place) => place,
         bray_ir::MirOperand::Value(receiver) => {
-            let borrow = mir.operations().iter()
+            let borrow = mir
+                .operations()
+                .iter()
                 .find(|operation| operation.result() == Some(*receiver))
                 .expect("fixture lookup must find its expected value");
 

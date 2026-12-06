@@ -27,13 +27,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             return Ok(block);
         }
 
-        let integer = self
-            .context
-            .representation_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
+        let integer = self.context.representation_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
 
-        let length =
-            crate::operand::integer_constant(self.context.semantic_values(), integer, length)
-                .map_err(SyntheticLoweringError::SemanticValue)?;
+        let length = crate::operand::integer_constant(self.context.semantic_values(), integer, length)
+            .map_err(SyntheticLoweringError::SemanticValue)?;
 
         self.push_sequence_lifecycle(builder, block, source, role, place, element, length, None)
     }
@@ -55,9 +52,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let integer = builder.operand_type(&length);
 
-        let boolean = self
-            .context
-            .representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
+        let boolean = self.context.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
 
         let constant = |value| {
             crate::operand::integer_constant(self.context.semantic_values(), integer, value)
@@ -66,22 +61,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let phase = match role {
             bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Ordinary
-                | bray_ir::MirDestructionDisposition::Dynamic,
+                bray_ir::MirDestructionDisposition::Ordinary | bray_ir::MirDestructionDisposition::Dynamic,
             )
-            | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
-                bray_bound_tree::LifecyclePhase::Resolve
-            }
+            | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => bray_bound_tree::LifecyclePhase::Resolve,
             role => role.phase(),
         };
 
-        if matches!(
-            self.context.lifecycle_action(element, phase)?,
-            bray_bound_tree::LifecycleAction::None
-        ) {
+        if matches!(self.context.lifecycle_action(element, phase)?, bray_bound_tree::LifecycleAction::None) {
             if let Some(buffer) = progress {
-                let retirement =
-                    super::storage::buffer_cleanup_progress(builder, buffer, constant(0)?);
+                let retirement = super::storage::buffer_cleanup_progress(builder, buffer, constant(0)?);
 
                 self.push_lifecycle_operation(builder, block, source, retirement)?;
             }
@@ -106,8 +94,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             && self.frame.is_some()
             && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_))
             && !matches!(
-                self.context
-                    .lifecycle_action(element, bray_bound_tree::LifecyclePhase::Cancel)?,
+                self.context.lifecycle_action(element, bray_bound_tree::LifecyclePhase::Cancel)?,
                 bray_bound_tree::LifecycleAction::None
             ) {
             let broadcast = builder
@@ -118,9 +105,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 builder,
                 broadcast,
                 source,
-                bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                    bray_ir::MirCleanupPhase::TaskCancellation,
-                ),
+                bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation),
                 place.clone(),
                 element,
                 bray_ir::MirOperand::Copy(cleanup.counter.clone()),
@@ -129,9 +114,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
             let collection = outcome.collection();
 
-            let retention = collection
-                .retention()
-                .expect("array cleanup retains its source contract");
+            let retention = collection.retention().expect("array cleanup retains its source contract");
 
             builder.set_terminator(
                 end,
@@ -139,40 +122,25 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 bray_ir::MirTerminatorKind::Goto(bray_ir::MirEdge::new(retention.broadcast(), [])),
             );
 
-            outcome.clone().with_retention(Some(std::sync::Arc::new(
-                retention.as_ref().clone().with_broadcast(broadcast),
-            )))
+            outcome
+                .clone()
+                .with_retention(Some(std::sync::Arc::new(retention.as_ref().clone().with_broadcast(broadcast))))
         } else {
             outcome.clone()
         };
 
         // The loop owns the counter while its indexed child retains the same storage identity.
-        let child = place.project(
-            MirProjectionKind::Index(bray_ir::MirOperand::Copy(cleanup.counter.clone())),
-            element,
-        );
+        let child =
+            place.project(MirProjectionKind::Index(bray_ir::MirOperand::Copy(cleanup.counter.clone())), element);
 
         let retirement = progress.map(|buffer| {
-            super::storage::buffer_cleanup_progress(
-                builder,
-                buffer,
-                bray_ir::MirOperand::Copy(cleanup.counter.clone()),
-            )
+            super::storage::buffer_cleanup_progress(builder, buffer, bray_ir::MirOperand::Copy(cleanup.counter.clone()))
         });
 
-        let completed = self.push_child_lifecycle_operation(
-            builder,
-            cleanup.body,
-            source,
-            role,
-            child,
-            &retained,
-            retirement,
-        )?;
+        let completed =
+            self.push_child_lifecycle_operation(builder, cleanup.body, source, role, child, &retained, retirement)?;
 
-        cleanup
-            .close(builder, completed, source, None)
-            .map_err(|cause| self.capacity_error(cause))?;
+        cleanup.close(builder, completed, source, None).map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, cleanup.continuation, source, &outcome, &mut None)
     }

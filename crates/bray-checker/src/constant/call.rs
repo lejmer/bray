@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{
-    CallableInstanceData, ConstantInstanceKey, ConstantValueId, ImplementationInstanceId, TypeId,
-};
+use bray_symbols::{CallableInstanceData, ConstantInstanceKey, ConstantValueId, ImplementationInstanceId, TypeId};
 
 use crate::CheckerQueryResult;
 
@@ -21,11 +19,7 @@ pub struct EvaluatedConstantCall {
 impl EvaluatedConstantCall {
     /// Creates a completed call result with its transitive work usage.
     pub const fn new(value: ConstantValueId, usage: ConstantEvaluationUsage) -> Self {
-        Self {
-            value,
-            usage,
-            states: None,
-        }
+        Self { value, usage, states: None }
     }
 
     /// Retains the final values of mutable formal referents without creating a source aggregate.
@@ -59,15 +53,9 @@ pub enum ConstantCallTarget {
     /// A named callable with its exact generic application.
     Declaration(CallableInstanceData),
     /// A capture-free anonymous callable in its enclosing generic application.
-    Anonymous(
-        bray_bound_tree::BoundUnitKey,
-        Option<bray_symbols::GenericSubstitutionId>,
-    ),
+    Anonymous(bray_bound_tree::BoundUnitKey, Option<bray_symbols::GenericSubstitutionId>),
     /// A declaration-owned default provider in its selected generic application.
-    Default(
-        bray_symbols::DefaultValueProvider,
-        bray_symbols::GenericSubstitutionId,
-    ),
+    Default(bray_symbols::DefaultValueProvider, bray_symbols::GenericSubstitutionId),
     /// A predicate body evaluated internally while checking a constant invocation.
     Predicate(bray_symbols::PredicateInstanceData),
 }
@@ -78,11 +66,12 @@ impl ConstantCallTarget {
         match self {
             ConstantCallTarget::Declaration(callable) => callable.substitution(),
             ConstantCallTarget::Predicate(predicate) => predicate.substitution(),
-            ConstantCallTarget::Anonymous(_, Some(substitution))
-            | ConstantCallTarget::Default(_, substitution) => *substitution,
-            ConstantCallTarget::Anonymous(_, None) => panic!(
-                "anonymous invocation resolves its lexical generic context before template evaluation"
-            ),
+            ConstantCallTarget::Anonymous(_, Some(substitution)) | ConstantCallTarget::Default(_, substitution) => {
+                *substitution
+            }
+            ConstantCallTarget::Anonymous(_, None) => {
+                panic!("anonymous invocation resolves its lexical generic context before template evaluation")
+            }
         }
     }
 }
@@ -172,10 +161,7 @@ impl ConstantCallRequest {
         let mut seen = std::collections::BTreeSet::new();
 
         self.implementation_witnesses = shared_slice(
-            witnesses
-                .into_iter()
-                .chain(self.selected_implementation)
-                .filter(|witness| seen.insert(*witness)),
+            witnesses.into_iter().chain(self.selected_implementation).filter(|witness| seen.insert(*witness)),
         );
 
         self
@@ -242,10 +228,7 @@ pub trait ConstantCallResolver: Sync {
     type UpstreamError;
 
     /// Returns whether the selected callable may execute in a constant context.
-    fn is_constant_callable(
-        &self,
-        callable: CallableInstanceData,
-    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
+    fn is_constant_callable(&self, callable: CallableInstanceData) -> CheckerQueryResult<bool, Self::UpstreamError>;
 
     /// Reads the already selected logical signature without evaluating a body.
     fn contract(
@@ -256,10 +239,8 @@ pub trait ConstantCallResolver: Sync {
     ) -> CheckerQueryResult<DiagnosticResult<Option<ConstantCallContract>>, Self::UpstreamError>;
 
     /// Evaluates one exact call without evaluating unrelated semantic queries.
-    fn resolve(
-        &self,
-        request: &ConstantCallRequest,
-    ) -> CheckerQueryResult<ConstantCallResolution, Self::UpstreamError>;
+    fn resolve(&self, request: &ConstantCallRequest)
+    -> CheckerQueryResult<ConstantCallResolution, Self::UpstreamError>;
 }
 
 /// Resolves stable references used by an imported const-callable body template.
@@ -269,10 +250,7 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         &self,
         target: &ConstantCallTarget,
         index: usize,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>,
-        Self::UpstreamError,
-    >;
+    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, Self::UpstreamError>;
 
     /// Evaluates one constant declaration retained by a checked body template.
     fn resolve_constant(
@@ -295,10 +273,7 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         &self,
         declaration: bray_symbols::StaticSymbolId,
         substitution: bray_symbols::GenericSubstitutionId,
-    ) -> CheckerQueryResult<
-        DiagnosticResult<bray_symbols::StaticReferenceSelection>,
-        Self::UpstreamError,
-    >;
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::StaticReferenceSelection>, Self::UpstreamError>;
 
     /// Retrieves the requirement at position `index` of `target` only after it has failed.
     fn requirement_entry(
@@ -353,17 +328,11 @@ pub fn constant_invocation_targets(
                 return vec![crate::ExecutionDependencyTarget::selected(call)];
             }
             SemanticSelection::Operation(operation) => {
-                let _resolved = crate::behavior::collect_operation_behavior(
-                    operation,
-                    None,
-                    &mut calls,
-                    &mut defaults,
-                );
+                let _resolved = crate::behavior::collect_operation_behavior(operation, None, &mut calls, &mut defaults);
             }
             SemanticSelection::Propagation(propagation) => {
                 if let Some(conversion) = propagation.error_conversion() {
-                    let _resolved =
-                        crate::behavior::collect_conversion_behavior(conversion, None, &mut calls);
+                    let _resolved = crate::behavior::collect_conversion_behavior(conversion, None, &mut calls);
                 }
             }
             SemanticSelection::Reference(_)
@@ -374,17 +343,14 @@ pub fn constant_invocation_targets(
             | SemanticSelection::ScopedUse(_) => {}
         },
         BoundExecutionSite::CallInput { ordinal, .. } => {
-            let input = selection
-                .input(ordinal)
-                .expect("constant input retains its selected formal");
+            let input = selection.input(ordinal).expect("constant input retains its selected formal");
 
             if let Some(provider) = input.default_provider() {
                 defaults.push(provider);
             }
 
             if let Some(conversion) = input.conversion() {
-                let _resolved =
-                    crate::behavior::collect_conversion_behavior(conversion, None, &mut calls);
+                let _resolved = crate::behavior::collect_conversion_behavior(conversion, None, &mut calls);
             }
         }
         // Implicit cursor operations use their checked observation and finite-progress contracts.
@@ -398,10 +364,6 @@ pub fn constant_invocation_targets(
     calls
         .into_iter()
         .map(|call| call.target().into())
-        .chain(
-            defaults
-                .into_iter()
-                .map(crate::ExecutionDependencyTarget::Default),
-        )
+        .chain(defaults.into_iter().map(crate::ExecutionDependencyTarget::Default))
         .collect()
 }

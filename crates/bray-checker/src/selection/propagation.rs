@@ -1,13 +1,12 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes,
-    SelectedPropagation, SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundWalkControl,
+    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, SelectedPropagation, SelectedPropagationBoundary,
+    SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticPropagationProblem, DiagnosticType, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticPropagationProblem, DiagnosticType, SeverityKind,
 };
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
@@ -30,10 +29,8 @@ pub(crate) fn select_propagations<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let block_owners = crate::unit::expression_block_owners(
-        request,
-        types.entries().iter().map(|entry| entry.expression()),
-    );
+    let block_owners =
+        crate::unit::expression_block_owners(request, types.entries().iter().map(|entry| entry.expression()));
 
     let mut events = Vec::new();
 
@@ -51,10 +48,7 @@ where
         BoundWalkOutcome::Completed => {}
         BoundWalkOutcome::Stopped => return Ok(None),
         BoundWalkOutcome::MissingNode(node) => {
-            panic!(
-                "bound node {:?} must belong to the committed tree and checked inputs",
-                node
-            );
+            panic!("bound node {:?} must belong to the committed tree and checked inputs", node);
         }
     }
 
@@ -72,9 +66,7 @@ where
                     .filter(|result| !result.is_recovered())
                     .and_then(|result| {
                         request.view().block(block).map(|block| ResultBoundary {
-                            target: SelectedPropagationBoundary::YieldRegion(
-                                block.origin().source_anchor().syntax(),
-                            ),
+                            target: SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor().syntax()),
                             ty: result.ty(),
                         })
                     });
@@ -91,29 +83,22 @@ where
                 }
             }
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
-                let Some(selection) = select_propagation(request, types, expression, &boundaries)?
-                else {
+                let Some(selection) = select_propagation(request, types, expression, &boundaries)? else {
                     continue;
                 };
 
                 match selection {
-                    Ok(selection) => entries.push(SemanticSelectionEntry::new(
-                        expression,
-                        SemanticSelection::Propagation(selection),
-                    )),
-                    Err(problem) => diagnostics.add(missing_boundary_diagnostic(
-                        request,
-                        expression,
-                        problem,
-                        diagnostics.len(),
-                    )?),
+                    Ok(selection) => {
+                        entries.push(SemanticSelectionEntry::new(expression, SemanticSelection::Propagation(selection)))
+                    }
+                    Err(problem) => {
+                        diagnostics.add(missing_boundary_diagnostic(request, expression, problem, diagnostics.len())?)
+                    }
                 }
             }
             BoundWalkEvent::Enter(AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_))
             | BoundWalkEvent::Exit(
-                AnyBoundNodeId::Expression(_)
-                | AnyBoundNodeId::Pattern(_)
-                | AnyBoundNodeId::CallableBody(_),
+                AnyBoundNodeId::Expression(_) | AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_),
             ) => {}
         }
     }
@@ -126,22 +111,17 @@ fn select_propagation<C>(
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     boundaries: &[ResultBoundary],
-) -> Result<
-    Option<Result<SelectedPropagation, DiagnosticPropagationProblem>>,
-    CheckerQueryError<C::UpstreamError>,
->
+) -> Result<Option<Result<SelectedPropagation, DiagnosticPropagationProblem>>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::Structured(structured)) = request.view().expression(expression)
-    else {
+    let Some(BoundExpression::Structured(structured)) = request.view().expression(expression) else {
         return Ok(None);
     };
 
     if !matches!(
         structured.kind(),
-        BoundStructuredExpressionKind::NullablePropagation
-            | BoundStructuredExpressionKind::ResultPropagation
+        BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation
     ) {
         return Ok(None);
     }
@@ -159,26 +139,20 @@ where
     }
 
     if structured.kind() == BoundStructuredExpressionKind::NullablePropagation {
-        let TypeData::Nullable(_) = request
-            .semantic_values()
-            .type_data(operand_type.ty())
-        else {
+        let TypeData::Nullable(_) = request.semantic_values().type_data(operand_type.ty()) else {
             return Ok(None);
         };
 
-        return Ok(Some(
-            match select_nullable_boundary(request, types, boundaries) {
-                Some(boundary) => Ok(SelectedPropagation::Nullable {
-                    boundary: boundary.target,
-                    result_type: boundary.ty,
-                }),
-                None => Err(DiagnosticPropagationProblem::NullableBoundaryUnavailable {
-                    operand: diagnostic_type(request, operand_type.ty())?,
-                    available_boundaries: diagnostic_boundary_types(request, types, boundaries)?
-                        .into_boxed_slice(),
-                }),
-            },
-        ));
+        return Ok(Some(match select_nullable_boundary(request, types, boundaries) {
+            Some(boundary) => Ok(SelectedPropagation::Nullable {
+                boundary: boundary.target,
+                result_type: boundary.ty,
+            }),
+            None => Err(DiagnosticPropagationProblem::NullableBoundaryUnavailable {
+                operand: diagnostic_type(request, operand_type.ty())?,
+                available_boundaries: diagnostic_boundary_types(request, types, boundaries)?.into_boxed_slice(),
+            }),
+        }));
     }
 
     let representation = type_representation(request, operand_type.ty());
@@ -198,39 +172,27 @@ where
             cancelled: crate::representation::union_variant(request, "RunResultVariant2Cancelled"),
         }))),
         Some(RepresentationRole::Result) => {
-            let Some(error_type) = named_type_arguments(request, operand_type.ty())
-                .get(1)
-                .copied()
-            else {
+            let Some(error_type) = named_type_arguments(request, operand_type.ty()).get(1).copied() else {
                 return Ok(None);
             };
 
-            Ok(Some(
-                match select_result_boundary(request, types, boundaries, error_type)? {
-                    Ok((boundary, conversion)) => Ok(SelectedPropagation::Result {
-                        boundary: boundary.target,
-                        result_type: boundary.ty,
-                        error_conversion: conversion,
-                        error: crate::representation::union_payload(
-                            request,
-                            "ResultVariant1Error",
-                            "ResultVariant1ErrorError",
-                        ),
-                        success: crate::representation::union_payload(
-                            request,
-                            "ResultVariant0Ok",
-                            "ResultVariant0OkValue",
-                        ),
-                    }),
-                    Err(available_errors) => {
-                        Err(DiagnosticPropagationProblem::ResultBoundaryUnavailable {
-                            source_error: diagnostic_type(request, error_type)?,
-                            available_errors: diagnostic_types(request, available_errors)?
-                                .into_boxed_slice(),
-                        })
-                    }
-                },
-            ))
+            Ok(Some(match select_result_boundary(request, types, boundaries, error_type)? {
+                Ok((boundary, conversion)) => Ok(SelectedPropagation::Result {
+                    boundary: boundary.target,
+                    result_type: boundary.ty,
+                    error_conversion: conversion,
+                    error: crate::representation::union_payload(
+                        request,
+                        "ResultVariant1Error",
+                        "ResultVariant1ErrorError",
+                    ),
+                    success: crate::representation::union_payload(request, "ResultVariant0Ok", "ResultVariant0OkValue"),
+                }),
+                Err(available_errors) => Err(DiagnosticPropagationProblem::ResultBoundaryUnavailable {
+                    source_error: diagnostic_type(request, error_type)?,
+                    available_errors: diagnostic_types(request, available_errors)?.into_boxed_slice(),
+                }),
+            }))
         }
         _ => Ok(None),
     }
@@ -252,14 +214,10 @@ where
 
     let ty = types.callable_result_type()?;
 
-    is_nullable(request, ty).then_some(ResultBoundary {
-        target: SelectedPropagationBoundary::Callable,
-        ty,
-    })
+    is_nullable(request, ty).then_some(ResultBoundary { target: SelectedPropagationBoundary::Callable, ty })
 }
 
-type ResultBoundarySelection =
-    Result<(ResultBoundary, bray_bound_tree::SelectedConversion), Vec<TypeId>>;
+type ResultBoundarySelection = Result<(ResultBoundary, bray_bound_tree::SelectedConversion), Vec<TypeId>>;
 
 fn select_result_boundary<C>(
     request: CheckerUnitView<'_, C>,
@@ -272,15 +230,9 @@ where
 {
     let mut available_errors = Vec::new();
 
-    for boundary in boundaries
-        .iter()
-        .rev()
-        .copied()
-        .chain(types.callable_result_type().map(|ty| ResultBoundary {
-            target: SelectedPropagationBoundary::Callable,
-            ty,
-        }))
-    {
+    for boundary in boundaries.iter().rev().copied().chain(
+        types.callable_result_type().map(|ty| ResultBoundary { target: SelectedPropagationBoundary::Callable, ty }),
+    ) {
         if type_representation(request, boundary.ty) != Some(RepresentationRole::Result) {
             continue;
         }
@@ -309,14 +261,7 @@ fn diagnostic_boundary_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    diagnostic_types(
-        request,
-        boundaries
-            .iter()
-            .rev()
-            .map(|boundary| boundary.ty)
-            .chain(types.callable_result_type()),
-    )
+    diagnostic_types(request, boundaries.iter().rev().map(|boundary| boundary.ty).chain(types.callable_result_type()))
 }
 
 fn diagnostic_types<C>(
@@ -359,9 +304,7 @@ where
         return Vec::new();
     };
 
-    let substitution = request
-        .semantic_values()
-        .generic_substitution_data(*substitution);
+    let substitution = request.semantic_values().generic_substitution_data(*substitution);
 
     substitution
         .bindings()
@@ -410,12 +353,7 @@ where
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::IncompatiblePropagationBoundary,
-        span,
-    ))
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatiblePropagationBoundary, span))
     .with_arg(DiagnosticArg::propagation_problem(problem))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::PropagationBoundaryMustMatch,
-    )))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PropagationBoundaryMustMatch)))
 }

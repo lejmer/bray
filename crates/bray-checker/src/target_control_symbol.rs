@@ -1,15 +1,11 @@
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, InlineAssemblySymbol,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, InlineAssemblySymbol};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, GenericOwnerId,
-    GenericSubstitutionData, SymbolQueryRequest, TypeData, TypeId,
+    CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, GenericOwnerId, GenericSubstitutionData,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
-use crate::{
-    CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 pub(super) fn callable_symbol<C>(
     request: CheckerUnitView<'_, C>,
@@ -37,10 +33,7 @@ where
         );
     };
 
-    let Some(parameters) = request
-        .symbols()
-        .callable_generic_parameters(definition.callable_symbol())
-    else {
+    let Some(parameters) = request.symbols().callable_generic_parameters(definition.callable_symbol()) else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in callable_symbol"
         );
@@ -50,22 +43,16 @@ where
         .iter()
         .copied()
         .map(|parameter| {
-            request
-                .semantic_values()
-                .intern_generic_parameter_argument(parameter)
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "callable_symbol must satisfy its checked construction contract: {error:?}"
-                    )
-                })
+            request.semantic_values().intern_generic_parameter_argument(parameter).unwrap_or_else(|error| {
+                panic!("callable_symbol must satisfy its checked construction contract: {error:?}")
+            })
         })
         .collect::<Vec<_>>();
 
     let open = intern_substitution(request, owner, &parameters, open_arguments);
 
-    let template = request.resolve_symbol_query(
-        SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()),
-    )?;
+    let template = request
+        .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))?;
 
     let mut diagnostics = DiagnosticBag::new();
 
@@ -87,12 +74,7 @@ where
     let substitution = intern_substitution(request, owner, &parameters, arguments);
 
     let crate::expression::TemplateResolution::Resolved(signature) =
-        crate::expression::resolve_signature(
-            request,
-            template.value(),
-            substitution,
-            &mut diagnostics,
-        )?
+        crate::expression::resolve_signature(request, template.value(), substitution, &mut diagnostics)?
     else {
         return Ok(None);
     };
@@ -107,10 +89,7 @@ where
         return Ok(None);
     };
 
-    Ok(Some(InlineAssemblySymbol::new(
-        CallableInstanceData::new(definition, substitution),
-        callable.abi(),
-    )))
+    Ok(Some(InlineAssemblySymbol::new(CallableInstanceData::new(definition, substitution), callable.abi())))
 }
 fn intern_substitution<C>(
     request: CheckerUnitView<'_, C>,
@@ -127,7 +106,5 @@ where
     request
         .semantic_values()
         .intern_generic_substitution(substitution)
-        .unwrap_or_else(|error| {
-            panic!("intern_substitution must satisfy its checked construction contract: {error:?}")
-        })
+        .unwrap_or_else(|error| panic!("intern_substitution must satisfy its checked construction contract: {error:?}"))
 }

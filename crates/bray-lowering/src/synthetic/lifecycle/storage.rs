@@ -1,9 +1,8 @@
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirAsyncOperation, MirCall, MirCallTarget, MirMemoryOperation, MirOperand, MirOperationKind,
-    MirPlace, MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind,
-    MirStoreKind, MirUnitBuilder,
+    MirAsyncOperation, MirCall, MirCallTarget, MirMemoryOperation, MirOperand, MirOperationKind, MirPlace,
+    MirProjectionKind, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{BorrowKind, TypeData, TypeId};
@@ -20,14 +19,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         target: TypeId,
         borrow: bray_bound_tree::LifecycleCallable,
     ) -> Result<(bray_ir::MirBlockId, MirPlace), C::Error> {
-        let borrowed = self.push_selected_call(
-            builder,
-            block,
-            source,
-            storage_place,
-            borrow.clone(),
-            borrow.result,
-        )?;
+        let borrowed = self.push_selected_call(builder, block, source, storage_place, borrow.clone(), borrow.result)?;
 
         let (block, borrowed) = self.check_lifecycle_value(
             builder,
@@ -39,11 +31,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )?;
 
         let temporary = builder
-            .push_storage(
-                source.clone(),
-                MirStorageKind::Temporary,
-                borrow.result.ty(),
-            )
+            .push_storage(source.clone(), MirStorageKind::Temporary, borrow.result.ty())
             .map_err(|cause| self.capacity_error(cause))?;
 
         let pointer = MirPlace::new(temporary, [], borrow.result.ty());
@@ -59,10 +47,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        Ok((
-            block,
-            pointer.project(MirProjectionKind::Dereference, target),
-        ))
+        Ok((block, pointer.project(MirProjectionKind::Dereference, target)))
     }
 
     fn push_buffer_prefix_lifecycle(
@@ -78,45 +63,28 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let values = self.context.semantic_values();
 
-        let slice = values
-            .intern_type(TypeData::Slice(element))
-            .map_err(SyntheticLoweringError::SemanticValue)?;
+        let slice = values.intern_type(TypeData::Slice(element)).map_err(SyntheticLoweringError::SemanticValue)?;
 
         let borrowed = |target| {
             values
-                .intern_type(TypeData::Borrow {
-                    kind: BorrowKind::Mutable,
-                    target,
-                })
+                .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })
                 .map_err(SyntheticLoweringError::SemanticValue)
         };
 
         let buffer_type = borrowed(place.ty())?;
         let prefix = borrowed(slice)?;
 
-        let integer = self
-            .context
-            .representation_type(RepresentationRole::ScalarUsize)?;
+        let integer = self.context.representation_type(RepresentationRole::ScalarUsize)?;
 
         let mut emit = |operation, ty| {
             builder
                 .push_operation(block, source.clone(), operation, Some(ty))
-                .map(|commit| {
-                    commit
-                        .result()
-                        .expect("prefix observation publishes its result")
-                })
+                .map(|commit| commit.result().expect("prefix observation publishes its result"))
                 .map_err(|cause| self.capacity_error(cause))
         };
 
         // The borrow observes the initialized range without transferring any element or backing.
-        let buffer = emit(
-            MirOperationKind::Borrow {
-                kind: BorrowKind::Mutable,
-                place: place.clone(),
-            },
-            buffer_type,
-        )?;
+        let buffer = emit(MirOperationKind::Borrow { kind: BorrowKind::Mutable, place: place.clone() }, buffer_type)?;
 
         let buffer_storage = builder
             .push_storage(source.clone(), MirStorageKind::Temporary, buffer_type)
@@ -138,11 +106,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let mut emit = |operation, ty| {
             builder
                 .push_operation(block, source.clone(), operation, Some(ty))
-                .map(|commit| {
-                    commit
-                        .result()
-                        .expect("prefix observation publishes its result")
-                })
+                .map(|commit| commit.result().expect("prefix observation publishes its result"))
                 .map_err(|cause| self.capacity_error(cause))
         };
 
@@ -193,8 +157,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             MirOperand::Value(length),
             matches!(
                 role,
-                bray_ir::MirGeneratedLifecycleRole::Destroy(_)
-                    | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
+                bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
             )
             .then(|| MirOperand::Copy(buffer_place)),
         )
@@ -223,18 +186,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 if matches!(
                     role,
                     bray_ir::MirGeneratedLifecycleRole::Quiesce
-                        | bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                            bray_ir::MirCleanupPhase::TaskCancellation
-                        )
+                        | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation)
                 ) =>
             {
-                return self
-                    .push_buffer_prefix_lifecycle(builder, block, source, role, place, element);
+                return self.push_buffer_prefix_lifecycle(builder, block, source, role, place, element);
             }
             bray_bound_tree::LifecycleAction::RawBuffer(element)
             | bray_bound_tree::LifecycleAction::Generator(element) => {
-                let block = self
-                    .push_buffer_prefix_lifecycle(builder, block, source, role, place, element)?;
+                let block = self.push_buffer_prefix_lifecycle(builder, block, source, role, place, element)?;
 
                 // A total deallocation cannot fail, so its release needs no outcome.
                 let outcome = if self.context.standard_deallocation_completes()? {
@@ -246,27 +205,19 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 let values = self.context.semantic_values();
 
                 let borrowed = values
-                    .intern_type(TypeData::Borrow {
-                        kind: BorrowKind::Mutable,
-                        target: ty,
-                    })
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: ty })
                     .map_err(SyntheticLoweringError::SemanticValue)?;
 
                 let buffer = builder
                     .push_operation(
                         block,
                         source.clone(),
-                        MirOperationKind::Borrow {
-                            kind: BorrowKind::Mutable,
-                            place: place.clone(),
-                        },
+                        MirOperationKind::Borrow { kind: BorrowKind::Mutable, place: place.clone() },
                         Some(borrowed),
                     )
                     .map_err(|cause| self.capacity_error(cause))?;
 
-                let buffer = buffer
-                    .result()
-                    .expect("value-producing MIR operation must publish a result");
+                let buffer = buffer.result().expect("value-producing MIR operation must publish a result");
 
                 let release = MirMemoryOperation::new(
                     bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { element },
@@ -275,20 +226,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     None,
                 );
 
-                self.push_lifecycle_operation(
-                    builder,
-                    block,
-                    source,
-                    MirOperationKind::Memory(Box::new(release)),
-                )?;
+                self.push_lifecycle_operation(builder, block, source, MirOperationKind::Memory(Box::new(release)))?;
 
                 let Some(outcome) = outcome else {
                     return Ok(block);
                 };
 
-                let block = outcome
-                    .check(builder, block, source, false)
-                    .map_err(|cause| self.capacity_error(cause))?;
+                let block = outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))?;
 
                 return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
             }
@@ -320,9 +264,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     return Ok(block);
                 };
 
-                let block = outcome
-                    .check(builder, block, source, false)
-                    .map_err(|cause| self.capacity_error(cause))?;
+                let block = outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))?;
 
                 return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
             }
@@ -331,9 +273,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     self.push_lifecycle_operation(builder, block, source, retirement)?;
                 }
 
-                let status = self
-                    .context
-                    .representation_type(RepresentationRole::ScalarU32)?;
+                let status = self.context.representation_type(RepresentationRole::ScalarU32)?;
 
                 let call = MirCall::protocol(
                     MirCallTarget::Runtime(MirRuntimeReference::new(
@@ -346,30 +286,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 );
 
                 builder
-                    .push_operation(
-                        block,
-                        source.clone(),
-                        MirOperationKind::Call(call),
-                        Some(status),
-                    )
+                    .push_operation(block, source.clone(), MirOperationKind::Call(call), Some(status))
                     .map_err(|cause| self.capacity_error(cause))?;
             }
             bray_bound_tree::LifecycleAction::Task => match role {
                 bray_ir::MirGeneratedLifecycleRole::Quiesce
                 | bray_ir::MirGeneratedLifecycleRole::StaticFinalize
-                | bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                    bray_ir::MirCleanupPhase::LifecycleResolution,
-                ) => {
+                | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                     let outcome = self.cleanup_outcome(builder, block, source)?;
 
-                    let block = self.push_task_resolution(
-                        builder,
-                        block,
-                        source,
-                        place.clone(),
-                        runtime_abi,
-                        &outcome,
-                    )?;
+                    let block =
+                        self.push_task_resolution(builder, block, source, place.clone(), runtime_abi, &outcome)?;
 
                     if matches!(role, bray_ir::MirGeneratedLifecycleRole::Cleanup(_)) {
                         if let Some(retirement) = retirement {
@@ -386,8 +313,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         )?;
                     }
 
-                    return self
-                        .finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
+                    return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
                 }
                 bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                     unreachable!("buffer release selects its raw-buffer representation")
@@ -402,19 +328,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         }),
                     )?;
                 }
-                bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                    bray_ir::MirCleanupPhase::TaskCancellation,
-                ) => {
+                bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation) => {
                     self.push_lifecycle_operation(
                         builder,
                         block,
                         source,
                         MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation {
                             task: place.clone(),
-                            runtime: MirRuntimeReference::new(
-                                RuntimeAbiRole::TaskCancellationRequest,
-                                runtime_abi,
-                            ),
+                            runtime: MirRuntimeReference::new(RuntimeAbiRole::TaskCancellationRequest, runtime_abi),
                         }),
                     )?;
                 }
@@ -443,42 +364,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let storage_place = place.project(MirProjectionKind::OwnedStorage, storage);
 
-        let (block, target_place) = self.storage_target_place(
-            builder,
-            block,
-            source,
-            storage_place.clone(),
-            target,
-            borrow,
-        )?;
+        let (block, target_place) =
+            self.storage_target_place(builder, block, source, storage_place.clone(), target, borrow)?;
 
         let outcome = self.cleanup_outcome(builder, block, source)?;
         let retirement = self.owner_retirement.take();
 
-        let block = self.push_child_lifecycle_operation(
-            builder,
-            block,
-            source,
-            role,
-            target_place,
-            &outcome,
-            retirement,
-        )?;
+        let block =
+            self.push_child_lifecycle_operation(builder, block, source, role, target_place, &outcome, retirement)?;
 
         if let Some(release) = release {
-            self.push_selected_call(
-                builder,
-                block,
-                source,
-                storage_place,
-                release.clone(),
-                release.result,
-            )?;
+            self.push_selected_call(builder, block, source, storage_place, release.clone(), release.result)?;
         }
 
-        let block = outcome
-            .check(builder, block, source, false)
-            .map_err(|cause| self.capacity_error(cause))?;
+        let block = outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
     }
