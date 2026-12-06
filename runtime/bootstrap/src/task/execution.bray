@@ -90,6 +90,7 @@ trusted internal func snapshot(pos pointer: DataPointer<Reference>, pos output: 
     };
 
     trusted bray.runtime.bootstrap.host.product.publish_provider<Snapshot>(output, value);
+
     return 0;
 }
 
@@ -142,6 +143,7 @@ trusted internal func publication(
     let mut guard = trusted lock_cell(reference);
 
     trusted publish(trusted guard.get(), root, value);
+
     return 0;
 }
 
@@ -152,9 +154,7 @@ trusted internal func publication(
 // the actual cell reservation. It stays within the complete Dispatch carrier.
 // No operation accepts it with an independently supplied storage pointer.
 @layout(c)
-internal struct DispatchAcquisition
-{
-}
+internal struct DispatchAcquisition {}
 
 trusted internal predicate dispatch_acquired(owner: &DispatchAcquisition);
 
@@ -243,9 +243,7 @@ trusted internal func acquire_dispatch(
         {
             return
             {
-                acquisition = DispatchAcquisition
-                {
-                },
+                acquisition = DispatchAcquisition {},
                 reference = reference,
                 services = services,
                 root = 0,
@@ -263,9 +261,7 @@ trusted internal func acquire_dispatch(
 
     return
     {
-        acquisition = DispatchAcquisition
-        {
-        },
+        acquisition = DispatchAcquisition {},
         reference = reference,
         services = services,
         root = root,

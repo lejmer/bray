@@ -100,11 +100,7 @@ struct Fallible
 
     finalize() -> Result<unit, CleanupError>
     {
-        return Error(
-            CleanupError
-            {
-            }
-        );
+        return Error(CleanupError {});
     }
 
     destruct() {}
@@ -118,5 +114,6 @@ static FALLIBLE: Fallible = Fallible
 func main() -> i32
 {
     assert(FIRST.value + SECOND.value + FALLIBLE.value + THREAD.value + ASYNC.value == 15);
+
     return 0;
 }

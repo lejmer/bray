@@ -17,9 +17,7 @@ struct ConditionVariable
     {
         return
         {
-            instance = std.sync.condition.Marker
-            {
-            },
+            instance = std.sync.condition.Marker {},
             storage = std.memory.uninit_from<SpinLock<std.sync.condition.Queue>>(
                 SpinLock<std.sync.condition.Queue>(
                     {

@@ -16,9 +16,7 @@ struct Mutex<T>
     {
         return
         {
-            instance = std.sync.mutex.Marker
-            {
-            },
+            instance = std.sync.mutex.Marker {},
             storage = std.memory.uninit_from<std.sync.mutex.State<T>>(
                 {
                     tickets = core.atomic.initialize<u32>(0),
@@ -91,6 +89,7 @@ struct Mutex<T>
             {
                 core.atomic.wait<u32, 1>(&state.tickets, expected = observed);
                 observed = core.atomic.load<u32, 1>(&state.tickets);
+
                 continue;
             }
 
@@ -105,6 +104,7 @@ struct Mutex<T>
             if admitted
             {
                 ticket = next;
+
                 break;
             }
 
@@ -121,9 +121,7 @@ struct Mutex<T>
 
         return
         {
-            acquisition = std.sync.mutex.Marker
-            {
-            },
+            acquisition = std.sync.mutex.Marker {},
             mutex = &self
         };
     }
@@ -176,9 +174,7 @@ struct Mutex<T>
 
         let guard: MutexGuard<T> =
         {
-            acquisition = std.sync.mutex.Marker
-            {
-            },
+            acquisition = std.sync.mutex.Marker {},
             mutex = &self
         };
 

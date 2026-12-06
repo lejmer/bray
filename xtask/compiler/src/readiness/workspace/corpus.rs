@@ -182,8 +182,8 @@ impl RustWorkspace {
             .map_err(|error| format!("could not read {}: {error}", path.display()))
     }
 
-    pub(in crate::readiness) fn production_dependents(&self, name: &str) -> BTreeSet<&str> {
-        self.dependencies.production_dependents(name)
+    pub(in crate::readiness) fn dependencies(&self) -> &CargoMetadata {
+        &self.dependencies
     }
 
     pub(in crate::readiness) fn package_dependencies(
@@ -280,22 +280,38 @@ pub(super) mod tests {
     ) -> (tempfile::TempDir, RustWorkspace) {
         let directory = xtask::workspace::temporary_directory();
 
+        // A name with a slash is a package directory outside `crates/`, named by its last component.
+        // A `./` prefix places the package directly under the workspace root.
+        let directories = packages
+            .iter()
+            .map(|(name, _)| {
+                if name.contains('/') {
+                    name.trim_start_matches("./").to_owned()
+                } else {
+                    format!("crates/{name}")
+                }
+            })
+            .collect::<Vec<_>>();
+
         std::fs::write(
             directory.path().join("Cargo.toml"),
-            r#"
+            format!(
+                r#"
             [workspace]
-            members = ["crates/*"]
+            members = {directories:?}
             resolver = "3"
 
             [workspace.dependencies]
             bray-ir = "1"
-            mir = { package = "bray-ir", version = "1" }
-        "#,
+            mir = {{ package = "bray-ir", version = "1" }}
+        "#
+            ),
         )
         .expect("workspace manifest");
 
-        for (name, dependencies) in packages {
-            let package = directory.path().join("crates").join(name);
+        for ((name, dependencies), relative) in packages.iter().zip(&directories) {
+            let package = directory.path().join(relative);
+            let name = name.rsplit('/').next().expect("package name");
 
             std::fs::create_dir_all(package.join("src")).expect("package source directory");
             std::fs::write(package.join("src/lib.rs"), "").expect("package source");

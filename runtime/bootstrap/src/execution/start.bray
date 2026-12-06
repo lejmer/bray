@@ -44,9 +44,7 @@ trusted internal func root_frame(pos frame: &mut usize) -> bray.runtime.bootstra
 
     return
     {
-        acquisition = bray.runtime.bootstrap.activation.ProducerAcquisition
-        {
-        },
+        acquisition = bray.runtime.bootstrap.activation.ProducerAcquisition {},
         token = token
     };
 }

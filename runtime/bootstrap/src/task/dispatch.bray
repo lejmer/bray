@@ -114,6 +114,7 @@ trusted internal func frame_snapshot(
 
     trusted permit(owner, root, destination);
     trusted bray.runtime.bootstrap.activation.run.snapshot(root, flag(cancellation), destination);
+
     return output;
 }
 
@@ -187,6 +188,7 @@ trusted internal func complete_dispatch(
         let merged = trusted bray.runtime.bootstrap.activation.execution.merge_panic(&mut progress, incoming);
 
         failure.stage = 0;
+
         yield merged;
     }
     else
@@ -232,6 +234,7 @@ trusted internal func complete_dispatch(
     terminal_progress.payload = 0;
 
     trusted notify_waiters(owner, 0);
+
     return terminal_progress;
 }
 
@@ -325,6 +328,7 @@ trusted internal func advance_dispatch(
         }
 
         trusted suspend_dispatch(owner, execution);
+
         return (progress, execution, 0);
     }
 
@@ -332,6 +336,7 @@ trusted internal func advance_dispatch(
     let execution = trusted frame_snapshot(owner, cancellation);
 
     trusted suspend_dispatch(owner, execution);
+
     return (yielded(execution.state), execution, 0);
 }
 

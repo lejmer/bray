@@ -65,6 +65,7 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
     };
 
     value.lanes = 0xfff0;
+
     return value;
 }
 
@@ -112,9 +113,7 @@ trusted internal func initialize_context(
 
     return
     {
-        acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition
-        {
-        },
+        acquisition = bray.runtime.bootstrap.host.ExecutionAcquisition {},
         resource = std.memory.byte_address<Context>(pointer),
         bind = bind,
         retire = retire
@@ -171,9 +170,7 @@ trusted internal func borrow_execution(pos owner: &bray.runtime.bootstrap.host.E
 
     return
     {
-        acquisition = ViewAcquisition
-        {
-        },
+        acquisition = ViewAcquisition {},
         pointer = pointer,
         status = 0
     };

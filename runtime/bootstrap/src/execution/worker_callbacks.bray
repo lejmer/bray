@@ -76,6 +76,7 @@ trusted internal func worker_callback(
             yield if failure.stage != 0
             {
                 trusted bray.runtime.bootstrap.worker.startup_failure(selected, &failure);
+
                 yield 1;
             }
             else
@@ -115,6 +116,7 @@ trusted internal func worker_callback(
             }
 
             trusted dispatch_ready(&selected, owner);
+
             yield 0;
         }
         case 5
@@ -155,6 +157,7 @@ trusted internal func worker_callback(
             }
 
             trusted record_worker_failure(&selected, owner, failure);
+
             yield 0;
         }
         case 8

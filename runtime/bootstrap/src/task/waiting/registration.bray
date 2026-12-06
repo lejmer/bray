@@ -156,6 +156,7 @@ trusted internal func check_wait(pos observed: &Reference, pos retirement: u8) -
     }
 
     child.retirement = Retirement.Requested;
+
     return (6, true);
 }
 
@@ -268,6 +269,7 @@ trusted internal func publish_wait(
 
     registration.next = head;
     trusted store_registration(registration, lease);
+
     return (6, none);
 }
 

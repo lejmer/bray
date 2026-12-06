@@ -95,6 +95,7 @@ trusted internal func platform_child_spawn(
         case Error(status)
         {
             trusted internal release_windows_child_handles(input);
+
             return status;
         }
     };
@@ -111,6 +112,7 @@ trusted internal func platform_child_spawn(
         {
             trusted internal release_windows_child_handles(input);
             trusted internal release_windows_child_handles(output);
+
             return status;
         }
     };
@@ -132,6 +134,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_windows_child_handles(input);
         trusted internal release_windows_child_handles(output);
         trusted internal release_windows_child_handles(error);
+
         return status;
     }
 
@@ -143,6 +146,7 @@ trusted internal func platform_child_spawn(
             trusted internal release_windows_child_handles(input);
             trusted internal release_windows_child_handles(output);
             trusted internal release_windows_child_handles(error);
+
             return status;
         }
     };
@@ -161,6 +165,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_windows_child_handles(input);
         trusted internal release_windows_child_handles(output);
         trusted internal release_windows_child_handles(error);
+
         return status;
     }
 
@@ -182,6 +187,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_windows_child_handles(input);
         trusted internal release_windows_child_handles(output);
         trusted internal release_windows_child_handles(error);
+
         return status;
     }
 
@@ -260,6 +266,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_windows_parent_ends(input);
         trusted internal release_windows_parent_ends(output);
         trusted internal release_windows_parent_ends(error);
+
         return creation_status;
     }
 
@@ -280,6 +287,7 @@ trusted internal func platform_child_spawn(
         trusted internal release_windows_parent_ends(input);
         trusted internal release_windows_parent_ends(output);
         trusted internal release_windows_parent_ends(error);
+
         return internal std.platform.other_status();
     }
 
@@ -328,6 +336,7 @@ trusted internal func platform_child_wait(
         {
             trusted std.memory.write<u32>(terminal, value = 1);
             trusted std.memory.write<PlatformExitStatus>(status, value);
+
             return internal std.platform.success_status();
         }
         case Error(error) { return error; }

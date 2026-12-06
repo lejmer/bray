@@ -207,6 +207,7 @@ trusted internal func retire_attachment_execution(pos owner: ExecutionOwner?, po
         executes(pure, total) {};
 
     trusted authorize(scope);
+
     return trusted retire_execution(owner, scope.identity);
 }
 

@@ -137,11 +137,13 @@ trusted internal func begin(pos pointer: DataPointer<State>) -> u32
     if state.draining != 0
     {
         trusted std.memory.write<State>(pointer, state);
+
         return 0;
     }
 
     state.draining = 1;
     trusted std.memory.write<State>(pointer, state);
+
     return 1;
 }
 
@@ -168,6 +170,7 @@ trusted internal func take(
     {
         state.draining = 0;
         trusted std.memory.write<State>(pointer, state);
+
         return 0;
     }
 
@@ -177,6 +180,7 @@ trusted internal func take(
     state.pending_count = 0;
     trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(batch, records);
     trusted std.memory.write<State>(pointer, state);
+
     return 1;
 }
 

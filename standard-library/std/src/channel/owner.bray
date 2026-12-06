@@ -6,9 +6,7 @@ using std.channel;
 using std.memory;
 using std.sync.spin_lock;
 
-struct Marker
-{
-}
+struct Marker {}
 
 trusted predicate live(marker: &Marker);
 
@@ -26,9 +24,7 @@ trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelC
 {
     return
     {
-        instance = std.channel.owner.Marker
-        {
-        },
+        instance = std.channel.owner.Marker {},
         core = pointer,
     };
 }

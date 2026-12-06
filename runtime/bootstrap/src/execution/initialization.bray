@@ -113,6 +113,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         case none
         {
             trusted finish_native_provider_option(provider);
+
             return 4;
         }
     };
@@ -140,6 +141,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
             }
 
             trusted finish_native_provider_option(provider);
+
             return 4;
         }
     };
@@ -155,6 +157,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         }
 
         trusted finish_native_provider_option(provider);
+
         return 4;
     }
 
@@ -164,5 +167,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     trusted install_binding(selected, trusted own_binding(selected, execution));
     trusted install_native_provider(selected, provider);
+
     return 0;
 }

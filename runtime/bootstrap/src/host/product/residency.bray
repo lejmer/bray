@@ -72,9 +72,7 @@ trusted internal func root_value(pos owner: &RootBorrow) -> &Residency
 
 // The final root can enable cleanup. Keep the stable cell alive through that
 // work and all its local destruction before exposing retirement eligibility.
-internal struct RootAcquisition
-{
-}
+internal struct RootAcquisition {}
 
 trusted internal predicate root_callback_live(owner: &RootAcquisition);
 
@@ -152,6 +150,7 @@ trusted internal func root_retain(pos context: usize)
         if acquired
         {
             trusted revise_residency(value);
+
             return;
         }
 
@@ -242,9 +241,7 @@ trusted internal func start_root_callback(pos owner: RootBorrow) -> RootCallback
 
     return
     {
-        acquisition = RootAcquisition
-        {
-        },
+        acquisition = RootAcquisition {},
         context = owner.context
     };
 }

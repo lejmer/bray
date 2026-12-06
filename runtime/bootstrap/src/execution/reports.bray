@@ -96,6 +96,7 @@ trusted internal func lock_reports(
         executes(pure, total) {};
 
     trusted initialized(owner, protected);
+
     return trusted protected.lock();
 }
 

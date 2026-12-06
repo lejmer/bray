@@ -87,6 +87,7 @@ This is rejected because the returned borrow depends on local storage that ends 
 func bad() -> &u8
 {
     let value: u8 = 1;
+
     return &value;
 }
 ```

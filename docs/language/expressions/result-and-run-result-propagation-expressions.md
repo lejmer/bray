@@ -105,6 +105,7 @@ async func main_work(pos task: Task<Result<User, LoadError>>) -> Result<unit, Lo
     let user = try result;
 
     use(user);
+
     return Ok(unit);
 }
 ```

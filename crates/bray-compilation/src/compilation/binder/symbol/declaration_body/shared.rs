@@ -36,7 +36,7 @@ pub(super) fn checked_bound_contract(
         .checker_context(context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let semantic = bray_binder::semantic_unit_context(context.symbols(), bound);
+    let semantic = bray_checker::semantic_unit_context(context.symbols(), bound);
     let mut request = bray_checker::CheckerUnitView::new(bound, &semantic, &checker);
 
     if let Some(syntax) = syntax {

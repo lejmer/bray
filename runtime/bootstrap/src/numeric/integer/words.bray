@@ -115,12 +115,14 @@ internal func combine_words(
             if a < b
             {
                 comparison = -1;
+
                 break;
             }
 
             if a > b
             {
                 comparison = 1;
+
                 break;
             }
         }

@@ -44,28 +44,32 @@ internal struct Finalizer
     resolve: DataPointer<u8>;
 }
 
-internal callable Admission = @abi(c) trusted func(
-    pos release: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(trusted native_host())
-    ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
+internal callable Admission =
+    @abi(c)
+    trusted func(pos release: u32, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
-internal callable Transition = @abi(c) trusted func()
-    requires(trusted native_host());
+internal callable Transition =
+    @abi(c)
+    trusted func()
+        requires(trusted native_host());
 
-internal callable Destroy = @abi(c) trusted func(
-    pos abandoned: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(trusted native_host())
-    ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
+internal callable Destroy =
+    @abi(c)
+    trusted func(pos abandoned: u32, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
-internal callable Access = @abi(c) trusted func() -> usize
-    requires(trusted native_host());
+internal callable Access =
+    @abi(c)
+    trusted func() -> usize
+        requires(trusted native_host());
 
-internal callable Dependency = @abi(c) trusted func(pos index: usize) -> Identity
-    requires(trusted native_host());
+internal callable Dependency =
+    @abi(c)
+    trusted func(pos index: usize) -> Identity
+        requires(trusted native_host());
 
 @copy
 @layout(c)
@@ -85,8 +89,10 @@ internal struct Static
     dependency_count: usize;
 }
 
-internal callable StaticEntry = @abi(c) trusted func(pos index: usize) -> Static
-    requires(trusted native_host());
+internal callable StaticEntry =
+    @abi(c)
+    trusted func(pos index: usize) -> Static
+        requires(trusted native_host());
 
 @copy
 @layout(c)
@@ -111,27 +117,29 @@ internal struct ProviderRetirement
     mut provider: bray.runtime.bootstrap.provider.Reference;
 }
 
-internal callable ProviderControl = @abi(c) trusted func(
-    pos key: usize,
-    pos epoch: u64,
-    pos operation: u32,
-    pos output: DataPointer<ProviderObservation>
-) -> u32
-    requires(trusted native_host());
+internal callable ProviderControl =
+    @abi(c)
+    trusted func(
+        pos key: usize,
+        pos epoch: u64,
+        pos operation: u32,
+        pos output: DataPointer<ProviderObservation>
+    ) -> u32
+        requires(trusted native_host());
 
-internal callable ProviderRetire = @abi(c) trusted func(
-    pos key: usize,
-    pos epoch: u64,
-    pos output: DataPointer<ProviderRetirement>
-) -> u32
-    requires(trusted native_host());
+internal callable ProviderRetire =
+    @abi(c)
+    trusted func(pos key: usize, pos epoch: u64, pos output: DataPointer<ProviderRetirement>) -> u32
+        requires(trusted native_host());
 
-internal callable ProviderNotify = @abi(c) trusted func(
-    pos key: usize,
-    pos context: usize,
-    pos callbacks: DataPointer<bray.runtime.bootstrap.provider.Callbacks>
-) -> u32
-    requires(trusted native_host());
+internal callable ProviderNotify =
+    @abi(c)
+    trusted func(
+        pos key: usize,
+        pos context: usize,
+        pos callbacks: DataPointer<bray.runtime.bootstrap.provider.Callbacks>
+    ) -> u32
+        requires(trusted native_host());
 
 @layout(c)
 internal struct ProviderBinding
@@ -144,18 +152,19 @@ internal struct ProviderBinding
     dependency_count: usize;
 }
 
-internal callable ProviderFormation = @abi(c) trusted func(
-    pos key: usize,
-    pos binding: DataPointer<ProviderBinding>,
-    pos output: DataPointer<ProviderObservation>
-) -> u32
-    requires(trusted native_host());
+internal callable ProviderFormation =
+    @abi(c)
+    trusted func(
+        pos key: usize,
+        pos binding: DataPointer<ProviderBinding>,
+        pos output: DataPointer<ProviderObservation>
+    ) -> u32
+        requires(trusted native_host());
 
-internal callable ProviderRoot = @abi(c) trusted func(
-    pos key: usize,
-    pos output: DataPointer<bray.runtime.bootstrap.provider.Reference>
-) -> u32
-    requires(trusted native_host());
+internal callable ProviderRoot =
+    @abi(c)
+    trusted func(pos key: usize, pos output: DataPointer<bray.runtime.bootstrap.provider.Reference>) -> u32
+        requires(trusted native_host());
 
 @copy
 @layout(c)

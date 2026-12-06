@@ -44,29 +44,11 @@ func verify()
     drop_concrete(empty());
     drop_generic<Future<unit>>(empty());
 
-    drop_concrete(
-        holding(
-            Capture
-            {
-            }
-        )
-    );
+    drop_concrete(holding(Capture {}));
 
-    drop_generic<Future<unit>>(
-        holding(
-            Capture
-            {
-            }
-        )
-    );
+    drop_generic<Future<unit>>(holding(Capture {}));
 
-    forward(
-        holding(
-            Capture
-            {
-            }
-        )
-    );
+    forward(holding(Capture {}));
 
     assert(core.atomic.load<usize, 1>(&BODIES) == 0, "a synchronously ended future executed its body");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == 3, "synchronously ended captures were not destroyed once");
@@ -76,13 +58,7 @@ async func main()
 {
     verify();
 
-    await pass(
-        holding(
-            Capture
-            {
-            }
-        )
-    );
+    await pass(holding(Capture {}));
 
     assert(core.atomic.load<usize, 1>(&BODIES) == 0, "a forwarded future executed its body");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == 4, "forwarded captures were not destroyed once");

@@ -54,6 +54,7 @@ trusted internal func registration(
     let status = trusted wake_waiter(&owner);
 
     trusted bray.runtime.bootstrap.task.release_wait(owner);
+
     return status;
 }
 
@@ -173,6 +174,7 @@ trusted internal func publish_event_wait(
             }
 
             state.tail = parent;
+
             yield (previous, false);
         };
     };
@@ -189,6 +191,7 @@ trusted internal func publish_event_wait(
     wait.previous = previous;
 
     trusted bray.runtime.bootstrap.task.store_registration(wait, lease);
+
     return none;
 }
 
@@ -366,6 +369,7 @@ trusted internal func wait_execution(
         let status = trusted wake_waiter(&owner);
 
         trusted bray.runtime.bootstrap.task.release_wait(owner);
+
         return status;
     }
 

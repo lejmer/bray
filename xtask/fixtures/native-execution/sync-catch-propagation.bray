@@ -21,9 +21,7 @@ internal struct BorrowContext
     internal value: &mut usize;
 }
 
-struct PanickingNumber
-{
-}
+struct PanickingNumber {}
 
 impl PanickingNumberAdd = PanickingNumber(Add<PanickingNumber>)
 {
@@ -156,13 +154,9 @@ func main()
             digit = 8,
         };
 
-        let left: PanickingNumber = PanickingNumber
-        {
-        };
+        let left: PanickingNumber = PanickingNumber {};
 
-        let right: PanickingNumber = PanickingNumber
-        {
-        };
+        let right: PanickingNumber = PanickingNumber {};
 
         yield left + right;
     };

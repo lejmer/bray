@@ -29,18 +29,17 @@ trusted internal predicate native_primary_slot_callbacks(pointer: DataPointer<Re
 
 trusted internal predicate native_report_slot_callbacks(pointer: DataPointer<PanicReportData>);
 
-internal callable ReportConsumer = @abi(c) trusted func(
-    pos pointer: DataPointer<PanicReportData>,
-    pos reporting: u32
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<PanicReportData>(pointer = pointer, count = 1),
-        trusted core.memory.valid_write<PanicReportData>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<PanicReportData>(pointer = pointer),
-        trusted core.memory.initialized_as<PanicReportData>(pointer = pointer),
-        trusted native_report_slot_callbacks(pointer = pointer),
-    );
+internal callable ReportConsumer =
+    @abi(c)
+    trusted func(pos pointer: DataPointer<PanicReportData>, pos reporting: u32) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_read<PanicReportData>(pointer = pointer, count = 1),
+            trusted core.memory.valid_write<PanicReportData>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<PanicReportData>(pointer = pointer),
+            trusted core.memory.initialized_as<PanicReportData>(pointer = pointer),
+            trusted native_report_slot_callbacks(pointer = pointer),
+        );
 
 trusted internal func consume_address() -> usize
 {

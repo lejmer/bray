@@ -25,9 +25,7 @@ struct SpinLock<T>
     {
         return
         {
-            instance = std.sync.spin_lock.Marker
-            {
-            },
+            instance = std.sync.spin_lock.Marker {},
             storage = std.memory.uninit_from<std.sync.spin_lock.State<T>>(
                 {
                     locked = core.atomic.initialize<u32>(0),
@@ -109,9 +107,7 @@ struct SpinLock<T>
 
         return
         {
-            acquisition = std.sync.spin_lock.Marker
-            {
-            },
+            acquisition = std.sync.spin_lock.Marker {},
             lock = &self
         };
     }
@@ -151,9 +147,7 @@ struct SpinLock<T>
 
         let guard: SpinLockGuard<T> =
         {
-            acquisition = std.sync.spin_lock.Marker
-            {
-            },
+            acquisition = std.sync.spin_lock.Marker {},
             lock = &self
         };
 

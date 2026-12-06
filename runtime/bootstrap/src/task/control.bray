@@ -17,6 +17,7 @@ trusted internal func retain(pos owner: &mut Control) -> bool
     }
 
     owner.references += 1;
+
     return true;
 }
 
@@ -53,6 +54,7 @@ trusted internal func end_dispatch(pos owner: &mut Control) -> bool
     }
 
     owner.dispatching = false;
+
     return trusted release(owner);
 }
 

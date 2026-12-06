@@ -8,61 +8,22 @@ use std::thread;
 
 use bray_base::write_file_durably;
 use bray_source::{
-    SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceUtf8Error, SourceVersion,
-    TextSizeOverflow, leading_utf8_bom_len,
+    SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceVersion,
+    leading_utf8_bom_len,
 };
 
 use crate::format::format_snapshot;
-use crate::{FormattedSource, FormatterConfiguration};
+use crate::{FormattedSource, FormatterConfiguration, SourceSyntaxErrors};
 
-/// Stable category for a source-byte formatting failure.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum FormatBytesErrorKind {
-    /// Source bytes were not valid UTF-8.
-    InvalidUtf8,
+/// Failure to format one raw Bray source input.
+#[derive(Debug)]
+pub enum FormatBytesError {
+    /// Source bytes were not valid UTF-8 from the given byte offset.
+    InvalidUtf8 { valid_up_to: u32 },
     /// Source text exceeded the formatter's compact source range.
-    SourceTooLarge,
-}
-
-/// Typed source-byte formatting failure.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct FormatBytesError {
-    kind: FormatBytesErrorKind,
-    byte_count: usize,
-    invalid_utf8_at: Option<u32>,
-}
-
-impl FormatBytesError {
-    /// Returns the stable failure category.
-    pub const fn kind(self) -> FormatBytesErrorKind {
-        self.kind
-    }
-
-    /// Returns the source byte count after an accepted leading byte order mark.
-    pub const fn byte_count(self) -> usize {
-        self.byte_count
-    }
-
-    /// Returns the first invalid UTF-8 byte offset when available.
-    pub const fn invalid_utf8_at(self) -> Option<u32> {
-        self.invalid_utf8_at
-    }
-
-    fn invalid_utf8(byte_count: usize, error: SourceUtf8Error) -> Self {
-        Self {
-            kind: FormatBytesErrorKind::InvalidUtf8,
-            byte_count,
-            invalid_utf8_at: Some(error.valid_up_to().bytes()),
-        }
-    }
-
-    fn source_too_large(byte_count: usize, _error: TextSizeOverflow) -> Self {
-        Self {
-            kind: FormatBytesErrorKind::SourceTooLarge,
-            byte_count,
-            invalid_utf8_at: None,
-        }
-    }
+    SourceTooLarge { byte_count: usize },
+    /// Source has syntax errors and was left unformatted.
+    SyntaxErrors(SourceSyntaxErrors),
 }
 
 /// Filesystem behavior selected for a formatting operation.
@@ -92,82 +53,44 @@ impl FormatFileOutcome {
     }
 }
 
-/// Stable category for a source-file formatting failure.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum FormatFileErrorKind {
+/// Cause of a source-file formatting failure.
+#[derive(Debug)]
+pub enum FormatFileFailure {
     /// Source bytes could not be read.
-    Read,
-    /// Source bytes were not valid UTF-8.
-    InvalidUtf8,
-    /// Source text exceeded the formatter's compact source range.
-    SourceTooLarge,
+    Read(io::ErrorKind),
+    /// Source bytes could not be formatted.
+    Source(FormatBytesError),
     /// Formatted source bytes could not be written.
-    Write,
+    Write(io::ErrorKind),
 }
 
 /// Typed source-file formatting failure.
 #[derive(Debug)]
 pub struct FormatFileError {
-    kind: FormatFileErrorKind,
     path: PathBuf,
-    io_error_kind: Option<io::ErrorKind>,
-    byte_count: Option<usize>,
-    invalid_utf8_at: Option<u32>,
+    failure: FormatFileFailure,
 }
 
 impl FormatFileError {
-    /// Returns the stable failure category.
-    pub const fn kind(&self) -> FormatFileErrorKind {
-        self.kind
-    }
-
     /// Returns the file path associated with the failure.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Returns the underlying I/O error category when the failure came from I/O.
-    pub const fn io_error_kind(&self) -> Option<io::ErrorKind> {
-        self.io_error_kind
+    /// Returns the cause of the failure.
+    pub const fn failure(&self) -> &FormatFileFailure {
+        &self.failure
     }
 
-    /// Returns the source byte count when the failure depends on input size.
-    pub const fn byte_count(&self) -> Option<usize> {
-        self.byte_count
+    /// Consumes the error and returns its file path and cause.
+    pub fn into_parts(self) -> (PathBuf, FormatFileFailure) {
+        (self.path, self.failure)
     }
 
-    /// Returns the first invalid UTF-8 byte offset when available.
-    pub const fn invalid_utf8_at(&self) -> Option<u32> {
-        self.invalid_utf8_at
-    }
-
-    fn io(kind: FormatFileErrorKind, path: &Path, error: &io::Error) -> Self {
+    fn new(path: &Path, failure: FormatFileFailure) -> Self {
         Self {
-            kind,
             path: path.to_path_buf(),
-            io_error_kind: Some(error.kind()),
-            byte_count: None,
-            invalid_utf8_at: None,
-        }
-    }
-
-    fn invalid_utf8(path: &Path, valid_up_to: u32) -> Self {
-        Self {
-            kind: FormatFileErrorKind::InvalidUtf8,
-            path: path.to_path_buf(),
-            io_error_kind: None,
-            byte_count: None,
-            invalid_utf8_at: Some(valid_up_to),
-        }
-    }
-
-    fn source_too_large(path: &Path, byte_count: usize) -> Self {
-        Self {
-            kind: FormatFileErrorKind::SourceTooLarge,
-            path: path.to_path_buf(),
-            io_error_kind: None,
-            byte_count: Some(byte_count),
-            invalid_utf8_at: None,
+            failure,
         }
     }
 }
@@ -176,8 +99,11 @@ impl FormatFileError {
 ///
 /// Source bytes must be UTF-8. An accepted leading UTF-8 byte order mark is
 /// retained in the formatted output and excluded from reported byte offsets.
+/// The origin names the input in parser diagnostics for source with syntax
+/// errors, which is left unformatted.
 pub fn format_bytes(
     bytes: &[u8],
+    origin: SourceOrigin,
     configuration: &FormatterConfiguration,
 ) -> Result<FormattedSource, FormatBytesError> {
     let byte_order_mark_len = leading_utf8_bom_len(bytes);
@@ -189,23 +115,22 @@ pub fn format_bytes(
     let snapshot = loader
         .load_bytes(
             SourceIdentity::new(0),
-            SourceOrigin::virtual_source("formatter"),
+            origin,
             SourceVersion::new(0),
             bytes.to_vec(),
         )
         .map_err(|error| match error {
-            SourceLoadError::InvalidUtf8(error) => {
-                FormatBytesError::invalid_utf8(byte_count, error)
-            }
-            SourceLoadError::TextTooLarge(error) => {
-                FormatBytesError::source_too_large(byte_count, error)
-            }
+            SourceLoadError::InvalidUtf8(error) => FormatBytesError::InvalidUtf8 {
+                valid_up_to: error.valid_up_to().bytes(),
+            },
+            SourceLoadError::TextTooLarge(_) => FormatBytesError::SourceTooLarge { byte_count },
             SourceLoadError::TooManySources { .. } => {
                 unreachable!("a fresh formatter source loader must accept its first source")
             }
         })?;
 
-    let formatted = format_snapshot(&snapshot, configuration);
+    let formatted =
+        format_snapshot(&snapshot, configuration).map_err(FormatBytesError::SyntaxErrors)?;
 
     Ok(if has_byte_order_mark {
         formatted.with_leading_byte_order_mark()
@@ -217,7 +142,7 @@ pub fn format_bytes(
 /// Formats one UTF-8 Bray source file in check or write mode.
 ///
 /// A leading UTF-8 byte order mark is retained when write mode changes the
-/// file. Unchanged files are never rewritten.
+/// file. Unchanged files and files with syntax errors are never rewritten.
 pub fn format_file(
     path: impl AsRef<Path>,
     mode: FormatMode,
@@ -226,20 +151,10 @@ pub fn format_file(
     let path = path.as_ref();
 
     let bytes = fs::read(path)
-        .map_err(|error| FormatFileError::io(FormatFileErrorKind::Read, path, &error))?;
+        .map_err(|error| FormatFileError::new(path, FormatFileFailure::Read(error.kind())))?;
 
-    let formatted = format_bytes(&bytes, configuration).map_err(|error| match error.kind() {
-        FormatBytesErrorKind::InvalidUtf8 => {
-            let valid_up_to = error
-                .invalid_utf8_at()
-                .unwrap_or_else(|| unreachable!("invalid UTF-8 must carry its byte offset"));
-
-            FormatFileError::invalid_utf8(path, valid_up_to)
-        }
-        FormatBytesErrorKind::SourceTooLarge => {
-            FormatFileError::source_too_large(path, error.byte_count())
-        }
-    })?;
+    let formatted = format_bytes(&bytes, SourceOrigin::file(path), configuration)
+        .map_err(|error| FormatFileError::new(path, FormatFileFailure::Source(error)))?;
 
     if !formatted.changed() {
         return Ok(FormatFileOutcome::Unchanged);
@@ -250,7 +165,7 @@ pub fn format_file(
     }
 
     write_file_durably(path, formatted.text().as_bytes())
-        .map_err(|error| FormatFileError::io(FormatFileErrorKind::Write, path, &error))?;
+        .map_err(|error| FormatFileError::new(path, FormatFileFailure::Write(error.kind())))?;
 
     Ok(FormatFileOutcome::Written)
 }

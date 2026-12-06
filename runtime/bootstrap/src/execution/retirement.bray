@@ -132,6 +132,7 @@ trusted internal func retire_driver_resources(
         if previous matches ?_
         {
             trusted bray.runtime.bootstrap.host.enter_attachment_execution(&mut previous);
+
             return trusted bray.runtime.bootstrap.host.retire_execution(previous, identity);
         }
 

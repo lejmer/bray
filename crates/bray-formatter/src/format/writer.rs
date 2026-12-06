@@ -8,7 +8,6 @@ enum PendingWhitespace {
     },
     FillBreak {
         space_when_flat: bool,
-        continuation_indent: u8,
     },
     RequiredBreak(u8),
 }
@@ -20,6 +19,7 @@ pub(super) struct FormatWriter {
     final_newline: bool,
     pending: PendingWhitespace,
     line_start: bool,
+    continuation_pending: bool,
 }
 
 impl FormatWriter {
@@ -35,6 +35,7 @@ impl FormatWriter {
             final_newline,
             pending: PendingWhitespace::None,
             line_start: true,
+            continuation_pending: false,
         }
     }
 
@@ -127,13 +128,27 @@ impl FormatWriter {
         }
     }
 
-    pub(super) fn request_fill_break(&mut self, space_when_flat: bool, continuation_indent: u8) {
+    pub(super) fn request_fill_break(&mut self, space_when_flat: bool) {
         if !matches!(self.pending, PendingWhitespace::RequiredBreak(_)) {
-            self.pending = PendingWhitespace::FillBreak {
-                space_when_flat,
-                continuation_indent,
-            };
+            self.pending = PendingWhitespace::FillBreak { space_when_flat };
         }
+    }
+
+    /// Starts an operator's continuation, which indents the lines that follow
+    /// when the operator ends its line.
+    pub(super) fn begin_continuation(&mut self) {
+        self.elements.push(LayoutElement::ContinuationStart);
+        self.continuation_pending = true;
+    }
+
+    pub(super) fn end_continuation(&mut self) {
+        self.elements.push(LayoutElement::ContinuationEnd);
+        self.continuation_pending = false;
+    }
+
+    /// Returns whether an operator's continuation started and no text followed it yet.
+    pub(super) const fn continues_operator(&self) -> bool {
+        self.continuation_pending
     }
 
     pub(super) fn clear_space(&mut self) {
@@ -144,12 +159,14 @@ impl FormatWriter {
 
     pub(super) fn omit_trailing_comma_when_flat(&mut self) {
         for element in self.elements.iter_mut().rev() {
-            if let LayoutElement::Text(text) = element {
-                if text.as_ref() == "," {
+            match element {
+                LayoutElement::Text(text) if text.as_ref() == "," => {
                     *element = LayoutElement::TrailingComma;
-                }
 
-                break;
+                    break;
+                }
+                LayoutElement::Text(_) | LayoutElement::Comment(_) => break,
+                _ => {}
             }
         }
     }
@@ -158,11 +175,20 @@ impl FormatWriter {
         self.flush_layout();
         self.elements.push(LayoutElement::Text(text.into()));
         self.line_start = false;
+        self.continuation_pending = false;
+    }
+
+    /// Writes a preserved comment, which leaves a pending continuation open.
+    pub(super) fn write_comment(&mut self, text: &str) {
+        self.flush_layout();
+        self.elements.push(LayoutElement::Comment(text.into()));
+        self.line_start = text.ends_with('\n');
     }
 
     pub(super) fn write_exact(&mut self, text: &str) {
         self.flush_layout();
         self.elements.push(LayoutElement::Text(text.into()));
+        self.continuation_pending = false;
         self.line_start = text.ends_with('\n');
     }
 
@@ -187,13 +213,9 @@ impl FormatWriter {
                         space_when_flat,
                     }));
             }
-            PendingWhitespace::FillBreak {
-                space_when_flat,
-                continuation_indent,
-            } => self.elements.push(LayoutElement::Break(BreakKind::Fill {
-                space_when_flat,
-                continuation_indent,
-            })),
+            PendingWhitespace::FillBreak { space_when_flat } => self
+                .elements
+                .push(LayoutElement::Break(BreakKind::Fill { space_when_flat })),
             PendingWhitespace::RequiredBreak(count) if !self.elements.is_empty() => {
                 self.elements
                     .push(LayoutElement::Break(BreakKind::Required(count)));

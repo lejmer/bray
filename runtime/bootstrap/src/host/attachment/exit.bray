@@ -229,6 +229,7 @@ trusted internal func take_attachment_exit(pos lease: &HostLease, pos slot: &Att
     let selected: AttachmentExit = trusted std.memory.read<AttachmentExit>(value);
 
     trusted std.memory.write<(AttachmentExit?)>(storage, none);
+
     return selected;
 }
 

@@ -178,6 +178,7 @@ func caught_old_cleanup()
     let result: Result<unit, PanicReport> = catch
     {
         replace_borrowed(&mut slot);
+
         yield unit;
     };
 
@@ -203,6 +204,7 @@ func rhs_failure()
     let result: Result<unit, PanicReport> = catch
     {
         value = panic("replacement RHS");
+
         yield unit;
     };
 

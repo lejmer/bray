@@ -15,5 +15,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     }
 
     assert(std.bytes.length(&buffer) == 64);
+
     return Ok(unit);
 }

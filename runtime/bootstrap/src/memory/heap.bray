@@ -102,6 +102,7 @@ trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer
     let mut result: std.memory.RawBuffer<T>? = none;
 
     result = buffer;
+
     return result;
 }
 
@@ -155,6 +156,7 @@ trusted internal func reserve<T>(
     }
 
     trusted internal std.memory.swap_values<(std.memory.RawBuffer<T>?)>(buffer, prepared);
+
     return Ok(true);
 }
 
@@ -195,6 +197,7 @@ trusted internal func grow<T>(
 
         trusted internal std.memory.raw_buffer_relocate<T>(buffer, &mut replacement);
         trusted internal std.memory.swap_values<std.memory.RawBuffer<T>>(buffer, &mut replacement);
+
         return Ok(true);
     }
 

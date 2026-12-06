@@ -1,9 +1,14 @@
+use std::fmt::Write;
 use std::fs;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use bray_formatter::{FormatFileOutcome, FormatMode, FormatterConfiguration, format_files};
+use bray_formatter::{
+    FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode,
+    FormatterConfiguration, format_files,
+};
+use bray_source::LineIndex;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{command, workspace};
@@ -13,7 +18,6 @@ const MAINTAINED_SOURCE_ROOTS: &[&str] = &[
     "runtime",
     "examples",
     "xtask/fixtures",
-    "fuzz/corpus",
 ];
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
@@ -64,11 +68,7 @@ fn format_workspace(root: &Path, mode: FormatMode) -> Result<(), String> {
             Ok(FormatFileOutcome::Unchanged | FormatFileOutcome::Written) => {
                 collect_width_failures(path, maximum_width, &mut failures)?;
             }
-            Err(error) => failures.push(format!(
-                "could not format {}: {:?}",
-                error.path().display(),
-                error.kind()
-            )),
+            Err(error) => failures.push(format_failure(&error)),
         }
     }
 
@@ -76,6 +76,37 @@ fn format_workspace(root: &Path, mode: FormatMode) -> Result<(), String> {
         Ok(())
     } else {
         Err(failures.join("\n"))
+    }
+}
+
+fn format_failure(error: &FormatFileError) -> String {
+    let path = error.path().display();
+
+    match error.failure() {
+        FormatFileFailure::Source(FormatBytesError::SyntaxErrors(errors)) => {
+            let mut failure = format!("source has syntax errors and was not formatted: {path}");
+
+            let line_index = LineIndex::new(errors.source().text())
+                .expect("formatter-loaded source text fits compact source offsets");
+
+            for diagnostic in errors.diagnostics() {
+                let location = diagnostic
+                    .primary_span()
+                    .and_then(|span| line_index.line_column(span.start()))
+                    .map(|start| format!(":{}:{}", start.line(), start.column()))
+                    .unwrap_or_default();
+
+                write!(
+                    failure,
+                    "\n  {path}{location}: {}",
+                    diagnostic.kind().as_str()
+                )
+                .expect("writing to a string must succeed");
+            }
+
+            failure
+        }
+        failure => format!("could not format {path}: {failure:?}"),
     }
 }
 
@@ -166,16 +197,13 @@ mod tests {
 
         let example = workspace.path().join("examples/demo/src/main.bray");
         let runtime = workspace.path().join("runtime/bootstrap/src/report.bray");
-        let recovery = workspace.path().join("fuzz/corpus/recovery/broken.bray");
+        let corpus = workspace.path().join("fuzz/corpus/lexer_parser/broken.bray");
         let ignored = workspace.path().join("other/ignored.bray");
 
         write_source(&example, "module demo;func main(){return;}");
         write_source(&runtime, "module runtime;func entry(){return;}");
-        write_source(&recovery, "module broken;func main(){let value=@;}\n");
+        write_source(&corpus, "module broken;func main(){let value=@;}\n");
         write_source(&ignored, "module ignored;");
-
-        let recovery_before = fs::read(&recovery)
-            .unwrap_or_else(|error| panic!("recovery fixture must be readable: {error}"));
 
         assert!(check_workspace(workspace.path()).is_err());
 
@@ -185,21 +213,86 @@ mod tests {
         check_workspace(workspace.path())
             .unwrap_or_else(|error| panic!("formatted source must pass check mode: {error}"));
 
-        assert_eq!(
-            fs::read(&recovery)
-                .unwrap_or_else(|error| panic!("recovery fixture must remain readable: {error}")),
-            recovery_before
-        );
-
         let maintained = maintained_sources(workspace.path())
             .unwrap_or_else(|error| panic!("maintained sources must be discoverable: {error}"));
 
-        assert_eq!(maintained, vec![example, recovery, runtime]);
+        assert_eq!(maintained, vec![example, runtime]);
 
         assert_eq!(
             fs::read_to_string(&ignored)
                 .unwrap_or_else(|error| panic!("ignored source must remain readable: {error}")),
             "module ignored;"
+        );
+    }
+
+    #[test]
+    fn check_fails_and_names_a_maintained_source_with_syntax_errors() {
+        let workspace = crate::workspace::temporary_directory();
+
+        // Discovered paths use the platform separator, so build the expected one by component.
+        let broken = ["examples", "demo", "src", "broken.bray"]
+            .iter()
+            .fold(workspace.path().to_path_buf(), |path, component| {
+                path.join(component)
+            });
+
+        write_source(
+            &broken,
+            r#"module broken;
+
+func main()
+{
+    let value = @;
+}
+"#,
+        );
+
+        let error = check_workspace(workspace.path())
+            .expect_err("a maintained source with syntax errors must fail check mode");
+
+        assert!(
+            error.contains(&format!(
+                "source has syntax errors and was not formatted: {}",
+                broken.display()
+            )),
+            "{error}"
+        );
+
+        assert!(
+            error.contains(&format!("{}:5:17: ", broken.display())),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn write_mode_formats_other_sources_and_leaves_a_source_with_syntax_errors_unchanged() {
+        let workspace = crate::workspace::temporary_directory();
+
+        let broken = workspace.path().join("examples/demo/src/broken.bray");
+        let valid = workspace.path().join("examples/demo/src/valid.bray");
+        let broken_source = "module broken;func main(){let value=@;}";
+
+        write_source(&broken, broken_source);
+        write_source(&valid, "module valid;func main(){return;}");
+
+        assert!(write_workspace(workspace.path()).is_err());
+
+        assert_eq!(
+            fs::read_to_string(&broken)
+                .unwrap_or_else(|error| panic!("broken source must remain readable: {error}")),
+            broken_source
+        );
+
+        assert_eq!(
+            fs::read_to_string(&valid)
+                .unwrap_or_else(|error| panic!("valid source must remain readable: {error}")),
+            r#"module valid;
+
+func main()
+{
+    return;
+}
+"#
         );
     }
 

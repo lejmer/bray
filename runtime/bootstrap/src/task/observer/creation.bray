@@ -31,9 +31,7 @@ trusted internal func prepare(pos input: Input, pos shape: bray.runtime.bootstra
 
     return
     {
-        acquisition = PreparationMarker
-        {
-        },
+        acquisition = PreparationMarker {},
         input = input,
         lease = lease,
         records = bray.runtime.bootstrap.empty_records(),
@@ -124,6 +122,7 @@ trusted internal func reserve_records(pos owner: &mut Prepared) -> bool
     );
 
     owner.records = records;
+
     return status == 0;
 }
 
@@ -144,6 +143,7 @@ trusted internal func acquire_provider(pos owner: &mut Prepared) -> bool
     }
 
     owner.provider = provider;
+
     return true;
 }
 

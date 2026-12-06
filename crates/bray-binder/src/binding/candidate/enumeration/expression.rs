@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, SelectionKind,
 };
-use bray_checker::{ExpressionCandidateSet, OperationCandidateSource};
+use bray_bound_tree::{ExpressionCandidateSet, OperationCandidateSource};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery,

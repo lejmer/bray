@@ -136,7 +136,9 @@ representation support, and a live provider dependency.
 ```bray
 using core.memory;
 
-callable Transform = @abi(c) func(pos value: i32) -> i32;
+callable Transform =
+    @abi(c)
+    func(pos value: i32) -> i32;
 
 trusted func activate_transform(pos address: FunctionPointer<Transform>) -> Transform
     requires(trusted core.memory.callable_address_valid<Transform>(pointer = address))

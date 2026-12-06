@@ -191,7 +191,8 @@ trusted module native_math
         y: r64;
     }
 
-    callable Transform = @abi(c)
+    callable Transform =
+        @abi(c)
         func(pos context: DataPointer<u8>, pos point: Point) -> Point;
 
     @symbol(name = "native_transform")

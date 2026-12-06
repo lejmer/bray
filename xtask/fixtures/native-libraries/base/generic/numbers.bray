@@ -50,9 +50,7 @@ struct Generated
 
 func create_generated() -> Generated
 {
-    return Generated
-    {
-    };
+    return Generated {};
 }
 
 func generated_destructions() -> usize
@@ -93,6 +91,7 @@ func count_generated<T>(pos element: T) -> usize
         each item in 0..6
         {
             yield element;
+
             yield element;
         }
     };
@@ -143,20 +142,22 @@ const func observe_generated(
         }
     )
 ) -> bool
+{
+    let mut finished = false;
+
+    let values =
     {
-        let mut finished = false;
-
-        let values =
+        each item in 0..3
         {
-            each item in 0..3
-            {
-                yield false;
-                finished = item == 2;
-                yield flag;
-            }
-        };
+            yield false;
 
-        let alias = values;
+            finished = item == 2;
 
-        return finished && !all(alias) && any(alias) == flag && expected == flag;
-    }
+            yield flag;
+        }
+    };
+
+    let alias = values;
+
+    return finished && !all(alias) && any(alias) == flag && expected == flag;
+}

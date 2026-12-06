@@ -39,9 +39,7 @@ func scalar_types(
     run_result: RunResult<Value>,
     future: Future<Value>,
     task: Task<Value>,
-)
-{
-}
+) {}
 
 func stop() -> never
 {
@@ -78,26 +76,20 @@ func type_forms(
     compile_time: const func(pos value: i32) -> i32,
     asynchronous: async func(pos request: Request) -> Response,
     foreign: @abi(c) func(pos context: DataPointer<u8>, pos value: i32) -> i32,
-)
-{
-}
+) {}
 
 trusted func trusted_callable_type(
     callback: trusted func(pos pointer: DataPointer<u8>) -> u8
         uses(raw_memory),
 )
-    uses(raw_memory)
-{
-}
+    uses(raw_memory) {}
 
 func composed_types(
     optional_box: (box[Heap] Value)?,
     boxed_optional: box[Heap] (Value?),
     borrowed_box: &mut box[Heap] Value,
     boxed_nodes: [box[Heap] Node; 4],
-)
-{
-}
+) {}
 ```
 
 Grouping parentheses do not create a type. A one-element tuple requires its trailing comma. The default `box T` is identical to `box[Heap] T`, while another storage policy changes type identity. Unsized slices and trait views must appear behind a borrow or owned indirection.
@@ -253,9 +245,7 @@ func same_element<A, B>(left: A, right: B)
         A: Iterator,
         B: Iterator,
         A(Iterator).Element == B(Iterator).Element,
-    )
-{
-}
+    ) {}
 
 func write_generic<S>(pos sink: S, pos message: string)
     with(S: Sink)
@@ -339,9 +329,7 @@ impl MutableSequenceIterable = &mut Sequence<T>(Iterable)
     }
 }
 
-func accept_cursor(cursor: Sequence<u8>.Cursor)
-{
-}
+func accept_cursor(cursor: Sequence<u8>.Cursor) {}
 ```
 
 An inherent implementation can be declared only by the named type's owning package. Trait implementations can target a named type, an inferred generic subject, `&T`, or `&mut T`. Generic implementation parameters are inferred from the subject and trait application, never from `with(...)` alone.

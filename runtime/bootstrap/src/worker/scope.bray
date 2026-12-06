@@ -50,6 +50,7 @@ trusted internal func read_scope(
         executes(pure, total) {};
 
     trusted authorize(input, pointer, address);
+
     return trusted std.memory.borrow_from<Scope, DataPointer<DataPointer<Scope>>>(input, address);
 }
 
@@ -113,6 +114,7 @@ trusted internal func compatibility(
         executes(pure, total) {};
 
     trusted authorize(value, lane_pointer);
+
     return trusted bray.runtime.bootstrap.scheduler.compatibility(lane_pointer, required, value.attachment);
 }
 

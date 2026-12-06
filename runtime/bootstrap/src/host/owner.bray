@@ -15,21 +15,23 @@ using internal std.platform;
 using internal std.memory;
 using internal std.thread;
 
-internal callable AttachmentCleanup = @abi(c) func(pos identity: u64) -> u32;
+internal callable AttachmentCleanup =
+    @abi(c)
+    func(pos identity: u64) -> u32;
 
 // Product host support registers this with its first product. Only products create
 // thread domains, so a host without one leaves no domain for thread exit to clean.
-internal callable DomainCleanup = @abi(c) trusted func(pos identity: u64)
-    requires(
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(intrinsic, raw_memory);
+internal callable DomainCleanup =
+    @abi(c)
+    trusted func(pos identity: u64)
+        requires(
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        )
+        uses(intrinsic, raw_memory);
 
 @layout(c)
-internal struct ExecutionAcquisition
-{
-}
+internal struct ExecutionAcquisition {}
 
 // The attachment owns this complete, thread-bound record independently of
 // native TLS key order. Binding borrows that owner, retirement consumes it.
@@ -60,12 +62,16 @@ trusted internal predicate execution_exit();
 
 // Native attachment callbacks contain their incidents before returning the
 // complete owner to the attachment or consuming it during retirement.
-internal callable ExecutionEnter = @abi(c) trusted func(pos owner: ExecutionOwner) -> ExecutionOwner
-    requires(trusted execution_owned(owner = &owner))
-    ensures(trusted execution_owned(owner = &result));
+internal callable ExecutionEnter =
+    @abi(c)
+    trusted func(pos owner: ExecutionOwner) -> ExecutionOwner
+        requires(trusted execution_owned(owner = &owner))
+        ensures(trusted execution_owned(owner = &result));
 
-internal callable ExecutionRetire = @abi(c) trusted func(pos owner: ExecutionOwner, pos identity: u64) -> u32
-    requires(trusted execution_owned(owner = &owner), identity == 0 || trusted execution_exit());
+internal callable ExecutionRetire =
+    @abi(c)
+    trusted func(pos owner: ExecutionOwner, pos identity: u64) -> u32
+        requires(trusted execution_owned(owner = &owner), identity == 0 || trusted execution_exit());
 
 @layout(c)
 internal struct ExecutionOwner
@@ -142,10 +148,10 @@ internal static HOST_OWNER: Uninit<HostOwner> = core.memory.uninit_from<HostOwne
 
 trusted internal func initialize_host() -> u32
 {
-    let begin_host_formation_locked = trusted lambda(pos lease: &HostLease, pos anchor: &mut HostAnchor) -> Result<
-        bool,
-        u32
-    >
+    let begin_host_formation_locked = trusted lambda(
+        pos lease: &HostLease,
+        pos anchor: &mut HostAnchor
+    ) -> Result<bool, u32>
         requires(
             lease.active,
             trusted host_access_live(owner = &lease.acquisition),
@@ -172,6 +178,7 @@ trusted internal func initialize_host() -> u32
         }
 
         host.transitioning = true;
+
         return Ok(true);
     };
 
@@ -304,6 +311,7 @@ trusted internal func initialize_host() -> u32
                 core.atomic.store<u64, 2>(&synchronization.key, key + 1);
                 core.atomic.store<u64, 2>(&synchronization.cleanup_key, cleanup_key + 1);
                 core.atomic.store<u64, 2>(&synchronization.control_key, control_key + 1);
+
                 return bray.runtime.bootstrap.STATUS_SUCCESS;
             }
 
@@ -466,6 +474,7 @@ trusted internal func find_attachment(
             let mut result: (&mut Attachment)? = none;
 
             result = &mut entries[index];
+
             return result;
         }
 
@@ -508,6 +517,7 @@ trusted internal func insert_attachment(
                 entry.native_thread = native_thread;
                 entry.depth = 1;
                 entry.closing = false;
+
                 return Ok(true);
             }
 
@@ -792,6 +802,7 @@ trusted internal func shutdown_host() -> u32
                 }
 
                 host.transitioning = false;
+
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
         }
@@ -807,6 +818,7 @@ trusted internal func shutdown_host() -> u32
         );
 
         host.transitioning = false;
+
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     };
 

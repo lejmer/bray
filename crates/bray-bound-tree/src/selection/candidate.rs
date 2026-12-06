@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-pub use bray_bound_tree::CallableParameterDefaultTemplate;
-use bray_bound_tree::{
-    BoundExpressionId, CallableDeclarationTemplate, DeclaredValueTypeTerm, SelectionKind,
+use crate::{
+    BoundExpressionId, CallableDeclarationTemplate, CallableParameterDefaultTemplate,
+    DeclaredValueTypeTerm, SelectionKind,
 };
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableSignatureTemplate,
@@ -359,10 +359,8 @@ mod tests {
         CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet,
         OperationCandidateSource,
     };
-    use crate::test_support::{callable_key, error_type, push_expression};
-    use bray_bound_tree::{
-        BoundErrorExpression, BoundExpression, BoundExpressionId, BoundNodeOrigin,
-        BoundReferenceTarget, BoundTreeBuilder, BoundUnitId, DeclaredValueTypeTerm, SelectionKind,
+    use crate::{
+        BoundExpressionId, BoundReferenceTarget, BoundUnitId, DeclaredValueTypeTerm, SelectionKind,
     };
     use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId};
 
@@ -436,13 +434,6 @@ mod tests {
     }
 
     fn expression_id() -> BoundExpressionId {
-        let key = callable_key();
-        let origin = BoundNodeOrigin::source(key.source());
-        let mut tree = BoundTreeBuilder::new(BoundUnitId::new(3));
-
-        push_expression(
-            &mut tree,
-            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
-        )
+        BoundExpressionId::from_slot(BoundUnitId::new(3), 0)
     }
 }

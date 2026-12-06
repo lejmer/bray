@@ -52,49 +52,50 @@ trusted internal predicate owned(pointer: DataPointer<Record>);
 
 trusted internal predicate returned(pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
 
-internal callable Reporter = @abi(c) trusted func(
-    pos payload: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
-    )
-    ensures(trusted returned(pointer = outcome));
+internal callable Reporter =
+    @abi(c)
+    trusted func(pos payload: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> u32
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
+        )
+        ensures(trusted returned(pointer = outcome));
 
-internal callable Destroyer = @abi(c) trusted func(
-    pos incident: DataPointer<Incident>,
-    pos destruction: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos release: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<Incident>(pointer = incident, count = 1),
-        trusted core.memory.aligned_for<Incident>(pointer = incident),
-        trusted core.memory.valid_read<Incident>(pointer = incident, count = 1),
-        trusted core.memory.initialized_as<Incident>(pointer = incident),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = release, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = release),
-        trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-            left = destruction,
-            left_count = 1,
-            right = release,
-            right_count = 1
-        )
+internal callable Destroyer =
+    @abi(c)
+    trusted func(
+        pos incident: DataPointer<Incident>,
+        pos destruction: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+        pos release: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     )
-    ensures(
-        trusted returned(pointer = destruction),
-        trusted returned(pointer = release),
-        trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
-            left = destruction,
-            left_count = 1,
-            right = release,
-            right_count = 1
+        requires(
+            trusted bray.runtime.bootstrap.pool.protocol_access(),
+            trusted core.memory.valid_write<Incident>(pointer = incident, count = 1),
+            trusted core.memory.aligned_for<Incident>(pointer = incident),
+            trusted core.memory.valid_read<Incident>(pointer = incident, count = 1),
+            trusted core.memory.initialized_as<Incident>(pointer = incident),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = destruction),
+            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = release, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = release),
+            trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
+                left = destruction,
+                left_count = 1,
+                right = release,
+                right_count = 1
+            )
         )
-    );
+        ensures(
+            trusted returned(pointer = destruction),
+            trusted returned(pointer = release),
+            trusted core.memory.non_overlapping<bray.runtime.bootstrap.ReportOutcome>(
+                left = destruction,
+                left_count = 1,
+                right = release,
+                right_count = 1
+            )
+        );
 
 internal struct StoredOutcome
 {
@@ -111,9 +112,9 @@ trusted internal func parts(
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1))
     uses(raw_memory)
 {
-    let readable = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> DataPointer<
-        bray.runtime.bootstrap.ReportOutcome
-    >
+    let readable = trusted lambda(
+        pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    ) -> DataPointer<bray.runtime.bootstrap.ReportOutcome>
         requires(trusted returned(pointer = pointer))
         ensures(
             trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = result, count = 1),
