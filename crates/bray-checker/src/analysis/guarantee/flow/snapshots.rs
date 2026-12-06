@@ -48,14 +48,14 @@ pub(super) fn join_snapshots<'value>(
     inputs
 }
 
-pub(super) fn absent_observations(state: &ExecutionState) -> BTreeMap<ExecutionCondition, std::sync::Arc<bray_symbols::ConstantValueData>> {
+fn absent_observations(state: &ExecutionState) -> BTreeMap<ExecutionCondition, std::sync::Arc<bray_symbols::ConstantValueData>> {
     state.ordinary_proof().ordinary_facts()
         .filter_map(|(condition, holds)| condition.nullable_absence(*holds))
         .map(|(subject, absent)| (subject.clone(), std::sync::Arc::clone(absent)))
         .collect()
 }
 
-pub(super) fn collect_observations(
+fn collect_observations(
     sources: [Option<&ExecutionCondition>; 2],
     joined: &ExecutionCondition,
     inputs: &mut [BTreeMap<ExecutionCondition, ExecutionCondition>; 2],

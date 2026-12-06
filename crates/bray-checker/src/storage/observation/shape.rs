@@ -14,7 +14,7 @@ pub(super) struct Shape {
     pub(super) references: Vec<(Vec<StorageProjection>, TypeId)>,
     pub(super) whole_sources: Vec<(Vec<StorageProjection>, TypeId)>,
     pub(super) complete_value: bool,
-    pub(super) inline_only: bool,
+    inline_only: bool,
     pub(super) complete_references: bool,
     // Inline ownership differs from observable referents and protected contents.
     // None means that this type's possible inline ownership remains unknown.

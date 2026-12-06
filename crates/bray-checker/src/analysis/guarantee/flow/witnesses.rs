@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::BoundOperator;
 
 use super::super::state::ExecutionState;
-use super::snapshots::{absent_observations, collect_observations, join_snapshots};
+use super::snapshots::join_snapshots;
 use crate::{ExecutionCondition, ExecutionPlace};
 
 /// Clauses retain one joined owner and its predecessor availability.
@@ -704,15 +704,7 @@ pub(in crate::analysis::guarantee) fn owned_alternatives(
     }
 
     let mut guards = BTreeSet::new();
-    let mut inputs = [BTreeMap::new(), BTreeMap::new()];
-    let absent = [left.0, right.0].map(absent_observations);
-
-    collect_observations(
-        [Some(left.1), Some(right.1)], joined, &mut inputs, &mut guards,
-        [&absent[0], &absent[1]], &ExecutionCondition::boolean(true),
-        None,
-        &mut { ExecutionCondition::WORK_LIMIT },
-    );
+    let inputs = join_snapshots([left.0, right.0], &BTreeMap::new(), [([Some(left.1), Some(right.1)], joined)], None, &mut guards);
 
     bray_symbols::DependencyOwnedResult::choice([(left.0, right.0), (right.0, left.0)].into_iter().zip(inputs).zip(layouts).map(
         |(((state, other), inputs), mut result)| {
