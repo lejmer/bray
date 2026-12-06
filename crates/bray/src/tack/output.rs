@@ -37,6 +37,12 @@ pub(super) fn result_from_outputs(
         let (child_success, code, subject, child_stdout, child_stderr) = output.into_parts();
 
         stdout.push_str(&child_stdout);
+
+        // Each compiler separates only its own text diagnostics.
+        if output_format == OutputFormat::Text && !stderr.is_empty() && !child_stderr.is_empty() {
+            stderr.push('\n');
+        }
+
         stderr.push_str(&child_stderr);
 
         if compiler_output_missing(child_success, output_format, &child_stdout, &child_stderr) {
@@ -427,6 +433,30 @@ mod tests {
 
         assert!(result.diagnostics().is_empty());
         assert_eq!(result.stderr(), "compiler diagnostic\n");
+    }
+
+    #[test]
+    fn text_diagnostics_from_several_compilers_stay_separated() {
+        let library = ToolOutput::from_process(
+            true,
+            Some(0),
+            String::new(),
+            "library warning\n\nlibrary warning\n".to_owned(),
+        )
+        .with_subject(product("determinism", "library"));
+
+        let silent = ToolOutput::from_process(true, Some(0), String::new(), String::new())
+            .with_subject(product("determinism", "support"));
+
+        let tests = ToolOutput::from_process(true, Some(0), String::new(), "tests warning\n".to_owned())
+            .with_subject(product("determinism", "tests"));
+
+        let result = result_from_outputs(vec![library, silent, tests], OutputFormat::Text);
+
+        assert_eq!(
+            result.stderr(),
+            "library warning\n\nlibrary warning\n\ntests warning\n"
+        );
     }
 
     #[test]
