@@ -24,6 +24,7 @@ bray-testing = { path = "../bray-testing", features = ["mir-unit"], optional = t
 
 [dev-dependencies]
 bray-bound-tree = { path = "../bray-bound-tree" }
+bray-mir-construction = { path = "../bray-mir-construction" }
 bray-target = { path = "../bray-target", features = ["test-support"] }
 bray-testing = { path = "../bray-testing", features = ["mir-unit"] }
 

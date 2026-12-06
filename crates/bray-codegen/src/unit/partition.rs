@@ -716,6 +716,7 @@ mod tests {
                 let source = bray_ir::MirSourceAnchor::from(bound.key().source());
 
                 let mut builder = bray_ir::MirUnitBuilder::for_bound(
+                    bray_mir_construction::MirConstructionCapability::obtain(),
                     bound.identity(),
                     bray_ir::MirUnitKind::Synchronous,
                     test_mir_target(),

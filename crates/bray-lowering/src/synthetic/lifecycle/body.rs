@@ -64,6 +64,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let source = MirSourceAnchor::generated_helper(reference.clone());
 
         let mut builder = MirUnitBuilder::for_generated_helper(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             unit,
             key,
             reference.clone(),

@@ -237,6 +237,7 @@ dependencies = [
  "bray-bound-tree",
  "bray-diagnostics",
  "bray-ir",
+ "bray-mir-construction",
  "bray-native-artifact",
  "bray-runtime-abi",
  "bray-runtime-interface",
@@ -254,6 +255,7 @@ dependencies = [
  "bray-codegen",
  "bray-diagnostics",
  "bray-ir",
+ "bray-mir-construction",
  "bray-native-artifact",
  "bray-runtime-abi",
  "bray-runtime-interface",
@@ -284,6 +286,7 @@ dependencies = [
  "bray-linker",
  "bray-lowering",
  "bray-messages",
+ "bray-mir-construction",
  "bray-native-artifact",
  "bray-package-interface",
  "bray-parser",
@@ -400,6 +403,7 @@ version = "0.0.0"
 dependencies = [
  "bray-base",
  "bray-bound-tree",
+ "bray-mir-construction",
  "bray-runtime-interface",
  "bray-source",
  "bray-symbols",
@@ -444,6 +448,7 @@ dependencies = [
  "bray-compiler-known",
  "bray-declarations",
  "bray-ir",
+ "bray-mir-construction",
  "bray-runtime-interface",
  "bray-symbols",
  "bray-target",
@@ -487,6 +492,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bray-mir-construction"
+version = "0.0.0"
+
+[[package]]
 name = "bray-native-artifact"
 version = "0.0.0"
 dependencies = [
@@ -519,6 +528,7 @@ dependencies = [
  "bray-diagnostics",
  "bray-ir",
  "bray-messages",
+ "bray-mir-construction",
  "bray-native-artifact",
  "bray-runtime-interface",
  "bray-source",
@@ -732,6 +742,7 @@ dependencies = [
  "bray-diagnostics",
  "bray-ir",
  "bray-messages",
+ "bray-mir-construction",
  "bray-native-artifact",
  "bray-parser",
  "bray-runtime-interface",

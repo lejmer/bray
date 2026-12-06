@@ -544,6 +544,7 @@ impl<'unit> LoweringInput<'unit> {
     pub fn mir_builder(&self) -> MirUnitBuilder {
         // The lowerer retains its checked input while the builder owns the immutable target analysis.
         MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             self.unit.identity(),
             self.unit_kind.clone(),
             self.target.clone(),

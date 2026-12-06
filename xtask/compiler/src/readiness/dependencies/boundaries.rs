@@ -41,6 +41,8 @@ enum Rule {
     NoWorkspacePackages,
     /// The package must not have any production dependency.
     NoDependencies,
+    /// Only these packages may take a production dependency on the package.
+    OnlyDependents(&'static [&'static str]),
 }
 
 /// Production dependency boundaries derived from phase and package responsibilities.
@@ -114,6 +116,22 @@ const BOUNDARIES: &[(&str, Rule)] = &[
     ("crates/bray-tooling", Rule::Forbid(&[&["bray", "bray-driver"]])),
     // Native code and other compiler crates share these records without pulling in dependencies.
     ("crates/bray-runtime-abi", Rule::NoDependencies),
+    // Only MIR owners obtain construction authority. Tests that build MIR take it as a development dependency.
+    (
+        "crates/bray-mir-construction",
+        Rule::OnlyDependents(&[
+            // Its builders and body rewrites require the capability.
+            "bray-ir",
+            // It constructs and rewrites every production MIR body.
+            "bray-lowering",
+            // Its imported executable decoder reassembles an already-lowered serialized body and makes no lowering
+            // decisions. The decoder is the only use in this crate.
+            "bray-package-interface",
+            // Its shared fixtures construct MIR for tests in other crates.
+            "bray-testing",
+        ]),
+    ),
+    ("crates/bray-mir-construction", Rule::NoDependencies),
     // Rust style enforcement is project-independent.
     ("tools/rust-style", Rule::NoWorkspacePackages),
     // Repository tasks run without waiting for a rebuild of the checker, code generation, or LLVM.
@@ -171,6 +189,15 @@ fn require_boundary(workspace: &RustWorkspace, directory: &str, rule: Rule) -> R
             .production()
             .next()
             .map(|name| format!("{directory} must have no dependencies, found {name}")),
+        Rule::OnlyDependents(allowed) => metadata
+            .production_dependents(package.name())
+            .find(|dependent| !allowed.contains(dependent))
+            .map(|dependent| {
+                format!(
+                    "{directory} may be a production dependency only of {}, found {dependent}",
+                    allowed.join(", ")
+                )
+            }),
     };
 
     violation.map_or(Ok(()), Err)
@@ -450,10 +477,45 @@ mod tests {
 
     #[test]
     fn dependency_free_crates_reject_any_production_dependency() {
-        assert_forbidden(
-            "bray-runtime-abi",
-            "serde",
-            "crates/bray-runtime-abi must have no dependencies, found serde",
+        for package in ["bray-runtime-abi", "bray-mir-construction"] {
+            assert_forbidden(
+                package,
+                "serde",
+                &format!("crates/{package} must have no dependencies, found serde"),
+            );
+        }
+    }
+
+    #[test]
+    fn construction_capability_has_only_its_listed_dependents() {
+        let fixture = |dependent: &str| {
+            audit_fixture(&[
+                ("bray-mir-construction", ""),
+                ("bray-lowering", "[dependencies]\nbray-mir-construction = '1'"),
+                ("bray-compilation", dependent),
+            ])
+        };
+
+        assert_eq!(
+            fixture("[dev-dependencies]\nbray-mir-construction = '1'"),
+            Ok(())
         );
+
+        for section in [
+            "dependencies",
+            "build-dependencies",
+            "target.'cfg(windows)'.dependencies",
+        ] {
+            assert_eq!(
+                fixture(&format!(
+                    "[{section}.renamed]\npackage = \"bray-mir-construction\"\nversion = \"1\""
+                )),
+                Err(
+                    "crates/bray-mir-construction may be a production dependency only of bray-ir, bray-lowering, bray-package-interface, bray-testing, found bray-compilation"
+                        .to_owned()
+                ),
+                "{section}"
+            );
+        }
     }
 }

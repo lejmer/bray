@@ -7,6 +7,7 @@ use crate::{
     MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirTerminatorKind,
     MirUnit, MirUnitBuilder, MirUnitKind,
 };
+use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
@@ -18,6 +19,7 @@ use std::collections::BTreeMap;
 /// `scalar_parameters` requires the caller's scalar-body eligibility proof: parameter reads
 /// have no projections or address uses, and the body has only ordinary scalar control flow.
 pub fn inline_call(
+    _capability: MirConstructionCapability,
     caller: &MirUnit,
     site: MirOperationId,
     callee: &MirUnit,

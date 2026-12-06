@@ -1,7 +1,8 @@
 # Lowering and MIR design
 
 `bray-lowering` translates source-shaped bound HIR and established semantic results into execution-shaped MIR. `bray-ir`
-owns MIR representation, builders, traversal, and validation.
+owns MIR representation, builders, traversal, and validation. Lowering constructs every MIR body and performs every
+rewrite of an existing body, with one exception described under [construction authority](#construction-authority).
 
 ## A change of representation
 
@@ -76,6 +77,31 @@ without source-name recognition.
 
 [Async runtime](async-runtime.md) describes frame and task ownership across the semantic, lowering, and runtime
 boundaries.
+
+## Realization rewrites
+
+Product realization specializes MIR templates into concrete instances. Their rewrites are lowering services:
+simplification of scalar values and branches, bounded inlining of direct calls, elision of outgoing ownership that needs
+no cleanup, the synchronous body of a unit whose cleanup continues in its callers, and frame execution requirements.
+
+Compilation decides which rewrites a product needs and gathers their inputs. A service receives MIR and plain inputs, or
+a context through which it demands specialization facts such as concrete types, constant terms, integer folding, callee
+selection, and prepared callee bodies. Lowering defines each context and compilation implements it through its queries,
+which keep caching and cancellation. Lowering stays independent of compilation, the checker, code generation, and
+backends.
+
+Simplification and inlining demand their inputs while they run. The inliner's work depends on its own rewrites. Each
+splice exposes new call sites, and the remaining budget decides which callee bodies are needed. Gathering every input
+up front would evaluate queries the rewrite never uses.
+
+## Construction authority
+
+`bray-ir` builders and body rewrites require a construction capability from `bray-mir-construction`. Only crates with a
+normal dependency on that crate can obtain it in production code, and a readiness audit fixes that list. Lowering owns
+it for every production body. `bray-package-interface` is the only other production owner, because its imported
+executable decoder reassembles an already-lowered serialized body. That decoder is its only use there, and it makes no
+lowering decisions. The shared `bray-testing` fixtures also own it, for tests in other crates. Tests take the crate as a
+development dependency and construct MIR directly. Other phases inspect finished MIR and never edit it.
 
 ## Demand, validation and backend boundary
 

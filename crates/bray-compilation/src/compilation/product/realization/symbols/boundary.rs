@@ -533,6 +533,7 @@ mod tests {
         let target = bray_testing::test_mir_unit(2).target().clone();
 
         let mut builder = MirUnitBuilder::for_generated_helper(
+            bray_mir_construction::MirConstructionCapability::obtain(),
             MirUnitId::new(2),
             MirUnitKey::Predicate(bray_ir::MirPredicateKey::new([3; 32], reference)),
             helper,

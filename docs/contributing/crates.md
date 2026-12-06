@@ -42,6 +42,8 @@ Compiler libraries and installed Bray tools.
 
 - `bray-package-interface`
     - Deterministic encoding, bounded decoding, validation, and semantic access for compiled package interfaces.
+    - Reassembly of imported executable MIR from its serialized form. The imported executable decoder is the only
+      reason this crate owns the MIR construction capability and its only use there. It makes no lowering decisions.
 
 - `bray-native-artifact`
     - Content-addressed native unit identities, target-specific symbol and retention summaries, deterministic index
@@ -74,9 +76,18 @@ Compiler libraries and installed Bray tools.
     - Transformation of bound units and their required semantic inputs into explicit backend-independent mid-level IR.
     - MIR construction for compiler-generated bodies, including executable hosts, lifecycle helpers, and
       compiler-provided callables.
+    - Rewrites of concrete instance bodies during product realization, including simplification, inlining,
+      outgoing ownership elision, synchronous bodies, and frame execution requirements.
+    - The owner of the MIR construction capability for every production body. Other crates pass resolved inputs to
+      a lowering service and receive finished MIR.
 
 - `bray-ir`
     - Backend-independent mid-level IR, its validation, construction, and traversal APIs.
+    - Builders and body rewrites that require the MIR construction capability.
+
+- `bray-mir-construction`
+    - The MIR construction capability token. `BOUNDARIES` in the readiness dependency audit lists the crates that may
+      depend on it in production. Crates whose tests build MIR take it as a development dependency.
 
 - `bray-target`
     - Target-machine identities and backend-neutral machine and output contracts.
@@ -143,7 +154,8 @@ Compiler libraries and installed Bray tools.
 - `bray-compilation`
     - The demand-driven compilation context, query coordination, phase orchestration, profile collection, and top-level
       product emission.
-    - Supply resolved semantic inputs to lowering services. Do not construct MIR bodies in compilation queries.
+    - Decide which lowering services to request and supply their resolved semantic inputs. Do not construct or rewrite
+      MIR bodies in compilation queries.
 
 - `bray-tooling`
     - Shared diagnostic presentation, compiler inspection, source-request, and product-request tooling for command

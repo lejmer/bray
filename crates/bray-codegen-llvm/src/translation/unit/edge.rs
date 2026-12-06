@@ -1049,7 +1049,12 @@ mod tests {
             MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, target.runtime_abi());
 
         let mut builder =
-            MirUnitBuilder::for_bound(bound.identity(), MirUnitKind::Synchronous, target);
+            MirUnitBuilder::for_bound(
+                bray_mir_construction::MirConstructionCapability::obtain(),
+                bound.identity(),
+                MirUnitKind::Synchronous,
+                target,
+            );
 
         let blocks = std::array::from_fn(|_| {
             builder
