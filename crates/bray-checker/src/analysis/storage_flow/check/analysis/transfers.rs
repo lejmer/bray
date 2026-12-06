@@ -5,7 +5,7 @@ use bray_symbols::DependencyMutationKind as Mutation;
 
 use super::core::{OperationAccesses, StorageFlowCollector};
 use crate::CheckerRequestContext;
-use crate::analysis::storage_flow::memory::{Effect, Target};
+use crate::analysis::storage_flow::memory::{Effect, State, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 
 pub(super) fn location_effects(
@@ -78,65 +78,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let memory = &state.memory;
 
-        let typed_transfer = operation.and_then(|operation| match operation.kind() {
-            Operation::Read { pointee, kind: bray_bound_tree::MemoryReadKind::Move }
-            | Operation::VolatileRead { pointee, kind: bray_bound_tree::MemoryReadKind::Move, .. }
-            | Operation::Write { pointee } | Operation::Copy { pointee, .. }
-            | Operation::VolatileWrite { pointee, .. } => Some(*pointee),
-            Operation::UninitMove { element } | Operation::UninitAssumeInitialized { element }
-            | Operation::UninitWrite { element } => Some(*element),
-            _ => None,
-        });
-
-        let raw_operation = operation.is_some_and(|operation| matches!(operation.kind(),
-            Operation::Read { .. } | Operation::VolatileRead { .. } | Operation::Write { .. }
-            | Operation::Copy { .. } | Operation::VolatileWrite { .. }));
-
         // Classify once per resolved effect. Keep its target and scope until the
         // observation decision, rather than reducing all transfers to a type set.
         let unknown = [Effect::Unknown];
-        let mut transfers = Vec::new();
-
-        for effect in effects.unwrap_or(&unknown) {
-            let raw = raw_operation || match effect {
-                Effect::Mutation { access_type: Some(ty), .. } | Effect::UnboundedMutation { access_type: Some(ty), .. } => crate::representation::reference_kind(self.request, *ty)
-                    == Some(bray_symbols::DependencyReferenceKind::Address),
-                _ => false,
-            };
-
-            let ty = match effect {
-                Effect::Escape(_) | Effect::BorrowedReach(_) | Effect::Atomic | Effect::Mutation { kind: Mutation::Escape | Mutation::Atomic, .. }
-                | Effect::UnboundedMutation { kind: Mutation::Escape | Mutation::Atomic, .. } => continue,
-                Effect::Mutation { kind: Mutation::Replace(ty), .. } | Effect::UnboundedMutation { kind: Mutation::Replace(ty), .. } => Some(*ty),
-                Effect::Mutation { kind: Mutation::Write | Mutation::Consume | Mutation::Clear, access_type: Some(ty), .. }
-                | Effect::UnboundedMutation { kind: Mutation::Write | Mutation::Consume | Mutation::Clear, access_type: Some(ty), .. } if raw => {
-                    crate::representation::reference_target_type(self.request, *ty)
-                }
-                Effect::Mutation { address: Some(target), kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. } => {
-                    if let Some(ty) = typed_transfer { Some(ty) } else {
-                        match memory.projected_type(self.request, target) {
-                            Ok(ty) => ty,
-                            Err(error) => {
-                                self.fail_query(error);
-
-                                None
-                            }
-                        }
-                    }
-                }
-                _ => typed_transfer,
-            };
-
-            transfers.push((effect, ty, raw));
-        }
+        let transfers = self.effect_transfers(memory, operation, effects.unwrap_or(&unknown));
 
         let ambient = std::cell::OnceCell::new();
-
-        let transfers_owner = |owner: Option<bray_symbols::TypeId>, ty: Option<bray_symbols::TypeId>| {
-            owner.and_then(|owner| self.input.footprint.inline_carriers(owner))
-                .zip(ty.and_then(|ty| self.input.footprint.inline_carriers(ty)))
-                .is_none_or(|(owner, transfer)| owner.is_empty() || !owner.is_disjoint(transfer))
-        };
 
         let survives = |target: &Target, observation: Observation, owner: Option<bray_symbols::TypeId>, borrow: Option<bray_symbols::BorrowKind>| {
             transfers.iter().all(|(effect, ty, raw)| {
@@ -152,26 +99,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return true;
                 }
 
-                let transports = match observation {
-                    Observation::Marker(marker) => ty.and_then(|ty| self.input.footprint.inline_carriers(ty))
-                        .is_none_or(|markers| markers.contains(&marker)),
-                    Observation::Identity => !raw || transfers_owner(owner, *ty),
-                    Observation::Value | Observation::InlineBits | Observation::Mutable => {
-                        // A typed move can retire only the nominal carriers it moves.
-                        // Scalar fields alone provide no such ownership bound. Writes
-                        // still change data through aliases of different nominal types.
-                        let moving = matches!(effect, Effect::Mutation { kind: Mutation::Consume, .. }
-                            | Effect::UnboundedMutation { kind: Mutation::Consume, .. });
-
-                        !moving || !raw || transfers_owner(owner, *ty)
-                    },
-                    // Tags are actual stored data. A surviving marker or owner
-                    // identity alone cannot preserve an overwritten variant.
-                    Observation::Discriminant | Observation::Address => true,
-                    _ => false,
-                };
-
-                if !transports { return true; }
+                if !self.transports_observation(observation, (effect, *ty, *raw), owner) { return true; }
 
                 let retained = match effect {
                     Effect::Mutation { footprint: reached, .. } => {
@@ -230,6 +158,111 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         self.preserve_shared_views(memory, &shared,
             &|slot| survives(slot, Observation::Address, None, None), invalidation);
 
+        self.preserve_typed_pointees(memory, &survives, invalidation);
+
+    }
+
+    /// Each effect that can transfer stored values, with the type it transfers and whether it acts through a raw
+    /// address. Escapes, borrowed reaches and atomic effects transfer nothing.
+    fn effect_transfers<'effects>(
+        &mut self,
+        memory: &State,
+        operation: Option<&bray_bound_tree::CheckedMemoryOperation>,
+        effects: &'effects [Effect],
+    ) -> Vec<(&'effects Effect, Option<bray_symbols::TypeId>, bool)> {
+        let typed_transfer = operation.and_then(|operation| match operation.kind() {
+            Operation::Read { pointee, kind: bray_bound_tree::MemoryReadKind::Move }
+            | Operation::VolatileRead { pointee, kind: bray_bound_tree::MemoryReadKind::Move, .. }
+            | Operation::Write { pointee } | Operation::Copy { pointee, .. }
+            | Operation::VolatileWrite { pointee, .. } => Some(*pointee),
+            Operation::UninitMove { element } | Operation::UninitAssumeInitialized { element }
+            | Operation::UninitWrite { element } => Some(*element),
+            _ => None,
+        });
+
+        let raw_operation = operation.is_some_and(|operation| matches!(operation.kind(),
+            Operation::Read { .. } | Operation::VolatileRead { .. } | Operation::Write { .. }
+            | Operation::Copy { .. } | Operation::VolatileWrite { .. }));
+
+        let mut transfers = Vec::new();
+
+        for effect in effects {
+            let raw = raw_operation || match effect {
+                Effect::Mutation { access_type: Some(ty), .. } | Effect::UnboundedMutation { access_type: Some(ty), .. } => crate::representation::reference_kind(self.request, *ty)
+                    == Some(bray_symbols::DependencyReferenceKind::Address),
+                _ => false,
+            };
+
+            let ty = match effect {
+                Effect::Escape(_) | Effect::BorrowedReach(_) | Effect::Atomic | Effect::Mutation { kind: Mutation::Escape | Mutation::Atomic, .. }
+                | Effect::UnboundedMutation { kind: Mutation::Escape | Mutation::Atomic, .. } => continue,
+                Effect::Mutation { kind: Mutation::Replace(ty), .. } | Effect::UnboundedMutation { kind: Mutation::Replace(ty), .. } => Some(*ty),
+                Effect::Mutation { kind: Mutation::Write | Mutation::Consume | Mutation::Clear, access_type: Some(ty), .. }
+                | Effect::UnboundedMutation { kind: Mutation::Write | Mutation::Consume | Mutation::Clear, access_type: Some(ty), .. } if raw => {
+                    crate::representation::reference_target_type(self.request, *ty)
+                }
+                Effect::Mutation { address: Some(target), kind: Mutation::Write | Mutation::Consume | Mutation::Clear, .. } => {
+                    if let Some(ty) = typed_transfer { Some(ty) } else {
+                        match memory.projected_type(self.request, target) {
+                            Ok(ty) => ty,
+                            Err(error) => {
+                                self.fail_query(error);
+
+                                None
+                            }
+                        }
+                    }
+                }
+                _ => typed_transfer,
+            };
+
+            transfers.push((effect, ty, raw));
+        }
+
+        transfers
+    }
+
+    /// Whether a transfer can change an observation of storage owned by a value of type `owner`.
+    fn transports_observation(
+        &self,
+        observation: Observation,
+        (effect, ty, raw): (&Effect, Option<bray_symbols::TypeId>, bool),
+        owner: Option<bray_symbols::TypeId>,
+    ) -> bool {
+        match observation {
+            Observation::Marker(marker) => ty.and_then(|ty| self.input.footprint.inline_carriers(ty))
+                .is_none_or(|markers| markers.contains(&marker)),
+            Observation::Identity => !raw || self.transfers_owner(owner, ty),
+            Observation::Value | Observation::InlineBits | Observation::Mutable => {
+                // A typed move can retire only the nominal carriers it moves.
+                // Scalar fields alone provide no such ownership bound. Writes
+                // still change data through aliases of different nominal types.
+                let moving = matches!(effect, Effect::Mutation { kind: Mutation::Consume, .. }
+                    | Effect::UnboundedMutation { kind: Mutation::Consume, .. });
+
+                !moving || !raw || self.transfers_owner(owner, ty)
+            },
+            // Tags are actual stored data. A surviving marker or owner
+            // identity alone cannot preserve an overwritten variant.
+            Observation::Discriminant | Observation::Address => true,
+            _ => false,
+        }
+    }
+
+    /// Whether a transfer of type `ty` can move an inline carrier of `owner`. Unknown carriers can.
+    fn transfers_owner(&self, owner: Option<bray_symbols::TypeId>, ty: Option<bray_symbols::TypeId>) -> bool {
+        owner.and_then(|owner| self.input.footprint.inline_carriers(owner))
+            .zip(ty.and_then(|ty| self.input.footprint.inline_carriers(ty)))
+            .is_none_or(|(owner, transfer)| owner.is_empty() || !owner.is_disjoint(transfer))
+    }
+
+    /// Record the ordinary inline observations of typed storage that survive the transfers.
+    fn preserve_typed_pointees(
+        &self,
+        memory: &State,
+        survives: &impl Fn(&Target, Observation, Option<bray_symbols::TypeId>, Option<bray_symbols::BorrowKind>) -> bool,
+        invalidation: &mut StorageInvalidation,
+    ) {
         let pointees = match invalidation {
             StorageInvalidation::All { stable_pointees, .. }
             | StorageInvalidation::Observed { stable_pointees, .. } => stable_pointees,
@@ -247,6 +280,5 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 pointees.entry((target.clone(), ty)).or_default().extend(observations);
             }
         }
-
     }
 }
