@@ -610,33 +610,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::AnonymousCallable(reference) => {
                 self.wire.write_u32(20);
-
-                match reference {
-                    bray_ir::MirAnonymousCallableReference::Bound(unit) => {
-                        if self.purpose == EncodingPurpose::CodegenContent {
-                            self.wire.write_u32(0);
-                        }
-
-                        let identity = Self::semantic(self.context.nested_executable_id(unit))?;
-
-                        self.wire.write_u32(identity.raw());
-                    }
-                    bray_ir::MirAnonymousCallableReference::Imported(key)
-                        if self.purpose == EncodingPurpose::CodegenContent =>
-                    {
-                        self.wire.write_u32(1);
-                        self.symbol(key.owner())?;
-                        self.wire.write_u32(key.template().raw());
-
-                        let mut role = StableDigestHasher::new();
-
-                        key.platform_service().hash(&mut role);
-                        self.wire.write_bytes(&role.finalize());
-                    }
-                    bray_ir::MirAnonymousCallableReference::Imported(_) => {
-                        return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
-                    }
-                }
+                self.anonymous_callable_reference(reference)?;
             }
             MirOperationKind::DeclaredCallable(callable) => {
                 self.wire.write_u32(19);
@@ -656,22 +630,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::TraitView { operand, entries } => {
                 self.wire.write_u32(29);
                 self.operand(operand)?;
-                write_count(&mut self.wire, entries.len());
-
-                for entry in entries.iter() {
-                    write_bool(&mut self.wire, entry.is_some());
-
-                    if let Some(entry) = entry {
-                        self.wire
-                            .write_u32(u32::from(entry.default_provider().is_some()));
-
-                        self.callable_selection(entry.callable())?;
-
-                        if let bray_ir::MirTraitViewEntry::DefaultValue { provider, .. } = entry {
-                            self.symbol((*provider).into())?;
-                        }
-                    }
-                }
+                self.trait_view_entries(entries)?;
             }
             MirOperationKind::TraitViewMethod { operand, slot } => {
                 self.wire.write_u32(30);
@@ -781,16 +740,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::NullableQuery(query) => {
                 self.wire.write_u32(21);
-
-                self.wire.write_u32(match query.kind() {
-                    bray_ir::MirNullableQueryKind::IsPresent => 0,
-                    bray_ir::MirNullableQueryKind::IsAbsent => 1,
-                });
-
-                self.operand(query.operand())?;
-                self.ty(query.operand_type())?;
-                self.ty(query.nullable_type())?;
-                self.ty(query.result_type())?;
+                self.nullable_query(query)?;
             }
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
@@ -815,6 +765,81 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
             }
         }
+
+        Ok(())
+    }
+
+    fn anonymous_callable_reference(
+        &mut self,
+        reference: &bray_ir::MirAnonymousCallableReference,
+    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        match reference {
+            bray_ir::MirAnonymousCallableReference::Bound(unit) => {
+                if self.purpose == EncodingPurpose::CodegenContent {
+                    self.wire.write_u32(0);
+                }
+
+                let identity = Self::semantic(self.context.nested_executable_id(unit))?;
+
+                self.wire.write_u32(identity.raw());
+            }
+            bray_ir::MirAnonymousCallableReference::Imported(key)
+                if self.purpose == EncodingPurpose::CodegenContent =>
+            {
+                self.wire.write_u32(1);
+                self.symbol(key.owner())?;
+                self.wire.write_u32(key.template().raw());
+
+                let mut role = StableDigestHasher::new();
+
+                key.platform_service().hash(&mut role);
+                self.wire.write_bytes(&role.finalize());
+            }
+            bray_ir::MirAnonymousCallableReference::Imported(_) => {
+                return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn trait_view_entries(
+        &mut self,
+        entries: &[Option<bray_ir::MirTraitViewEntry>],
+    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        write_count(&mut self.wire, entries.len());
+
+        for entry in entries.iter() {
+            write_bool(&mut self.wire, entry.is_some());
+
+            if let Some(entry) = entry {
+                self.wire
+                    .write_u32(u32::from(entry.default_provider().is_some()));
+
+                self.callable_selection(entry.callable())?;
+
+                if let bray_ir::MirTraitViewEntry::DefaultValue { provider, .. } = entry {
+                    self.symbol((*provider).into())?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn nullable_query(
+        &mut self,
+        query: &bray_ir::MirNullableQuery,
+    ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
+        self.wire.write_u32(match query.kind() {
+            bray_ir::MirNullableQueryKind::IsPresent => 0,
+            bray_ir::MirNullableQueryKind::IsAbsent => 1,
+        });
+
+        self.operand(query.operand())?;
+        self.ty(query.operand_type())?;
+        self.ty(query.nullable_type())?;
+        self.ty(query.result_type())?;
 
         Ok(())
     }
