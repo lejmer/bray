@@ -117,6 +117,15 @@ pub(crate) struct WorkspacePackageVersionManifest {
     pub workspace: bool,
 }
 
+/// A rejected inheritance selection is quoted as its canonical document spelling.
+impl bray_diagnostics::DiagnosticSnippetSource for WorkspacePackageVersionManifest {
+    fn diagnostic_snippet(&self) -> std::borrow::Cow<'_, str> {
+        std::borrow::Cow::Owned(
+            serde_json::to_string(self).expect("a decoded version selection serializes"),
+        )
+    }
+}
+
 #[derive(Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SourceRootManifest {

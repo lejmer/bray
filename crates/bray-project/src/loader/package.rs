@@ -188,9 +188,11 @@ fn package_version(
                 )
             })
         }
-        PackageVersionManifest::Inherited(_) => {
-            Err(ProjectLoadError::missing_selection(manifest_path.to_path_buf(), Field::PackageVersion))
-        }
+        PackageVersionManifest::Inherited(inherited) => Err(ProjectLoadError::invalid_package_version(
+            manifest_path.to_path_buf(),
+            Field::PackageVersion,
+            DiagnosticSnippet::of(&inherited),
+        )),
     }
 }
 
