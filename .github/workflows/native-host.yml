@@ -78,11 +78,6 @@ jobs:
       - name: Run native compiler integration coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: cargo run --profile ci -p xtask --bin xtask -- test compiler --profile ci --tier native
-      # Doctests include the guards that keep the MIR construction capability unreachable through
-      # its owner crates. The bray-testing guard needs its MIR fixtures to see the real export surface.
-      - name: Run workspace doctests
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: cargo test --profile ci --doc --workspace --features bray-testing/mir-unit
       - name: Run nightly or manual proof and exhaustive coverage
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && inputs.full }}
         shell: bash

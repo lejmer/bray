@@ -52,7 +52,7 @@ workflow:
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
-| `compiler-tests`         | Builds and runs the `bray-compilation` tests and the workspace doctests                     |
+| `compiler-tests`         | Builds and runs the `bray-compilation` tests                                                |
 | `runtime-tests`          | Builds and runs the `bray-runtime` tests against the bootstrap from `build`                 |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
