@@ -224,7 +224,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 }),
         );
 
-        let failure_outcomes = failures
+        let failure_outcomes = self.failure_outcomes(failures)?;
+
+        Ok(summary
+            .with_requirements(requirements)
+            .with_normal_completion(normal)
+            .with_captured_values(captured_values)
+            .with_failure_outcomes(Some(failure_outcomes)))
+    }
+
+    /// Publishes each reachable failure with its report, effects and the result storage that it
+    /// leaves written.
+    fn failure_outcomes(
+        &self,
+        failures: &[(&StorageFlowState, bray_symbols::DependencyFailureKind)],
+    ) -> crate::CheckerQueryResult<Vec<bray_symbols::CapturedFailureOutcome>, C::UpstreamError> {
+        failures
             .iter()
             .map(|(state, kind)| {
                 let execution = state.execution.as_ref().expect("reachable failure retains its execution facts");
@@ -251,13 +266,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 Ok(outcome.with_storage(references, stored_values))
             })
-            .collect::<crate::CheckerQueryResult<Vec<_>, C::UpstreamError>>()?;
-
-        Ok(summary
-            .with_requirements(requirements)
-            .with_normal_completion(normal)
-            .with_captured_values(captured_values)
-            .with_failure_outcomes(Some(failure_outcomes)))
+            .collect()
     }
 
     fn witness_owner_subject(&self, place: &crate::ExecutionPlace) -> Option<DependencySubject> {

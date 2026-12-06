@@ -582,38 +582,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             })
             .collect::<BTreeMap<_, _>>();
 
-        let static_referents = referents.iter().filter(|path| {
-            matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_)))
-        });
-
-        let logical_paths = accesses.values().flatten().chain(static_referents).collect::<BTreeSet<_>>();
-        let mut changed_places = BTreeMap::new();
-        let mut invalidated_values = Vec::new();
-
-        for path in logical_paths {
-            let Some(root) = crate::ExecutionPlace::storage_identity(self.storage, path.root) else {
-                continue;
-            };
-
-            let (place, observed) = root.project_observation(&path.projections);
-
-            // Borrow invalidation uses the reached path. Value framing uses
-            // precisely the observable prefix that selected the current place.
-            if !transfers
-                && !descriptor_paths.contains_key(&place)
-                && let Some(value) = crate::execution_guarantees::storage_borrow_identity(
-                    self.request.semantic_values(),
-                    self.request.available_compiler_known_symbols(),
-                    self.storage,
-                    &state.current,
-                    path,
-                )
-            {
-                invalidated_values.push(value.borrowed());
-            }
-
-            changed_places.insert(place, observed);
-        }
+        let (mut changed_places, mut invalidated_values) =
+            self.changed_observation_places(state, accesses, referents, &descriptor_paths, transfers);
 
         record_pointee_changes(state, affected_pointees.as_ref(), &mut changed_places);
 
@@ -687,6 +657,53 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if !transfers && let StorageInvalidation::Observed { snapshots, .. } = invalidation {
             self.refresh_storage_observations(state, snapshots);
         }
+    }
+
+    /// Projects the accessed and static referent paths to the observable places that a mutation
+    /// changes. A write that is not a transfer also invalidates each borrow it reaches outside a
+    /// stable descriptor.
+    fn changed_observation_places<'path>(
+        &self,
+        state: &ExecutionState,
+        accesses: &'path BTreeMap<bray_bound_tree::StorageAccessId, Vec<StoragePath>>,
+        referents: &'path BTreeSet<StoragePath>,
+        descriptor_paths: &BTreeMap<crate::ExecutionPlace, std::sync::Arc<[StorageProjection]>>,
+        transfers: bool,
+    ) -> (BTreeMap<crate::ExecutionPlace, &'path [StorageProjection]>, Vec<ExecutionCondition>) {
+        let static_referents = referents.iter().filter(|path| {
+            matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_)))
+        });
+
+        let logical_paths = accesses.values().flatten().chain(static_referents).collect::<BTreeSet<_>>();
+        let mut changed_places = BTreeMap::new();
+        let mut invalidated_values = Vec::new();
+
+        for path in logical_paths {
+            let Some(root) = crate::ExecutionPlace::storage_identity(self.storage, path.root) else {
+                continue;
+            };
+
+            let (place, observed) = root.project_observation(&path.projections);
+
+            // Borrow invalidation uses the reached path. Value framing uses
+            // precisely the observable prefix that selected the current place.
+            if !transfers
+                && !descriptor_paths.contains_key(&place)
+                && let Some(value) = crate::execution_guarantees::storage_borrow_identity(
+                    self.request.semantic_values(),
+                    self.request.available_compiler_known_symbols(),
+                    self.storage,
+                    &state.current,
+                    path,
+                )
+            {
+                invalidated_values.push(value.borrowed());
+            }
+
+            changed_places.insert(place, observed);
+        }
+
+        (changed_places, invalidated_values)
     }
 
     fn extracted_input_snapshots(
