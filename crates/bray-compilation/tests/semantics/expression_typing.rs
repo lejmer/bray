@@ -106,7 +106,7 @@ fn panic_arguments_accept_one_string_with_an_optional_trailing_comma() {
                 .and_then(bray_lowering::LoweredUnit::mir)
                 .expect("valid panic retains executable MIR");
 
-            assert!(mir.is_valid(), "{source}: {mir:?}");
+            assert_eq!(mir.validate(), Ok(()), "{source}: {mir:?}");
         }
     }
 }

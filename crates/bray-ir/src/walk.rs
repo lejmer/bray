@@ -722,7 +722,7 @@ mod tests {
         let unit = builder.finish(entry);
         let mut visitor = BlockVisitor::default();
 
-        assert!(unit.is_valid());
+        assert_eq!(unit.validate(), Ok(()));
         walk_mir_unit(&unit, &mut visitor);
 
         assert_eq!(visitor.blocks, [last, entry, middle]);

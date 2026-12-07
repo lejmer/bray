@@ -621,7 +621,7 @@ mod tests {
             reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)
                 .unwrap_or_else(|error| panic!("test MIR must reconstruct: {error:?}"));
 
-        assert!(reconstructed.is_valid());
+        assert_eq!(reconstructed.validate(), Ok(()));
         assert_eq!(reconstructed.blocks().len(), unit.blocks().len() - 1);
         assert_eq!(reconstructed.operations().len(), 1);
         assert_eq!(reconstructed.storages().len(), 1);
@@ -664,7 +664,7 @@ mod tests {
         )
         .expect("edited MIR must reconstruct");
 
-        assert!(rewritten.is_valid());
+        assert_eq!(rewritten.validate(), Ok(()));
         assert_eq!(rewritten.blocks().len(), 3);
         assert!(rewritten.operations().is_empty());
         assert!(rewritten.storages().is_empty());
@@ -688,7 +688,7 @@ mod tests {
         )
         .expect("MIR without the operation must reconstruct");
 
-        assert!(rewritten.is_valid());
+        assert_eq!(rewritten.validate(), Ok(()));
         assert!(rewritten.operations().is_empty());
         assert!(rewritten.storages().is_empty());
         assert_eq!(mappings.operation(operation), None);
@@ -748,7 +748,7 @@ mod tests {
         )
         .expect("value alias must reconstruct");
 
-        assert!(rewritten.is_valid());
+        assert_eq!(rewritten.validate(), Ok(()));
         assert_eq!(rewritten.operations().len(), 1);
         assert_eq!(mappings.operation(second.operation()), None);
 
@@ -1033,7 +1033,7 @@ mod tests {
 
         assert_eq!(mappings.block(retained_broadcast), None);
         assert_eq!(mappings.storage(retained_storage), None);
-        assert!(rebuilt.is_valid());
+        assert_eq!(rebuilt.validate(), Ok(()));
     }
 
     fn ordinary_unit(with_dead_block: bool) -> (MirUnit, Option<crate::MirBlockId>) {
@@ -1154,7 +1154,7 @@ mod tests {
     }
 
     fn assert_round_trip(unit: MirUnit) {
-        assert!(unit.is_valid());
+        assert_eq!(unit.validate(), Ok(()));
 
         let (reconstructed, _) =
             reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), &unit)

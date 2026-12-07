@@ -1210,7 +1210,7 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        assert!(mir.is_valid());
+        assert_eq!(mir.validate(), Ok(()));
 
         assert!(
             mir.operations().iter().any(|operation| matches!(
@@ -1282,7 +1282,7 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -1338,7 +1338,8 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
 
     let imported = decoded.value().as_deref().expect("discard retains its executable body");
 
-    assert!(decoded.diagnostics().is_empty() && imported.is_valid(), "{decoded:?}");
+    assert!(decoded.diagnostics().is_empty(), "{decoded:?}");
+    assert_eq!(imported.validate(), Ok(()));
 
     assert!(imported.operations().iter().any(|operation| matches!(operation.kind(),
     MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
@@ -1446,12 +1447,12 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
 
     let mir = decoded.value().as_deref().expect("fixture optional referent must be present");
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     let (mir, _) = bray_ir::reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), mir)
         .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     let mut transferred = 0;
 
@@ -1527,7 +1528,7 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
 
             let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
-            assert!(crate::test_support::lowered_mir(&lowered).is_valid());
+            assert_eq!(crate::test_support::lowered_mir(&lowered).validate(), Ok(()));
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 consumer.check_diagnostics(),

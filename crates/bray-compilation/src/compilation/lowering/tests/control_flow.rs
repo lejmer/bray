@@ -1057,7 +1057,7 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
                     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
                     assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");
-                    assert!(lowered_mir(&lowered).is_valid(), "{source}: {lowered:#?}");
+                    assert_eq!(lowered_mir(&lowered).validate(), Ok(()), "{source}: {lowered:#?}");
                 }
             }
         }

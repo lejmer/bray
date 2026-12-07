@@ -151,12 +151,9 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
 
         let lowered = compilation.lowered_unit(key).expect("iteration cleanup lowers");
 
-        assert!(
-            lowered
-                .value()
-                .as_ref()
-                .and_then(|unit| unit.mir())
-                .is_some_and(|mir| mir.is_valid()),
+        assert_eq!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).map(|mir| mir.validate()),
+            Some(Ok(())),
             "{body}: {lowered:?}"
         );
     }

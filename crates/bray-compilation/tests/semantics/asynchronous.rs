@@ -507,12 +507,9 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
 
     let lowered = application.lowered_unit(key).expect("pending iteration result lowers");
 
-    assert!(
-        lowered
-            .value()
-            .as_ref()
-            .and_then(|unit| unit.mir())
-            .is_some_and(|mir| mir.is_valid()),
+    assert_eq!(
+        lowered.value().as_ref().and_then(|unit| unit.mir()).map(|mir| mir.validate()),
+        Some(Ok(())),
         "{lowered:?}"
     );
 }

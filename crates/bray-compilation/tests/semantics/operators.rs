@@ -119,7 +119,7 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    assert!(mir.is_valid());
+    assert_eq!(mir.validate(), Ok(()));
 
     assert!(
         mir.operations()

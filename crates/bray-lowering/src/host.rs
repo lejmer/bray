@@ -405,6 +405,13 @@ mod tests {
 
         builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("swapped host steps break the entry sequence")
+                .to_string(),
+            "host_entry_sequence at operation 1, concerning host entry 0"
+        );
     }
 }

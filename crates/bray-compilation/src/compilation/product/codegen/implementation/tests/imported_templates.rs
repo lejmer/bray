@@ -922,7 +922,7 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         .codegen_mir_for_plan(destructor.key(), bray_ir::MirUnitId::new(0), None, &cancellation)
         .expect("fixture `codegen_mir_for_plan` call must succeed");
 
-    assert!(template.is_valid());
+    assert_eq!(template.validate(), Ok(()));
     assert!(template.cleanup_continuation().is_some());
 
     assert!(

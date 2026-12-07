@@ -89,7 +89,11 @@ fn normal_reports_follow_calls_and_consumed_futures() {
 
             let unit = crate::test_support::lowered_mir(&lowered);
 
-            assert!(unit.is_valid(), "{execution}{name} preserves MIR ownership and edge contracts");
+            assert_eq!(
+                unit.validate(),
+                Ok(()),
+                "{execution}{name} preserves MIR ownership and edge contracts"
+            );
 
             assert!(
                 unit.blocks().iter().any(|block| matches!(

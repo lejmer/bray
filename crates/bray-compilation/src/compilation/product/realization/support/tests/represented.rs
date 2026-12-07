@@ -166,7 +166,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
 
     let release = generated_lifecycle(&compilation, &codegen_target(&compilation), reference.clone(), 132);
 
-    assert!(release.is_valid());
+    assert_eq!(release.validate(), Ok(()));
     assert!(release.frame_descriptor().is_some());
 
     assert!(
@@ -186,7 +186,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         .expect("generator cleanup must expand into its enclosing frame")
         .expect("generator disposal contains selected cleanup");
 
-    assert!(expanded.is_valid());
+    assert_eq!(expanded.validate(), Ok(()));
 
     assert!(
         expanded.operations().iter().any(|operation| matches!(operation.kind(),
@@ -368,7 +368,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             131,
         );
 
-        assert!(release.is_valid(), "{release:?}");
+        assert_eq!(release.validate(), Ok(()), "{release:?}");
         assert!(release.frame_descriptor().is_some());
 
         assert!(

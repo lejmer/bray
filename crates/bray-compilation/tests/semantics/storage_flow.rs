@@ -1237,8 +1237,9 @@ fn operation_cleanup_native_fixture_lowers_its_checked_inputs() {
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    assert!(
-        mir.is_valid(),
+    assert_eq!(
+        mir.validate(),
+        Ok(()),
         "operation cleanup fixture must publish valid MIR: {:?}",
         mir.key()
     );
@@ -1425,7 +1426,7 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
                 .and_then(bray_lowering::LoweredUnit::mir)
                 .expect("valid iteration source retains executable MIR");
 
-            assert!(mir.is_valid(), "{source}: {mir:?}");
+            assert_eq!(mir.validate(), Ok(()), "{source}: {mir:?}");
         }
     }
 }

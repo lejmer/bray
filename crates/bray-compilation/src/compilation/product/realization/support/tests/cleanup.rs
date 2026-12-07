@@ -25,7 +25,7 @@ fn string_release_collects_deallocation_failure_before_returning() {
         79,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let release = generated
         .blocks()
@@ -80,8 +80,9 @@ fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
     ] {
         let generated = generated_lifecycle(&compilation, &target, reference, 130);
 
-        assert!(
-            generated.is_valid(),
+        assert_eq!(
+            generated.validate(),
+            Ok(()),
             "inactive frame cleanup preserves its checked failure continuation"
         );
     }
@@ -215,7 +216,7 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
         97,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let operations = generated.operations();
 
@@ -624,7 +625,7 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
                 | MirOperationKind::DischargeOutgoing { .. }
         )));
 
-        assert!(generated.is_valid());
+        assert_eq!(generated.validate(), Ok(()));
     }
 }
 
@@ -687,7 +688,7 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
         ]
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -731,7 +732,7 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
         94,
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 
     let branch = generated
         .blocks()
@@ -833,7 +834,7 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
             .expect("fixture lifecycle triviality must resolve")
     );
 
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -872,7 +873,7 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
     let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(ty), 94);
 
     assert!(generated.operations().is_empty());
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -921,7 +922,7 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
     assert_eq!(runtime.role(), bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence);
 
     assert!(generated.frame_descriptor().is_none());
-    assert!(generated.is_valid());
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -1046,7 +1047,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
 
             let generated = generated_lifecycle(&compilation, &target, reference.clone(), 97);
 
-            assert!(generated.is_valid(), "{generated:?}");
+            assert_eq!(generated.validate(), Ok(()), "{generated:?}");
 
             let memory = generated
                 .operations()

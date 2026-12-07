@@ -623,7 +623,7 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
     assert_eq!(none.graph().instances().len(), 2);
     assert_eq!(basic.graph().instances().len(), 1);
     assert_eq!(full.graph().instances().len(), 1);
-    assert!(basic.graph().instances()[0].mir().is_valid());
+    assert_eq!(basic.graph().instances()[0].mir().validate(), Ok(()));
 
     let partition_work = |reachability: &ConcreteCodegenReachability| {
         let roots = reachability.graph().roots().iter().cloned().collect();
@@ -700,7 +700,7 @@ fn numeric_constant_branch_removes_its_native_dependency() {
 
     assert_eq!(basic.graph().instances()[0].mir(), full.graph().instances()[0].mir());
 
-    assert!(basic.graph().instances()[0].mir().is_valid());
+    assert_eq!(basic.graph().instances()[0].mir().validate(), Ok(()));
 }
 
 #[test]
@@ -742,7 +742,9 @@ fn repeated_scalar_expression_uses_one_dominating_result() {
     assert_eq!(multiply_count(none.graph()), 2);
     assert_eq!(multiply_count(basic.graph()), 1);
 
-    assert!(basic.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+    for instance in basic.graph().instances() {
+        assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+    }
 }
 
 #[test]
@@ -807,7 +809,9 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
 
     assert_eq!(multiply_count, 1);
 
-    assert!(basic.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+    for instance in basic.graph().instances() {
+        assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+    }
 }
 
 #[test]
@@ -901,7 +905,9 @@ fn unknown_join_and_loop_values_keep_reachable_calls() {
 
     assert_eq!(basic.graph().instances().len(), 3);
 
-    assert!(basic.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+    for instance in basic.graph().instances() {
+        assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+    }
 }
 
 #[test]
@@ -938,7 +944,9 @@ fn generic_scalar_branches_follow_each_concrete_substitution() {
     assert_eq!(none.graph().instances().len(), 4);
     assert_eq!(basic.graph().instances().len(), 4);
 
-    assert!(basic.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+    for instance in basic.graph().instances() {
+        assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+    }
 
     realize_codegen_mappings(&compilation, &none);
 
@@ -986,7 +994,9 @@ fn imported_generic_constant_prunes_its_transitive_native_dependency() {
     assert_eq!(none.graph().instances().len(), 4);
     assert_eq!(basic.graph().instances().len(), 4);
 
-    assert!(basic.graph().instances().iter().all(|instance| instance.mir().is_valid()));
+    for instance in basic.graph().instances() {
+        assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
+    }
 
     realize_codegen_mappings(&compilation, &none);
 

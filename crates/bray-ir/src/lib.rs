@@ -62,8 +62,8 @@ pub use target::MirTargetContract;
 pub use unit::{
     MirCapacityError, MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole,
     MirImportedExecutableKey, MirInlineParameters, MirReconstructionMappings, MirUnit, MirUnitBuilder, MirUnitKey,
-    MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject,
-    append_cleanup_continuation, inline_call, reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
+    MirUnitKind, MirValidationError, MirValidationSite, MirValidationSubject, append_cleanup_continuation, inline_call,
+    reachable_blocks, reconstruct_reachable, reconstruct_with_edits,
 };
 pub use value::{MirImmediateValue, MirOperand, MirValue, MirValueOrigin};
 pub use walk::{MirVisitControl, MirVisitor, for_each_operation_storage, for_each_terminator_storage, walk_mir_unit};
