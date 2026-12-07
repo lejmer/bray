@@ -60,9 +60,7 @@ pub(super) fn dependency_artifact_diagnostics(
     path: &std::path::Path,
 ) -> DiagnosticBag {
     DiagnosticBag::single(with_dependency_context_path(
-        error
-            .into_diagnostic(DiagnosticId::new(0))
-            .with_arg(DiagnosticArg::file_path(path)),
+        error.into_diagnostic(DiagnosticId::new(0)),
         input,
         path,
     ))
@@ -88,10 +86,9 @@ pub(in crate::compilation) fn standard_library_diagnostics(
 fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diagnostic, Option<std::path::PathBuf>) {
     match error {
         StandardLibraryLoadError::Read { path, kind } => {
-            let diagnostic = bray_package_interface::PackageArtifactLoadError::Read(kind)
-                .into_diagnostic(DiagnosticId::new(0))
-                // The diagnostic argument and dependency context independently own the path.
-                .with_arg(DiagnosticArg::file_path(path.clone()));
+            // The diagnostic argument and dependency context independently own the path.
+            let diagnostic = bray_package_interface::PackageArtifactLoadError::Read { path: path.clone(), kind }
+                .into_diagnostic(DiagnosticId::new(0));
 
             (diagnostic, Some(path))
         }
@@ -344,7 +341,10 @@ mod tests {
         let path = std::path::Path::new("interfaces/library.brayimpl");
 
         let diagnostics = dependency_artifact_diagnostics(
-            bray_package_interface::PackageArtifactLoadError::Read(ErrorKind::NotFound),
+            bray_package_interface::PackageArtifactLoadError::Read {
+                path: path.to_path_buf(),
+                kind: ErrorKind::NotFound,
+            },
             &input,
             path,
         );

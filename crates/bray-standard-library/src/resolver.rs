@@ -185,9 +185,7 @@ fn load_manifest(root: &StandardLibraryRoot) -> Result<Arc<StandardLibraryBundle
     let input = bray_package_interface::PackageArtifactInput::file(path.clone(), None);
 
     let bytes = input.read().map_err(|cause| match cause {
-        bray_package_interface::PackageArtifactLoadError::Read(kind) => {
-            StandardLibraryLoadError::Read { path: path.clone(), kind }
-        }
+        bray_package_interface::PackageArtifactLoadError::Read { path, kind } => StandardLibraryLoadError::Read { path, kind },
         bray_package_interface::PackageArtifactLoadError::Validation(cause) => {
             StandardLibraryLoadError::Implementation { path: path.clone(), cause }
         }
@@ -207,9 +205,7 @@ fn load_artifact(
     let input = bray_package_interface::PackageArtifactInput::file(path.clone(), None);
 
     let bytes = input.read().map_err(|cause| match cause {
-        bray_package_interface::PackageArtifactLoadError::Read(kind) => {
-            StandardLibraryLoadError::Read { path: path.clone(), kind }
-        }
+        bray_package_interface::PackageArtifactLoadError::Read { path, kind } => StandardLibraryLoadError::Read { path, kind },
         bray_package_interface::PackageArtifactLoadError::Validation(cause) => {
             StandardLibraryLoadError::Implementation { path: path.clone(), cause }
         }

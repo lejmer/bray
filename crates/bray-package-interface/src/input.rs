@@ -139,7 +139,10 @@ impl PackageArtifactInput {
                         artifact.clone()?.shared_bytes().map_err(PackageArtifactLoadError::Validation)?
                     }
                     (None, _) => Arc::from(
-                        std::fs::read(&self.path).map_err(|error| PackageArtifactLoadError::Read(error.kind()))?,
+                        std::fs::read(&self.path).map_err(|error| PackageArtifactLoadError::Read {
+                            path: self.path.to_path_buf(),
+                            kind: error.kind(),
+                        })?,
                     ),
                 };
 
@@ -225,7 +228,12 @@ impl PackageArtifactInput {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PackageArtifactLoadError {
     /// The selected artifact could not be read.
-    Read(std::io::ErrorKind),
+    Read {
+        /// Path of the unreadable artifact.
+        path: std::path::PathBuf,
+        /// Host I/O failure category.
+        kind: std::io::ErrorKind,
+    },
     /// The artifact failed integrity or container validation.
     Validation(InterfaceValidationError),
 }
@@ -234,8 +242,11 @@ impl PackageArtifactLoadError {
     /// Preserves the exact external cause as a structured compiler diagnostic.
     pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
         match self {
-            Self::Read(kind) => Diagnostic::new(id, DiagnosticKind::PackageArtifactReadFailed, SeverityKind::Error)
-                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))),
+            Self::Read { path, kind } => {
+                Diagnostic::new(id, DiagnosticKind::PackageArtifactReadFailed, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
+                    .with_arg(DiagnosticArg::file_path(path))
+            }
             Self::Validation(error) => error.into_diagnostic(id),
         }
     }

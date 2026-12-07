@@ -19,9 +19,8 @@ pub(crate) fn validation_diagnostic(error: InterfaceValidationError, id: Diagnos
     let failure = diagnostic_failure(&error);
 
     if let InterfaceValidationError::Read { path, kind } = error {
-        return crate::PackageArtifactLoadError::Read(kind)
+        return crate::PackageArtifactLoadError::Read { path, kind }
             .into_diagnostic(id)
-            .with_arg(DiagnosticArg::file_path(path))
             .with_arg(DiagnosticArg::interface_validation_failure(failure));
     }
 
