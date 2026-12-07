@@ -249,17 +249,11 @@ where
 
     let ty = crate::storage::implicit_input_type(request.semantic_values(), storage, input);
 
-    super::references::with_hidden_references(
-        request,
-        root,
-        ty,
-        result_type,
-        source_site,
-        occurrence,
-        instantiated,
-        &template,
-    )
-    .map_err(DependencyContractInstantiationError::Resolution)
+    let retained = super::references::result_retains_inputs(request, occurrence, &template)
+        .then(|| std::collections::BTreeSet::from([source_site]));
+
+    super::references::with_hidden_references(request, root, ty, result_type, instantiated, &template, retained)
+        .map_err(DependencyContractInstantiationError::Resolution)
 }
 
 pub(super) fn instantiate_reports<C: CheckerRequestContext + ?Sized>(
