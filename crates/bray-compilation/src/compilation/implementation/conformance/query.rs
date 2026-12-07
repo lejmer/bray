@@ -2,17 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticResult};
 use bray_symbols::{
     ImplementationCoherenceQuery, ImplementationSymbolId, SymbolQueryRequest, TraitImplementationConformance,
-    TraitImplementationConformanceQuery, TraitMemberRequirementId, TraitRequirementConformance,
-    TraitRequirementResolution,
+    TraitImplementationConformanceQuery, TraitMemberFulfillmentId, TraitMemberRequirementId,
+    TraitRequirementConformance, TraitRequirementResolution,
 };
 
 use super::compatibility::{CompatibilityContext, fulfillment_is_compatible, subject_lifecycle_is_compatible};
 use super::diagnostic::conformance_diagnostic;
 use super::member::{
-    fulfillment_kind, implementation_fulfillments, member_slot, requirement_has_default, requirement_kind,
+    MemberSlot, fulfillment_kind, implementation_fulfillments, member_slot, requirement_has_default, requirement_kind,
     sort_by_symbol_key, subject_lifecycle_fulfillments, trait_requirements, type_fulfillment_bindings,
 };
 use crate::compilation::Compilation;
@@ -74,7 +74,6 @@ impl Compilation {
         Ok(Arc::clone(result))
     }
 
-    // rust-style: allow(function-too-large, reason = "conformance evaluates and publishes every trait requirement in one deterministic transaction")
     fn compute_trait_implementation_conformance(
         &self,
         implementation: ImplementationSymbolId,
@@ -204,18 +203,7 @@ impl Compilation {
                             TraitRequirementResolution::Incompatible(symbol)
                         }
                     },
-                    None => {
-                        diagnostics.add(conformance_diagnostic(
-                            symbols,
-                            DiagnosticKind::CheckingMissingTraitFulfillment,
-                            implementation.into_any(),
-                            &slot,
-                            None,
-                            [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
-                        )?);
-
-                        TraitRequirementResolution::Missing
-                    }
+                    None => missing_fulfillment(symbols, implementation, &slot, requirement, &mut diagnostics)?,
                 }
             } else {
                 match fulfillment {
@@ -239,86 +227,27 @@ impl Compilation {
                     None if requirement_has_default(&binding_context, requirement, &mut diagnostics)? => {
                         TraitRequirementResolution::TraitDefault
                     }
-                    None => {
-                        diagnostics.add(conformance_diagnostic(
-                            symbols,
-                            DiagnosticKind::CheckingMissingTraitFulfillment,
-                            implementation.into_any(),
-                            &slot,
-                            None,
-                            [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
-                        )?);
-
-                        TraitRequirementResolution::Missing
-                    }
+                    None => missing_fulfillment(symbols, implementation, &slot, requirement, &mut diagnostics)?,
                 }
             };
 
-            let selected = match resolution {
-                TraitRequirementResolution::Explicit(fulfillment) => Some(fulfillment.symbol()),
-                TraitRequirementResolution::SubjectLifecycle(symbol) => Some(symbol),
-                _ => None,
-            };
-
-            let resolution = if let Some(selected) = selected {
-                let conformance = self.execution_contract_conformance(requirement.symbol(), selected, cancellation)?;
-
-                let valid = *conformance.value();
-
-                diagnostics.add_range(conformance.into_parts().1);
-
-                if valid {
-                    resolution
-                } else {
-                    TraitRequirementResolution::Incompatible(selected)
-                }
-            } else {
-                resolution
-            };
+            let resolution =
+                self.execution_checked_resolution(requirement, resolution, &mut diagnostics, cancellation)?;
 
             checked.push(TraitRequirementConformance::new(requirement, resolution));
 
             if let Some(matches) = matching_fulfillments {
-                for (index, duplicate) in matches.iter().copied().enumerate().skip(1) {
-                    diagnostics.add(conformance_diagnostic(
-                        symbols,
-                        DiagnosticKind::CheckingDuplicateTraitFulfillment,
-                        duplicate.symbol(),
-                        &slot,
-                        None,
-                        matches[..index]
-                            .iter()
-                            .copied()
-                            .map(|previous| (DiagnosticRelatedLocationKind::FirstDeclaration, previous.symbol())),
-                    )?);
-
-                    duplicate_fulfillments.push(duplicate);
-                }
+                duplicate_fulfillments.extend(report_duplicate_fulfillments(
+                    symbols,
+                    &slot,
+                    matches,
+                    &mut diagnostics,
+                )?);
             }
         }
 
-        let mut extra_fulfillments = Vec::new();
-
-        for fulfillment in fulfillments {
-            let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(fulfillment))?;
-
-            if !requirement_slots.contains(&slot) {
-                extra_fulfillments.push(fulfillment);
-            }
-        }
-
-        for fulfillment in &extra_fulfillments {
-            let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(*fulfillment))?;
-
-            diagnostics.add(conformance_diagnostic(
-                symbols,
-                DiagnosticKind::CheckingExtraTraitFulfillment,
-                fulfillment.symbol(),
-                &slot,
-                None,
-                [],
-            )?);
-        }
+        let extra_fulfillments =
+            report_extra_fulfillments(symbols, imported, &requirement_slots, fulfillments, &mut diagnostics)?;
 
         let conformance = TraitImplementationConformance::new(
             implementation,
@@ -330,6 +259,120 @@ impl Compilation {
 
         Ok(DiagnosticResult::new(conformance, diagnostics))
     }
+
+    /// Checks the execution contract of the fulfillment a requirement selected. An explicit or
+    /// lifecycle fulfillment whose contract does not conform makes the requirement incompatible.
+    fn execution_checked_resolution(
+        &self,
+        requirement: TraitMemberRequirementId,
+        resolution: TraitRequirementResolution,
+        diagnostics: &mut DiagnosticBag,
+        cancellation: &CancellationToken,
+    ) -> Result<TraitRequirementResolution, FactQueryError> {
+        let selected = match resolution {
+            TraitRequirementResolution::Explicit(fulfillment) => Some(fulfillment.symbol()),
+            TraitRequirementResolution::SubjectLifecycle(symbol) => Some(symbol),
+            _ => None,
+        };
+
+        let Some(selected) = selected else {
+            return Ok(resolution);
+        };
+
+        let conformance = self.execution_contract_conformance(requirement.symbol(), selected, cancellation)?;
+
+        let valid = *conformance.value();
+
+        diagnostics.add_range(conformance.into_parts().1);
+
+        Ok(if valid {
+            resolution
+        } else {
+            TraitRequirementResolution::Incompatible(selected)
+        })
+    }
+}
+
+/// Reports a requirement that has no fulfillment and no default.
+fn missing_fulfillment(
+    symbols: &bray_symbols::SymbolGraph,
+    implementation: ImplementationSymbolId,
+    slot: &MemberSlot,
+    requirement: TraitMemberRequirementId,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<TraitRequirementResolution, FactQueryError> {
+    diagnostics.add(conformance_diagnostic(
+        symbols,
+        DiagnosticKind::CheckingMissingTraitFulfillment,
+        implementation.into_any(),
+        slot,
+        None,
+        [(DiagnosticRelatedLocationKind::RequirementOrigin, requirement.symbol())],
+    )?);
+
+    Ok(TraitRequirementResolution::Missing)
+}
+
+/// Reports every fulfillment after the first in one member slot and returns those duplicates.
+fn report_duplicate_fulfillments(
+    symbols: &bray_symbols::SymbolGraph,
+    slot: &MemberSlot,
+    matches: &[TraitMemberFulfillmentId],
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Vec<TraitMemberFulfillmentId>, FactQueryError> {
+    let mut duplicates = Vec::new();
+
+    for (index, duplicate) in matches.iter().copied().enumerate().skip(1) {
+        diagnostics.add(conformance_diagnostic(
+            symbols,
+            DiagnosticKind::CheckingDuplicateTraitFulfillment,
+            duplicate.symbol(),
+            slot,
+            None,
+            matches[..index]
+                .iter()
+                .copied()
+                .map(|previous| (DiagnosticRelatedLocationKind::FirstDeclaration, previous.symbol())),
+        )?);
+
+        duplicates.push(duplicate);
+    }
+
+    Ok(duplicates)
+}
+
+/// Reports and returns the fulfillments whose member slot no requirement claims.
+fn report_extra_fulfillments(
+    symbols: &bray_symbols::SymbolGraph,
+    imported: Option<&bray_symbols::ImportedSymbolSkeleton>,
+    requirement_slots: &BTreeSet<MemberSlot>,
+    fulfillments: Vec<TraitMemberFulfillmentId>,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Vec<TraitMemberFulfillmentId>, FactQueryError> {
+    let mut extra_fulfillments = Vec::new();
+
+    for fulfillment in fulfillments {
+        let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(fulfillment))?;
+
+        if !requirement_slots.contains(&slot) {
+            extra_fulfillments.push(fulfillment);
+        }
+    }
+
+    for fulfillment in &extra_fulfillments {
+        let slot = member_slot(symbols, imported, fulfillment.symbol(), fulfillment_kind(*fulfillment))?;
+
+        diagnostics.add(conformance_diagnostic(
+            symbols,
+            DiagnosticKind::CheckingExtraTraitFulfillment,
+            fulfillment.symbol(),
+            &slot,
+            None,
+            [],
+        )?);
+    }
+
+    Ok(extra_fulfillments)
 }
 
 #[cfg(test)]
