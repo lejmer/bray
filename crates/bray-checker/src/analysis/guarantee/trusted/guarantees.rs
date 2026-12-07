@@ -69,7 +69,7 @@ impl<'contract> CompletionGuarantees<'contract> {
             }
         }
 
-        for (condition, subject) in &contract.witness_subjects {
+        for crate::TrustedWitnessSubject { condition, subject } in &contract.witness_subjects {
             let captured = entry.capture_condition(condition);
 
             if !captured.contains_trusted() {

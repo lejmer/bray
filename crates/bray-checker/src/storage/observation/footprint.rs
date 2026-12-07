@@ -138,8 +138,10 @@ impl Footprint {
             .trusted_contracts()
             .into_iter()
             .flat_map(|contracts| {
-                contracts.required_witnesses.iter().flat_map(|(_, owner, containing_value)| {
-                    owner.carrier_inputs(request.semantic_values(), dependencies, *containing_value)
+                contracts.required_witnesses.iter().flat_map(|witness| {
+                    witness
+                        .subject
+                        .carrier_inputs(request.semantic_values(), dependencies, witness.containing_value)
                 })
             })
             .collect::<BTreeSet<_>>();

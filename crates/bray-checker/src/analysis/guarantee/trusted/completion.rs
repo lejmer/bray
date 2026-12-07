@@ -41,7 +41,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         (place.clone(), ValueName::argument(bray_symbols::SymbolOrdinal::new(0))),
                     ],
                     completion.references(),
-                    contract.witness_subjects.iter().map(|(_, subject)| subject),
+                    contract.witness_subjects.iter().map(|witness| &witness.subject),
                 )
             })
             .unwrap_or_default();
@@ -127,7 +127,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             direct_owners: &direct_owners,
         };
 
-        for (template, subject) in &contract.witness_subjects {
+        for crate::TrustedWitnessSubject { condition: template, subject } in &contract.witness_subjects {
             let guarantee = instantiate(&entry.capture_condition(template));
             let subject_value = instantiate(subject);
 

@@ -113,7 +113,7 @@ pub(super) fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
             contract
                 .witness_subjects
                 .iter()
-                .any(|(_, subject)| subject.observes_completion_result())
+                .any(|witness| witness.subject.observes_completion_result())
                 || contract
                     .address_subjects
                     .iter()

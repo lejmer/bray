@@ -272,7 +272,10 @@ impl Compilation {
 
                 contract
                     .witness_subjects
-                    .push((condition.clone(), ExecutionCondition::result()));
+                    .push(bray_checker::TrustedWitnessSubject {
+                        condition: condition.clone(),
+                        subject: ExecutionCondition::result(),
+                    });
             } else {
                 contract.postconditions.push(condition.clone());
             }

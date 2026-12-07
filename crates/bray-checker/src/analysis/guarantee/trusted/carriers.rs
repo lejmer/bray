@@ -174,7 +174,7 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
         let mut subjects = contract
             .witness_subjects
             .iter()
-            .filter_map(|(guarantee, subject)| {
+            .filter_map(|crate::TrustedWitnessSubject { condition: guarantee, subject }| {
                 let guarantee = entry.capture_condition(guarantee);
 
                 if subject.observes_completion_result()
@@ -228,8 +228,8 @@ impl super::check::TrustedChecks {
             let subjects = inputs
                 .guarantee_witness_subjects
                 .iter()
-                .filter(|(guarantee, subject)| guarantee == declared && subject.observes_completion_result())
-                .map(|(_, subject)| subject);
+                .filter(|witness| &witness.condition == declared && witness.subject.observes_completion_result())
+                .map(|witness| &witness.subject);
 
             let declared_paths = declared_result_paths(domain, state, result, &owners, subjects);
 

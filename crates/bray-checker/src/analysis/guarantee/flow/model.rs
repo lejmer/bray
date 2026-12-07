@@ -705,7 +705,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 admitted.push(condition);
             }
 
-            for (condition, subject, containing_value) in &contracts.required_witnesses {
+            for crate::TrustedRequiredWitness { condition, subject, containing_value } in &contracts.required_witnesses {
                 let witness = normalize(condition, &state);
                 let subject = subject.with_reference_origins(values, self.dependencies, &state.assumptions);
                 let carriers = subject.carrier_inputs(values, self.dependencies, *containing_value);

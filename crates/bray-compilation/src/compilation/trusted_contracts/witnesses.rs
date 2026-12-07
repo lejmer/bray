@@ -10,7 +10,7 @@ impl Compilation {
         &self,
         requirements: &[ExecutionCondition],
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Vec<(ExecutionCondition, ExecutionCondition, bool)>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Vec<bray_checker::TrustedRequiredWitness>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.available_compiler_known_symbols();
@@ -110,7 +110,11 @@ impl Compilation {
                 if owns_authority {
                     let containing_value = self.trusted_subject_needs_owner(ty?, cancellation, &mut diagnostics)?;
 
-                    witnesses.push((requirement.clone(), argument.clone(), containing_value));
+                    witnesses.push(bray_checker::TrustedRequiredWitness {
+                        condition: requirement.clone(),
+                        subject: argument.clone(),
+                        containing_value,
+                    });
                 }
             }
         }
@@ -125,7 +129,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<
         (
-            Vec<(ExecutionCondition, ExecutionCondition)>,
+            Vec<bray_checker::TrustedWitnessSubject>,
             Vec<bray_checker::TrustedAddressSubject>,
         ),
         FactQueryError,
@@ -236,7 +240,10 @@ impl Compilation {
                                 )?)
                             };
 
-                            subjects.push((guarantee.clone(), subject));
+                            subjects.push(bray_checker::TrustedWitnessSubject {
+                                condition: guarantee.clone(),
+                                subject,
+                            });
                         }
                     }
                 }
