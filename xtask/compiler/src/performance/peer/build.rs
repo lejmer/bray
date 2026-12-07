@@ -250,13 +250,9 @@ pub(in crate::performance) fn rust_executable_arguments(
         format!("linker={}", crate::path::slash_separated(linker)),
     ]);
 
+    // rustc links with -nodefaultlibs, so the unwinder is named directly. A -static-libgcc link argument would be unused.
     if target.object_format() == ObjectFormat::Elf {
-        arguments.extend([
-            "-l".to_owned(),
-            "static:-bundle=gcc_eh".to_owned(),
-            "-C".to_owned(),
-            "link-arg=-static-libgcc".to_owned(),
-        ]);
+        arguments.extend(["-l".to_owned(), "static:-bundle=gcc_eh".to_owned()]);
     }
 
     if target.object_format() == ObjectFormat::Coff {
@@ -870,7 +866,6 @@ mod tests {
         );
 
         assert!(arguments.contains(&"static:-bundle=gcc_eh".to_owned()));
-        assert!(arguments.contains(&"link-arg=-static-libgcc".to_owned()));
 
         assert!(!arguments.iter().any(|argument| argument.contains("+crt-static")));
     }

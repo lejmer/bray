@@ -21,7 +21,6 @@ pub(crate) fn build(manifest: &Path) {
         .std("c++17")
         .include(provider.join("include"))
         .include(&out)
-        .define("NOMINMAX", None)
         .file(provider.join("src/provider.cpp"));
 
     crate::configure_discardable_sections(&mut native);

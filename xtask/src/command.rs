@@ -26,13 +26,19 @@ pub fn require_success(mut command: Command, operation: &str) -> Result<Output, 
 /// compiler warnings reach the log.
 pub fn require_compiler_success(command: Command, operation: &str) -> Result<Output, String> {
     let output = require_success(command, operation)?;
+
+    print_compiler_warnings(operation, &output);
+
+    Ok(output)
+}
+
+/// Prints the standard error of a successful compiler run, so compiler warnings reach the log.
+pub fn print_compiler_warnings(operation: &str, output: &Output) {
     let warnings = String::from_utf8_lossy(&output.stderr);
 
     if !warnings.trim().is_empty() {
         eprintln!("{operation}:\n{}", warnings.trim_end());
     }
-
-    Ok(output)
 }
 
 /// Runs a command, streaming its standard error while also capturing it for failure reports.

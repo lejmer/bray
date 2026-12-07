@@ -39,7 +39,12 @@ pub(in crate::performance) fn process(
     configuration: &PeerCompilerConfiguration,
     description: &str,
 ) -> Result<ProcessRun, String> {
-    let (elapsed_nanoseconds, _) = run(program, &configuration.arguments, &configuration.environment, description)?;
+    let (elapsed_nanoseconds, output) =
+        run(program, &configuration.arguments, &configuration.environment, description)?;
+
+    // This is the peer's real build, so its warnings belong in the log. The profiled runs write timing reports to
+    // standard error instead, so they stay quiet.
+    xtask::command::print_compiler_warnings(description, &output);
 
     Ok(ProcessRun {
         elapsed_nanoseconds,
