@@ -67,7 +67,7 @@ fn write_runtime_artifacts(output: &mut String, report: &CompilationProfileRepor
             output,
             "  {:<NAME_WIDTH$} {:>12}",
             artifact.identity.as_str(),
-            bytes(artifact.bytes)
+            artifact.bytes.map_or_else(|| "unknown".to_owned(), bytes)
         );
     }
 }

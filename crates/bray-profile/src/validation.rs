@@ -542,8 +542,10 @@ mod tests {
     fn validation_requires_canonical_runtime_artifact_identities() {
         let mut invalid = report(1_000_000);
 
-        invalid.runtime_artifacts =
-            vec![crate::CompilationProfileRuntimeArtifact { identity: crate::test_support::text(" "), bytes: 1 }];
+        invalid.runtime_artifacts = vec![crate::CompilationProfileRuntimeArtifact {
+            identity: crate::test_support::text(" "),
+            bytes: Some(1),
+        }];
 
         assert_eq!(
             invalid.validate(),
@@ -555,11 +557,11 @@ mod tests {
         duplicate.runtime_artifacts = vec![
             crate::CompilationProfileRuntimeArtifact {
                 identity: crate::test_support::text("runtime.host"),
-                bytes: 1,
+                bytes: Some(1),
             },
             crate::CompilationProfileRuntimeArtifact {
                 identity: crate::test_support::text("runtime.host"),
-                bytes: 1,
+                bytes: Some(1),
             },
         ];
 
