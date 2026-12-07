@@ -90,7 +90,7 @@ mod tests {
             .into(),
         );
 
-        let mapped = mask.try_map_projections(&mut |_| Ok::<_, ()>(0_u8)).unwrap();
+        let mapped = mask.try_map_projections(&mut |_| Ok::<_, ()>(0_u8)).expect("test projection map succeeds");
 
         assert_eq!(mapped, Mask::new(true, [(0, Mask::none())].into()));
     }
