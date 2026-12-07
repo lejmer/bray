@@ -338,7 +338,7 @@ fn build_components(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "one runtime component build keeps its project, toolchain, outputs, and inspections explicit"
+    reason = "the single caller loops over runtime components, and no other function takes these inputs together"
 )]
 fn build_component(
     workspace: &Path,

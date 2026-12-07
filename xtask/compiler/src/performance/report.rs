@@ -132,7 +132,7 @@ fn render_candidate(report: &PerformanceReport) -> Result<String, String> {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "one report row keeps the shared cross-language measurement contract visible"
+    reason = "each argument fills a separate column of one candidate row"
 )]
 fn candidate_row(
     html: &mut BoundedHtml,
@@ -317,7 +317,7 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "comparison rows retain independent process, compiler, controlled execution, and artifact measurements"
+    reason = "each argument fills a separate column of one comparison row"
 )]
 fn comparison_row(
     html: &mut BoundedHtml,

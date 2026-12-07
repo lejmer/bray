@@ -57,7 +57,7 @@ pub(crate) fn emit_executable(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "native emission retains compilation, product, target, runtime, output, search paths, map, and build configuration"
+    reason = "callers vary the search paths, map output and configuration independently, so the inputs form no recurring value"
 )]
 pub(crate) fn emit_executable_with_configuration(
     compilation: &Compilation,
@@ -132,7 +132,7 @@ pub(crate) fn emit_library(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "native fixture emission retains its selected product and toolchain inputs"
+    reason = "the shared implementation of the emission entry points, which each fix a different subset of these inputs"
 )]
 fn emit_with_configuration(
     compilation: &Compilation,
