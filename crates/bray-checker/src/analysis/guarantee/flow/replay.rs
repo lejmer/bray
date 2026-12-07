@@ -5,7 +5,8 @@ use bray_bound_tree::{StorageOutcomeRows, StorageValueBoundary};
 use super::super::super::fixed_point::{FixedPointDomain, FlowDirection};
 use super::super::super::id::AnalysisBlockId;
 use super::super::super::model::{
-    AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisOperation, AnalysisOperationKind, ControlFlowGraph,
+    AnalysisBlock, AnalysisCallPhase, AnalysisEdge, AnalysisEdgeKind, AnalysisOperation, AnalysisOperationKind,
+    AnalysisRefinement, ControlFlowGraph,
 };
 use super::super::super::outcomes::{
     FlowOutcomes, OutcomePath, OutcomeStep, apply_call_rows, catch_path, continue_cleanup, edge_path, extend_path,
@@ -361,6 +362,178 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             cleanup.then_some(&mut emit as &mut super::super::cleanup::Observer<'_>),
             None,
         )
+    }
+
+    pub(super) fn replay_edge(
+        &self,
+        state: &ExecutionState,
+        edge: &AnalysisEdge,
+        mut emit: impl FnMut(Option<usize>, ExecutionState),
+    ) {
+        if self.excluded_edges.contains(&edge.id()) {
+            return;
+        }
+
+        let Some(AnalysisRefinement::InvocationFailure(occurrence, kind)) = edge.refinement() else {
+            if let Some(next) = self.finish_edge(state.clone(), edge) {
+                emit(None, next);
+            }
+
+            return;
+        };
+
+        let source = state
+            .admitted_failure
+            .as_ref()
+            .filter(|(site, _)| *site == occurrence)
+            .map_or(state, |(_, state)| state.as_ref());
+
+        if self.invocation_failure_rows(source, occurrence, kind).next().is_none() {
+            return;
+        }
+
+        let flow = self
+            .checked_body
+            .expect("failure replay retains the checked transition")
+            .storage_flow();
+
+        for (row, invalidation) in flow.invocation_failure_mutations(occurrence, kind, edge.id()) {
+            let mutation =
+                bray_bound_tree::StorageMutation::InvocationFailure { occurrence, kind, edge: edge.id(), row };
+
+            let mut failure = source.clone();
+
+            if !self.assume_failure_row(&mut failure, occurrence, row) {
+                continue;
+            }
+
+            let completion = flow.completion(mutation);
+
+            let mut writes = completion
+                .and_then(|completion| self.replay_failure_writes(&failure, mutation, completion.failure_writes()));
+
+            if !invalidation.is_unchanged() {
+                self.invalidate_observations(&mut failure, mutation, invalidation);
+            }
+
+            let retirements = flow.capture_retirements(mutation, bray_bound_tree::StorageValueBoundary::Execution);
+
+            failure.retire_captured_storage(retirements);
+
+            if let Some((writes, completion)) = writes.as_mut().zip(completion) {
+                writes.retire_storage(retirements);
+                self.complete_failed_writes(&mut failure, mutation, writes, completion);
+            }
+
+            failure.retire_captured_storage(
+                flow.capture_retirements(mutation, bray_bound_tree::StorageValueBoundary::Retirement),
+            );
+
+            if let Some(next) = self.finish_edge(failure, edge) {
+                emit(row, next);
+            }
+        }
+    }
+
+    pub(super) fn finish_edge(&self, mut next: ExecutionState, edge: &AnalysisEdge) -> Option<ExecutionState> {
+        next.cleanup = super::super::super::outcomes::cleanup_successor(next.cleanup.as_ref(), edge)?;
+
+        if edge.kind() != AnalysisEdgeKind::Suspension {
+            next.admitted_failure = None;
+        }
+
+        self.refine_edge(&mut next, edge).then_some(next)
+    }
+
+    pub(in crate::analysis) fn invocation_failure_rows<'a>(
+        &'a self,
+        state: &'a ExecutionState,
+        occurrence: bray_bound_tree::BoundExecutionSite,
+        kind: bray_symbols::DependencyFailureKind,
+    ) -> impl Iterator<Item = Option<usize>> + 'a {
+        let reachable = self.invocation_failures.contains(&(occurrence, kind));
+
+        let deferred = (reachable && kind == bray_symbols::DependencyFailureKind::Panic)
+            .then(|| self.direct_await_body(state, occurrence))
+            .flatten()
+            .and_then(|(_, _, frame)| frame.entry.failure_rows.as_deref());
+
+        let rows = if deferred.is_some() || !reachable {
+            Some(&[][..])
+        } else {
+            self.dependencies
+                .calls()
+                .get(&occurrence)
+                .and_then(|call| call.reports().failures())
+        };
+
+        let entry = state.admitted_call(occurrence);
+
+        let limit = FlowOutcomes::<ExecutionState>::MAX_ALTERNATIVES;
+
+        let calls = rows.into_iter().flatten().enumerate().filter_map(move |(index, row)| {
+            (row.covers(kind) && entry.is_none_or(|entry| entry.admits_failure(index))).then_some(Some(index))
+        });
+
+        let frames = deferred.into_iter().flatten().filter_map(move |row| {
+            (row.covers(kind)
+                && row
+                    .guard
+                    .as_ref()
+                    .is_none_or(|guard| state.ordinary_proof().can_assume(guard, true)))
+            .then_some(Some(row.index))
+        });
+
+        let admitted = calls.chain(frames);
+
+        let widen = rows.is_some_and(|rows| rows.iter().filter(|row| row.covers(kind)).nth(limit).is_some())
+            || deferred.is_some() && admitted.clone().nth(limit).is_some();
+
+        let opaque = rows.is_none() || (widen && admitted.clone().next().is_some());
+
+        admitted
+            .take(if widen {
+                0
+            } else {
+                limit
+            })
+            .chain(opaque.then_some(None))
+    }
+
+    pub(in crate::analysis) fn assume_failure_row(
+        &self,
+        state: &mut ExecutionState,
+        occurrence: bray_bound_tree::BoundExecutionSite,
+        row: Option<usize>,
+    ) -> bool {
+        let Some(row) = row else {
+            return true;
+        };
+
+        let Some(entry) = self
+            .direct_await_body(state, occurrence)
+            .map(|(_, _, frame)| frame.entry.as_ref())
+            .or_else(|| state.admitted_call(occurrence))
+        else {
+            return true;
+        };
+
+        if !entry.admits_failure(row) {
+            return false;
+        }
+
+        let Some(guard) = entry.failure_guard(row).cloned() else {
+            return true;
+        };
+
+        if !state.ordinary_proof().can_assume(&guard, true) {
+            return false;
+        }
+
+        guard.assume(true, &mut state.assumptions);
+        self.refine_witnesses(state);
+
+        true
     }
 }
 
