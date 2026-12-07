@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::super::flow::ExecutionFlowDomain;
 use super::super::state::ExecutionState;
 use super::dependencies::{address_value, carry_address_guarantee};
-use super::guarantees::CompletionGuarantees;
+use super::guarantees::{CompletionGuarantees, GuaranteePublication, TrustedCall, WitnessInputs};
 use crate::execution_guarantees::{AddressDependencies, ExecutionOutput};
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionPlace, ValueName};
 
@@ -120,6 +120,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         support.retain(|condition, _| !unsupported.contains(condition));
 
+        let witness_inputs = WitnessInputs {
+            entry,
+            arguments: &context,
+            addresses: &contract.address_subjects,
+            direct_owners: &direct_owners,
+        };
+
         for (template, subject) in &contract.witness_subjects {
             let guarantee = instantiate(&entry.capture_condition(template));
             let subject_value = instantiate(subject);
@@ -139,11 +146,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             self.carry_input_witnesses(
                 state,
-                entry,
+                &witness_inputs,
                 (template, subject),
                 (&guarantee, &subject_value),
-                (&context, &contract.address_subjects),
-                Some(&direct_owners),
                 |_| support.get(template).cloned().unwrap_or_default(),
             );
         }
@@ -424,6 +429,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let admission = frame.is_none().then_some(invocation);
 
+        let call = TrustedCall {
+            invocation,
+            publication,
+            output,
+            contract,
+            entry: &entry,
+            observations,
+        };
+
         let completed = self.complete_entry_outputs(
             state,
             (Some(invocation), publication),
@@ -447,16 +461,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     }
                 }
 
-                self.complete_admitted_call(
-                    state,
-                    (invocation, publication),
-                    output,
-                    (&result, value),
-                    observations,
-                    (contract, &row_guarantees),
-                    &entry,
-                    row,
-                )
+                self.complete_admitted_call(state, &call, &row_guarantees, &result, value, row)
             },
         );
 
@@ -464,14 +469,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return result;
         };
 
-        self.publish_reached_contract(
-            state,
-            (invocation, publication),
-            (contract, &published_guarantees),
-            (&entry, admission),
-            &result,
-            observations,
-        );
+        self.publish_reached_contract(state, &call, &published_guarantees, admission, &result);
 
         result
     }
@@ -479,12 +477,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn publish_reached_contract(
         &self,
         state: &mut ExecutionState,
-        (invocation, publication): (bray_bound_tree::BoundExecutionSite, bray_bound_tree::BoundExecutionSite),
-        (contract, guarantees): (&crate::TrustedCallContract, &CompletionGuarantees<'_>),
-        (entry, admission): (&crate::ExecutionCallEvidence, Option<bray_bound_tree::BoundExecutionSite>),
+        call: &TrustedCall<'_>,
+        guarantees: &CompletionGuarantees<'_>,
+        admission: Option<bray_bound_tree::BoundExecutionSite>,
         result: &ExecutionCondition,
-        observations: &bray_bound_tree::StorageCompletion,
     ) {
+        let TrustedCall { invocation, publication, contract, entry, observations, .. } = *call;
+
         let expression = match invocation {
             bray_bound_tree::BoundExecutionSite::Node(bray_bound_tree::AnyBoundNodeId::Expression(expression)) => {
                 Some(expression)
@@ -522,17 +521,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 )
             });
 
-            self.publish_call_guarantees(
-                state,
-                (invocation, &references),
-                (contract, entry),
+            let publication = GuaranteePublication {
+                call,
+                references: &references,
                 guarantees,
-                result,
-                (&arguments, &owners),
-                Some(&direct_owners),
-                &BTreeSet::new(),
-                &instantiate,
-            );
+                owners: &owners,
+                instantiate: &instantiate,
+            };
+
+            self.publish_call_guarantees(state, &publication, result, &arguments, &direct_owners, &BTreeSet::new());
         }
 
         for condition in &contract.postconditions {
@@ -549,14 +546,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn complete_admitted_call(
         &self,
         state: &mut ExecutionState,
-        (invocation, publication): (bray_bound_tree::BoundExecutionSite, bray_bound_tree::BoundExecutionSite),
-        output: Option<&crate::ExecutionPlace>,
-        (producer, result): (&ExecutionCondition, ExecutionCondition),
-        observations: &bray_bound_tree::StorageCompletion,
-        (contract, guarantees): (&crate::TrustedCallContract, &CompletionGuarantees<'_>),
-        entry: &crate::ExecutionCallEvidence,
+        call: &TrustedCall<'_>,
+        guarantees: &CompletionGuarantees<'_>,
+        producer: &ExecutionCondition,
+        result: ExecutionCondition,
         row: Option<&ExecutionOutput>,
     ) -> ExecutionCondition {
+        let TrustedCall { invocation, publication, output, contract, entry, observations } = *call;
+
         let selection = invocation
             .expression()
             .and_then(|expression| self.semantics.selections().expression(expression));
@@ -617,6 +614,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let instantiate = self.completion_instantiator(invocation, entry, &arguments, &result);
             let selected = checked.map(|call| (call.storage(), ordinal));
 
+            let publication = GuaranteePublication {
+                call,
+                references: &references,
+                guarantees,
+                owners: &owners,
+                instantiate: &instantiate,
+            };
+
             let bind_declared = |condition: &ExecutionCondition| {
                 contract
                     .guarantees
@@ -625,17 +630,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .filter(|template| template.observes_completion_result())
                     .map(|template| entry.capture_condition(template))
                     .find(|template| instantiate(template).implies(condition))
-                    .map(|template| {
-                        self.result_guarantee_owners(
-                            (invocation, &references),
-                            &entry.arguments,
-                            &template,
-                            true,
-                            &owners,
-                            &guarantees.addresses,
-                            &instantiate,
-                        )
-                    })
+                    .map(|template| self.result_guarantee_owners(&publication, &template, true))
             };
 
             let supported = self.complete_returned_carriers(
@@ -649,17 +644,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let direct_owners = self.call_completion_owners(state, entry, observations.references(), guarantees);
 
-            self.publish_call_guarantees(
-                state,
-                (invocation, &references),
-                (contract, entry),
-                guarantees,
-                &result,
-                (&arguments, &owners),
-                Some(&direct_owners),
-                &supported,
-                &instantiate,
-            );
+            self.publish_call_guarantees(state, &publication, &result, &arguments, &direct_owners, &supported);
         }
 
         result
