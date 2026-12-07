@@ -1,0 +1,479 @@
+use bray_binder::{
+    BindingError, BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, SymbolQueryProvider,
+};
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_symbols::{
+    AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractsQuery,
+    CallableExecutionRequirement, CallablePredicateContractsQuery, CallableSymbolId, SymbolOrigin, SymbolQueryContract,
+    SymbolQueryRequest,
+};
+use bray_syntax::{
+    EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
+    UsesClauseSyntax, syntax_node_view, walk_direct_child_nodes,
+};
+
+use super::super::binding::CompilationSymbolQueryEvaluator;
+use super::super::cache::CompilationSymbolSemantics;
+use super::super::declaration_body::{
+    CheckedSourcePredicateSequence, checked_bound_predicates, checked_source_predicate_sequence,
+};
+use super::super::surface::with_declaration_root;
+use crate::compilation::binder::{
+    BindingQueryResult, CompilationBindingContext, symbol_query_contract_binding_error as query_contract,
+};
+use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
+use crate::fact::SymbolQueryCache;
+
+impl CompilationSymbolQueryEvaluator<CallablePredicateContractsQuery> for CompilationSymbolSemantics {
+    fn cache(&self) -> &SymbolQueryCache<CallablePredicateContractsQuery> {
+        &self.callable_predicate_contracts
+    }
+
+    fn bind(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        request: SymbolQueryRequest<CallablePredicateContractsQuery>,
+    ) -> BindingQueryResult<DiagnosticResult<std::sync::Arc<[CallableContractClause]>>> {
+        bind_callable_predicate_contracts(context, request.owner())
+    }
+}
+
+fn bind_callable_predicate_contracts(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<DiagnosticResult<std::sync::Arc<[CallableContractClause]>>> {
+    if let Some(address) = context.imported_semantic_address(owner.into_any())? {
+        let imported = super::super::imported::imported_callable_contracts(context, address)?;
+
+        return Ok(DiagnosticResult::new(
+            imported
+                .value()
+                .invocation_preconditions()
+                .iter()
+                .chain(imported.value().normal_completion_postconditions())
+                .copied()
+                .collect(),
+            imported.into_parts().1,
+        ));
+    }
+
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
+
+    let mut predicates = Vec::new();
+    let mut execution = Vec::new();
+    let mut diagnostics = DiagnosticBag::new();
+
+    for clause in clauses {
+        match clause {
+            ContractClauseSyntax::Requires(clause) => bind_callable_predicates(
+                context,
+                owner.into_any(),
+                syntax_node_view(&clause),
+                clause.expressions(),
+                CallableContractClauseKind::Requires,
+                &mut predicates,
+                &mut execution,
+                &mut diagnostics,
+            )?,
+            ContractClauseSyntax::Ensures(clause) => bind_callable_predicates(
+                context,
+                owner.into_any(),
+                syntax_node_view(&clause),
+                clause.expressions(),
+                CallableContractClauseKind::Ensures,
+                &mut predicates,
+                &mut execution,
+                &mut diagnostics,
+            )?,
+            ContractClauseSyntax::Uses(_) | ContractClauseSyntax::With => {}
+        }
+    }
+
+    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
+
+    for (guards, clause) in groups {
+        let mut entry = Vec::new();
+
+        for guard in guards {
+            bind_callable_predicates(
+                context,
+                owner.into_any(),
+                syntax_node_view(&guard),
+                [guard.condition()],
+                CallableContractClauseKind::Requires,
+                &mut entry,
+                &mut execution,
+                &mut diagnostics,
+            )?;
+        }
+
+        let mut posts = Vec::new();
+
+        bind_callable_predicates(
+            context,
+            owner.into_any(),
+            syntax_node_view(&clause),
+            clause.expressions(),
+            CallableContractClauseKind::Ensures,
+            &mut posts,
+            &mut execution,
+            &mut diagnostics,
+        )?;
+
+        for post in posts {
+            let predicate = post.predicate().expect("checked ensures is a predicate");
+            let mut condition = predicate.condition();
+
+            let mut dependencies = context
+                .semantic_values()
+                .dependency_contract_template_data(predicate.dependency_contract())
+                .requirements()
+                .to_vec();
+
+            for guard in &entry {
+                let guard = guard.predicate().expect("checked guard is a predicate");
+
+                dependencies.extend_from_slice(
+                    context
+                        .semantic_values()
+                        .dependency_contract_template_data(guard.dependency_contract())
+                        .requirements(),
+                );
+
+                condition = guarded_postcondition(context, guard.condition(), condition)?;
+            }
+
+            let dependency = context
+                .semantic_values()
+                .intern_dependency_contract_template(bray_symbols::DependencyContractTemplateData::new(dependencies))
+                .map_err(BindingQueryError::SemanticValue)?;
+
+            let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
+                .with_condition(condition, predicate.domain())
+                .with_assertion(predicate.assertion());
+
+            predicates.push(CallableContractClause::new(
+                post.ordinal(),
+                CallableContractClauseKind::Ensures,
+                predicate,
+            ));
+        }
+    }
+
+    predicates.sort_by_key(|clause| clause.ordinal());
+
+    Ok(DiagnosticResult::new(predicates.into(), diagnostics))
+}
+
+pub(in crate::compilation::binder::symbol) fn guarded_postcondition(
+    context: &CompilationBindingContext<'_>,
+    guard: Option<bray_symbols::ConstantTermId>,
+    post: Option<bray_symbols::ConstantTermId>,
+) -> BindingQueryResult<Option<bray_symbols::ConstantTermId>> {
+    let (Some(guard), Some(post)) = (guard, post) else {
+        return Ok(None);
+    };
+
+    let values = context.semantic_values();
+
+    let guard = values
+        .intern_constant_term(bray_symbols::ConstantTermData::Unary {
+            operation: bray_symbols::ConstantUnaryOperation::EntryCondition,
+            operand: guard,
+        })
+        .map_err(BindingQueryError::SemanticValue)?;
+
+    let negated = values
+        .intern_constant_term(bray_symbols::ConstantTermData::Unary {
+            operation: bray_symbols::ConstantUnaryOperation::LogicalNot,
+            operand: guard,
+        })
+        .map_err(BindingQueryError::SemanticValue)?;
+
+    values
+        .intern_constant_term(bray_symbols::ConstantTermData::Binary {
+            operation: bray_symbols::ConstantBinaryOperation::LogicalOr,
+            left: negated,
+            right: post,
+        })
+        .map(Some)
+        .map_err(BindingQueryError::SemanticValue)
+}
+
+pub(in crate::compilation::binder::symbol) fn conditional_postconditions(
+    root: SyntaxNodeView<'_>,
+) -> Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)> {
+    fn collect(
+        clause: bray_syntax::WhenClauseSyntax,
+        guards: &mut Vec<bray_syntax::WhenClauseSyntax>,
+        output: &mut Vec<(Vec<bray_syntax::WhenClauseSyntax>, EnsuresClauseSyntax)>,
+    ) {
+        guards.push(clause.clone());
+
+        output.extend(clause.ensures_clauses().map(|post| (guards.clone(), post)));
+
+        for nested in clause.when_clauses() {
+            collect(nested, guards, output);
+        }
+
+        guards.pop();
+    }
+
+    let mut output = Vec::new();
+
+    walk_direct_child_nodes(&root, |node| {
+        if let Some(clause) = node.cast::<bray_syntax::WhenClauseSyntax>() {
+            collect(clause, &mut Vec::new(), &mut output);
+        }
+
+        SyntaxWalkControl::SkipChildren
+    });
+
+    output
+}
+
+pub(in crate::compilation) fn bind_declared_execution_requirements(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<DiagnosticResult<Vec<CallableExecutionRequirement>>> {
+    if context.symbols.symbol_origin(owner.into_any()) != Some(SymbolOrigin::Source) {
+        return Ok(DiagnosticResult::without_diagnostics(Vec::new()));
+    }
+
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
+
+    let mut requirements = Vec::new();
+    let mut diagnostics = DiagnosticBag::new();
+
+    for clause in clauses {
+        let ContractClauseSyntax::Requires(clause) = clause else {
+            continue;
+        };
+
+        let checked = checked_callable_predicates(context, owner.into_any(), syntax_node_view(&clause))?;
+
+        diagnostics = diagnostics.merged(&checked.diagnostics);
+        requirements.extend(checked.execution_requirements);
+    }
+
+    Ok(DiagnosticResult::new(requirements, diagnostics))
+}
+
+pub(in crate::compilation) enum ContractClauseSyntax {
+    Requires(RequiresClauseSyntax),
+    Ensures(EnsuresClauseSyntax),
+    With,
+    Uses(UsesClauseSyntax),
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "predicate binding retains source ownership, clause kind, semantic requirements, and diagnostics"
+)]
+fn bind_callable_predicates(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: SyntaxNodeView<'_>,
+    expressions: impl IntoIterator<Item = ExpressionSyntax>,
+    kind: CallableContractClauseKind,
+    predicates: &mut Vec<CallableContractClause>,
+    execution_requirements: &mut Vec<CallableExecutionRequirement>,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<()> {
+    let expressions = expressions.into_iter().collect::<Vec<_>>();
+
+    let callable = CallableSymbolId::try_from_any(owner).expect("caller predicates belong to a callable");
+
+    let template = context
+        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableContractTemplateQuery>::new(callable))?;
+
+    let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
+        panic!("source caller predicates retain their source template");
+    };
+
+    let anchor = bray_declarations::SyntaxAnchor::from_node(&syntax);
+
+    let ordinals = source
+        .expressions()
+        .iter()
+        .filter(|expression| expression.unit_syntax() == anchor)
+        .map(|expression| expression.ordinal())
+        .collect::<Vec<_>>();
+
+    let checked = if context.symbols.symbol_origin(owner) == Some(SymbolOrigin::Source) {
+        checked_callable_predicates(context, owner, syntax)?
+    } else {
+        let (predicates, diagnostics) = checked_bound_predicates(
+            context,
+            owner,
+            syntax,
+            expressions,
+            PredicateClauseBindingContext::CallableContract(kind),
+        )?
+        .into_parts();
+
+        CheckedSourcePredicateSequence {
+            predicates,
+            diagnostics,
+            execution_requirements: Vec::new(),
+        }
+    };
+
+    *diagnostics = diagnostics.merged(&checked.diagnostics);
+
+    if kind == CallableContractClauseKind::Requires {
+        execution_requirements.extend(checked.execution_requirements);
+    }
+
+    assert_eq!(
+        ordinals.len(),
+        checked.predicates.len(),
+        "checked predicate clauses retain source identities"
+    );
+
+    for (predicate, ordinal) in checked.predicates.into_iter().zip(ordinals) {
+        predicates.push(CallableContractClause::new(ordinal, kind, predicate));
+    }
+
+    Ok(())
+}
+
+fn checked_callable_predicates(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: SyntaxNodeView<'_>,
+) -> BindingQueryResult<CheckedSourcePredicateSequence> {
+    checked_source_predicate_sequence(
+        context,
+        contract_clause_key(context, owner, bray_declarations::SyntaxAnchor::from_node(&syntax))?,
+    )
+}
+
+/// Returns the target facts that the constants in a source callable's contract read.
+pub(in crate::compilation) fn contract_target_inputs(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+) -> BindingQueryResult<bray_symbols::TargetInputs> {
+    let clauses = with_declaration_root(context, owner.into_any(), |root| Ok(direct_contract_clauses(root)))?;
+
+    let groups = with_declaration_root(context, owner.into_any(), |root| Ok(conditional_postconditions(root)))?;
+
+    let mut targets = bray_symbols::TargetInputs::EMPTY;
+
+    let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
+        let key = contract_clause_key(context, owner.into_any(), bray_declarations::SyntaxAnchor::from_node(&syntax))?;
+
+        let compilation = context.compilation();
+
+        let bound = compilation
+            .bound_unit_with_cancellation(key.clone(), context.cancellation)
+            .map_err(super::super::binding::binder_error)?;
+
+        let semantics = compilation
+            .expression_semantics_with_cancellation(key, context.cancellation)
+            .map_err(super::super::binding::binder_error)?;
+
+        let unit = compilation
+            .constant_target_inputs(bound.result().value(), semantics.result().value(), context.cancellation)
+            .map_err(super::super::binding::binder_error)?;
+
+        targets = targets.union(&unit);
+
+        Ok(())
+    };
+
+    for clause in clauses {
+        match clause {
+            ContractClauseSyntax::Requires(clause) => include(syntax_node_view(&clause))?,
+            ContractClauseSyntax::Ensures(clause) => include(syntax_node_view(&clause))?,
+            ContractClauseSyntax::Uses(_) | ContractClauseSyntax::With => {}
+        }
+    }
+
+    for (guards, clause) in groups {
+        for guard in guards {
+            include(syntax_node_view(&guard))?;
+        }
+
+        include(syntax_node_view(&clause))?;
+    }
+
+    Ok(targets)
+}
+
+/// Returns the checked meaning of one source contract entry, before a group's guards combine with it.
+pub(in crate::compilation) fn contract_entry_predicate(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+    entries: &[bray_symbols::CallableContractExpressionTemplate],
+    ordinal: bray_symbols::SymbolOrdinal,
+) -> BindingQueryResult<DiagnosticResult<Option<bray_symbols::PredicateSemanticSummary>>> {
+    let entry = entries
+        .iter()
+        .find(|entry| entry.ordinal() == ordinal)
+        .expect("selected contract entry retains its source expression");
+
+    // Entries of one clause share its unit and keep their source order.
+    let index = entries
+        .iter()
+        .filter(|other| other.unit_syntax() == entry.unit_syntax())
+        .position(|other| other.ordinal() == ordinal)
+        .expect("contract entry belongs to its own clause");
+
+    let checked = checked_source_predicate_sequence(
+        context,
+        contract_clause_key(context, owner.into_any(), entry.unit_syntax())?,
+    )?;
+
+    Ok(DiagnosticResult::new(
+        checked.predicates.get(index).copied(),
+        checked.diagnostics,
+    ))
+}
+
+fn contract_clause_key(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: bray_declarations::SyntaxAnchor,
+) -> BindingQueryResult<bray_bound_tree::BoundUnitKey> {
+    let owner_key = context.symbols.symbol_key(owner).cloned().ok_or_else(|| {
+        query_contract(
+            owner,
+            CallableContractsQuery::KIND,
+            SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey),
+        )
+    })?;
+
+    let source = context
+        .compilation()
+        .bound_source(syntax)
+        .map_err(super::super::binding::binder_error)?;
+
+    bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source)
+        .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))
+}
+
+pub(in crate::compilation) fn direct_contract_clauses(root: SyntaxNodeView<'_>) -> Vec<ContractClauseSyntax> {
+    let mut clauses = Vec::new();
+
+    walk_direct_child_nodes(&root, |node| {
+        let clause = match node.kind() {
+            SyntaxKind::RequiresClause => node.cast::<RequiresClauseSyntax>().map(ContractClauseSyntax::Requires),
+            SyntaxKind::EnsuresClause => node.cast::<EnsuresClauseSyntax>().map(ContractClauseSyntax::Ensures),
+            SyntaxKind::WithClause => Some(ContractClauseSyntax::With),
+            SyntaxKind::UsesClause => node.cast::<UsesClauseSyntax>().map(ContractClauseSyntax::Uses),
+            _ => None,
+        };
+
+        match clause {
+            Some(clause) => {
+                clauses.push(clause);
+
+                SyntaxWalkControl::Continue
+            }
+            None => SyntaxWalkControl::Continue,
+        }
+    });
+
+    clauses
+}

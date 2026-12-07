@@ -1,0 +1,485 @@
+use bray_bound_tree::{BoundReferenceTarget, BoundSourceAnchor, BoundUnitKind};
+use bray_diagnostics::DiagnosticKind;
+use bray_source::{SourceId, SourceVersion, TextSize};
+
+use super::SemanticAvailability;
+use crate::fact::{CancellationToken, FactCellTestEvent, QueryPriority};
+use crate::test_support::{
+    FactEvaluationLog, FactTestGate, INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE, compilation, compilation_with_options,
+    compilation_with_sources_and_worker_budget,
+};
+use crate::{CompilationOptions, SelectedTarget, SemanticAnalysisLimits, WorkerBudget};
+
+const SOURCE: &str = r#"
+    module app;
+
+    func identity(pos value: i32) -> i32
+    {
+        let copy: i32 = value;
+
+        return copy;
+    }
+
+    func main()
+    {
+        let answer: i32 = identity(1);
+    }
+    "#;
+
+#[test]
+fn missing_tooling_source_retains_the_requested_source_identity() {
+    let compilation = compilation(SOURCE);
+    let missing = SourceId::new(99);
+
+    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compilation.build_source_reference_index(missing, &CancellationToken::new(), QueryPriority::Interactive)
+    }))
+    .expect_err("compiler invariant must panic");
+
+    let message = bray_testing::panic_payload_text(panic.as_ref());
+
+    assert!(message.contains("SourceSnapshot"));
+    assert!(message.contains("99"));
+}
+
+#[test]
+fn source_unit_query_does_not_bind_units_from_other_sources() {
+    let first = r#"
+            module app;
+
+            func first() {}
+        "#;
+
+    let second = r#"
+            module app;
+
+            func second() {}
+        "#;
+
+    let compilation = compilation_with_sources_and_worker_budget(&[first, second], WorkerBudget::serial());
+
+    let units = compilation
+        .bound_units_for_source(SourceId::new(0), &CancellationToken::new(), QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("source bound units must be available: {error:?}"));
+
+    assert_eq!(units.len(), 1);
+
+    assert!(
+        units
+            .iter()
+            .all(|unit| { unit.value().key().source().syntax().source_id() == SourceId::new(0) })
+    );
+
+    let keys = compilation
+        .declared_unit_keys_for_test()
+        .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
+
+    let second_source_keys = keys.iter().filter(|key| key.source().syntax().source_id() == SourceId::new(1));
+
+    assert!(second_source_keys.into_iter().all(|key| {
+        compilation
+            .state
+            .bound_units
+            .is_published(key)
+            .is_ok_and(|published| !published)
+    }));
+}
+
+#[test]
+fn position_queries_resolve_syntax_declarations_symbols_definitions_and_types() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+    let source_id = SourceId::new(0);
+    let call_position = position(SOURCE, "identity(1)");
+
+    let syntax = compilation
+        .syntax_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
+        .unwrap_or_else(|| panic!("call syntax must be available"));
+
+    let declaration = compilation
+        .declaration_at(
+            source_id,
+            position(SOURCE, "func main"),
+            &cancellation,
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("declaration query must complete: {error:?}"));
+
+    assert!(matches!(declaration, SemanticAvailability::Available(_)));
+
+    let symbol = compilation
+        .symbol_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("symbol query must complete: {error:?}"));
+
+    assert!(matches!(
+        symbol,
+        SemanticAvailability::Available(BoundReferenceTarget::Surface(_))
+    ));
+
+    let references = compilation
+        .references_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("reference query must complete: {error:?}"));
+
+    assert!(matches!(
+        references,
+        SemanticAvailability::Available(references) if references.len() == 2
+    ));
+
+    let first_index = compilation.state.source_reference_indexes[0]
+        .get()
+        .map(std::ptr::from_ref)
+        .unwrap_or_else(|| panic!("source reference index must be published"));
+
+    let _ = compilation
+        .references_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("repeated reference query must complete: {error:?}"));
+
+    let repeated_index = compilation.state.source_reference_indexes[0]
+        .get()
+        .map(std::ptr::from_ref)
+        .unwrap_or_else(|| panic!("source reference index must remain published"));
+
+    assert_eq!(first_index, repeated_index);
+
+    let definition = compilation
+        .definition_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("definition query must complete: {error:?}"));
+
+    let SemanticAvailability::Available(definition) = definition else {
+        panic!("source call must resolve a source definition");
+    };
+
+    assert!(definition.syntax().full_range().contains(position(SOURCE, "func identity")));
+
+    let expression_type = compilation
+        .expression_type_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("type query must complete: {error:?}"));
+
+    assert!(matches!(
+        expression_type,
+        SemanticAvailability::Available(result) if !result.is_recovered()
+    ));
+
+    let local_position = position_after(SOURCE, "return ");
+
+    let local_symbol = compilation
+        .symbol_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("local symbol query must complete: {error:?}"));
+
+    assert!(matches!(
+        local_symbol,
+        SemanticAvailability::Available(BoundReferenceTarget::Local(_))
+    ));
+
+    let local_definition = compilation
+        .definition_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("local definition query must complete: {error:?}"));
+
+    let SemanticAvailability::Available(local_definition) = local_definition else {
+        panic!("local reference must resolve its parameter definition");
+    };
+
+    assert!(local_definition.syntax().full_range().contains(position(SOURCE, "copy: i32")));
+}
+
+#[test]
+fn narrow_queries_do_not_bind_unrelated_bodies_or_request_package_diagnostics() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+    let call_position = position(SOURCE, "identity(1)");
+    let evaluations = FactEvaluationLog::default();
+
+    compilation
+        .state
+        .fact_runtime
+        .set_test_observer(evaluations.observer())
+        .unwrap_or_else(|error| panic!("runtime must accept test observation: {error:?}"));
+
+    let symbol = compilation
+        .symbol_at(SourceId::new(0), call_position, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("symbol query must complete: {error:?}"));
+
+    assert!(matches!(symbol, SemanticAvailability::Available(_)));
+    assert!(compilation.state.check_diagnostics.get().is_none());
+
+    let keys = compilation
+        .declared_unit_keys_for_test()
+        .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
+
+    let identity_position = position(SOURCE, "return copy");
+
+    let identity = keys
+        .iter()
+        .find(|key| key.source().syntax().full_range().contains(identity_position))
+        .unwrap_or_else(|| panic!("identity body key must be available"));
+
+    let main = keys
+        .iter()
+        .find(|key| key.source().syntax().full_range().contains(call_position))
+        .unwrap_or_else(|| panic!("main body key must be available"));
+
+    assert_eq!(compilation.state.bound_units.is_published(identity), Ok(false));
+
+    assert_eq!(compilation.state.bound_units.is_published(main), Ok(true));
+
+    assert_eq!(compilation.state.expression_semantics.is_published(main), Ok(false));
+
+    let evaluated = evaluations.keys();
+
+    assert!(evaluated.contains(&crate::fact::CompilationFactKey::BoundUnit(main.clone())));
+
+    assert!(!evaluated.contains(&crate::fact::CompilationFactKey::BoundUnit(identity.clone())));
+
+    assert!(!evaluated.contains(&crate::fact::CompilationFactKey::CheckDiagnostics));
+
+    assert!(!evaluated.contains(&crate::fact::CompilationFactKey::ExpressionSemantics(main.clone())));
+}
+
+#[test]
+fn cancelled_queries_return_without_publishing_semantic_bodies() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+
+    cancellation.cancel();
+
+    let result = compilation.symbol_at(
+        SourceId::new(0),
+        position(SOURCE, "identity(1)"),
+        &cancellation,
+        QueryPriority::Interactive,
+    );
+
+    assert!(matches!(result, Err(crate::FactQueryError::Cancelled)));
+
+    let keys = compilation
+        .declared_unit_keys_for_test()
+        .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
+
+    assert!(keys.iter().all(|key| {
+        compilation
+            .state
+            .bound_units
+            .is_published(key)
+            .is_ok_and(|published| !published)
+    }));
+}
+
+#[test]
+fn syntax_identity_queries_reject_other_source_revisions() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+
+    let syntax = compilation
+        .syntax_at(
+            SourceId::new(0),
+            position(SOURCE, "identity(1)"),
+            &cancellation,
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
+        .unwrap_or_else(|| panic!("call syntax must be available"));
+
+    let stale = BoundSourceAnchor::new(syntax.syntax(), SourceVersion::new(syntax.source_version().raw() + 1));
+
+    let symbol = compilation
+        .symbol_for_syntax(stale, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("stale symbol query must complete: {error:?}"));
+
+    assert_eq!(symbol, SemanticAvailability::Unavailable);
+}
+
+#[test]
+fn symbol_queries_do_not_use_enclosing_declarations_as_fallbacks() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+
+    let symbol = compilation
+        .symbol_at(
+            SourceId::new(0),
+            position(SOURCE, "i32 = identity"),
+            &cancellation,
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("type syntax symbol query must complete: {error:?}"));
+
+    assert_eq!(symbol, SemanticAvailability::Unavailable);
+}
+
+#[test]
+fn diagnostic_queries_preserve_source_unit_and_package_scope() {
+    let compilation = compilation(
+        r#"
+            module app
+            func main()
+            {
+                missing;
+            }
+        "#,
+    );
+
+    let cancellation = CancellationToken::new();
+
+    let source_diagnostics = compilation
+        .diagnostics_for_source(SourceId::new(0), &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("source diagnostics must complete: {error:?}"));
+
+    assert!(
+        source_diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken })
+    );
+
+    assert!(compilation.state.check_diagnostics.get().is_none());
+
+    let key = compilation
+        .declared_unit_keys_for_test()
+        .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"))
+        .iter()
+        .find(|key| key.kind() == BoundUnitKind::CallableBody)
+        .cloned()
+        .unwrap_or_else(|| panic!("callable body key must be available"));
+
+    let unit_diagnostics = compilation
+        .diagnostics_for_unit(key, &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("unit diagnostics must complete: {error:?}"));
+
+    assert!(
+        unit_diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
+    );
+
+    assert!(compilation.state.check_diagnostics.get().is_none());
+
+    let package_diagnostics = compilation
+        .diagnostics_for_package(&cancellation, QueryPriority::Background)
+        .unwrap_or_else(|error| panic!("package diagnostics must complete: {error:?}"));
+
+    assert!(
+        package_diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
+    );
+
+    assert!(compilation.state.check_diagnostics.get().is_some());
+}
+
+#[test]
+fn resource_exhaustion_is_deterministic_across_workers_priorities_and_shared_waiters() {
+    let limits = SemanticAnalysisLimits::new(256, 0);
+
+    let serial = compilation_with_options(
+        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
+        CompilationOptions::new(
+            WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            SelectedTarget::baseline(),
+        )
+        .with_semantic_analysis_limits(limits),
+    );
+
+    let serial_diagnostics = serial
+        .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("serial limited query must complete: {error:?}"));
+
+    let parallel_budget =
+        WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must be valid: {error:?}"));
+
+    let parallel = compilation_with_options(
+        INDISTINGUISHABLE_OVERLOAD_ARMS_SOURCE,
+        CompilationOptions::new(parallel_budget, bray_symbols::ProductKind::Library, SelectedTarget::baseline())
+            .with_semantic_analysis_limits(limits),
+    );
+
+    let gate = FactTestGate::holding(FactCellTestEvent::Computing);
+
+    parallel
+        .state
+        .check_diagnostics
+        .set_test_observer(gate.observer())
+        .unwrap_or_else(|error| panic!("diagnostic result must accept observation: {error:?}"));
+
+    let parallel_diagnostics = std::thread::scope(|scope| {
+        let parallel = &parallel;
+        let background_cancellation = CancellationToken::new();
+        let interactive_cancellation = CancellationToken::new();
+
+        let background =
+            scope.spawn(move || parallel.diagnostics_for_package(&background_cancellation, QueryPriority::Background));
+
+        gate.wait_until_observed(FactCellTestEvent::Computing, 1);
+
+        let interactive = scope
+            .spawn(move || parallel.diagnostics_for_package(&interactive_cancellation, QueryPriority::Interactive));
+
+        gate.wait_until_observed(FactCellTestEvent::Waiting, 1);
+        gate.release();
+
+        [background, interactive].map(|request| {
+            request
+                .join()
+                .unwrap_or_else(|_| panic!("limited query must not panic"))
+                .unwrap_or_else(|error| panic!("limited query must complete: {error:?}"))
+        })
+    });
+
+    assert_eq!(parallel_diagnostics[0], serial_diagnostics);
+    assert_eq!(parallel_diagnostics[1], serial_diagnostics);
+
+    assert!(
+        serial_diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::CheckingCallableOverloadLimitExceeded })
+    );
+
+    let repeated = parallel
+        .diagnostics_for_package(&CancellationToken::new(), QueryPriority::Normal)
+        .unwrap_or_else(|error| panic!("repeated limited query must complete: {error:?}"));
+
+    assert_eq!(repeated, serial_diagnostics);
+}
+
+#[test]
+fn cancelled_package_diagnostics_publish_no_partial_result() {
+    let compilation = compilation(SOURCE);
+    let cancellation = CancellationToken::new();
+    let gate = FactTestGate::holding(FactCellTestEvent::Computing);
+
+    compilation
+        .state
+        .check_diagnostics
+        .set_test_observer(gate.observer())
+        .unwrap_or_else(|error| panic!("diagnostic result must accept an observer: {error:?}"));
+
+    let result = std::thread::scope(|scope| {
+        let request = scope.spawn(|| compilation.diagnostics_for_package(&cancellation, QueryPriority::Interactive));
+
+        gate.wait_until_observed(FactCellTestEvent::Computing, 1);
+        cancellation.cancel();
+        gate.release();
+
+        request
+            .join()
+            .unwrap_or_else(|_| panic!("cancelled diagnostic query must not panic"))
+    });
+
+    assert!(matches!(result, Err(crate::FactQueryError::Cancelled)));
+    assert!(compilation.state.check_diagnostics.get().is_none());
+}
+
+fn position(source: &str, text: &str) -> TextSize {
+    let offset = source.find(text).unwrap_or_else(|| panic!("test source must contain {text:?}"));
+
+    TextSize::try_from(offset).unwrap_or_else(|_| panic!("test source offset must fit in TextSize"))
+}
+
+fn position_after(source: &str, text: &str) -> TextSize {
+    let position = position(source, text);
+
+    let length = TextSize::try_from(text.len()).unwrap_or_else(|_| panic!("test text length must fit in TextSize"));
+
+    position
+        .checked_add(length)
+        .unwrap_or_else(|| panic!("test source position must fit in TextSize"))
+}

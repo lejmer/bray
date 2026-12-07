@@ -1,0 +1,520 @@
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundMemberSelector, MemberTarget, SelectedOperation};
+use bray_checker::resolve_type_expression_template;
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
+use bray_symbols::{
+    AnySymbolId, CallableDefinitionId, MemberLookupResult, NamedTypeSymbolId, SelfTypeContext, StructFieldTypeQuery,
+    SymbolQueryContract, SymbolQueryRequest, TypeAssociatedMemberOrigin, TypeData, TypeExpressionTemplate, TypeId,
+};
+
+use crate::compilation::Compilation;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::implementation::{implementation_match_query_error, match_implementation_subject};
+use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use crate::fact::FactQueryError;
+
+use super::super::model::SemanticResolution;
+use super::super::query::{expression_contract_failure, symbol_contract_failure};
+use super::super::signature::member_callable_signature;
+
+/// Finds the payload fields with this name in every variant of a union, each with its variant.
+pub(super) fn payload_fields(
+    context: &CompilationBindingContext<'_>,
+    union: bray_symbols::UnionSymbolId,
+    name: &str,
+) -> Result<Vec<(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)>, FactQueryError> {
+    let record = context
+        .union(union)
+        .map_err(binding_query_error)?
+        .expect("checked union type retains its declaration");
+
+    let mut fields = Vec::new();
+
+    for variant in record.variants() {
+        if let MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) =
+            context.lookup_member((*variant).into(), name).map_err(binding_query_error)?
+        {
+            fields.push((*variant, field));
+        }
+    }
+
+    Ok(fields)
+}
+
+impl Compilation {
+    pub(in crate::compilation::operation) fn resolve_member_operation(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        expression: BoundExpressionId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let types = semantics.types();
+
+        if let Some(BoundExpression::TraitQualifiedMember(member)) = unit.view().expression(expression) {
+            return self.resolve_trait_qualified_member_operation(
+                binding_context,
+                unit,
+                semantics,
+                expression,
+                member,
+                diagnostics,
+            );
+        }
+
+        let (receiver, selector) = match unit.view().expression(expression) {
+            Some(BoundExpression::MemberAccess(member)) => (member.receiver(), member.selector()),
+            _ => {
+                return Err(expression_contract_failure(
+                    unit.key(),
+                    expression,
+                    SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
+                ));
+            }
+        };
+
+        let Some(raw_receiver_type) = self.member_receiver_type(binding_context, unit, types, receiver, diagnostics)?
+        else {
+            return Ok(None);
+        };
+
+        let receiver_type = self.resolve_access_subject_type(binding_context, raw_receiver_type, diagnostics)?;
+
+        let data = binding_context.semantic_values().type_data(receiver_type);
+
+        if let TypeData::TraitView(application) = data {
+            return self.resolve_trait_view_member(
+                binding_context,
+                unit,
+                expression,
+                receiver_type,
+                *application,
+                selector,
+                diagnostics,
+            );
+        }
+
+        if let (TypeData::Tuple(elements), Some(BoundMemberSelector::TupleElement(index))) = (data, selector) {
+            let Some(result_type) = elements.get(*index as usize).copied() else {
+                return Ok(None);
+            };
+
+            return Ok(Some(SemanticResolution::new(expression, result_type, [], None)));
+        }
+
+        let Some(BoundMemberSelector::Name(name)) = selector else {
+            return Ok(None);
+        };
+
+        if matches!(
+            data,
+            TypeData::TypeParameter(_) | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+        ) {
+            let previous_diagnostics = diagnostics.len();
+
+            let resolution = match data {
+                TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) => self
+                    .resolve_trait_default_body_member_operation(
+                        binding_context,
+                        unit,
+                        expression,
+                        receiver_type,
+                        *trait_definition,
+                        name.as_str(),
+                        diagnostics,
+                    )?,
+                _ => self.resolve_constrained_member_operation(
+                    binding_context,
+                    unit,
+                    semantics,
+                    expression,
+                    receiver,
+                    receiver_type,
+                    name.as_str(),
+                    diagnostics,
+                )?,
+            };
+
+            if resolution.is_none() && diagnostics.len() == previous_diagnostics {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    DiagnosticKind::BindingUnresolvedName,
+                ));
+            }
+
+            return Ok(resolution);
+        }
+
+        let (definition, substitution) = match data {
+            TypeData::Named { definition, substitution } => (*definition, *substitution),
+            TypeData::Array { .. } | TypeData::Slice(_) => {
+                self.compiler_provided_surface(binding_context, "SequenceSurface")?
+            }
+            TypeData::Nullable(_) => self.compiler_provided_surface(binding_context, "NullableSurface")?,
+            _ => return Ok(None),
+        };
+
+        let surface = binding_context
+            .type_associated_surface(definition)
+            .map_err(binding_query_error)?;
+
+        *diagnostics = diagnostics.merged(surface.diagnostics());
+
+        let member = match surface.value().lookup(name.as_str()) {
+            MemberLookupResult::Found(member) => member,
+            MemberLookupResult::NotFound => {
+                let previous_diagnostics = diagnostics.len();
+
+                let resolution = self.resolve_participating_trait_member_operation(
+                    binding_context,
+                    unit,
+                    semantics,
+                    expression,
+                    receiver,
+                    raw_receiver_type,
+                    receiver_type,
+                    name.as_str(),
+                    diagnostics,
+                )?;
+
+                if resolution.is_none() && diagnostics.len() == previous_diagnostics {
+                    diagnostics.add(super::super::query::member_selection_diagnostic(
+                        unit,
+                        expression,
+                        DiagnosticKind::BindingUnresolvedName,
+                    ));
+                }
+
+                return Ok(resolution);
+            }
+            MemberLookupResult::WrongKind(_)
+            | MemberLookupResult::Ambiguous(_)
+            | MemberLookupResult::Inaccessible(_)
+            | MemberLookupResult::Malformed(_)
+            | MemberLookupResult::UndeclaredDependency => return Ok(None),
+        };
+
+        if !bray_binder::check_member_access(
+            binding_context,
+            unit.view(),
+            expression.into(),
+            definition.into_any(),
+            member,
+            diagnostics,
+        )
+        .map_err(binding_query_error)?
+        {
+            return Ok(None);
+        }
+
+        let member_origin = surface
+            .value()
+            .member(member)
+            .ok_or_else(|| {
+                symbol_contract_failure(member, SemanticQueryViolation::Missing(SemanticDataKind::TypeSurface))
+            })?
+            .origin();
+
+        let Some(member_substitution) = self.member_substitution(
+            binding_context,
+            surface.value(),
+            member_origin,
+            substitution,
+            receiver_type,
+            diagnostics,
+        )?
+        else {
+            return Ok(None);
+        };
+
+        let (result_type, operation) = if matches!(member, AnySymbolId::UnionVariant(_)) {
+            (receiver_type, None)
+        } else {
+            let Some(target) = self.resolve_direct_member_target(
+                binding_context,
+                unit,
+                expression,
+                member,
+                member_substitution,
+                receiver_type,
+                unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
+                diagnostics,
+            )?
+            else {
+                return Ok(None);
+            };
+
+            (target.result_type(), Some(SelectedOperation::Member(target)))
+        };
+
+        Ok(Some(SemanticResolution::new(expression, result_type, [], operation)))
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "payload selection retains source, qualifier kind and substitution")]
+    pub(super) fn resolve_payload_field(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        expression: BoundExpressionId,
+        (union, fields): (
+            bray_symbols::UnionSymbolId,
+            &[(bray_symbols::UnionVariantSymbolId, bray_symbols::UnionPayloadFieldSymbolId)],
+        ),
+        substitution: bray_symbols::GenericSubstitutionId,
+        qualifier: bool,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let (variant, field) = match fields {
+            [field] if !qualifier => *field,
+            _ => {
+                // Selection precedes flow analysis, so the active variant cannot choose between fields.
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    if qualifier {
+                        DiagnosticKind::CheckingNoApplicableCandidate
+                    } else {
+                        DiagnosticKind::BindingAmbiguousName
+                    },
+                ));
+
+                return Ok(None);
+            }
+        };
+
+        if !bray_binder::check_member_access(
+            context,
+            unit.view(),
+            expression.into(),
+            union.into(),
+            field.into(),
+            diagnostics,
+        )
+        .map_err(binding_query_error)?
+        {
+            return Ok(None);
+        }
+
+        let ty = self.resolve_member_type(
+            context,
+            SymbolQueryRequest::<bray_symbols::UnionPayloadFieldTypeQuery>::new(field),
+            substitution,
+            diagnostics,
+        )?;
+
+        Ok(ty.map(|ty| {
+            let target = MemberTarget::new(field.into(), ty, []).with_payload_variant(variant);
+
+            SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))
+        }))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "direct member selection retains source, receiver type, qualifier kind and substitution"
+    )]
+    fn resolve_direct_member_target(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        expression: BoundExpressionId,
+        member: AnySymbolId,
+        substitution: bray_symbols::GenericSubstitutionId,
+        receiver: TypeId,
+        qualifier: bool,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<MemberTarget>, FactQueryError> {
+        if let AnySymbolId::StructField(field) = member {
+            if qualifier {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
+
+                return Ok(None);
+            }
+
+            let ty = self.resolve_member_type(
+                context,
+                SymbolQueryRequest::<StructFieldTypeQuery>::new(field),
+                substitution,
+                diagnostics,
+            )?;
+
+            return Ok(ty.map(|ty| MemberTarget::new(member, ty, [])));
+        }
+
+        if matches!(member, AnySymbolId::Constant(_)) {
+            return if qualifier {
+                self.resolve_constant_member(context, member, substitution, diagnostics)
+            } else {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
+
+                Ok(None)
+            };
+        }
+
+        if let AnySymbolId::InherentTypeMember(member) = member {
+            if !qualifier || !member_is_type_qualifier_use(unit, expression) {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
+
+                return Ok(None);
+            }
+
+            let ty = self.resolve_member_type(
+                context,
+                SymbolQueryRequest::<bray_symbols::InherentTypeMemberValueQuery>::new(member),
+                substitution,
+                diagnostics,
+            )?;
+
+            return Ok(ty.map(|ty| MemberTarget::new(member.into(), ty, [])));
+        }
+
+        if CallableDefinitionId::try_new(member).is_none() {
+            return Ok(None);
+        }
+
+        let Some(callable) =
+            self.resolve_callable_member_signature(context, unit, expression, member, substitution, diagnostics)?
+        else {
+            return Ok(None);
+        };
+
+        let ty = callable.signature.callable_type();
+        let defaults = self.resolve_callable_defaults(context, &callable.signature, diagnostics)?;
+        let signature = member_callable_signature(callable.signature, receiver);
+
+        let mut target = MemberTarget::new(member, ty, []).with_callable(callable.instance, signature, defaults);
+
+        if let Some(template) = callable.template {
+            target = target.with_callable_template(template);
+        }
+
+        Ok(Some(target))
+    }
+
+    fn member_substitution(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        surface: &bray_symbols::TypeAssociatedSurface,
+        origin: TypeAssociatedMemberOrigin,
+        inherited: bray_symbols::GenericSubstitutionId,
+        receiver_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<bray_symbols::GenericSubstitutionId>, FactQueryError> {
+        let implementation = match origin {
+            TypeAssociatedMemberOrigin::Direct => return Ok(Some(inherited)),
+            TypeAssociatedMemberOrigin::InherentImplementation(implementation) => implementation,
+        };
+
+        let contribution = surface
+            .implementations()
+            .iter()
+            .find(|candidate| candidate.implementation() == implementation)
+            .unwrap_or_else(|| panic!("type-associated member references absent implementation {implementation:?}"));
+
+        let pattern = self.resolve_implementation_self_type(binding_context, implementation.into(), diagnostics)?;
+
+        match_implementation_subject(
+            implementation.into(),
+            contribution.generic().parameters(),
+            pattern,
+            receiver_type,
+            binding_context.semantic_values(),
+        )
+        .map_err(|error| implementation_match_query_error(implementation.into(), error))
+    }
+
+    fn compiler_provided_surface(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        key: &'static str,
+    ) -> Result<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId), FactQueryError> {
+        let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new(key).ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::CompilerKnownDeclarationName(key),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
+
+        let definition = self
+            .available_compiler_known_symbols()
+            .declaration_symbol::<bray_symbols::StructSymbolId>(&key)
+            .ok_or_else(|| {
+                SemanticQueryFailure::contract(
+                    SemanticQueryContext::CompilerKnownDeclaration(key.clone()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                )
+            })?;
+
+        let substitution =
+            crate::compilation::substitution::empty_substitution(binding_context.semantic_values(), definition.into())?;
+
+        Ok((NamedTypeSymbolId::Struct(definition), substitution))
+    }
+
+    pub(in crate::compilation::operation) fn resolve_member_type<'binding_context, F>(
+        &self,
+        binding_context: &CompilationBindingContext<'binding_context>,
+        request: SymbolQueryRequest<F>,
+        substitution: bray_symbols::GenericSubstitutionId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<TypeId>, FactQueryError>
+    where
+        F: SymbolQueryContract<Value = TypeExpressionTemplate>,
+        CompilationBindingContext<'binding_context>:
+            bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<F>,
+    {
+        let result = binding_context.resolve_symbol_query(request).map_err(binding_query_error)?;
+
+        *diagnostics = diagnostics.merged(result.diagnostics());
+
+        let checked = self.checked_constant_terms(result.value())?;
+
+        *diagnostics = diagnostics.merged(checked.diagnostics());
+
+        let Some(ty) =
+            resolve_type_expression_template(binding_context.semantic_values(), result.value(), checked.value())
+        else {
+            return Ok(None);
+        };
+
+        let ty = binding_context
+            .semantic_values()
+            .substitute_type(ty, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        bray_checker::normalize_type_valued_members(&CompilationCheckerContext::new(*binding_context), ty, diagnostics)
+            .map(Some)
+            .map_err(FactQueryError::from)
+    }
+}
+
+pub(super) fn member_is_type_qualifier_use(unit: &bray_bound_tree::BoundUnit, expression: BoundExpressionId) -> bool {
+    match unit
+        .view()
+        .expression_parent(expression)
+        .and_then(|parent| unit.view().expression(parent))
+    {
+        Some(BoundExpression::MemberAccess(member)) => member.receiver() == expression,
+        Some(BoundExpression::TraitQualifiedMember(member)) => {
+            member.receiver() == expression || member.trait_reference() == expression
+        }
+        Some(BoundExpression::StructConstruction(construction)) => construction.head() == Some(expression),
+        Some(BoundExpression::Call(call)) => call.callee() == expression,
+        _ => false,
+    }
+}
