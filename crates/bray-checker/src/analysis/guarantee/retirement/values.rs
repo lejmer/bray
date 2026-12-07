@@ -1020,9 +1020,9 @@ mod tests {
         retained_data.preserve_copied_data([selector.clone()]);
         state.invalidate_contents(&[place].into(), [], &Default::default(), &retained_data, None);
 
-        let value = state.current.live_value(&ExecutionPlace::slot(2)).unwrap();
-        let frame = value.deferred_value().unwrap();
-        let selection = &frame.unknown.as_ref().unwrap().selection;
+        let value = state.current.live_value(&ExecutionPlace::slot(2)).expect("test value is live");
+        let frame = value.deferred_value().expect("test value is a deferred frame");
+        let selection = &frame.unknown.as_ref().expect("test frame retains an unknown selection").selection;
 
         assert!(!selection.contains(&(selector, true)));
         assert!(selection.contains(&(unrelated, false)));

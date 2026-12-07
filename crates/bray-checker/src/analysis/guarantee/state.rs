@@ -1276,18 +1276,18 @@ mod tests {
             |entry, ()| entry.pending_execution = true,
         );
 
-        let updated = state.expressions[&expressions[0]].deferred_value().unwrap().clone();
+        let updated = state.expressions[&expressions[0]].deferred_value().expect("test value is a deferred frame").clone();
 
         assert!(!Arc::ptr_eq(&updated, &frame));
 
         assert!(Arc::ptr_eq(
             &updated,
-            state.expressions[&expressions[1]].deferred_value().unwrap()
+            state.expressions[&expressions[1]].deferred_value().expect("test value is a deferred frame")
         ));
 
         assert_eq!(
             updated.as_ref(),
-            state.expressions[&expressions[2]].deferred_value().unwrap().as_ref()
+            state.expressions[&expressions[2]].deferred_value().expect("test value is a deferred frame").as_ref()
         );
 
         state.replace_deferred_value(&updated, None);

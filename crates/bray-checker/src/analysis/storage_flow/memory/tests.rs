@@ -364,7 +364,7 @@ fn projected_region_types_keep_array_elements_distinct_from_array_valued_cells()
     let values = semantic_values();
     let element = tuple_type([]);
     let array = array_type(element, 2);
-    let generator = values.intern_type(bray_symbols::TypeData::Generator(array)).unwrap();
+    let generator = values.intern_type(bray_symbols::TypeData::Generator(array)).expect("test type interns");
 
     let ([owner, ..], _, capability) = borrowed_places();
 
@@ -614,7 +614,7 @@ fn an_exact_access_records_one_duty_visible_through_possible_aliases() {
         caller
             .contents
             .get_mut(&possible_alias)
-            .unwrap()
+            .expect("test contents track the place")
             .pending
             .entry(ty)
             .or_default()
@@ -1011,7 +1011,7 @@ fn joined_targets_require_all_possible_contents_and_weak_writes_do_not_initializ
     right.transfer_value(&Target::storage(second.clone()), alias.clone());
     assert!(left.merge(&right, &Default::default(), &Default::default()));
 
-    let targets = left.value_targets(&Target::storage(alias.clone())).unwrap();
+    let targets = left.value_targets(&Target::storage(alias.clone())).expect("test storage has value targets");
 
     for target in &targets {
         left.contents.entry(target.clone()).or_default().storage_type = Some(error_type());
@@ -2206,15 +2206,15 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
 
     let stored = values
         .intern_type(bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target: ty })
-        .unwrap();
+        .expect("test type interns");
 
-    let aggregate = values.intern_type(bray_symbols::TypeData::Tuple([stored].into())).unwrap();
+    let aggregate = values.intern_type(bray_symbols::TypeData::Tuple([stored].into())).expect("test type interns");
 
     let mut layered = State::default();
 
     layered.begin_entry_borrow(capability, parameter.clone(), ty);
 
-    let cell = layered.borrow_target(capability, ty).unwrap();
+    let cell = layered.borrow_target(capability, ty).expect("test borrow has a target cell");
 
     layered.entry_reference_at(
         parameter.clone(),
@@ -2235,7 +2235,7 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
 
     let reached = layered
         .reference_location(values, Target::storage(parameter.clone()), &route, Some(cell.clone()))
-        .unwrap();
+        .expect("test reference reaches a location");
 
     assert_eq!(
         reached.projections(),
@@ -2256,7 +2256,7 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
             )],
             &path,
         )
-        .unwrap();
+        .expect("test effect path reaches storage");
 
     assert_eq!(operands, [bray_bound_tree::StorageMutationTarget::location(reached)]);
 
@@ -2282,7 +2282,7 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
 
     let location = state
         .reference_location(values, Target::storage(parameter.clone()), &path, None)
-        .unwrap();
+        .expect("test reference reaches a location");
 
     let field = Place {
         root: parameter.root,
@@ -2302,7 +2302,7 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
         bray_symbols::DependencyReferenceKind::Borrow,
     );
 
-    let original = state.value_target(&location, ty).unwrap();
+    let original = state.value_target(&location, ty).expect("test place has a value target");
 
     state.transfer_value(&location, copied.clone());
     state.write_target(location.clone(), stored, origins[0], None);
@@ -2650,7 +2650,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.clear_value(&destination);
     state.complete_transition(call);
 
-    let value = state.whole_sources().find(|(target, _, _)| **target == destination).unwrap();
+    let value = state.whole_sources().find(|(target, _, _)| **target == destination).expect("test target has a whole source");
 
     assert_eq!(
         value.1,
@@ -2702,7 +2702,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.complete_transition(call);
 
     assert!(
-        !state.whole_sources().find(|(target, _, _)| **target == untracked).unwrap().2,
+        !state.whole_sources().find(|(target, _, _)| **target == untracked).expect("test target has a whole source").2,
         "a weak update cannot infer an empty prior subtree"
     );
 
@@ -2711,7 +2711,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     let copied = Target::storage(copied);
 
     assert_eq!(
-        state.whole_sources().find(|(target, _, _)| **target == copied).unwrap().1,
+        state.whole_sources().find(|(target, _, _)| **target == copied).expect("test target has a whole source").1,
         &BTreeSet::from([Target::storage(old.clone()), incoming_target.clone()])
     );
 
@@ -2727,7 +2727,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
 
     state.complete_transition(call);
 
-    let value = state.whole_sources().find(|(target, _, _)| **target == destination).unwrap();
+    let value = state.whole_sources().find(|(target, _, _)| **target == destination).expect("test target has a whole source");
 
     assert_eq!(value.1, &BTreeSet::from([incoming_target.clone()]));
     assert!(value.2);
@@ -2764,7 +2764,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.complete_transition(call);
 
     assert!(
-        !state.whole_sources().find(|(target, _, _)| **target == destination).unwrap().2,
+        !state.whole_sources().find(|(target, _, _)| **target == destination).expect("test target has a whole source").2,
         "an unrecorded source cannot make a complete stored subtree"
     );
 
@@ -2812,7 +2812,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
         state.complete_transition(call);
 
         assert!(
-            state.whole_sources().find(|(target, _, _)| **target == destination).unwrap().2,
+            state.whole_sources().find(|(target, _, _)| **target == destination).expect("test target has a whole source").2,
             "a staged descriptor and a complete whole source must retain completeness in either order"
         );
 
@@ -2859,7 +2859,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.complete_transition(call);
 
     for (field, target) in [(first, first_target), (second, second_target)] {
-        let references = state.values[&copied.project(&[field])].reference().unwrap();
+        let references = state.values[&copied.project(&[field])].reference().expect("test copied component holds a reference");
 
         assert!(references.targets.contains(&target));
 
@@ -2883,7 +2883,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.complete_transition(call);
 
     for (index, field) in [(0, first), (1, second)] {
-        let references = state.values[&exact.project(&[element(index), field])].address.as_ref().unwrap();
+        let references = state.values[&exact.project(&[element(index), field])].address.as_ref().expect("test value records an address");
 
         assert!(
             references.is_bounded(),
@@ -2907,7 +2907,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     let possible = state.capture_reached_value(&copied);
 
     assert!(possible.known_address().is_none());
-    assert!(possible.address_regions().unwrap().contains(&exact));
+    assert!(possible.address_regions().expect("test value has possible address regions").contains(&exact));
 
     let bounds = state.capture_element_bounds(std::slice::from_ref(&exact), &copied);
 
@@ -2915,13 +2915,13 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     assert!(bounds.project(first).known_address().is_none());
     state.publish_captured_value(&copied, &bounds);
 
-    assert!(state.values[&copied].address_bounds.as_ref().unwrap().targets.contains(&exact));
+    assert!(state.values[&copied].address_bounds.as_ref().expect("test value records address bounds").targets.contains(&exact));
 
     assert!(
         state.values[&copied.project(&[first])]
             .address_bounds
             .as_ref()
-            .unwrap()
+            .expect("test value records address bounds")
             .targets
             .contains(&destination)
     );
@@ -2955,7 +2955,7 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
 
     state.complete_transition(call);
 
-    let references = state.values[&copied.project(&[first])].reference().unwrap();
+    let references = state.values[&copied.project(&[first])].reference().expect("test copied component holds a reference");
 
     assert!(references.targets.contains(&exact));
     assert!(references.targets.contains(&destination));
@@ -3312,7 +3312,7 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
     let ([owner, view, nested, _], selectors) = places();
 
     let element = error_type();
-    let slice = values.intern_type(bray_symbols::TypeData::Slice(element)).unwrap();
+    let slice = values.intern_type(bray_symbols::TypeData::Slice(element)).expect("test type interns");
     let mut state = State::default();
     let owner = Target::storage(owner);
     let view = Target::storage(view);
@@ -3387,10 +3387,10 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     Arc::make_mut(&mut region_only.values)
         .get_mut(&admitted)
-        .unwrap()
+        .expect("test values track the target")
         .address
         .as_mut()
-        .unwrap()
+        .expect("test value records an address")
         .bound();
 
     assert!(
@@ -3398,7 +3398,7 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
         "a region bound alone supplies no typed layout"
     );
 
-    let owners = state.referenced_regions(&admitted).unwrap();
+    let owners = state.referenced_regions(&admitted).expect("test value references regions");
 
     state.owned_region(&owners, nested.clone(), element, BUFFER_POINTER, true);
 
@@ -3414,7 +3414,7 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     assert!(state.value_targets(&nested).is_none());
 
-    let wrong_slice = values.intern_type(bray_symbols::TypeData::Slice(slice)).unwrap();
+    let wrong_slice = values.intern_type(bray_symbols::TypeData::Slice(slice)).expect("test type interns");
 
     let wrong = bray_bound_tree::StorageReferencePath::new(
         [].into(),
@@ -3430,20 +3430,20 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     Arc::make_mut(&mut state.values)
         .get_mut(&view)
-        .unwrap()
+        .expect("test values track the target")
         .address
         .as_mut()
-        .unwrap()
+        .expect("test value records an address")
         .bound();
 
     assert!(state.reference_location(values, view.clone(), &path, None).is_none());
 
     let reference = Arc::make_mut(&mut state.values)
         .get_mut(&view)
-        .unwrap()
+        .expect("test values track the target")
         .address
         .as_mut()
-        .unwrap();
+        .expect("test value records an address");
 
     reference.forget_value();
 
@@ -3482,7 +3482,7 @@ fn bounded_returned_regions_do_not_declare_or_initialize_a_cell() {
     let ([owner, output, view, _], calls) = places();
 
     let element = error_type();
-    let slice = values.intern_type(TypeData::Slice(element)).unwrap();
+    let slice = values.intern_type(TypeData::Slice(element)).expect("test type interns");
     let exact = addressed_reference(slice, DependencyReferenceKind::Address);
 
     let bounded = bray_bound_tree::BoundCallReference::new(
@@ -3717,7 +3717,7 @@ fn unread_owning_backing_bounds_direct_effects_to_its_owner() {
 
     let pointer = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(3));
     let values = crate::test_support::semantic_values();
-    let slice = values.intern_type(bray_symbols::TypeData::Slice(error_type())).unwrap();
+    let slice = values.intern_type(bray_symbols::TypeData::Slice(error_type())).expect("test type interns");
     let descriptor = Target::storage(owner);
 
     // The descriptor's pointer is unknown, as for a buffer returned by an opaque call.
@@ -3756,15 +3756,15 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
 
     state.declare_owned_buffer(descriptor.clone(), descriptor.project(&[buffer_pointer]), error_type());
 
-    let outer = state.owned_regions(&descriptor, buffer_pointer).unwrap().remove(0);
+    let outer = state.owned_regions(&descriptor, buffer_pointer).expect("test buffer has owned regions").remove(0);
     let element = outer.project(&[StorageProjection::AnyElement]);
 
     state.declare_owned_buffer(element.clone(), element.project(&[buffer_pointer]), error_type());
 
-    let inner = state.owned_regions(&element, buffer_pointer).unwrap().remove(0);
+    let inner = state.owned_regions(&element, buffer_pointer).expect("test buffer has owned regions").remove(0);
 
     let values = crate::test_support::semantic_values();
-    let slice = values.intern_type(bray_symbols::TypeData::Slice(error_type())).unwrap();
+    let slice = values.intern_type(bray_symbols::TypeData::Slice(error_type())).expect("test type interns");
 
     let route = bray_bound_tree::StorageReferencePath::new(
         [
@@ -3785,7 +3785,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         Some(vec![inner.clone()])
     );
 
-    state.contents.get_mut(&outer).unwrap().storage_type = None;
+    state.contents.get_mut(&outer).expect("test contents track the place").storage_type = None;
 
     assert_eq!(
         state.reference_locations(values, descriptor.clone(), &route, None),
@@ -3798,13 +3798,13 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         "following a descriptor establishes no element layout"
     );
 
-    state.contents.get_mut(&outer).unwrap().storage_type = Some(error_type());
+    state.contents.get_mut(&outer).expect("test contents track the place").storage_type = Some(error_type());
 
     let mut bounded = state.clone();
 
     let pointer_binding = Arc::make_mut(&mut bounded.values)
         .get_mut(&descriptor.project(&[buffer_pointer]))
-        .unwrap();
+        .expect("test values track the target");
 
     pointer_binding.address_bounds = pointer_binding.address.take();
 
@@ -3835,7 +3835,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         "captured routes preserve the same region precision"
     );
 
-    state.contents.get_mut(&inner).unwrap().observe_initialized(error_type());
+    state.contents.get_mut(&inner).expect("test contents track the place").observe_initialized(error_type());
     Arc::make_mut(&mut state.values).insert(Target::storage(alias.clone()), AddressValue::one(inner.clone()).into());
     state.transfer_value(&descriptor, moved.clone());
     state.forget(owner.root);
@@ -4008,7 +4008,7 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     assert!(
         state
             .referenced_regions(&Target::storage(alias))
-            .unwrap()
+            .expect("test value references regions")
             .iter()
             .all(|target| target.previous),
         "actual backing retirement must invalidate saved aliases"
@@ -5225,7 +5225,7 @@ fn unknown_references_cannot_reach_unaddressed_inline_storage() {
         Some(&retained)
     );
 
-    assert!(state.values[&Target::storage(borrowed)].address.as_ref().unwrap().is_unknown());
+    assert!(state.values[&Target::storage(borrowed)].address.as_ref().expect("test value records an address").is_unknown());
 
     state.invalidate(
         &bray_bound_tree::StorageInvalidation::unknown(),
@@ -5258,7 +5258,7 @@ fn unknown_references_cannot_reach_unaddressed_inline_storage() {
         state.values[&Target::storage(local.clone())]
             .address
             .as_ref()
-            .unwrap()
+            .expect("test value records an address")
             .is_unknown()
     );
 
@@ -6018,7 +6018,7 @@ fn typed_cell_updates_follow_the_producing_incarnation() {
         );
     }
 
-    let fresh = state.stage_owned_backing(call, owner, slot, None, true).unwrap();
+    let fresh = state.stage_owned_backing(call, owner, slot, None, true).expect("test owned backing stages");
 
     state.stage_cell_changes(
         call,
@@ -6053,26 +6053,26 @@ fn input_writes_stay_with_the_retiring_allocation_when_the_same_call_produces_an
 
     let old = state
         .stage_owned_backing(call, owner.clone(), slot.clone(), None, true)
-        .unwrap();
+        .expect("test owned backing stages");
 
     state.complete_transition(call);
 
     state.point_at(
         pointee.clone(),
-        admitted.storage_path().unwrap().clone(),
+        admitted.storage_path().expect("test target is a storage path").clone(),
         ty,
         DependencyReferenceKind::Address,
     );
 
     let field = old.commit_producer().project(&[BUFFER_POINTER]);
-    let fresh = state.stage_owned_backing(call, owner, slot, None, true).unwrap();
+    let fresh = state.stage_owned_backing(call, owner, slot, None, true).expect("test owned backing stages");
 
     state.stage_value(call, &admitted, field.clone());
 
     state
         .pending
         .get_mut(&call)
-        .unwrap()
+        .expect("test call has pending backing")
         .payloads
         .entry(field.clone())
         .or_default()
@@ -6088,7 +6088,7 @@ fn input_writes_stay_with_the_retiring_allocation_when_the_same_call_produces_an
     );
 
     let previous = Target { previous: true, ..field };
-    let retained = state.values[&previous].address.as_ref().unwrap();
+    let retained = state.values[&previous].address.as_ref().expect("test value records an address");
 
     assert_eq!(retained.targets, [pointee].into());
     assert!(!retained.is_exact());
@@ -6107,11 +6107,11 @@ fn effects_on_private_result_backing_are_published_with_that_backing() {
 
     let earlier = state
         .stage_owned_backing(call, owner.clone(), slot.clone(), Some(ty), true)
-        .unwrap();
+        .expect("test owned backing stages");
 
     state.complete_transition(call);
 
-    let fresh = state.stage_owned_backing(call, owner, slot, Some(ty), true).unwrap();
+    let fresh = state.stage_owned_backing(call, owner, slot, Some(ty), true).expect("test owned backing stages");
 
     let field = fresh.project(&[
         StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0)),
@@ -6128,10 +6128,10 @@ fn effects_on_private_result_backing_are_published_with_that_backing() {
     state
         .pending
         .get_mut(&call)
-        .unwrap()
+        .expect("test call has pending backing")
         .payloads
         .get_mut(&fresh)
-        .unwrap()
+        .expect("test backing records the payload")
         .pending
         .insert(ty, [origins[0]].into());
 
@@ -6147,10 +6147,10 @@ fn effects_on_private_result_backing_are_published_with_that_backing() {
     completed
         .pending
         .get_mut(&call)
-        .unwrap()
+        .expect("test call has pending backing")
         .payloads
         .get_mut(&fresh)
-        .unwrap()
+        .expect("test backing records the payload")
         .record_consumption(ty);
 
     let discharges = completed.retirement_discharges(&fresh, Some(call)).collect::<Vec<_>>();
@@ -6676,7 +6676,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
         exported.slots[destination.storage_path().expect("fixture `storage_path` call must succeed")]
             .address
             .as_ref()
-            .unwrap()
+            .expect("test value records an address")
             .targets,
         BTreeSet::from([payload.clone()])
     );
@@ -6685,7 +6685,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
         !exported.slots[destination.storage_path().expect("fixture `storage_path` call must succeed")]
             .address
             .as_ref()
-            .unwrap()
+            .expect("test value records an address")
             .is_exact()
     );
 
@@ -6716,7 +6716,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
 
     checked.complete_transition(call);
 
-    let returned = checked.value_target(&destination, view_type).unwrap();
+    let returned = checked.value_target(&destination, view_type).expect("test place has a value target");
 
     let (regions, unknown) = checked.effect_origins(&returned);
 
@@ -6740,10 +6740,10 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
         "region bounds grant no initialized authority"
     );
 
-    let exit = checked.exit_references(destination.storage_path().unwrap().root, &Default::default());
+    let exit = checked.exit_references(destination.storage_path().expect("test target is a storage path").root, &Default::default());
 
     assert!(
-        exit.input_regions.contains(destination.storage_path().unwrap()),
+        exit.input_regions.contains(destination.storage_path().expect("test target is a storage path")),
         "republication retains region provenance"
     );
 
@@ -6752,7 +6752,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
     opaque.stage_returned_reference(
         call,
         destination.clone(),
-        destination.storage_path().unwrap().clone(),
+        destination.storage_path().expect("test target is a storage path").clone(),
         view_type,
         [],
     );
@@ -6760,7 +6760,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
     opaque.complete_transition(call);
 
     assert!(
-        opaque.effect_origins(&opaque.value_target(&destination, view_type).unwrap()).1,
+        opaque.effect_origins(&opaque.value_target(&destination, view_type).expect("test place has a value target")).1,
         "an independent alternative cannot be narrowed to the checked input bound"
     );
 
@@ -6776,7 +6776,7 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
 
     assert!(
         checked
-            .effect_origins(&checked.value_target(&destination, view_type).unwrap())
+            .effect_origins(&checked.value_target(&destination, view_type).expect("test place has a value target"))
             .1,
         "an additional owned indirection is not bounded by its descriptor's region"
     );
@@ -7164,12 +7164,12 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
 
         let captured = state.capture_reached_value(&root);
         let value = captured_frame(producer, Arc::new(bray_bound_tree::StorageDeferredTransition::default()));
-        let mut frame_value = Arc::clone(value.deferred_value().unwrap());
+        let mut frame_value = Arc::clone(value.deferred_value().expect("test value is a deferred frame"));
 
         let producer = &mut Arc::make_mut(&mut frame_value)
             .producers
             .get_mut(&producer.into())
-            .unwrap()
+            .expect("test frame records the producer")
             .entry;
 
         let ordinal = bray_symbols::SymbolOrdinal::new(0);
@@ -7197,12 +7197,12 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
             .producers
             .values()
             .next()
-            .unwrap()
+            .expect("test frame has a producer")
             .entry
             .argument_storage(ordinal)
-            .unwrap();
+            .expect("test entry has argument storage");
 
-        let sources = state.captured_reference_sources(semantic_values(), captured, &path).unwrap();
+        let sources = state.captured_reference_sources(semantic_values(), captured, &path).expect("test capture has reference sources");
 
         let [actual] = sources.as_slice() else {
             panic!("the frame retains one captured input");
@@ -7315,8 +7315,8 @@ fn staged_future_moves_retain_completion_effects_and_references() {
         }),
     );
 
-    let mut outer = Arc::clone(value.deferred_value().unwrap());
-    let entry = &mut Arc::make_mut(&mut outer).producers.get_mut(&producer.into()).unwrap().entry;
+    let mut outer = Arc::clone(value.deferred_value().expect("test value is a deferred frame"));
+    let entry = &mut Arc::make_mut(&mut outer).producers.get_mut(&producer.into()).expect("test frame records the producer").entry;
     let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
     Arc::make_mut(entry)
@@ -7335,10 +7335,10 @@ fn staged_future_moves_retain_completion_effects_and_references() {
     let assumptions = Default::default();
     let proof = crate::execution_guarantees::ExecutionProof::new(&assumptions, &assumptions);
 
-    assert_eq!(value.deferred_value().unwrap().effects(&proof), Some(outcomes));
+    assert_eq!(value.deferred_value().expect("test value is a deferred frame").effects(&proof), Some(outcomes));
 
     assert_eq!(
-        value.deferred_value().unwrap().cleanup_effects(false, &proof),
+        value.deferred_value().expect("test value is a deferred frame").cleanup_effects(false, &proof),
         Some(vec![captured_cleanup.clone()])
     );
 
@@ -7346,12 +7346,12 @@ fn staged_future_moves_retain_completion_effects_and_references() {
 
     discarded.sort_unstable();
 
-    assert_eq!(value.deferred_value().unwrap().cleanup_effects(true, &proof), Some(discarded));
+    assert_eq!(value.deferred_value().expect("test value is a deferred frame").cleanup_effects(true, &proof), Some(discarded));
 
-    let captured = value.deferred_value().unwrap().producers[&producer.into()]
+    let captured = value.deferred_value().expect("test value is a deferred frame").producers[&producer.into()]
         .entry
         .argument_storage(ordinal)
-        .unwrap();
+        .expect("test entry has argument storage");
 
     state.begin_transition(observation);
     super::Source::Captured(captured.clone()).stage(&mut state, observation, Target::storage(output.clone()));
@@ -7364,7 +7364,7 @@ fn staged_future_moves_retain_completion_effects_and_references() {
         state.values[&Target::storage(output)]
             .address
             .as_ref()
-            .unwrap()
+            .expect("test value records an address")
             .targets
             .contains(&Target::storage(payload))
     );
@@ -7378,7 +7378,7 @@ fn fresh_allocation_publication_follows_only_the_references_stored_in_it() {
 
     memory.entry_reference(input.clone());
 
-    let entry = memory.value_targets(&Target::storage(input.clone())).unwrap()[0].clone();
+    let entry = memory.value_targets(&Target::storage(input.clone())).expect("test storage has value targets")[0].clone();
 
     let allocation = memory.fresh(owner, origins[0]);
 
@@ -7435,8 +7435,8 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
         bray_symbols::DependencyReferenceKind::Address,
     );
 
-    let left = memory.value_targets(&Target::storage(left)).unwrap()[0].clone();
-    let right = memory.value_targets(&Target::storage(right)).unwrap()[0].clone();
+    let left = memory.value_targets(&Target::storage(left)).expect("test storage has value targets")[0].clone();
+    let right = memory.value_targets(&Target::storage(right)).expect("test storage has value targets")[0].clone();
     let allocation = memory.fresh(owner.clone(), origins[0]);
     let call = origins[1].into();
 
@@ -7692,9 +7692,9 @@ fn unlocated_retirement_distinguishes_an_entry_cell_from_tracked_backing() {
     let entry = Target::storage(entry);
     let projection = Target::storage(projection);
 
-    state.entry_reference(entry.storage_path().unwrap().clone());
+    state.entry_reference(entry.storage_path().expect("test target is a storage path").clone());
 
-    let entry_target = state.value_targets(&entry).unwrap().pop().unwrap();
+    let entry_target = state.value_targets(&entry).expect("test storage has value targets").pop().expect("test entry has a value target");
 
     Arc::make_mut(&mut state.values)
         .insert(projection.clone(), AddressValue::one(backing.project(&[BUFFER_POINTER])).into());
@@ -7774,7 +7774,7 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
 
     state.declare_owned_buffer(nested.clone(), nested.project(&[BUFFER_POINTER]), error_type());
 
-    let backing = state.owned_regions(&nested, BUFFER_POINTER).unwrap().remove(0);
+    let backing = state.owned_regions(&nested, BUFFER_POINTER).expect("test buffer has owned regions").remove(0);
 
     let produced_pointer = Place {
         root: owner.root,
@@ -7797,7 +7797,7 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
                 root: moved.root,
                 projections: [BUFFER_POINTER].into()
             }))
-            .unwrap()
+            .expect("test value references regions")
             .iter()
             .all(|target| target.previous),
         "a repeated producer cannot revive its previous result"
@@ -7811,7 +7811,7 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
     assert!(
         state
             .referenced_regions(&Target::storage(produced_pointer))
-            .unwrap()
+            .expect("test value references regions")
             .iter()
             .all(|target| !target.previous)
     );
@@ -7913,7 +7913,7 @@ fn escape_roots_keep_stored_values_without_exporting_possible_aliases() {
     );
 
     let slot = pointer.project(&[field]);
-    let bounds = Arc::make_mut(&mut state.values).remove(&slot).unwrap().into_dependency_bounds();
+    let bounds = Arc::make_mut(&mut state.values).remove(&slot).expect("test slot holds bounds").into_dependency_bounds();
 
     Arc::make_mut(&mut state.values).insert(slot, bounds);
 
