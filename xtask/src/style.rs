@@ -46,18 +46,20 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
-/// Workspaces whose Rust sources rustfmt formats. `fuzz` is a separate Cargo workspace, so `--all` on the root does not
-/// reach it. Rustfmt formats only files that a crate target reaches through `mod` declarations, which leaves standalone
-/// fixtures and `include!`d sources unformatted.
+/// Workspaces whose members rustfmt formats. `fuzz` is a separate Cargo workspace that the root does not reach.
+/// Rustfmt formats only files that a crate target reaches through `mod` declarations, which leaves standalone fixtures
+/// and `include!`d sources unformatted.
 const RUSTFMT_MANIFESTS: [&str; 2] = ["Cargo.toml", "fuzz/Cargo.toml"];
 
 fn rustfmt(root: &Path, check_only: bool) -> Result<(), String> {
+    let mut failures = Vec::new();
+
     for manifest in RUSTFMT_MANIFESTS {
         let mut command = Command::new("cargo");
 
         command
             .current_dir(root)
-            .args(["fmt", "--all", "--manifest-path"])
+            .args(["fmt", "--manifest-path"])
             .arg(root.join(manifest));
 
         if check_only {
@@ -69,7 +71,7 @@ fn rustfmt(root: &Path, check_only: bool) -> Result<(), String> {
             .map_err(|error| format!("could not start cargo fmt: {error}"))?;
 
         if !status.success() {
-            return Err(if check_only {
+            failures.push(if check_only {
                 format!("rustfmt rejected the Rust sources of {manifest}. Run `cargo xtask style` to format them")
             } else {
                 format!("cargo fmt failed for {manifest} with status {status}")
@@ -77,7 +79,11 @@ fn rustfmt(root: &Path, check_only: bool) -> Result<(), String> {
         }
     }
 
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
 }
 
 fn check_fixture_source_names(root: &Path) -> Result<(), String> {
