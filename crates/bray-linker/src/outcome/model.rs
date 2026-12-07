@@ -17,8 +17,21 @@ pub(crate) fn failed_outcome(plan: &LinkPlan, failure: LinkFailure) -> LinkOutco
     LinkOutcome::failed(plan, failure, DiagnosticBag::new())
 }
 
-/// Creates stable structured diagnostics for one typed native link failure.
-pub fn link_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+/// Creates stable structured diagnostics for a failure to select a driver for a link plan.
+///
+/// # Panics
+///
+/// Panics when `failure` is not a selection failure. Failures of a selected plan carry plan
+/// context through [`LinkOutcome::failed`].
+pub fn link_selection_failure_diagnostics(failure: &LinkFailure) -> DiagnosticBag {
+    assert!(
+        matches!(
+            failure,
+            LinkFailure::DriverIncompatible | LinkFailure::DriverUnavailable | LinkFailure::UnsupportedRequirement(_)
+        ),
+        "link failure {failure:?} belongs to a selected plan and needs its plan context"
+    );
+
     DiagnosticBag::single(link_failure_diagnostic(failure))
 }
 
@@ -567,7 +580,7 @@ mod tests {
         Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
     };
 
-    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_failure_diagnostics};
+    use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_selection_failure_diagnostics};
     use crate::test_support::link_plan;
     use crate::{
         DeadStripPolicy, DebugLinkPolicy, LinkInputKind, LinkInputMode, LinkModel, LinkRuntimeMode, LinkSearchPathKind,
@@ -707,7 +720,7 @@ mod tests {
         ];
 
         for (requirement, expected) in cases {
-            let diagnostics = link_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
+            let diagnostics = link_selection_failure_diagnostics(&LinkFailure::UnsupportedRequirement(requirement));
 
             assert_eq!(diagnostics.by_kind(expected).count(), 1);
             assert_goal_state_diagnostics(&diagnostics);

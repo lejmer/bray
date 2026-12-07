@@ -88,7 +88,7 @@ pub(super) fn link_plan_failure_diagnostics(
             return link_plan_contract_failure_diagnostics(error, product, target);
         }
         LinkPlanConstructionError::Linker(failure) => {
-            return bray_linker::link_failure_diagnostics(failure);
+            return bray_linker::link_selection_failure_diagnostics(failure);
         }
     };
 

@@ -120,6 +120,8 @@ pub enum ProductEmissionErrorKind {
     Staging(LinkStagingError),
     /// Resolved product, runtime, staging, and target properties could not form a link plan.
     LinkPlan(LinkPlanConstructionError),
+    /// The native link failed. Holds the linker's plan-aware diagnostics.
+    Link(DiagnosticBag),
     /// Lazy input or bounded operation scheduling failed.
     Query(FactQueryError),
 }
