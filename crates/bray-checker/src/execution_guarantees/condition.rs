@@ -5,6 +5,7 @@ mod memo;
 mod model;
 mod observations;
 mod operands;
+mod ordering;
 mod proof;
 mod retained;
 mod retention;

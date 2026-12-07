@@ -1,5 +1,6 @@
 mod declaration;
 mod provider;
+mod relationships;
 mod root;
 
 // rust-style: allow(wildcard-import, reason = "declaration record names are defined by a centralized macro inventory")

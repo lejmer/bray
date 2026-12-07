@@ -113,6 +113,32 @@ pub(in crate::analysis) enum CleanupTransition<'a> {
 
 pub(in crate::analysis) type Mutation<'a> = dyn FnMut(CleanupTransition<'_>) -> bool + 'a;
 
+/// One cleanup replay at an operation: the resumed cleanup entry and the hooks that every replay step reports to.
+pub(super) struct CleanupReplay<'replay, 'observe, 'mutate> {
+    pub(super) point: &'replay AnalysisOperation,
+    /// The checked entry whose recorded absences answer part conditions when no mutation hook does.
+    pub(super) entry: Option<&'replay StorageCleanupEntry>,
+    pub(super) observe: Option<&'replay mut Observer<'observe>>,
+    pub(super) mutate: Option<&'replay mut Mutation<'mutate>>,
+}
+
+impl CleanupReplay<'_, '_, '_> {
+    /// Whether a cleanup part is already absent. The mutation hook answers when present, else the checked entry.
+    pub(super) fn part_absent(
+        &mut self,
+        access: StorageAccessId,
+        part: usize,
+        phase: bray_bound_tree::AsyncCleanupPhases,
+        owner: Option<&bray_bound_tree::StoragePath>,
+    ) -> bool {
+        if let Some(mutate) = &mut self.mutate {
+            return mutate(CleanupTransition::PartAbsent { access, part, phase, owner });
+        }
+
+        self.entry.is_some_and(|entry| entry.part_absent(access, part, phase))
+    }
+}
+
 pub(in crate::analysis) struct CleanupSelection {
     pub(in crate::analysis) accesses: Option<Arc<[StorageAccessId]>>,
     pub(in crate::analysis) recoveries: Vec<AsyncStorageExitDecision>,
@@ -221,7 +247,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &mut ExecutionState,
         point: &AnalysisOperation,
-        mut observe: Option<&mut Observer<'_>>,
+        observe: Option<&mut Observer<'_>>,
     ) -> bool {
         let operation = point.kind();
 
@@ -245,14 +271,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         return false;
                     };
 
+                    let mut replay = CleanupReplay { point, entry: Some(entry), observe, mutate: None };
+
                     return self.execute_scope_cleanup(
                         state,
-                        point,
                         Some(&remainder.accesses),
                         Some(remainder.after),
-                        Some(entry),
-                        &mut observe,
-                        &mut None,
+                        &mut replay,
                     );
                 }
 
@@ -263,10 +288,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let order_failure = StorageMutation::ScopeCleanupOrder { operation: point.id(), point: exit_point };
 
                 if flow.outcome_mutation(order_failure).is_some() {
-                    return self.execute_scope_cleanup(state, point, None, None, None, &mut observe, &mut None);
+                    let mut replay = CleanupReplay { point, entry: None, observe, mutate: None };
+
+                    return self.execute_scope_cleanup(state, None, None, &mut replay);
                 }
 
-                self.replay_cleanup_orders(state, point, entry, &mut observe)
+                self.replay_cleanup_orders(
+                    state,
+                    &mut CleanupReplay { point, entry: Some(entry), observe, mutate: None },
+                )
             }
             AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(_))
             | AnalysisOperationKind::AssignmentInstall(_) => {
@@ -291,16 +321,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     order.as_ref()
                 };
 
-                self.execute_replacement_cleanup(
-                    state,
-                    remaining,
-                    Some(entry),
-                    &mut observe,
-                    point,
-                    after,
-                    entry.replacement(),
-                    &mut None,
-                )
+                let mut replay = CleanupReplay { point, entry: Some(entry), observe, mutate: None };
+
+                self.execute_replacement_cleanup(state, remaining, after, entry.replacement(), &mut replay)
             }
             // These operations do not dispose storage. Their explicit invocation
             // effects are handled by the ordinary operation transition.
@@ -314,28 +337,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
     }
 
-    fn replay_cleanup_orders(
-        &self,
-        state: &mut ExecutionState,
-        point: &AnalysisOperation,
-        entry: &StorageCleanupEntry,
-        observe: &mut Option<&mut Observer<'_>>,
-    ) -> bool {
+    /// Replays the scope cleanup of a checked entry in each of its feasible orders.
+    fn replay_cleanup_orders(&self, state: &mut ExecutionState, replay: &mut CleanupReplay<'_, '_, '_>) -> bool {
+        let entry = replay.entry.expect("an order replay starts from its checked cleanup entry");
+
         let order = match entry.orders() {
             [] => &[][..],
             [order] => order.as_ref(),
-            _ => return self.replay_distinct_cleanup_orders(state, point, entry, observe),
+            _ => return self.replay_distinct_cleanup_orders(state, entry, replay),
         };
 
-        self.execute_scope_cleanup(state, point, Some(order), None, Some(entry), observe, &mut None)
+        self.execute_scope_cleanup(state, Some(order), None, replay)
     }
 
     fn replay_distinct_cleanup_orders(
         &self,
         state: &mut ExecutionState,
-        point: &AnalysisOperation,
         entry: &StorageCleanupEntry,
-        observe: &mut Option<&mut Observer<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
         let required = entry
             .orders()
@@ -371,7 +390,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         if viable.peek().is_none() {
-            return self.execute_scope_cleanup(state, point, Some(first), None, Some(entry), observe, &mut None);
+            return self.execute_scope_cleanup(state, Some(first), None, replay);
         }
 
         let mut completed = None;
@@ -379,7 +398,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for order in std::iter::once(first).chain(viable) {
             let mut branch = state.clone();
 
-            if self.execute_scope_cleanup(&mut branch, point, Some(order), None, Some(entry), observe, &mut None) {
+            if self.execute_scope_cleanup(&mut branch, Some(order), None, replay) {
                 super::super::flow::merge_execution(
                     &mut completed,
                     &Some(branch),
@@ -491,38 +510,32 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &mut ExecutionState,
         point: &AnalysisOperation,
         selected: &CleanupSelection,
-        mut observe: Option<&mut Observer<'_>>,
+        observe: Option<&mut Observer<'_>>,
         mutate: &mut Mutation<'_>,
     ) -> bool {
         let schedule = selected.accesses.as_deref();
+        let mut replay = CleanupReplay { point, entry: None, observe, mutate: Some(mutate) };
 
         if matches!(point.kind(), AnalysisOperationKind::ScopeExit { .. }) {
-            self.execute_scope_cleanup(state, point, schedule, selected.after, None, &mut observe, &mut Some(mutate))
+            self.execute_scope_cleanup(state, schedule, selected.after, &mut replay)
         } else {
             self.execute_replacement_cleanup(
                 state,
                 schedule.expect("replacement uses a checked cleanup order"),
-                None,
-                &mut observe,
-                point,
                 selected.after,
                 selected.replacement.as_ref(),
-                &mut Some(mutate),
+                &mut replay,
             )
         }
     }
 
-    #[expect(clippy::too_many_arguments, reason = "replacement retains its checked order and reached continuation")]
     fn execute_replacement_cleanup(
         &self,
         state: &mut ExecutionState,
         schedule: &[StorageAccessId],
-        entry: Option<&StorageCleanupEntry>,
-        observe: &mut Option<&mut Observer<'_>>,
-        point: &AnalysisOperation,
         mut after: Option<StorageCleanupAction>,
         replacement: Option<&bray_bound_tree::StorageTarget>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
         let reached = replacement
             .filter(|target| target.is_exact())
@@ -532,21 +545,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if after.is_none() {
             for &access in schedule {
-                self.cancel_cleanup(state, access, entry, observe, point, path(access), mutate);
+                self.cancel_cleanup(state, access, path(access), replay);
             }
         }
 
         for index in 0..schedule.len() {
-            if !self.dispose(
-                state,
-                &schedule[index..],
-                entry,
-                observe,
-                point,
-                after.take(),
-                path(schedule[index]),
-                mutate,
-            ) {
+            if !self.dispose(state, &schedule[index..], after.take(), path(schedule[index]), replay) {
                 return false;
             }
         }
@@ -554,20 +558,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         true
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the cleanup replay steps thread the same observer and transition hooks, and the cleanup module split replaces them with one replay value that removes this and five sibling expectations"
-    )]
     fn execute_scope_cleanup(
         &self,
         state: &mut ExecutionState,
-        point: &AnalysisOperation,
         schedule: Option<&[StorageAccessId]>,
         mut after: Option<StorageCleanupAction>,
-        entry: Option<&StorageCleanupEntry>,
-        observe: &mut Option<&mut Observer<'_>>,
-        mutate: &mut Option<&mut Mutation<'_>>,
+        replay: &mut CleanupReplay<'_, '_, '_>,
     ) -> bool {
+        let point = replay.point;
         let operation = point.kind();
 
         let AnalysisOperationKind::ScopeExit { scope, exit, phase, .. } = operation else {
@@ -595,10 +593,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     match phase {
                         AnalysisScopeExitPhase::TaskCancellationBroadcast => {
-                            self.cancel_cleanup(state, access, entry, observe, point, None, mutate);
+                            self.cancel_cleanup(state, access, None, replay);
                         }
                         AnalysisScopeExitPhase::LifecycleResolution => {
-                            if !self.dispose(state, &accesses[index..], entry, observe, point, previous, None, mutate) {
+                            if !self.dispose(state, &accesses[index..], previous, None, replay) {
                                 return false;
                             }
                         }
@@ -617,7 +615,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     point: StorageExitPoint::new(scope, exit),
                 };
 
-                if let Some(mutate) = mutate {
+                if let Some(mutate) = &mut replay.mutate {
                     let mut completion = None;
 
                     assert!(
