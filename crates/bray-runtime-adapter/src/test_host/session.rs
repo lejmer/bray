@@ -8,10 +8,10 @@ use bray_platform::{RunOutputContext, RunOutputStream};
 use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor};
 use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
 use bray_test_protocol::{
-    AssertionFailure, CapturedStream, ExplicitTestFailure, TestCancellationSource, TestCapturePolicy, TestHostCommand,
-    TestHostControl, TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome,
-    TestPanicCause, TestPanicReport, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control,
-    write_host_result,
+    AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
+    TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, TestCancellationSource, TestCapturePolicy, TestHostCommand, TestHostControl,
+    TestHostResult, TestInfrastructureFailure, TestInfrastructureFailureKind, TestOutcome, TestPanicCause,
+    TestPanicReport, TestSourceAnchor, TestTimeoutPolicy, read_host_command, read_host_control, write_host_result,
 };
 
 use bray_runtime::{RootCancellationHandle, RootCancellationSource, TimerRegistration, register_run_timeout};
@@ -134,7 +134,7 @@ pub(crate) fn select_entry(entry: u32) -> bool {
         let mut session = session.borrow_mut();
 
         if session.is_none() {
-            *session = NativeTestSession::read().ok();
+            *session = Some(NativeTestSession::read());
         }
 
         session.as_ref().is_some_and(|session| session.command.entry().value() == entry)
@@ -367,22 +367,26 @@ impl NativeTestSession {
         NativeRuntimeStatus::SUCCESS
     }
 
-    fn read() -> Result<Self, ()> {
-        let command = read_host_command(&mut io::stdin().lock()).map_err(|_| ())?;
+    fn read() -> Self {
+        let command = match read_host_command(&mut io::stdin().lock()) {
+            Ok(command) => command,
+            Err(error) => exit_after_protocol_failure(TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, &error),
+        };
+
         let command_cancellation = Arc::new(CommandCancellation::new());
 
         CommandCancellation::listen(command_cancellation.clone());
 
         let output = match command.capture() {
             TestCapturePolicy::Captured(limits) => RunOutputContext::captured(
-                usize::try_from(limits.per_stream_byte_limit()).map_err(|_| ())?,
-                usize::try_from(limits.invocation_byte_limit()).map_err(|_| ())?,
+                usize::try_from(limits.per_stream_byte_limit()).unwrap_or(usize::MAX),
+                usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
             ),
             TestCapturePolicy::Inherited => RunOutputContext::inherited(),
             TestCapturePolicy::Discarded => RunOutputContext::discarded(),
         };
 
-        Ok(Self {
+        Self {
             command,
             command_cancellation,
             output,
@@ -391,7 +395,7 @@ impl NativeTestSession {
             capture_failed: false,
             cancellation: None,
             timer: None,
-        })
+        }
     }
 
     fn cancellation_outcome(&self) -> TestOutcome {
@@ -446,8 +450,18 @@ impl NativeTestSession {
         let path = std::env::var_os(RESULT_PATH_VARIABLE).ok_or(io::ErrorKind::NotFound)?;
         let mut file = File::create(path)?;
 
-        write_host_result(&mut file, &result).map_err(|_| io::ErrorKind::InvalidData.into())
+        if let Err(error) = write_host_result(&mut file, &result) {
+            exit_after_protocol_failure(TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE, &error);
+        }
+
+        Ok(())
     }
+}
+
+/// Ends the host with the status that names the failed protocol step. The status is the host's only channel to the
+/// runner here, so the protocol error's own detail does not reach the runner.
+fn exit_after_protocol_failure(status: i32, _error: &bray_test_protocol::TestProtocolError) -> ! {
+    std::process::exit(status)
 }
 
 impl CommandCancellation {

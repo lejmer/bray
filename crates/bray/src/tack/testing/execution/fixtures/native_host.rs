@@ -71,5 +71,14 @@ fn main() {
         }
     }
 
+    // These match the test protocol's exit statuses for an unreadable command and an unwritable result.
+    if mode == "command_unreadable" {
+        std::process::exit(121);
+    }
+
+    if mode == "result_unwritable" {
+        std::process::exit(122);
+    }
+
     std::process::exit(if mode == "missing" || mode == "malformed" || mode == "record" { 0 } else { 37 });
 }

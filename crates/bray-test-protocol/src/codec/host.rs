@@ -458,6 +458,8 @@ fn encode_infrastructure_failure(encoder: &mut Encoder, failure: TestInfrastruct
         TestInfrastructureFailureKind::TimeoutIdentityExhausted => 12,
         TestInfrastructureFailureKind::TimeoutClosed => 13,
         TestInfrastructureFailureKind::TimeoutClock(_) => 14,
+        TestInfrastructureFailureKind::HostCommandUnreadable => 15,
+        TestInfrastructureFailureKind::HostResultUnwritable => 16,
     });
 
     if let TestInfrastructureFailureKind::TimeoutClock(status) = failure.kind() {
@@ -506,6 +508,8 @@ fn decode_infrastructure_failure(decoder: &mut Decoder<'_>) -> Result<TestInfras
             decoder.u32()?,
             decoder.u64()?.cast_signed(),
         )),
+        15 => TestInfrastructureFailureKind::HostCommandUnreadable,
+        16 => TestInfrastructureFailureKind::HostResultUnwritable,
         _ => return Err(TestProtocolError::Malformed),
     };
 

@@ -672,6 +672,8 @@ const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static
         TestInfrastructureFailureKind::MissingOutcome => "missing_outcome",
         TestInfrastructureFailureKind::Cleanup => "cleanup",
         TestInfrastructureFailureKind::ForcedTermination => "forced_termination",
+        TestInfrastructureFailureKind::HostCommandUnreadable => "host_command_unreadable",
+        TestInfrastructureFailureKind::HostResultUnwritable => "host_result_unwritable",
         TestInfrastructureFailureKind::TimeoutRuntime => "timeout_runtime",
         TestInfrastructureFailureKind::TimeoutCallbackResources => "timeout_callback_resources",
         TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "timeout_deadline_overflow",

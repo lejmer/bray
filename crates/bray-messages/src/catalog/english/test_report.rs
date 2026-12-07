@@ -135,6 +135,19 @@ pub(crate) fn infrastructure_failure(
         TestInfrastructureFailureKind::TimeoutStorage => "pending timeout storage is unavailable",
         TestInfrastructureFailureKind::TimeoutIdentityExhausted => "pending timeout identities are exhausted",
         TestInfrastructureFailureKind::TimeoutClosed => "timeout admission is closed",
+        TestInfrastructureFailureKind::HostCommandUnreadable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not read its command, \
+                 so the runner and the host disagree on the test protocol",
+                bray_test_protocol::TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE
+            ));
+        }
+        TestInfrastructureFailureKind::HostResultUnwritable => {
+            return Some(format!(
+                "Test {identity}: the test host exited with status {}, which means it could not write its result",
+                bray_test_protocol::TEST_HOST_RESULT_UNWRITABLE_EXIT_CODE
+            ));
+        }
         TestInfrastructureFailureKind::TimeoutClock(status) => {
             return Some(format!(
                 "Test {identity}: timeout clock failed (category {}, native code {})",
