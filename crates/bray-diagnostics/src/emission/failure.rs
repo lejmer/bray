@@ -101,6 +101,7 @@ pub enum DiagnosticPackageInterfaceFailure {
     InvalidCompilationCause {
         reason: &'static str,
         context: Box<[crate::DiagnosticFailureField]>,
+        facts: Box<[crate::DiagnosticFailureFact]>,
     },
     SemanticValueStoreCreate,
     SemanticValue(DiagnosticSemanticValueFailure),
@@ -255,6 +256,7 @@ pub struct DiagnosticSemanticQueryFailure {
     category: &'static str,
     reason: &'static str,
     context: Box<[crate::DiagnosticFailureField]>,
+    facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticSemanticQueryFailure {
@@ -264,7 +266,12 @@ impl DiagnosticSemanticQueryFailure {
         reason: &'static str,
         context: impl Into<Box<[crate::DiagnosticFailureField]>>,
     ) -> Self {
-        Self { category, reason, context: context.into() }
+        Self {
+            category,
+            reason,
+            context: context.into(),
+            facts: Box::new([]),
+        }
     }
 
     /// Returns the stable semantic-query domain category.
@@ -285,6 +292,19 @@ impl DiagnosticSemanticQueryFailure {
     /// Returns this failure's stable machine-readable name.
     pub const fn as_str(&self) -> &'static str {
         self.reason
+    }
+
+    /// Adds the values that the failure message presents.
+    #[must_use]
+    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
+        self.facts = facts.into();
+
+        self
+    }
+
+    /// Returns the values that the failure message presents.
+    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
+        &self.facts
     }
 }
 

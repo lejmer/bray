@@ -5,12 +5,17 @@ use crate::DiagnosticEmissionEvaluationFailure;
 pub struct DiagnosticInspectionFailureDetail {
     reason: &'static str,
     context: Box<[crate::DiagnosticFailureField]>,
+    facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticInspectionFailureDetail {
     /// Creates one exact inspection failure and its typed machine context.
     pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
-        Self { reason, context: context.into() }
+        Self {
+            reason,
+            context: context.into(),
+            facts: Box::new([]),
+        }
     }
 
     /// Returns the stable machine key for the exact failure.
@@ -21,6 +26,19 @@ impl DiagnosticInspectionFailureDetail {
     /// Returns the typed context retained from the leaf failure.
     pub const fn context(&self) -> &[crate::DiagnosticFailureField] {
         &self.context
+    }
+
+    /// Adds the values that the failure message presents.
+    #[must_use]
+    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
+        self.facts = facts.into();
+
+        self
+    }
+
+    /// Returns the values that the failure message presents.
+    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
+        &self.facts
     }
 }
 

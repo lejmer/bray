@@ -97,7 +97,13 @@ pub(super) fn package_interface_failure_context(
     use bray_diagnostics::DiagnosticPackageInterfaceFailure as Failure;
 
     match failure {
-        Failure::InvalidCompilationCause { context, .. } => diagnostic_failure_context(context),
+        Failure::InvalidCompilationCause { context, facts, .. } => {
+            let mut fields = diagnostic_failure_context(context);
+
+            fields.extend(diagnostic_failure_facts(facts));
+
+            fields
+        }
         Failure::SemanticValueStoreCreate => Vec::new(),
         Failure::SemanticValue(failure) => semantic_value_failure_context(*failure),
         Failure::RecoveredPublicSymbol(kind) => vec![text_field("symbol_kind", kind.as_str())],
@@ -143,6 +149,7 @@ pub(super) fn evaluation_failure_context(
             let mut context = vec![text_field("category", failure.category())];
 
             context.extend(diagnostic_failure_context(failure.context()));
+            context.extend(diagnostic_failure_facts(failure.facts()));
 
             context
         }
@@ -251,6 +258,40 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
             };
 
             field(diagnostic_field.name(), value)
+        })
+        .collect()
+}
+
+/// Serializes the values that a failure message presents, under their stable names.
+pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
+    facts: &[bray_diagnostics::DiagnosticFailureFact],
+) -> Vec<DiagnosticEmissionFieldJson> {
+    use bray_diagnostics::DiagnosticFailureFact as Fact;
+
+    facts
+        .iter()
+        .map(|fact| {
+            let value = match fact {
+                Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
+                Fact::RequestedCount(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
+                    DiagnosticEmissionFieldValueJson::Natural(value.to_string())
+                }
+                Fact::RequestedProduct(name) | Fact::LoadedPackage(name) => {
+                    DiagnosticEmissionFieldValueJson::Text(name.into())
+                }
+                Fact::LoadedProductKind(kind) => DiagnosticEmissionFieldValueJson::Text(kind.as_str().to_owned()),
+                Fact::ExpectedVariadic(value)
+                | Fact::ActualVariadic(value)
+                | Fact::ExpectedPanicReportContext(value)
+                | Fact::ActualPanicReportContext(value) => DiagnosticEmissionFieldValueJson::Boolean(*value),
+                Fact::ExpectedParameters(values) | Fact::ActualParameters(values) => {
+                    DiagnosticEmissionFieldValueJson::IdentityList(
+                        values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
+                    )
+                }
+            };
+
+            field(fact.key(), value)
         })
         .collect()
 }

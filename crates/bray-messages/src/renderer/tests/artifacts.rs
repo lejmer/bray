@@ -357,8 +357,7 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
 #[test]
 fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context() {
     use bray_diagnostics::{
-        DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureDetail,
-        DiagnosticNativeProductFailureKind,
+        DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
     };
 
     for (reason, expected) in [
@@ -368,17 +367,10 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             "does not satisfy its entry contract",
         ),
     ] {
-        let detail = DiagnosticNativeProductFailureDetail::new(
-            reason,
-            [
-                DiagnosticFailureField::new(
-                    "role",
-                    DiagnosticFailureValue::Name(crate::test_support::name("scheduler_admission")),
-                ),
-                DiagnosticFailureField::new("expected_panic_report_context", DiagnosticFailureValue::Boolean(false)),
-                DiagnosticFailureField::new("actual_panic_report_context", DiagnosticFailureValue::Boolean(true)),
-            ],
-        );
+        let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_facts([
+            DiagnosticFailureFact::ExpectedPanicReportContext(false),
+            DiagnosticFailureFact::ActualPanicReportContext(true),
+        ]);
 
         let diagnostic = Diagnostic::new(
             DiagnosticId::new(0),
@@ -398,8 +390,6 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
         assert!(rendered.message().contains(expected));
-
-        assert!(rendered.message().contains("runtime role: scheduler_admission"));
 
         assert!(rendered.message().contains("expected panic report context: false"));
 

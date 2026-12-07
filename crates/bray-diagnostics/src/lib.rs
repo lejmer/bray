@@ -77,10 +77,10 @@ pub use emission::{
     DiagnosticBindingFailure, DiagnosticEmissionArtifact, DiagnosticEmissionCodegenFailure,
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
-    DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignQueryFailure,
-    DiagnosticHostEnvironmentVariable, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
-    DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure, DiagnosticSemanticValueFailure,
-    DiagnosticUnsupportedEmissionReason,
+    DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
+    DiagnosticForeignQueryFailure, DiagnosticHostEnvironmentVariable, DiagnosticLlvmToolRole,
+    DiagnosticPackageInterfaceFailure, DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure,
+    DiagnosticSemanticValueFailure, DiagnosticUnsupportedEmissionReason,
 };
 pub use id::DiagnosticId;
 pub use inspection::{

@@ -157,7 +157,7 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
 
     match failure {
         Failure::Unavailable => "package-interface output was requested without export configuration".to_owned(),
-        Failure::InvalidCompilationCause { reason, context } => {
+        Failure::InvalidCompilationCause { reason, facts, .. } => {
             let message = match *reason {
                 "invalid_compilation_capacity" => {
                     "the library interface exceeds a supported declaration or expression limit"
@@ -180,7 +180,7 @@ fn format_english_package_interface_failure(failure: &bray_diagnostics::Diagnost
                 _ => "the requested library identity or product does not match the selected compilation",
             };
 
-            super::super::native::format_failure_detail(message, context)
+            super::super::native::format_failure_detail(message, facts)
         }
         Failure::SemanticValueStoreCreate => format_english_package_interface_store_create(),
         Failure::SemanticValue(failure) => format_english_package_interface_semantic_value(*failure),

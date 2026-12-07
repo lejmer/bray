@@ -17,5 +17,5 @@ pub(super) fn format_english_product_query_failure(
         _ => "an exported declaration could not be represented for this product",
     };
 
-    super::artifact::format_failure_detail(message, failure.context())
+    super::artifact::format_failure_detail(message, failure.facts())
 }

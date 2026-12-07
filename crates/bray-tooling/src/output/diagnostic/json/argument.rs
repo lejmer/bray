@@ -5,7 +5,7 @@ use bray_diagnostics::{
 use serde::Serialize;
 
 use super::emission::{
-    DiagnosticEmissionFieldJson, diagnostic_failure_context, fact_runtime_failure_context,
+    DiagnosticEmissionFieldJson, diagnostic_failure_context, diagnostic_failure_facts, fact_runtime_failure_context,
     foreign_query_failure_context, native_link_input_failure_context, product_query_failure_context,
     semantic_value_failure_context, text_field,
 };
@@ -378,6 +378,7 @@ impl DiagnosticNativeProductFailureJson {
                 let mut context = vec![text_field("category", failure.category())];
 
                 context.extend(diagnostic_failure_context(failure.context()));
+                context.extend(diagnostic_failure_facts(failure.facts()));
 
                 context
             }
@@ -403,7 +404,13 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
             | NativeFailureKind::CodegenLayoutOverflow(detail)
-            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => diagnostic_failure_context(detail.context()),
+            | NativeFailureKind::CodegenInvalidAbiMapping(Some(detail)) => {
+                let mut context = diagnostic_failure_context(detail.context());
+
+                context.extend(diagnostic_failure_facts(detail.facts()));
+
+                context
+            }
             NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
                 diagnostic_failure_context(&[
                     bray_diagnostics::DiagnosticFailureField::new(

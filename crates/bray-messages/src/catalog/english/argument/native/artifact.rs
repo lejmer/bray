@@ -25,7 +25,7 @@ pub(crate) fn format_english_emission_evaluation_failure(
     let message = match failure {
         Failure::Cancelled => "evaluation was cancelled",
         Failure::Cycle(_) => "evaluation encountered a dependency cycle",
-        Failure::Runtime(failure) => return format_english_fact_runtime_failure(failure),
+        Failure::Runtime(_) => FACT_RUNTIME_FAILURE,
         Failure::SemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during evaluation"
         }
@@ -54,7 +54,7 @@ fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticS
         _ => "this construct exceeds the compiler's declaration or expression limits",
     };
 
-    format_failure_detail(message, failure.context())
+    format_failure_detail(message, failure.facts())
 }
 
 pub(crate) fn format_english_native_product_failure(
@@ -73,7 +73,7 @@ pub(crate) fn format_english_native_product_failure(
         }
         Kind::EvaluationCancelled => "product construction was cancelled",
         Kind::EvaluationCycle(_) => "evaluation encountered a dependency cycle",
-        Kind::EvaluationRuntime(failure) => return format_english_fact_runtime_failure(failure),
+        Kind::EvaluationRuntime(_) => FACT_RUNTIME_FAILURE,
         Kind::EvaluationSemanticValueStoreCreate => {
             "process-local semantic-value store identity capacity was exhausted during product construction"
         }
@@ -142,8 +142,6 @@ pub(crate) fn format_english_native_product_failure(
 }
 
 fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail) -> String {
-    use bray_diagnostics::DiagnosticFailureValue as Value;
-
     let message = match detail.reason() {
         "codegen_invalid_runtime_role_source_binding" => {
             "a runtime role source signature does not match the required native ABI"
@@ -154,41 +152,10 @@ fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativePr
         _ => "a callable ABI mapping is invalid",
     };
 
-    let mut output = message.to_owned();
-
-    for field in detail.context() {
-        let label = match field.name() {
-            "role" => "runtime role",
-            "expected_abi" => "expected ABI",
-            "actual_abi" => "actual ABI",
-            "expected_variadic" => "expected variadic signature",
-            "actual_variadic" => "actual variadic signature",
-            "expected_panic_report_context" => "expected panic report context",
-            "actual_panic_report_context" => "actual panic report context",
-            "expected_parameters" => "expected parameter count",
-            "actual_parameters" => "actual parameter count",
-            _ => continue,
-        };
-
-        let value = match field.value() {
-            Value::Name(value) => value.to_string(),
-            Value::Boolean(value) => value.to_string(),
-            Value::IdentityList(values) => values.len().to_string(),
-            _ => continue,
-        };
-
-        output.push_str(". ");
-        output.push_str(label);
-        output.push_str(": ");
-        output.push_str(&value);
-    }
-
-    output
+    format_failure_detail(message, detail.facts())
 }
 
-fn format_english_fact_runtime_failure(failure: &bray_diagnostics::DiagnosticFactRuntimeFailure) -> String {
-    format_failure_detail("this compilation exceeds a compiler resource limit", failure.context())
-}
+const FACT_RUNTIME_FAILURE: &str = "this compilation exceeds a compiler resource limit";
 
 pub(crate) fn format_english_runtime_artifact_problem(
     problem: &bray_diagnostics::DiagnosticRuntimeArtifactProblem,
@@ -277,10 +244,7 @@ fn format_english_binding_failure(failure: &bray_diagnostics::DiagnosticBindingF
         return format_english_semantic_value_failure(cause);
     }
 
-    format_failure_detail(
-        "this declaration exceeds the compiler's expression or local binding limits",
-        failure.context(),
-    )
+    "this declaration exceeds the compiler's expression or local binding limits".to_owned()
 }
 
 pub(super) fn format_english_semantic_value_failure(
@@ -303,35 +267,30 @@ pub(crate) const fn format_english_semantic_value_failure_detail(
 
 pub(in crate::catalog::english::argument) fn format_failure_detail(
     message: &str,
-    fields: &[bray_diagnostics::DiagnosticFailureField],
+    facts: &[bray_diagnostics::DiagnosticFailureFact],
 ) -> String {
+    use bray_diagnostics::DiagnosticFailureFact as Fact;
+
     let mut output = message.to_owned();
 
-    for field in fields {
-        let label = match field.name() {
-            "report" => "host report",
-            "index" | "value" | "actual" | "capacity_actual" => "requested count",
-            "maximum" => "supported limit",
-            "source_byte_count" => "source bytes",
-            "requested_product" => "requested product",
-            "compilation_package" => "loaded package",
-            "compilation_product_kind" => "loaded product kind",
-            "backend" => "backend",
-            "runtime_role" => "runtime role",
-            "platform_role" => "platform role",
-            "first_role" => "first role",
-            "duplicate_role" => "duplicate role",
-            _ => continue,
-        };
-
-        let value = match field.value() {
-            bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
-            bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
-            bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
-            bray_diagnostics::DiagnosticFailureValue::Foreign(value) => {
-                super::super::source::format_english_foreign_text(value)
-            }
-            _ => continue,
+    for fact in facts {
+        let (label, value) = match fact {
+            Fact::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
+            Fact::RequestedCount(count) => ("requested count", count.to_string()),
+            Fact::SupportedLimit(limit) => ("supported limit", limit.to_string()),
+            Fact::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
+            Fact::RequestedProduct(product) => ("requested product", product.to_string()),
+            Fact::LoadedPackage(package) => ("loaded package", package.to_string()),
+            Fact::LoadedProductKind(kind) => (
+                "loaded product kind",
+                super::super::emission::format_english_product_kind(*kind).to_owned(),
+            ),
+            Fact::ExpectedVariadic(variadic) => ("expected variadic signature", variadic.to_string()),
+            Fact::ActualVariadic(variadic) => ("actual variadic signature", variadic.to_string()),
+            Fact::ExpectedPanicReportContext(context) => ("expected panic report context", context.to_string()),
+            Fact::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
+            Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
+            Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
         };
 
         output.push_str(". ");
@@ -365,19 +324,21 @@ pub(in crate::catalog::english::argument) fn format_codegen_failure_detail(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
+    use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue};
 
     #[test]
     fn capacity_rendering_retains_the_count_without_internal_identities() {
-        let message =
-            super::format_english_semantic_query_failure(&bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+        let message = super::format_english_semantic_query_failure(
+            &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
                 "semantic_query_capacity",
                 "symbol_capacity_exceeded",
-                [
-                    DiagnosticFailureField::new("value", DiagnosticFailureValue::Natural(4294967296)),
-                    DiagnosticFailureField::new("symbol", DiagnosticFailureValue::Identity([7; 32])),
-                ],
-            ));
+                [DiagnosticFailureField::new(
+                    "symbol",
+                    DiagnosticFailureValue::Identity([7; 32]),
+                )],
+            )
+            .with_facts([DiagnosticFailureFact::RequestedCount(4294967296)]),
+        );
 
         assert!(message.contains("declaration count"));
         assert!(message.contains("4294967296"));

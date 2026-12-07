@@ -57,12 +57,17 @@ pub enum DiagnosticProductKind {
 pub struct DiagnosticNativeProductFailureDetail {
     reason: &'static str,
     context: Box<[crate::DiagnosticFailureField]>,
+    facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticNativeProductFailureDetail {
     /// Creates one exact failure detail from its stable leaf reason and typed context.
     pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
-        Self { reason, context: context.into() }
+        Self {
+            reason,
+            context: context.into(),
+            facts: Box::new([]),
+        }
     }
 
     /// Returns the stable leaf reason.
@@ -73,6 +78,19 @@ impl DiagnosticNativeProductFailureDetail {
     /// Returns the complete typed leaf context.
     pub const fn context(&self) -> &[crate::DiagnosticFailureField] {
         &self.context
+    }
+
+    /// Adds the values that the failure message presents.
+    #[must_use]
+    pub fn with_facts(mut self, facts: impl Into<Box<[crate::DiagnosticFailureFact]>>) -> Self {
+        self.facts = facts.into();
+
+        self
+    }
+
+    /// Returns the values that the failure message presents.
+    pub const fn facts(&self) -> &[crate::DiagnosticFailureFact] {
+        &self.facts
     }
 }
 
