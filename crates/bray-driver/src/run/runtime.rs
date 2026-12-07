@@ -48,7 +48,7 @@ fn resolve_runtime(
     let metadata = match selection {
         DriverRuntimeSelection::Artifact(path) => path.clone(),
         DriverRuntimeSelection::Profile(profile) => {
-            let Some(path) = runtime_profile_metadata(target, profile) else {
+            let Some(path) = runtime_profile_metadata(target, profile)? else {
                 return Err(DiagnosticBag::single(unsupported_product_diagnostic()));
             };
 
@@ -238,10 +238,21 @@ const fn build_problem(error: RuntimeArtifactBuildError) -> DiagnosticRuntimeArt
     }
 }
 
-fn runtime_profile_metadata(target: &SelectedTarget, profile: &DriverRuntimeProfile) -> Option<PathBuf> {
-    let executable = env::current_exe().ok()?;
+fn runtime_profile_metadata(
+    target: &SelectedTarget,
+    profile: &DriverRuntimeProfile,
+) -> Result<Option<PathBuf>, DiagnosticBag> {
+    let executable = env::current_exe().map_err(|error| {
+        DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::CurrentExecutable {
+                operation: DiagnosticProjectOperation::ToolchainExecutable,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )
+    })?;
 
-    executable
+    let metadata = executable
         .ancestors()
         .map(|ancestor| {
             ancestor
@@ -250,7 +261,9 @@ fn runtime_profile_metadata(target: &SelectedTarget, profile: &DriverRuntimeProf
                 .join(profile.as_str())
                 .join("bray-runtime.brayrt")
         })
-        .find(|path| path.is_file())
+        .find(|path| path.is_file());
+
+    Ok(metadata)
 }
 
 fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> DiagnosticRuntimeAbiVersion {

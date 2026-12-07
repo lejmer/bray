@@ -320,24 +320,26 @@ fn cleanup_child(child: &mut NativeChildProcess) {
     let _ = child.wait();
 }
 
-fn tool_path(tool: Tool) -> OsString {
+fn tool_path(tool: Tool) -> Result<OsString, ToolIdentityError> {
     if let Some(path) = std::env::var_os(tool.environment_variable()) {
-        return path;
+        return Ok(path);
     }
 
-    let sibling = std::env::current_exe()
-        .ok()
-        .and_then(|executable| executable.parent().map(Path::to_path_buf))
+    let executable = std::env::current_exe()
+        .map_err(|error| ToolIdentityError { path: PathBuf::from(tool.executable_name()), error })?;
+
+    let sibling = executable
+        .parent()
         .map(|directory| directory.join(executable_file_name(tool.executable_name())));
 
     match sibling {
-        Some(path) if path.is_file() => path.into_os_string(),
-        _ => OsString::from(tool.executable_name()),
+        Some(path) if path.is_file() => Ok(path.into_os_string()),
+        _ => Ok(OsString::from(tool.executable_name())),
     }
 }
 
 fn resolved_tool_path(tool: Tool, working_directory: &Path) -> Result<PathBuf, ToolIdentityError> {
-    let selected = PathBuf::from(tool_path(tool));
+    let selected = PathBuf::from(tool_path(tool)?);
     let search = std::env::var_os("PATH").unwrap_or_default();
 
     resolved_tool_path_from_selection(selected, &search, working_directory)
@@ -375,7 +377,7 @@ fn resolved_tool_path_from_selection(
 
     let current_directory = cfg!(windows).then(|| working_directory.join(&file_name));
 
-    let resolved = current_directory
+    let candidates = current_directory
         .into_iter()
         .chain(std::env::split_paths(search).map(|directory| {
             let directory = if directory.is_absolute() {
@@ -385,8 +387,17 @@ fn resolved_tool_path_from_selection(
             };
 
             directory.join(&file_name)
-        }))
-        .find(|candidate| is_executable_file(candidate));
+        }));
+
+    let mut resolved = None;
+
+    for candidate in candidates {
+        if is_executable_file(&candidate)? {
+            resolved = Some(candidate);
+
+            break;
+        }
+    }
 
     let Some(resolved) = resolved else {
         return Err(ToolIdentityError {
@@ -398,21 +409,24 @@ fn resolved_tool_path_from_selection(
     std::fs::canonicalize(&resolved).map_err(|error| ToolIdentityError { path: resolved, error })
 }
 
-fn is_executable_file(path: &Path) -> bool {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return false;
+/// Returns whether `path` names an executable file, and reports a candidate that exists but cannot be inspected.
+fn is_executable_file(path: &Path) -> Result<bool, ToolIdentityError> {
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(ToolIdentityError { path: path.to_path_buf(), error }),
     };
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
 
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+        Ok(metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
     }
 
     #[cfg(not(unix))]
     {
-        metadata.is_file()
+        Ok(metadata.is_file())
     }
 }
 
