@@ -1,6 +1,6 @@
 use bray_compiler_known::RepresentationRole;
 
-use super::check::AbiField;
+use super::shape::AbiField;
 
 pub(super) const DATE_TIME_FIELDS: &[AbiField] = &[
     AbiField::Scalar(RepresentationRole::ScalarI32),

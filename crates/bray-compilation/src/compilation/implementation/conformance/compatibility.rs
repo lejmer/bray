@@ -1,5 +1,7 @@
+mod callable;
 mod check;
 mod constraint;
+mod contract;
 mod mismatch;
 mod types;
 
