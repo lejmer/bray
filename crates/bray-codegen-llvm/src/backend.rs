@@ -200,6 +200,8 @@ impl LlvmCodeGenerator {
         verify_generated_module(&module, request.target(), "after optimization");
 
         let mut contributions = Vec::new();
+        let mut diagnostics = DiagnosticBag::new();
+        let mut warned = std::collections::BTreeSet::new();
 
         for entry in request.artifacts().entries() {
             if request.cancellation().is_cancelled() {
@@ -224,7 +226,15 @@ impl LlvmCodeGenerator {
 
             let (content, native_unit) = match serialized {
                 Ok(content) => content,
-                Err(_) if entry.requirement() == BackendArtifactRequirement::Optional => {
+                // The build continues without an optional artifact, and the warning tells the user it is missing.
+                Err(failure) if entry.requirement() == BackendArtifactRequirement::Optional => {
+                    // Entries of one kind share one serialization, so its failure is reported once.
+                    if warned.insert(kind) {
+                        let warning = bray_codegen::optional_artifact_failure_diagnostic(request, &failure);
+
+                        diagnostics = diagnostics.merged(&DiagnosticBag::single(warning));
+                    }
+
                     continue;
                 }
                 Err(failure) => return Err(failure),
@@ -248,7 +258,7 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        Ok(CodegenOutcome::complete(contributions, DiagnosticBag::new()))
+        Ok(CodegenOutcome::complete(contributions, diagnostics))
     }
 
     fn serialize_artifact(
@@ -648,6 +658,36 @@ mod tests {
 
             assert_ne!(function.count_basic_blocks(), 0);
         }
+    }
+
+    #[test]
+    fn an_optional_artifact_that_fails_warns_and_generation_completes() {
+        let Ok(backend) = LlvmCodeGenerator::try_new() else {
+            panic!("LLVM backend constants must be valid");
+        };
+
+        // The backend cannot serialize an executable module, so the optional request fails.
+        let fixture = codegen_request_for_backend(backend.identity().clone())
+            .with_inspections(&[BackendArtifactKind::ExecutableModule]);
+
+        let outcome = backend.generate(fixture.request());
+
+        let Some(artifacts) = outcome.artifacts() else {
+            panic!("generation must complete without the optional artifact: {outcome:?}");
+        };
+
+        assert!(
+            artifacts
+                .iter()
+                .all(|contribution| contribution.id().kind() != BackendArtifactKind::ExecutableModule)
+        );
+
+        assert!(!artifacts.is_empty(), "the required artifacts are still produced");
+
+        let warning = bray_testing::single_diagnostic(outcome.diagnostics());
+
+        assert_eq!(warning.kind(), bray_diagnostics::DiagnosticKind::CodegenUnsupportedArtifact);
+        assert_eq!(warning.severity(), bray_diagnostics::SeverityKind::Warning);
     }
 
     #[test]
