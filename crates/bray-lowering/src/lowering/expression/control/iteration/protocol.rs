@@ -1,0 +1,446 @@
+use bray_bound_tree::{
+    BoundExecutionSite, BoundExpression, BoundExpressionId, IterationSourceMode, SelectedCall, SemanticSelection,
+    StorageAccessPurpose, StorageIdentity,
+};
+use bray_compiler_known::ImplementationHook;
+use bray_ir::{
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirStoreKind, MirTerminatorKind,
+};
+use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode};
+
+use super::super::super::super::LoweringError;
+use super::super::super::super::block::LoweredExpression;
+use super::super::super::super::lowerer::Lowerer;
+use super::range::is_range_iterate_hook;
+
+pub(super) struct Iteration {
+    pub(super) header: MirBlockId,
+    pub(super) item: MirBlockId,
+    pub(super) exhausted: MirBlockId,
+    pub(super) element: MirPlace,
+    pub(super) source: bray_ir::MirSourceAnchor,
+}
+
+impl Lowerer<'_> {
+    pub(in crate::lowering::expression) fn lower_iteration_call(
+        &mut self,
+        id: BoundExpressionId,
+        current: MirBlockId,
+        selection: &SelectedCall,
+    ) -> Result<Option<LoweredExpression>, LoweringError> {
+        match selection.implementation_hook() {
+            hook if is_range_iterate_hook(hook) => {
+                let receiver = selection.receiver().unwrap_or_else(|| {
+                    panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
+                });
+
+                let source = self.expression_source(id);
+
+                let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+
+                let Some(current) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
+
+                let operand = lowered.value.expect("range iteration retains its staged receiver");
+
+                let value = if matches!(receiver.mode(), ReceiverMode::Shared | ReceiverMode::Mutable) {
+                    MirOperand::Copy(self.staged_receiver_target(&operand, receiver.target_type()))
+                } else {
+                    operand
+                };
+
+                Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
+            }
+            Some(ImplementationHook::RangeNext) => self.lower_range_next_call(id, current, selection).map(Some),
+            Some(hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate)) => {
+                let receiver = selection.receiver().expect("selected generator iterate retains its receiver");
+
+                let (lowered, receiver_type) =
+                    self.lower_selected_receiver_input(id, receiver, current, &self.expression_source(id))?;
+
+                let Some(block) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
+
+                let value = lowered.value.expect("generator receiver produces a value");
+
+                let generator = match self.input.semantic_values().type_data(receiver_type) {
+                    bray_symbols::TypeData::Borrow { target, .. } => *target,
+                    bray_symbols::TypeData::Generator(_) => receiver_type,
+                    _ => panic!("generator iterate retains its generator receiver"),
+                };
+
+                let (block, value) =
+                    self.generator_cursor(id, block, value, generator, self.expression_type(id), hook)?;
+
+                Ok(Some(LoweredExpression::continuing(
+                    block,
+                    Some(value),
+                    self.expression_source(id),
+                )))
+            }
+            Some(hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext)) => {
+                let receiver = selection.receiver().expect("selected generator next retains its receiver");
+
+                let source = self.expression_source(id);
+
+                let (lowered, _) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+
+                let Some(current) = lowered.block else {
+                    return Ok(Some(lowered));
+                };
+
+                let operand = lowered.value.expect("generator next retains its staged receiver");
+                let cursor = self.staged_receiver_target(&operand, receiver.target_type());
+
+                self.generator_next(id, current, cursor, self.expression_type(id), hook)
+                    .map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    pub(super) fn begin_iteration(
+        &mut self,
+        id: BoundExpressionId,
+        source_expression: BoundExpressionId,
+        current: MirBlockId,
+    ) -> Result<Option<Iteration>, LoweringError> {
+        // Lowering mutates the MIR builder after consulting this immutable checked selection.
+        let selection = self.iteration_selection(id).clone();
+        let source = self.expression_source(id);
+
+        let direct_range_source = is_range_iterate_hook(
+            self.input
+                .available_compiler_known_symbols()
+                .symbol_implementation(selection.iterate().definition().symbol()),
+        );
+
+        let source_value = if direct_range_source {
+            self.lower_range_iteration_source(
+                BoundExecutionSite::Iterate(id),
+                source_expression,
+                selection.mode(),
+                current,
+            )?
+        } else {
+            self.lower_iteration_source(
+                BoundExecutionSite::Iterate(id),
+                source_expression,
+                selection.mode(),
+                selection.source_type(),
+                current,
+            )?
+        };
+
+        let Some(mut current) = source_value.block else {
+            return Ok(None);
+        };
+
+        let Some(source_operand) = source_value.value else {
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = source_expression
+            );
+        };
+
+        let iterate_hook = self
+            .input
+            .available_compiler_known_symbols()
+            .symbol_implementation(selection.iterate().definition().symbol());
+
+        let cursor_value = if direct_range_source {
+            source_operand
+        } else if let Some(
+            hook @ (ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate),
+        ) = iterate_hook
+        {
+            let (continuation, value) = self.generator_cursor(
+                id,
+                current,
+                source_operand,
+                selection.source_type(),
+                selection.cursor_type(),
+                hook,
+            )?;
+
+            current = continuation;
+
+            value
+        } else {
+            let (continuation, cursor_value) = self.push_checked_call(
+                BoundExecutionSite::Iterate(id),
+                current,
+                Self::retained_source(&source),
+                MirCall::protocol(
+                    MirCallTarget::Direct(MirCallableReference::new(selection.iterate(), CallableAbi::Bray)),
+                    bray_bound_tree::BoundCallResult::Immediate(selection.cursor_type()),
+                    [source_operand],
+                    [bray_bound_tree::SelectedImplementationWitness::new(
+                        selection.iterable_requirement(),
+                        selection.iterable_witness(),
+                    )],
+                ),
+                selection.cursor_type(),
+            )?;
+
+            current = continuation;
+
+            cursor_value
+        };
+
+        if self.terminate_noncompleting_invocation(BoundExecutionSite::Iterate(id), current, &source)? {
+            return Ok(None);
+        }
+
+        let cursor = self.iteration_place(
+            id,
+            StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(id)),
+            selection.cursor_type(),
+        )?;
+
+        let step_type = self
+            .input
+            .storage_plan()
+            .invocation_result(BoundExecutionSite::Next(id))
+            .and_then(|access| self.input.storage_plan().access(access))
+            .expect("checked next invocation owns its nullable result")
+            .reached_type();
+
+        let step =
+            self.iteration_place(id, StorageIdentity::InvocationResult(BoundExecutionSite::Next(id)), step_type)?;
+
+        let element = MirPlace::new(
+            step.storage(),
+            [MirProjection::new(
+                MirProjectionKind::NullableValue,
+                step_type,
+                selection.element_type(),
+            )],
+            selection.element_type(),
+        );
+
+        self.push_operation(
+            current,
+            Self::retained_source(&source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: Self::retained_place(&cursor),
+                value: cursor_value,
+            },
+            None,
+        )?;
+
+        let header = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        self.set_terminator(
+            current,
+            Self::retained_source(&source),
+            MirTerminatorKind::Goto(MirEdge::new(header, [])),
+        )?;
+
+        let (completed, next_value) = self.next_iteration_value(id, header, &cursor, &selection, step_type)?;
+
+        if self.terminate_noncompleting_invocation(BoundExecutionSite::Next(id), completed, &source)? {
+            return Ok(None);
+        }
+
+        let item = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let exhausted = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        self.push_operation(
+            completed,
+            Self::retained_source(&source),
+            MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: Self::retained_place(&step),
+                value: next_value,
+            },
+            None,
+        )?;
+
+        self.set_terminator(
+            completed,
+            Self::retained_source(&source),
+            MirTerminatorKind::PatternBranch {
+                subject: MirOperand::Copy(step),
+                predicate: MirPatternPredicate::NullablePresent,
+                matched: MirEdge::new(item, []),
+                unmatched: MirEdge::new(exhausted, []),
+            },
+        )?;
+
+        Ok(Some(Iteration { header, item, exhausted, element, source }))
+    }
+
+    fn next_iteration_value(
+        &mut self,
+        id: BoundExpressionId,
+        header: MirBlockId,
+        cursor: &MirPlace,
+        selection: &bray_bound_tree::SelectedIterationSource,
+        step_type: bray_symbols::TypeId,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let source = self.expression_source(id);
+
+        let (completed, next_value) = if self.is_range_type(selection.cursor_type()) {
+            let next = self.lower_range_next_from_cursor(
+                id,
+                header,
+                Self::retained_place(cursor),
+                selection.cursor_type(),
+                step_type,
+            )?;
+
+            (
+                next.block.expect("range next completes"),
+                next.value.expect("range next returns a nullable value"),
+            )
+        } else if let Some(hook @ (ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext)) =
+            self.input
+                .available_compiler_known_symbols()
+                .symbol_implementation(selection.next().definition().symbol())
+        {
+            let next = self.generator_next(id, header, Self::retained_place(cursor), step_type, hook)?;
+
+            (
+                next.block.expect("generator next completes"),
+                next.value.expect("generator next returns a nullable element"),
+            )
+        } else {
+            let receiver_type = self.input.semantic_values().intern_type(bray_symbols::TypeData::Borrow {
+                kind: BorrowKind::Mutable,
+                target: selection.cursor_type(),
+            })?;
+
+            let receiver = self.push_typed_value_operation(
+                id,
+                header,
+                Self::retained_source(&source),
+                MirOperationKind::Borrow {
+                    kind: BorrowKind::Mutable,
+                    place: Self::retained_place(cursor),
+                },
+                receiver_type,
+            )?;
+
+            self.push_checked_call(
+                BoundExecutionSite::Next(id),
+                header,
+                Self::retained_source(&source),
+                MirCall::protocol(
+                    MirCallTarget::Direct(MirCallableReference::new(selection.next(), CallableAbi::Bray)),
+                    bray_bound_tree::BoundCallResult::Immediate(step_type),
+                    [receiver],
+                    [bray_bound_tree::SelectedImplementationWitness::new(
+                        selection.iterator_requirement(),
+                        selection.iterator_witness(),
+                    )],
+                ),
+                step_type,
+            )?
+        };
+
+        Ok((completed, next_value))
+    }
+
+    fn lower_iteration_source(
+        &mut self,
+        invocation: BoundExecutionSite,
+        expression: BoundExpressionId,
+        mode: IterationSourceMode,
+        ty: bray_symbols::TypeId,
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let kind = match mode {
+            IterationSourceMode::Shared => Some(BorrowKind::Shared),
+            IterationSourceMode::Mutable => Some(BorrowKind::Mutable),
+            IterationSourceMode::Move => None,
+        };
+
+        let Some(kind) = kind else {
+            return self.lower_expression(expression, current);
+        };
+
+        let decision = self.storage_decision(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
+
+        self.lower_materialized_access_place_with(expression, decision.access(), current, |lowerer, current, place| {
+            let source = lowerer.expression_source(expression);
+
+            let ty = lowerer
+                .input
+                .semantic_values()
+                .intern_type(bray_symbols::TypeData::Borrow { kind, target: ty })?;
+
+            let commit = lowerer.push_operation(
+                current,
+                Self::retained_source(&source),
+                MirOperationKind::Borrow { kind, place },
+                Some(ty),
+            )?;
+
+            let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = expression
+                )
+            });
+
+            Ok(LoweredExpression::continuing(current, Some(value), source))
+        })
+    }
+
+    fn iteration_selection(&self, expression: BoundExpressionId) -> &bray_bound_tree::SelectedIterationSource {
+        self.input
+            .semantic_selections()
+            .expression(expression)
+            .and_then(|selection| match selection {
+                SemanticSelection::Iteration(iteration) => Some(iteration),
+                _ => None,
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = expression
+                )
+            })
+    }
+
+    fn iteration_place(
+        &mut self,
+        expression: BoundExpressionId,
+        identity: StorageIdentity,
+        ty: bray_symbols::TypeId,
+    ) -> Result<MirPlace, LoweringError> {
+        let (id, _) = self
+            .input
+            .storage_plan()
+            .identity_entries()
+            .find(|(_, candidate)| *candidate == identity)
+            .unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: MissingIterationStorage {value:?}",
+                    value = expression
+                )
+            });
+
+        let origin = self
+            .input
+            .unit()
+            .view()
+            .expression(expression)
+            .map(BoundExpression::origin)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression));
+
+        self.place_for_identity(id, ty, origin)
+    }
+}
