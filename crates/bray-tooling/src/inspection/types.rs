@@ -204,7 +204,7 @@ impl<'model> TypeFormatter<'model> {
 
                 let substitution = self.semantic_values.generic_substitution_data(*substitution);
 
-                let arguments = self.substitution_arguments(&substitution, depth)?;
+                let arguments = self.substitution_arguments(substitution, depth)?;
 
                 Ok(format_application(name, arguments))
             }
@@ -349,7 +349,7 @@ impl<'model> TypeFormatter<'model> {
 
         let substitution = self.semantic_values.generic_substitution_data(application.substitution());
 
-        let arguments = self.substitution_arguments(&substitution, depth)?;
+        let arguments = self.substitution_arguments(substitution, depth)?;
 
         Ok(format_application(name, arguments))
     }

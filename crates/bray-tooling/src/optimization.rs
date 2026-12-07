@@ -124,8 +124,7 @@ mod tests {
     use bray_base::Cancellation;
     use bray_codegen::{ArtifactContent, BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer};
     use bray_linker::{
-        ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, ExternalToolProcessBudget,
-        NativeExternalToolHost,
+        ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, NativeExternalToolHost,
     };
 
     use super::NativeBitcodeOptimizer;
