@@ -141,7 +141,18 @@ pub struct StorageValueTransition {
     pub source_row: Option<usize>,
     /// The guarded publications bound to this operation's actual destinations.
     pub outcome: StorageValueOutcome,
-    write_inputs: std::sync::Arc<[(SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)]>,
+    write_inputs: std::sync::Arc<[StorageWriteInput]>,
+}
+
+/// An admitted input descriptor that establishes an exact write.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StorageWriteInput {
+    /// The call input that supplies the descriptor.
+    pub input: SymbolOrdinal,
+    /// The selectors that reach the stored descriptor within the input.
+    pub projections: std::sync::Arc<[StorageProjection]>,
+    /// The evaluated address that the write reaches.
+    pub address: StorageTarget,
 }
 
 impl StorageValueTransition {
@@ -163,17 +174,14 @@ impl StorageValueTransition {
     }
 
     /// Retains the actual admitted descriptors that establish exact writes in this row.
-    pub fn with_write_inputs(
-        mut self,
-        inputs: impl IntoIterator<Item = (SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)>,
-    ) -> Self {
+    pub fn with_write_inputs(mut self, inputs: impl IntoIterator<Item = StorageWriteInput>) -> Self {
         self.write_inputs = bray_base::sorted_unique_shared_slice(inputs);
 
         self
     }
 
-    /// The input ordinals, stored descriptor selectors, and evaluated addresses behind exact writes.
-    pub fn write_inputs(&self) -> &[(SymbolOrdinal, std::sync::Arc<[StorageProjection]>, StorageTarget)] {
+    /// The admitted input descriptors behind exact writes.
+    pub fn write_inputs(&self) -> &[StorageWriteInput] {
         &self.write_inputs
     }
 }
