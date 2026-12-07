@@ -426,6 +426,10 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has unsupported text value",
         ),
         (
+            malformed(Cause::Unsupported { field: field(Field::CleanupEntryBlock) }),
+            "executable template has unsupported cleanup block as its entry block",
+        ),
+        (
             malformed(Cause::OrderingViolation {
                 field: field(Field::PanicSourceRange),
                 previous: 10,

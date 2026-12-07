@@ -24,7 +24,8 @@ define_executable_template_fields! {
     TargetContract => "Target compatibility digest.";
     UnitKind => "MIR unit category.";
     EntryBlock => "Entry block of the unit.";
-    EntryBlockKind => "Category of the entry block.";
+    CleanupEntryBlock => "Entry block that broadcasts cleanup, which no unit may enter through.";
+    LifecycleEntryBlock => "Entry block that resolves a lifecycle, which no unit may enter through.";
     BlockKind => "Block category.";
     BlockCount => "Number of blocks.";
     BlockParameter => "Value listed as a block parameter.";

@@ -95,16 +95,19 @@ pub fn decode_executable_template(
     decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
     for slot in (0_u32..).take(block_count) {
-        let raw_kind = read_u32(&mut decoder.reader, ExecutableTemplateField::BlockKind)?;
-        let kind = block_kind(raw_kind)?;
+        let kind = block_kind(read_u32(&mut decoder.reader, ExecutableTemplateField::BlockKind)?)?;
 
         // MIR enters every unit through an ordinary block.
-        if slot == entry_slot && kind != MirBlockKind::Ordinary {
-            return Err(malformed(InterfaceMalformedCause::ValueMismatch {
-                field: ExecutableTemplateField::EntryBlockKind.into(),
-                expected: u64::from(ORDINARY_BLOCK_TAG),
-                actual: u64::from(raw_kind),
-            }));
+        if slot == entry_slot {
+            let entry = match kind {
+                MirBlockKind::Ordinary => None,
+                MirBlockKind::CleanupBroadcast => Some(ExecutableTemplateField::CleanupEntryBlock),
+                MirBlockKind::LifecycleResolution => Some(ExecutableTemplateField::LifecycleEntryBlock),
+            };
+
+            if let Some(field) = entry {
+                return Err(malformed(InterfaceMalformedCause::Unsupported { field: field.into() }));
+            }
         }
 
         let parameter_slots = decoder.slots(ExecutableTemplateField::BlockParameter)?;
@@ -656,11 +659,9 @@ fn validate_block_record(record: &BlockRecord) -> Result<(), ExecutableTemplateD
     Ok(())
 }
 
-const ORDINARY_BLOCK_TAG: u32 = 0;
-
 fn block_kind(raw: u32) -> Result<MirBlockKind, ExecutableTemplateDecodeError> {
     match raw {
-        ORDINARY_BLOCK_TAG => Ok(MirBlockKind::Ordinary),
+        0 => Ok(MirBlockKind::Ordinary),
         1 => Ok(MirBlockKind::CleanupBroadcast),
         2 => Ok(MirBlockKind::LifecycleResolution),
         other => Err(unknown_tag(ExecutableTemplateField::BlockKind, other)),
@@ -1453,16 +1454,19 @@ mod tests {
 
     #[test]
     fn entry_block_must_be_ordinary() {
-        let payload = Payload::valid().with(|payload| payload.blocks[0].0 = 1);
+        let cases = [
+            (1, ExecutableTemplateField::CleanupEntryBlock),
+            (2, ExecutableTemplateField::LifecycleEntryBlock),
+        ];
 
-        assert_eq!(
-            payload.decode().map(|_| ()),
-            Err(template_error(InterfaceMalformedCause::ValueMismatch {
-                field: ExecutableTemplateField::EntryBlockKind.into(),
-                expected: 0,
-                actual: 1,
-            }))
-        );
+        for (kind, field) in cases {
+            let payload = Payload::valid().with(|payload| payload.blocks[0].0 = kind);
+
+            assert_eq!(
+                payload.decode().map(|_| ()),
+                Err(template_error(InterfaceMalformedCause::Unsupported { field: field.into() }))
+            );
+        }
     }
 
     #[test]

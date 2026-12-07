@@ -26,7 +26,8 @@ define_executable_template_fields! {
     TargetContract => "target_contract";
     UnitKind => "unit_kind";
     EntryBlock => "entry_block";
-    EntryBlockKind => "entry_block_kind";
+    CleanupEntryBlock => "cleanup_entry_block";
+    LifecycleEntryBlock => "lifecycle_entry_block";
     BlockKind => "block_kind";
     BlockCount => "block_count";
     BlockParameter => "block_parameter";
