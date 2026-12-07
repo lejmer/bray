@@ -13,7 +13,7 @@ mod proof;
 mod returned;
 mod transfers;
 
-pub(in crate::analysis) use carriers::portable_path as portable_carrier_path;
+pub(in crate::analysis) use carriers::{ReturnedCarrier, portable_path as portable_carrier_path};
 pub(in crate::analysis) use check::{CallAdmissionChecks, TrustedChecks};
 pub(in crate::analysis) use owned::{NormalReturn, OwnedReturnCondition};
 

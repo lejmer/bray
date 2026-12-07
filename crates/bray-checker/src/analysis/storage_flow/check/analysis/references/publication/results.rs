@@ -1,6 +1,8 @@
 use super::super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
-use crate::analysis::storage_flow::memory::{Origin, Place};
+use crate::ExecutionCondition;
+use crate::analysis::guarantee::{ExecutionState, ReturnedCarrier};
+use crate::analysis::storage_flow::memory::{Origin, Place, ReferenceExit};
 use crate::analysis::storage_flow::model::StorageFlowState;
 use crate::storage::dependency_projections;
 use bray_symbols::{ConstantBinaryOperation, ConstantTermData, ConstantUnaryOperation, DependencySubjectRoot};
@@ -14,7 +16,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         completed: &[&StorageFlowState],
         failures: &[(&StorageFlowState, bray_symbols::DependencyFailureKind)],
     ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateData, C::UpstreamError> {
-        let request = self.request;
         let mut guards = BTreeMap::new();
         let mut captured_values = Vec::new();
 
@@ -39,154 +40,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .collect::<BTreeSet<_>>();
 
         for (state, result, physical) in exits {
-            let execution = state.execution.as_ref().expect("reachable exit retains execution facts");
-
-            let value = match self.request.root() {
-                crate::CheckerUnitRoot::Expression(expression) => self.execution.value(execution, expression),
-                _ => self.execution.returned_value(execution),
-            };
-
-            self.results.merge_returns(&state.result_dependencies);
-
-            let returned = self.trusted.exit(self.execution, execution, &value, &state.written_inputs);
-            let report = state.completed_report();
-            let cell_changes = self.outcome_cell_changes(state);
-            let effects = state.effect_prefix.iter().cloned();
-
-            let report_payloads = physical.report_payloads(result).filter_map(|(slot, report, complete)| {
-                let path = dependency_projections(request, &slot.projections)?;
-
-                Some(bray_symbols::CapturedReportPayload {
-                    destination: DependencySubject::new(DependencySubjectRoot::Result, path),
-                    requirements: state
-                        .result_dependencies
-                        .closed_requirements(report.requirements.clone())
-                        .into(),
-                    complete,
-                })
-            });
-
-            let (stored_values, embedded) = self.stored_values(&physical)?;
-
-            let (written_values, written_references) = self.written_storage(&physical, &state.written_inputs)?;
-
-            let exit_references = self
-                .borrow_relations(&physical)?
-                .into_iter()
-                .chain(embedded)
-                .chain(written_references);
-
-            let stored_values = stored_values.into_iter().chain(written_values);
-
-            let inactive_payloads = physical
-                .absent_payloads()
-                .iter()
-                .filter_map(|absent| {
-                    let root = self.formal_root(absent.root)?;
-
-                    let path = dependency_projections(self.request, &absent.projections)?;
-
-                    Some(DependencySubject::new(root, path))
-                })
-                .chain(
-                    result_slots
-                        .iter()
-                        .filter_map(|slot| self.inactive_result_payload(slot, &value)),
-                )
-                .collect::<Vec<_>>();
-
-            let Some(crate::analysis::guarantee::NormalReturn { captured: outcome, carriers, transfers: ownership }) =
-                returned
-            else {
-                captured_values.push(
-                    bray_symbols::CapturedValueOutcome::new(None, [])
-                        .with_cell_changes(cell_changes)
-                        .with_report(report)
-                        .with_effects(effects)
-                        .with_storage(exit_references, stored_values)
-                        .with_inactive_payloads(inactive_payloads)
-                        .with_report_payloads(report_payloads),
-                );
-
-                continue;
-            };
-
-            let mut published = Vec::with_capacity(carriers.len());
-
-            for carrier in carriers {
-                let activity = self.execution.returned_path_activity(execution, &value, carrier.path());
-
-                if activity == Some(false) {
-                    continue;
-                }
-
-                let guard = if activity == Some(true) {
-                    None
-                } else if let Some(guard) = guards.get(carrier.path()) {
-                    *guard
-                } else {
-                    // Payload steps own their activity guards. A complete nullable
-                    // carrier can establish a protocol even when its value is absent.
-                    let guard = self.result_path_condition(carrier.path())?;
-
-                    guards.insert(carrier.path().to_vec(), guard);
-
-                    guard
-                };
-
-                let condition = if let Some(guard) = guard {
-                    // Both terms already retain their checked portable subjects.
-                    // Compose them directly rather than reconstructing local places.
-                    let values = self.request.semantic_values();
-
-                    let inactive = values
-                        .intern_constant_term(ConstantTermData::Unary {
-                            operation: ConstantUnaryOperation::LogicalNot,
-                            operand: guard,
-                        })
-                        .expect("a checked result guard belongs to this semantic store");
-
-                    values
-                        .intern_constant_term(ConstantTermData::Binary {
-                            operation: ConstantBinaryOperation::LogicalOr,
-                            left: inactive,
-                            right: carrier.guarantee(),
-                        })
-                        .expect("checked returned witness terms belong to this semantic store")
-                } else {
-                    carrier.guarantee()
-                };
-
-                let support = carrier.support().and_then(|support| {
-                    support
-                        .try_map(
-                            &mut (),
-                            |_, place| self.witness_owner_subject(place).ok_or(()),
-                            |_, term| Ok(*term),
-                        )
-                        .ok()
-                });
-
-                published.push(
-                    bray_symbols::DependencyWitnessCarrier::new(
-                        condition,
-                        crate::analysis::guarantee::portable_carrier_path(self.request, carrier.path()),
-                    )
-                    .with_support(support),
-                );
-            }
-
-            captured_values.push(
-                outcome
-                    .with_cell_changes(cell_changes)
-                    .with_report(report)
-                    .with_effects(effects)
-                    .with_ownership(self.owned_result(ownership)?)
-                    .with_carriers(published)
-                    .with_storage(exit_references, stored_values)
-                    .with_report_payloads(report_payloads)
-                    .with_inactive_payloads(inactive_payloads),
-            );
+            captured_values.push(self.exit_value_outcome(state, result, &physical, &result_slots, &mut guards)?);
         }
 
         diagnostics.add_range(std::mem::take(&mut self.trusted).finish(self.execution, &self.memory_decisions)?);
@@ -239,6 +93,175 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .with_normal_completion(normal)
             .with_captured_values(captured_values)
             .with_failure_outcomes(Some(failure_outcomes)))
+    }
+
+    /// The captured value outcome that one completed exit publishes for the body result.
+    fn exit_value_outcome(
+        &mut self,
+        state: &StorageFlowState,
+        result: bray_bound_tree::StorageIdentityId,
+        physical: &ReferenceExit<'_>,
+        result_slots: &BTreeSet<Place>,
+        guards: &mut BTreeMap<Vec<bray_bound_tree::StorageProjection>, Option<bray_symbols::ConstantTermId>>,
+    ) -> crate::CheckerQueryResult<bray_symbols::CapturedValueOutcome, C::UpstreamError> {
+        let request = self.request;
+
+        let execution = state.execution.as_ref().expect("reachable exit retains execution facts");
+
+        let value = match self.request.root() {
+            crate::CheckerUnitRoot::Expression(expression) => self.execution.value(execution, expression),
+            _ => self.execution.returned_value(execution),
+        };
+
+        self.results.merge_returns(&state.result_dependencies);
+
+        let returned = self.trusted.exit(self.execution, execution, &value, &state.written_inputs);
+        let report = state.completed_report();
+        let cell_changes = self.outcome_cell_changes(state);
+        let effects = state.effect_prefix.iter().cloned();
+
+        let report_payloads = physical.report_payloads(result).filter_map(|(slot, report, complete)| {
+            let path = dependency_projections(request, &slot.projections)?;
+
+            Some(bray_symbols::CapturedReportPayload {
+                destination: DependencySubject::new(DependencySubjectRoot::Result, path),
+                requirements: state
+                    .result_dependencies
+                    .closed_requirements(report.requirements.clone())
+                    .into(),
+                complete,
+            })
+        });
+
+        let (stored_values, embedded) = self.stored_values(physical)?;
+
+        let (written_values, written_references) = self.written_storage(physical, &state.written_inputs)?;
+
+        let exit_references = self
+            .borrow_relations(physical)?
+            .into_iter()
+            .chain(embedded)
+            .chain(written_references);
+
+        let stored_values = stored_values.into_iter().chain(written_values);
+
+        let inactive_payloads = physical
+            .absent_payloads()
+            .iter()
+            .filter_map(|absent| {
+                let root = self.formal_root(absent.root)?;
+
+                let path = dependency_projections(self.request, &absent.projections)?;
+
+                Some(DependencySubject::new(root, path))
+            })
+            .chain(
+                result_slots
+                    .iter()
+                    .filter_map(|slot| self.inactive_result_payload(slot, &value)),
+            )
+            .collect::<Vec<_>>();
+
+        let Some(crate::analysis::guarantee::NormalReturn { captured: outcome, carriers, transfers: ownership }) =
+            returned
+        else {
+            return Ok(bray_symbols::CapturedValueOutcome::new(None, [])
+                .with_cell_changes(cell_changes)
+                .with_report(report)
+                .with_effects(effects)
+                .with_storage(exit_references, stored_values)
+                .with_inactive_payloads(inactive_payloads)
+                .with_report_payloads(report_payloads));
+        };
+
+        let published = self.published_carriers(execution, &value, carriers, guards)?;
+
+        Ok(outcome
+            .with_cell_changes(cell_changes)
+            .with_report(report)
+            .with_effects(effects)
+            .with_ownership(self.owned_result(ownership)?)
+            .with_carriers(published)
+            .with_storage(exit_references, stored_values)
+            .with_report_payloads(report_payloads)
+            .with_inactive_payloads(inactive_payloads))
+    }
+
+    /// The returned witness carriers that stay active at this exit. A carrier that is only possibly active is
+    /// guarded by the condition of its result path.
+    fn published_carriers(
+        &mut self,
+        execution: &ExecutionState,
+        value: &ExecutionCondition,
+        carriers: BTreeSet<ReturnedCarrier>,
+        guards: &mut BTreeMap<Vec<bray_bound_tree::StorageProjection>, Option<bray_symbols::ConstantTermId>>,
+    ) -> crate::CheckerQueryResult<Vec<bray_symbols::DependencyWitnessCarrier>, C::UpstreamError> {
+        let mut published = Vec::with_capacity(carriers.len());
+
+        for carrier in carriers {
+            let activity = self.execution.returned_path_activity(execution, value, carrier.path());
+
+            if activity == Some(false) {
+                continue;
+            }
+
+            let guard = if activity == Some(true) {
+                None
+            } else if let Some(guard) = guards.get(carrier.path()) {
+                *guard
+            } else {
+                // Payload steps own their activity guards. A complete nullable
+                // carrier can establish a protocol even when its value is absent.
+                let guard = self.result_path_condition(carrier.path())?;
+
+                guards.insert(carrier.path().to_vec(), guard);
+
+                guard
+            };
+
+            let condition = if let Some(guard) = guard {
+                // Both terms already retain their checked portable subjects.
+                // Compose them directly rather than reconstructing local places.
+                let values = self.request.semantic_values();
+
+                let inactive = values
+                    .intern_constant_term(ConstantTermData::Unary {
+                        operation: ConstantUnaryOperation::LogicalNot,
+                        operand: guard,
+                    })
+                    .expect("a checked result guard belongs to this semantic store");
+
+                values
+                    .intern_constant_term(ConstantTermData::Binary {
+                        operation: ConstantBinaryOperation::LogicalOr,
+                        left: inactive,
+                        right: carrier.guarantee(),
+                    })
+                    .expect("checked returned witness terms belong to this semantic store")
+            } else {
+                carrier.guarantee()
+            };
+
+            let support = carrier.support().and_then(|support| {
+                support
+                    .try_map(
+                        &mut (),
+                        |_, place| self.witness_owner_subject(place).ok_or(()),
+                        |_, term| Ok(*term),
+                    )
+                    .ok()
+            });
+
+            published.push(
+                bray_symbols::DependencyWitnessCarrier::new(
+                    condition,
+                    crate::analysis::guarantee::portable_carrier_path(self.request, carrier.path()),
+                )
+                .with_support(support),
+            );
+        }
+
+        Ok(published)
     }
 
     /// Publishes each reachable failure with its report, effects and the result storage that it
