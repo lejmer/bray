@@ -22,6 +22,7 @@ define_executable_template_fields! {
     TargetContract => "target_contract", "Target compatibility digest.";
     UnitKind => "unit_kind", "MIR unit category.";
     EntryBlock => "entry_block", "Entry block of the unit.";
+    EntryBlockKind => "entry_block_kind", "Category of the entry block.";
     BlockKind => "block_kind", "Block category.";
     BlockParameter => "block_parameter", "Value listed as a block parameter.";
     BlockParameterOwner => "block_parameter_owner", "Block that defines a block-parameter value.";

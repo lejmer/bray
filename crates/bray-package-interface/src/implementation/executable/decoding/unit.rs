@@ -94,8 +94,19 @@ pub fn decode_executable_template(
 
     decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
-    for _ in 0..block_count {
-        let kind = decoder.block_kind()?;
+    for slot in (0_u32..).take(block_count) {
+        let raw_kind = read_u32(&mut decoder.reader)?;
+        let kind = block_kind(raw_kind)?;
+
+        // MIR enters every unit through an ordinary block.
+        if slot == entry_slot && kind != MirBlockKind::Ordinary {
+            return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                field: ExecutableTemplateField::EntryBlockKind.into(),
+                expected: u64::from(ORDINARY_BLOCK_TAG),
+                actual: u64::from(raw_kind),
+            }));
+        }
+
         let parameter_slots = decoder.slots()?;
         let operation_slots = decoder.slots()?;
 
@@ -632,6 +643,17 @@ fn validate_block_record(record: &BlockRecord) -> Result<(), ExecutableTemplateD
     Ok(())
 }
 
+const ORDINARY_BLOCK_TAG: u32 = 0;
+
+fn block_kind(raw: u32) -> Result<MirBlockKind, ExecutableTemplateDecodeError> {
+    match raw {
+        ORDINARY_BLOCK_TAG => Ok(MirBlockKind::Ordinary),
+        1 => Ok(MirBlockKind::CleanupBroadcast),
+        2 => Ok(MirBlockKind::LifecycleResolution),
+        other => Err(unknown_tag(ExecutableTemplateField::BlockKind, other)),
+    }
+}
+
 fn item<T: Copy>(items: &[T], field: ExecutableTemplateField, slot: u32) -> Result<T, ExecutableTemplateDecodeError> {
     items.get(slot_index(slot)).copied().ok_or_else(|| {
         malformed(InterfaceMalformedCause::InvalidReference {
@@ -691,15 +713,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(MirUnitKind::Synchronous),
             1 => Ok(MirUnitKind::ProtectedAsyncFrame(self.frame_id()?)),
             other => Err(unknown_tag(ExecutableTemplateField::UnitKind, other)),
-        }
-    }
-
-    fn block_kind(&mut self) -> Result<MirBlockKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(MirBlockKind::Ordinary),
-            1 => Ok(MirBlockKind::CleanupBroadcast),
-            2 => Ok(MirBlockKind::LifecycleResolution),
-            other => Err(unknown_tag(ExecutableTemplateField::BlockKind, other)),
         }
     }
 
@@ -971,7 +984,7 @@ mod tests {
     #[test]
     fn unknown_tags_report_their_field_and_raw_value() {
         assert_eq!(
-            decode_words(&[9], None, |decoder| decoder.block_kind()),
+            super::block_kind(9),
             Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
                 field: ExecutableTemplateField::BlockKind.into(),
                 actual: 9,
@@ -1156,6 +1169,230 @@ mod tests {
             Err(template_error(InterfaceMalformedCause::MissingAt {
                 field: ExecutableTemplateField::BlockParameter.into(),
                 index: 1,
+            }))
+        );
+    }
+
+    /// Raw template fields for one unit whose operations each negate a unit immediate of type 0.
+    #[derive(Clone)]
+    struct Payload {
+        entry: u32,
+        /// Block kind tag, parameter value slots and operation slots.
+        blocks: Vec<(u32, Vec<u32>, Vec<u32>)>,
+        /// Value origin tag and slot.
+        values: Vec<(u32, u32)>,
+        /// Result value slot of each operation.
+        operations: Vec<Option<u32>>,
+        frame: Option<FramePayload>,
+    }
+
+    /// A frame descriptor whose states each enter and broadcast to the block of the same slot.
+    #[derive(Clone)]
+    struct FramePayload {
+        completion: Option<u32>,
+        capture: Option<(u32, u32)>,
+        /// State identity and entry block slot.
+        states: Vec<(u32, u32)>,
+    }
+
+    impl Payload {
+        /// One ordinary block that owns one operation defining value 0.
+        fn valid() -> Self {
+            Self {
+                entry: 0,
+                blocks: vec![(0, Vec::new(), vec![0])],
+                values: vec![(1, 0)],
+                operations: vec![Some(0)],
+                frame: None,
+            }
+        }
+
+        fn encode(&self, target: &bray_ir::MirTargetContract) -> Vec<u8> {
+            let frame_id = [7; 32];
+            let mut wire = WireEncoder::new();
+
+            wire.write_u32(super::FORMAT_VERSION);
+
+            // Each reference table is empty because the template is decoded without a selected graph.
+            for _ in 0..7 {
+                wire.write_u32(0);
+            }
+
+            wire.write_bytes(&target.compatibility_digest());
+
+            match self.frame {
+                Some(_) => {
+                    wire.write_u32(1);
+                    wire.write_bytes(&frame_id);
+                }
+                None => wire.write_u32(0),
+            }
+
+            wire.write_u32(self.entry);
+            wire.write_u32(slot_count(self.blocks.len()));
+
+            for (kind, parameters, operations) in &self.blocks {
+                wire.write_u32(*kind);
+
+                for slots in [parameters, operations] {
+                    wire.write_u32(slot_count(slots.len()));
+
+                    for slot in slots {
+                        wire.write_u32(*slot);
+                    }
+                }
+            }
+
+            wire.write_u32(0);
+            wire.write_u32(slot_count(self.values.len()));
+
+            for (origin, slot) in &self.values {
+                wire.write_u32(0);
+                wire.write_u32(*origin);
+                wire.write_u32(*slot);
+            }
+
+            wire.write_u32(slot_count(self.operations.len()));
+
+            for result in &self.operations {
+                match result {
+                    Some(slot) => {
+                        wire.write_u32(1);
+                        wire.write_u32(*slot);
+                    }
+                    None => wire.write_u32(0),
+                }
+
+                // Unary negation of an immediate unit operand of type 0.
+                for word in [3, 0, 2, 2, 0] {
+                    wire.write_u32(word);
+                }
+            }
+
+            // Every block ends in `Unreachable`.
+            for _ in &self.blocks {
+                wire.write_u32(6);
+            }
+
+            match &self.frame {
+                Some(frame) => {
+                    wire.write_u32(1);
+                    wire.write_bytes(&frame_id);
+
+                    // The runtime ABI version and the five frame operation versions are all 1.0.
+                    for _ in 0..6 {
+                        wire.write_u16(1);
+                        wire.write_u16(0);
+                    }
+
+                    wire.write_u32(0);
+
+                    for state in frame.completion.iter().map(|state| [*state]) {
+                        wire.write_u32(1);
+                        wire.write_u32(state[0]);
+                    }
+
+                    if frame.completion.is_none() {
+                        wire.write_u32(0);
+                    }
+
+                    match frame.capture {
+                        Some((quiescence, destruction)) => {
+                            wire.write_u32(1);
+                            wire.write_u32(quiescence);
+                            wire.write_u32(destruction);
+                        }
+                        None => wire.write_u32(0),
+                    }
+
+                    wire.write_u32(slot_count(frame.states.len()));
+
+                    for (state, entry) in &frame.states {
+                        wire.write_u32(*state);
+                        wire.write_u32(*entry);
+
+                        // Retention: broadcast block, affinity 0, no completion cleanup, no lanes, no storages.
+                        for word in [*entry, 0, 0, 0, 0, 0, 0] {
+                            wire.write_u32(word);
+                        }
+                    }
+                }
+                None => wire.write_u32(0),
+            }
+
+            // No cleanup continuation.
+            wire.write_u32(0);
+
+            wire.into_bytes()
+        }
+
+        fn decode(&self) -> Result<bray_ir::MirUnit, ExecutableTemplateDecodeError> {
+            let target = bray_ir::MirTargetContract::new(
+                bray_target::NativeTarget::X86_64LinuxGnu.profile(),
+                bray_runtime_interface::RuntimeAbiVersion::new(1, 0),
+            );
+
+            let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+            let symbols =
+                ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
+
+            let semantics = crate::InterfaceSemantics::new()
+                .with_values([], [bray_symbols::TypeData::Error], [], [])
+                .intern(&values, &symbols)
+                .expect("fixture semantics must intern");
+
+            let template = crate::InterfaceExecutableTemplate::new(
+                bray_symbols::InterfaceSymbolId::new(0),
+                bray_ir::MirExecutableTemplateId::ROOT,
+                1,
+                self.encode(&target),
+            )
+            .expect("fixture template must be valid");
+
+            super::decode_executable_template(
+                &template,
+                symbols.0,
+                bray_ir::MirUnitId::new(1),
+                target,
+                &semantics,
+                None,
+                &symbols,
+                crate::InterfaceValidationLimits::default(),
+            )
+        }
+
+        fn with(mut self, change: impl FnOnce(&mut Self)) -> Self {
+            change(&mut self);
+
+            self
+        }
+    }
+
+    fn slot_count(count: usize) -> u32 {
+        u32::try_from(count).expect("fixture counts fit u32")
+    }
+
+    #[test]
+    fn fixture_payload_decodes_to_a_valid_unit() {
+        // Each rejection below changes one part of this payload.
+        let unit = Payload::valid()
+            .decode()
+            .expect("fixture payload must decode");
+
+        assert!(unit.is_valid());
+    }
+
+    #[test]
+    fn entry_block_must_be_ordinary() {
+        let payload = Payload::valid().with(|payload| payload.blocks[0].0 = 1);
+
+        assert_eq!(
+            payload.decode().map(|_| ()),
+            Err(template_error(InterfaceMalformedCause::ValueMismatch {
+                field: ExecutableTemplateField::EntryBlockKind.into(),
+                expected: 0,
+                actual: 1,
             }))
         );
     }
