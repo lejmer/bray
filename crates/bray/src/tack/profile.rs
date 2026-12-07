@@ -124,6 +124,14 @@ fn load_profile(path: &Path) -> Result<CompilationProfileReport, DiagnosticBag> 
                         name: bray_diagnostics::DiagnosticSnippet::of(&name),
                     }
                 }
+                CompilationProfileValidationError::MismatchedDescriptorIdentity { kind, id, name, expected } => {
+                    DiagnosticProfileValidationProblem::MismatchedDescriptorIdentity {
+                        kind: diagnostic_descriptor_kind(kind),
+                        id,
+                        name: bray_diagnostics::DiagnosticSnippet::of(&name),
+                        expected,
+                    }
+                }
                 CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index } => {
                     DiagnosticProfileValidationProblem::InvalidRuntimeArtifactIdentity { index }
                 }
@@ -230,13 +238,13 @@ mod tests {
             descriptors: CompilationProfileDescriptorCatalog {
                 operations: vec![CompilationProfileOperationDescriptor {
                     id: 1,
-                    name: "compiler.query.evaluate".to_owned(),
+                    name: "compiler.compilation.load".to_owned(),
                     category: CompilationProfileCategory::Work,
                     unit: CompilationProfileUnit::Nanoseconds,
                     aggregation: CompilationProfileAggregation::SumAndMaximum,
                     allowed_subjects: Vec::new(),
                 }],
-                queries: vec![CompilationProfileQueryDescriptor { id: 1_000, name: "syntax_tree".to_owned() }],
+                queries: vec![CompilationProfileQueryDescriptor { id: 1_071, name: "syntax_tree".to_owned() }],
                 metrics: vec![CompilationProfileMetricDescriptor {
                     id: 2_000,
                     name: "compiler.source.units".to_owned(),
@@ -259,7 +267,7 @@ mod tests {
                 maximum_active_workers: 1,
             }],
             queries: vec![CompilationProfileQueryStatistics {
-                id: 1_000,
+                id: 1_071,
                 requests: 2,
                 cache_hits: 1,
                 cache_misses: 1,

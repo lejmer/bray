@@ -43,13 +43,13 @@ pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
         descriptors: CompilationProfileDescriptorCatalog {
             operations: vec![CompilationProfileOperationDescriptor {
                 id: 1,
-                name: "compiler.query.evaluate".to_owned(),
+                name: "compiler.compilation.load".to_owned(),
                 category: CompilationProfileCategory::Work,
                 unit: CompilationProfileUnit::Nanoseconds,
                 aggregation: CompilationProfileAggregation::SumAndMaximum,
                 allowed_subjects: Vec::new(),
             }],
-            queries: vec![CompilationProfileQueryDescriptor { id: 1_000, name: "syntax_tree".to_owned() }],
+            queries: vec![CompilationProfileQueryDescriptor { id: 1_071, name: "syntax_tree".to_owned() }],
             metrics: vec![CompilationProfileMetricDescriptor {
                 id: 2_000,
                 name: "compiler.source.units".to_owned(),
@@ -72,7 +72,7 @@ pub(crate) fn report(elapsed_nanoseconds: u64) -> CompilationProfileReport {
             maximum_active_workers: 1,
         }],
         queries: vec![CompilationProfileQueryStatistics {
-            id: 1_000,
+            id: 1_071,
             requests: 2,
             cache_hits: 1,
             cache_misses: 1,

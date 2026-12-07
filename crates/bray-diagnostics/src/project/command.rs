@@ -402,6 +402,13 @@ pub enum DiagnosticProfileValidationProblem {
         id: u16,
         name: crate::DiagnosticSnippet,
     },
+    /// A descriptor names a kind this toolchain defines under another numeric identity.
+    MismatchedDescriptorIdentity {
+        kind: DiagnosticProfileDescriptorKind,
+        id: u16,
+        name: crate::DiagnosticSnippet,
+        expected: u16,
+    },
     /// A selected runtime artifact has no stable identity.
     InvalidRuntimeArtifactIdentity {
         index: usize,

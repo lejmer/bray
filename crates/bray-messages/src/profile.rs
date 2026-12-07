@@ -69,7 +69,7 @@ mod tests {
                 operations: Vec::new(),
                 queries: Vec::new(),
                 metrics: vec![bray_profile::CompilationProfileMetricDescriptor {
-                    id: 1,
+                    id: 2_034,
                     name: "compiler.scheduler.helpers".to_owned(),
                     unit: bray_profile::CompilationProfileUnit::Nanoseconds,
                     category: bray_profile::CompilationProfileCategory::Wait,
@@ -79,7 +79,7 @@ mod tests {
             },
             operations: Vec::new(),
             queries: Vec::new(),
-            metrics: vec![bray_profile::CompilationProfileMetric { id: 1, value: 90_000_000_000 }],
+            metrics: vec![bray_profile::CompilationProfileMetric { id: 2_034, value: 90_000_000_000 }],
             runtime_artifacts: vec![bray_profile::CompilationProfileRuntimeArtifact {
                 identity: bray_profile::ProfileText::of(&crate::test_support::fixture("bray.runtime.host")),
                 bytes: Some(4_096),
