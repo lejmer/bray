@@ -16,6 +16,7 @@ use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
+use super::super::model::OperationSite;
 use super::super::model::{SemanticResolution, TraitOperation};
 use super::super::query::{
     expression_contract_failure, expression_type, operation_contract_failure, unit_contract_failure,
@@ -24,12 +25,14 @@ use super::super::query::{
 impl Compilation {
     pub(in crate::compilation::operation) fn resolve_index_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
+        site: &OperationSite<'_, '_>,
         types: &bray_bound_tree::CheckedExpressionTypes,
-        expression: BoundExpressionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let Some(BoundExpression::Structured(index)) = unit.view().expression(expression) else {
             return Err(expression_contract_failure(
                 unit.key(),

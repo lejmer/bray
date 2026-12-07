@@ -9,11 +9,12 @@ use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, Selected
 use bray_diagnostics::DiagnosticBag;
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
+use crate::compilation::binder::{binding_query_error, visible_generic_parameters};
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
+use super::super::model::OperationSite;
 use super::super::model::SemanticResolution;
 use super::super::query::{symbol_contract_failure, unit_contract_failure};
 use super::super::signature::{
@@ -21,20 +22,18 @@ use super::super::signature::{
 };
 
 impl Compilation {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "default member selection retains trait and receiver identities, source expression, name, and diagnostics"
-    )]
     pub(super) fn resolve_trait_default_body_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         receiver_type: TypeId,
         trait_definition: bray_symbols::TraitSymbolId,
         name: &str,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let MemberLookupResult::Found(member) = binding_context
             .lookup_member(trait_definition.into(), name)
             .map_err(binding_query_error)?
@@ -113,9 +112,7 @@ impl Compilation {
         };
 
         self.resolve_constrained_trait_member_operation(
-            binding_context,
-            unit,
-            expression,
+            site,
             receiver_type,
             application,
             TraitConstraintDispatch::trait_default(bray_symbols::ImplementationRequirementKey::new(
@@ -128,21 +125,19 @@ impl Compilation {
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "member selection retains the source expression, receiver, name, and diagnostics"
-    )]
     pub(super) fn resolve_constrained_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
+        site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        expression: BoundExpressionId,
         receiver: BoundExpressionId,
         receiver_type: TypeId,
         name: &str,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let owner = binding_context
             .symbols()
             .symbol_for_key(unit.key().declared_owner())
@@ -203,9 +198,7 @@ impl Compilation {
         let member = match *member {
             AnySymbolId::TraitConstantMember(member) => {
                 return self.resolve_trait_constant_member_operation(
-                    binding_context,
-                    unit,
-                    expression,
+                    site,
                     receiver_type,
                     *application,
                     member,
@@ -217,9 +210,7 @@ impl Compilation {
         };
 
         self.resolve_constrained_trait_member_operation(
-            binding_context,
-            unit,
-            expression,
+            site,
             receiver_type,
             *application,
             *dispatch,
@@ -235,9 +226,7 @@ impl Compilation {
     )]
     pub(in crate::compilation::operation) fn resolve_constrained_trait_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         subject_type: TypeId,
         application: TraitApplicationId,
         dispatch: TraitConstraintDispatch,
@@ -245,6 +234,9 @@ impl Compilation {
         constraints: &[(GenericOwnerId, bray_symbols::CheckedConstraint)],
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let expression = site.expression;
+
         let application = binding_context.semantic_values().trait_application_data(application);
 
         let callable =
@@ -254,14 +246,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        callable.template = self.bind_trait_callable_member_template(
-            binding_context,
-            unit,
-            expression,
-            member.into(),
-            application.substitution(),
-            diagnostics,
-        )?;
+        callable.template =
+            self.bind_trait_callable_member_template(site, member.into(), application.substitution(), diagnostics)?;
 
         let trait_context = SelfTypeContext::Trait(application.definition());
 

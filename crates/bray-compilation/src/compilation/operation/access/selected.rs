@@ -28,6 +28,7 @@ use super::super::signature::{
     member_callable_signature, normalize_callable_type_valued_members, substitute_callable_self,
 };
 
+use super::super::model::OperationSite;
 use super::member::{member_is_type_qualifier_use, payload_fields};
 
 impl Compilation {
@@ -37,16 +38,18 @@ impl Compilation {
     )]
     pub(super) fn resolve_participating_trait_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
+        site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        expression: BoundExpressionId,
         receiver: BoundExpressionId,
         raw_receiver_type: TypeId,
         receiver_type: TypeId,
         name: &str,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let index = self.implementation_header_index(binding_context.cancellation())?;
 
         *diagnostics = diagnostics.merged(index.diagnostics());
@@ -134,9 +137,7 @@ impl Compilation {
                 && !fields.is_empty()
             {
                 return self.resolve_payload_field(
-                    binding_context,
-                    unit,
-                    expression,
+                    site,
                     (*union, &fields),
                     *substitution,
                     unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections())),
@@ -149,9 +150,7 @@ impl Compilation {
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
             return self.resolve_selected_trait_member_operation(
-                binding_context,
-                unit,
-                expression,
+                site,
                 *subject_type,
                 *application,
                 *member,
@@ -165,9 +164,7 @@ impl Compilation {
 
         for (subject_type, application, member, requirement, witness) in candidates {
             let resolution = self.resolve_selected_trait_member_operation(
-                binding_context,
-                unit,
-                expression,
+                site,
                 subject_type,
                 application,
                 member,
@@ -228,9 +225,7 @@ impl Compilation {
     )]
     pub(in crate::compilation::operation) fn resolve_selected_trait_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         subject_type: TypeId,
         application: TraitApplicationId,
         trait_member: TraitCallableMemberSymbolId,
@@ -238,6 +233,9 @@ impl Compilation {
         witness: bray_symbols::ImplementationInstanceId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let expression = site.expression;
+
         let values = binding_context.semantic_values();
 
         let application_data = values.trait_application_data(application);
@@ -273,9 +271,7 @@ impl Compilation {
         };
 
         callable.template = self.bind_trait_callable_member_template(
-            binding_context,
-            unit,
-            expression,
+            site,
             selected.definition().symbol(),
             inherited_substitution,
             diagnostics,
@@ -420,13 +416,15 @@ impl Compilation {
 
     pub(super) fn resolve_trait_qualified_member_operation(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
+        site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
-        expression: BoundExpressionId,
         member: &bray_bound_tree::BoundTraitQualifiedMemberExpression,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let Some(BoundMemberSelector::Name(name)) = member.selector() else {
             return Ok(None);
         };
@@ -484,15 +482,7 @@ impl Compilation {
                 return Ok(None);
             }
 
-            return self.resolve_trait_constant_member_operation(
-                binding_context,
-                unit,
-                expression,
-                receiver_type,
-                application,
-                member,
-                diagnostics,
-            );
+            return self.resolve_trait_constant_member_operation(site, receiver_type, application, member, diagnostics);
         }
 
         if let AnySymbolId::TraitTypeMember(type_member) = trait_member {
@@ -579,9 +569,7 @@ impl Compilation {
 
             if let Some(dispatch) = requirements.get(&application).copied() {
                 return self.resolve_constrained_trait_member_operation(
-                    binding_context,
-                    unit,
-                    expression,
+                    site,
                     subject_type,
                     application,
                     dispatch,
@@ -610,9 +598,7 @@ impl Compilation {
         };
 
         self.resolve_selected_trait_member_operation(
-            binding_context,
-            unit,
-            expression,
+            site,
             subject_type,
             application,
             trait_member,

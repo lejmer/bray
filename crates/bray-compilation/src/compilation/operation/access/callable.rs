@@ -14,6 +14,7 @@ use crate::compilation::substitution::substitution_for_owner;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
+use super::super::model::OperationSite;
 use super::super::query::{expression_contract_failure, symbol_contract_failure, unit_contract_failure};
 
 pub(in crate::compilation::operation) struct ResolvedCallableMember {
@@ -59,13 +60,13 @@ fn member_call_generic_arguments(
 impl Compilation {
     pub(super) fn resolve_callable_member_signature(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         member: AnySymbolId,
         receiver_substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
+        let binding_context = site.binding_context;
+
         let callable =
             self.resolve_callable_signature(binding_context, member, [receiver_substitution], diagnostics)?;
 
@@ -73,27 +74,22 @@ impl Compilation {
             return Ok(None);
         };
 
-        callable.template = self.bind_callable_member_template(
-            binding_context,
-            unit,
-            expression,
-            member,
-            receiver_substitution,
-            diagnostics,
-        )?;
+        callable.template = self.bind_callable_member_template(site, member, receiver_substitution, diagnostics)?;
 
         Ok(Some(callable))
     }
 
     fn bind_callable_member_template(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         member: AnySymbolId,
         inherited_substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<bray_bound_tree::CallableDeclarationTemplate>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let arguments = member_call_generic_arguments(self, unit, expression)?;
 
         self.bind_callable_member_template_with_arguments(
@@ -108,13 +104,15 @@ impl Compilation {
 
     pub(super) fn bind_trait_callable_member_template(
         &self,
-        binding_context: &CompilationBindingContext<'_>,
-        unit: &bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         member: AnySymbolId,
         inherited_substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<bray_bound_tree::CallableDeclarationTemplate>, FactQueryError> {
+        let binding_context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let arguments = member_call_generic_arguments(self, unit, expression)?;
 
         let member_owner = GenericOwnerId::try_new(member).ok_or_else(|| {

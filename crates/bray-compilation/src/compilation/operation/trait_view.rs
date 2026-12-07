@@ -16,6 +16,7 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
 use super::constraint::enclosing_generic_constraints;
+use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 use super::signature::{member_callable_signature, substitute_callable_self};
 use crate::fact::FactQueryError;
@@ -101,6 +102,7 @@ impl Compilation {
 
         let members = view_trait(context, trait_data.definition())?.callable_members();
 
+        let site = OperationSite::new(context, unit, key.expression());
         let mut methods = Vec::new();
         let mut defaults = Vec::new();
 
@@ -118,9 +120,7 @@ impl Compilation {
 
             let resolution = match selected.value() {
                 ImplementationSelection::Selected(witness) => self.resolve_selected_trait_member_operation(
-                    context,
-                    unit,
-                    key.expression(),
+                    &site,
                     subject,
                     *application,
                     member,
@@ -129,9 +129,7 @@ impl Compilation {
                     diagnostics,
                 )?,
                 _ => self.resolve_constrained_trait_member_operation(
-                    context,
-                    unit,
-                    key.expression(),
+                    &site,
                     subject,
                     *application,
                     dispatch.expect("view formation retains its generic proof"),
@@ -201,20 +199,18 @@ impl Compilation {
         )))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "view lowering and selection keep the checked receiver, witness slots, staged inputs, and source context explicit"
-    )]
     pub(super) fn resolve_trait_view_member(
         &self,
-        context: &CompilationBindingContext<'_>,
-        unit: &BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         view: TypeId,
         application: TraitApplicationId,
         selector: Option<&BoundMemberSelector>,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let before = diagnostics.len();
 
         let resolution = (|| -> Result<Option<SemanticResolution>, FactQueryError> {

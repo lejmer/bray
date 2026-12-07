@@ -1,11 +1,12 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpressionId, BoundUnit, MemberTarget, SelectedImplementationWitness, SelectedOperation};
+use bray_bound_tree::{MemberTarget, SelectedImplementationWitness, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantDeclaredTypeQuery, ConstantInstanceKey, GenericSubstitutionId,
     SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery,
 };
 
+use super::model::OperationSite;
 use super::model::SemanticResolution;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -13,20 +14,18 @@ use crate::compilation::substitution::substitution_for_owner;
 use crate::fact::FactQueryError;
 
 impl Compilation {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "trait constant selection retains source, subject, application, member, and diagnostics"
-    )]
     pub(super) fn resolve_trait_constant_member_operation(
         &self,
-        context: &CompilationBindingContext<'_>,
-        unit: &BoundUnit,
-        expression: BoundExpressionId,
+        site: &OperationSite<'_, '_>,
         receiver: bray_symbols::TypeId,
         application: bray_symbols::TraitApplicationId,
         member: bray_symbols::TraitConstantMemberSymbolId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let expression = site.expression;
+
         let values = context.semantic_values();
         let application_data = values.trait_application_data(application);
 
