@@ -9,8 +9,6 @@ use super::super::shape::cached_shape;
 
 use bray_bound_tree::StorageObservationKind as Observation;
 
-/// Observations at the projections below one typed root.
-
 use super::model::{AtomicDomain, Footprint, RootObservations};
 
 /// Observations that may include protected atomic payloads, including unknown raw reachability.
