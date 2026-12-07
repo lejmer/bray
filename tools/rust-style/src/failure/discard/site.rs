@@ -34,6 +34,20 @@ pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile) -> Vec<Di
         .collect()
 }
 
+/// Returns whether `node` replaces a failure without using it, as the code that a discard site runs in its place.
+pub(in crate::failure) fn erases_failure(node: &SyntaxNode) -> bool {
+    node.ancestors()
+        .skip(1)
+        .filter_map(|ancestor| Discard::find(&ancestor))
+        .find(|discard| {
+            discard
+                .replacement
+                .as_ref()
+                .is_some_and(|replacement| replacement.text_range().contains_range(node.text_range()))
+        })
+        .is_some_and(|discard| !discard.binding.keeps_cause([node]))
+}
+
 /// Returns whether `path` is an input to tests or benchmarks, whose failures never reach a user.
 fn is_fixture_source(path: &Path) -> bool {
     path.components().any(|component| component.as_os_str() == "fixtures")

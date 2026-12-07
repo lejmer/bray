@@ -5,3 +5,4 @@ mod site;
 mod source;
 
 pub(crate) use site::check;
+pub(super) use site::erases_failure;

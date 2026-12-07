@@ -394,10 +394,11 @@ The following structural rules apply to Rust source:
   `foo/parser.rs`. The directory already supplies the parent context.
 - Wildcard imports and reexports are errors regardless of visibility.
 - A production conversion into a configured broad failure must retain the bound leaf cause and known context in a typed
-  payload. This covers inline closures, match arms, conversion helpers, `From` implementations, `map_err`, `ok_or`,
-  `ok_or_else`, and direct construction. Configure a broad category by placing `// rust-style: broad-failure`
-  immediately before its enum variant. The marker follows the failure type, so the check does not rely on a fixed crate,
-  type, or variant name.
+  payload. A broad failure without a payload is reported wherever it is constructed. One with a payload is reported
+  when it replaces a failure at a place that the `discarded-failure-cause` rule finds, such as a `map_err` closure, an
+  `Err` arm, a let-else, or a `From` implementation, and does not use the bound error. Configure a broad category by
+  placing `// rust-style: broad-failure` immediately before its enum variant. The marker follows the failure type, so
+  the check does not rely on a fixed crate, type, or variant name.
 - Production code must not discard a failure whose cause it could keep. The `discarded-failure-cause` rule finds the
   places where a result's failure is dropped: a `map_err`, `unwrap_or_else`, or `map_or_else` closure that ignores its
   error parameter, an `Err(_)` arm or a wildcard arm that stands for `Err`, `.ok()`, `let Ok(..) = .. else`,
