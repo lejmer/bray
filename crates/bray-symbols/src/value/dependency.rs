@@ -1294,7 +1294,7 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             .as_deref()
             .map(|rows| sorted_unique_shared_slice(rows.iter().cloned().map(super::CapturedFailureOutcome::canonical)));
 
-        let possible = self.effects().iter().cloned().collect::<Vec<_>>();
+        let possible = self.effects().to_vec();
 
         Self { captured_values, failure_outcomes, ..self }.with_possible_effects(possible)
     }

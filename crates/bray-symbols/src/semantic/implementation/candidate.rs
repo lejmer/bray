@@ -407,9 +407,9 @@ mod tests {
             fixture.first_substitution,
             [later_constraint.clone(), earlier_constraint.clone()],
             [
-                second_target.clone(),
-                first_target.clone(),
-                second_target.clone(),
+                second_target,
+                first_target,
+                second_target,
             ],
             coherence.clone(),
         ) else {
