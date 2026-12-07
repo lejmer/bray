@@ -26,7 +26,7 @@ where
         (invalidation, rows): (Option<&bray_bound_tree::StorageInvalidation>, Option<&StorageOutcomeRows>),
         admitted: bool,
         accesses: &mut OperationAccesses,
-    ) -> Option<bray_bound_tree::StorageCompletion> {
+    ) {
         let kind = operation.kind();
         let occurrence = kind.occurrence();
         let mut produced = BTreeMap::new();
@@ -120,7 +120,15 @@ where
 
         state.refinements = refinements;
 
-        completion
+        if self.publish
+            && let Some(completion) = completion
+        {
+            self.normal_completions.record(
+                self.block(),
+                (operation.id(), rows.cloned().unwrap_or_default()),
+                completion,
+            );
+        }
     }
 
     fn complete_operation(

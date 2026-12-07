@@ -3,11 +3,12 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpressionId, StorageAccessPlan, StorageAccessPurpose, StorageAddressValue,
-    StorageValueBoundary,
+    StorageOutcomeRows, StorageValueBoundary,
 };
 
 use crate::CheckerRequestContext;
 
+use crate::analysis::id::AnalysisOperationId;
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind};
 use crate::analysis::storage_flow::memory::{ReachedAccess, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
@@ -249,7 +250,6 @@ where
         state.execution = Some(execution);
     }
 
-    // rust-style: allow(function-too-large, reason = "one operation transition shares reached accesses, admission, effects, invalidation, and completion state; splitting it would copy or reconstruct that state")
     fn apply_operation_effects(
         &mut self,
         state: &mut StorageFlowState,
@@ -271,19 +271,7 @@ where
             } | AnalysisOperationKind::Result { .. }
         );
 
-        let assignment_plan = (!completing)
-            .then(|| {
-                kind.storage_plans(self.storage)
-                    .find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
-            })
-            .flatten();
-
-        let destination = assignment_plan.and_then(|plan| {
-            let expression = plan.occurrence().expression().expect("assignment retains its expression");
-
-            self.assignment_destination(&state.memory, expression, plan.access())
-                .map(Cow::into_owned)
-        });
+        let (assignment_plan, destination) = self.operation_assignment(state, kind, completing);
 
         let assignment = destination.as_ref().map(|access| &access.address);
 
@@ -293,27 +281,8 @@ where
 
         let captures = captures.as_deref().unwrap_or_default();
 
-        if let Some(expression) = single_phase {
-            self.execution.admit_inline_invocation(&mut execution, expression, captures);
-        }
-
-        let attempt = (!completing).then(|| self.call_attempt(kind)).flatten();
-
-        let memory_operation = kind
-            .explicit_attempt_expression()
-            .and_then(|expression| self.memory.operation(expression));
-
-        let intrinsic = memory_operation.is_some();
-
-        self.call_admission = if (attempt.is_some() || single_phase.is_some()) && (self.publish || intrinsic) {
-            let protected_initialized = memory_operation
-                .is_some_and(|operation| self.protected_input_initialized(&state.memory, &execution, operation));
-
-            self.execution
-                .call_admission_checks(&mut execution, occurrence, protected_initialized)
-        } else {
-            None
-        };
+        let (attempt, intrinsic) =
+            self.prepare_call_admission(state, &mut execution, kind, completing, (single_phase, captures));
 
         let assignment_mutation = assignment_plan.map(|plan| self.assignment_mutation(kind, plan, &execution));
 
@@ -328,9 +297,6 @@ where
 
         let bind_values = single_phase.is_some()
             || matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. });
-
-        let commits_cleanup = memory_operation
-            .is_some_and(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()));
 
         let local_effects = if let Some(mutation) = assignment_mutation {
             super::super::transfers::location_effects(assignment, mutation, None).collect()
@@ -458,37 +424,19 @@ where
                         .expect("a call attempt retains its reached input regions"),
                 );
 
-            if let Some(expression) = kind.awaited_expression() {
-                self.execution.admit_await_inputs(&mut execution, expression);
+            state.execution = Some(execution);
 
-                admitted = true;
-                state.execution = Some(execution);
-                self.finish_admission(state, kind, transition, &refinements, can_fail);
+            let call = self.admit_operation_inputs(
+                state,
+                operation,
+                transition,
+                &refinements,
+                can_fail,
+                &mut reached_accesses,
+            );
 
-                execution = state.execution.take().expect("admitted await retains execution facts");
-            }
-
-            let call = if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. })
-                && (!intrinsic || commits_cleanup)
-            {
-                admitted = true;
-                state.execution = Some(execution);
-
-                let inputs = self.admit_call_attempt(
-                    state,
-                    operation,
-                    transition,
-                    &refinements,
-                    can_fail,
-                    &mut reached_accesses,
-                );
-
-                execution = state.execution.take().expect("admitted call retains its execution facts");
-
-                Some(inputs)
-            } else {
-                None
-            };
+            execution = state.execution.take().expect("admission retains execution facts");
+            admitted = kind.awaited_expression().is_some() || call.is_some();
 
             if !escape_prefix.is_empty() {
                 std::sync::Arc::make_mut(&mut state.effect_prefix).extend(escape_prefix.iter().cloned());
@@ -514,14 +462,7 @@ where
             self.transfer_operation_execution(&mut execution, kind, call, invalidation.as_ref(), assignment, captures);
         }
 
-        if matches!(
-            kind,
-            AnalysisOperationKind::Result { .. } | AnalysisOperationKind::Call { phase: AnalysisCallPhase::Input, .. }
-        ) {
-            self.execution.transfer_operation(&mut execution, kind, None, None, captures);
-        }
-
-        self.record_entry_check(&mut execution, kind);
+        self.transfer_result_or_input_execution(&mut execution, kind, captures);
 
         state.execution = Some(execution);
 
@@ -535,7 +476,7 @@ where
             self.end_assignment_operator_inputs(state, kind);
         }
 
-        let completion = self.finish_storage_operation(
+        self.finish_storage_operation(
             state,
             operation,
             refinements,
@@ -544,19 +485,101 @@ where
             &mut reached_accesses,
         );
 
-        if self.publish
-            && let Some(completion) = completion
-        {
-            self.normal_completions.record(
-                self.block(),
-                (operation.id(), guarded.clone().unwrap_or_default()),
-                completion,
-            );
-        }
-
         if !completing {
             self.record_operation_observations(operation, guarded, unique_assignment, invalidation);
         }
+    }
+
+    /// The assignment destination that a non-completing operation plans, with the access it reaches.
+    fn operation_assignment(
+        &self,
+        state: &StorageFlowState,
+        kind: AnalysisOperationKind,
+        completing: bool,
+    ) -> (Option<StorageAccessPlan>, Option<ReachedAccess>) {
+        let plan = (!completing)
+            .then(|| {
+                kind.storage_plans(self.storage)
+                    .find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+            })
+            .flatten();
+
+        let destination = plan.and_then(|plan| {
+            let expression = plan.occurrence().expression().expect("assignment retains its expression");
+
+            self.assignment_destination(&state.memory, expression, plan.access())
+                .map(Cow::into_owned)
+        });
+
+        (plan, destination)
+    }
+
+    /// Admits a single-phase invocation inline with its captures, and records the admission checks of
+    /// a call attempt or a single-phase invocation. Returns the attempted call and whether the
+    /// operation is an intrinsic memory operation.
+    fn prepare_call_admission(
+        &mut self,
+        state: &StorageFlowState,
+        execution: &mut crate::analysis::guarantee::ExecutionState,
+        kind: AnalysisOperationKind,
+        completing: bool,
+        (single_phase, captures): (Option<BoundExpressionId>, &[bray_bound_tree::StorageValueCapture]),
+    ) -> (Option<bray_bound_tree::BoundExecutionSite>, bool) {
+        if let Some(expression) = single_phase {
+            self.execution.admit_inline_invocation(execution, expression, captures);
+        }
+
+        let attempt = (!completing).then(|| self.call_attempt(kind)).flatten();
+
+        let memory_operation = kind
+            .explicit_attempt_expression()
+            .and_then(|expression| self.memory.operation(expression));
+
+        let intrinsic = memory_operation.is_some();
+
+        self.call_admission = if (attempt.is_some() || single_phase.is_some()) && (self.publish || intrinsic) {
+            let protected_initialized = memory_operation
+                .is_some_and(|operation| self.protected_input_initialized(&state.memory, execution, operation));
+
+            self.execution
+                .call_admission_checks(execution, kind.occurrence(), protected_initialized)
+        } else {
+            None
+        };
+
+        (attempt, intrinsic)
+    }
+
+    /// Admits the inputs of an awaited suspension, or of a call attempt that transfers them, with
+    /// the execution facts that the state holds. Returns the inputs of an admitted call.
+    fn admit_operation_inputs(
+        &mut self,
+        state: &mut StorageFlowState,
+        operation: &AnalysisOperation,
+        transition: (AnalysisOperationId, Option<&StorageOutcomeRows>),
+        refinements: &crate::analysis::refinement::RefinementSet,
+        can_fail: bool,
+        accesses: &mut OperationAccesses,
+    ) -> Option<(Option<crate::ExecutionCondition>, bool)> {
+        let kind = operation.kind();
+
+        if let Some(expression) = kind.awaited_expression() {
+            let execution = state.execution.as_mut().expect("admitted await retains execution facts");
+
+            self.execution.admit_await_inputs(execution, expression);
+            self.finish_admission(state, kind, transition, refinements, can_fail);
+
+            return None;
+        }
+
+        // An intrinsic memory operation admits its inputs only when it commits buffer cleanup.
+        let transfers_inputs = kind
+            .explicit_attempt_expression()
+            .and_then(|expression| self.memory.operation(expression))
+            .is_none_or(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()));
+
+        (matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. }) && transfers_inputs)
+            .then(|| self.admit_call_attempt(state, operation, transition, refinements, can_fail, accesses))
     }
 
     fn transfer_operation_execution(
@@ -577,11 +600,23 @@ where
         }
     }
 
-    fn record_entry_check(
+    /// Transfers the execution facts of a result or call input operation, which admits no inputs,
+    /// and records the entry check that a call input proves.
+    fn transfer_result_or_input_execution(
         &mut self,
         execution: &mut crate::analysis::guarantee::ExecutionState,
         kind: AnalysisOperationKind,
+        captures: &[bray_bound_tree::StorageValueCapture],
     ) {
+        if !matches!(
+            kind,
+            AnalysisOperationKind::Result { .. } | AnalysisOperationKind::Call { phase: AnalysisCallPhase::Input, .. }
+        ) {
+            return;
+        }
+
+        self.execution.transfer_operation(execution, kind, None, None, captures);
+
         if let AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Input } = kind
             && let Some(proven) = self.execution.capture_entry_check(execution, invocation)
             && self.publish
