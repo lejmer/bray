@@ -81,13 +81,13 @@ fn execute_batch(
     remaining: Duration,
 ) -> Execution {
     let command = Exec::cmd(&batch[0].executable)
-        .args(&[
+        .args([
             "--include-ignored",
             "--exact",
             &format!("--test-threads={threads}"),
             "--color=never",
         ])
-        .args(&batch.iter().map(|test| test.name.as_str()).collect::<Vec<_>>())
+        .args(batch.iter().map(|test| test.name.as_str()))
         .cwd(root.join("crates/bray-compilation"))
         .env("BRAY_TEST_PROFILE_OUTPUT", directory.join("phases"));
 

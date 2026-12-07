@@ -225,10 +225,6 @@ fn contains(payloads: &[Vec<u8>; 5], scalar: usize, property: usize) -> bool {
     payloads[property + 2][leaf * 4 + (scalar & 31) / 8] >> (scalar & 7) & 1 != 0
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "fixture emission needs the exact toolchain, runtime, target, identity, source and build configuration"
-)]
 fn emit(
     output: &Path,
     toolchain: &Path,
