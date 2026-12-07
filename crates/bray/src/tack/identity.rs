@@ -26,36 +26,13 @@ impl TestProductBuildEvidence {
         &self.identity
     }
 
+    pub(super) fn into_identity(self) -> ProductBuildIdentity {
+        self.identity
+    }
+
     pub(super) fn source_inputs(&self, product: &ProductIdentity) -> Option<[u8; 32]> {
         self.source_inputs.get(product).copied()
     }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "test identity combines project inputs, selected target and configuration, native inputs, and toolchain evidence"
-)]
-pub(super) fn test_product_identity(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    products: &[ProjectProduct],
-    target: &TargetIdentity,
-    configuration: TackBuildConfiguration,
-    native_link_inputs: &[String],
-    toolchain: &Toolchain,
-    executor: &dyn ToolExecutor,
-) -> Result<ProductBuildIdentity, DiagnosticBag> {
-    Ok(test_product_build_evidence(
-        workspace_root,
-        graph,
-        products,
-        target,
-        configuration,
-        native_link_inputs,
-        toolchain,
-        executor,
-    )?
-    .identity)
 }
 
 #[expect(

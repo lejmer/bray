@@ -95,7 +95,7 @@ impl<'project> ProjectCompiler<'project> {
         let product = self.project_product(planned)?;
         let products = self.reusable_test_products(product, planned.target())?;
 
-        crate::tack::identity::test_product_identity(
+        crate::tack::identity::test_product_build_evidence(
             self.workspace_root,
             self.graph,
             &products,
@@ -105,6 +105,7 @@ impl<'project> ProjectCompiler<'project> {
             self.toolchain,
             self.executor,
         )
+        .map(crate::tack::identity::TestProductBuildEvidence::into_identity)
     }
 
     fn progress_packages(
