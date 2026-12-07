@@ -407,12 +407,6 @@ impl NativeTestSession {
         }
     }
 
-    fn fail(&mut self, kind: TestInfrastructureFailureKind) {
-        self.outcome = Some(Observation::Outcome(TestOutcome::InfrastructureFailed(
-            TestInfrastructureFailure::new(kind, None),
-        )));
-    }
-
     fn write_result(self) -> io::Result<()> {
         let outcome = self.outcome.map(Observation::into_outcome).unwrap_or_else(|| {
             TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(

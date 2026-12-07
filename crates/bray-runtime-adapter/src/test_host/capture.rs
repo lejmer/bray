@@ -424,7 +424,7 @@ mod tests {
         let barrier = Arc::new(Barrier::new(2));
         let mut threads = Vec::new();
 
-        for byte in [b'a', b'b'] {
+        for byte in *b"ab" {
             let output = output.clone();
             let barrier = Arc::clone(&barrier);
 
