@@ -226,6 +226,9 @@ fn format_malformed(
         Cause::Missing { field } => {
             format!("{context} is missing required {}", format_field(field))
         }
+        Cause::InvalidValueAt { field, index } => {
+            format!("{context} has invalid {} at index {index}", format_field(field))
+        }
         Cause::MissingAt { field, index } => {
             format!("{context} is missing required {} at index {index}", format_field(field))
         }

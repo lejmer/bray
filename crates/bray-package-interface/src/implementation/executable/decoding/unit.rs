@@ -15,7 +15,7 @@ use crate::{
 
 use super::super::support::{
     ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count, read_optional,
-    read_u32, slot_index, unknown_tag, wire_error,
+    invalid_value, read_u32, slot_index, unknown_tag, wire_error,
 };
 
 /// Failure while reconstructing one imported executable template.
@@ -196,17 +196,7 @@ pub fn decode_executable_template(
     }
 
     if let Some(frame) = frame {
-        if !matches!(&kind, MirUnitKind::ProtectedAsyncFrame(expected) if *expected == frame.frame()) {
-            return Err(malformed(InterfaceMalformedCause::InvalidValue {
-                field: ExecutableTemplateField::FrameDescriptorFrame.into(),
-            }));
-        }
-
-        if frame.abi_version() != target_abi {
-            return Err(malformed(InterfaceMalformedCause::InvalidValue {
-                field: ExecutableTemplateField::FrameDescriptorRuntimeVersion.into(),
-            }));
-        }
+        validate_frame_descriptor(&kind, &frame, target_abi)?;
 
         builder.set_frame_descriptor(frame);
     }
@@ -321,6 +311,43 @@ fn require_format_version(reader: &mut WireReader<'_>) -> Result<(), InterfaceVa
     Ok(())
 }
 
+/// Checks that a frame descriptor describes this unit's protected frame under the consumer's runtime ABI.
+fn validate_frame_descriptor(
+    kind: &MirUnitKind,
+    frame: &bray_ir::MirFrameDescriptor,
+    target_abi: bray_runtime_interface::RuntimeAbiVersion,
+) -> Result<(), ExecutableTemplateDecodeError> {
+    match kind {
+        MirUnitKind::ProtectedAsyncFrame(expected) if *expected == frame.frame() => {}
+        // Frame identities are digests, which the structural causes cannot carry.
+        MirUnitKind::ProtectedAsyncFrame(_) => {
+            return Err(invalid_value(ExecutableTemplateField::FrameDescriptorFrame));
+        }
+        MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_) => {
+            return Err(malformed(InterfaceMalformedCause::Unsupported {
+                field: ExecutableTemplateField::FrameDescriptor.into(),
+            }));
+        }
+    }
+
+    let actual = frame.abi_version();
+
+    for (field, expected, actual) in [
+        (ExecutableTemplateField::FrameDescriptorRuntimeMajorVersion, target_abi.major(), actual.major()),
+        (ExecutableTemplateField::FrameDescriptorRuntimeMinorVersion, target_abi.minor(), actual.minor()),
+    ] {
+        if expected != actual {
+            return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                field: field.into(),
+                expected: u64::from(expected),
+                actual: u64::from(actual),
+            }));
+        }
+    }
+
+    Ok(())
+}
+
 fn operation_owners(
     blocks: &[BlockRecord],
     mut owners: Vec<Option<u32>>,
@@ -384,8 +411,9 @@ fn validate_block_parameters(
                 }
                 ValueRecordOrigin::Block(_) => {}
                 ValueRecordOrigin::Operation(_) => {
-                    return Err(malformed(InterfaceMalformedCause::InvalidValue {
+                    return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
                         field: ExecutableTemplateField::BlockParameter.into(),
+                        index: u64::from(parameter),
                     }));
                 }
             }
@@ -452,8 +480,9 @@ fn validate_operation_results(
                 }));
             }
             None => {
-                return Err(malformed(InterfaceMalformedCause::Missing {
+                return Err(malformed(InterfaceMalformedCause::MissingAt {
                     field: ExecutableTemplateField::OperationResult.into(),
+                    index: u64::from(operation),
                 }));
             }
         }
@@ -482,8 +511,9 @@ fn validate_operation_results(
                 }));
             }
             ValueRecordOrigin::Block(_) => {
-                return Err(malformed(InterfaceMalformedCause::InvalidValue {
+                return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
                     field: ExecutableTemplateField::OperationResult.into(),
+                    index: u64::from(result),
                 }));
             }
         }

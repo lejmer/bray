@@ -257,6 +257,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Invalid field.
         field: DiagnosticInterfaceValidationField,
     },
+    /// The value of one indexed entry failed its shape contract.
+    InvalidValueAt {
+        /// Invalid field.
+        field: DiagnosticInterfaceValidationField,
+        /// Entry that holds the invalid value.
+        index: u64,
+    },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
         /// Field containing the discriminant.
@@ -380,6 +387,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::Missing { .. } => "missing",
             Self::MissingAt { .. } => "missing_at",
             Self::InvalidValue { .. } => "invalid_value",
+            Self::InvalidValueAt { .. } => "invalid_value_at",
             Self::InvalidDiscriminant { .. } => "invalid_discriminant",
             Self::CountMismatch { .. } => "count_mismatch",
             Self::InvalidReference { .. } => "invalid_reference",

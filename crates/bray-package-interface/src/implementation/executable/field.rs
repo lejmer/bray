@@ -95,7 +95,8 @@ define_executable_template_fields! {
     ProtectedFrame => "Protected asynchronous frame identity.";
     FrameDescriptor => "Frame descriptor presence.";
     FrameDescriptorFrame => "Frame named by the frame descriptor.";
-    FrameDescriptorRuntimeVersion => "Runtime ABI version of the frame descriptor.";
+    FrameDescriptorRuntimeMajorVersion => "Runtime ABI major version of the frame descriptor.";
+    FrameDescriptorRuntimeMinorVersion => "Runtime ABI minor version of the frame descriptor.";
     FrameState => "Frame state identity.";
     FrameStateEntry => "Entry block of a frame state.";
     FrameCompletionState => "Frame completion state.";

@@ -215,6 +215,11 @@ pub enum InterfaceMalformedCause {
     InvalidValue {
         field: InterfaceValidationField,
     },
+    /// The value of one indexed entry failed its shape contract.
+    InvalidValueAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
     /// A closed wire discriminant was unknown.
     InvalidDiscriminant {
         field: InterfaceValidationField,

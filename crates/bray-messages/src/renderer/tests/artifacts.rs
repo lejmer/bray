@@ -435,6 +435,18 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template is missing required operation owner at index 3",
         ),
         (
+            malformed(Cause::InvalidValueAt { field: field(Field::BlockParameter), index: 3 }),
+            "executable template has invalid block parameter at index 3",
+        ),
+        (
+            malformed(Cause::ValueMismatch {
+                field: field(Field::FrameDescriptorRuntimeMajorVersion),
+                expected: 1,
+                actual: 2,
+            }),
+            "executable template has frame descriptor runtime major version value 2, but 1 is required",
+        ),
+        (
             malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
             "executable template has invalid unit structure",
         ),

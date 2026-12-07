@@ -93,7 +93,8 @@ define_executable_template_fields! {
     ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
     FrameDescriptor => "frame_descriptor", "Frame descriptor presence.";
     FrameDescriptorFrame => "frame_descriptor_frame", "Frame named by the frame descriptor.";
-    FrameDescriptorRuntimeVersion => "frame_descriptor_runtime_version", "Runtime ABI version of the frame descriptor.";
+    FrameDescriptorRuntimeMajorVersion => "frame_descriptor_runtime_major_version", "Runtime ABI major version of the frame descriptor.";
+    FrameDescriptorRuntimeMinorVersion => "frame_descriptor_runtime_minor_version", "Runtime ABI minor version of the frame descriptor.";
     FrameState => "frame_state", "Frame state identity.";
     FrameStateEntry => "frame_state_entry", "Entry block of a frame state.";
     FrameCompletionState => "frame_completion_state", "Frame completion state.";
