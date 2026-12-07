@@ -720,6 +720,15 @@ const PACKAGE_ARTIFACT_READ_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
+const PACKAGE_ARTIFACT_WRITE_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactKind),
+    MessageTemplatePart::Text(" artifact "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
 const STANDARD_LIBRARY_MANIFEST_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("standard library manifest "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
@@ -2167,6 +2176,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(REQUEST_STANDARD_LIBRARY_PACKAGE_IDENTITY_REQUIRED)
         }
         DiagnosticKind::PackageArtifactReadFailed => MessageTemplate::new(PACKAGE_ARTIFACT_READ_FAILED),
+        DiagnosticKind::PackageArtifactWriteFailed => MessageTemplate::new(PACKAGE_ARTIFACT_WRITE_FAILED),
         DiagnosticKind::StandardLibraryManifestInvalid => MessageTemplate::new(STANDARD_LIBRARY_MANIFEST_INVALID),
         DiagnosticKind::StandardLibraryArtifactLengthMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH)
