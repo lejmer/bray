@@ -2,7 +2,7 @@ use bray_bound_tree::CheckedMemoryOperationKind;
 
 use crate::{MirMemoryOperation, MirOperationId, MirUnit};
 
-use super::operation::validate_operand;
+use super::place::validate_operand;
 
 pub(super) fn validate_memory_operation(
     unit: &MirUnit,

@@ -349,7 +349,7 @@ fn validate_blocks(unit: &MirUnit) -> Option<()> {
 
 fn validate_block_parameters(unit: &MirUnit, block: &MirBlock) -> Option<()> {
     for parameter in block.parameters() {
-        super::operation::validate_value(unit, *parameter)?;
+        super::place::validate_value(unit, *parameter)?;
     }
 
     Some(())

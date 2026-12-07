@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::{MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirTerminatorKind, MirUnit};
 
 use super::core::{validate_frame_state, validate_runtime_role};
-use super::operation::validate_operand;
+use super::place::validate_operand;
 
 pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &MirBlock) -> Option<()> {
     match block.terminator().kind() {
@@ -19,7 +19,7 @@ pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &
             validate_local_edge(unit, block_id, unmatched)?;
         }
         MirTerminatorKind::RangeIterate { cursor, element_type, item, exhausted, .. } => {
-            super::operation::validate_place(unit, cursor, block_id, None)?;
+            super::place::validate_place(unit, cursor, block_id, None)?;
             validate_iteration_item(unit, *item, *element_type)?;
             validate_ordinary_edge(unit, block_id, exhausted)?;
         }
@@ -112,14 +112,14 @@ pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &
             }
 
             validate_local_edge(unit, block_id, completed)?;
-            super::operation::validate_place(unit, report, block_id, None)?;
+            super::place::validate_place(unit, report, block_id, None)?;
         }
         MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, completed_report } => {
             validate_call_outcome_check(unit, block_id, block, completed, panicked)?;
             validate_call_failure_edge(unit, block_id, cancelled)?;
 
             if let Some(report) = completed_report {
-                super::operation::validate_place(unit, report, block_id, None)?;
+                super::place::validate_place(unit, report, block_id, None)?;
             }
         }
         MirTerminatorKind::BeginCleanup(edge) => {
@@ -262,7 +262,7 @@ fn validate_call_failure_edge(unit: &MirUnit, source: MirBlockId, edge: &crate::
         return None;
     }
 
-    super::operation::validate_place(unit, edge.report(), source, None)?;
+    super::place::validate_place(unit, edge.report(), source, None)?;
 
     Some(())
 }
