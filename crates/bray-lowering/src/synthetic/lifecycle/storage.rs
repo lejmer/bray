@@ -170,7 +170,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "runtime lifecycle emission joins the selected action and retirement with the ABI and MIR context"
+        reason = "runtime lifecycle emission joins the selected action and retirement with the MIR emission position and helper role"
     )]
     pub(super) fn push_selected_runtime_lifecycle(
         &mut self,
@@ -179,10 +179,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         role: bray_ir::MirGeneratedLifecycleRole,
         place: &MirPlace,
-        runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
         action: bray_bound_tree::LifecycleAction,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let runtime_abi = builder.target().runtime_abi();
+
         let ty = place.ty();
 
         match action {
@@ -304,8 +305,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                     let outcome = self.cleanup_outcome(builder, block, source)?;
 
-                    let block =
-                        self.push_task_resolution(builder, block, source, place.clone(), runtime_abi, &outcome)?;
+                    let block = self.push_task_resolution(builder, block, source, place.clone(), &outcome)?;
 
                     if matches!(role, bray_ir::MirGeneratedLifecycleRole::Cleanup(_)) {
                         if let Some(retirement) = retirement {

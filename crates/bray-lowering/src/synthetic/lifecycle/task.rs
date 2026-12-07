@@ -15,9 +15,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         block: bray_ir::MirBlockId,
         source: &MirSourceAnchor,
         task: MirPlace,
-        runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let runtime_abi = builder.target().runtime_abi();
+
         let values = self.context.semantic_values();
         let symbols = self.context.compiler_known_symbols();
 

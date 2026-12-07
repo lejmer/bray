@@ -86,99 +86,121 @@ impl GeneratorIterationLowerer<'_> {
         result: TypeId,
         hook: ImplementationHook,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let source = self.source.clone();
-
         let TypeData::Nullable(element) = *self.values.type_data(result) else {
             panic!("selected generator next returns a nullable element");
         };
 
-        if hook == ImplementationHook::GeneratorMoveNext {
-            let generator = self.values.intern_type(TypeData::Generator(element))?;
-
-            let values = cursor.project(
-                MirProjectionKind::Field(MirFieldReference::Struct(self.generator_field("GeneratorMoveCursorValues"))),
-                generator,
-            );
-
-            let borrowed = self.generator_buffer_borrow(block, &source, values)?;
-            let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
-            let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-
-            let count = self.generator_memory_value(
-                block,
-                &source,
-                MirMemoryOperation::new(
-                    CheckedMemoryOperationKind::RawBufferInitializedCount,
-                    [MirOperand::Copy(Self::retained_place(&borrowed))],
-                    [borrowed.ty()],
-                    Some(integer),
-                ),
-            )?;
-
-            let zero = crate::operand::integer_constant(self.values, integer, 0)?;
-
-            let available = self.push_typed_value_operation(
-                block,
-                Self::retained_source(&source),
-                MirOperationKind::Binary {
-                    operator: MirBinaryOperator::GreaterThan,
-                    left: count,
-                    right: zero,
-                },
-                boolean,
-            )?;
-
-            let item = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-            let join = self
-                .builder
-                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
-
-            let output = self
-                .builder
-                .push_block_parameter(join, Self::retained_source(&source), result)?;
-
-            self.builder.set_terminator(
-                block,
-                Self::retained_source(&source),
-                MirTerminatorKind::Branch {
-                    condition: available,
-                    then_edge: MirEdge::new(item, []),
-                    else_edge: MirEdge::new(
-                        join,
-                        [Self::immediate_operand(
-                            result,
-                            MirImmediateValue::NullableAbsent,
-                        )],
-                    ),
-                },
-            );
-
-            let value = self.generator_memory_value(
-                item,
-                &source,
-                MirMemoryOperation::new(
-                    CheckedMemoryOperationKind::RawBufferPop { element },
-                    [MirOperand::Copy(Self::retained_place(&borrowed))],
-                    [borrowed.ty()],
-                    Some(element),
-                ),
-            )?;
-
-            let present = self.push_nullable_present(item, Self::retained_source(&source), value, result)?;
-
-            self.builder.set_terminator(
-                item,
-                Self::retained_source(&source),
-                MirTerminatorKind::Goto(MirEdge::new(join, [present])),
-            );
-
-            return Ok((join, MirOperand::Value(output)));
+        match hook {
+            ImplementationHook::GeneratorMoveNext => self.generator_move_next(block, cursor, element, result),
+            ImplementationHook::GeneratorSharedNext => self.generator_shared_next(block, cursor, element, result),
+            hook => panic!("selected generator next has a generator hook, found {hook:?}"),
         }
+    }
 
-        assert_eq!(hook, ImplementationHook::GeneratorSharedNext);
+    /// Advances an owning generator cursor and moves its next element out.
+    fn generator_move_next(
+        &mut self,
+        block: MirBlockId,
+        cursor: MirPlace,
+        element: TypeId,
+        result: TypeId,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let source = self.source.clone();
+
+        let generator = self.values.intern_type(TypeData::Generator(element))?;
+
+        let values = cursor.project(
+            MirProjectionKind::Field(MirFieldReference::Struct(self.generator_field("GeneratorMoveCursorValues"))),
+            generator,
+        );
+
+        let borrowed = self.generator_buffer_borrow(block, &source, values)?;
+        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+
+        let count = self.generator_memory_value(
+            block,
+            &source,
+            MirMemoryOperation::new(
+                CheckedMemoryOperationKind::RawBufferInitializedCount,
+                [MirOperand::Copy(Self::retained_place(&borrowed))],
+                [borrowed.ty()],
+                Some(integer),
+            ),
+        )?;
+
+        let zero = crate::operand::integer_constant(self.values, integer, 0)?;
+
+        let available = self.push_typed_value_operation(
+            block,
+            Self::retained_source(&source),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::GreaterThan,
+                left: count,
+                right: zero,
+            },
+            boolean,
+        )?;
+
+        let item = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+
+        let output = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(&source), result)?;
+
+        self.builder.set_terminator(
+            block,
+            Self::retained_source(&source),
+            MirTerminatorKind::Branch {
+                condition: available,
+                then_edge: MirEdge::new(item, []),
+                else_edge: MirEdge::new(
+                    join,
+                    [Self::immediate_operand(
+                        result,
+                        MirImmediateValue::NullableAbsent,
+                    )],
+                ),
+            },
+        );
+
+        let value = self.generator_memory_value(
+            item,
+            &source,
+            MirMemoryOperation::new(
+                CheckedMemoryOperationKind::RawBufferPop { element },
+                [MirOperand::Copy(Self::retained_place(&borrowed))],
+                [borrowed.ty()],
+                Some(element),
+            ),
+        )?;
+
+        let present = self.push_nullable_present(item, Self::retained_source(&source), value, result)?;
+
+        self.builder.set_terminator(
+            item,
+            Self::retained_source(&source),
+            MirTerminatorKind::Goto(MirEdge::new(join, [present])),
+        );
+
+        Ok((join, MirOperand::Value(output)))
+    }
+
+    /// Advances a shared generator cursor and yields its next element.
+    fn generator_shared_next(
+        &mut self,
+        block: MirBlockId,
+        cursor: MirPlace,
+        element: TypeId,
+        result: TypeId,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let source = self.source.clone();
 
         let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;

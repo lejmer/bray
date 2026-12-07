@@ -410,7 +410,10 @@ impl MirCall {
     }
 
     /// Creates a checked call reconstructed from a compiled dependency.
-    #[expect(clippy::too_many_arguments, reason = "a MIR call retains each checked call component explicitly")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "an imported call restores each serialized field, with no source selection to derive them from"
+    )]
     pub fn imported(
         target: MirCallTarget,
         result: BoundCallResult,
@@ -475,7 +478,10 @@ impl MirCall {
     }
 
     /// Creates a source call from its complete checked selection.
-    #[expect(clippy::too_many_arguments, reason = "a MIR call retains each checked call component explicitly")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a source call copies the target, result, arguments, contract and dispatch of its checked selection"
+    )]
     pub fn selected(
         target: MirCallTarget,
         result: BoundCallResult,

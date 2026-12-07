@@ -136,7 +136,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         match role {
             bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => {
-                self.lower_cleanup_body(&mut builder, entry, &source, reference, phase, place, target.runtime_abi())?;
+                self.lower_cleanup_body(&mut builder, entry, &source, reference, phase, place)?;
             }
             bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
                 let end;
@@ -160,7 +160,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         &source,
                         bray_ir::MirGeneratedLifecycleRole::StaticFinalize,
                         place,
-                        target.runtime_abi(),
                         action,
                         None,
                     )?;
@@ -183,14 +182,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             bray_ir::MirGeneratedLifecycleRole::Quiesce
             | bray_ir::MirGeneratedLifecycleRole::Destroy(_)
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
-                let end = self.push_generated_lifecycle_operations(
-                    &mut builder,
-                    entry,
-                    &source,
-                    reference,
-                    place,
-                    target.runtime_abi(),
-                )?;
+                let end = self.push_generated_lifecycle_operations(&mut builder, entry, &source, reference, place)?;
 
                 builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
             }
@@ -220,7 +212,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )
     }
 
-    #[expect(clippy::too_many_arguments, reason = "cleanup lowering retains its body, phase, target, and entry place")]
     fn lower_cleanup_body(
         &mut self,
         builder: &mut MirUnitBuilder,
@@ -229,7 +220,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         reference: &MirHelperReference,
         phase: bray_ir::MirCleanupPhase,
         place: MirPlace,
-        runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
     ) -> Result<(), C::Error> {
         let broadcast = builder
             .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
@@ -250,12 +240,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let (broadcast_end, lifecycle_end) = match phase {
             bray_ir::MirCleanupPhase::TaskCancellation => (
-                self.push_generated_lifecycle_operations(builder, broadcast, source, reference, place, runtime_abi)?,
+                self.push_generated_lifecycle_operations(builder, broadcast, source, reference, place)?,
                 lifecycle,
             ),
             bray_ir::MirCleanupPhase::LifecycleResolution => (
                 broadcast,
-                self.push_generated_lifecycle_operations(builder, lifecycle, source, reference, place, runtime_abi)?,
+                self.push_generated_lifecycle_operations(builder, lifecycle, source, reference, place)?,
             ),
         };
 

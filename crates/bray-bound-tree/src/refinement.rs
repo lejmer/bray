@@ -251,54 +251,9 @@ impl StorageInvalidation {
             Change::Unknown
         };
 
-        let mut pointees = match &mut *self {
-            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => {
-                std::mem::take(stable_pointees)
-            }
-            Self::Unchanged => BTreeMap::new(),
-        };
-
-        if previous == Change::Unchanged {
-            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
-        } else if next != Change::Unchanged {
-            pointees.retain(|key, observations| {
-                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
-                    return false;
-                };
-
-                observations.retain(|observation| other.contains(observation));
-
-                !observations.is_empty()
-            });
-        }
-
-        let mut reference_slots = match &mut *self {
-            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => {
-                std::mem::take(stable_reference_slots)
-            }
-            Self::Unchanged => BTreeSet::new(),
-        };
-
-        if previous == Change::Unchanged {
-            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
-                reference_slots.clone_from(stable_reference_slots);
-            }
-        } else if next != Change::Unchanged {
-            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
-        }
-
-        let mut normal_snapshots = match &mut *self {
-            Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } => {
-                std::mem::take(normal_snapshots)
-            }
-            Self::Unchanged => BTreeMap::new(),
-        };
-
-        normal_snapshots.retain(|subject, kind| {
-            incoming
-                .normal_snapshots()
-                .is_some_and(|incoming| incoming.get(subject) == Some(kind))
-        });
+        let pointees = self.take_merged_pointees(incoming, previous, next);
+        let reference_slots = self.take_merged_reference_slots(incoming, previous, next);
+        let normal_snapshots = self.take_merged_normal_snapshots(incoming);
 
         match (&mut *self, incoming) {
             (
@@ -469,6 +424,84 @@ impl StorageInvalidation {
         if let Self::Observed { transition: preserved, .. } = self {
             *preserved = transition;
         }
+    }
+
+    /// Takes the stable pointee observations out of this frame and keeps those that the incoming frame also preserves.
+    fn take_merged_pointees(
+        &mut self,
+        incoming: &Self,
+        previous: crate::StorageObservationTransition,
+        next: crate::StorageObservationTransition,
+    ) -> crate::StablePointeeObservations {
+        use crate::StorageObservationTransition as Change;
+
+        let mut pointees = match &mut *self {
+            Self::All { stable_pointees, .. } | Self::Observed { stable_pointees, .. } => {
+                std::mem::take(stable_pointees)
+            }
+            Self::Unchanged => BTreeMap::new(),
+        };
+
+        if previous == Change::Unchanged {
+            pointees = incoming.stable_pointees().cloned().unwrap_or_default();
+        } else if next != Change::Unchanged {
+            pointees.retain(|key, observations| {
+                let Some(other) = incoming.stable_pointees().and_then(|pointees| pointees.get(key)) else {
+                    return false;
+                };
+
+                observations.retain(|observation| other.contains(observation));
+
+                !observations.is_empty()
+            });
+        }
+
+        pointees
+    }
+
+    /// Takes the stable reference slots out of this frame and keeps those that the incoming frame also preserves.
+    fn take_merged_reference_slots(
+        &mut self,
+        incoming: &Self,
+        previous: crate::StorageObservationTransition,
+        next: crate::StorageObservationTransition,
+    ) -> BTreeSet<crate::StorageTarget> {
+        use crate::StorageObservationTransition as Change;
+
+        let mut reference_slots = match &mut *self {
+            Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } => {
+                std::mem::take(stable_reference_slots)
+            }
+            Self::Unchanged => BTreeSet::new(),
+        };
+
+        if previous == Change::Unchanged {
+            if let Self::All { stable_reference_slots, .. } | Self::Observed { stable_reference_slots, .. } = incoming {
+                reference_slots.clone_from(stable_reference_slots);
+            }
+        } else if next != Change::Unchanged {
+            reference_slots.retain(|slot| incoming.preserves_reference_slot(slot));
+        }
+
+        reference_slots
+    }
+
+    /// Takes the normal snapshots out of this frame and keeps those that the incoming frame records identically.
+    fn take_merged_normal_snapshots(&mut self, incoming: &Self) -> crate::SnapshotObservations {
+        let mut normal_snapshots = match &mut *self {
+            Self::All { normal_snapshots, .. } | Self::Observed { normal_snapshots, .. } => {
+                std::mem::take(normal_snapshots)
+            }
+            Self::Unchanged => BTreeMap::new(),
+        };
+
+        normal_snapshots.retain(|subject, kind| {
+            incoming
+                .normal_snapshots()
+                .is_some_and(|incoming| incoming.get(subject) == Some(kind))
+        });
+
+        normal_snapshots
     }
 
     /// Returns physical observation preservation resolved by storage flow.

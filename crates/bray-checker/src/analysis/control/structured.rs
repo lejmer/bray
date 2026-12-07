@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundExpressionId, BoundStructuredExpressionKind};
+use bray_bound_tree::{BoundBlockId, BoundExpressionId, BoundStructuredExpressionKind};
 
 use crate::CheckerRequestContext;
 
@@ -124,173 +124,7 @@ where
         let completion = self.push_block();
 
         if self.scoped_uses.contains_key(&(*body).into()) {
-            let completed = self.push_block();
-            let invocation = bray_bound_tree::BoundExecutionSite::ScopedEnter(id);
-
-            let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
-                self.selections().and_then(|selections| selections.expression(id))
-            else {
-                panic!("checked scope entry retains its lifecycle selection");
-            };
-
-            let entry_type = scoped.enter_result().completion_type();
-            let suspends = matches!(scoped.enter_result(), bray_bound_tree::BoundCallResult::LazyFuture(_));
-            let exit = scoped.exit_result();
-
-            let reserves_backing = suspends
-                || matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_))
-                || self
-                    .request()
-                    .available_compiler_known_symbols()
-                    .result_payloads(self.request().semantic_values(), exit.completion_type())
-                    .is_some();
-
-            let entry_callable = self.request().semantic_values().type_data(scoped.enter().1.callable_type());
-
-            let bray_symbols::TypeData::Callable(entry_callable) = entry_callable else {
-                unreachable!("the selected scope entry retains its callable signature");
-            };
-
-            let checks_requirements = entry_callable.phase_behaviors().invocation().has_runtime_requirements();
-
-            current = self.begin_invocation(invocation, current, checks_requirements);
-
-            // Admission follows the requirements and leaves the receiver with the caller on failure.
-            // Backing also secures the exit's capacity. Otherwise the exit admits it alone.
-            current = self.push_storage_admission(
-                current,
-                id.into(),
-                Some(if reserves_backing {
-                    super::super::model::AnalysisRefinement::InvocationBackingFailure(invocation)
-                } else {
-                    super::super::model::AnalysisRefinement::CleanupAdmissionFailure(invocation)
-                }),
-            );
-
-            self.push_call(current, invocation, super::super::model::AnalysisCallPhase::Attempt);
-
-            if suspends {
-                self.push_suspension(current, invocation, super::super::model::AnalysisSuspensionKind::ScopedCall);
-
-                let suspended = self.push_block();
-
-                self.push_edge(current, suspended, AnalysisEdgeKind::Suspension, None);
-                self.connect_suspended_invocation(suspended, completed, invocation);
-            } else {
-                self.push_edge(
-                    current,
-                    completed,
-                    AnalysisEdgeKind::Sequential,
-                    Some(super::super::model::AnalysisRefinement::InvocationCompletion(invocation)),
-                );
-
-                self.push_dependency_failures(current, invocation);
-            }
-
-            self.push_call(completed, invocation, AnalysisCallPhase::Completion);
-
-            let entered = if entry_type != scoped.capability_type() {
-                use super::super::model::{AnalysisOperationKind, ScopedResultDestination, ScopedResultTransfer};
-                use bray_bound_tree::StorageProjection;
-
-                let (_, representation) = self
-                    .request()
-                    .available_compiler_known_symbols()
-                    .result_payloads(self.request().semantic_values(), entry_type)
-                    .expect("fallible entry retains its checked Result representation");
-
-                let storage = self.checked_storage().expect("fallible entry retains its storage plan");
-
-                let source = storage
-                    .invocation_result(invocation)
-                    .and_then(|access| storage.root_identity(access))
-                    .expect("fallible entry retains its raw result slot");
-
-                let capability = storage
-                    .implicit_input_plan(bray_bound_tree::BoundExecutionSite::ScopedExit(id))
-                    .and_then(|input| storage.root_identity(input.access()))
-                    .expect("selected exit consumes the exact entered capability");
-
-                let result = storage.value_slot(id).expect("fallible scope has a private result slot");
-
-                let success = StorageProjection::ActiveUnionPayloadField {
-                    variant: representation.success_variant(),
-                    field: representation.success_field(),
-                };
-
-                let error = StorageProjection::ActiveUnionPayloadField {
-                    variant: representation.error_variant(),
-                    field: representation.error_field(),
-                };
-
-                let entered = self.push_block();
-                let failed = self.push_block();
-
-                self.push_edge(
-                    completed,
-                    entered,
-                    AnalysisEdgeKind::ResultSuccess,
-                    Some(AnalysisRefinement::InvocationVariant(
-                        invocation,
-                        representation.success_variant(),
-                    )),
-                );
-
-                self.push_edge(
-                    completed,
-                    failed,
-                    AnalysisEdgeKind::ResultErrorPropagation,
-                    Some(AnalysisRefinement::InvocationVariant(
-                        invocation,
-                        representation.error_variant(),
-                    )),
-                );
-
-                self.storage.push_operation(
-                    entered,
-                    AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
-                        invocation,
-                        source: Some(source),
-                        projection: success,
-                        destination: ScopedResultDestination::Capability(capability),
-                    }),
-                );
-
-                self.storage.push_operation(
-                    failed,
-                    AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
-                        invocation,
-                        source: Some(source),
-                        projection: error,
-                        destination: ScopedResultDestination::Region { slot: result, displaced: None },
-                    }),
-                );
-
-                let failed = if suspends {
-                    self.continue_committed_invocation(failed, id)
-                } else {
-                    failed
-                };
-
-                self.push_edge(failed, completion, AnalysisEdgeKind::Sequential, None);
-
-                entered
-            } else {
-                completed
-            };
-
-            current = if suspends {
-                // The acquired capability owns its checked body scope before the pattern runs.
-                self.scopes.push((*body).into());
-
-                let continued = self.continue_committed_invocation(entered, id);
-
-                self.scopes.pop();
-
-                continued
-            } else {
-                entered
-            };
+            current = self.build_scoped_entry(id, *body, current, completion);
         }
 
         let current = self.build_pattern(*pattern, current)?;
@@ -312,6 +146,183 @@ where
         }
 
         Some(Some(completion))
+    }
+
+    /// Builds the checked scope entry call of a `with` expression and returns the block where its capability is bound.
+    fn build_scoped_entry(
+        &mut self,
+        id: BoundExpressionId,
+        body: BoundBlockId,
+        mut current: AnalysisBlockId,
+        completion: AnalysisBlockId,
+    ) -> AnalysisBlockId {
+        let completed = self.push_block();
+        let invocation = bray_bound_tree::BoundExecutionSite::ScopedEnter(id);
+
+        let Some(bray_bound_tree::SemanticSelection::ScopedUse(scoped)) =
+            self.selections().and_then(|selections| selections.expression(id))
+        else {
+            panic!("checked scope entry retains its lifecycle selection");
+        };
+
+        let entry_type = scoped.enter_result().completion_type();
+        let suspends = matches!(scoped.enter_result(), bray_bound_tree::BoundCallResult::LazyFuture(_));
+        let exit = scoped.exit_result();
+
+        let reserves_backing = suspends
+            || matches!(exit, bray_bound_tree::BoundCallResult::LazyFuture(_))
+            || self
+                .request()
+                .available_compiler_known_symbols()
+                .result_payloads(self.request().semantic_values(), exit.completion_type())
+                .is_some();
+
+        let entry_callable = self.request().semantic_values().type_data(scoped.enter().1.callable_type());
+
+        let bray_symbols::TypeData::Callable(entry_callable) = entry_callable else {
+            unreachable!("the selected scope entry retains its callable signature");
+        };
+
+        let checks_requirements = entry_callable.phase_behaviors().invocation().has_runtime_requirements();
+
+        current = self.begin_invocation(invocation, current, checks_requirements);
+
+        // Admission follows the requirements and leaves the receiver with the caller on failure.
+        // Backing also secures the exit's capacity. Otherwise the exit admits it alone.
+        current = self.push_storage_admission(
+            current,
+            id.into(),
+            Some(if reserves_backing {
+                super::super::model::AnalysisRefinement::InvocationBackingFailure(invocation)
+            } else {
+                super::super::model::AnalysisRefinement::CleanupAdmissionFailure(invocation)
+            }),
+        );
+
+        self.push_call(current, invocation, super::super::model::AnalysisCallPhase::Attempt);
+
+        if suspends {
+            self.push_suspension(current, invocation, super::super::model::AnalysisSuspensionKind::ScopedCall);
+
+            let suspended = self.push_block();
+
+            self.push_edge(current, suspended, AnalysisEdgeKind::Suspension, None);
+            self.connect_suspended_invocation(suspended, completed, invocation);
+        } else {
+            self.push_edge(
+                current,
+                completed,
+                AnalysisEdgeKind::Sequential,
+                Some(super::super::model::AnalysisRefinement::InvocationCompletion(invocation)),
+            );
+
+            self.push_dependency_failures(current, invocation);
+        }
+
+        self.push_call(completed, invocation, AnalysisCallPhase::Completion);
+
+        let entered = if entry_type != scoped.capability_type() {
+            use super::super::model::{AnalysisOperationKind, ScopedResultDestination, ScopedResultTransfer};
+            use bray_bound_tree::StorageProjection;
+
+            let (_, representation) = self
+                .request()
+                .available_compiler_known_symbols()
+                .result_payloads(self.request().semantic_values(), entry_type)
+                .expect("fallible entry retains its checked Result representation");
+
+            let storage = self.checked_storage().expect("fallible entry retains its storage plan");
+
+            let source = storage
+                .invocation_result(invocation)
+                .and_then(|access| storage.root_identity(access))
+                .expect("fallible entry retains its raw result slot");
+
+            let capability = storage
+                .implicit_input_plan(bray_bound_tree::BoundExecutionSite::ScopedExit(id))
+                .and_then(|input| storage.root_identity(input.access()))
+                .expect("selected exit consumes the exact entered capability");
+
+            let result = storage.value_slot(id).expect("fallible scope has a private result slot");
+
+            let success = StorageProjection::ActiveUnionPayloadField {
+                variant: representation.success_variant(),
+                field: representation.success_field(),
+            };
+
+            let error = StorageProjection::ActiveUnionPayloadField {
+                variant: representation.error_variant(),
+                field: representation.error_field(),
+            };
+
+            let entered = self.push_block();
+            let failed = self.push_block();
+
+            self.push_edge(
+                completed,
+                entered,
+                AnalysisEdgeKind::ResultSuccess,
+                Some(AnalysisRefinement::InvocationVariant(
+                    invocation,
+                    representation.success_variant(),
+                )),
+            );
+
+            self.push_edge(
+                completed,
+                failed,
+                AnalysisEdgeKind::ResultErrorPropagation,
+                Some(AnalysisRefinement::InvocationVariant(
+                    invocation,
+                    representation.error_variant(),
+                )),
+            );
+
+            self.storage.push_operation(
+                entered,
+                AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
+                    invocation,
+                    source: Some(source),
+                    projection: success,
+                    destination: ScopedResultDestination::Capability(capability),
+                }),
+            );
+
+            self.storage.push_operation(
+                failed,
+                AnalysisOperationKind::ScopedResult(ScopedResultTransfer {
+                    invocation,
+                    source: Some(source),
+                    projection: error,
+                    destination: ScopedResultDestination::Region { slot: result, displaced: None },
+                }),
+            );
+
+            let failed = if suspends {
+                self.continue_committed_invocation(failed, id)
+            } else {
+                failed
+            };
+
+            self.push_edge(failed, completion, AnalysisEdgeKind::Sequential, None);
+
+            entered
+        } else {
+            completed
+        };
+
+        if suspends {
+            // The acquired capability owns its checked body scope before the pattern runs.
+            self.scopes.push(body.into());
+
+            let continued = self.continue_committed_invocation(entered, id);
+
+            self.scopes.pop();
+
+            continued
+        } else {
+            entered
+        }
     }
 
     pub(in crate::analysis) fn push_scoped_fallthrough(

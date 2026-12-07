@@ -47,7 +47,10 @@ impl<'analysis, C> StorageFlowDomain<'analysis, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    #[expect(clippy::too_many_arguments, reason = "the domain borrows each independently validated analysis input")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the domain borrows the analysis tables it reads, its graph and the edge facts of one solve"
+    )]
     pub(in crate::analysis::storage_flow) fn new(
         graph: &'analysis ControlFlowGraph,
         entry: StorageFlowState,

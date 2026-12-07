@@ -263,7 +263,7 @@ where
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "template evaluation requires each validated semantic input independently"
+    reason = "shared by three public entry points that differ in kind, substitution, limits and instance"
 )]
 fn evaluate_closed_template<C>(
     context: &C,
