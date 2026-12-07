@@ -966,7 +966,9 @@ fn unreadable_source_roots_and_package_paths_report_the_host_failure() {
 
     let source_diagnostics = manifest_diagnostic(load_project_graph(source_workspace.path()));
 
-    assert_reports_not_found(&source_diagnostics, DiagnosticKind::ProjectSourceRootReadFailed);
+    bray_testing::assert_goal_state_diagnostic_kind(&source_diagnostics, DiagnosticKind::ProjectSourceRootReadFailed);
+
+    assert_reports_not_found(&source_diagnostics);
 
     let package_workspace = TestWorkspace::new();
 
@@ -980,12 +982,15 @@ fn unreadable_source_roots_and_package_paths_report_the_host_failure() {
 
     let package_diagnostics = manifest_diagnostic(load_project_graph(package_workspace.path()));
 
-    assert_reports_not_found(&package_diagnostics, DiagnosticKind::ProjectWorkspacePackagePathReadFailed);
+    bray_testing::assert_goal_state_diagnostic_kind(
+        &package_diagnostics,
+        DiagnosticKind::ProjectWorkspacePackagePathReadFailed,
+    );
+
+    assert_reports_not_found(&package_diagnostics);
 }
 
-fn assert_reports_not_found(diagnostics: &DiagnosticBag, kind: DiagnosticKind) {
-    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind);
-
+fn assert_reports_not_found(diagnostics: &DiagnosticBag) {
     let diagnostic = diagnostics.iter().next().expect("one diagnostic");
 
     assert!(

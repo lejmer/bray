@@ -861,13 +861,14 @@ mod tests {
         for (failure, expected) in cases {
             let outcome = failed_outcome(&plan, failure);
 
+            assert_goal_state_diagnostic_kind(outcome.diagnostics(), expected);
+
             let diagnostic = outcome
                 .diagnostics()
                 .iter()
                 .next()
                 .expect("failed outcome must publish a diagnostic");
 
-            assert_eq!(diagnostic.kind(), expected);
             assert!(diagnostic.args().contains(&denied), "{diagnostic:?}");
         }
     }
