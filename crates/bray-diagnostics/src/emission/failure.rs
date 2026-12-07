@@ -53,7 +53,6 @@ pub enum DiagnosticEmissionFailure {
 /// Exact planning contract that rejected an emission request.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionPlanningFailure {
-    Incomplete,
     ProductArtifactMismatch {
         product: DiagnosticProductKind,
         artifact: DiagnosticArtifactKind,
@@ -124,7 +123,6 @@ pub enum DiagnosticPackageInterfaceFailure {
 /// Exact code-generation or contribution-merge contract that failed.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionCodegenFailure {
-    Incomplete,
     Request(DiagnosticArtifactDigest),
     Generation(DiagnosticArtifactDigest),
     MergeReadFailed {
@@ -159,7 +157,6 @@ pub enum DiagnosticEmissionStagingFailure {
 /// Exact native link-plan contract that rejected the staged product.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionLinkPlanFailure {
-    Incomplete,
     MissingLinkedProduct,
     MissingLinker,
     UnexpectedLinker,
@@ -376,7 +373,6 @@ impl DiagnosticEmissionFailure {
 impl DiagnosticEmissionPlanningFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::ProductArtifactMismatch { .. } => "product_artifact_mismatch",
             Self::MissingPackageInterfaceArtifact => "missing_package_interface_artifact",
             Self::MissingTestCatalogArtifact => "missing_test_catalog_artifact",
@@ -430,7 +426,6 @@ impl DiagnosticPackageInterfaceFailure {
 impl DiagnosticEmissionCodegenFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::Request(_) => "request",
             Self::Generation(_) => "generation",
             Self::MergeReadFailed { .. } => "merge_read_failed",
@@ -458,7 +453,6 @@ impl DiagnosticEmissionStagingFailure {
 impl DiagnosticEmissionLinkPlanFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::MissingLinkedProduct => "missing_linked_product",
             Self::MissingLinker => "missing_linker",
             Self::UnexpectedLinker => "unexpected_linker",

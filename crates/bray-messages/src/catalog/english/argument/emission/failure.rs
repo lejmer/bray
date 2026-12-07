@@ -47,7 +47,6 @@ fn format_english_emission_planning_failure(failure: &bray_diagnostics::Diagnost
     use bray_diagnostics::DiagnosticEmissionPlanningFailure as Failure;
 
     match failure {
-        Failure::Incomplete => "a complete output request could not be formed".to_owned(),
         Failure::ProductArtifactMismatch { product, artifact } => format!(
             "the {} product cannot emit {} output",
             format_english_product_kind(*product),
@@ -227,7 +226,6 @@ fn format_english_emission_codegen_failure(failure: &bray_diagnostics::Diagnosti
     use bray_diagnostics::DiagnosticEmissionCodegenFailure as Failure;
 
     match failure {
-        Failure::Incomplete => "native-code generation could not supply all requested artifact content".to_owned(),
         Failure::Request(unit) => format_unit_failure("could not be requested", unit),
         Failure::Generation(unit) => format_unit_failure("failed while generating native code", unit),
         Failure::MergeReadFailed { artifact, error } => format!(
@@ -284,7 +282,6 @@ fn format_english_emission_link_plan_failure(failure: &bray_diagnostics::Diagnos
     use bray_diagnostics::DiagnosticEmissionLinkPlanFailure as Failure;
 
     match failure {
-        Failure::Incomplete => "a complete native link plan could not be formed".to_owned(),
         Failure::MissingLinkedProduct => "the output request has no linked product".to_owned(),
         Failure::MissingLinker => "the linked product has no selected linker".to_owned(),
         Failure::UnexpectedLinker => "link inputs were supplied for a product without linked output".to_owned(),
