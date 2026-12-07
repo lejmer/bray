@@ -7,6 +7,9 @@ macro_rules! define_executable_template_fields {
         }
 
         impl DiagnosticExecutableTemplateField {
+            /// Every executable template field.
+            pub const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
             /// Returns the stable machine key for this field.
             pub const fn as_str(self) -> &'static str {
                 match self {
