@@ -134,7 +134,6 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         }
         Rule::MemoryOperandType => "gives a memory operation an operand whose type differs from the declared type",
         Rule::MemoryResultTypeWithoutValue => "declares a result type for a memory operation that produces no value",
-        Rule::MemoryValueWithoutResultType => "declares no result type for a memory operation that produces a value",
         Rule::MemoryAssemblySymbols => "gives assembly symbols to a memory operation that is not inline assembly",
         Rule::MemoryAssemblyLabels => "declares label types for inline assembly inside an operation",
         Rule::MemoryKindOperandType => {

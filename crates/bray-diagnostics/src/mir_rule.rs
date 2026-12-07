@@ -179,8 +179,6 @@ define_mir_validation_rules! {
     MemoryOperandType => "memory_operand_type";
     /// A memory operation whose kind produces no value declares a result type.
     MemoryResultTypeWithoutValue => "memory_result_type_without_value";
-    /// A memory operation whose kind produces a value declares no result type.
-    MemoryValueWithoutResultType => "memory_value_without_result_type";
     /// A memory operation that is not inline assembly has assembly symbols.
     MemoryAssemblySymbols => "memory_assembly_symbols";
     /// An inline assembly memory operation declares label types.
