@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundExpressionId, StorageDeferredProducer, StorageOutcomeRows, StorageTaskOutcome};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, StorageDeferredProducer, StorageOutcomeRows, StorageTaskOutcome,
+};
 use bray_symbols::DependencyFailureKind;
 
 use super::super::state::ExecutionState;
@@ -514,6 +516,89 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let value = super::merge_returned(target, incoming, &left, &right, &root, expression, published.as_ref());
 
         self.publish_expression(target, expression, value);
+    }
+
+    pub(in crate::analysis) fn normal_completion(
+        &self,
+        state: &ExecutionState,
+        invocation: bray_bound_tree::BoundExecutionSite,
+    ) -> bool {
+        let awaited = invocation.expression().filter(|&expression| {
+            invocation == expression.into()
+                && matches!(self.request.view().expression(expression), Some(BoundExpression::Await(_)))
+        });
+
+        let result = awaited.map_or_else(
+            || self.invocation_value(state, invocation),
+            |expression| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)),
+        );
+
+        if state
+            .entries
+            .get(&invocation)
+            .is_some_and(|entry| !self.outcome_reachable(&state.assumptions, entry, &result))
+        {
+            return false;
+        }
+
+        if awaited.is_some() {
+            let value = state.admitted_receiver(invocation);
+
+            return value
+                .deferred_value()
+                .is_none_or(|frame| self.deferred_normal_completion(&state.assumptions, frame, &result));
+        }
+
+        self.dependencies
+            .calls()
+            .get(&invocation)
+            .is_none_or(|contract| contract.normal_completion())
+    }
+
+    pub(super) fn deferred_normal_completion(
+        &self,
+        assumptions: &crate::execution_guarantees::ExecutionAssumptions,
+        frame: &crate::ExecutionDeferredValue,
+        result: &ExecutionCondition,
+    ) -> bool {
+        let proof = self.proofs.ordinary_proof(assumptions);
+
+        frame.unknown_possible(&proof)
+            || frame.producers.iter().any(|(source, candidate)| {
+                super::super::deferred::possible(&candidate.selection, &proof)
+                    && self.frame_normal_completion(assumptions, source, candidate, result)
+            })
+    }
+
+    pub(super) fn frame_normal_completion(
+        &self,
+        assumptions: &crate::execution_guarantees::ExecutionAssumptions,
+        source: &bray_bound_tree::StorageDeferredProducer,
+        candidate: &crate::ExecutionDeferredInvocation,
+        result: &ExecutionCondition,
+    ) -> bool {
+        let declared = if let Some(source) = source.local() {
+            self.dependencies.calls()[&source].deferred_completion()
+        } else {
+            candidate
+                .callee
+                .as_deref()
+                .and_then(|callee| self.dependencies.frame_callees().get(callee))
+                .is_none_or(|body| body.summary.normal_completion())
+        };
+
+        declared
+            && self.outcome_reachable(assumptions, &candidate.entry, result)
+            && self.task_observation_body(source, candidate).is_none_or(|body| {
+                let completed = result.clone().matches_variant(self.task_result_variant(None));
+
+                completed.prove_ordinary(assumptions, Some(&self.proofs)) != Some(true)
+                    || self.deferred_normal_completion(
+                        assumptions,
+                        body,
+                        &result.clone().project(self.task_completed_payload()),
+                    )
+            })
     }
 }
 

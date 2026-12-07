@@ -239,4 +239,147 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
         }
     }
+
+    pub(in crate::analysis) fn condition_evidence(
+        &self,
+        state: &ExecutionState,
+        expression: BoundExpressionId,
+    ) -> (ExecutionCondition, ExecutionCondition, Option<bool>) {
+        let condition = state
+            .expressions
+            .get(&expression)
+            .or_else(|| state.pending_results.get(&expression))
+            .cloned()
+            .unwrap_or_else(|| {
+                match self.request.view().expression(expression) {
+                    // These CFG results have begun but do not exist until their
+                    // outcome edge publishes the completed Boolean.
+                    Some(BoundExpression::Binary(binary))
+                        if matches!(
+                            binary.operator(),
+                            bray_bound_tree::BoundOperator::LogicalAnd | bray_bound_tree::BoundOperator::LogicalOr
+                        ) =>
+                    {
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+                    }
+                    Some(BoundExpression::Unary(unary))
+                        if unary.operator() == bray_bound_tree::BoundOperator::LogicalNot =>
+                    {
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+                    }
+                    Some(BoundExpression::Structured(condition))
+                        if condition.kind() == bray_bound_tree::BoundStructuredExpressionKind::Condition =>
+                    {
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
+                    }
+                    _ => self.value(state, expression),
+                }
+            });
+
+        // Branches inspect Boolean truth, not ownership identity. Use checked
+        // equalities to observe a call result through its immutable input snapshot.
+        let equalities = state.proofs.equalities(&state.assumptions, Some(expression));
+        let observed = condition.with_equalities(&equalities);
+
+        let value = self
+            .checked_body
+            .map(bray_bound_tree::CheckedBodySemantics::storage_flow)
+            .and_then(|flow| flow.condition_value(expression))
+            .or_else(|| observed.prove_ordinary(&state.assumptions, Some(&state.proofs)));
+
+        // Preserve the evaluated condition across joins. Substitution can differ
+        // between the first loop iteration and subsequent visits to the same branch.
+        (condition, observed, value)
+    }
+
+    pub(in crate::analysis) fn refine_edge(&self, state: &mut ExecutionState, edge: &AnalysisEdge) -> bool {
+        if self.excluded_edges.contains(&edge.id()) {
+            return false;
+        }
+
+        if let Some(AnalysisRefinement::InvocationEntry { invocation, admitted }) = edge.refinement()
+            && !self.refine_invocation_entry(state, invocation, admitted)
+        {
+            return false;
+        }
+
+        if let Some(AnalysisRefinement::InvocationCompletion(invocation)) = edge.refinement() {
+            let possible = self.normal_completion(state, invocation);
+
+            if !possible {
+                return false;
+            }
+        }
+
+        if let Some(AnalysisRefinement::TrustBoundary(expression)) = edge.refinement() {
+            state.trust_boundaries.insert(expression);
+        }
+
+        if let Some(AnalysisRefinement::Condition { expression, value }) = edge.refinement() {
+            let (condition, observed, known) = self.condition_evidence(state, expression);
+
+            if known.is_some_and(|known| known != value)
+                || known.is_none() && !state.ordinary_proof().can_assume(&condition, value)
+            {
+                return false;
+            }
+
+            // Keep both the stable evaluated branch and its checked Boolean meaning.
+            // The latter exposes conjunctions carried by completion observations.
+            observed.assume(value, &mut state.assumptions);
+
+            let prospective =
+                condition == ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
+
+            condition.assume(value, &mut state.assumptions);
+
+            if !state.expressions.contains_key(&expression)
+                && !state.pending_results.contains_key(&expression)
+                && prospective
+            {
+                // A prospective Boolean has no owner or initialized storage.
+                // This outcome is its first actual value, published by Result Completion.
+                state.pending_results.insert(
+                    expression,
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)),
+                );
+            }
+        }
+
+        if let Some((condition, value)) = self.branch_condition(state, edge) {
+            if !state.ordinary_proof().can_assume(&condition, value) {
+                return false;
+            }
+
+            condition.assume(value, &mut state.assumptions);
+        }
+
+        if let Some(AnalysisRefinement::PropagationOutcome { expression, outcome }) = edge.refinement() {
+            use crate::analysis::model::AnalysisPropagationOutcome;
+
+            if outcome == AnalysisPropagationOutcome::Failure {
+                self.propagate_result(state, expression);
+            }
+
+            if matches!(
+                outcome,
+                AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_)
+            ) {
+                self.consume_value_slots(
+                    state,
+                    expression.into(),
+                    bray_bound_tree::StorageValueConsumptionPhase::Completion,
+                );
+            }
+        }
+
+        if let Some(AnalysisRefinement::CaughtResult { expression, outcome }) = edge.refinement() {
+            self.complete_caught_result(state, expression, outcome);
+        }
+
+        self.refine_witnesses(state);
+        self.retain_successor_values(state, edge);
+
+        true
+    }
 }

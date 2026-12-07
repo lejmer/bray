@@ -2,6 +2,7 @@ mod borrows;
 mod captured;
 mod carriers;
 mod check;
+mod cleanup;
 mod completion;
 mod dependencies;
 mod diagnostic;
@@ -9,6 +10,7 @@ mod guarantees;
 mod observations;
 mod owned;
 mod proof;
+mod returned;
 mod transfers;
 
 pub(in crate::analysis) use carriers::portable_path as portable_carrier_path;
