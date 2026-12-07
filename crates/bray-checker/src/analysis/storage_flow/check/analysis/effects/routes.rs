@@ -437,8 +437,8 @@ fn input_escapes(regions: Option<(std::sync::Arc<[Target]>, std::sync::Arc<[Targ
         return vec![Effect::Escape(None)];
     };
 
-    let raw = (!raw.is_empty()).then(|| Effect::Escape(Some(raw)));
-    let borrowed = (!borrowed.is_empty()).then(|| Effect::BorrowedReach(borrowed));
+    let raw = (!raw.is_empty()).then_some(Effect::Escape(Some(raw)));
+    let borrowed = (!borrowed.is_empty()).then_some(Effect::BorrowedReach(borrowed));
 
     raw.into_iter().chain(borrowed).collect()
 }

@@ -629,7 +629,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         stored: &[DependencyStoredValue],
     ) {
         let transfers = self.stored_transfers(
-            &stored,
+            stored,
             |endpoint, output| {
                 let subject = endpoint.subject();
 

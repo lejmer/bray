@@ -135,7 +135,7 @@ fn resolve_effects_using<C: CheckerRequestContext + ?Sized>(
             .substitute_dependency_contract(template, callable.substitution())
             .expect("selected lifecycle substitution retains its checked dependency contract");
 
-        Ok(select(&request.semantic_values().dependency_contract_template_data(template)).to_vec())
+        Ok(select(request.semantic_values().dependency_contract_template_data(template)).to_vec())
     })
 }
 

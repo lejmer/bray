@@ -354,9 +354,9 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
         self.input
             .reached_access(self.request.semantic_values(), memory, self.storage, access, |selector| {
                 let value = self.execution.operand_value(execution, selector);
-                let element = self.evaluated_element(&value);
+                
 
-                element
+                self.evaluated_element(&value)
             })
     }
 

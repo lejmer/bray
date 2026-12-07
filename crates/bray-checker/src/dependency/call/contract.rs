@@ -435,7 +435,7 @@ where
         .semantic_values()
         .dependency_contract_template_data(contracts.invocation());
 
-    let invocation = BoundDependencyContract::try_instantiate(&invocation, context)?;
+    let invocation = BoundDependencyContract::try_instantiate(invocation, context)?;
 
     let deferred_template = contracts
         .deferred_execution()

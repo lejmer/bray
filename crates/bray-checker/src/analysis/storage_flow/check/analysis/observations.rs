@@ -651,8 +651,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             // Classify the actual descriptor before following its shared referent.
             // The loan protects reached data, not replacement of its containing slot.
             if location.previous
-                || !crate::analysis::storage_flow::memory::State::stable_reference_slot(&location, invalidation)
-                    && !slot_survives(&location)
+                || !crate::analysis::storage_flow::memory::State::stable_reference_slot(location, invalidation)
+                    && !slot_survives(location)
             {
                 continue;
             }

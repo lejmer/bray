@@ -1391,11 +1391,11 @@ mod tests {
         let mut state = ExecutionState::default();
 
         state.assumptions.insert((loan.clone(), true));
-        state.retire_trusted_values([owner.clone()], &BTreeSet::from([loan.clone()]));
+        state.retire_trusted_values([owner.clone()], BTreeSet::from([loan.clone()]));
 
         assert!(state.assumptions.contains(&(loan.clone(), true)));
 
-        state.retire_trusted_values([owner], &BTreeSet::new());
+        state.retire_trusted_values([owner], BTreeSet::new());
 
         assert!(!state.assumptions.contains(&(loan, true)));
     }
@@ -2026,7 +2026,7 @@ mod tests {
 
                 let mut dropped = state.clone();
 
-                dropped.retire_trusted_values([owner.clone()], &BTreeSet::new());
+                dropped.retire_trusted_values([owner.clone()], BTreeSet::new());
 
                 let dropped_entry = Arc::clone(&dropped.entries[&pending]);
 
@@ -2651,7 +2651,7 @@ mod tests {
 
         assert!(state.witnesses[&carrier].conditions.contains_key(&preserved));
 
-        state.retire_trusted_values([carrier], &BTreeSet::new());
+        state.retire_trusted_values([carrier], BTreeSet::new());
         assert!(state.trusted_assumptions.is_empty());
     }
 
@@ -3066,7 +3066,7 @@ mod tests {
             (child_condition.clone(), true),
         ]);
 
-        state.retire_trusted_values([owner.clone()], &BTreeSet::from([child.clone()]));
+        state.retire_trusted_values([owner.clone()], BTreeSet::from([child.clone()]));
 
         assert!(state.witnesses.get(&owner).is_none_or(|witness| witness.conditions.is_empty()));
 
@@ -3211,7 +3211,7 @@ mod tests {
 
             state.carry_guarantee(observed, condition.clone());
             state.trusted_assumptions.insert((condition.clone(), true));
-            state.retire_trusted_values([temporary.clone()], &BTreeSet::from([retained]));
+            state.retire_trusted_values([temporary.clone()], BTreeSet::from([retained]));
 
             assert_eq!(
                 state.trusted_assumptions.contains(&(condition, true)),

@@ -681,7 +681,7 @@ fn typed_root_discharge_covers_nested_duties_after_source_retirement() {
     let discharge = bray_bound_tree::StorageDischarge { cell: root.clone(), ty: tuple_type([]) };
 
     assert_eq!(state.retirement_obligations(&root, &[], None), Some(vec![origins[0]]));
-    assert_eq!(state.retirement_obligations(&root, &[discharge.clone()], None), None);
+    assert_eq!(state.retirement_obligations(&root, std::slice::from_ref(&discharge), None), None);
 
     assert_eq!(
         state.retirement_obligations(&unrelated, &[discharge], None),
@@ -3318,7 +3318,7 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
     let view = Target::storage(view);
 
     state.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), element);
-    state.owned_region(&[owner.clone()], view.clone(), element, BUFFER_POINTER, false);
+    state.owned_region(std::slice::from_ref(&owner), view.clone(), element, BUFFER_POINTER, false);
 
     let projection = StorageProjection::Element(selectors[0]);
 
@@ -3614,7 +3614,7 @@ fn owned_regions_keep_headers_disjoint_and_survive_owner_moves_without_exact_off
     state.declare_owned_buffer(header.clone(), header.project(&[BUFFER_POINTER]), error_type());
 
     state.owned_region(
-        &[header.clone()],
+        std::slice::from_ref(&header),
         Target::storage(pointer.clone()),
         error_type(),
         BUFFER_POINTER,
@@ -4039,7 +4039,7 @@ fn displaced_regions_require_a_known_allocation_boundary() {
     state.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), error_type());
 
     state.owned_region(
-        &[owner.clone()],
+        std::slice::from_ref(&owner),
         Target::storage(pointer.clone()),
         error_type(),
         BUFFER_POINTER,
@@ -4150,7 +4150,7 @@ fn incoming_aliases_can_reach_allocations_under_invocation_owned_headers() {
     state.declare_owned_buffer(header.clone(), header.project(&[BUFFER_POINTER]), error_type());
 
     state.owned_region(
-        &[header.clone()],
+        std::slice::from_ref(&header),
         Target::storage(pointer.clone()),
         error_type(),
         BUFFER_POINTER,
@@ -6530,7 +6530,7 @@ fn opaque_owned_values_keep_their_backing_identity_without_claiming_initializati
 
     state.complete_transition(call);
 
-    state.owned_region(&[owner.clone()], Target::storage(pointer.clone()), ty, BUFFER_POINTER, false);
+    state.owned_region(std::slice::from_ref(&owner), Target::storage(pointer.clone()), ty, BUFFER_POINTER, false);
 
     let regions = state
         .owned_regions(&owner, BUFFER_POINTER)
@@ -6570,7 +6570,7 @@ fn bounded_address_views_preserve_the_allocation_type_without_initializing_the_r
     state.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), region_type);
 
     state.owned_region(
-        &[owner.clone()],
+        std::slice::from_ref(&owner),
         Target::storage(pointer.clone()),
         region_type,
         BUFFER_POINTER,
@@ -7415,9 +7415,10 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
 
     let scalar = error_type();
     let container = crate::test_support::nullable_type(scalar);
-    let mut memory = State::default();
-
-    memory.complete_reference_types = Arc::new([(scalar, true), (container, false)].into());
+    let mut memory = State {
+        complete_reference_types: Arc::new([(scalar, true), (container, false)].into()),
+        ..Default::default()
+    };
 
     memory.entry_reference_at(
         left.clone(),
@@ -7567,7 +7568,7 @@ fn mutation_summaries_preserve_initialization_only_for_complete_typed_cells() {
             bray_bound_tree::StorageRelationship::PotentiallyOverlapping
         );
 
-        state.apply_effects(Some(&[effect.clone()]), &invalidation, origins[0].into());
+        state.apply_effects(Some(std::slice::from_ref(&effect)), &invalidation, origins[0].into());
 
         assert_eq!(
             state.read_value(target.clone(), ty, MemoryReadKind::Copy, None, None),

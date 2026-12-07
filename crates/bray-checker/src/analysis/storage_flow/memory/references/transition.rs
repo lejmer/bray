@@ -132,11 +132,10 @@ impl State {
                 }
             };
 
-            if let Some(pending) = self.pending.get_mut(&call) {
-                if let Some(value) = pending.values.get_mut(&Target::storage(destination.clone())) {
+            if let Some(pending) = self.pending.get_mut(&call)
+                && let Some(value) = pending.values.get_mut(&Target::storage(destination.clone())) {
                     value.clear_address();
                 }
-            }
 
             self.stage_bounded_reference(call, Target::storage(destination.clone()), destination.clone(), ty, bounds);
 
@@ -189,12 +188,15 @@ impl State {
     fn unbounded_reference_regions(&self, inputs: impl IntoIterator<Item = Target>) -> AddressValue {
         // An external result can reach inline storage already published at its
         // introduction. Later publication cannot change an older reference's origins.
-        let exposed = self.contents.iter().filter_map(|(target, contents)| {
-            (!target.previous
-                && contents.escaped
-                && target.storage_path().is_some_and(|path| self.is_owned_inline_storage(path)))
-            .then(|| target.clone())
-        });
+        let exposed = self
+            .contents
+            .iter()
+            .filter(|(target, contents)| {
+                !target.previous
+                    && contents.escaped
+                    && target.storage_path().is_some_and(|path| self.is_owned_inline_storage(path))
+            })
+            .map(|(target, _)| target.clone());
 
         let mut bounds = self.expand_returned_regions(inputs.into_iter().chain(exposed), None);
 

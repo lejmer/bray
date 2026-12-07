@@ -51,7 +51,7 @@ where
                             SymbolQueryRequest::<CallableSignatureQuery>::new(callable.definition().callable_symbol()),
                         )?;
 
-                        entry.insert((signature.value().receiver().is_some(), template.borrows().into()));
+                        entry.insert((signature.value().receiver().is_some(), template.borrows()));
                     }
                 }
 

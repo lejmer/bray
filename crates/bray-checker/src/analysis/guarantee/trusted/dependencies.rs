@@ -116,7 +116,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     if let Some(owners) = sources.get(&address) {
                         addresses
                             .entry(address)
-                            .or_insert_with(BTreeSet::new)
+                            .or_default()
                             .extend(owners.iter().cloned());
                     } else if subject.observes_completion_result() && retained_input && !independent {
                         self.retain_result_address_sources(
@@ -191,7 +191,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     addresses
                         .entry(address_value(instantiate(&address)))
-                        .or_insert_with(BTreeSet::new)
+                        .or_default()
                         .extend(owners.iter().cloned());
                 }
             }

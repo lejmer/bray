@@ -137,11 +137,10 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
             }
         }
 
-        if let Some(owner) = direct_owner {
-            if !carriers.contains(owner) {
+        if let Some(owner) = direct_owner
+            && !carriers.contains(owner) {
                 carriers.push(owner.clone());
             }
-        }
 
         carriers
     }

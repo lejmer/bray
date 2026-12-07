@@ -25,7 +25,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 
     let unrelated = BTreeMap::from([(input(99), ExecutionCondition::boolean(false))]);
 
-    let crate::ExecutionConditionKind::Operation(_, operands) = (&choice).kind() else {
+    let crate::ExecutionConditionKind::Operation(_, operands) = choice.kind() else {
         unreachable!();
     };
 
@@ -55,7 +55,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
 
     let selected = BTreeMap::from([(input(0), ExecutionCondition::boolean(false))]);
 
-    let crate::ExecutionConditionKind::Trusted(original) = (&claim).kind() else {
+    let crate::ExecutionConditionKind::Trusted(original) = claim.kind() else {
         unreachable!();
     };
 
@@ -72,7 +72,7 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
         };
 
         assert!(
-            Arc::ptr_eq(original, &current),
+            Arc::ptr_eq(original, current),
             "normalization must keep the selected unchanged claim shared"
         );
     }
@@ -297,7 +297,7 @@ fn identity_substitutions_preserve_the_existing_shared_value_and_qualifiers() {
         ));
     }
 
-    let crate::ExecutionConditionKind::Operation(_, original) = (&value).kind() else {
+    let crate::ExecutionConditionKind::Operation(_, original) = value.kind() else {
         unreachable!();
     };
 

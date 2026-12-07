@@ -33,7 +33,7 @@ impl<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> Scope<'s, 'a, 'view, C> {
 
     fn body(&self) -> &'s ExecutionFlowDomain<'a, 'view, C> {
         match self {
-            Self::Body(domain) => *domain,
+            Self::Body(domain) => domain,
             Self::Portable { .. } => panic!("a portable condition reads only callable arguments and the result"),
         }
     }

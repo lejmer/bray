@@ -163,7 +163,7 @@ impl Footprint {
             {
                 self.discriminants
                     .entry(path.root)
-                    .or_insert_with(BTreeSet::new)
+                    .or_default()
                     .insert(path.clone());
             }
 

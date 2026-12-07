@@ -39,7 +39,7 @@ pub(super) fn infer_box<C>(
 
     let expected = expected.map(|(ty, _)| values.type_data(ty));
 
-    let expected = expected.as_deref().and_then(|ty| match ty {
+    let expected = expected.and_then(|ty| match ty {
         TypeData::OwnedIndirection { storage, target } => Some((*storage, *target)),
         _ => None,
     });

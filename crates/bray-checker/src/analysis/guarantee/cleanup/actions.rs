@@ -125,9 +125,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Some(completion);
         }
 
-        let Some((entry, contract)) = invocation else {
-            return None;
-        };
+        let (entry, contract) = invocation?;
 
         let mut rows = flow.cleanup_outcomes(action).filter_map(|(mutation, row)| {
             let outcome = &contract.captured_values()[row];
@@ -139,9 +137,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             })
         });
 
-        let Some(first) = rows.next() else {
-            return None;
-        };
+        let first = rows.next()?;
 
         let apply = |state: &mut ExecutionState, mutation, guard| {
             self.assume_cleanup_guard(state, guard);
@@ -801,7 +797,7 @@ impl Lifecycle {
         let input_ordinals = [(ValueName::from(self.receiver), receiver_ordinal)].into();
 
         let borrow_owners = borrowed
-            .and_then(|_| place)
+            .and(place)
             .map(|place| [(receiver_ordinal, std::sync::Arc::from([place.clone()]))].into())
             .unwrap_or_default();
 

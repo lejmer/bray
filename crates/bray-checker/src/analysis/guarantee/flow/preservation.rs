@@ -1507,7 +1507,7 @@ mod tests {
         let input = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
         let owner = input(0);
         let source = owner.clone().borrowed();
-        let aliases = [1, 2].map(|ordinal| ExecutionPlace::slot(ordinal));
+        let aliases = [1, 2].map(ExecutionPlace::slot);
 
         let (_, sites) = crate::test_support::integer_expression_unit(BoundUnitId::new(0), 2);
 
@@ -1594,9 +1594,8 @@ mod tests {
             .into(),
         );
 
-        let mut mask = ValuePreservation::default();
+        let mut mask = ValuePreservation { descriptor: true, ..Default::default() };
 
-        mask.descriptor = true;
         mask.at_mut(&[child]).descriptor = true;
         mask.at_mut(&[child, child]).value = true;
 
