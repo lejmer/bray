@@ -2,35 +2,19 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AsyncCleanupPhases, StorageAccessId, StorageCleanupAction, StorageCleanupActionKind, StorageCleanupEntry,
-    StorageMutation, StoragePath,
+    AsyncCleanupPhases, StorageAccessId, StorageCleanupAction, StorageCleanupActionKind, StorageMutation,
 };
 use bray_symbols::TypeAssociatedLifecycleSlot;
 
 use super::plan::{Lifecycle, Step};
 use super::selection::{ReplacementPath, cleanup_path};
 use super::transition::{
-    CleanupMutation, CleanupObservation, CleanupReplay, CleanupTransition, LifecycleInvocation, Mutation, Observer,
+    CleanupMutation, CleanupObservation, CleanupReplay, CleanupTransition, LifecycleInvocation, Observer,
 };
 use crate::analysis::guarantee::{ExecutionFlowDomain, ExecutionState};
 use crate::analysis::model::AnalysisOperationKind;
 use crate::analysis::outcomes::CleanupProgress;
 use crate::{CheckerRequestContext, ExecutionCallEvidence, ExecutionPlace, ValueName};
-
-fn part_absent(
-    access: StorageAccessId,
-    part: usize,
-    phase: AsyncCleanupPhases,
-    owner: Option<&StoragePath>,
-    entry: Option<&StorageCleanupEntry>,
-    mutate: &mut Option<&mut Mutation<'_>>,
-) -> bool {
-    if let Some(mutate) = mutate {
-        return mutate(CleanupTransition::PartAbsent { access, part, phase, owner });
-    }
-
-    entry.is_some_and(|entry| entry.part_absent(access, part, phase))
-}
 
 /// One cleanup part of the owner at the head of `remaining`, and where its disposal resumes.
 #[derive(Clone, Copy)]
@@ -253,7 +237,6 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         replay: &mut CleanupReplay<'_, '_, '_>,
     ) {
         let point = replay.point;
-        let entry = replay.entry;
 
         let steps = self
             .disposal
@@ -281,7 +264,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let condition = self.cleanup_part_condition(
                 state,
                 step.selection(),
-                |owner| part_absent(access, part, AsyncCleanupPhases::Cancellation, owner, entry, &mut replay.mutate),
+                |owner| replay.part_absent(access, part, AsyncCleanupPhases::Cancellation, owner),
                 replacement,
             );
 
@@ -386,9 +369,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     self.cleanup_part_condition(
                         state,
                         step.selection(),
-                        |owner| {
-                            part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner, entry, &mut replay.mutate)
-                        },
+                        |owner| replay.part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner),
                         replacement,
                     )
                 };
