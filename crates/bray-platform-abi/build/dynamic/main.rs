@@ -22,8 +22,7 @@ pub(crate) fn build(manifest: &Path) {
         .include(provider.join("include"))
         .include(&out)
         .define("NOMINMAX", None)
-        .file(provider.join("src/provider.cpp"))
-        .warnings(false);
+        .file(provider.join("src/provider.cpp"));
 
     crate::configure_discardable_sections(&mut native);
     native.compile("bray_dynamic_provider");
