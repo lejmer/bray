@@ -314,6 +314,65 @@ pub enum DiagnosticProfileDescriptorKind {
     Metric,
 }
 
+/// The exact protocol limit that a test batch request document violates. Plan and filter positions count from 0.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticTestBatchProblem {
+    /// The batch has no plans.
+    NoPlans,
+    /// The batch has more plans than the protocol allows.
+    TooManyPlans {
+        count: u64,
+        maximum: u64,
+    },
+    /// A plan identity is empty.
+    EmptyIdentity {
+        plan: u64,
+    },
+    /// A plan identity is longer than the protocol allows.
+    IdentityTooLong {
+        plan: u64,
+        length: u64,
+        maximum: u64,
+    },
+    /// A plan identity has a byte other than a lowercase ASCII letter, digit, or `-`.
+    IdentityCharacter {
+        plan: u64,
+        offset: u64,
+    },
+    /// A plan requests no execution workers.
+    NoWorkers {
+        plan: u64,
+    },
+    /// A plan has more selection filters than the protocol allows.
+    TooManyFilters {
+        plan: u64,
+        count: u64,
+        maximum: u64,
+    },
+    /// A selection filter is empty.
+    EmptyFilter {
+        plan: u64,
+        filter: u64,
+    },
+    /// A selection filter is longer than the protocol allows.
+    FilterTooLong {
+        plan: u64,
+        filter: u64,
+        length: u64,
+        maximum: u64,
+    },
+    /// A plan repeats the identity of an earlier plan.
+    DuplicateIdentity {
+        plan: u64,
+        first: u64,
+    },
+    /// The identities and filters of all plans together are longer than the protocol allows.
+    TextTooLong {
+        length: u64,
+        maximum: u64,
+    },
+}
+
 /// Exact structural contract violated by a compiler profile report.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProfileValidationProblem {
@@ -532,6 +591,13 @@ pub enum DiagnosticProjectCommandFailure {
     TestScheduling(DiagnosticTestSchedulingProblem),
     /// Two selected profile reports cannot be compared meaningfully.
     ProfileComparison(Box<DiagnosticProfileComparisonProblem>),
+    /// A test batch request document violates a protocol limit.
+    TestBatchRequest {
+        /// Exact request document path.
+        path: PathBuf,
+        /// Exact violated limit.
+        problem: DiagnosticTestBatchProblem,
+    },
     /// A selected profile report violates its structural contract.
     ProfileValidation {
         /// Exact selected profile path.

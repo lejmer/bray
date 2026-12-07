@@ -3,7 +3,8 @@ use serde::Serialize;
 
 use super::execution::{
     DiagnosticProfileComparisonProblemJson, DiagnosticProfileValidationProblemJson,
-    DiagnosticProjectProcessFailureJson, DiagnosticTestExecutionPlanProblemJson, test_execution_plan_failure_json,
+    DiagnosticProjectProcessFailureJson, DiagnosticTestBatchProblemJson, DiagnosticTestExecutionPlanProblemJson,
+    test_execution_plan_failure_json,
 };
 use super::inspection::DiagnosticInspectionFailureJson;
 use crate::output::path_to_output_string;
@@ -287,6 +288,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     ProfileComparison {
         problem: DiagnosticProfileComparisonProblemJson,
     },
+    TestBatchRequest {
+        path: String,
+        problem: DiagnosticTestBatchProblemJson,
+    },
     ProfileValidation {
         path: String,
         problem: DiagnosticProfileValidationProblemJson,
@@ -407,6 +412,10 @@ impl DiagnosticProjectCommandFailureJson {
             }
             Failure::ProfileComparison(problem) => Self::ProfileComparison {
                 problem: DiagnosticProfileComparisonProblemJson::from_problem(problem),
+            },
+            Failure::TestBatchRequest { path, problem } => Self::TestBatchRequest {
+                path: path_to_output_string(path),
+                problem: DiagnosticTestBatchProblemJson::from(*problem),
             },
             Failure::ProfileValidation { path, problem } => Self::ProfileValidation {
                 path: path_to_output_string(path),

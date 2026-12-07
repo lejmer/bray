@@ -110,8 +110,8 @@ pub use project::{
     DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem, DiagnosticProjectCommandFailure,
     DiagnosticProjectDependencyCycleMember, DiagnosticProjectGeneratorFailure, DiagnosticProjectManifestField,
     DiagnosticProjectOperation, DiagnosticProjectProcessFailure, DiagnosticProjectSelectionProblem,
-    DiagnosticReusableBuildIdentityPart, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
-    DiagnosticToolStream,
+    DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem, DiagnosticTestExecutionPlanProblem,
+    DiagnosticTestSchedulingProblem, DiagnosticToolStream,
 };
 pub use quality::{DiagnosticQualityContract, DiagnosticQualityIssue};
 pub use related::{DiagnosticRelatedLocation, DiagnosticRelatedLocationKind};

@@ -263,6 +263,11 @@ pub(crate) fn format_english_project_command_failure(
                 )
             }
         },
+        Failure::TestBatchRequest { path, problem } => format!(
+            "test batch request {} is invalid: {}",
+            format_english_path(path),
+            format_english_test_batch_problem(*problem)
+        ),
         Failure::ProfileValidation { path, problem } => format!(
             "profile report {} {}",
             format_english_path(path),
@@ -310,6 +315,34 @@ const fn format_english_profile_descriptor_kind(
         bray_diagnostics::DiagnosticProfileDescriptorKind::Operation => "operation",
         bray_diagnostics::DiagnosticProfileDescriptorKind::Query => "query",
         bray_diagnostics::DiagnosticProfileDescriptorKind::Metric => "metric",
+    }
+}
+
+fn format_english_test_batch_problem(problem: bray_diagnostics::DiagnosticTestBatchProblem) -> String {
+    use bray_diagnostics::DiagnosticTestBatchProblem as Problem;
+
+    match problem {
+        Problem::NoPlans => "it has no plans".to_owned(),
+        Problem::TooManyPlans { count, maximum } => format!("it has {count} plans, but at most {maximum} are allowed"),
+        Problem::EmptyIdentity { plan } => format!("plan {plan} has an empty identity"),
+        Problem::IdentityTooLong { plan, length, maximum } => {
+            format!("the identity of plan {plan} is {length} bytes long, but at most {maximum} bytes are allowed")
+        }
+        Problem::IdentityCharacter { plan, offset } => format!(
+            "the identity of plan {plan} has a character other than a lowercase ASCII letter, digit, or '-' at byte offset {offset}"
+        ),
+        Problem::NoWorkers { plan } => format!("plan {plan} requests zero workers"),
+        Problem::TooManyFilters { plan, count, maximum } => {
+            format!("plan {plan} has {count} filters, but at most {maximum} are allowed")
+        }
+        Problem::EmptyFilter { plan, filter } => format!("filter {filter} of plan {plan} is empty"),
+        Problem::FilterTooLong { plan, filter, length, maximum } => {
+            format!("filter {filter} of plan {plan} is {length} bytes long, but at most {maximum} bytes are allowed")
+        }
+        Problem::DuplicateIdentity { plan, first } => format!("plan {plan} repeats the identity of plan {first}"),
+        Problem::TextTooLong { length, maximum } => format!(
+            "the identities and filters of all plans are {length} bytes long together, but at most {maximum} bytes are allowed"
+        ),
     }
 }
 

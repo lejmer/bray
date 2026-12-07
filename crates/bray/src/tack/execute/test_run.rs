@@ -4,9 +4,11 @@ use std::process::ExitCode;
 
 use bray_diagnostics::{
     DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
+    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, DiagnosticTestBatchProblem,
 };
-use bray_test_protocol::{MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchRequest};
+use bray_test_protocol::{
+    MAXIMUM_TEST_BATCH_REQUEST_BYTES, TestBatchPlanError, TestBatchRequest, TestBatchRequestError,
+};
 use bray_tooling::CommandLineText;
 
 use crate::tack::compiler::ProjectCompiler;
@@ -237,9 +239,12 @@ fn load_test_batch_request(path: &Path) -> Result<TestBatchRequest, DiagnosticBa
         test_batch_document_diagnostics(path, problem)
     })?;
 
-    request
-        .validate()
-        .map_err(|_| test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema))?;
+    request.validate().map_err(|error| {
+        operation_diagnostics(DiagnosticProjectCommandFailure::TestBatchRequest {
+            path: path.to_path_buf(),
+            problem: test_batch_problem(error),
+        })
+    })?;
 
     Ok(request)
 }
@@ -274,6 +279,53 @@ fn read_test_batch_request(path: &Path) -> Result<Vec<u8>, DiagnosticBag> {
     Ok(bytes)
 }
 
+fn test_batch_problem(error: TestBatchRequestError) -> DiagnosticTestBatchProblem {
+    use DiagnosticTestBatchProblem as Problem;
+
+    let count = |value: usize| value as u64;
+
+    match error {
+        TestBatchRequestError::NoPlans => Problem::NoPlans,
+        TestBatchRequestError::TooManyPlans { count: plans, maximum } => {
+            Problem::TooManyPlans { count: count(plans), maximum: count(maximum) }
+        }
+        TestBatchRequestError::Plan { index, error } => {
+            let plan = count(index);
+
+            match error {
+                TestBatchPlanError::EmptyIdentity => Problem::EmptyIdentity { plan },
+                TestBatchPlanError::IdentityTooLong { length, maximum } => Problem::IdentityTooLong {
+                    plan,
+                    length: count(length),
+                    maximum: count(maximum),
+                },
+                TestBatchPlanError::IdentityCharacter { offset } => {
+                    Problem::IdentityCharacter { plan, offset: count(offset) }
+                }
+                TestBatchPlanError::NoWorkers => Problem::NoWorkers { plan },
+                TestBatchPlanError::TooManyFilters { count: filters, maximum } => Problem::TooManyFilters {
+                    plan,
+                    count: count(filters),
+                    maximum: count(maximum),
+                },
+                TestBatchPlanError::EmptyFilter { filter } => Problem::EmptyFilter { plan, filter: count(filter) },
+                TestBatchPlanError::FilterTooLong { filter, length, maximum } => Problem::FilterTooLong {
+                    plan,
+                    filter: count(filter),
+                    length: count(length),
+                    maximum: count(maximum),
+                },
+            }
+        }
+        TestBatchRequestError::DuplicateIdentity { index, first } => {
+            Problem::DuplicateIdentity { plan: count(index), first: count(first) }
+        }
+        TestBatchRequestError::TextTooLong { length, maximum } => {
+            Problem::TextTooLong { length: count(length), maximum: count(maximum) }
+        }
+    }
+}
+
 fn test_batch_document_diagnostics(path: &Path, problem: DiagnosticDocumentParseKind) -> DiagnosticBag {
     operation_diagnostics(DiagnosticProjectCommandFailure::Document {
         operation: DiagnosticProjectOperation::TestBatchRequest,
@@ -285,7 +337,9 @@ fn test_batch_document_diagnostics(path: &Path, problem: DiagnosticDocumentParse
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{
+        DiagnosticArg, DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticTestBatchProblem,
+    };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::load_test_batch_request;
@@ -325,5 +379,19 @@ mod tests {
         let diagnostics = load_test_batch_request(&path).expect_err("decoded oversized plan identity must be rejected");
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::ProjectCommandFailed);
+
+        let maximum = bray_test_protocol::MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES as u64;
+
+        assert!(
+            bray_testing::single_diagnostic(&diagnostics)
+                .args()
+                .contains(&DiagnosticArg::project_command_failure(
+                    DiagnosticProjectCommandFailure::TestBatchRequest {
+                        path,
+                        problem: DiagnosticTestBatchProblem::IdentityTooLong { plan: 0, length: maximum + 1, maximum },
+                    }
+                )),
+            "{diagnostics:?}"
+        );
     }
 }
