@@ -34,19 +34,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let transition = invalidation.observation_transition();
         let unchanged = transition == StorageObservationTransition::Unchanged;
 
-        if matches!(
-            mutation,
-            bray_bound_tree::StorageMutation::Operation(_) | bray_bound_tree::StorageMutation::TaskObservation { .. }
-        ) && let Some(site) = mutation.invocation()
-            && state
-                .admitted_call(site)
-                .is_some_and(|entry| entry.storage_unchanged != unchanged)
-        {
-            state
-                .admitted_call_mut(site)
-                .expect("the reached transition retains its call entry")
-                .storage_unchanged = unchanged;
-        }
+        record_admitted_storage_change(state, mutation, unchanged);
 
         if unchanged {
             return;
@@ -93,30 +81,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut snapshots = None;
 
         if !transfers && let StorageInvalidation::Observed { referents, .. } = invalidation {
-            let mut observed = Vec::new();
-            let mut address_slots = BTreeSet::new();
-
-            for path in referents {
-                let Some(value) = self.storage_place(path).and_then(|place| place.value_in(&state.current)) else {
-                    continue;
-                };
-
-                let ty = self.storage_path_type(path);
-
-                if ty.is_some_and(|ty| {
-                    crate::representation::reference_kind(self.request, ty)
-                        == Some(bray_symbols::DependencyReferenceKind::Address)
-                }) {
-                    address_slots.insert(value.owner_identity().clone());
-
-                    let pointer = value.descriptor_identity().clone();
-
-                    address_slots.insert(pointer.clone());
-                    observed.push(pointer);
-                }
-
-                observed.push(value);
-            }
+            let (observed, address_slots) = self.observed_referent_values(state, referents);
 
             if !observed.is_empty() {
                 let unstable = BTreeSet::new();
@@ -243,6 +208,41 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if !transfers && let StorageInvalidation::Observed { snapshots, .. } = invalidation {
             self.refresh_storage_observations(state, snapshots);
         }
+    }
+
+    /// The current values of the observed referents. An address referent also observes its descriptor, and both
+    /// identities are returned as address slots.
+    fn observed_referent_values<'path>(
+        &self,
+        state: &ExecutionState,
+        referents: impl IntoIterator<Item = &'path StoragePath>,
+    ) -> (Vec<ExecutionCondition>, BTreeSet<ExecutionCondition>) {
+        let mut observed = Vec::new();
+        let mut address_slots = BTreeSet::new();
+
+        for path in referents {
+            let Some(value) = self.storage_place(path).and_then(|place| place.value_in(&state.current)) else {
+                continue;
+            };
+
+            let ty = self.storage_path_type(path);
+
+            if ty.is_some_and(|ty| {
+                crate::representation::reference_kind(self.request, ty)
+                    == Some(bray_symbols::DependencyReferenceKind::Address)
+            }) {
+                address_slots.insert(value.owner_identity().clone());
+
+                let pointer = value.descriptor_identity().clone();
+
+                address_slots.insert(pointer.clone());
+                observed.push(pointer);
+            }
+
+            observed.push(value);
+        }
+
+        (observed, address_slots)
     }
 
     /// Projects the accessed and static referent paths to the observable places that a mutation
@@ -473,6 +473,27 @@ fn value_for_invalidation(state: &ExecutionState, place: &crate::ExecutionPlace)
 
 fn can_invalidate(state: &ExecutionState, place: &crate::ExecutionPlace) -> bool {
     super::super::merge::resolved_availability(state, place) != super::super::super::current::ValueAvailability::Absent
+}
+
+/// Records on the admitted call entry whether its operation left storage unchanged.
+fn record_admitted_storage_change(
+    state: &mut ExecutionState,
+    mutation: bray_bound_tree::StorageMutation,
+    unchanged: bool,
+) {
+    if matches!(
+        mutation,
+        bray_bound_tree::StorageMutation::Operation(_) | bray_bound_tree::StorageMutation::TaskObservation { .. }
+    ) && let Some(site) = mutation.invocation()
+        && state
+            .admitted_call(site)
+            .is_some_and(|entry| entry.storage_unchanged != unchanged)
+    {
+        state
+            .admitted_call_mut(site)
+            .expect("the reached transition retains its call entry")
+            .storage_unchanged = unchanged;
+    }
 }
 
 #[cfg(test)]
