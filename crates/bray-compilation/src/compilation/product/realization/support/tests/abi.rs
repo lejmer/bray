@@ -13,10 +13,10 @@ use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
 use super::targets::baseline_codegen_target;
 use super::type_fixtures::realized_types;
 
+use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
 use crate::compilation::product::realization::support::{indirect_abi_value, indirect_parameter_kind};
 use crate::test_support::compilation;
-use super::super::super::types::CodegenTypeRealization;
 
 #[test]
 fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
@@ -43,7 +43,10 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
     );
 
     let classified = compilation
-        .classify_codegen_signature(signature, &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings))
+        .classify_codegen_signature(
+            signature,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
+        )
         .unwrap_or_else(|error| panic!("Bray ABI must classify: {error:?}"));
 
     assert!(matches!(

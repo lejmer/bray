@@ -65,7 +65,10 @@ impl Compilation {
             source_graph.diagnostics(),
         ];
 
-        if let Some(error) = source_bags.into_iter().find_map(super::super::super::error::source_diagnostic_export_error) {
+        if let Some(error) = source_bags
+            .into_iter()
+            .find_map(super::super::super::error::source_diagnostic_export_error)
+        {
             return Err(error);
         }
 

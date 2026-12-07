@@ -9,11 +9,11 @@ use bray_target::TargetValueLayout;
 use super::targets::{baseline_codegen_target, codegen_target};
 use super::type_fixtures::{realized_types, source_union_type};
 
+use super::super::super::types::CodegenTypeRealization;
 use crate::CancellationToken;
 use crate::compilation::product::realization::support::pointer_layout;
 use crate::compilation::substitution::{empty_substitution, named_type};
 use crate::test_support::compilation;
-use super::super::super::types::CodegenTypeRealization;
 
 #[test]
 fn nullable_and_union_codegen_use_checked_payload_layouts() {
@@ -42,7 +42,10 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
     let mut mappings = BTreeMap::new();
 
     compilation
-        .codegen_type(nullable, &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings))
+        .codegen_type(
+            nullable,
+            &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
+        )
         .expect("nullable union must realize");
 
     let nullable = mappings.get(&nullable).expect("nullable mapping must be present");

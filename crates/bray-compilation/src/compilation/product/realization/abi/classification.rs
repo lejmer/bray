@@ -1,15 +1,12 @@
 use std::num::NonZeroU64;
 
-use bray_codegen::{
-    CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping,
-    CodegenValueAttribute,
-};
+use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenValueAttribute};
 use bray_symbols::{BorrowKind, CallableAbi, TypeId};
 
 use super::super::support::{direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate};
+use super::super::types::CodegenTypeRealization;
 use super::sysv;
 use crate::compilation::{CodegenPreparationError, Compilation};
-use super::super::types::CodegenTypeRealization;
 
 impl Compilation {
     pub(in crate::compilation::product::realization) fn classify_codegen_signature(
@@ -23,7 +20,10 @@ impl Compilation {
                 self.classify_codegen_result(*ty, signature.abi(), realization)?
             }
             CodegenResultMapping::Indirect { .. } => {
-                panic!("ABI classification requires a semantic signature, got {signature:?} for {:?}", realization.target);
+                panic!(
+                    "ABI classification requires a semantic signature, got {signature:?} for {:?}",
+                    realization.target
+                );
             }
         };
 
@@ -36,20 +36,21 @@ impl Compilation {
             let ty = match parameter {
                 CodegenParameterMapping::Direct { ty, .. } => *ty,
                 CodegenParameterMapping::Ignore | CodegenParameterMapping::Indirect { .. } => {
-                    panic!("ABI classification requires a semantic signature, got {signature:?} for {:?}", realization.target);
+                    panic!(
+                        "ABI classification requires a semantic signature, got {signature:?} for {:?}",
+                        realization.target
+                    );
                 }
             };
 
-            let mut parameter =
-                self.classify_codegen_parameter(ty, signature.abi(), realization)?;
+            let mut parameter = self.classify_codegen_parameter(ty, signature.abi(), realization)?;
 
             if let Some(registers) = registers.as_mut()
                 && !registers.consume(&parameter, realization.mappings)
                 && matches!(parameter, CodegenParameterMapping::Direct { coercion: Some(_), .. })
             {
                 // An aggregate uses registers only when every one of its pieces fits.
-                parameter =
-                    self.indirect_codegen_parameter(ty, signature.abi(), realization)?;
+                parameter = self.indirect_codegen_parameter(ty, signature.abi(), realization)?;
             }
 
             parameters.push(parameter);
@@ -70,7 +71,8 @@ impl Compilation {
         abi: CallableAbi,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
-        let mapping = realization.mappings
+        let mapping = realization
+            .mappings
             .get(&ty)
             .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
@@ -102,7 +104,9 @@ impl Compilation {
         abi: CallableAbi,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
-        let layout = realization.mappings[&ty].layout().expect("classified parameter has a sized layout");
+        let layout = realization.mappings[&ty]
+            .layout()
+            .expect("classified parameter has a sized layout");
 
         // Win64 callers such as Clang and rustc align aggregate temporaries only to their type.
         let alignment = if sysv::applies(abi, realization.target) {
@@ -130,7 +134,8 @@ impl Compilation {
         abi: CallableAbi,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenResultMapping, CodegenPreparationError> {
-        let mapping = realization.mappings
+        let mapping = realization
+            .mappings
             .get(&ty)
             .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 

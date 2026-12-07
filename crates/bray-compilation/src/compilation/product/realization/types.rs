@@ -41,7 +41,12 @@ impl<'pass> CodegenTypeRealization<'pass> {
         cancellation: &'pass CancellationToken,
         mappings: &'pass mut BTreeMap<TypeId, CodegenTypeMapping>,
     ) -> Self {
-        Self { target, cancellation, mappings, pending: BTreeSet::new() }
+        Self {
+            target,
+            cancellation,
+            mappings,
+            pending: BTreeSet::new(),
+        }
     }
 }
 
@@ -259,7 +264,11 @@ impl Compilation {
             self.codegen_type(ty, realization)?;
 
             if template != ty {
-                let mapping = realization.mappings.get(&ty).cloned().ok_or(CodegenPreparationError::UnsupportedType(ty))?;
+                let mapping = realization
+                    .mappings
+                    .get(&ty)
+                    .cloned()
+                    .ok_or(CodegenPreparationError::UnsupportedType(ty))?;
 
                 if let Some(instance) = instance {
                     // Published mappings own instance identities independently of realization.
@@ -554,7 +563,11 @@ impl Compilation {
 
             realization.mappings.insert(
                 ty,
-                CodegenTypeMapping::new(ty, pointer_layout(realization.target), CodegenTypeKind::Callable(signature.into())),
+                CodegenTypeMapping::new(
+                    ty,
+                    pointer_layout(realization.target),
+                    CodegenTypeKind::Callable(signature.into()),
+                ),
             );
         }
 
@@ -619,7 +632,8 @@ impl Compilation {
 
                 let length = closed_array_length(values, *length)?;
 
-                let element_layout = realization.mappings
+                let element_layout = realization
+                    .mappings
                     .get(element)
                     .and_then(CodegenTypeMapping::layout)
                     .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", *element));
@@ -651,7 +665,8 @@ impl Compilation {
                 } else {
                     self.codegen_type(*storage, realization)?;
 
-                    let policy = realization.mappings
+                    let policy = realization
+                        .mappings
                         .get(storage)
                         .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", *storage));
 
@@ -666,19 +681,19 @@ impl Compilation {
                 let signature =
                     callable_type_signature(self, callable, bray_symbols::CallableInvocation::for_abi(callable.abi()))?;
 
-                CodegenTypeMapping::new(ty, pointer_layout(realization.target), CodegenTypeKind::Callable(signature.into()))
+                CodegenTypeMapping::new(
+                    ty,
+                    pointer_layout(realization.target),
+                    CodegenTypeKind::Callable(signature.into()),
+                )
             }
             TypeData::Slice(element) => {
                 self.codegen_type(*element, realization)?;
 
                 CodegenTypeMapping::new_unsized(ty, CodegenTypeKind::UnsizedSlice { element: *element })
             }
-            TypeData::Generator(element) => {
-                self.codegen_generator_type(ty, *element, realization)?
-            }
-            TypeData::Nullable(element) => {
-                self.codegen_nullable_type(ty, *element, realization)?
-            }
+            TypeData::Generator(element) => self.codegen_generator_type(ty, *element, realization)?,
+            TypeData::Nullable(element) => self.codegen_nullable_type(ty, *element, realization)?,
             TypeData::TraitView(_) => CodegenTypeMapping::new_unsized(ty, CodegenTypeKind::UnsizedTraitView),
             TypeData::Error
             | TypeData::TypeParameter(_)
@@ -713,8 +728,7 @@ impl Compilation {
         let role = super::super::super::foreign::compiler_known_representation(self, definition);
 
         if let Some(role) = role
-            && let Some(mapping) =
-                self.codegen_compiler_known_type(ty, role, substitution, realization)?
+            && let Some(mapping) = self.codegen_compiler_known_type(ty, role, substitution, realization)?
         {
             return Ok(mapping);
         }
@@ -792,9 +806,7 @@ impl Compilation {
                     realization,
                 )
             }
-            NamedTypeSymbolId::Union(union) => {
-                self.codegen_union_type(ty, union, substitution, realization)
-            }
+            NamedTypeSymbolId::Union(union) => self.codegen_union_type(ty, union, substitution, realization),
         }
     }
 }

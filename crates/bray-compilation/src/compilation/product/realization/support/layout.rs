@@ -6,9 +6,9 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{DeclaredLayoutMode, TypeData, TypeId};
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetScalarKind, TargetValueLayout};
 
+use super::super::types::CodegenTypeRealization;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
-use super::super::types::CodegenTypeRealization;
 
 pub(in crate::compilation::product::realization) fn atomic_storage_is_padding_free(
     ty: TypeId,

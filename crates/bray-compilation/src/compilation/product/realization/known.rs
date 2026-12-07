@@ -33,9 +33,7 @@ impl Compilation {
         }
 
         if role == RepresentationRole::Atomic {
-            return self
-                .codegen_atomic_type(ty, substitution, realization)
-                .map(Some);
+            return self.codegen_atomic_type(ty, substitution, realization).map(Some);
         }
 
         if let Some(scalar) = super::super::super::representation::target_scalar(role) {
@@ -53,15 +51,14 @@ impl Compilation {
 
                 self.codegen_type(element, realization)?;
 
-                let element_mapping = realization.mappings
+                let element_mapping = realization
+                    .mappings
                     .get(&element)
                     .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", element));
 
                 Ok(Some(element_mapping.representation_for(ty)))
             }
-            RepresentationRole::String => {
-                self.codegen_string_type(ty, realization).map(Some)
-            }
+            RepresentationRole::String => self.codegen_string_type(ty, realization).map(Some),
             RepresentationRole::Range => {
                 let element = self
                     .available_compiler_known_symbols()
@@ -117,14 +114,9 @@ impl Compilation {
                 )
                 .map(Some)
             }
-            RepresentationRole::Task => scalar_mapping(
-                self,
-                ty,
-                RepresentationRole::ScalarU64,
-                TargetScalarKind::U64,
-                realization,
-            )
-            .map(Some),
+            RepresentationRole::Task => {
+                scalar_mapping(self, ty, RepresentationRole::ScalarU64, TargetScalarKind::U64, realization).map(Some)
+            }
             RepresentationRole::Result | RepresentationRole::RunResult | RepresentationRole::ConversionError => {
                 Ok(None)
             }
@@ -187,8 +179,9 @@ impl Compilation {
 
         self.codegen_type(value, realization)?;
 
-        let representation = atomic_representation_for_type(self, value, realization.target.profile(), realization.cancellation)?
-            .ok_or(CodegenPreparationError::UnsupportedType(value))?;
+        let representation =
+            atomic_representation_for_type(self, value, realization.target.profile(), realization.cancellation)?
+                .ok_or(CodegenPreparationError::UnsupportedType(value))?;
 
         let storage_type = match atomic_storage_role(representation) {
             Some(role) => self.codegen_representation_type(role)?,
@@ -197,7 +190,8 @@ impl Compilation {
 
         self.codegen_type(storage_type, realization)?;
 
-        let storage_mapping = realization.mappings
+        let storage_mapping = realization
+            .mappings
             .get(&storage_type)
             .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", storage_type));
 
@@ -205,7 +199,12 @@ impl Compilation {
             .layout()
             .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", storage_type));
 
-        let binding_context = realization.target.profile().properties().atomics().representation(representation);
+        let binding_context = realization
+            .target
+            .profile()
+            .properties()
+            .atomics()
+            .representation(representation);
 
         if !binding_context.operations().any() {
             return Err(CodegenPreparationError::UnsupportedType(value));

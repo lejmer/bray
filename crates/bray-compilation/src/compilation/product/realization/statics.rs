@@ -18,9 +18,9 @@ use super::super::codegen::{ConcreteCodegenDemand, NativeDemandReason};
 use super::super::specialization::{ConcreteCodegenCallee, ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::names::generated_symbol_name;
 use super::support::{operation_result_type, signature_types};
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
-use super::types::CodegenTypeRealization;
 
 pub(super) struct ConcreteStaticRealization {
     pub(super) key: CodegenStaticInstanceKey,
@@ -388,13 +388,7 @@ impl Compilation {
 
         demanded.retain(|ty| !type_realization.mappings.contains_key(ty));
 
-        self.extend_codegen_types(
-            demanded,
-            None,
-            &mut type_realization,
-            None,
-            &mut instance_type_mappings,
-        )?;
+        self.extend_codegen_types(demanded, None, &mut type_realization, None, &mut instance_type_mappings)?;
 
         let symbols = self.classify_codegen_symbols(symbols, &mut type_realization)?;
 

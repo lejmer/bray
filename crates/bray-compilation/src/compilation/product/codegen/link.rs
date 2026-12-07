@@ -437,9 +437,7 @@ fn product_link_policy(
     object_format: bray_target::ObjectFormat,
 ) -> LinkPolicy {
     let linked_debug = match configuration {
-        crate::BuildConfiguration::Development
-            if configuration.requires_linked_debug_companion(object_format) =>
-        {
+        crate::BuildConfiguration::Development if configuration.requires_linked_debug_companion(object_format) => {
             DebugLinkPolicy::Companion
         }
         crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,

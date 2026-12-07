@@ -1,4 +1,3 @@
-
 use bray_codegen::{
     CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping,
     CodegenTarget, CodegenUnit, frame_creation_runtime_role,
@@ -12,9 +11,9 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::support::{dependency_symbol, direct_helper_symbol, helper_runtime_symbol, operation_result_type};
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
-use super::types::CodegenTypeRealization;
 
 impl Compilation {
     pub(super) fn codegen_operations(

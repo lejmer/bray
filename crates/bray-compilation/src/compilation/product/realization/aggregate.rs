@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use bray_codegen::{
-    CodegenCallableSignature, CodegenFieldLayout, CodegenTypeKind, CodegenTypeMapping,
-    CodegenUnionVariantLayout, TargetAddressSpaceKind,
+    CodegenCallableSignature, CodegenFieldLayout, CodegenTypeKind, CodegenTypeMapping, CodegenUnionVariantLayout,
+    TargetAddressSpaceKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{BorrowKind, GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
@@ -16,9 +16,9 @@ use super::support::{
     align_to, atomic_representation_for_type, atomic_storage_is_padding_free, ensure_target_alignment,
     packed_alignment, pointer_mapping, signature_types, sized_layout, target_layout_contract,
 };
+use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
-use super::types::CodegenTypeRealization;
 
 impl Compilation {
     pub(super) fn codegen_union_type(
@@ -28,8 +28,10 @@ impl Compilation {
         substitution: GenericSubstitutionId,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
-        let representation =
-            self.declared_type_representation_with_cancellation(NamedTypeSymbolId::Union(union), realization.cancellation)?;
+        let representation = self.declared_type_representation_with_cancellation(
+            NamedTypeSymbolId::Union(union),
+            realization.cancellation,
+        )?;
 
         let bray_symbols::DeclaredStorageShape::Union(storage) = representation.value().storage() else {
             panic!("checked native UnresolvedType contract failed: {:?}", ty);
@@ -163,7 +165,12 @@ impl Compilation {
             {
                 self.codegen_type(pointee, realization)?;
 
-                return Ok(pointer_mapping(ty, pointee, realization.target, TargetAddressSpaceKind::Default));
+                return Ok(pointer_mapping(
+                    ty,
+                    pointee,
+                    realization.target,
+                    TargetAddressSpaceKind::Default,
+                ));
             }
             TypeData::Slice(element) => {
                 self.codegen_type(pointee, realization)?;
@@ -184,7 +191,12 @@ impl Compilation {
                 vec![pointer, pointer]
             }
             _ => {
-                return Ok(pointer_mapping(ty, pointee, realization.target, TargetAddressSpaceKind::Default));
+                return Ok(pointer_mapping(
+                    ty,
+                    pointee,
+                    realization.target,
+                    TargetAddressSpaceKind::Default,
+                ));
             }
         };
 
@@ -206,7 +218,11 @@ impl Compilation {
     ) -> Result<CodegenTypeMapping, CodegenPreparationError> {
         self.codegen_type(element, realization)?;
 
-        if realization.mappings.get(&element).is_none_or(|mapping| mapping.layout().is_none()) {
+        if realization
+            .mappings
+            .get(&element)
+            .is_none_or(|mapping| mapping.layout().is_none())
+        {
             panic!("checked native UnsizedTypeByValue contract failed: {:?}", element);
         }
 
@@ -306,7 +322,8 @@ impl Compilation {
         for (reference, field) in fields {
             self.codegen_type(field, realization)?;
 
-            let field_layout = realization.mappings
+            let field_layout = realization
+                .mappings
                 .get(&field)
                 .and_then(CodegenTypeMapping::layout)
                 .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", field));
