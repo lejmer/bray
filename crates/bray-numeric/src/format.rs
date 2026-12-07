@@ -166,6 +166,6 @@ impl BinaryFormat {
 
         let field = u128::try_from(field).expect("normal exponent field is positive");
 
-        sign | ((field - 1) << fraction_bits) + significand
+        sign | (((field - 1) << fraction_bits) + significand)
     }
 }

@@ -154,7 +154,7 @@ fn package_version(
     manifest_path: &Path,
 ) -> Result<PackageVersion, ProjectLoadError> {
     match manifest {
-        PackageVersionManifest::Explicit(value) => PackageVersion::try_new(&value.as_str()).ok_or_else(|| {
+        PackageVersionManifest::Explicit(value) => PackageVersion::try_new(value.as_str()).ok_or_else(|| {
             ProjectLoadError::invalid_package_version(
                 manifest_path.to_path_buf(),
                 Field::PackageVersion,

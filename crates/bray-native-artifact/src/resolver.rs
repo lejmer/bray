@@ -1775,7 +1775,7 @@ mod tests {
             let shared = ("shared", NativeSymbolBinding::Strong, selection.clone());
 
             // Each unreferenced copy would otherwise retain its own references.
-            let first = unit(1, &[shared.clone()], &[required("first_only")], &[]);
+            let first = unit(1, std::slice::from_ref(&shared), &[required("first_only")], &[]);
 
             let second = unit(
                 2,
