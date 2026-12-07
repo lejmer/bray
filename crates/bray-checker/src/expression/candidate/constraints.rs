@@ -1,19 +1,16 @@
-
 use std::collections::BTreeSet;
 
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    CheckedConstraintKind, GenericConstraintObligationKey,
-    GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
-    ImplementationSelection, ProofOutcome, SymbolQueryRequest, TypeId,
+    CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection, ProofOutcome,
+    SymbolQueryRequest, TypeId,
 };
 
 use crate::{
-    CallableCandidate, CheckerQueryError,
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView,
 };
-
-
 
 pub(super) fn candidate_constraint_outcome<C>(
     request: CheckerUnitView<'_, C>,
@@ -282,7 +279,6 @@ where
 
     Ok(active)
 }
-
 
 pub(super) fn generic_constraint_implementation_selections<C>(
     request: CheckerUnitView<'_, C>,

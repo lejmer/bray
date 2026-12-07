@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
-
-use super::failure::{CapturedFailureOutcome};
-use super::outcome::{CapturedValueOutcome};
-
+use super::failure::CapturedFailureOutcome;
+use super::outcome::CapturedValueOutcome;
 
 pub(super) trait CapturedStorageRow<Subject, Projection> {
     fn references(&self) -> &[super::super::DependencyBorrowRelation<Subject, Projection>];

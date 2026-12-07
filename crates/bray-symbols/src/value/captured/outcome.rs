@@ -2,12 +2,13 @@ use std::sync::Arc;
 
 use super::super::{ConstantTermId, DependencyProjection};
 
-use super::template::{CapturedCallable, CapturedValueOperation, CapturedValueTemplate};
-use super::failure::{CapturedFailureOutcome};
+use super::failure::CapturedFailureOutcome;
 use super::rows::{common_bindings, common_cell_changes, normalize_references, reference_origins, stored_dependencies};
+use super::template::{CapturedCallable, CapturedValueOperation, CapturedValueTemplate};
 
 /// A storage effect in one ID space.
-pub type StorageEffect<I> = <super::super::DependencyStorageEffect as crate::SemanticValue<crate::SymbolIds>>::Mapped<I>;
+pub type StorageEffect<I> =
+    <super::super::DependencyStorageEffect as crate::SemanticValue<crate::SymbolIds>>::Mapped<I>;
 
 /// The values and effects of one normal exit, in one ID space.
 pub type NormalOutcome<I> = <CapturedValueOutcome as crate::SemanticValue<crate::SymbolIds>>::Mapped<I>;
@@ -15,13 +16,14 @@ pub type NormalOutcome<I> = <CapturedValueOutcome as crate::SemanticValue<crate:
 /// The effects and report of one abnormal exit, in one ID space.
 pub type FailureOutcome<I> = <CapturedFailureOutcome as crate::SemanticValue<crate::SymbolIds>>::Mapped<I>;
 
-
-
 /// The dependencies of a report held in the produced value at a normal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
 #[semantic(instance(Subject = crate::DependencySubject<I>, Report = crate::DependencyRequirement<I>))]
 #[semantic(family = Dependency)]
-pub struct CapturedReportPayload<Subject = super::super::DependencySubject, Report = super::super::DependencyRequirement> {
+pub struct CapturedReportPayload<
+    Subject = super::super::DependencySubject,
+    Report = super::super::DependencyRequirement,
+> {
     /// Checked storage path of the report in the produced value.
     pub destination: Subject,
     /// Portable requirements retained by that payload.
@@ -322,7 +324,9 @@ impl<
     }
 
     /// Guarantees every listed exit establishes on the same owner.
-    pub fn common_carriers(rows: &[Self]) -> Arc<[super::super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>]> {
+    pub fn common_carriers(
+        rows: &[Self],
+    ) -> Arc<[super::super::DependencyWitnessCarrier<Projection, Guard, WitnessSubject>]> {
         super::super::DependencyWitnessCarrier::common(rows.iter().map(|row| &row.carriers))
     }
 

@@ -73,7 +73,10 @@ impl ExecutionCondition {
     }
 
     /// A reference already identifies the same storage context used by its reached data.
-    pub(in crate::execution_guarantees::condition) fn redundant_reference_contents<'a>(owner: &Self, contents: &'a Self) -> Option<&'a Self> {
+    pub(in crate::execution_guarantees::condition) fn redundant_reference_contents<'a>(
+        owner: &Self,
+        contents: &'a Self,
+    ) -> Option<&'a Self> {
         match contents.value_inside_capture().kind() {
             K::Observation {
                 owner: context,
@@ -258,11 +261,10 @@ impl ExecutionCondition {
 #[cfg(test)]
 mod tests {
     use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
-    use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
     use crate::ValueName;
+    use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
     use bray_bound_tree::StorageProjection;
     use bray_symbols::SymbolOrdinal;
-    
 
     #[test]
     fn scalar_and_reference_projections_keep_their_roles() {

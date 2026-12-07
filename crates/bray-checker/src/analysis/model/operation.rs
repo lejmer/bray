@@ -3,7 +3,6 @@ use bray_compiler_known::ImplementationHook;
 
 use super::super::id::{AnalysisOperationId, ProgramPointId};
 
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum AnalysisOperationKind {
     Bound(AnyBoundNodeId),

@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-
 use super::super::ExecutionCondition as Condition;
 use super::model::{ArgumentRegions, ExecutionCallEvidence, ExecutionFailureRow, UnprovenExecutionCondition};
 
@@ -57,7 +56,12 @@ impl ExecutionCallEvidence {
     pub(crate) fn witness_support_revoked(
         &self,
         owner_revoked: &impl Fn(&Condition, &super::super::ExecutionWitness) -> bool,
-        clause_revoked: &impl Fn(&Condition, &Condition, &super::super::ExecutionGuarantee, *const super::super::ExecutionWitness) -> bool,
+        clause_revoked: &impl Fn(
+            &Condition,
+            &Condition,
+            &super::super::ExecutionGuarantee,
+            *const super::super::ExecutionWitness,
+        ) -> bool,
     ) -> bool {
         self.witness_inputs.iter().any(|(owner, witness)| {
             owner_revoked(owner, witness)
@@ -75,7 +79,12 @@ impl ExecutionCallEvidence {
     pub(crate) fn revoke_witness_support(
         &mut self,
         owner_revoked: &impl Fn(&Condition, &super::super::ExecutionWitness) -> bool,
-        clause_revoked: &impl Fn(&Condition, &Condition, &super::super::ExecutionGuarantee, *const super::super::ExecutionWitness) -> bool,
+        clause_revoked: &impl Fn(
+            &Condition,
+            &Condition,
+            &super::super::ExecutionGuarantee,
+            *const super::super::ExecutionWitness,
+        ) -> bool,
     ) {
         self.witness_allocations.retain(|condition, owner| {
             self.witness_inputs

@@ -251,11 +251,10 @@ impl PartialOrd for ExecutionCondition {
 
 #[cfg(test)]
 mod tests {
-    
+
     use std::sync::Arc;
 
     use bray_bound_tree::BoundOperator::LogicalOr;
-    
 
     use super::{ExecutionCondition as C, ExecutionConditionKind as K};
 

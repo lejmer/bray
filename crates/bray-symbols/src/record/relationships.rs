@@ -1,11 +1,19 @@
 use bray_declarations::SyntaxAnchor;
 
 use crate::relationship::RuntimeDefaultPresence;
-use crate::{
-    AnySymbolId, SymbolName,
-};
+use crate::{AnySymbolId, SymbolName};
 
-use super::{CallableContractSymbol, CallableOverloadSymbol, CallableParameterSymbol, ConstructorSymbol, DestructorSymbol, FinalizerSymbol, FunctionSymbol, GenericConstParameterSymbol, GenericTypeParameterSymbol, ImplementationOverloadSymbol, InherentImplementationSymbol, NamedTraitImplementationSymbol, PredicateParameterSymbol, PredicateSymbol, ScopeEnterSymbol, ScopeExitSymbol, StaticSymbol, StructFieldSymbol, StructSymbol, TraitCallableFulfillmentSymbol, TraitCallableMemberSymbol, TraitDestructorRequirementSymbol, TraitFinalizerRequirementSymbol, TraitPredicateFulfillmentSymbol, TraitPredicateMemberSymbol, TraitScopeEnterFulfillmentSymbol, TraitScopeEnterRequirementSymbol, TraitScopeExitFulfillmentSymbol, TraitScopeExitRequirementSymbol, TraitSymbol, TypeCallableMemberSymbol, UnionPayloadFieldSymbol, UnionSymbol, UnionVariantSymbol, UnnamedTraitImplementationSymbol};
+use super::{
+    CallableContractSymbol, CallableOverloadSymbol, CallableParameterSymbol, ConstructorSymbol, DestructorSymbol,
+    FinalizerSymbol, FunctionSymbol, GenericConstParameterSymbol, GenericTypeParameterSymbol,
+    ImplementationOverloadSymbol, InherentImplementationSymbol, NamedTraitImplementationSymbol,
+    PredicateParameterSymbol, PredicateSymbol, ScopeEnterSymbol, ScopeExitSymbol, StaticSymbol, StructFieldSymbol,
+    StructSymbol, TraitCallableFulfillmentSymbol, TraitCallableMemberSymbol, TraitDestructorRequirementSymbol,
+    TraitFinalizerRequirementSymbol, TraitPredicateFulfillmentSymbol, TraitPredicateMemberSymbol,
+    TraitScopeEnterFulfillmentSymbol, TraitScopeEnterRequirementSymbol, TraitScopeExitFulfillmentSymbol,
+    TraitScopeExitRequirementSymbol, TraitSymbol, TypeCallableMemberSymbol, UnionPayloadFieldSymbol, UnionSymbol,
+    UnionVariantSymbol, UnnamedTraitImplementationSymbol,
+};
 
 macro_rules! impl_generic_relationships {
     ($($record:ident),+ $(,)?) => {
@@ -506,7 +514,6 @@ impl_defaultable_field!(
     crate::StructSymbolId,
     crate::StructFieldDefaultProviderSymbolId
 );
-
 
 impl_defaultable_field!(
     UnionPayloadFieldSymbol,

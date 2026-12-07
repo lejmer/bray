@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-
 use bray_base::shared_slice;
-
-
 
 use super::subject::{DependencyProjection, DependencySubject};
 

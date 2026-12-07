@@ -1,9 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundDependencySubject,
-};
-
+use bray_bound_tree::{AnyBoundNodeId, BoundDependencySubject};
 
 use crate::analysis::model::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisResultPhase};
 use crate::dependency::ValueInputs;
@@ -25,7 +22,8 @@ pub(crate) struct OperationEffects {
     >,
     pub(super) by_occurrence: BTreeMap<bray_bound_tree::BoundExecutionSite, OperationEffect>,
     pub(super) transfers: BTreeMap<crate::analysis::id::AnalysisOperationId, OperationEffect>,
-    pub(super) operation_result_definitions: BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
+    pub(super) operation_result_definitions:
+        BTreeMap<bray_bound_tree::BoundExecutionSite, BTreeSet<BoundDependencySubject>>,
     pub(super) private_results: BTreeMap<bray_bound_tree::BoundExecutionSite, BoundDependencySubject>,
     pub(in crate::analysis::liveness) universe: BTreeSet<BoundDependencySubject>,
     pub(in crate::analysis::liveness) owner_dependencies:

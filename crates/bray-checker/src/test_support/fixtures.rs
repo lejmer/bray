@@ -1,6 +1,8 @@
+use crate::{
+    CheckerOutcome, CheckerUnitView, DeclaredUnitContext, DefaultExpressionTypeChecker, ExpressionTypeChecker,
+    ExpressionTypeInput, SemanticUnitContext,
+};
 use bray_bound_tree::testing::push_expression;
-use bray_symbols::testing::available_compiler_known_symbols;
-use std::sync::OnceLock;
 use bray_bound_tree::{
     BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundErrorExpression, BoundExpression,
     BoundExpressionId, BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin,
@@ -10,6 +12,7 @@ use bray_bound_tree::{
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
 use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextSizeOverflow};
+use bray_symbols::testing::available_compiler_known_symbols;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableDependencyContracts, CallableInstanceData, CallablePhaseBehaviors,
     ConstantTermData, DependencyContractTemplateData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
@@ -19,13 +22,9 @@ use bray_symbols::{
     TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_target::TargetProfile;
-use crate::{
-    CheckerOutcome,
-    CheckerUnitView, DeclaredUnitContext, DefaultExpressionTypeChecker, ExpressionTypeChecker, ExpressionTypeInput,
-    SemanticUnitContext,
-};
+use std::sync::OnceLock;
 
-use super::context::{TestCheckerContext};
+use super::context::TestCheckerContext;
 
 pub(crate) fn callable_entry(key: &BoundUnitKey) -> SemanticUnitContext {
     let owner = AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(0)));

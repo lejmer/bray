@@ -1,21 +1,15 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundArgument, CheckedExpressionTypes, ConversionTarget,
-    ExpressionTypeResult, SelectedArgument, SelectedConversion,
+    BoundArgument, CheckedExpressionTypes, ConversionTarget, ExpressionTypeResult, SelectedArgument, SelectedConversion,
 };
-use bray_symbols::{
-    CallablePosition,
-    CallableSignature, CallableTypeData, TypeData,
-};
+use bray_symbols::{CallablePosition, CallableSignature, CallableTypeData, TypeData};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::{
-    CallableCandidate, SelectionCallableArgumentRejection,
-};
+use super::super::{CallableCandidate, SelectionCallableArgumentRejection};
 
-use super::select::{CallableSelectionMode};
+use super::select::CallableSelectionMode;
 
 pub(super) enum ArgumentMapping {
     Mapped {

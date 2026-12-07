@@ -1,7 +1,7 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId,
-    BoundStructuredExpressionKind, IndexTarget, SelectedOperation, SemanticSelection, StorageAccessId,
-    StorageAccessPurpose, StorageIdentity, StorageProjection, StorageValueConsumptionPhase,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, IndexTarget, SelectedOperation,
+    SemanticSelection, StorageAccessId, StorageAccessPurpose, StorageIdentity, StorageProjection,
+    StorageValueConsumptionPhase,
 };
 use bray_symbols::BorrowKind;
 

@@ -1,9 +1,8 @@
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundExpressionId, PlannedBorrowCapability, StorageAccess, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget, StorageIdentity, StorageProjection,
+    BorrowCapabilityOrigin, BoundExpressionId, PlannedBorrowCapability, StorageAccess, StorageAccessId,
+    StorageAccessPurpose, StorageAccessRoot, StorageBindingTarget, StorageIdentity, StorageProjection,
 };
-use bray_symbols::{
-    TypeData, TypeId,
-};
+use bray_symbols::{TypeData, TypeId};
 
 use super::super::plan::{PlanError, Planner, missing_node};
 use crate::CheckerRequestContext;
@@ -271,7 +270,6 @@ where
         }))
     }
 }
-
 
 impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
     pub(in crate::storage) fn record_purpose(

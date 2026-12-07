@@ -1,23 +1,17 @@
-
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget,
-};
-use bray_symbols::{
-    CallableSignatureQuery,
-    GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
+use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
 use crate::type_check::{ExpressionTypeSession, SessionProgress};
 use crate::{
-    CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence,
+    CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    NestedCallableEvidence,
 };
 
-use super::prepare::{PreparedCall, PreparedExpressions};
+use super::converge::call_selection_request;
 use super::materialize::{dependency_progress, materialize_call_candidates};
-use super::converge::{call_selection_request};
-
+use super::prepare::{PreparedCall, PreparedExpressions};
 
 pub(super) fn defer_callable_selection<C>(
     request: CheckerUnitView<'_, C>,

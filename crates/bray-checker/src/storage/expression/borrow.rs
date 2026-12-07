@@ -1,5 +1,6 @@
 use bray_bound_tree::{
-    BorrowCapabilityOrigin, BoundExpressionId, PlannedBorrowCapability, StorageAccess, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
+    BorrowCapabilityOrigin, BoundExpressionId, PlannedBorrowCapability, StorageAccess, StorageAccessId,
+    StorageAccessPurpose, StorageAccessRoot, StorageIdentity,
 };
 use bray_symbols::TypeId;
 

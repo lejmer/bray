@@ -314,7 +314,11 @@ where
         Some(Some(completion))
     }
 
-    pub(in crate::analysis) fn push_scoped_fallthrough(&mut self, current: AnalysisBlockId, scope: bray_bound_tree::StorageScope) {
+    pub(in crate::analysis) fn push_scoped_fallthrough(
+        &mut self,
+        current: AnalysisBlockId,
+        scope: bray_bound_tree::StorageScope,
+    ) {
         use super::super::model::{AnalysisOperationKind, ScopedResultDestination, ScopedResultTransfer};
 
         let Some(&expression) = self.scoped_uses.get(&scope) else {

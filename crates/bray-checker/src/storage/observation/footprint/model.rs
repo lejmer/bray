@@ -11,7 +11,7 @@ use super::super::shape::{Shape, cached_shape};
 
 use bray_bound_tree::StorageObservationKind as Observation;
 
-use super::effects::{prepare_effects};
+use super::effects::prepare_effects;
 
 /// Observations at the projections below one typed root.
 pub(super) type RootObservations = BTreeSet<(Vec<StorageProjection>, Observation)>;

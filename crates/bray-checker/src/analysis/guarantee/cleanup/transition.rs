@@ -276,7 +276,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     return self.execute_scope_cleanup(state, None, None, &mut replay);
                 }
 
-                self.replay_cleanup_orders(state, &mut CleanupReplay { point, entry: Some(entry), observe, mutate: None })
+                self.replay_cleanup_orders(
+                    state,
+                    &mut CleanupReplay { point, entry: Some(entry), observe, mutate: None },
+                )
             }
             AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(_))
             | AnalysisOperationKind::AssignmentInstall(_) => {

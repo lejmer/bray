@@ -8,11 +8,10 @@ use bray_base::sorted_unique_shared_slice;
 
 use crate::{SemanticIds, SymbolIds};
 
-
-use super::subject::{DependencyProjection, DependencySubject};
-use super::stored::{DependencyStoredValue, DependencyStoredValuePath};
-use super::requirement::{DependencyCallOutput, DependencyRequirement};
 use super::reference::DependencyBorrowRelation;
+use super::requirement::{DependencyCallOutput, DependencyRequirement};
+use super::stored::{DependencyStoredValue, DependencyStoredValuePath};
+use super::subject::{DependencyProjection, DependencySubject};
 
 impl DependencyContractTemplateData {
     /// Derives the ownership layout before selecting one normal exit.
@@ -25,7 +24,6 @@ impl DependencyContractTemplateData {
         super::super::CapturedValueOutcome::common_carriers(&self.captured_values)
     }
 }
-
 
 /// A normalized source-independent dependency-contract template.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
@@ -63,7 +61,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
 
     /// Derives possible stored-value dependencies across normal outcomes.
     pub fn stored_values(&self) -> Arc<[DependencyStoredValue<DependencySubject<I>>]> {
-        super::super::CapturedValueOutcome::stored_dependencies(self.captured_values.iter(), DependencySubject::contains)
+        super::super::CapturedValueOutcome::stored_dependencies(
+            self.captured_values.iter(),
+            DependencySubject::contains,
+        )
     }
 
     /// Attaches dependencies of reports that can accompany normal completion.
@@ -446,13 +447,17 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     /// Restores the canonical form after a mapping that can merge distinct values, such as a
     /// substitution.
     pub fn canonical(self) -> Self {
-        let values = self.captured_values.iter().cloned().map(super::super::CapturedValueOutcome::canonical);
+        let values = self
+            .captured_values
+            .iter()
+            .cloned()
+            .map(super::super::CapturedValueOutcome::canonical);
+
         let captured_values = sorted_unique_shared_slice(values);
 
-        let failure_outcomes = self
-            .failure_outcomes
-            .as_deref()
-            .map(|rows| sorted_unique_shared_slice(rows.iter().cloned().map(super::super::CapturedFailureOutcome::canonical)));
+        let failure_outcomes = self.failure_outcomes.as_deref().map(|rows| {
+            sorted_unique_shared_slice(rows.iter().cloned().map(super::super::CapturedFailureOutcome::canonical))
+        });
 
         let possible = self.effects().to_vec();
 

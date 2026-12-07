@@ -4,9 +4,8 @@ use bray_declarations::{DeclarationId, SyntaxAnchor};
 use crate::relationship::{
     BuildRelationships, CallableParameterRelationships, CallableRelationships, GenericParameterRelationships,
     GenericRelationships, ImplementationRelationships, LeafRelationships, OverloadRelationships,
-    PredicateParameterRelationships, PredicateRelationships, RelationshipIndex,
-    StructFieldRelationships, StructRelationships, TraitRelationships, UnionPayloadFieldRelationships,
-    UnionRelationships, VariantRelationships,
+    PredicateParameterRelationships, PredicateRelationships, RelationshipIndex, StructFieldRelationships,
+    StructRelationships, TraitRelationships, UnionPayloadFieldRelationships, UnionRelationships, VariantRelationships,
 };
 use crate::{
     AnySymbolId, ImportedInterfaceId, ImportedSemanticKey, InterfaceSymbolId, MemberVisibility, SymbolKey, SymbolName,

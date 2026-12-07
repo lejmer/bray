@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 
 use crate::{SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal};
@@ -107,7 +106,6 @@ impl<I: SemanticIds> GuardedDependencyRequirement<I> {
         &self.requirements
     }
 }
-
 
 /// One portable value, report, or cleanup requirement.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]

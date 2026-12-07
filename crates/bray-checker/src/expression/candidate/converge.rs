@@ -1,14 +1,10 @@
-
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedArgument, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    CallableSignatureQuery,
-    GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData,
-};
+use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
 
 use super::super::built_in_operator::{self};
 use crate::type_check::{ExpressionTypeSession, SessionProgress};
@@ -17,10 +13,10 @@ use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
 };
 
-use super::prepare::{PreparedCall, PreparedExpressions};
-use super::expectation::{add_candidate_expectations};
+use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates};
-use super::receiver::{receiver_capability};
+use super::prepare::{PreparedCall, PreparedExpressions};
+use super::receiver::receiver_capability;
 
 pub(in crate::expression) fn converge<C>(
     request: CheckerUnitView<'_, C>,

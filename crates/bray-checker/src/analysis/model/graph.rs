@@ -2,9 +2,8 @@ use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnitId};
 
 use super::super::id::{AnalysisBlockId, AnalysisEdgeId, AnalysisOperationId};
 
-use super::operation::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
 use super::edge::{AnalysisCaughtResult, AnalysisEdge, AnalysisEdgeKind, AnalysisRefinement};
-
+use super::operation::{AnalysisCallPhase, AnalysisOperation, AnalysisOperationKind, AnalysisScopeExitPhase};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct AnalysisBlock {

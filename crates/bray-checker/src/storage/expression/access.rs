@@ -1,11 +1,8 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundMemberSelector, BoundReferenceTarget,
-    SelectedOperation, SemanticSelection, StorageAccessId,
-    StorageBinding, StorageBindingTarget, StorageIdentity, StorageProjection,
+    BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, SelectedOperation, SemanticSelection,
+    StorageAccessId, StorageBinding, StorageBindingTarget, StorageIdentity, StorageProjection,
 };
-use bray_symbols::{
-    AnyLocalSymbolId, AnySymbolId, MemberLookupResult, NamedTypeSymbolId, SymbolOrdinal, TypeData,
-};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, MemberLookupResult, NamedTypeSymbolId, SymbolOrdinal, TypeData};
 
 use super::super::plan::{PlanError, Planner, missing_node};
 use crate::CheckerRequestContext;

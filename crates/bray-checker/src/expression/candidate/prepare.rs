@@ -1,21 +1,15 @@
-
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, SelectionKind, SemanticSelection, SemanticSelectionEntry,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, SelectionKind, SemanticSelection, SemanticSelectionEntry};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{
-    GenericConstraintsQuery, GenericTypeConstraintsQuery, ProofOutcome,
-};
+use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, ProofOutcome};
 
 use super::super::built_in_operator::PreparedBuiltInOperator;
-use super::super::template::{
-    TemplateResolution, resolve_declaration_candidate, resolve_predicate_candidate,
-};
+use super::super::template::{TemplateResolution, resolve_declaration_candidate, resolve_predicate_candidate};
 use crate::type_check::SessionProgress;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence,
+    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerRequestContext,
+    CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence,
 };
 use bray_bound_tree::{
     CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate, CandidateAbsence,
@@ -24,8 +18,7 @@ use bray_bound_tree::{
 
 use super::constraints::{candidate_constraint_outcome, generic_constraint_implementation_selections};
 use super::expectation::{defer_callable_selection, nested_callable_target};
-use super::materialize::{dependency_progress};
-
+use super::materialize::dependency_progress;
 
 pub(super) fn invalid_selection_input<Upstream>() -> CheckerQueryError<Upstream> {
     panic!(

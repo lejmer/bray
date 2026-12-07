@@ -245,9 +245,9 @@ impl ExecutionCondition {
 #[cfg(test)]
 mod tests {
     use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
-    
+
     use crate::ValueName;
-    
+
     use bray_symbols::SymbolOrdinal;
     use std::sync::Arc;
 

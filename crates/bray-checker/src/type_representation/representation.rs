@@ -5,13 +5,11 @@ use bray_diagnostics::DiagnosticStoredTypeProblem;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, DeclaredCopyContract, DeclaredStorageShape, DeclaredStructStorageMember,
-    DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, GenericTypeParameterSymbolId, NamedTypeSymbolId,
+    DeclaredTypeRepresentation, DeclaredUnionStorageMember, DeclaredUnionStorageVariant, GenericTypeParameterSymbolId,
+    NamedTypeSymbolId,
 };
 
-
-use super::model::{
-    DeclaredStorageMemberIdentity, DeclaredTypeDefinition,
-};
+use super::model::{DeclaredStorageMemberIdentity, DeclaredTypeDefinition};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Copyability {
@@ -131,7 +129,10 @@ fn combine_copyability(left: Copyability, right: Copyability) -> Copyability {
     }
 }
 
-pub(super) fn canonical_cycle(active: &[ActiveRepresentation], closing_member: Option<SourceSpan>) -> RepresentationCycle {
+pub(super) fn canonical_cycle(
+    active: &[ActiveRepresentation],
+    closing_member: Option<SourceSpan>,
+) -> RepresentationCycle {
     let root_index = active
         .iter()
         .enumerate()
@@ -223,7 +224,10 @@ pub(super) fn member_representation(checked: &CheckedRepresentation) -> MemberRe
     }
 }
 
-pub(super) fn apply_copy_dependencies(checked: CheckedRepresentation, dependencies: MemberRepresentation) -> MemberRepresentation {
+pub(super) fn apply_copy_dependencies(
+    checked: CheckedRepresentation,
+    dependencies: MemberRepresentation,
+) -> MemberRepresentation {
     let representation = &checked.representation;
     let mut recursive_cycles = checked.recursive_cycles;
 

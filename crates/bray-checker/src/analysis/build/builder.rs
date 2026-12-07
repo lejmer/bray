@@ -8,10 +8,8 @@ use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView};
 use super::super::assembly::ControlFlowGraphAssembler;
 use super::super::id::AnalysisBlockId;
 use super::super::model::{
-    AnalysisCallPhase, AnalysisEdgeKind, AnalysisExitKind, AnalysisRefinement,
-    AnalysisSuspensionKind, ControlFlowGraph,
+    AnalysisCallPhase, AnalysisEdgeKind, AnalysisExitKind, AnalysisRefinement, AnalysisSuspensionKind, ControlFlowGraph,
 };
-
 
 pub(crate) enum ControlFlowGraphBuildOutcome<E = std::convert::Infallible> {
     Complete(ControlFlowGraph),
@@ -110,7 +108,8 @@ where
     pub(in crate::analysis) scopes: Vec<StorageScope>,
     pub(super) checked_storage: Option<&'view StoragePlan>,
     selections: Option<&'view bray_bound_tree::CheckedSemanticSelections>,
-    pub(in crate::analysis) cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
+    pub(in crate::analysis) cleanup_requirements:
+        Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
     pub(super) cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
     /// Constructions whose owner admits cleanup capacity before publication.
     pub(in crate::analysis) admitting_operations: std::collections::BTreeSet<BoundExpressionId>,

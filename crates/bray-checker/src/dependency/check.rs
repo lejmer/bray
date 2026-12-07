@@ -48,7 +48,8 @@ where
     }
 
     for entry in selections.entries() {
-        if let Err(error) = collected.add_selection(request, storage, value_inputs, entry.expression(), entry.selection())
+        if let Err(error) =
+            collected.add_selection(request, storage, value_inputs, entry.expression(), entry.selection())
         {
             return failed_contract(error, entry.expression());
         }
@@ -201,7 +202,10 @@ impl CollectedContracts {
                     value_inputs,
                     expression,
                     selection,
-                    [BoundExecutionSite::Iterate(expression), BoundExecutionSite::Next(expression)],
+                    [
+                        BoundExecutionSite::Iterate(expression),
+                        BoundExecutionSite::Next(expression),
+                    ],
                 );
             }
             SemanticSelection::ScopedUse(_) => {
@@ -211,7 +215,10 @@ impl CollectedContracts {
                     value_inputs,
                     expression,
                     selection,
-                    [BoundExecutionSite::ScopedEnter(expression), BoundExecutionSite::ScopedExit(expression)],
+                    [
+                        BoundExecutionSite::ScopedEnter(expression),
+                        BoundExecutionSite::ScopedExit(expression),
+                    ],
                 );
             }
             SemanticSelection::Reference(_)
