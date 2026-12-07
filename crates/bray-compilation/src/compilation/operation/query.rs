@@ -155,7 +155,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "operation selection keeps lazy query inputs, cancellation, and diagnostics explicit"
+        reason = "selection ranks the subject's precomputed candidates against its operand types inside one bound unit"
     )]
     pub(super) fn select_operation(
         &self,

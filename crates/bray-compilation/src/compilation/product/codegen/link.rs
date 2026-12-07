@@ -206,7 +206,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "final native closure combines existing host, runtime and link contracts"
+        reason = "library selection matches the product's imported and provided symbols against its native links, runtime and host for one target and configuration"
     )]
     fn native_library_link_selection(
         &self,
