@@ -69,7 +69,6 @@ impl InterfaceSemantics {
         Ok(())
     }
 
-    // rust-style: allow(function-too-large, reason = "one callable contract boundary checks domains and supplied evidence against the same signature and proof graph")
     fn validate_execution_contract(
         &self,
         contract: &InterfaceCallableContract,
@@ -94,6 +93,56 @@ impl InterfaceSemantics {
         self.validate_promise_terms(contract.contract.phase_behaviors(), input_count, surface)?;
 
         let execution = contract.contract.execution_contract();
+        let declared = self.validate_execution_domains(execution, input_count, surface)?;
+
+        if !execution
+            .evidence
+            .windows(2)
+            .all(|pair| pair[0].obligation < pair[1].obligation)
+        {
+            return Err(invalid());
+        }
+
+        let mut supplied = BTreeSet::new();
+
+        for proof in &*execution.evidence {
+            let internal = proof.obligation.is_internal()
+                && matches!(
+                    proof.origin,
+                    CallableExecutionOrigin::CheckedBody | CallableExecutionOrigin::CompilerIntrinsic
+                );
+
+            if (!internal && !declared.contains(&proof.obligation)) || !supplied.insert(proof.obligation) {
+                return Err(invalid());
+            }
+
+            let dependencies = self.validate_evidence_dependencies(proof, internal, surface)?;
+
+            if let Some(dependencies) =
+                self.validate_evidence_origin(contract, signature, proof, dependencies, surface)?
+            {
+                graph.insert((owner, proof.obligation), dependencies);
+            }
+        }
+
+        validate_promise_domains(contract, execution)?;
+
+        let public = supplied.into_iter().filter(|obligation| !obligation.is_internal()).collect();
+
+        if declared != public {
+            return Err(invalid());
+        }
+
+        Ok(())
+    }
+
+    /// Validates the declared domains in ordinal order and returns the obligations they declare.
+    fn validate_execution_domains(
+        &self,
+        execution: &bray_symbols::CallableExecutionContract<crate::InterfaceIds>,
+        input_count: usize,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<BTreeSet<Obligation>, InterfaceValidationError> {
         let mut declared = BTreeSet::new();
         let mut posts = BTreeSet::new();
 
@@ -120,219 +169,190 @@ impl InterfaceSemantics {
             }
         }
 
-        if !execution
-            .evidence
-            .windows(2)
-            .all(|pair| pair[0].obligation < pair[1].obligation)
-        {
-            return Err(invalid());
-        }
+        Ok(declared)
+    }
 
-        let mut supplied = BTreeSet::new();
+    /// Validates the targets one piece of evidence depends on and returns its local proof-graph edges.
+    fn validate_evidence_dependencies(
+        &self,
+        proof: &bray_symbols::CallableExecutionEvidence<crate::InterfaceIds>,
+        internal: bool,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<BTreeSet<(u32, Obligation)>, InterfaceValidationError> {
+        let mut dependencies = BTreeSet::new();
 
-        for proof in &*execution.evidence {
-            let internal = proof.obligation.is_internal()
-                && matches!(
-                    proof.origin,
-                    CallableExecutionOrigin::CheckedBody | CallableExecutionOrigin::CompilerIntrinsic
-                );
-
-            if (!internal && !declared.contains(&proof.obligation)) || !supplied.insert(proof.obligation) {
-                return Err(invalid());
-            }
-
-            let mut dependencies = BTreeSet::new();
-
-            for (target, required) in &*proof.dependencies {
-                match target {
-                    CallableExecutionTarget::Callable(instance) => {
-                        let instance = instance
-                            .to_index()
-                            .and_then(|index| self.callable_instances.get(index))
-                            .ok_or_else(invalid)?;
-
-                        if !validate_symbol_kind(&instance.definition(), surface)?.is_callable() {
-                            return Err(invalid());
-                        }
-
-                        let substitution = instance
-                            .substitution()
-                            .to_index()
-                            .and_then(|index| self.substitutions.get(index))
-                            .ok_or_else(invalid)?;
-
-                        if substitution.owner() != instance.definition() {
-                            return Err(invalid());
-                        }
-
-                        match instance.definition() {
-                            InterfaceSymbolReference::Local(target) => {
-                                dependencies.insert((target.raw(), *required));
-                            }
-                            InterfaceSymbolReference::Dependency { .. }
-                            | InterfaceSymbolReference::CompilerKnown(_) => {
-                                // The consumer validates provider evidence against its exact loaded dependency.
-                            }
-                        }
-                    }
-                    CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
-                        if proof.origin != CallableExecutionOrigin::CheckedBody
-                            || !(internal && required.is_internal()
-                                || matches!(required, Obligation::Property(_, None)))
-                            || subject.to_index().is_none_or(|index| index >= self.types.len())
-                        {
-                            return Err(invalid());
-                        }
-
-                        let instance = callable
-                            .to_index()
-                            .and_then(|index| self.callable_instances.get(index))
-                            .ok_or_else(invalid)?;
-
-                        let application = application
-                            .to_index()
-                            .and_then(|index| self.trait_applications.get(index))
-                            .ok_or_else(invalid)?;
-
-                        if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
-                            || !super::reference::reference_is_owned_by(
-                                &instance.definition(),
-                                &application.definition(),
-                                surface,
-                            )?
-                        {
-                            return Err(invalid());
-                        }
-
-                        let substitution = instance
-                            .substitution()
-                            .to_index()
-                            .and_then(|index| self.substitutions.get(index))
-                            .ok_or_else(invalid)?;
-
-                        if substitution.owner() != instance.definition() {
-                            return Err(invalid());
-                        }
-
-                        // This is a premise, not evidence for the abstract member. Its exact selected
-                        // implementation is discharged when the checked provider is instantiated.
-                    }
-                    CallableExecutionTarget::Indirect(ty) => {
-                        let Some(InterfaceType::Callable(callable)) =
-                            ty.to_index().and_then(|index| self.types.get(index))
-                        else {
-                            return Err(invalid());
-                        };
-
-                        let invocation = callable.phase_behaviors().invocation();
-
-                        if *required != Obligation::Property(ExecutionProperty::Pure, None)
-                            || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
-                                || invocation
-                                    .execution_promises()
-                                    .iter()
-                                    .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
-                        {
-                            return Err(invalid());
-                        }
-                    }
-                }
-            }
-
-            match proof.origin {
-                CallableExecutionOrigin::CompilerIntrinsic => {
-                    if signature.signature().has_body()
-                        || !proof.dependencies.is_empty()
-                        || !matches!(
-                            proof.obligation,
-                            Obligation::Observation
-                                | Obligation::Termination
-                                | Obligation::FiniteIteration
-                                | Obligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, _)
-                        )
-                    {
-                        return Err(invalid());
-                    }
-
-                    // The consumer resolves the exact recognized intrinsic before using this leaf.
-                    graph.insert((owner, proof.obligation), dependencies);
-                }
-                CallableExecutionOrigin::Requirement => {
-                    if signature.signature().has_body()
-                        || reference_owner(&contract.owner, surface)?.map(|owner| owner.kind())
-                            != Some(bray_symbols::SymbolKind::Trait)
-                        || !dependencies.is_empty()
-                        || !proof.dependencies.is_empty()
-                    {
-                        return Err(invalid());
-                    }
-                }
-                CallableExecutionOrigin::ForeignAssertion => {
-                    if signature.signature().has_body() || !proof.dependencies.is_empty() {
-                        return Err(invalid());
-                    }
-
-                    let Some(InterfaceType::Callable(callable)) = signature
-                        .signature()
-                        .callable_type()
+        for (target, required) in &*proof.dependencies {
+            match target {
+                CallableExecutionTarget::Callable(instance) => {
+                    let instance = instance
                         .to_index()
-                        .and_then(|index| self.types.get(index))
+                        .and_then(|index| self.callable_instances.get(index))
+                        .ok_or_else(invalid)?;
+
+                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable() {
+                        return Err(invalid());
+                    }
+
+                    let substitution = instance
+                        .substitution()
+                        .to_index()
+                        .and_then(|index| self.substitutions.get(index))
+                        .ok_or_else(invalid)?;
+
+                    if substitution.owner() != instance.definition() {
+                        return Err(invalid());
+                    }
+
+                    match instance.definition() {
+                        InterfaceSymbolReference::Local(target) => {
+                            dependencies.insert((target.raw(), *required));
+                        }
+                        InterfaceSymbolReference::Dependency { .. }
+                        | InterfaceSymbolReference::CompilerKnown(_) => {
+                            // The consumer validates provider evidence against its exact loaded dependency.
+                        }
+                    }
+                }
+                CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
+                    if proof.origin != CallableExecutionOrigin::CheckedBody
+                        || !(internal && required.is_internal()
+                            || matches!(required, Obligation::Property(_, None)))
+                        || subject.to_index().is_none_or(|index| index >= self.types.len())
+                    {
+                        return Err(invalid());
+                    }
+
+                    let instance = callable
+                        .to_index()
+                        .and_then(|index| self.callable_instances.get(index))
+                        .ok_or_else(invalid)?;
+
+                    let application = application
+                        .to_index()
+                        .and_then(|index| self.trait_applications.get(index))
+                        .ok_or_else(invalid)?;
+
+                    if !validate_symbol_kind(&instance.definition(), surface)?.is_callable()
+                        || !super::reference::reference_is_owned_by(
+                            &instance.definition(),
+                            &application.definition(),
+                            surface,
+                        )?
+                    {
+                        return Err(invalid());
+                    }
+
+                    let substitution = instance
+                        .substitution()
+                        .to_index()
+                        .and_then(|index| self.substitutions.get(index))
+                        .ok_or_else(invalid)?;
+
+                    if substitution.owner() != instance.definition() {
+                        return Err(invalid());
+                    }
+
+                    // This is a premise, not evidence for the abstract member. Its exact selected
+                    // implementation is discharged when the checked provider is instantiated.
+                }
+                CallableExecutionTarget::Indirect(ty) => {
+                    let Some(InterfaceType::Callable(callable)) =
+                        ty.to_index().and_then(|index| self.types.get(index))
                     else {
                         return Err(invalid());
                     };
 
-                    if callable.trust() != bray_symbols::CallableTrust::Trusted
-                        || callable.phase_behaviors().deferred_execution().is_some()
-                        || callable.abi() == bray_symbols::CallableAbi::Bray
-                        || !contract.contract.invocation_behavior().trusted_capabilities().iter().any(|requirement| {
-                            matches!(requirement.capability(), InterfaceSymbolReference::CompilerKnown(reference)
-                                if matches!(reference.key().data(), bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. }
-                                    if key.as_str() == "ForeignCall"))
-                        }) { return Err(invalid()); }
+                    let invocation = callable.phase_behaviors().invocation();
 
-                    graph.insert((owner, proof.obligation), dependencies);
-                }
-                CallableExecutionOrigin::CheckedBody => {
-                    if !signature.signature().has_body() {
+                    if *required != Obligation::Property(ExecutionProperty::Pure, None)
+                        || !(invocation.execution_properties().contains(&ExecutionProperty::Pure)
+                            || invocation
+                                .execution_promises()
+                                .iter()
+                                .any(|promise| promise.properties().contains(&ExecutionProperty::Pure)))
+                    {
                         return Err(invalid());
                     }
-
-                    graph.insert((owner, proof.obligation), dependencies);
                 }
             }
         }
 
-        let requirements = precondition_terms(contract);
+        Ok(dependencies)
+    }
 
-        for promise in contract
-            .contract
-            .phase_behaviors()
-            .phases()
-            .flat_map(|behavior| behavior.execution_promises())
-        {
-            let mut entry = requirements.clone();
-
-            for predicate in promise.entry() {
-                entry.insert(predicate.condition().ok_or_else(invalid)?);
-            }
-
-            for property in promise.properties() {
-                if !execution.domains.iter().any(|domain| {
-                    domain.properties.contains(property)
-                        && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
-                }) {
+    /// Checks one piece of evidence against the rules of its origin. Returns its proof-graph
+    /// edges when the evidence joins this package's proof graph.
+    fn validate_evidence_origin(
+        &self,
+        contract: &InterfaceCallableContract,
+        signature: &InterfaceCallableSignature,
+        proof: &bray_symbols::CallableExecutionEvidence<crate::InterfaceIds>,
+        dependencies: BTreeSet<(u32, Obligation)>,
+        surface: &PackageInterfaceSurface,
+    ) -> Result<Option<BTreeSet<(u32, Obligation)>>, InterfaceValidationError> {
+        match proof.origin {
+            CallableExecutionOrigin::CompilerIntrinsic => {
+                if signature.signature().has_body()
+                    || !proof.dependencies.is_empty()
+                    || !matches!(
+                        proof.obligation,
+                        Obligation::Observation
+                            | Obligation::Termination
+                            | Obligation::FiniteIteration
+                            | Obligation::Property(ExecutionProperty::Pure | ExecutionProperty::Total, _)
+                    )
+                {
                     return Err(invalid());
                 }
+
+                // The consumer resolves the exact recognized intrinsic before using this leaf.
+                Ok(Some(dependencies))
+            }
+            CallableExecutionOrigin::Requirement => {
+                if signature.signature().has_body()
+                    || reference_owner(&contract.owner, surface)?.map(|owner| owner.kind())
+                        != Some(bray_symbols::SymbolKind::Trait)
+                    || !dependencies.is_empty()
+                    || !proof.dependencies.is_empty()
+                {
+                    return Err(invalid());
+                }
+
+                Ok(None)
+            }
+            CallableExecutionOrigin::ForeignAssertion => {
+                if signature.signature().has_body() || !proof.dependencies.is_empty() {
+                    return Err(invalid());
+                }
+
+                let Some(InterfaceType::Callable(callable)) = signature
+                    .signature()
+                    .callable_type()
+                    .to_index()
+                    .and_then(|index| self.types.get(index))
+                else {
+                    return Err(invalid());
+                };
+
+                if callable.trust() != bray_symbols::CallableTrust::Trusted
+                    || callable.phase_behaviors().deferred_execution().is_some()
+                    || callable.abi() == bray_symbols::CallableAbi::Bray
+                    || !contract.contract.invocation_behavior().trusted_capabilities().iter().any(|requirement| {
+                        matches!(requirement.capability(), InterfaceSymbolReference::CompilerKnown(reference)
+                            if matches!(reference.key().data(), bray_symbols::SymbolKeyData::CompilerKnownDeclaration { key, .. }
+                                if key.as_str() == "ForeignCall"))
+                    }) { return Err(invalid()); }
+
+                Ok(Some(dependencies))
+            }
+            CallableExecutionOrigin::CheckedBody => {
+                if !signature.signature().has_body() {
+                    return Err(invalid());
+                }
+
+                Ok(Some(dependencies))
             }
         }
-
-        let public = supplied.into_iter().filter(|obligation| !obligation.is_internal()).collect();
-
-        if declared != public {
-            return Err(invalid());
-        }
-
-        Ok(())
     }
 
     pub(super) fn validate_execution_phase_promises(
@@ -614,6 +634,38 @@ pub(super) fn validate_projection(
         | crate::InterfaceConstantProjection::TupleElement(_)
         | crate::InterfaceConstantProjection::ArrayElementOrdinal(_) => {}
         _ => return Err(invalid()),
+    }
+
+    Ok(())
+}
+
+/// Checks that every execution promise is backed by a declared domain with the same entry conditions.
+fn validate_promise_domains(
+    contract: &InterfaceCallableContract,
+    execution: &bray_symbols::CallableExecutionContract<crate::InterfaceIds>,
+) -> Result<(), InterfaceValidationError> {
+    let requirements = precondition_terms(contract);
+
+    for promise in contract
+        .contract
+        .phase_behaviors()
+        .phases()
+        .flat_map(|behavior| behavior.execution_promises())
+    {
+        let mut entry = requirements.clone();
+
+        for predicate in promise.entry() {
+            entry.insert(predicate.condition().ok_or_else(invalid)?);
+        }
+
+        for property in promise.properties() {
+            if !execution.domains.iter().any(|domain| {
+                domain.properties.contains(property)
+                    && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
+            }) {
+                return Err(invalid());
+            }
+        }
     }
 
     Ok(())
