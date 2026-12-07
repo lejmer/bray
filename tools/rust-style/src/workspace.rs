@@ -123,7 +123,8 @@ fn source_diagnostics(path: &Path, source: &str, failure_policy: &failure::Polic
     let mut diagnostics = blank_line::check_syntax(source, file.syntax());
 
     diagnostics.extend(structure::check(path, source, &file));
-    diagnostics.extend(failure::check(path, source, &file, failure_policy));
+    diagnostics.extend(failure::check_categories(path, source, &file, failure_policy));
+    diagnostics.extend(failure::check_discards(path, source, &file));
 
     let mut diagnostics = exemption::apply(source, &file, diagnostics);
 

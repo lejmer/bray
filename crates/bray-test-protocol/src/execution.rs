@@ -221,18 +221,69 @@ pub enum TestHostTermination {
     },
 }
 
+/// A host-process operation that the runner performs for one invocation.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TestHostOperation {
+    /// Starting the host process.
+    Start,
+    /// Sending the invocation command to the host.
+    SendCommand,
+    /// Checking whether the host has exited.
+    CheckStatus,
+    /// Stopping a host that did not exit by itself.
+    Stop,
+    /// Waiting for a stopped host to exit.
+    Wait,
+    /// Creating the file the host writes its result to.
+    CreateResultFile,
+    /// Reading the file the host wrote its result to.
+    ReadResultFile,
+}
+
+/// A host-process operation that failed on the runner side, with the platform's failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct TestHostOperationFailure {
+    /// The operation that failed.
+    pub operation: TestHostOperation,
+    /// The failure the platform reported.
+    pub failure: bray_diagnostics::DiagnosticProjectProcessFailure,
+}
+
 /// Structured infrastructure failure without rendered user-facing text.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct TestInfrastructureFailure {
     kind: TestInfrastructureFailureKind,
     detail_code: Option<u64>,
     host_termination: Option<TestHostTermination>,
+    host_operation: Option<TestHostOperationFailure>,
 }
 
 impl TestInfrastructureFailure {
     /// Creates an infrastructure failure with an optional domain-specific code.
     pub const fn new(kind: TestInfrastructureFailureKind, detail_code: Option<u64>) -> Self {
-        Self { kind, detail_code, host_termination: None }
+        Self {
+            kind,
+            detail_code,
+            host_termination: None,
+            host_operation: None,
+        }
+    }
+
+    /// Creates the runner's failure for a host-process operation that failed.
+    ///
+    /// The runner creates this failure itself, so the host protocol never encodes it.
+    pub const fn host_operation(failure: TestHostOperationFailure) -> Self {
+        Self {
+            kind: TestInfrastructureFailureKind::Host,
+            detail_code: None,
+            host_termination: None,
+            host_operation: Some(failure),
+        }
+    }
+
+    /// Returns the runner-side host operation that failed, when one caused this failure.
+    pub const fn failed_host_operation(self) -> Option<TestHostOperationFailure> {
+        self.host_operation
     }
 
     /// Retains native termination alongside the failure that prevented a host result.

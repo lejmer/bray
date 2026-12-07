@@ -124,8 +124,7 @@ pub(in crate::publication) fn publish_managed_generation(
 
     let reference = GenerationReference::publish(GenerationReferenceEntry::new(locator, identity), prior_reference);
 
-    let reference_bytes = serde_json::to_vec(&reference)
-        .map_err(|_| artifact_failure(first.planned, PublicationErrorKind::InvalidGenerationManifest))?;
+    let reference_bytes = serde_json::to_vec(&reference).expect("generation references serialize to JSON");
 
     let lease = StorageLease::acquire(&layout.metadata.join(locator.to_hex()).join("lease.lock"))
         .map_err(|error| storage_failure(first.planned, error))?;

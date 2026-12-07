@@ -103,8 +103,11 @@ fn check_files(files: &[(PathBuf, &[u8])]) -> Result<(), String> {
 
 fn write_files(files: &[(PathBuf, &[u8])]) -> Result<(), String> {
     for (path, contents) in files {
-        if std::fs::read(path).ok().as_deref() == Some(*contents) {
-            continue;
+        match std::fs::read(path) {
+            Ok(existing) if existing == *contents => continue,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(workspace::io_error("read", path, error)),
         }
 
         std::fs::write(path, contents).map_err(|error| workspace::io_error("write", path, error))?;

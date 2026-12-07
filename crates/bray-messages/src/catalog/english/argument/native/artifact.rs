@@ -197,7 +197,12 @@ pub(crate) fn format_english_runtime_artifact_problem(
 
     match problem {
         Problem::MetadataSizeLimitExceeded => "metadata exceeds the size limit".to_owned(),
-        Problem::MalformedMetadata => "malformed metadata".to_owned(),
+        Problem::MalformedMetadata(kind) => {
+            format!(
+                "malformed metadata: found {}",
+                super::document::format_english_document_parse_kind(*kind)
+            )
+        }
         Problem::UnsupportedFormat => "unsupported metadata format".to_owned(),
         Problem::InvalidRuntimeIdentity => "invalid runtime identity".to_owned(),
         Problem::InvalidArtifactIdentity => "invalid artifact identity".to_owned(),
@@ -219,7 +224,7 @@ pub(crate) fn format_english_runtime_artifact_problem(
         Problem::InvalidNativeIndexFileName => "invalid runtime native-index file name".to_owned(),
         Problem::InvalidNativeIndexes => "runtime native indexes do not cover each product category once".to_owned(),
         Problem::InvalidNativeArtifact(cause) => {
-            super::standard_library::format_english_native_artifact_problem(*cause).to_owned()
+            super::standard_library::format_english_native_artifact_problem(*cause)
         }
         Problem::DuplicateComponent(component) => {
             format!("duplicate runtime component `{component}`")

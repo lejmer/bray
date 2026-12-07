@@ -24,12 +24,9 @@ pub(crate) fn operation_diagnostics(failure: DiagnosticProjectCommandFailure) ->
     DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0)))
 }
 
-pub(crate) fn process_failure(
-    operation: DiagnosticProjectOperation,
-    program: impl Into<PathBuf>,
-    error: PlatformError,
-) -> DiagnosticProjectCommandFailure {
-    let failure = match error.kind() {
+/// Converts a platform failure to its locale-neutral project process category.
+pub(crate) fn platform_failure(error: PlatformError) -> DiagnosticProjectProcessFailure {
+    match error.kind() {
         PlatformErrorKind::Io(error) => DiagnosticProjectProcessFailure::Io(DiagnosticIoErrorKind::from(error)),
         PlatformErrorKind::InvalidSize => DiagnosticProjectProcessFailure::InvalidSize,
         PlatformErrorKind::ThreadIdentityExhausted => DiagnosticProjectProcessFailure::ThreadIdentityExhausted,
@@ -40,7 +37,15 @@ pub(crate) fn process_failure(
         }
         PlatformErrorKind::SynchronizationPoisoned => DiagnosticProjectProcessFailure::SynchronizationPoisoned,
         PlatformErrorKind::Unsupported => DiagnosticProjectProcessFailure::Unsupported,
-    };
+    }
+}
+
+pub(crate) fn process_failure(
+    operation: DiagnosticProjectOperation,
+    program: impl Into<PathBuf>,
+    error: PlatformError,
+) -> DiagnosticProjectCommandFailure {
+    let failure = platform_failure(error);
 
     DiagnosticProjectCommandFailure::Process {
         operation,

@@ -25,8 +25,8 @@ const fn format_english_project_operation(operation: bray_diagnostics::Diagnosti
         Operation::CompilerProcess => "run the compiler",
         Operation::CompilerProfileOutputDirectory => "create the profile output directory",
         Operation::CompilerProfileReportOutput => "write the compiler profile report",
-        Operation::CompilerProfileSerialization => "encode the compiler profile report",
         Operation::CompilerProfileSummary => "write the compiler profile summary",
+        Operation::StandardInput => "read standard input",
         Operation::StandardOutput => "write standard output",
         Operation::StandardError => "write standard error",
         Operation::DiagnosticOutput => "write compiler diagnostics",
@@ -367,6 +367,16 @@ fn format_english_profile_validation_problem(problem: &bray_diagnostics::Diagnos
         Problem::InvalidNativeCodegenInventory => {
             "contains an inconsistent native code-generation inventory".to_owned()
         }
+    }
+}
+
+/// Renders a platform failure as the cause that follows "could not <operation>: ".
+pub(crate) fn format_english_process_failure_cause(
+    failure: bray_diagnostics::DiagnosticProjectProcessFailure,
+) -> String {
+    match failure {
+        bray_diagnostics::DiagnosticProjectProcessFailure::Io(error) => format_english_io_error_kind(error).to_owned(),
+        other => format_english_project_process_failure(other),
     }
 }
 

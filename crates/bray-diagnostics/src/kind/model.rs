@@ -101,6 +101,10 @@ define_diagnostic_kinds! {
     ProjectManifestDuplicateSelection,
     /// A declared Bray source root cannot be read as a project-owned source tree.
     ProjectSourceRootInvalid,
+    /// The host failed to read a declared Bray source root.
+    ProjectSourceRootReadFailed,
+    /// The host failed to read a workspace package path.
+    ProjectWorkspacePackagePathReadFailed,
     /// A declared Bray source tree contains a symbolic link.
     ProjectSourceRootContainsSymlink,
     /// A declared Bray source tree contains a non-UTF-8 path.
@@ -701,6 +705,8 @@ define_diagnostic_kinds! {
     LinkerDriverIncompatible,
     /// A planned native link input is unavailable.
     LinkerInputMissing,
+    /// The host failed to inspect a planned native link input.
+    LinkerInputReadFailed,
     /// The native linker response file could not be prepared.
     LinkerResponseFileFailed,
     /// The native linker process could not complete successfully.
@@ -715,6 +721,10 @@ define_diagnostic_kinds! {
     LinkerOutputMissing,
     /// A produced native linker output violates its staging contract.
     LinkerOutputInvalid,
+    /// The host failed to inspect a produced native linker output.
+    LinkerOutputReadFailed,
+    /// The host failed to remove a stale archive output before archiving.
+    LinkerStaleOutputRemovalFailed,
     /// The native linker could not acquire its required process resources.
     LinkerResourceExhausted,
     /// The pinned linker optimization report violated its typed contract.
@@ -765,6 +775,8 @@ impl DiagnosticKind {
             Self::ProjectManifestUnexpectedTestedLibrary => 1229,
             Self::ProjectManifestDuplicateSelection => 1204,
             Self::ProjectSourceRootInvalid => 1205,
+            Self::ProjectSourceRootReadFailed => 1239,
+            Self::ProjectWorkspacePackagePathReadFailed => 1240,
             Self::ProjectDependencyPackageUnknown => 1206,
             Self::ProjectDependencyProductUnknown => 1207,
             Self::ProjectDependencyCycle => 1208,
@@ -1068,6 +1080,9 @@ impl DiagnosticKind {
             Self::LinkerDriverUnavailable => 9115,
             Self::LinkerDriverIncompatible => 9116,
             Self::LinkerInputMissing => 9117,
+            Self::LinkerInputReadFailed => 9128,
+            Self::LinkerOutputReadFailed => 9129,
+            Self::LinkerStaleOutputRemovalFailed => 9130,
             Self::LinkerResponseFileFailed => 9118,
             Self::LinkerInvocationFailed => 9119,
             Self::LinkerOutputMissing => 9120,
@@ -1133,6 +1148,8 @@ impl DiagnosticKind {
             Self::ProjectStandardLibraryRootPackageRequired => "project_standard_library_root_package_required",
             Self::ProjectManifestDuplicateSelection => "project_manifest_duplicate_selection",
             Self::ProjectSourceRootInvalid => "project_source_root_invalid",
+            Self::ProjectSourceRootReadFailed => "project_source_root_read_failed",
+            Self::ProjectWorkspacePackagePathReadFailed => "project_workspace_package_path_read_failed",
             Self::ProjectSourceRootContainsSymlink => "project_source_root_contains_symlink",
             Self::ProjectSourceRootContainsNonUtf8Path => "project_source_root_contains_non_utf8_path",
             Self::ProjectDependencyPackageUnknown => "project_dependency_package_unknown",
@@ -1438,6 +1455,9 @@ impl DiagnosticKind {
             Self::LinkerDriverUnavailable => "linker_driver_unavailable",
             Self::LinkerDriverIncompatible => "linker_driver_incompatible",
             Self::LinkerInputMissing => "linker_input_missing",
+            Self::LinkerInputReadFailed => "linker_input_read_failed",
+            Self::LinkerOutputReadFailed => "linker_output_read_failed",
+            Self::LinkerStaleOutputRemovalFailed => "linker_stale_output_removal_failed",
             Self::LinkerResponseFileFailed => "linker_response_file_failed",
             Self::LinkerInvocationFailed => "linker_invocation_failed",
             Self::LinkerOutputMissing => "linker_output_missing",

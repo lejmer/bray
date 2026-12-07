@@ -295,6 +295,10 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, ProjectPath],
                 primary_components!(&[FilePath, ProjectManifestField, ProjectPath]),
             ),
+            Self::ProjectSourceRootReadFailed | Self::ProjectWorkspacePackagePathReadFailed => Self::quality_external(
+                &[FilePath, ProjectManifestField, ProjectPath, IoErrorKind],
+                primary_components!(&[FilePath, ProjectManifestField, ProjectPath, IoErrorKind]),
+            ),
             Self::ProjectDependencyProductUnknown | Self::ProjectDependencyProductNotLibrary => Self::quality_external(
                 &[
                     FilePath,
@@ -1287,6 +1291,39 @@ impl DiagnosticKind {
                     LinkerDriverIdentity,
                 ],
                 link_plan_components!(&[InputIndex, LinkRequirement,]),
+            ),
+            Self::LinkerInputReadFailed => Self::quality_artifact(
+                &[
+                    InputIndex,
+                    LinkRequirement,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[InputIndex, LinkRequirement, IoErrorKind,]),
+            ),
+            Self::LinkerOutputReadFailed => Self::quality_artifact(
+                &[
+                    ArtifactOrdinal,
+                    LinkRequirement,
+                    FilePath,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[ArtifactOrdinal, LinkRequirement, FilePath, IoErrorKind,]),
+            ),
+            Self::LinkerStaleOutputRemovalFailed => Self::quality_artifact(
+                &[
+                    FilePath,
+                    IoErrorKind,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[FilePath, IoErrorKind,]),
             ),
             Self::LinkerOutputMissing | Self::LinkerOutputInvalid => Self::quality_artifact(
                 &[

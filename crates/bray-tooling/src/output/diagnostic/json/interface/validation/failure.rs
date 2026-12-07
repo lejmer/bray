@@ -358,6 +358,9 @@ fn compression_failure_fields(
                 fields.push(problem_count_u64("actual", actual));
             }
         }
+        Failure::FrameLength { code } => {
+            fields.push(problem_count_u64("zstd_error_code", code));
+        }
         Failure::MissingHeaderByte { offset } => {
             fields.push(problem_count_u64("offset", offset));
         }
@@ -368,12 +371,9 @@ fn compression_failure_fields(
             fields.push(problem_count_u64("actual", actual));
             fields.push(problem_count_u64("maximum", maximum));
         }
-        Failure::EncoderInitialization
-        | Failure::EncoderConfiguration
+        Failure::EncoderConfiguration
         | Failure::Encoding
-        | Failure::FrameLength
         | Failure::ContentSize
-        | Failure::DecoderInitialization
         | Failure::DecoderConfiguration
         | Failure::Decoding => {}
     }

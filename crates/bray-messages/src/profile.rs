@@ -82,7 +82,7 @@ mod tests {
             metrics: vec![bray_profile::CompilationProfileMetric { id: 1, value: 90_000_000_000 }],
             runtime_artifacts: vec![bray_profile::CompilationProfileRuntimeArtifact {
                 identity: bray_profile::ProfileText::of(&crate::test_support::fixture("bray.runtime.host")),
-                bytes: 4_096,
+                bytes: Some(4_096),
             }],
             runtime_roles: Vec::new(),
             native_callback_entries: Vec::new(),

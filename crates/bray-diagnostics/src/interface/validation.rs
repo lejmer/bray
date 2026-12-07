@@ -375,14 +375,15 @@ impl DiagnosticInterfaceMalformedCause {
 /// Exact compression or framing failure retained by interface validation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceCompressionFailure {
-    /// Compression library initialization failed.
-    EncoderInitialization,
     /// Deterministic encoder configuration failed.
     EncoderConfiguration,
     /// Section compression failed.
     Encoding,
-    /// Frame-length inspection failed.
-    FrameLength,
+    /// Frame-length inspection failed with a zstd error code.
+    FrameLength {
+        /// The zstd error code.
+        code: u64,
+    },
     /// Frame length disagreed with retained bytes.
     FrameLengthMismatch {
         /// Declared length.
@@ -421,8 +422,6 @@ pub enum DiagnosticInterfaceCompressionFailure {
         /// Configured maximum.
         maximum: u64,
     },
-    /// Decompression library initialization failed.
-    DecoderInitialization,
     /// Bounded decoder configuration failed.
     DecoderConfiguration,
     /// Section decompression failed.
@@ -440,10 +439,9 @@ impl DiagnosticInterfaceCompressionFailure {
     /// Returns the stable machine key for this compression failure.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::EncoderInitialization => "encoder_initialization",
             Self::EncoderConfiguration => "encoder_configuration",
             Self::Encoding => "encoding",
-            Self::FrameLength => "frame_length",
+            Self::FrameLength { .. } => "frame_length",
             Self::FrameLengthMismatch { .. } => "frame_length_mismatch",
             Self::ContentSize => "content_size",
             Self::ContentSizeMismatch { .. } => "content_size_mismatch",
@@ -451,7 +449,6 @@ impl DiagnosticInterfaceCompressionFailure {
             Self::InvalidHeaderFlags { .. } => "invalid_header_flags",
             Self::WindowSizeOverflow { .. } => "window_size_overflow",
             Self::WindowSizeExceeded { .. } => "window_size_exceeded",
-            Self::DecoderInitialization => "decoder_initialization",
             Self::DecoderConfiguration => "decoder_configuration",
             Self::Decoding => "decoding",
             Self::DecodedLengthMismatch { .. } => "decoded_length_mismatch",

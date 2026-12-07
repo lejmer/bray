@@ -133,11 +133,11 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         DiagnosticArgValue::ExternalToolExit(exit) => format_english_external_tool_exit(exit),
         DiagnosticArgValue::LinkRequirement(requirement) => format_english_link_requirement(requirement),
         DiagnosticArgValue::LinkOptimizationReportProblem(problem) => {
-            format_english_link_optimization_report_problem(*problem).to_owned()
+            format_english_link_optimization_report_problem(*problem)
         }
         DiagnosticArgValue::DocumentParseKind(kind) => format_english_document_parse_kind(*kind).to_owned(),
         DiagnosticArgValue::StandardLibraryManifestProblem(problem) => {
-            format_english_standard_library_manifest_problem(*problem).to_owned()
+            format_english_standard_library_manifest_problem(*problem)
         }
         DiagnosticArgValue::DependencySubjectKind(kind) => format_english_dependency_subject(*kind).to_owned(),
         DiagnosticArgValue::DependencyRequirementKind(kind) => format_english_dependency_requirement(*kind).to_owned(),

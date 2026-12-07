@@ -320,24 +320,26 @@ fn cleanup_child(child: &mut NativeChildProcess) {
     let _ = child.wait();
 }
 
-fn tool_path(tool: Tool) -> OsString {
+fn tool_path(tool: Tool) -> Result<OsString, ToolIdentityError> {
     if let Some(path) = std::env::var_os(tool.environment_variable()) {
-        return path;
+        return Ok(path);
     }
 
-    let sibling = std::env::current_exe()
-        .ok()
-        .and_then(|executable| executable.parent().map(Path::to_path_buf))
+    let executable = std::env::current_exe()
+        .map_err(|error| ToolIdentityError { path: PathBuf::from(tool.executable_name()), error })?;
+
+    let sibling = executable
+        .parent()
         .map(|directory| directory.join(executable_file_name(tool.executable_name())));
 
     match sibling {
-        Some(path) if path.is_file() => path.into_os_string(),
-        _ => OsString::from(tool.executable_name()),
+        Some(path) if path.is_file() => Ok(path.into_os_string()),
+        _ => Ok(OsString::from(tool.executable_name())),
     }
 }
 
 fn resolved_tool_path(tool: Tool, working_directory: &Path) -> Result<PathBuf, ToolIdentityError> {
-    let selected = PathBuf::from(tool_path(tool));
+    let selected = PathBuf::from(tool_path(tool)?);
     let search = std::env::var_os("PATH").unwrap_or_default();
 
     resolved_tool_path_from_selection(selected, &search, working_directory)
@@ -375,7 +377,7 @@ fn resolved_tool_path_from_selection(
 
     let current_directory = cfg!(windows).then(|| working_directory.join(&file_name));
 
-    let resolved = current_directory
+    let candidates = current_directory
         .into_iter()
         .chain(std::env::split_paths(search).map(|directory| {
             let directory = if directory.is_absolute() {
@@ -385,34 +387,55 @@ fn resolved_tool_path_from_selection(
             };
 
             directory.join(&file_name)
-        }))
-        .find(|candidate| is_executable_file(candidate));
+        }));
+
+    // Like execvp, a candidate that cannot be inspected does not stop the search. Its failure explains a tool that
+    // no later candidate provides.
+    let mut resolved = None;
+    let mut first_failure = None;
+
+    for candidate in candidates {
+        match is_executable_file(&candidate) {
+            Ok(true) => {
+                resolved = Some(candidate);
+
+                break;
+            }
+            Ok(false) => {}
+            Err(failure) => {
+                first_failure.get_or_insert(failure);
+            }
+        }
+    }
 
     let Some(resolved) = resolved else {
-        return Err(ToolIdentityError {
+        return Err(first_failure.unwrap_or_else(|| ToolIdentityError {
             path: file_name,
             error: std::io::ErrorKind::NotFound.into(),
-        });
+        }));
     };
 
     std::fs::canonicalize(&resolved).map_err(|error| ToolIdentityError { path: resolved, error })
 }
 
-fn is_executable_file(path: &Path) -> bool {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return false;
+/// Returns whether `path` names an executable file, and reports a candidate that exists but cannot be inspected.
+fn is_executable_file(path: &Path) -> Result<bool, ToolIdentityError> {
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(ToolIdentityError { path: path.to_path_buf(), error }),
     };
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
 
-        metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+        Ok(metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
     }
 
     #[cfg(not(unix))]
     {
-        metadata.is_file()
+        Ok(metadata.is_file())
     }
 }
 
@@ -530,6 +553,46 @@ mod tests {
             .unwrap_or_else(|error| panic!("compiler fixture should canonicalize: {error}"));
 
         assert_eq!(resolved, expected);
+    }
+
+    /// A regular file used as a search directory makes its candidate fail with NotADirectory on Unix. Windows reports
+    /// such a candidate as absent, so these tests only run on Unix.
+    #[cfg(unix)]
+    #[test]
+    fn bare_tool_name_searches_past_an_uninspectable_candidate() {
+        let blocked = bray_testing::temporary_directory();
+        let search_directory = bray_testing::temporary_directory();
+
+        let not_a_directory = blocked.path().join("not-a-directory");
+        let compiler = search_directory.path().join("brayc");
+
+        std::fs::write(&not_a_directory, b"regular file")
+            .unwrap_or_else(|error| panic!("blocking file fixture should exist: {error}"));
+
+        std::fs::write(&compiler, b"executable compiler")
+            .unwrap_or_else(|error| panic!("compiler fixture should exist: {error}"));
+
+        make_executable(&compiler);
+
+        let resolving = std::env::join_paths([not_a_directory.as_path(), search_directory.path()])
+            .unwrap_or_else(|error| panic!("search path should join: {error}"));
+
+        let resolved = resolved_tool_path_from_selection(PathBuf::from("brayc"), &resolving, Path::new("workspace"))
+            .unwrap_or_else(|error| panic!("a later candidate should resolve: {error:?}"));
+
+        let expected = std::fs::canonicalize(&compiler)
+            .unwrap_or_else(|error| panic!("compiler fixture should canonicalize: {error}"));
+
+        assert_eq!(resolved, expected);
+
+        let failing = std::env::join_paths([not_a_directory.as_path()])
+            .unwrap_or_else(|error| panic!("search path should join: {error}"));
+
+        let failure = resolved_tool_path_from_selection(PathBuf::from("brayc"), &failing, Path::new("workspace"))
+            .expect_err("no candidate provides the compiler");
+
+        assert_eq!(failure.path, not_a_directory.join("brayc"));
+        assert_eq!(failure.error.kind(), std::io::ErrorKind::NotADirectory);
     }
 
     fn make_executable(path: &Path) {

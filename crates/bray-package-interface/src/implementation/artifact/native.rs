@@ -268,7 +268,9 @@ impl PackageNativeArtifactError {
             }
             Self::Index(error) => match error {
                 NativeIndexError::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
-                NativeIndexError::Malformed => Cause::IndexMalformed,
+                NativeIndexError::Malformed(failure) => {
+                    Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()))
+                }
                 NativeIndexError::Wire(wire) => match wire {
                     WireError::UnsupportedSchema => Cause::IndexUnsupportedSchema,
                     WireError::InvalidTarget => Cause::IndexInvalidTarget,

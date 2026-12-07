@@ -62,7 +62,7 @@ fn llvm_library_path(producer: &Path, search: &OsStr) -> Result<PathBuf, String>
     }
 
     // Cargo puts dependency DLL directories on PATH when running build scripts.
-    resolve_in_path(OsStr::new("LLVM-C.dll"), search).ok_or_else(|| {
+    resolve_in_path(OsStr::new("LLVM-C.dll"), search)?.ok_or_else(|| {
         format!(
             "preparation library LLVM-C.dll is absent beside {} and from PATH",
             producer.display()
@@ -220,26 +220,41 @@ fn resolve_program(root: &Path, path: &Path) -> Result<PathBuf, String> {
 
     let search = env::var_os("PATH").unwrap_or_default();
 
-    resolve_in_path(path.as_os_str(), &search)
+    resolve_in_path(path.as_os_str(), &search)?
         .ok_or_else(|| format!("preparation tool {} is absent from PATH", path.display()))
 }
 
-fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
-    env::split_paths(search).find_map(|directory| {
+/// Returns the first executable candidate on `search`.
+///
+/// Like execvp, a candidate that cannot be inspected does not stop the search. When no candidate resolves, the first
+/// such failure is the error.
+fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, String> {
+    let mut first_failure = None;
+
+    for directory in env::split_paths(search) {
         let path = directory.join(program);
 
         if cfg!(windows) && path.extension().is_none() {
             let executable = path.with_extension("exe");
 
             if executable.is_file() {
-                return Some(executable);
+                return Ok(Some(executable));
             }
         }
 
-        let metadata = path.metadata().ok()?;
+        let metadata = match path.metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                first_failure
+                    .get_or_insert_with(|| format!("could not inspect PATH candidate {}: {error}", path.display()));
+
+                continue;
+            }
+        };
 
         if !metadata.is_file() {
-            return None;
+            continue;
         }
 
         #[cfg(unix)]
@@ -247,12 +262,14 @@ fn resolve_in_path(program: &OsStr, search: &OsStr) -> Option<PathBuf> {
             use std::os::unix::fs::PermissionsExt as _;
 
             if metadata.permissions().mode() & 0o111 == 0 {
-                return None;
+                continue;
             }
         }
 
-        Some(path)
-    })
+        return Ok(Some(path));
+    }
+
+    first_failure.map_or(Ok(None), Err)
 }
 
 #[cfg(test)]
@@ -542,6 +559,42 @@ mod tests {
 
         let search = std::env::join_paths([&first, &second]).expect("search path");
 
-        assert_eq!(resolve_in_path(name.as_ref(), &search), Some(first.join(name)));
+        assert_eq!(resolve_in_path(name.as_ref(), &search), Ok(Some(first.join(name))));
+    }
+
+    /// A regular file used as a search directory makes its candidate fail with NotADirectory on Unix. Windows reports
+    /// such a candidate as absent, so this test only runs on Unix.
+    #[cfg(unix)]
+    #[test]
+    fn path_resolution_searches_past_an_uninspectable_candidate() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = xtask::workspace::temporary_directory();
+        let not_a_directory = directory.path().join("not-a-directory");
+        let tools = directory.path().join("tools");
+
+        fs::write(&not_a_directory, b"regular file").expect("blocking file");
+        fs::create_dir(&tools).expect("tool directory");
+        fs::write(tools.join("compiler"), b"compiler").expect("compiler");
+        fs::set_permissions(tools.join("compiler"), fs::Permissions::from_mode(0o700)).expect("executable permissions");
+
+        let resolving = std::env::join_paths([&not_a_directory, &tools]).expect("search path");
+
+        assert_eq!(
+            resolve_in_path("compiler".as_ref(), &resolving),
+            Ok(Some(tools.join("compiler")))
+        );
+
+        let failing = std::env::join_paths([&not_a_directory]).expect("search path");
+
+        let failure = resolve_in_path("compiler".as_ref(), &failing).expect_err("no candidate provides the compiler");
+
+        assert!(
+            failure.starts_with(&format!(
+                "could not inspect PATH candidate {}: ",
+                not_a_directory.join("compiler").display()
+            )),
+            "{failure}"
+        );
     }
 }

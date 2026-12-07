@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticLinkOptimizationReportProblem, DiagnosticLinkerDriverIdentity, DiagnosticLinkerDriverKind,
     DiagnosticName, SeverityKind,
 };
@@ -39,8 +39,8 @@ pub(super) fn optimization_report_diagnostic(problem: &LinkOptimizationReportPro
         LinkOptimizationReportProblem::Inaccessible(kind) => {
             diagnostic.with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)))
         }
+        LinkOptimizationReportProblem::Malformed(failure) => diagnostic.with_json_decode_location(*failure),
         LinkOptimizationReportProblem::Missing
-        | LinkOptimizationReportProblem::Malformed
         | LinkOptimizationReportProblem::UnsupportedFormat(_)
         | LinkOptimizationReportProblem::ToolchainMismatch(_)
         | LinkOptimizationReportProblem::DriverMismatch(_)
@@ -49,13 +49,15 @@ pub(super) fn optimization_report_diagnostic(problem: &LinkOptimizationReportPro
     }
 }
 
-const fn diagnostic_optimization_report_problem(
+fn diagnostic_optimization_report_problem(
     problem: &LinkOptimizationReportProblem,
 ) -> DiagnosticLinkOptimizationReportProblem {
     match problem {
         LinkOptimizationReportProblem::Missing => DiagnosticLinkOptimizationReportProblem::Missing,
         LinkOptimizationReportProblem::Inaccessible(_) => DiagnosticLinkOptimizationReportProblem::Inaccessible,
-        LinkOptimizationReportProblem::Malformed => DiagnosticLinkOptimizationReportProblem::Malformed,
+        LinkOptimizationReportProblem::Malformed(failure) => {
+            DiagnosticLinkOptimizationReportProblem::Malformed(DiagnosticDocumentParseKind::from(failure.kind()))
+        }
         LinkOptimizationReportProblem::UnsupportedFormat(_) => {
             DiagnosticLinkOptimizationReportProblem::UnsupportedFormat
         }

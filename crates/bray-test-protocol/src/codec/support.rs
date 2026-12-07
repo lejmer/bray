@@ -16,7 +16,7 @@ pub const fn protocol_version() -> u32 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TestProtocolError {
     /// The underlying protocol stream rejected an operation.
-    Io,
+    Io(std::io::ErrorKind),
     /// The record does not satisfy the canonical encoding contract.
     Malformed,
     /// The record uses an unsupported protocol format version.
@@ -209,13 +209,15 @@ pub(super) fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(),
     writer
         .write_all(&length.to_le_bytes())
         .and_then(|()| writer.write_all(payload))
-        .map_err(|_| TestProtocolError::Io)
+        .map_err(|error| TestProtocolError::Io(error.kind()))
 }
 
 pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocolError> {
     let mut length = [0; 4];
 
-    reader.read_exact(&mut length).map_err(|_| TestProtocolError::Io)?;
+    reader
+        .read_exact(&mut length)
+        .map_err(|error| TestProtocolError::Io(error.kind()))?;
 
     let length = usize::try_from(u32::from_le_bytes(length)).map_err(|_| TestProtocolError::ResourceLimit)?;
 
@@ -225,7 +227,9 @@ pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocol
 
     let mut payload = vec![0; length];
 
-    reader.read_exact(&mut payload).map_err(|_| TestProtocolError::Io)?;
+    reader
+        .read_exact(&mut payload)
+        .map_err(|error| TestProtocolError::Io(error.kind()))?;
 
     Ok(payload)
 }

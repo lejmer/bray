@@ -23,9 +23,8 @@ pub(super) fn collect_sources(
     for component in source_path.as_str().split('/') {
         source_directory.push(component);
 
-        let metadata = fs::symlink_metadata(&source_directory).map_err(|_| {
-            invalid_source_root(manifest_path, SourcePathProblem::Invalid, source_directory.to_path_buf())
-        })?;
+        let metadata = fs::symlink_metadata(&source_directory)
+            .map_err(|error| unreadable_source_root(manifest_path, source_directory.to_path_buf(), &error))?;
 
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
             return Err(invalid_source_root(
@@ -56,12 +55,12 @@ fn collect_directory(
     sources: &mut Vec<ProjectPath>,
 ) -> Result<(), ProjectLoadError> {
     let entries = fs::read_dir(directory)
-        .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, directory.to_path_buf()))?;
+        .map_err(|error| unreadable_source_root(manifest_path, directory.to_path_buf(), &error))?;
 
     let mut entries = entries
         .map(|entry| {
-            let entry = entry
-                .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, directory.to_path_buf()))?;
+            let entry =
+                entry.map_err(|error| unreadable_source_root(manifest_path, directory.to_path_buf(), &error))?;
 
             let name = entry
                 .file_name()
@@ -78,7 +77,7 @@ fn collect_directory(
         let entry_path = entry.path();
 
         let metadata = fs::symlink_metadata(&entry_path)
-            .map_err(|_| invalid_source_root(manifest_path, SourcePathProblem::Invalid, entry_path.to_path_buf()))?;
+            .map_err(|error| unreadable_source_root(manifest_path, entry_path.to_path_buf(), &error))?;
 
         if metadata.file_type().is_symlink() {
             return Err(invalid_source_root(manifest_path, SourcePathProblem::Symlink, entry_path));
@@ -100,6 +99,15 @@ fn collect_directory(
     }
 
     Ok(())
+}
+
+fn unreadable_source_root(manifest_path: &Path, source_path: PathBuf, error: &std::io::Error) -> ProjectLoadError {
+    ProjectLoadError::unreadable_source_root(
+        manifest_path.to_path_buf(),
+        DiagnosticProjectManifestField::SourceRootPath,
+        source_path,
+        error,
+    )
 }
 
 fn invalid_source_root(manifest_path: &Path, problem: SourcePathProblem, source_path: PathBuf) -> ProjectLoadError {

@@ -26,7 +26,7 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
     let mut diagnostic = with_plan_context(link_failure_diagnostic(failure), plan);
 
     match failure {
-        LinkFailure::MissingInput(id) => {
+        LinkFailure::MissingInput(id) | LinkFailure::InputInaccessible { input: id, .. } => {
             if let Some(input) = plan.input(*id) {
                 diagnostic =
                     diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
@@ -36,11 +36,18 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
                 }
             }
         }
-        LinkFailure::MissingOutput(id) | LinkFailure::InvalidOutput(id) => {
+        LinkFailure::MissingOutput(id)
+        | LinkFailure::InvalidOutput(id)
+        | LinkFailure::OutputInaccessible { output: id, .. } => {
             if let Some(output) = plan.output(*id) {
                 diagnostic = diagnostic
                     .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
                     .with_arg(DiagnosticArg::file_path(output.destination().path()));
+            }
+        }
+        LinkFailure::StaleOutputRemoval { output: id, .. } => {
+            if let Some(output) = plan.output(*id) {
+                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(output.destination().path()));
             }
         }
         LinkFailure::DriverUnavailable
@@ -94,6 +101,15 @@ fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
             )
             .unwrap_or_else(|| unreachable!("u32 link input ordinal must fit usize")),
         ),
+        LinkFailure::InputInaccessible { input, kind } => failure_diagnostic(DiagnosticKind::LinkerInputReadFailed)
+            .with_arg(
+                DiagnosticArg::input_index(
+                    usize::try_from(input.ordinal())
+                        .unwrap_or_else(|_| unreachable!("u32 link input ordinal must fit usize")),
+                )
+                .unwrap_or_else(|| unreachable!("u32 link input ordinal must fit usize")),
+            )
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind))),
         LinkFailure::ResponseFile => failure_diagnostic(DiagnosticKind::LinkerResponseFileFailed),
         LinkFailure::Invocation => failure_diagnostic(DiagnosticKind::LinkerInvocationFailed),
         LinkFailure::ToolExit(output) => failure_diagnostic(DiagnosticKind::LinkerExternalToolExitedUnsuccessfully)
@@ -107,6 +123,13 @@ fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
             .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal())),
         LinkFailure::InvalidOutput(output) => failure_diagnostic(DiagnosticKind::LinkerOutputInvalid)
             .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal())),
+        LinkFailure::OutputInaccessible { output, kind } => failure_diagnostic(DiagnosticKind::LinkerOutputReadFailed)
+            .with_arg(DiagnosticArg::artifact_ordinal(output.ordinal()))
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind))),
+        LinkFailure::StaleOutputRemoval { kind, .. } => {
+            failure_diagnostic(DiagnosticKind::LinkerStaleOutputRemovalFailed)
+                .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)))
+        }
         LinkFailure::ResourceExhausted => failure_diagnostic(DiagnosticKind::LinkerResourceExhausted),
         LinkFailure::OptimizationReport(problem) => optimization_report_diagnostic(problem),
     }
@@ -368,6 +391,11 @@ pub enum LinkFailure {
     UnsupportedRequirement(UnsupportedLinkRequirement),
     /// One planned input was unavailable at invocation time.
     MissingInput(LinkInputId),
+    /// The host failed to inspect one planned input.
+    InputInaccessible {
+        input: LinkInputId,
+        kind: std::io::ErrorKind,
+    },
     /// Driver-owned response-file construction failed.
     ResponseFile,
     /// Linker or archiver invocation could not complete successfully.
@@ -378,6 +406,16 @@ pub enum LinkFailure {
     MissingOutput(StagingDestinationId),
     /// One produced linked output violated its staging contract.
     InvalidOutput(StagingDestinationId),
+    /// The host failed to inspect one produced linked output.
+    OutputInaccessible {
+        output: StagingDestinationId,
+        kind: std::io::ErrorKind,
+    },
+    /// The host failed to remove a stale output before the archiver wrote it again.
+    StaleOutputRemoval {
+        output: StagingDestinationId,
+        kind: std::io::ErrorKind,
+    },
     /// Linking exceeded an available resource or process budget.
     ResourceExhausted,
     /// The pinned linker optimization report violated its typed contract.
@@ -525,7 +563,9 @@ impl LinkOutcome {
 mod tests {
     use std::num::NonZeroU64;
 
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{
+        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    };
 
     use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_failure_diagnostics};
     use crate::test_support::link_plan;
@@ -786,6 +826,50 @@ mod tests {
                 ),
                 _ => panic!("test case must remain a terminal link failure"),
             }
+        }
+    }
+
+    #[test]
+    fn host_inspection_failures_preserve_their_io_category() {
+        let plan = link_plan();
+        let denied = DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::PermissionDenied);
+
+        let cases = [
+            (
+                LinkFailure::InputInaccessible {
+                    input: crate::LinkInputId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerInputReadFailed,
+            ),
+            (
+                LinkFailure::OutputInaccessible {
+                    output: StagingDestinationId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerOutputReadFailed,
+            ),
+            (
+                LinkFailure::StaleOutputRemoval {
+                    output: StagingDestinationId::new(0),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                },
+                DiagnosticKind::LinkerStaleOutputRemovalFailed,
+            ),
+        ];
+
+        for (failure, expected) in cases {
+            let outcome = failed_outcome(&plan, failure);
+
+            assert_goal_state_diagnostic_kind(outcome.diagnostics(), expected);
+
+            let diagnostic = outcome
+                .diagnostics()
+                .iter()
+                .next()
+                .expect("failed outcome must publish a diagnostic");
+
+            assert!(diagnostic.args().contains(&denied), "{diagnostic:?}");
         }
     }
 

@@ -354,12 +354,17 @@ impl Compilation {
             u64::try_from(runtime.native_units().len()).unwrap_or(u64::MAX),
         );
 
-        let mut bytes = 0_u64;
+        // A unit that cannot be inspected has an unknown size, so the total is recorded only when every size is known.
+        let mut bytes = Some(0_u64);
 
         for unit in runtime.native_units() {
-            let unit_bytes = unit.path().metadata().map_or(0, |metadata| metadata.len());
+            let unit_bytes =
+                // rust-style: allow(discarded-failure-cause, reason = "the profile records an uninspectable unit as unknown size, and the link step reads the unit and reports its failure")
+                unit.path().metadata().map(|metadata| metadata.len()).ok();
 
-            bytes = bytes.saturating_add(unit_bytes);
+            bytes = bytes
+                .zip(unit_bytes)
+                .map(|(total, unit_bytes)| total.saturating_add(unit_bytes));
 
             profile.add_runtime_artifact(bray_profile::CompilationProfileRuntimeArtifact {
                 identity: bray_profile::ProfileText::of(
@@ -369,7 +374,9 @@ impl Compilation {
             });
         }
 
-        profile.record_metric(crate::profile::ProfileMetricKind::RuntimeNativeBytes, bytes);
+        if let Some(bytes) = bytes {
+            profile.record_metric(crate::profile::ProfileMetricKind::RuntimeNativeBytes, bytes);
+        }
     }
 }
 

@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use bray_diagnostics::DiagnosticDocumentParseKind;
+use bray_diagnostics::{
+    DiagnosticDocumentParseKind, DiagnosticForeignText, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+};
 use bray_messages::{BuildProgressLineKind, BuildProgressMessageRenderer, BuildProgressOperation};
 use bray_tooling::{OutputFormat, write_diagnostic_groups};
 
@@ -47,7 +49,7 @@ impl WorkflowProgress {
         self.interactive
     }
 
-    pub(crate) fn write_to_result(&self, result: &mut TackRunResult) -> Result<(), DiagnosticDocumentParseKind> {
+    pub(crate) fn write_to_result(&self, result: &mut TackRunResult) -> Result<(), DiagnosticProjectCommandFailure> {
         let reports = self.reports.lock().unwrap_or_else(|error| error.into_inner());
 
         if reports.is_empty() {
@@ -309,7 +311,7 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
 fn write_json_report(
     result: &mut TackRunResult,
     reports: &[BuildProgressReport],
-) -> Result<(), DiagnosticDocumentParseKind> {
+) -> Result<(), DiagnosticProjectCommandFailure> {
     let mut diagnostic_report = if result.diagnostics().is_empty() {
         None
     } else {
@@ -317,15 +319,23 @@ fn write_json_report(
         let mut error = Vec::new();
 
         write_diagnostic_groups(result.diagnostic_groups(), OutputFormat::Json, &mut output, &mut error)
-            .map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+            .expect("diagnostic groups write to in-memory buffers");
 
-        Some(serde_json::from_slice::<serde_json::Value>(&output).map_err(|_| DiagnosticDocumentParseKind::Schema)?)
+        Some(
+            serde_json::from_slice::<serde_json::Value>(&output)
+                .expect("the JSON diagnostic writer produces a JSON document"),
+        )
     };
 
     let has_child_report = !result.stdout().is_empty();
 
     let mut report = if has_child_report {
-        serde_json::from_str::<serde_json::Value>(result.stdout()).map_err(|_| DiagnosticDocumentParseKind::Schema)?
+        serde_json::from_str::<serde_json::Value>(result.stdout()).map_err(|error| {
+            report_failure(
+                DiagnosticDocumentParseKind::from(error.classify()),
+                Some(DiagnosticForeignText::of(&error)),
+            )
+        })?
     } else {
         diagnostic_report.take().unwrap_or_else(|| {
             serde_json::json!({
@@ -336,18 +346,18 @@ fn write_json_report(
     };
 
     let Some(report) = report.as_object_mut() else {
-        return Err(DiagnosticDocumentParseKind::Schema);
+        return Err(report_failure(DiagnosticDocumentParseKind::Schema, None));
     };
 
     if has_child_report {
         merge_diagnostic_report(report, diagnostic_report.as_ref())?;
     }
 
-    let workflow = serde_json::to_value(reports).map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+    let workflow = serde_json::to_value(reports).expect("build progress reports serialize to JSON");
 
     report.insert(String::from("build_progress"), workflow);
 
-    let output = serde_json::to_string_pretty(report).map_err(|_| DiagnosticDocumentParseKind::Serialization)?;
+    let output = serde_json::to_string_pretty(report).expect("JSON values serialize to text");
 
     result.replace_stdout(format!("{output}\n"));
     result.clear_diagnostics();
@@ -355,10 +365,22 @@ fn write_json_report(
     Ok(())
 }
 
+fn report_failure(
+    problem: DiagnosticDocumentParseKind,
+    detail: Option<DiagnosticForeignText>,
+) -> DiagnosticProjectCommandFailure {
+    DiagnosticProjectCommandFailure::Document {
+        operation: DiagnosticProjectOperation::WorkflowProgressOutput,
+        path: None,
+        problem,
+        detail,
+    }
+}
+
 fn merge_diagnostic_report(
     report: &mut serde_json::Map<String, serde_json::Value>,
     additional: Option<&serde_json::Value>,
-) -> Result<(), DiagnosticDocumentParseKind> {
+) -> Result<(), DiagnosticProjectCommandFailure> {
     let Some(additional) = additional else {
         return Ok(());
     };
@@ -366,17 +388,17 @@ fn merge_diagnostic_report(
     let additional_has_errors = additional
         .get("has_errors")
         .and_then(serde_json::Value::as_bool)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
 
     let additional_diagnostics = additional
         .get("diagnostics")
         .and_then(serde_json::Value::as_array)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
 
     let diagnostics = report
         .get_mut("diagnostics")
         .and_then(serde_json::Value::as_array_mut)
-        .ok_or(DiagnosticDocumentParseKind::Schema)?;
+        .ok_or_else(|| report_failure(DiagnosticDocumentParseKind::Schema, None))?;
 
     diagnostics.extend(additional_diagnostics.iter().cloned());
 

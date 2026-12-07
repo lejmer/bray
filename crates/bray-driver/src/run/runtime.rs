@@ -3,9 +3,9 @@ use std::path::PathBuf;
 
 use bray_compilation::SelectedTarget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticRuntimeArtifactPurpose, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
+    DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, SeverityKind,
 };
 use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
@@ -48,7 +48,7 @@ fn resolve_runtime(
     let metadata = match selection {
         DriverRuntimeSelection::Artifact(path) => path.clone(),
         DriverRuntimeSelection::Profile(profile) => {
-            let Some(path) = runtime_profile_metadata(target, profile) else {
+            let Some(path) = runtime_profile_metadata(target, profile)? else {
                 return Err(DiagnosticBag::single(unsupported_product_diagnostic()));
             };
 
@@ -69,9 +69,14 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
         }
         RuntimeArtifactLoadError::InvalidMetadata { path, source } => {
-            { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
+            let diagnostic = { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
                 .with_arg(DiagnosticArg::artifact_path(path))
-                .with_arg(DiagnosticArg::runtime_artifact_problem(metadata_problem(&source)))
+                .with_arg(DiagnosticArg::runtime_artifact_problem(metadata_problem(&source)));
+
+            match source {
+                RuntimeArtifactMetadataDecodeError::Malformed(failure) => diagnostic.with_json_decode_location(failure),
+                _ => diagnostic,
+            }
         }
         RuntimeArtifactLoadError::InvalidArtifact { path, source } => {
             { runtime_diagnostic(DiagnosticKind::RuntimeArtifactMetadataInvalid) }
@@ -118,7 +123,9 @@ fn metadata_problem(error: &RuntimeArtifactMetadataDecodeError) -> DiagnosticRun
         RuntimeArtifactMetadataDecodeError::SizeLimitExceeded => {
             DiagnosticRuntimeArtifactProblem::MetadataSizeLimitExceeded
         }
-        RuntimeArtifactMetadataDecodeError::Malformed => DiagnosticRuntimeArtifactProblem::MalformedMetadata,
+        RuntimeArtifactMetadataDecodeError::Malformed(failure) => {
+            DiagnosticRuntimeArtifactProblem::MalformedMetadata(DiagnosticDocumentParseKind::from(failure.kind()))
+        }
         RuntimeArtifactMetadataDecodeError::UnsupportedFormat => DiagnosticRuntimeArtifactProblem::UnsupportedFormat,
         RuntimeArtifactMetadataDecodeError::InvalidRuntimeIdentity => {
             DiagnosticRuntimeArtifactProblem::InvalidRuntimeIdentity
@@ -231,10 +238,21 @@ const fn build_problem(error: RuntimeArtifactBuildError) -> DiagnosticRuntimeArt
     }
 }
 
-fn runtime_profile_metadata(target: &SelectedTarget, profile: &DriverRuntimeProfile) -> Option<PathBuf> {
-    let executable = env::current_exe().ok()?;
+fn runtime_profile_metadata(
+    target: &SelectedTarget,
+    profile: &DriverRuntimeProfile,
+) -> Result<Option<PathBuf>, DiagnosticBag> {
+    let executable = env::current_exe().map_err(|error| {
+        DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::CurrentExecutable {
+                operation: DiagnosticProjectOperation::ToolchainExecutable,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )
+    })?;
 
-    executable
+    let metadata = executable
         .ancestors()
         .map(|ancestor| {
             ancestor
@@ -243,7 +261,9 @@ fn runtime_profile_metadata(target: &SelectedTarget, profile: &DriverRuntimeProf
                 .join(profile.as_str())
                 .join("bray-runtime.brayrt")
         })
-        .find(|path| path.is_file())
+        .find(|path| path.is_file());
+
+    Ok(metadata)
 }
 
 fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> DiagnosticRuntimeAbiVersion {
@@ -325,8 +345,12 @@ mod tests {
 
         let decode_cases = [
             (
-                RuntimeArtifactMetadataDecodeError::Malformed,
-                DiagnosticRuntimeArtifactProblem::MalformedMetadata,
+                RuntimeArtifactMetadataDecodeError::Malformed(bray_base::JsonDecodeFailure::from(
+                    &serde_json::from_slice::<serde_json::Value>(b"{").expect_err("an unterminated object must fail"),
+                )),
+                DiagnosticRuntimeArtifactProblem::MalformedMetadata(
+                    bray_diagnostics::DiagnosticDocumentParseKind::UnexpectedEnd,
+                ),
             ),
             (
                 RuntimeArtifactMetadataDecodeError::UnsupportedFormat,

@@ -302,7 +302,7 @@ pub fn canonicalize_workspace_manifest(source: &str, path: &Path) -> Result<Stri
 
     manifest.normalize();
 
-    encode_manifest(&manifest, path)
+    Ok(encode_manifest(&manifest))
 }
 
 /// Decodes and writes one package manifest in the canonical supported serialization.
@@ -311,7 +311,7 @@ pub fn canonicalize_package_manifest(source: &str, path: &Path) -> Result<String
 
     manifest.normalize();
 
-    encode_manifest(&manifest, path)
+    Ok(encode_manifest(&manifest))
 }
 
 fn manifest_revision(source: &str, path: &Path) -> Result<ManifestRevision, ProjectLoadError> {
@@ -335,18 +335,13 @@ where
     serde_json::from_str(source).map_err(|error| parse_manifest_error(path, &error))
 }
 
-fn encode_manifest<T>(manifest: &T, path: &Path) -> Result<String, ProjectLoadError>
+fn encode_manifest<T>(manifest: &T) -> String
 where
     T: Serialize,
 {
-    serde_json::to_string_pretty(manifest)
-        .map(|source| format!("{source}\n"))
-        .map_err(|_| ProjectLoadError::ParseManifest {
-            path: path.to_path_buf(),
-            kind: bray_diagnostics::DiagnosticDocumentParseKind::Serialization,
-            line: None,
-            column: None,
-        })
+    let source = serde_json::to_string_pretty(manifest).expect("project manifests serialize to JSON");
+
+    format!("{source}\n")
 }
 
 fn parse_manifest_error(path: &Path, error: &serde_json::Error) -> ProjectLoadError {

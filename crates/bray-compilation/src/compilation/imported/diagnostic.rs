@@ -104,6 +104,11 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
             .with_arg(DiagnosticArg::file_path(path.clone()))
             .with_arg(DiagnosticArg::standard_library_manifest_problem(manifest_problem(error)));
 
+            let diagnostic = match error {
+                StandardLibraryManifestError::Malformed(Some(failure)) => diagnostic.with_json_decode_location(failure),
+                _ => diagnostic,
+            };
+
             (diagnostic, Some(path))
         }
         StandardLibraryLoadError::ArtifactLengthMismatch { path, expected, actual } => {
@@ -167,7 +172,9 @@ pub fn diagnostic_native_artifact_cause(
 
     match error {
         Error::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
-        Error::Malformed => Cause::IndexMalformed,
+        Error::Malformed(failure) => {
+            Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()))
+        }
         Error::Wire(WireError::UnsupportedSchema) => Cause::IndexUnsupportedSchema,
         Error::Wire(WireError::InvalidTarget) => Cause::IndexInvalidTarget,
         Error::Wire(WireError::InvalidDigest) => Cause::IndexInvalidDigest,
@@ -189,9 +196,11 @@ pub fn diagnostic_native_artifact_cause(
     }
 }
 
-const fn manifest_problem(error: StandardLibraryManifestError) -> DiagnosticStandardLibraryManifestProblem {
+fn manifest_problem(error: StandardLibraryManifestError) -> DiagnosticStandardLibraryManifestProblem {
     match error {
-        StandardLibraryManifestError::Malformed => DiagnosticStandardLibraryManifestProblem::Malformed,
+        StandardLibraryManifestError::Malformed(failure) => DiagnosticStandardLibraryManifestProblem::Malformed(
+            failure.map(|failure| bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind())),
+        ),
         StandardLibraryManifestError::NonCanonicalEncoding => {
             DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding
         }

@@ -201,6 +201,30 @@ const LINKER_RESPONSE_FILE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(": "),
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
+const LINKER_INPUT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read native link input "),
+    MessageTemplatePart::Arg(DiagnosticArgName::InputIndex),
+    MessageTemplatePart::Text(" of category "),
+    MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+const LINKER_OUTPUT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read native linker output "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactOrdinal),
+    MessageTemplatePart::Text(" of category "),
+    MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
+    MessageTemplatePart::Text(" at "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+const LINKER_STALE_OUTPUT_REMOVAL_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not remove the stale archive output at "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
 const LINKER_INVOCATION_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the native linker process did not complete successfully",
 )];
@@ -431,6 +455,28 @@ const PROJECT_MANIFEST_DUPLICATE_SELECTION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
     MessageTemplatePart::Text(" in "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+];
+
+const PROJECT_SOURCE_ROOT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read project-owned source root "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
+const PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read workspace package path "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
 const PROJECT_SOURCE_ROOT_INVALID: &[MessageTemplatePart] = &[
@@ -2177,6 +2223,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::ProjectManifestDuplicateSelection => MessageTemplate::new(PROJECT_MANIFEST_DUPLICATE_SELECTION),
         DiagnosticKind::ProjectSourceRootInvalid => MessageTemplate::new(PROJECT_SOURCE_ROOT_INVALID),
+        DiagnosticKind::ProjectSourceRootReadFailed => MessageTemplate::new(PROJECT_SOURCE_ROOT_READ_FAILED),
+        DiagnosticKind::ProjectWorkspacePackagePathReadFailed => {
+            MessageTemplate::new(PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED)
+        }
         DiagnosticKind::ProjectSourceRootContainsSymlink => MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_SYMLINK),
         DiagnosticKind::ProjectSourceRootContainsNonUtf8Path => {
             MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_NON_UTF8_PATH)
@@ -2780,6 +2830,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::LinkerDriverUnavailable => MessageTemplate::new(LINKER_DRIVER_UNAVAILABLE),
         DiagnosticKind::LinkerDriverIncompatible => MessageTemplate::new(LINKER_DRIVER_INCOMPATIBLE),
         DiagnosticKind::LinkerInputMissing => MessageTemplate::new(LINKER_INPUT_MISSING),
+        DiagnosticKind::LinkerInputReadFailed => MessageTemplate::new(LINKER_INPUT_READ_FAILED),
+        DiagnosticKind::LinkerOutputReadFailed => MessageTemplate::new(LINKER_OUTPUT_READ_FAILED),
+        DiagnosticKind::LinkerStaleOutputRemovalFailed => MessageTemplate::new(LINKER_STALE_OUTPUT_REMOVAL_FAILED),
         DiagnosticKind::LinkerResponseFileFailed => MessageTemplate::new(LINKER_RESPONSE_FILE_FAILED),
         DiagnosticKind::LinkerInvocationFailed => MessageTemplate::new(LINKER_INVOCATION_FAILED),
         DiagnosticKind::LinkerExternalToolIoFailed => MessageTemplate::new(LINKER_EXTERNAL_TOOL_IO_FAILED),

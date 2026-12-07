@@ -1,4 +1,4 @@
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticDocumentParseKind};
 
 impl DiagnosticArg {
     /// Creates an exact native optimization report problem argument.
@@ -15,7 +15,7 @@ impl DiagnosticArg {
 pub enum DiagnosticLinkOptimizationReportProblem {
     Missing,
     Inaccessible,
-    Malformed,
+    Malformed(DiagnosticDocumentParseKind),
     UnsupportedFormat,
     ToolchainMismatch,
     DriverMismatch,
@@ -29,7 +29,7 @@ impl DiagnosticLinkOptimizationReportProblem {
         match self {
             Self::Missing => "missing",
             Self::Inaccessible => "inaccessible",
-            Self::Malformed => "malformed",
+            Self::Malformed(_) => "malformed",
             Self::UnsupportedFormat => "unsupported_format",
             Self::ToolchainMismatch => "toolchain_mismatch",
             Self::DriverMismatch => "driver_mismatch",

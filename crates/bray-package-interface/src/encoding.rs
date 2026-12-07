@@ -52,11 +52,8 @@ pub(crate) fn encode_section(
         return Ok((InterfaceSectionEncoding::Raw, decoded.to_vec()));
     }
 
-    let mut compressor =
-        zstd::bulk::Compressor::new(COMPRESSION_LEVEL).map_err(|_| InterfaceValidationError::Compression {
-            context,
-            cause: InterfaceCompressionFailure::EncoderInitialization,
-        })?;
+    let mut compressor = zstd::bulk::Compressor::new(COMPRESSION_LEVEL)
+        .expect("the zstd encoder initializes at the fixed compression level");
 
     compressor
         .include_checksum(true)
@@ -93,9 +90,9 @@ pub(crate) fn validate_zstd_frame(
     decoded_length: u64,
 ) -> Result<(), InterfaceValidationError> {
     let frame_length =
-        zstd::zstd_safe::find_frame_compressed_size(encoded).map_err(|_| InterfaceValidationError::Compression {
+        zstd::zstd_safe::find_frame_compressed_size(encoded).map_err(|code| InterfaceValidationError::Compression {
             context,
-            cause: InterfaceCompressionFailure::FrameLength,
+            cause: InterfaceCompressionFailure::FrameLength { code: code as u64 },
         })?;
 
     if frame_length != encoded.len() {
@@ -111,9 +108,11 @@ pub(crate) fn validate_zstd_frame(
     validate_zstd_frame_header(context, encoded, decoded_length)?;
 
     let content_size =
-        zstd::zstd_safe::get_frame_content_size(encoded).map_err(|_| InterfaceValidationError::Compression {
-            context,
-            cause: InterfaceCompressionFailure::ContentSize,
+        zstd::zstd_safe::get_frame_content_size(encoded).map_err(|zstd::zstd_safe::ContentSizeError| {
+            InterfaceValidationError::Compression {
+                context,
+                cause: InterfaceCompressionFailure::ContentSize,
+            }
         })?;
 
     if content_size != Some(decoded_length) {
@@ -205,10 +204,7 @@ pub(crate) fn decode_zstd_frame(
         },
     })?;
 
-    let mut decompressor = zstd::bulk::Decompressor::new().map_err(|_| InterfaceValidationError::Compression {
-        context,
-        cause: InterfaceCompressionFailure::DecoderInitialization,
-    })?;
+    let mut decompressor = zstd::bulk::Decompressor::new().expect("the zstd decoder initializes");
 
     decompressor
         .window_log_max(MAXIMUM_WINDOW_LOG)

@@ -198,16 +198,8 @@ fn execute_invocation(
 
     let mut result = execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
 
-    if let Err(problem) = progress.write_to_result(&mut result) {
-        return failure(
-            operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-                operation: DiagnosticProjectOperation::WorkflowProgressOutput,
-                path: None,
-                problem,
-                detail: None,
-            }),
-            result.output_format(),
-        );
+    if let Err(report_failure) = progress.write_to_result(&mut result) {
+        return failure(operation_diagnostics(report_failure), result.output_format());
     }
 
     result

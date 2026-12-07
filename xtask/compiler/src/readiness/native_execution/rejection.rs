@@ -86,8 +86,9 @@ fn expect_rejection(
         return Err(format!("{description} unexpectedly passed checking"));
     }
 
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|_| xtask::command::failure(&format!("reading diagnostics for {description}"), &output))?;
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| {
+        xtask::command::failure(&format!("reading diagnostics for {description}: {error}"), &output)
+    })?;
 
     let mut errors = report["diagnostics"]
         .as_array()

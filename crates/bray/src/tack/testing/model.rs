@@ -117,8 +117,8 @@ fn read_host(
         TestCatalogDecodeError::Protocol(TestProtocolError::ResourceLimit) => {
             DiagnosticProjectCommandFailure::TestCatalogCapacityExceeded { path: catalog_path.to_path_buf() }
         }
-        TestCatalogDecodeError::Protocol(TestProtocolError::Io) => {
-            panic!("in-memory test catalog decoding cannot perform host I/O: {catalog_path:?}")
+        TestCatalogDecodeError::Protocol(TestProtocolError::Io(kind)) => {
+            panic!("in-memory test catalog decoding cannot perform host I/O ({kind:?}): {catalog_path:?}")
         }
     })?;
 

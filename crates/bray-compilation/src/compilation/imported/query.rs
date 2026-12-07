@@ -717,7 +717,9 @@ pub(super) mod tests {
             [
                 DiagnosticArg::file_path(malformed_directory.path().join(STANDARD_LIBRARY_MANIFEST_FILE_NAME),),
                 DiagnosticArg::standard_library_manifest_problem(
-                    bray_diagnostics::DiagnosticStandardLibraryManifestProblem::Malformed,
+                    bray_diagnostics::DiagnosticStandardLibraryManifestProblem::Malformed(Some(
+                        bray_diagnostics::DiagnosticDocumentParseKind::Schema
+                    )),
                 ),
             ]
         );
@@ -1271,8 +1273,7 @@ pub(super) mod tests {
         fs::write(implementation.beneath(root), b"implementation")
             .unwrap_or_else(|error| panic!("implementation must be written: {error}"));
 
-        let manifest = encode_standard_library_manifest(&manifest)
-            .unwrap_or_else(|error| panic!("manifest must encode: {error:?}"));
+        let manifest = encode_standard_library_manifest(&manifest);
 
         fs::write(root.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME), manifest)
             .unwrap_or_else(|error| panic!("manifest must be written: {error}"));

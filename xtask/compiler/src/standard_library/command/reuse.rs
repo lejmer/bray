@@ -74,8 +74,10 @@ pub(super) fn current(
     for artifact in manifest.targets().iter().flat_map(StandardLibraryTargetArtifacts::artifacts) {
         let path = artifact.beneath(output);
 
-        let Ok(bytes) = fs::read(path) else {
-            return Ok(false);
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(BuildError::read(&path, error)),
         };
 
         if u64::try_from(bytes.len()).ok() != Some(artifact.byte_len())
@@ -130,7 +132,7 @@ mod tests {
 
         fs::write(
             root.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME),
-            encode_standard_library_manifest(&manifest).expect("encoded manifest"),
+            encode_standard_library_manifest(&manifest),
         )
         .expect("publish manifest");
 

@@ -103,7 +103,7 @@ pub enum LinkOptimizationReportProblem {
     /// The report could not be read or removed.
     Inaccessible(io::ErrorKind),
     /// The report was not valid JSON with the required typed fields.
-    Malformed,
+    Malformed(bray_base::JsonDecodeFailure),
     /// The report uses an unsupported format number.
     UnsupportedFormat(u32),
     /// The report came from another pinned linker build.
@@ -158,7 +158,8 @@ impl OptimizationReportRequest {
             kind => LinkOptimizationReportProblem::Inaccessible(kind),
         })?;
 
-        let raw: RawReport = serde_json::from_slice(&bytes).map_err(|_| LinkOptimizationReportProblem::Malformed)?;
+        let raw: RawReport = serde_json::from_slice(&bytes)
+            .map_err(|error| LinkOptimizationReportProblem::Malformed(bray_base::JsonDecodeFailure::from(&error)))?;
 
         let report = raw.validate(&self.expected_toolchain, self.expected_driver)?;
 

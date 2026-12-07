@@ -376,8 +376,8 @@ pub struct CompilationProfileMetric {
 pub struct CompilationProfileRuntimeArtifact {
     /// Content-addressed native unit file name.
     pub identity: ProfileText,
-    /// Authenticated native unit size.
-    pub bytes: u64,
+    /// Authenticated native unit size, or `None` when the unit file could not be inspected.
+    pub bytes: Option<u64>,
 }
 
 /// Deterministic native plan recorded before LLVM generation and optimization.

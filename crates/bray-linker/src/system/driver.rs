@@ -493,7 +493,9 @@ mod tests {
 
         assert!(matches!(
             outcome.status(),
-            LinkStatus::Failed(LinkFailure::OptimizationReport(crate::LinkOptimizationReportProblem::Malformed))
+            LinkStatus::Failed(LinkFailure::OptimizationReport(
+                crate::LinkOptimizationReportProblem::Malformed(_)
+            ))
         ));
 
         assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerOptimizationReportInvalid);

@@ -203,8 +203,12 @@ fn issue_identifier(url: &str) -> Result<&str, String> {
 pub(super) fn live_issue_is_open(url: &str) -> Result<bool, String> {
     let identifier = issue_identifier(url)?;
 
-    let token = std::env::var("LINEAR_API_KEY")
-        .map_err(|_| "active waivers require LINEAR_API_KEY for live issue-state validation".to_owned())?;
+    let token = std::env::var("LINEAR_API_KEY").map_err(|error| match error {
+        std::env::VarError::NotPresent => {
+            "active waivers require LINEAR_API_KEY for live issue-state validation".to_owned()
+        }
+        std::env::VarError::NotUnicode(_) => "LINEAR_API_KEY must be valid Unicode".to_owned(),
+    })?;
 
     if token.is_empty() || token.bytes().any(|byte| byte.is_ascii_control()) {
         return Err("LINEAR_API_KEY must be nonempty and contain no control characters".to_owned());

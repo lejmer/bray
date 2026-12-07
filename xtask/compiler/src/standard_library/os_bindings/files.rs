@@ -229,11 +229,13 @@ fn synchronize_files(files: &[GeneratedFile]) -> Result<(), String> {
 
         std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
 
-        if std::fs::read(&file.path)
-            .ok()
-            .is_some_and(|actual| normalize_line_endings(&actual) == normalize_line_endings(file.contents.as_bytes()))
-        {
-            continue;
+        match std::fs::read(&file.path) {
+            Ok(actual) if normalize_line_endings(&actual) == normalize_line_endings(file.contents.as_bytes()) => {
+                continue;
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(workspace::io_error("read", &file.path, error)),
         }
 
         std::fs::write(&file.path, &file.contents).map_err(|error| workspace::io_error("write", &file.path, error))?;
