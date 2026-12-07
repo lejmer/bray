@@ -6,7 +6,7 @@ use bray_symbols::{NativeSymbolContract, NativeSymbolIdentity};
 use crate::{NativeContentDigest, NativeRoot};
 
 pub(super) type SymbolKey = (NativeSymbolIdentity, Option<String>);
-pub(super) type StaticAccesses = BTreeMap<SymbolKey, Arc<[[u8; 32]]>>;
+type StaticAccesses = BTreeMap<SymbolKey, Arc<[[u8; 32]]>>;
 
 pub(super) fn symbol_key(symbol: &NativeSymbolContract) -> SymbolKey {
     (symbol.identity().clone(), symbol.version().map(str::to_owned))

@@ -334,7 +334,7 @@ pub(super) fn compact_index(raw: u32) -> Option<usize> {
     usize::try_from(raw).ok()
 }
 
-pub(super) fn tuple_elements(
+fn tuple_elements(
     semantics: &InterfaceSemantics,
     ty: crate::InterfaceTypeId,
 ) -> Option<std::borrow::Cow<'_, [crate::InterfaceTypeId]>> {
