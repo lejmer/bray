@@ -11,18 +11,22 @@ use crate::execution_guarantees::{ExecutionAssumptions, ExecutionWitness};
 
 type Conditions = BTreeSet<(ExecutionCondition, bool)>;
 
+/// Equal values by the value that stands for them.
+type Equalities = Arc<BTreeMap<ExecutionCondition, ExecutionCondition>>;
+
+/// A witness, retained so its address is not reused, and its refined conditions.
+type RefinedWitness = (Arc<ExecutionWitness>, Arc<WitnessConditions>);
+
 /// What the facts of one state establish.
 struct PreparedFacts {
     facts: Facts,
     known: OnceLock<Conditions>,
     positive: OnceLock<HashSet<ExecutionCondition>>,
     guards: OnceLock<GuardSubstitution>,
-    equalities: Mutex<
-        HashMap<Option<bray_bound_tree::BoundExpressionId>, Arc<BTreeMap<ExecutionCondition, ExecutionCondition>>>,
-    >,
+    equalities: Mutex<HashMap<Option<bray_bound_tree::BoundExpressionId>, Equalities>>,
     rewritten: OnceLock<Arc<[ExecutionAssumptions; 2]>>,
     refined: ConditionMemo<Arc<[ExecutionCondition]>>,
-    witnesses: Mutex<HashMap<usize, (Arc<ExecutionWitness>, Arc<WitnessConditions>)>>,
+    witnesses: Mutex<HashMap<usize, RefinedWitness>>,
 }
 
 impl PreparedFacts {
@@ -46,12 +50,15 @@ impl PreparedFacts {
 
 type Snapshots = [Weak<AssumedFacts>; 2];
 
+/// Prepared facts with the snapshots whose addresses identify them.
+type RetainedFacts = (Snapshots, Arc<PreparedFacts>);
+
 /// Everything that one analysis has proven so far.
 #[derive(Default)]
 pub(crate) struct ExecutionProofCache {
     groups: FactGroups,
     /// Prepared facts by the addresses of their snapshots. A weak reference keeps the address from being used again.
-    facts: Mutex<HashMap<[usize; 2], (Snapshots, Arc<PreparedFacts>)>>,
+    facts: Mutex<HashMap<[usize; 2], RetainedFacts>>,
 }
 
 impl std::fmt::Debug for ExecutionProofCache {
@@ -108,7 +115,7 @@ impl ExecutionProofCache {
         &self,
         ordinary: &ExecutionAssumptions,
         expiring: Option<bray_bound_tree::BoundExpressionId>,
-    ) -> Arc<BTreeMap<ExecutionCondition, ExecutionCondition>> {
+    ) -> Equalities {
         let proof = self.ordinary_proof(ordinary);
         let facts = proof.facts();
 
