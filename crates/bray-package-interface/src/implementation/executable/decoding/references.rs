@@ -300,7 +300,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 }
 
 /// Places a failure of the shared symbol-reference codec in the executable template it was read from.
-/// That codec names the semantic record directory, but here it reads from the template payload.
+/// That codec names the semantic record directory for its fixed-width reads, but here it reads from
+/// the template payload. Its string reads already name the template through the decode context.
 fn in_template(error: InterfaceValidationError) -> InterfaceValidationError {
     let directory = InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory);
     let template = InterfaceValidationContext::ExecutableTemplate;
@@ -322,9 +323,6 @@ fn in_template(error: InterfaceValidationError) -> InterfaceValidationError {
             expected_length,
             actual_length,
         },
-        InterfaceValidationError::InvalidUtf8 { context, field, offset, length, cause } if context == directory => {
-            InterfaceValidationError::InvalidUtf8 { context: template, field, offset, length, cause }
-        }
         other => other,
     }
 }

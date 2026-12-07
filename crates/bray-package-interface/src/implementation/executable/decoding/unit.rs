@@ -9,7 +9,7 @@ use crate::semantic::SemanticDecodeContext;
 use crate::wire::WireReader;
 use crate::{
     ExecutableTemplateField, ImportedSemantics, InterfaceExecutableTemplate, InterfaceMalformedCause,
-    InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationError, InterfaceValidationField,
+    InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     InterfaceValidationLimits,
 };
 
@@ -54,7 +54,7 @@ pub fn decode_executable_template(
 ) -> Result<MirUnit, ExecutableTemplateDecodeError> {
     let mut decoder = Decoder {
         reader: WireReader::new(template.payload()),
-        semantic: SemanticDecodeContext::new(limits),
+        semantic: SemanticDecodeContext::in_context(limits, InterfaceValidationContext::ExecutableTemplate),
         semantics,
         slots,
         symbols,
@@ -883,7 +883,10 @@ mod tests {
 
         decode(&mut super::Decoder {
             reader: crate::wire::WireReader::new(bytes),
-            semantic: crate::semantic::SemanticDecodeContext::new(crate::InterfaceValidationLimits::default()),
+            semantic: crate::semantic::SemanticDecodeContext::in_context(
+                crate::InterfaceValidationLimits::default(),
+                InterfaceValidationContext::ExecutableTemplate,
+            ),
             semantics: &semantics,
             slots,
             symbols,
@@ -1110,6 +1113,25 @@ mod tests {
                 field: crate::InterfaceValidationField::Discriminant,
                 actual: 9,
             }))
+        );
+    }
+
+    #[test]
+    fn symbol_reference_strings_name_the_executable_template() {
+        // A compiler-known reference whose one declaration key is the single byte 0xff.
+        let result = decode_words(&[3, 1, 1, 1, 0xff], None, |decoder| {
+            decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()
+        });
+
+        assert!(
+            matches!(
+                result,
+                Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::InvalidUtf8 {
+                    context: InterfaceValidationContext::ExecutableTemplate,
+                    ..
+                }))
+            ),
+            "{result:?}"
         );
     }
 
