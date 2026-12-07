@@ -6473,8 +6473,8 @@ fn retired_returned_projection_keeps_its_bound_after_a_new_publication() {
     };
 
     assert!(historical.previous);
-    assert_eq!(state.effect_origins(historical).0.cloned().collect::<Vec<_>>(), [first.clone()]);
-    assert_eq!(state.effect_origins(&parent).0.cloned().collect::<Vec<_>>(), [first.clone()]);
+    assert_eq!(state.effect_origins(historical).0.cloned().collect::<Vec<_>>(), std::slice::from_ref(&first));
+    assert_eq!(state.effect_origins(&parent).0.cloned().collect::<Vec<_>>(), std::slice::from_ref(&first));
 
     state.stage_returned_reference(call, output.clone(), result, error_type(), [second.clone()]);
     state.complete_transition(call);
