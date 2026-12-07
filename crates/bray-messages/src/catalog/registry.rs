@@ -38,6 +38,18 @@ impl MessageCatalog {
         }
     }
 
+    pub(crate) fn language_server_invalid_notification_params(
+        self,
+        notification: crate::LanguageServerDocumentNotification,
+        problem: bray_diagnostics::DiagnosticDocumentParseKind,
+    ) -> String {
+        match self.locale {
+            DiagnosticLocale::English => {
+                super::english::language_server_invalid_notification_params(notification, problem)
+            }
+        }
+    }
+
     pub(crate) const fn language_server_message(self, message: LanguageServerMessage) -> &'static str {
         match self.locale {
             DiagnosticLocale::English => super::english::language_server_message(message),

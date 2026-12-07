@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bray_compilation::{CancellationToken, WorkerBudget};
-use bray_messages::{DiagnosticLocale, LanguageServerMessage, LanguageServerMessageRenderer};
+use bray_messages::{
+    DiagnosticLocale, LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer,
+};
 use bray_project::ProjectGraph;
 use bray_target::TargetIdentity;
 use crossbeam_channel::Sender;
@@ -24,6 +26,7 @@ use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, Workspa
 
 const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
 const SHOW_MESSAGE: &str = "window/showMessage";
+const LOG_MESSAGE: &str = "window/logMessage";
 
 /// Bray language server for one validated project graph.
 pub struct LanguageServer {
@@ -334,8 +337,16 @@ fn handle_message(
                 }
             }
             "textDocument/didOpen" => {
-                let Ok(params) = serde_json::from_value::<DidOpenParams>(params) else {
-                    return Ok(());
+                let params = match serde_json::from_value::<DidOpenParams>(params) {
+                    Ok(params) => params,
+                    Err(error) => {
+                        return log_invalid_notification(
+                            output,
+                            LanguageServerDocumentNotification::DidOpen,
+                            &error,
+                            client.renderer,
+                        );
+                    }
                 };
 
                 match workspace.open_document(
@@ -350,8 +361,16 @@ fn handle_message(
                 }
             }
             "textDocument/didChange" => {
-                let Ok(params) = serde_json::from_value::<DidChangeParams>(params) else {
-                    return Ok(());
+                let params = match serde_json::from_value::<DidChangeParams>(params) {
+                    Ok(params) => params,
+                    Err(error) => {
+                        return log_invalid_notification(
+                            output,
+                            LanguageServerDocumentNotification::DidChange,
+                            &error,
+                            client.renderer,
+                        );
+                    }
                 };
 
                 match workspace.change_document(
@@ -366,8 +385,16 @@ fn handle_message(
                 }
             }
             "textDocument/didClose" => {
-                let Ok(params) = serde_json::from_value::<DidCloseParams>(params) else {
-                    return Ok(());
+                let params = match serde_json::from_value::<DidCloseParams>(params) {
+                    Ok(params) => params,
+                    Err(error) => {
+                        return log_invalid_notification(
+                            output,
+                            LanguageServerDocumentNotification::DidClose,
+                            &error,
+                            client.renderer,
+                        );
+                    }
                 };
 
                 let uri = params.text_document.uri;
@@ -623,6 +650,24 @@ fn queue_diagnostics(
     pending.push_back(task);
 }
 
+fn log_invalid_notification(
+    output: &mut dyn Write,
+    notification: LanguageServerDocumentNotification,
+    error: &serde_json::Error,
+    renderer: LanguageServerMessageRenderer,
+) -> io::Result<()> {
+    let problem = bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify());
+
+    write_notification(
+        output,
+        LOG_MESSAGE,
+        json!({
+            "type": 1,
+            "message": renderer.invalid_notification_params(notification, problem),
+        }),
+    )
+}
+
 fn publish_workspace_error(
     output: &mut dyn Write,
     error: WorkspaceError,
@@ -744,6 +789,35 @@ mod tests {
     use crate::protocol::read_message;
     use crate::test_support::ProjectFixture;
     use crate::workspace::Workspace;
+
+    #[test]
+    fn undecodable_document_notifications_are_logged_with_their_cause() {
+        let error = serde_json::from_value::<crate::model::DidOpenParams>(json!({}))
+            .expect_err("a didOpen notification without a document must not decode");
+
+        let mut output = Vec::new();
+
+        super::log_invalid_notification(
+            &mut output,
+            bray_messages::LanguageServerDocumentNotification::DidOpen,
+            &error,
+            bray_messages::LanguageServerMessageRenderer::english(),
+        )
+        .expect("an in-memory log message is written");
+
+        let message = read_message(&mut output.as_slice())
+            .expect("the log message is framed")
+            .expect("one log message is written");
+
+        assert_eq!(message["method"], "window/logMessage");
+        assert_eq!(message["params"]["type"], 1);
+
+        assert_eq!(
+            message["params"]["message"],
+            "The language client sent invalid parameters for textDocument/didOpen: found a value that does not match \
+             the required schema."
+        );
+    }
 
     #[test]
     fn protocol_advertises_and_answers_every_editor_feature() {

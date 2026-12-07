@@ -28,7 +28,9 @@ pub(crate) use diagnostics::{
 #[cfg(test)]
 pub(crate) use guard::{forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate};
 pub(crate) use label::{style as label_style, template as label_template};
-pub(crate) use language_server::message as language_server_message;
+pub(crate) use language_server::{
+    invalid_notification_params as language_server_invalid_notification_params, message as language_server_message,
+};
 pub(crate) use metric::duration as format_duration;
 pub(crate) use profile::{comparison as compiler_profile_comparison, summary as compiler_profile_summary};
 pub(crate) use related::template as related_location_template;

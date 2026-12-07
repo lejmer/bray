@@ -23,7 +23,7 @@ pub use build_progress::{
     BuildProgressAction, BuildProgressConfiguration, BuildProgressLineKind, BuildProgressMessageRenderer,
     BuildProgressOperation, ProgressField,
 };
-pub use language_server::{LanguageServerMessage, LanguageServerMessageRenderer};
+pub use language_server::{LanguageServerDocumentNotification, LanguageServerMessage, LanguageServerMessageRenderer};
 pub use locale::DiagnosticLocale;
 pub use profile::CompilerProfileMessageRenderer;
 pub use rendered_diagnostic::{

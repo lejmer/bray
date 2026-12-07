@@ -20,3 +20,14 @@ pub(crate) const fn message(message: LanguageServerMessage) -> &'static str {
         }
     }
 }
+
+pub(crate) fn invalid_notification_params(
+    notification: crate::LanguageServerDocumentNotification,
+    problem: bray_diagnostics::DiagnosticDocumentParseKind,
+) -> String {
+    format!(
+        "The language client sent invalid parameters for {}: found {}.",
+        notification.method(),
+        super::argument::format_english_document_parse_kind(problem)
+    )
+}
