@@ -33,7 +33,6 @@ define_diagnostic_kinds! {
     PackageArtifactReadFailed,
     /// A configured standard library manifest is invalid.
     StandardLibraryManifestInvalid,
-    /// Bray could not publish a resolved standard library artifact.
     /// A configured standard library artifact has an unexpected byte length.
     StandardLibraryArtifactLengthMismatch,
     /// A configured standard library artifact has an unexpected digest.
