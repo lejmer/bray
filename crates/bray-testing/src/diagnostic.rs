@@ -40,17 +40,12 @@ pub fn assert_goal_state_diagnostic(diagnostic: &Diagnostic) {
         diagnostic.kind(),
     );
 
-    let rendered = DiagnosticRenderer::english().render(diagnostic);
+    // Rendering panics when a component lacks an argument that its template names.
+    DiagnosticRenderer::english().render(diagnostic);
 
     assert!(
         !DiagnosticRenderer::english().primary_message_contains_recovery_instruction(diagnostic.kind()),
         "{:?} puts recovery or next-action prose in its primary message; use a typed note or suggestion",
-        diagnostic.kind(),
-    );
-
-    assert!(
-        rendered.is_complete(),
-        "{:?} rendered an incomplete user-facing component:\n{rendered:#?}",
         diagnostic.kind(),
     );
 

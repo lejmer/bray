@@ -237,6 +237,9 @@ fn renderer_localizes_typed_runtime_metadata_failures_and_recovery() {
 #[test]
 fn renderer_localizes_dependency_interface_context() {
     let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceInvalidMagic, SeverityKind::Error)
+        .with_arg(DiagnosticArg::interface_validation_failure(
+            bray_diagnostics::DiagnosticInterfaceValidationFailure::InvalidMagic { actual: [0; 8] },
+        ))
         .with_note(
             DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
                 .with_arg(DiagnosticArg::expected_package_identity(crate::test_support::name(

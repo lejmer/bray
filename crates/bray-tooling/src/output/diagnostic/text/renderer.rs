@@ -164,10 +164,10 @@ fn write_notes(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-        DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-        DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion, DiagnosticSuggestionKind,
-        SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
+        DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+        DiagnosticRelatedLocationKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion,
+        DiagnosticSuggestionKind, SeverityKind,
     };
     use bray_source::{SourceId, SourceSpan, SourceStore, TextRange, TextSize};
 
@@ -209,8 +209,14 @@ mod tests {
             DiagnosticKind::LexicalInvalidCharacter,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::Character,
+            DiagnosticArgValue::Character('$'),
+        ))
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span));
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(
+            DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('$')),
+        ));
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));
@@ -294,6 +300,7 @@ mod tests {
             DiagnosticKind::LexicalInvalidIdentifier,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
         .with_primary_span(primary_span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, primary_span))
         .with_label(DiagnosticLabel::secondary(
@@ -329,6 +336,7 @@ mod tests {
             DiagnosticKind::LexicalInvalidIdentifier,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
@@ -366,6 +374,7 @@ mod tests {
                 DiagnosticKind::LexicalInvalidIdentifier,
                 SeverityKind::Error,
             )
+            .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
             .with_primary_span(span);
 
             let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
@@ -398,6 +407,7 @@ mod tests {
             DiagnosticKind::LexicalInvalidIdentifier,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
@@ -430,6 +440,7 @@ mod tests {
                 DiagnosticKind::LexicalInvalidIdentifier,
                 SeverityKind::Error,
             )
+            .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
@@ -452,6 +463,7 @@ mod tests {
                 DiagnosticKind::LexicalInvalidIdentifier,
                 SeverityKind::Error,
             )
+            .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
@@ -482,6 +494,10 @@ mod tests {
             DiagnosticKind::LexicalInvalidCharacter,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::Character,
+            DiagnosticArgValue::Character('$'),
+        ))
         .with_primary_span(span);
 
         let bag = DiagnosticBag::single(diagnostic);
@@ -537,6 +553,7 @@ mod tests {
                 DiagnosticKind::LexicalInvalidIdentifier,
                 SeverityKind::Error,
             )
+            .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("bad")))
             .with_primary_span(span);
 
             let bag = DiagnosticBag::single(diagnostic);
@@ -559,6 +576,10 @@ mod tests {
             DiagnosticKind::LexicalInvalidCharacter,
             SeverityKind::Error,
         )
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::Character,
+            DiagnosticArgValue::Character('$'),
+        ))
         .with_primary_span(span);
 
         let bag = DiagnosticBag::single(diagnostic);

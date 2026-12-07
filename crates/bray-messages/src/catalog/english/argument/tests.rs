@@ -63,39 +63,56 @@ fn argument_formatter_formats_representative_english_values() {
 
     let formatter = ArgumentFormatter::new(DiagnosticLocale::English);
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::Byte), "0xFF");
-
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::Character), "'x'");
-
     assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind),
-        "permission denied"
+        formatter.format_named_arg(&args, DiagnosticArgName::Byte).as_deref(),
+        Some("0xFF")
     );
 
     assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::SourceInputKind),
-        "generated text"
+        formatter.format_named_arg(&args, DiagnosticArgName::Character).as_deref(),
+        Some("'x'")
     );
 
     assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind),
-        "func keyword"
+        formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind).as_deref(),
+        Some("permission denied")
     );
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName), "'enter'");
-
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TokenText), "'main…'");
-
     assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan),
-        "source 2:3..8"
+        formatter.format_named_arg(&args, DiagnosticArgName::SourceInputKind).as_deref(),
+        Some("generated text")
     );
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount), "4");
+    assert_eq!(
+        formatter
+            .format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind)
+            .as_deref(),
+        Some("func keyword")
+    );
 
     assert_eq!(
-        formatter.format_named_arg(&args, DiagnosticArgName::InterfaceLimit),
-        "implementation artifact entry count"
+        formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName).as_deref(),
+        Some("'enter'")
+    );
+
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::TokenText).as_deref(),
+        Some("'main…'")
+    );
+
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan).as_deref(),
+        Some("source 2:3..8")
+    );
+
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount).as_deref(),
+        Some("4")
+    );
+
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::InterfaceLimit).as_deref(),
+        Some("implementation artifact entry count")
     );
 }
 

@@ -1,11 +1,13 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceInput,
+    DiagnosticSourceInputOrigin, DiagnosticSuggestionKind, SeverityKind,
 };
-use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
-use crate::catalog::{forbidden_internal_term, forbidden_ordinary_diagnostic_term, vague_predicate};
+use crate::catalog::{
+    MessageCatalog, MessageTemplate, MessageTemplatePart, forbidden_internal_term, forbidden_ordinary_diagnostic_term,
+    vague_predicate,
+};
 use crate::renderer::DiagnosticRenderer;
 use crate::{DiagnosticLocale, RenderedDiagnosticNoteKind};
 
@@ -56,63 +58,56 @@ fn renderer_renders_every_diagnostic_kind() {
     }
 }
 
+// A diagnostic renders only with the arguments its templates name, so this checks the templates' own text.
 fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
-    for (index, &kind) in DiagnosticKind::ALL.iter().enumerate() {
-        let id = u32::try_from(index)
-            .map(DiagnosticId::new)
-            .unwrap_or_else(|_| panic!("diagnostic inventory must fit diagnostic IDs"));
+    let catalog = MessageCatalog::new(renderer.locale());
 
-        let span = SourceSpan::new(SourceId::new(1), TextRange::new(TextSize::new(2), TextSize::new(3)));
+    for &kind in DiagnosticKind::ALL {
+        let template = catalog.diagnostic_template(kind);
 
-        let diagnostic = Diagnostic::new(id, kind, SeverityKind::Error)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FirstDeclaration,
-                span,
-            ))
-            .with_suggestion(DiagnosticSuggestion::manual(DiagnosticSuggestionKind::FormatSource));
+        assert!(!template.parts().is_empty(), "{kind:?}");
 
-        let rendered = renderer.render(&diagnostic);
+        let message = template_text(template);
 
-        assert_eq!(rendered.kind(), kind);
-        assert!(!rendered.message().is_empty(), "{kind:?}");
-
-        if let Some(predicate) = vague_predicate(rendered.message()) {
+        if let Some(predicate) = vague_predicate(&message) {
             let arguments = renderer.diagnostic_argument_names(kind);
 
             assert!(
                 arguments.iter().any(|name| CONSTRUCT_NAMING_ARGUMENTS.contains(name)),
-                "{kind:?} primary message uses {predicate:?} without naming the affected construct: {:?}",
-                rendered.message(),
+                "{kind:?} primary message uses {predicate:?} without naming the affected construct: {message:?}",
             );
         }
 
-        for (component, message) in std::iter::once(("primary", rendered.message()))
-            .chain(rendered.labels().iter().map(|label| ("label", label.message())))
-            .chain(rendered.notes().iter().map(|note| ("note", note.message())))
-            .chain(
-                rendered
-                    .related_locations()
-                    .iter()
-                    .map(|location| ("related location", location.message())),
-            )
-            .chain(
-                rendered
-                    .suggestions()
-                    .iter()
-                    .map(|suggestion| ("suggestion", suggestion.message())),
-            )
-        {
+        let components = [
+            ("primary", message),
+            (
+                "label",
+                template_text(catalog.label_template(DiagnosticLabelKind::InvalidCharacter)),
+            ),
+            (
+                "note",
+                template_text(catalog.note_template(DiagnosticNoteKind::SourceFileMustBeReadable)),
+            ),
+            (
+                "related location",
+                template_text(catalog.related_location_template(DiagnosticRelatedLocationKind::FirstDeclaration)),
+            ),
+            (
+                "suggestion",
+                template_text(catalog.suggestion_template(DiagnosticSuggestionKind::FormatSource)),
+            ),
+        ];
+
+        for (component, message) in components {
             assert!(
                 !message.contains([';', '—']),
                 "{kind:?} {component} uses prohibited prose punctuation: {message:?}"
             );
 
             let forbidden = if kind.as_str().starts_with("inspection_") {
-                forbidden_internal_term(message)
+                forbidden_internal_term(&message)
             } else {
-                forbidden_ordinary_diagnostic_term(message)
+                forbidden_ordinary_diagnostic_term(&message)
             };
 
             assert_eq!(
@@ -123,6 +118,18 @@ fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
             );
         }
     }
+}
+
+/// Joins a template's literal text, with a space where each argument renders.
+fn template_text(template: MessageTemplate) -> String {
+    template
+        .parts()
+        .iter()
+        .map(|part| match part {
+            MessageTemplatePart::Text(text) => text,
+            MessageTemplatePart::Arg(_) => " ",
+        })
+        .collect()
 }
 
 #[test]
