@@ -27,6 +27,45 @@
 #include <sched.h>
 #endif
 
+// The Windows C runtime deprecates getenv and fopen in favor of _dupenv_s and fopen_s, which the
+// other targets' C libraries lack. These helpers keep one contract on every target.
+
+static int environment_defines(const char* name)
+{
+#ifdef _WIN32
+    char* value = NULL;
+    size_t length = 0;
+    int defined = _dupenv_s(&value, &length, name) == 0 && value != NULL;
+
+    free(value);
+    return defined;
+#else
+    return getenv(name) != NULL;
+#endif
+}
+
+// Opens the file that the environment variable names for binary reading. Returns NULL when the
+// variable is not set or the file cannot be opened.
+static FILE* open_environment_file(const char* name)
+{
+#ifdef _WIN32
+    char* path = NULL;
+    size_t length = 0;
+    FILE* file = NULL;
+
+    // fopen_s leaves the file NULL when it fails.
+    if (_dupenv_s(&path, &length, name) == 0 && path != NULL)
+        fopen_s(&file, path, "rb");
+
+    free(path);
+    return file;
+#else
+    const char* path = getenv(name);
+
+    return path == NULL ? NULL : fopen(path, "rb");
+#endif
+}
+
 static atomic_bool reenter_allocation;
 static atomic_bool reenter_deallocation;
 static atomic_bool shutdown_on_allocation;
@@ -3265,7 +3304,7 @@ int main(void)
     allocation_callback = before_allocation;
     release_callback = before_release;
 
-    if (getenv("BRAY_RUNTIME_SMOKE_DEADLINES"))
+    if (environment_defines("BRAY_RUNTIME_SMOKE_DEADLINES"))
     {
         if (bray_runtime_initialization() != 0)
             return 1;
