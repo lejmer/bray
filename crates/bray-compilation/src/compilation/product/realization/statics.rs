@@ -20,6 +20,7 @@ use super::names::generated_symbol_name;
 use super::support::{operation_result_type, signature_types};
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
+use super::types::CodegenTypeRealization;
 
 pub(super) struct ConcreteStaticRealization {
     pub(super) key: CodegenStaticInstanceKey,
@@ -315,6 +316,7 @@ impl Compilation {
         )?;
 
         let mut type_mappings = BTreeMap::new();
+        let mut type_realization = CodegenTypeRealization::new(target, cancellation, &mut type_mappings);
         let mut instance_type_mappings = Vec::new();
 
         for instance in unit.instances() {
@@ -339,9 +341,7 @@ impl Compilation {
             self.extend_codegen_types(
                 demanded,
                 realization.substitution(),
-                target,
-                cancellation,
-                &mut type_mappings,
+                &mut type_realization,
                 Some(realization),
                 &mut instance_type_mappings,
             )?;
@@ -386,19 +386,17 @@ impl Compilation {
             }
         }
 
-        demanded.retain(|ty| !type_mappings.contains_key(ty));
+        demanded.retain(|ty| !type_realization.mappings.contains_key(ty));
 
         self.extend_codegen_types(
             demanded,
             None,
-            target,
-            cancellation,
-            &mut type_mappings,
+            &mut type_realization,
             None,
             &mut instance_type_mappings,
         )?;
 
-        let symbols = self.classify_codegen_symbols(symbols, target, cancellation, &mut type_mappings)?;
+        let symbols = self.classify_codegen_symbols(symbols, &mut type_realization)?;
 
         let types: Vec<_> = type_mappings.into_values().collect();
 

@@ -1,8 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
 use bray_codegen::{
-    CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget, CodegenTypeMapping,
+    CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping,
     CodegenValueAttribute,
 };
 use bray_symbols::{BorrowKind, CallableAbi, TypeId};
@@ -10,28 +9,25 @@ use bray_symbols::{BorrowKind, CallableAbi, TypeId};
 use super::super::support::{direct_abi_coercion, indirect_abi_value, indirect_parameter_kind, is_aggregate};
 use super::sysv;
 use crate::compilation::{CodegenPreparationError, Compilation};
-use crate::fact::CancellationToken;
+use super::super::types::CodegenTypeRealization;
 
 impl Compilation {
     pub(in crate::compilation::product::realization) fn classify_codegen_signature(
         &self,
         signature: CodegenCallableSignature,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenCallableSignature, CodegenPreparationError> {
         let result = match signature.result() {
             CodegenResultMapping::Void => CodegenResultMapping::Void,
             CodegenResultMapping::Direct { ty, .. } => {
-                self.classify_codegen_result(*ty, signature.abi(), target, cancellation, mappings, pending)?
+                self.classify_codegen_result(*ty, signature.abi(), realization)?
             }
             CodegenResultMapping::Indirect { .. } => {
-                panic!("ABI classification requires a semantic signature, got {signature:?} for {target:?}");
+                panic!("ABI classification requires a semantic signature, got {signature:?} for {:?}", realization.target);
             }
         };
 
-        let mut registers = sysv::applies(signature.abi(), target)
+        let mut registers = sysv::applies(signature.abi(), realization.target)
             .then(|| sysv::Registers::new(matches!(result, CodegenResultMapping::Indirect { .. })));
 
         let mut parameters = Vec::with_capacity(signature.parameters().len());
@@ -40,20 +36,20 @@ impl Compilation {
             let ty = match parameter {
                 CodegenParameterMapping::Direct { ty, .. } => *ty,
                 CodegenParameterMapping::Ignore | CodegenParameterMapping::Indirect { .. } => {
-                    panic!("ABI classification requires a semantic signature, got {signature:?} for {target:?}");
+                    panic!("ABI classification requires a semantic signature, got {signature:?} for {:?}", realization.target);
                 }
             };
 
             let mut parameter =
-                self.classify_codegen_parameter(ty, signature.abi(), target, cancellation, mappings, pending)?;
+                self.classify_codegen_parameter(ty, signature.abi(), realization)?;
 
             if let Some(registers) = registers.as_mut()
-                && !registers.consume(&parameter, mappings)
+                && !registers.consume(&parameter, realization.mappings)
                 && matches!(parameter, CodegenParameterMapping::Direct { coercion: Some(_), .. })
             {
                 // An aggregate uses registers only when every one of its pieces fits.
                 parameter =
-                    self.indirect_codegen_parameter(ty, signature.abi(), target, cancellation, mappings, pending)?;
+                    self.indirect_codegen_parameter(ty, signature.abi(), realization)?;
             }
 
             parameters.push(parameter);
@@ -72,12 +68,9 @@ impl Compilation {
         &self,
         ty: TypeId,
         abi: CallableAbi,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
-        let mapping = mappings
+        let mapping = realization.mappings
             .get(&ty)
             .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
@@ -89,33 +82,30 @@ impl Compilation {
             return Ok(CodegenParameterMapping::Ignore);
         }
 
-        if sysv::applies(abi, target) && is_aggregate(mapping.kind()) {
-            if let Some(coercion) = sysv::coercion(ty, mappings)? {
+        if sysv::applies(abi, realization.target) && is_aggregate(mapping.kind()) {
+            if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenParameterMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(abi, mapping.kind(), layout, target, mappings) {
-            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, target) {
+        } else if !indirect_abi_value(abi, mapping.kind(), layout, realization.target, realization.mappings) {
+            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, realization.target) {
                 Some(coercion) => CodegenParameterMapping::coerced(ty, coercion),
                 None => CodegenParameterMapping::direct(ty, None, []),
             });
         }
 
-        self.indirect_codegen_parameter(ty, abi, target, cancellation, mappings, pending)
+        self.indirect_codegen_parameter(ty, abi, realization)
     }
 
     fn indirect_codegen_parameter(
         &self,
         ty: TypeId,
         abi: CallableAbi,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
-        let layout = mappings[&ty].layout().expect("classified parameter has a sized layout");
+        let layout = realization.mappings[&ty].layout().expect("classified parameter has a sized layout");
 
         // Win64 callers such as Clang and rustc align aggregate temporaries only to their type.
-        let alignment = if sysv::applies(abi, target) {
+        let alignment = if sysv::applies(abi, realization.target) {
             layout.alignment().max(NonZeroU64::new(8).expect("SysV stack alignment"))
         } else {
             layout.alignment()
@@ -123,12 +113,12 @@ impl Compilation {
 
         let pointer = self.indirection_metadata_pointer(ty, BorrowKind::Shared)?;
 
-        self.codegen_type(pointer, target, cancellation, mappings, pending)?;
+        self.codegen_type(pointer, realization)?;
 
         Ok(CodegenParameterMapping::indirect(
             pointer,
             ty,
-            indirect_parameter_kind(abi, target),
+            indirect_parameter_kind(abi, realization.target),
             alignment,
             [CodegenValueAttribute::NonNull],
         ))
@@ -138,12 +128,9 @@ impl Compilation {
         &self,
         ty: TypeId,
         abi: CallableAbi,
-        target: &CodegenTarget,
-        cancellation: &CancellationToken,
-        mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
-        pending: &mut BTreeSet<TypeId>,
+        realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<CodegenResultMapping, CodegenPreparationError> {
-        let mapping = mappings
+        let mapping = realization.mappings
             .get(&ty)
             .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
@@ -155,12 +142,12 @@ impl Compilation {
             return Ok(CodegenResultMapping::Void);
         }
 
-        if sysv::applies(abi, target) && is_aggregate(mapping.kind()) {
-            if let Some(coercion) = sysv::coercion(ty, mappings)? {
+        if sysv::applies(abi, realization.target) && is_aggregate(mapping.kind()) {
+            if let Some(coercion) = sysv::coercion(ty, realization.mappings)? {
                 return Ok(CodegenResultMapping::coerced(ty, coercion));
             }
-        } else if !indirect_abi_value(abi, mapping.kind(), layout, target, mappings) {
-            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, target) {
+        } else if !indirect_abi_value(abi, mapping.kind(), layout, realization.target, realization.mappings) {
+            return Ok(match direct_abi_coercion(abi, mapping.kind(), layout, realization.target) {
                 Some(coercion) => CodegenResultMapping::coerced(ty, coercion),
                 None => CodegenResultMapping::direct(ty, None, []),
             });
@@ -168,7 +155,7 @@ impl Compilation {
 
         let pointer = self.indirection_metadata_pointer(ty, BorrowKind::Mutable)?;
 
-        self.codegen_type(pointer, target, cancellation, mappings, pending)?;
+        self.codegen_type(pointer, realization)?;
 
         Ok(CodegenResultMapping::indirect(
             pointer,
@@ -184,7 +171,7 @@ impl Compilation {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::num::{NonZeroU16, NonZeroU64};
     use std::sync::Arc;
 
@@ -198,6 +185,7 @@ mod tests {
     use bray_symbols::{CallableAbi, NamedTypeSymbolId, ProductKind, SymbolOrigin, TypeData, TypeId};
     use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
 
+    use super::super::super::types::CodegenTypeRealization;
     use super::sysv;
     use crate::compilation::CodegenPreparationError;
     use crate::compilation::substitution::named_type;
@@ -437,10 +425,7 @@ mod tests {
                     CallableAbi::C,
                     false,
                 ),
-                &target,
-                &CancellationToken::new(),
-                &mut mappings,
-                &mut BTreeSet::new(),
+                &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
             )
             .expect("fixture `classify_codegen_signature` call must succeed");
 
@@ -532,19 +517,13 @@ mod tests {
             let parameter = compilation.classify_codegen_parameter(
                 ty,
                 CallableAbi::C,
-                &target,
-                &CancellationToken::new(),
-                &mut mappings,
-                &mut BTreeSet::new(),
+                &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
             );
 
             let result = compilation.classify_codegen_result(
                 ty,
                 CallableAbi::C,
-                &target,
-                &CancellationToken::new(),
-                &mut mappings,
-                &mut BTreeSet::new(),
+                &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
             );
 
             if large {
@@ -609,10 +588,7 @@ mod tests {
                     abi,
                     false,
                 ),
-                target,
-                &CancellationToken::new(),
-                &mut mappings,
-                &mut BTreeSet::new(),
+                &mut CodegenTypeRealization::new(target, &CancellationToken::new(), &mut mappings),
             )
             .expect("fixture `classify_codegen_signature` call must succeed")
     }
