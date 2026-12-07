@@ -46,8 +46,10 @@ fn execute_callback_boundary(
     #[cfg(test)]
     let _test_isolation = super::state::test_runtime_isolation();
 
-    let Ok(mut admitted) = crate::outgoing::OutgoingRecords::admit(2) else {
-        return super::outgoing::allocation_failure();
+    let mut admitted = match crate::outgoing::OutgoingRecords::admit(2) {
+        Ok(admitted) => admitted,
+        Err(crate::TaskStartError::OutgoingStorageUnavailable) => return super::outgoing::allocation_failure(),
+        Err(crate::TaskStartError::IdentityExhausted) => unreachable!("record admission allocates no task identity"),
     };
 
     let mut published = runtime_failure(NativeRuntimeStatus::RUNTIME_FAILURE);

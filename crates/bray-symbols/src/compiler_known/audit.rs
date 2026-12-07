@@ -132,8 +132,6 @@ pub enum CompilerKnownCatalogAuditError {
     },
     /// Compiler-known completion did not reach every declaration exactly once.
     IncompleteCompletion,
-    /// The compiler-known completion plan could not be constructed.
-    InvalidCompletionPlan,
 }
 
 impl std::fmt::Display for CompilerKnownCatalogAuditError {
@@ -200,7 +198,6 @@ impl std::fmt::Display for CompilerKnownCatalogAuditError {
             Self::IncompleteCompletion => {
                 formatter.write_str("compiler-known completion does not reach every declaration")
             }
-            Self::InvalidCompletionPlan => formatter.write_str("compiler-known completion plan is invalid"),
         }
     }
 }

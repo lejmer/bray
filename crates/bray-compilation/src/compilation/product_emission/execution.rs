@@ -219,7 +219,9 @@ impl Compilation {
 
         self.validate_product_request(&request, inputs.target_outputs)?;
 
-        cancellation.check().map_err(|_| ProductEmissionError::cancelled())?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionError::cancelled());
+        }
 
         let ProductEmissionPreparation {
             package_interface,
@@ -385,7 +387,9 @@ impl Compilation {
             return Ok(ProductInterfaceArtifacts { interface: None, implementation: None });
         }
 
-        cancellation.check().map_err(|_| ProductEmissionErrorKind::Cancelled)?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionErrorKind::Cancelled);
+        }
 
         let Some(bundle) = self.package_interface_export_bundle() else {
             return Err(ProductEmissionErrorKind::PackageInterfaceUnavailable);
@@ -406,7 +410,9 @@ impl Compilation {
 
         let implementation = implementation_required.then(|| (artifact.clone(), Arc::clone(bundle)));
 
-        cancellation.check().map_err(|_| ProductEmissionErrorKind::Cancelled)?;
+        if cancellation.is_cancelled() {
+            return Err(ProductEmissionErrorKind::Cancelled);
+        }
 
         Ok(ProductInterfaceArtifacts {
             interface: interface_required.then_some(artifact),

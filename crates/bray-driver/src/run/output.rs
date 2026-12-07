@@ -87,9 +87,9 @@ fn write_build_json(
     let mut report = serde_json::from_slice::<serde_json::Value>(&diagnostic_bytes)
         .expect("the JSON diagnostic writer produces a JSON document");
 
-    let Some(report) = report.as_object_mut() else {
-        return Err(DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData));
-    };
+    let report = report
+        .as_object_mut()
+        .expect("the JSON diagnostic writer produces a JSON object");
 
     report.insert(
         String::from("artifacts"),

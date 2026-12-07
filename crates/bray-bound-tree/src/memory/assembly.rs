@@ -549,9 +549,10 @@ fn template_valid(template: &str, operand_count: usize) -> bool {
             return false;
         }
 
-        let Ok(ordinal) = template[start..index].parse::<usize>() else {
-            return false;
-        };
+        // A saturated ordinal is out of range like any other ordinal past the operands.
+        let ordinal = bytes[start..index].iter().fold(0_usize, |ordinal, digit| {
+            ordinal.saturating_mul(10).saturating_add(usize::from(digit - b'0'))
+        });
 
         if ordinal >= operand_count {
             return false;
@@ -573,10 +574,17 @@ fn template_valid(template: &str, operand_count: usize) -> bool {
 mod tests {
     use super::{
         InlineAssemblyConstraint, InlineAssemblyContract, InlineAssemblyOperand, InlineAssemblyOperandKind,
-        MAX_INLINE_ASSEMBLY_OPERANDS,
+        MAX_INLINE_ASSEMBLY_OPERANDS, template_valid,
     };
     use crate::CheckedMemoryOperationKind;
     use bray_symbols::{ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData};
+
+    #[test]
+    fn template_ordinals_must_name_an_operand() {
+        assert!(template_valid("mov $0, ${1}", 2));
+        assert!(!template_valid("mov $2", 2));
+        assert!(!template_valid("mov ${99999999999999999999999}", 2));
+    }
 
     #[test]
     fn inline_assembly_contract_constants_include_unique_immediates() {

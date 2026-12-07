@@ -23,7 +23,7 @@ impl OutgoingRecords {
         }
 
         crate::frame::reserve_rust_panic_backings(&mut admitted)
-            .map_err(|_| TaskStartError::OutgoingStorageUnavailable)?;
+            .map_err(|_: std::collections::TryReserveError| TaskStartError::OutgoingStorageUnavailable)?;
 
         Ok(admitted)
     }

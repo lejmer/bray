@@ -180,13 +180,11 @@ fn scalar_layout_matches(data: &inkwell::targets::TargetData, context: &Context,
     let ty: BasicTypeEnum<'_> = match layout.kind() {
         TargetScalarKind::Boolean => context.bool_type().into(),
         TargetScalarKind::Integer(width) => {
-            let width = NonZeroU32::new(u32::from(width.get())).unwrap_or(NonZeroU32::MIN);
-
-            let Ok(ty) = context.custom_width_int_type(width) else {
-                return false;
-            };
-
-            ty.into()
+            // A 16-bit scalar width is always within LLVM's integer width limit.
+            context
+                .custom_width_int_type(NonZeroU32::from(width))
+                .unwrap_or_else(|error| panic!("a {width}-bit scalar has an LLVM integer type: {error}"))
+                .into()
         }
         TargetScalarKind::Float(width) => match width.get() {
             16 => context.f16_type().into(),

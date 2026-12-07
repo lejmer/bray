@@ -212,14 +212,18 @@ where
 {
     let value = parse_float::<F>(text)?;
 
-    B::try_from(value.to_bits()).map_err(|_| ConstantLiteralError::Invalid)
+    Ok(B::try_from(value.to_bits())
+        .unwrap_or_else(|_| panic!("the bits of a {}-bit binary format fit its storage type", F::BITS)))
 }
 
 fn parse_float<F>(text: &str) -> Result<F, ConstantLiteralError>
 where
     F: Float,
 {
-    let value = text.parse::<F>().map_err(|_| ConstantLiteralError::Invalid)?;
+    // The lexer accepts only decimal real literals, which the binary format parser reads.
+    let value = text
+        .parse::<F>()
+        .unwrap_or_else(|error| panic!("lexer-validated real literal `{text}` must parse: {error:?}"));
 
     if !value.is_finite() {
         return Err(ConstantLiteralError::NotRepresentable);
@@ -270,7 +274,10 @@ fn parse_character(text: &str) -> Result<ConstantValueKind, ConstantLiteralError
     };
 
     let decoded = decode_quoted_bytes(content, BoundLiteralKind::Character)?;
-    let decoded = String::from_utf8(decoded).map_err(|_| ConstantLiteralError::Invalid)?;
+
+    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
+    let decoded = String::from_utf8(decoded)
+        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
 
     let mut characters = decoded.chars();
 
@@ -291,7 +298,10 @@ fn parse_string(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
     };
 
     let decoded = decode_quoted_bytes(content, BoundLiteralKind::String)?;
-    let decoded = String::from_utf8(decoded).map_err(|_| ConstantLiteralError::Invalid)?;
+
+    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
+    let decoded = String::from_utf8(decoded)
+        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
 
     Ok(ConstantValueKind::string(decoded))
 }

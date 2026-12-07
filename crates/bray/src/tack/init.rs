@@ -139,9 +139,9 @@ fn initialize_project_for_target(
     };
 
     let workspace_bytes =
-        serialize_manifest(&workspace_manifest, &workspace_manifest_path, canonicalize_workspace_manifest)?;
+        serialize_manifest(&workspace_manifest, &workspace_manifest_path, canonicalize_workspace_manifest);
 
-    let package_bytes = serialize_manifest(&package_manifest, &package_manifest_path, canonicalize_package_manifest)?;
+    let package_bytes = serialize_manifest(&package_manifest, &package_manifest_path, canonicalize_package_manifest);
 
     create_directory(workspace_root)?;
     create_directory(&source_directory)?;
@@ -168,12 +168,13 @@ fn serialize_manifest(
     manifest: &impl Serialize,
     path: &Path,
     canonicalize: fn(&str, &Path) -> Result<String, ProjectLoadError>,
-) -> Result<Vec<u8>, DiagnosticBag> {
+) -> Vec<u8> {
     let source = serde_json::to_string(manifest).expect("project manifests serialize to JSON");
 
-    let source = canonicalize(&source, path).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
+    let source = canonicalize(&source, path)
+        .unwrap_or_else(|error| panic!("an initialized project manifest canonicalizes: {error:?}"));
 
-    Ok(source.into_bytes())
+    source.into_bytes()
 }
 
 fn require_directory_or_absent(path: &Path) -> Result<(), DiagnosticBag> {

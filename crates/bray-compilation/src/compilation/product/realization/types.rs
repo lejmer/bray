@@ -159,11 +159,7 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_checker::ConstantMemoryLayout>>, FactQueryError> {
-        let target = self
-            .selected_target()
-            .target()
-            .codegen_target()
-            .map_err(|_| FactQueryError::UnsupportedCodegenProfile)?;
+        let target = self.selected_target().target().codegen_target()?;
 
         let physical = (|| -> Result<bray_checker::ConstantMemoryLayout, CodegenPreparationError> {
             let ty = self.concrete_codegen_type(ty, None, None, cancellation)?;

@@ -28,7 +28,9 @@ impl<'graph> CompilerKnownCatalogAudit<'graph> {
 
         let plan = graph
             .completion_plan(root, SymbolCompletionLevel::DeclarationSurface, &NeverCancelSymbolCompletion)
-            .map_err(|_| CompilerKnownCatalogAuditError::InvalidCompletionPlan)?;
+            .unwrap_or_else(|error| {
+                panic!("the compiler-known root of its own graph plans without cancellation: {error:?}")
+            });
 
         audit_completion_coverage(graph, &plan)?;
 
