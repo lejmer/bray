@@ -218,9 +218,6 @@ impl DiagnosticKind {
                 &[FilePath, StandardLibraryManifestProblem],
                 interface_components!(&[FilePath, StandardLibraryManifestProblem]),
             ),
-            Self::StandardLibraryInfrastructureFailure => {
-                Self::quality_artifact(&[ArtifactPath], interface_components!(&[ArtifactPath]))
-            }
             Self::StandardLibraryArtifactLengthMismatch => Self::quality_artifact(
                 &[FilePath, ExpectedByteCount, ActualByteCount],
                 interface_components!(&[FilePath, ExpectedByteCount, ActualByteCount]),

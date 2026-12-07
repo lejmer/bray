@@ -137,10 +137,13 @@ impl StandardLibraryResolver {
         artifact: &StandardLibraryArtifact,
     ) -> Result<ResolvedStandardLibraryArtifact, StandardLibraryLoadError> {
         let cell = {
-            let mut artifacts = self
-                .artifacts
-                .lock()
-                .map_err(|_| StandardLibraryLoadError::Infrastructure { path: PathBuf::from(artifact.path()) })?;
+            // Only a panic in another thread poisons the cache, and that panic is the bug to report.
+            let mut artifacts = self.artifacts.lock().unwrap_or_else(|_| {
+                panic!(
+                    "the standard library resolver cache was poisoned before resolving {}",
+                    artifact.path()
+                )
+            });
 
             Arc::clone(
                 artifacts
@@ -287,11 +290,6 @@ pub enum StandardLibraryLoadError {
         path: PathBuf,
         /// Exact container validation failure.
         cause: InterfaceValidationError,
-    },
-    /// Resolver cache coordination failed for one exact selected artifact.
-    Infrastructure {
-        /// Exact selected artifact path.
-        path: PathBuf,
     },
 }
 

@@ -680,11 +680,6 @@ const STANDARD_LIBRARY_MANIFEST_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" contains "),
     MessageTemplatePart::Arg(DiagnosticArgName::StandardLibraryManifestProblem),
 ];
-const STANDARD_LIBRARY_INFRASTRUCTURE_FAILURE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("standard library artifact "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ArtifactPath),
-    MessageTemplatePart::Text(" could not be resolved because Bray could not publish the selected artifact"),
-];
 
 const STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("standard library artifact "),
@@ -2127,9 +2122,6 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::PackageArtifactReadFailed => MessageTemplate::new(PACKAGE_ARTIFACT_READ_FAILED),
         DiagnosticKind::StandardLibraryManifestInvalid => MessageTemplate::new(STANDARD_LIBRARY_MANIFEST_INVALID),
-        DiagnosticKind::StandardLibraryInfrastructureFailure => {
-            MessageTemplate::new(STANDARD_LIBRARY_INFRASTRUCTURE_FAILURE)
-        }
         DiagnosticKind::StandardLibraryArtifactLengthMismatch => {
             MessageTemplate::new(STANDARD_LIBRARY_ARTIFACT_LENGTH_MISMATCH)
         }

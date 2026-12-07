@@ -155,16 +155,6 @@ fn standard_library_failure_diagnostic(error: StandardLibraryLoadError) -> (Diag
         StandardLibraryLoadError::Implementation { path, cause } => {
             (cause.into_diagnostic(DiagnosticId::new(0)), Some(path))
         }
-        StandardLibraryLoadError::Infrastructure { path } => {
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::StandardLibraryInfrastructureFailure,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::artifact_path(path.clone()));
-
-            (diagnostic, Some(path))
-        }
     }
 }
 
@@ -435,22 +425,6 @@ mod tests {
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&abi_bag, DiagnosticKind::StandardLibraryRuntimeAbiMismatch);
-
-        let infrastructure_path = std::path::PathBuf::from("interfaces/std-cache.brayi");
-
-        let infrastructure_bag = standard_library_diagnostics(
-            StandardLibraryLoadError::Infrastructure { path: infrastructure_path.clone() },
-            manifest_path,
-        );
-
-        let diagnostic = bray_testing::single_diagnostic(&infrastructure_bag);
-
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::artifact_path(infrastructure_path)]);
-
-        bray_testing::assert_goal_state_diagnostic_kind(
-            &infrastructure_bag,
-            DiagnosticKind::StandardLibraryInfrastructureFailure,
-        );
     }
 
     #[test]
