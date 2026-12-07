@@ -57,17 +57,17 @@ pub use header::{
 };
 pub use implementation::{
     CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, ExecutableTemplateDecodeError,
-    ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, ExecutableTemplateReferences,
-    ExecutableTemplateSlots, ImplementationAccessStatistics, ImplementationExternalSymbolIdentity,
-    ImplementationMirSchemaRevision, ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind,
-    ImplementationSpecializationWitness, ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody,
-    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
-    InterfacePreSpecializedMir, PackageImplementationArtifact, PackageImplementationArtifactBuildError,
-    PackageImplementationConfiguration, PackageImplementationIdentity, PackageImplementationSpecializationKey,
-    PackageImplementationTargetProperties, PackageImplementationTargetProperty,
-    PackageImplementationTargetPropertyValue, PackageNativeArtifactError, PreSpecializedMirDecodeError,
-    decode_executable_template, encode_codegen_mir, encode_executable_template, encode_pre_specialized_mir,
-    executable_template_references,
+    ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, ExecutableTemplateField,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, ImplementationAccessStatistics,
+    ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
+    ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody, InterfaceExecutableTemplate,
+    InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind, InterfacePreSpecializedMir,
+    PackageImplementationArtifact, PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
+    PackageImplementationIdentity, PackageImplementationSpecializationKey, PackageImplementationTargetProperties,
+    PackageImplementationTargetProperty, PackageImplementationTargetPropertyValue, PackageNativeArtifactError,
+    PreSpecializedMirDecodeError, decode_executable_template, encode_codegen_mir, encode_executable_template,
+    encode_pre_specialized_mir, executable_template_references,
 };
 pub use input::{PackageArtifactInput, PackageArtifactLoadError};
 pub use inspection::{

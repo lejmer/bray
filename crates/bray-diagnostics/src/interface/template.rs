@@ -1,0 +1,150 @@
+macro_rules! define_executable_template_fields {
+    ($($variant:ident => $key:literal, $documentation:literal;)+) => {
+        /// Field of an imported executable template associated with a structural validation failure.
+        #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        pub enum DiagnosticExecutableTemplateField {
+            $(#[doc = $documentation] $variant,)+
+        }
+
+        impl DiagnosticExecutableTemplateField {
+            /// Returns the stable machine key for this field.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $key,)+
+                }
+            }
+        }
+    };
+}
+
+define_executable_template_fields! {
+    FormatVersion => "format_version", "Executable template wire-format version.";
+    TargetContract => "target_contract", "Target compatibility digest.";
+    UnitKind => "unit_kind", "MIR unit category.";
+    EntryBlock => "entry_block", "Entry block of the unit.";
+    BlockKind => "block_kind", "Block category.";
+    BlockParameter => "block_parameter", "Value listed as a block parameter.";
+    BlockParameterOwner => "block_parameter_owner", "Block that defines a block-parameter value.";
+    BlockOperation => "block_operation", "Operation listed by a block.";
+    OperationOwner => "operation_owner", "Block that owns an operation.";
+    OperationResult => "operation_result", "Value defined by an operation.";
+    ValueOrigin => "value_origin", "Definition site of a value.";
+    StorageKind => "storage_kind", "Storage category.";
+    UnitStructure => "unit_structure", "Complete decoded MIR unit.";
+    Type => "type", "Type table slot.";
+    ConstantValue => "constant_value", "Constant-value table slot.";
+    ConstantTerm => "constant_term", "Constant-term table slot.";
+    Substitution => "substitution", "Generic-substitution table slot.";
+    TraitApplication => "trait_application", "Trait-application table slot.";
+    ImplementationInstance => "implementation_instance", "Implementation-instance table slot.";
+    DependencyContract => "dependency_contract", "Dependency-contract table slot.";
+    SemanticValue => "semantic_value", "Semantic value decoded through the shared value codec.";
+    TextValue => "text_value", "Text semantic value.";
+    ByteValue => "byte_value", "Byte-string semantic value.";
+    CallableInstanceValue => "callable_instance_value", "Callable-instance semantic value.";
+    StaticReferenceValue => "static_reference_value", "Static-reference semantic value.";
+    Operand => "operand", "Operand category.";
+    OptionalOperand => "optional_operand", "Optional operand presence.";
+    ProjectionKind => "projection_kind", "Place projection category.";
+    ImmediateValue => "immediate_value", "Immediate value category.";
+    Operation => "operation", "Operation category.";
+    StoreKind => "store_kind", "Store category.";
+    BorrowKind => "borrow_kind", "Borrow category.";
+    UnaryOperator => "unary_operator", "Unary operator.";
+    BinaryOperator => "binary_operator", "Binary operator.";
+    AggregateKind => "aggregate_kind", "Aggregate category.";
+    NumericConversionKind => "numeric_conversion_kind", "Numeric conversion category.";
+    ConstructionTarget => "construction_target", "Construction target category.";
+    ConstructionInput => "construction_input", "Construction input category.";
+    ConversionTarget => "conversion_target", "Conversion target category.";
+    PatternProjection => "pattern_projection", "Pattern projection category.";
+    PatternOperation => "pattern_operation", "Pattern operation category.";
+    TextResultType => "text_result_type", "Text operation result-type presence.";
+    TextOperation => "text_operation", "Text operation category.";
+    PanicCause => "panic_cause", "Panic cause category.";
+    PanicSource => "panic_source", "Panic source presence.";
+    PanicSourceNamespace => "panic_source_namespace", "Panic source namespace digest.";
+    PanicSourceFile => "panic_source_file", "Panic source file identity.";
+    PanicSourceRange => "panic_source_range", "Panic source text range.";
+    PanicSourceVersion => "panic_source_version", "Panic source version.";
+    NullableQueryKind => "nullable_query_kind", "Nullable query category.";
+    NullableQueryTypes => "nullable_query_types", "Operand and result types of a nullable query.";
+    TraitViewEntry => "trait_view_entry", "Trait view entry category.";
+    TraitViewEntryPresence => "trait_view_entry_presence", "Trait view entry presence.";
+    AnonymousCallable => "anonymous_callable", "Executable template of a nested anonymous callable.";
+    CleanupCollection => "cleanup_collection", "Cleanup collection presence.";
+    CleanupRetention => "cleanup_retention", "Cleanup frame-retention presence.";
+    CallTarget => "call_target", "Call target category.";
+    CallCleanup => "call_cleanup", "Call cleanup flag.";
+    CallTraitDispatch => "call_trait_dispatch", "Call trait-dispatch presence.";
+    CallIntrinsic => "call_intrinsic", "Call intrinsic category.";
+    CallableDispatch => "callable_dispatch", "Callable selection dispatch presence.";
+    CallablePhaseBehaviors => "callable_phase_behaviors", "Callable phase-behavior presence.";
+    CallResult => "call_result", "Call result category.";
+    CallArgument => "call_argument", "Call argument category.";
+    CallArgumentParameter => "call_argument_parameter", "Call argument parameter presence.";
+    GeneratedLifecycleRole => "generated_lifecycle_role", "Generated lifecycle role.";
+    PredicateReference => "predicate_reference", "Predicate reference category.";
+    DefaultValueOwner => "default_value_owner", "Default-value owner category.";
+    OutgoingOwner => "outgoing_owner", "Outgoing owner category.";
+    TraitDispatch => "trait_dispatch", "Trait constraint dispatch category.";
+    RuntimeRole => "runtime_role", "Runtime ABI role.";
+    RuntimeVersion => "runtime_version", "Runtime ABI version.";
+    ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
+    FrameDescriptor => "frame_descriptor", "Frame descriptor presence.";
+    FrameDescriptorFrame => "frame_descriptor_frame", "Frame named by the frame descriptor.";
+    FrameDescriptorRuntimeVersion => "frame_descriptor_runtime_version", "Runtime ABI version of the frame descriptor.";
+    FrameState => "frame_state", "Frame state identity.";
+    FrameStateEntry => "frame_state_entry", "Entry block of a frame state.";
+    FrameCompletionState => "frame_completion_state", "Frame completion state.";
+    FrameCaptureCleanup => "frame_capture_cleanup", "Frame capture-cleanup states.";
+    FrameAffinity => "frame_affinity", "Protected frame affinity.";
+    FrameCompletionCleanup => "frame_completion_cleanup", "Frame completion-cleanup flag.";
+    FrameInitializer => "frame_initializer", "Frame initializer category.";
+    FrameComposition => "frame_composition", "Frame composition category.";
+    FrameReference => "frame_reference", "Frame reference category.";
+    AsyncOperation => "async_operation", "Asynchronous operation category.";
+    TaskTerminalState => "task_terminal_state", "Task terminal-state category.";
+    ExecutionLane => "execution_lane", "Execution lane requirement.";
+    RequestCancellation => "request_cancellation", "Cancellation request flag.";
+    AwaitedCompletion => "awaited_completion", "Awaited completion storage presence.";
+    Terminator => "terminator", "Terminator category.";
+    SuspensionKind => "suspension_kind", "Suspension category.";
+    CompletedReport => "completed_report", "Completed-call report presence.";
+    CleanupPhase => "cleanup_phase", "Cleanup phase.";
+    CleanupContinuation => "cleanup_continuation", "Cleanup continuation presence.";
+    CleanupInitialState => "cleanup_initial_state", "Initial state flag of a cleanup entry.";
+    PatternPredicate => "pattern_predicate", "Pattern predicate category.";
+    MemoryOperation => "memory_operation", "Memory operation category.";
+    MemoryResultType => "memory_result_type", "Memory operation result-type presence.";
+    MemoryOffsetUnit => "memory_offset_unit", "Memory offset unit.";
+    MemoryReadKind => "memory_read_kind", "Memory read category.";
+    MemoryCopyKind => "memory_copy_kind", "Memory copy category.";
+    MemoryLayoutQuery => "memory_layout_query", "Memory layout query category.";
+    MemoryAddressKind => "memory_address_kind", "Memory address category.";
+    VolatileAddressSpace => "volatile_address_space", "Volatile access address space.";
+    PointerAddressComparison => "pointer_address_comparison", "Pointer address comparison.";
+    MemoryOrder => "memory_order", "Atomic memory order.";
+    FenceOrder => "fence_order", "Memory order of a fence.";
+    FenceCompilerOnly => "fence_compiler_only", "Compiler-only fence flag.";
+    AtomicOrdering => "atomic_ordering", "Memory orders of an atomic operation.";
+    AtomicFetchKind => "atomic_fetch_kind", "Atomic fetch category.";
+    AtomicCompareExchangeWeak => "atomic_compare_exchange_weak", "Weak compare-exchange flag.";
+    AtomicCompareExchangeResult => "atomic_compare_exchange_result", "Result type of a compare-exchange.";
+    AtomicNotifyAll => "atomic_notify_all", "Notify-all flag of an atomic notify.";
+    ProtectedMemoryTypes => "protected_memory_types", "Operand and result types of a protected memory operation.";
+    InlineAssemblyContract => "inline_assembly_contract", "Inline assembly contract.";
+    InlineAssemblyOptions => "inline_assembly_options", "Inline assembly option bits.";
+    InlineAssemblyUnwindOption => "inline_assembly_unwind_option", "Inline assembly unwind option.";
+    InlineAssemblyInputs => "inline_assembly_inputs", "Inline assembly input types.";
+    InlineAssemblyOutput => "inline_assembly_output", "Inline assembly output type.";
+    InlineAssemblyLabels => "inline_assembly_labels", "Inline assembly label types.";
+    InlineAssemblyOperandCount => "inline_assembly_operand_count", "Inline assembly operand count.";
+    InlineAssemblyOperandKind => "inline_assembly_operand_kind", "Inline assembly operand category.";
+    InlineAssemblyOperandPosition => "inline_assembly_operand_position", "Inline assembly operand position presence.";
+    InlineAssemblyOperandConstant => "inline_assembly_operand_constant", "Inline assembly operand constant presence.";
+    InlineAssemblyOperandSpan => "inline_assembly_operand_span", "Inline assembly operand template span.";
+    InlineAssemblyOperandTypes => "inline_assembly_operand_types", "Inline assembly operand types.";
+    InlineAssemblyTextConstant => "inline_assembly_text_constant", "Inline assembly text constant.";
+    InlineAssemblyIntegerConstant => "inline_assembly_integer_constant", "Inline assembly integer constant.";
+}

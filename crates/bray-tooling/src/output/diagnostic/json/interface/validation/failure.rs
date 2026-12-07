@@ -104,7 +104,8 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 .chain(digest_fields(expected, actual)),
         ),
         Failure::SpecializationKeyMismatch { expected, actual }
-        | Failure::ImplementationConfigurationMismatch { expected, actual } => problem(
+        | Failure::ImplementationConfigurationMismatch { expected, actual }
+        | Failure::ExecutableTemplateTargetMismatch { expected, actual } => problem(
             failure.as_str(),
             [
                 problem_text("expected", hex_bytes(expected)),
@@ -205,7 +206,7 @@ fn validation_context_fields(
     let mut fields = vec![problem_text("context", context.as_str())];
 
     match context {
-        Context::Artifact | Context::Header | Context::Directory => {}
+        Context::Artifact | Context::Header | Context::Directory | Context::ExecutableTemplate => {}
         Context::DirectoryEntry { index, raw_tag } => {
             fields.push(problem_count_u64("directory_index", *index));
             fields.push(problem_count_u64("raw_tag", u64::from(*raw_tag)));
@@ -278,7 +279,7 @@ fn malformed_cause_fields(
     let mut fields = vec![problem_text("cause", cause.as_str())];
 
     match cause {
-        Cause::Missing { field } | Cause::InvalidValue { field } => {
+        Cause::Missing { field } | Cause::InvalidValue { field } | Cause::Unsupported { field } => {
             fields.push(problem_text("field", field.as_str()));
         }
         Cause::InvalidDiscriminant { field, actual } => {
@@ -289,6 +290,10 @@ fn malformed_cause_fields(
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
+        }
+        Cause::UndeclaredReference { field, index } => {
+            fields.push(problem_text("field", field.as_str()));
+            fields.push(problem_count_u64("index", index));
         }
         Cause::InvalidReference { field, index, available } => {
             fields.push(problem_text("field", field.as_str()));

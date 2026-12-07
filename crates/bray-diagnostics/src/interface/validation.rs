@@ -3,6 +3,7 @@ use super::identity::{DiagnosticInterfaceDependency, DiagnosticPackageInterfaceI
 use super::inventory::{DiagnosticInterfaceLimit, DiagnosticInterfaceSection};
 use super::native_artifact::DiagnosticNativeArtifactCause;
 use super::problem::DiagnosticInterfaceSymbolGraphProblem;
+use super::template::DiagnosticExecutableTemplateField;
 use crate::DiagnosticArtifactDigest;
 
 /// Package-interface field associated with a structural validation failure.
@@ -120,6 +121,8 @@ pub enum DiagnosticInterfaceValidationField {
     Ordering,
     /// Generic structural value.
     Value,
+    /// Field of an imported executable template.
+    ExecutableTemplate(DiagnosticExecutableTemplateField),
 }
 
 impl DiagnosticInterfaceValidationField {
@@ -182,6 +185,7 @@ impl DiagnosticInterfaceValidationField {
             Self::EntryKind => "entry_kind",
             Self::Ordering => "ordering",
             Self::Value => "value",
+            Self::ExecutableTemplate(field) => field.as_str(),
         }
     }
 }
@@ -271,6 +275,18 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Number of available entries.
         available: u64,
     },
+    /// A reference addressed a slot that its owner did not declare.
+    UndeclaredReference {
+        /// Reference field.
+        field: DiagnosticInterfaceValidationField,
+        /// Undeclared index.
+        index: u64,
+    },
+    /// A value appeared where its container never carries that kind of value.
+    Unsupported {
+        /// Unsupported field.
+        field: DiagnosticInterfaceValidationField,
+    },
     /// Values violated strict ordering.
     OrderingViolation {
         /// Ordered field.
@@ -359,6 +375,8 @@ impl DiagnosticInterfaceMalformedCause {
             Self::InvalidDiscriminant { .. } => "invalid_discriminant",
             Self::CountMismatch { .. } => "count_mismatch",
             Self::InvalidReference { .. } => "invalid_reference",
+            Self::UndeclaredReference { .. } => "undeclared_reference",
+            Self::Unsupported { .. } => "unsupported",
             Self::OrderingViolation { .. } => "ordering_violation",
             Self::Duplicate { .. } => "duplicate",
             Self::Cycle { .. } => "cycle",
@@ -606,6 +624,13 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Configuration digest declared by the implementation artifact.
         actual: [u8; 32],
     },
+    /// An executable template was lowered for a different target contract.
+    ExecutableTemplateTargetMismatch {
+        /// Target compatibility digest required by the consumer.
+        expected: [u8; 32],
+        /// Target compatibility digest declared by the executable template.
+        actual: [u8; 32],
+    },
     /// An implementation artifact belongs to a different package interface.
     ImplementationInterfaceIdentityMismatch {
         /// Package-interface identity required by the consumer.
@@ -695,6 +720,7 @@ impl DiagnosticInterfaceValidationFailure {
             Self::PayloadContentHashMismatch { .. } => "payload_content_hash_mismatch",
             Self::SpecializationKeyMismatch { .. } => "specialization_key_mismatch",
             Self::ImplementationConfigurationMismatch { .. } => "implementation_configuration_mismatch",
+            Self::ExecutableTemplateTargetMismatch { .. } => "executable_template_target_mismatch",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
             Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",

@@ -50,6 +50,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::SurfaceBuild { .. }
         | InterfaceValidationError::SpecializationKeyMismatch { .. }
         | InterfaceValidationError::ImplementationConfigurationMismatch { .. }
+        | InterfaceValidationError::ExecutableTemplateTargetMismatch { .. }
         | InterfaceValidationError::ImplementationInterfaceIdentityMismatch { .. }
         | InterfaceValidationError::ImplementationDependencyMismatch { .. } => {
             DiagnosticKind::InterfaceValidationFailed
@@ -216,6 +217,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
                 actual: *actual,
             }
         }
+        InterfaceValidationError::ExecutableTemplateTargetMismatch { expected, actual } => {
+            DiagnosticInterfaceValidationFailure::ExecutableTemplateTargetMismatch {
+                expected: *expected,
+                actual: *actual,
+            }
+        }
         InterfaceValidationError::ImplementationInterfaceIdentityMismatch { expected, actual } => {
             DiagnosticInterfaceValidationFailure::ImplementationInterfaceIdentityMismatch {
                 expected: Box::new(diagnostic_interface_identity(expected)),
@@ -259,6 +266,7 @@ const fn diagnostic_context(context: InterfaceValidationContext) -> DiagnosticIn
         InterfaceValidationContext::SemanticRecord { kind, index } => {
             DiagnosticInterfaceValidationContext::SemanticRecord { kind: diagnostic_semantic_record_kind(kind), index }
         }
+        InterfaceValidationContext::ExecutableTemplate => DiagnosticInterfaceValidationContext::ExecutableTemplate,
         InterfaceValidationContext::ExternalSymbolKey { component } => {
             DiagnosticInterfaceValidationContext::ExternalSymbolKey { component }
         }
@@ -326,6 +334,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::EntryKind => Diagnostic::EntryKind,
         Field::Ordering => Diagnostic::Ordering,
         Field::Value => Diagnostic::Value,
+        Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
 }
 
@@ -345,6 +354,12 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         }
         InterfaceMalformedCause::CountMismatch { field, expected, actual } => {
             DiagnosticInterfaceMalformedCause::CountMismatch { field: diagnostic_field(field), expected, actual }
+        }
+        InterfaceMalformedCause::UndeclaredReference { field, index } => {
+            DiagnosticInterfaceMalformedCause::UndeclaredReference { field: diagnostic_field(field), index }
+        }
+        InterfaceMalformedCause::Unsupported { field } => {
+            DiagnosticInterfaceMalformedCause::Unsupported { field: diagnostic_field(field) }
         }
         InterfaceMalformedCause::InvalidReference { field, index, available } => {
             DiagnosticInterfaceMalformedCause::InvalidReference { field: diagnostic_field(field), index, available }

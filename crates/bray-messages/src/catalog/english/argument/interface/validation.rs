@@ -98,6 +98,11 @@ pub(crate) fn format_english_interface_validation_failure(
             hex_bytes(actual),
             hex_bytes(expected),
         ),
+        Failure::ExecutableTemplateTargetMismatch { expected, actual } => format!(
+            "executable template was lowered for target contract 0x{}, but target contract 0x{} is required",
+            hex_bytes(actual),
+            hex_bytes(expected),
+        ),
         Failure::ImplementationInterfaceIdentityMismatch { expected, actual } => format!(
             "implementation artifact targets {}, but {} is required",
             format_package_interface_identity(actual),
@@ -237,6 +242,10 @@ fn format_malformed(
             "{context} has {} reference {index}, but only {available} entries are available",
             format_field(field)
         ),
+        Cause::UndeclaredReference { field, index } => {
+            format!("{context} has undeclared {} reference {index}", format_field(field))
+        }
+        Cause::Unsupported { field } => format!("{context} has unsupported {}", format_field(field)),
         Cause::OrderingViolation { field, previous, actual } => {
             format!(
                 "{context} has out-of-order {} values {previous} then {actual}",
@@ -356,6 +365,7 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
         Context::SemanticRecord { kind, index } => {
             format!("package-interface {} semantic record {index}", format_key(kind.as_str()))
         }
+        Context::ExecutableTemplate => "executable template".to_owned(),
         Context::ExternalSymbolKey { component } => {
             format!("package-interface external symbol key component {component}")
         }
