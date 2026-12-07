@@ -17,8 +17,7 @@ pub(super) fn render_catalog(
          use bray_source::{TextRange, TextSize};\n\
          use bray_syntax::SyntaxKind;\n\n\
          use crate::{AvailabilityRule, CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole};\n\n\
-         // rust-style: allow(wildcard-import, reason = \"the generated catalog references a machine-generated symbol inventory\")\n\
-         use super::super::*;\n\n",
+         use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};\n\n",
     );
 
     output.push_str(&format!(

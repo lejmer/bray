@@ -8,8 +8,7 @@ use bray_syntax::SyntaxKind;
 
 use crate::{AvailabilityRule, CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole};
 
-// rust-style: allow(wildcard-import, reason = "the generated catalog references a machine-generated symbol inventory")
-use super::super::*;
+use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};
 
 /// Grammar revision used to interpret the generated catalog sources.
 pub const CATALOG_GRAMMAR_REVISION: CatalogGrammarRevision = CatalogGrammarRevision::new(1);
