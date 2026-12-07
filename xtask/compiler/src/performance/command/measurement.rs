@@ -134,7 +134,7 @@ fn calibrated_batch(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "the interleaved run keeps its sample policy and validation contract explicit"
+    reason = "the single caller passes its own sample policy and expected output, and no other function takes them together"
 )]
 pub(super) fn execute_interleaved(
     implementations: &[ImplementationTarget<'_>],

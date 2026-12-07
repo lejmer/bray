@@ -638,7 +638,7 @@ pub(in crate::performance) fn run_compiler(
 
     command.args(&configuration.arguments).envs(&configuration.environment);
 
-    xtask::command::require_success(command, description).map(|_| ())
+    xtask::command::require_compiler_success(command, description).map(|_| ())
 }
 
 fn peer_batching(inner_iterations: Option<NonZeroU64>) -> PeerBatching {

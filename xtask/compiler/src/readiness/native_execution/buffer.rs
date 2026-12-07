@@ -6,7 +6,7 @@ use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::NativeTarget;
 use bray_tooling::{load_llvm_compilation, source_inputs_from_file_arguments};
 
-use super::core::execute_product;
+use super::core::{NativeAuditTarget, execute_product};
 use super::fixtures::{PRODUCT_NAME, STANDARD_MEMORY_SOURCE};
 
 const STANDARD_BUFFER_FIXTURES: &[&str] = &[
@@ -63,7 +63,7 @@ const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
     "standard-library/std/src/runtime/character/unicode_tables.bray",
 ];
 
-pub(super) fn audit_standard_buffer(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+pub(super) fn audit_standard_buffer(native: NativeAuditTarget<'_>) -> Result<(), String> {
     for fixture in STANDARD_BUFFER_FIXTURES {
         let fixtures = [
             STANDARD_ROOT_SOURCE,
@@ -73,8 +73,8 @@ pub(super) fn audit_standard_buffer(root: &Path, target: NativeTarget, runtime: 
             fixture,
         ];
 
-        let output = BuiltFixture::build_standard_library("bray-native-standard-buffer-", target, |output| {
-            build_standard_library_fixtures(root, target, runtime, output, &fixtures)
+        let output = BuiltFixture::build_standard_library("bray-native-standard-buffer-", native.target, |output| {
+            build_standard_library_fixtures(native, output, &fixtures)
         })
         .map_err(|error| format!("{fixture}: {error}"))?;
 
@@ -86,22 +86,20 @@ pub(super) fn audit_standard_buffer(root: &Path, target: NativeTarget, runtime: 
     Ok(())
 }
 
-pub(super) fn audit_standard_format(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
-    let output = BuiltFixture::build_standard_library("bray-native-standard-format-", target, |output| {
-        build_standard_library_fixtures(root, target, runtime, output, STANDARD_FORMAT_FIXTURES)
+pub(super) fn audit_standard_format(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    let output = BuiltFixture::build_standard_library("bray-native-standard-format-", native.target, |output| {
+        build_standard_library_fixtures(native, output, STANDARD_FORMAT_FIXTURES)
     })?;
 
     execute_product(output.executable(), 0, "executing standard formatting fixture")
 }
 
 pub(super) fn build_standard_library_fixtures(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     output: &Path,
     fixtures: &[&str],
 ) -> Result<(), String> {
-    let compilation = standard_library_compilation(root, target, fixtures)?;
+    let compilation = standard_library_compilation(native.root, native.target, fixtures)?;
     let diagnostics = compilation.check_diagnostics();
 
     if diagnostics.has_errors() {
@@ -116,7 +114,7 @@ pub(super) fn build_standard_library_fixtures(
     let product = ProductIdentity::try_new(package, PRODUCT_NAME)
         .ok_or_else(|| "standard-library fixture product identity is invalid".to_owned())?;
 
-    crate::native_product::emit_executable(&compilation, product, target, runtime, output, [], None)
+    crate::native_product::emit_executable(&compilation, product, native.target, native.runtime, output, [], None)
 }
 
 pub(super) fn standard_library_compilation(

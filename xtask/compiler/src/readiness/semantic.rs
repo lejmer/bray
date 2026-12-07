@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_diagnostics::DiagnosticKind;
 use serde::Deserialize;
 
-use super::workspace::{RustTest, RustWorkspace, require_ordered_names};
+use super::workspace::{RustTest, RustWorkspace, SourceAnchor, require_ordered_names};
 
 const REQUIRED_RULE_FAMILIES: &[&str] = &[
     "execution-guarantees",
@@ -63,17 +63,17 @@ struct CoverageFixture {
 #[derive(Deserialize)]
 struct RuleFamily {
     name: String,
-    production: Vec<String>,
+    production: Vec<SourceAnchor>,
     diagnostic_source_tests: Vec<String>,
     valid_source_tests: Vec<String>,
     boundary_tests: Vec<String>,
-    published: Vec<String>,
+    published: Vec<SourceAnchor>,
 }
 
 #[derive(Deserialize)]
 struct CrossCuttingContract {
     name: String,
-    production: Vec<String>,
+    production: Vec<SourceAnchor>,
     tests: Vec<String>,
 }
 
@@ -163,15 +163,15 @@ fn require_complete_rule_families(families: &[RuleFamily]) -> Result<(), String>
     let incomplete = families
         .iter()
         .filter(|family| {
-            [
-                family.production.as_slice(),
-                family.diagnostic_source_tests.as_slice(),
-                family.valid_source_tests.as_slice(),
-                family.boundary_tests.as_slice(),
-                family.published.as_slice(),
-            ]
-            .into_iter()
-            .any(cell_is_incomplete)
+            family.production.is_empty()
+                || family.published.is_empty()
+                || [
+                    family.diagnostic_source_tests.as_slice(),
+                    family.valid_source_tests.as_slice(),
+                    family.boundary_tests.as_slice(),
+                ]
+                .into_iter()
+                .any(cell_is_incomplete)
         })
         .map(|family| family.name.as_str())
         .collect::<Vec<_>>();
@@ -193,23 +193,23 @@ fn cell_is_incomplete(values: &[String]) -> bool {
 }
 
 fn require_code_anchors(fixture: &CoverageFixture, workspace: &RustWorkspace) -> Result<(), String> {
-    let mut missing = BTreeMap::<&str, Vec<&str>>::new();
+    let families = fixture.rule_families.iter().flat_map(|family| {
+        family
+            .production
+            .iter()
+            .chain(&family.published)
+            .map(|anchor| (family.name.as_str(), anchor))
+    });
 
-    for family in &fixture.rule_families {
-        for anchor in family.production.iter().chain(&family.published) {
-            if !workspace.contains_source(anchor) {
-                missing.entry(family.name.as_str()).or_default().push(anchor);
-            }
-        }
-    }
+    let contracts = fixture
+        .cross_cutting
+        .iter()
+        .flat_map(|contract| contract.production.iter().map(|anchor| (contract.name.as_str(), anchor)));
 
-    for contract in &fixture.cross_cutting {
-        for anchor in &contract.production {
-            if !workspace.contains_source(anchor) {
-                missing.entry(contract.name.as_str()).or_default().push(anchor);
-            }
-        }
-    }
+    let missing = families
+        .chain(contracts)
+        .filter_map(|(name, anchor)| workspace.items().require(anchor, "semantic", name).err())
+        .collect::<Vec<_>>();
 
     if missing.is_empty() {
         Ok(())

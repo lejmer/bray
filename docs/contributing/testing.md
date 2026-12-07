@@ -313,6 +313,19 @@ twice, inspect their native objects, and execute the linked products. Ordinary R
 comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
 Windows for every pull request that changes code or the grammar.
 
+Coverage fixtures under `xtask/fixtures/readiness/` name production code with source anchors of the form
+`{ "path": ..., "item": ... }`. The path is a workspace-relative Rust file, and the item is a function, type, trait,
+constant, static, or macro defined in that file, or `Owner::name` for an associated item of an `impl Owner` or
+`trait Owner` or for a variant of `enum Owner`. The audit resolves the item from the parsed syntax tree, so formatting
+changes do not break an anchor, and text in comments, strings, or `cfg(test)` code does not satisfy one. Move the anchor
+with the item when the item moves to another file. Test anchors name an executable `#[test]` function.
+
+A row that covers one enum variant adds `"handles": "Enum::Variant"` and names the item that does the work for it. The
+item's own patterns or expressions must contain a path that ends in those two segments. Paths inside `matches!` and
+inside other macros whose arguments parse as expressions count. A `use ... as` alias in the same file counts as the name
+it imports, so the fixture always names the enum itself. A wildcard arm, `Self::Variant`, or a variant imported by its
+own name does not name the variant.
+
 The dependency audit checks the production dependency boundaries that `BOUNDARIES` in
 `xtask/compiler/src/readiness/dependencies/boundaries.rs` derives from phase and package responsibilities. It inspects
 Cargo's normal and build declarations across all targets using package identities, including renamed and inherited

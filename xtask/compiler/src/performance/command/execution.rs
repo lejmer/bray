@@ -392,7 +392,7 @@ struct ControlledArtifacts {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "controlled artifacts require the compilation and shared measurement contract"
+    reason = "the single caller passes inputs it already holds separately, and no other function takes them together"
 )]
 fn prepare_controlled_artifacts(
     compilation: &bray_compilation::Compilation,

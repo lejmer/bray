@@ -35,7 +35,7 @@ pub(super) fn test_batch_request(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "native test batches retain toolchain and target, product and request, profiling, and build-reuse policy"
+    reason = "its three callers vary the request, profiling and build reuse independently, so the inputs form no recurring value"
 )]
 pub(super) fn run_test_batch(
     root: &Path,
