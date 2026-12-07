@@ -330,7 +330,7 @@ fn rust_compiler_flags(target: NativeTarget, compilation: NativeCompilation) -> 
 fn c_compiler_flags(root: &Path, target: NativeTarget, compilation: NativeCompilation) -> String {
     let mut flags = match compilation {
         NativeCompilation::Object => String::new(),
-        NativeCompilation::ThinLto => thin_lto_flags(root),
+        NativeCompilation::ThinLto => thin_lto_flags(root, target),
     };
 
     if target.object_format() == bray_target::ObjectFormat::Coff {
@@ -358,8 +358,17 @@ fn format_c_flags(flags: impl IntoIterator<Item = String>) -> String {
         .join(" ")
 }
 
-fn thin_lto_flags(root: &Path) -> String {
-    format_c_flags(thin_lto_arguments(root))
+fn thin_lto_flags(root: &Path, target: NativeTarget) -> String {
+    let clang_cl = target.object_format() == bray_target::ObjectFormat::Coff;
+
+    format_c_flags(thin_lto_arguments(root).map(|argument| {
+        // clang-cl ignores -ffile-prefix-map unless the argument passes through to the clang driver.
+        if clang_cl && argument.starts_with("-ffile-prefix-map=") {
+            format!("/clang:{argument}")
+        } else {
+            argument
+        }
+    }))
 }
 
 pub(crate) fn thin_lto_arguments(root: &Path) -> [String; 3] {
@@ -547,8 +556,19 @@ mod tests {
     #[test]
     fn optimization_native_flags_remove_checkout_identity() {
         assert_eq!(
-            thin_lto_flags(std::path::Path::new("C:\\work space\\bray")),
-            "-flto=thin \"-ffile-prefix-map=C:/work space/bray=.\" -fdebug-compilation-dir=."
+            thin_lto_flags(
+                std::path::Path::new("/work space/bray"),
+                bray_target::NativeTarget::X86_64LinuxGnu
+            ),
+            "-flto=thin \"-ffile-prefix-map=/work space/bray=.\" -fdebug-compilation-dir=."
+        );
+
+        assert_eq!(
+            thin_lto_flags(
+                std::path::Path::new("C:\\work space\\bray"),
+                bray_target::NativeTarget::X86_64WindowsMsvc
+            ),
+            "-flto=thin \"/clang:-ffile-prefix-map=C:/work space/bray=.\" -fdebug-compilation-dir=."
         );
     }
 
@@ -577,7 +597,7 @@ mod tests {
         assert_eq!(
             c_compiler_flags(std::path::Path::new("C:\\work"), target, NativeCompilation::ThinLto,),
             format!(
-                "-flto=thin -ffile-prefix-map=C:/work=. -fdebug-compilation-dir=. {}",
+                "-flto=thin /clang:-ffile-prefix-map=C:/work=. -fdebug-compilation-dir=. {}",
                 crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME
             )
         );
