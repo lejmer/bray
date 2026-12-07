@@ -125,7 +125,9 @@ impl Producer {
 pub(super) fn type_class(ty: &ast::Type) -> Option<SourceClass> {
     let path = compact(ty.syntax().text().to_string());
     let path = path.split('<').next().unwrap_or(&path);
+
     let (qualifier, name) = path.rsplit_once("::").unwrap_or(("", path));
+
 
     if name.ends_with("PoisonError") || name == "TryLockError" {
         return Some(SourceClass::Synchronization);
@@ -149,6 +151,7 @@ fn method_class(name: &str, arguments: usize) -> Option<SourceClass> {
 
 fn path_class(path: &str) -> Option<SourceClass> {
     let (qualifier, function) = path.rsplit_once("::")?;
+
     let crate_name = qualifier.split("::").next().unwrap_or(qualifier);
 
     let environment = matches!(qualifier, "env" | "std::env") && ENVIRONMENT_FUNCTIONS.contains(&function);
