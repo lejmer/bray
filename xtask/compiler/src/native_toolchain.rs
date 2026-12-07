@@ -5,6 +5,18 @@ use std::process::Command;
 use bray_runtime_interface::RuntimeArtifactMetadata;
 use bray_target::NativeTarget;
 
+/// Resolves an LLVM tool from the selected LLVM installation, or from the task's provisioned toolchain when that
+/// installation does not provide it.
+pub(crate) fn llvm_tool(root: &Path, tool: bray_diagnostics::DiagnosticLlvmToolRole) -> Result<PathBuf, String> {
+    match bray_tooling::llvm_tool_path(tool) {
+        Ok(path) => Ok(path),
+        Err(bray_tooling::LlvmToolPathError::Unavailable { .. }) => {
+            Ok(bray_llvm_toolchain::tool_path(root, tool.executable_name()))
+        }
+        Err(error) => Err(format!("could not resolve LLVM tool {}: {error:?}", tool.executable_name())),
+    }
+}
+
 pub(crate) fn retain_failed_artifacts<E>(directory: tempfile::TempDir, result: Result<(), E>) -> Result<(), E> {
     if result.is_err() {
         eprintln!("failed native artifacts retained at {}", directory.keep().display());

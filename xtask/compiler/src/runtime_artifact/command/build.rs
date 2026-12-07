@@ -61,7 +61,7 @@ pub(super) fn build(
     )
     .map_err(CommandError::InputIdentity)?;
 
-    let existing_package = package(output, target);
+    let existing_package = package(output, target)?;
 
     let expected_archives = existing_package
         .components
@@ -91,7 +91,7 @@ pub(super) fn build(
 
     build_contents(target, publication.contents(), profile, producer, inspections)?;
 
-    let archives = package(publication.contents(), target)
+    let archives = package(publication.contents(), target)?
         .components
         .into_iter()
         .map(|component| component.archive)
@@ -105,7 +105,7 @@ pub(super) fn build(
 
     let output = publication.publish().map_err(CommandError::Publication)?;
 
-    Ok(package(&output, target))
+    package(&output, target)
 }
 
 fn build_contents(
@@ -195,7 +195,7 @@ fn build_contents(
         .collect::<Vec<_>>();
 
     xtask::progress::run("Validating runtime archive exports", || {
-        super::super::archive::validate(&root, &package(output, target), target)
+        super::super::archive::validate(&root, &package(output, target)?, target)
     })?;
 
     let native_indexes = xtask::progress::run("Publishing runtime native indexes", || {
@@ -208,10 +208,11 @@ fn build_contents(
             RuntimeNativeIndexMetadata::try_new(index.purpose, index.file_name, index.digest)
                 .expect("published runtime native index has a valid file name")
         }),
-    )
-    .map_err(|_| CommandError::MetadataContract)?;
+    )?;
 
-    let bytes = metadata_value.encode_json().map_err(|_| CommandError::MetadataEncoding)?;
+    let bytes = metadata_value
+        .encode_json()
+        .expect("runtime artifact metadata stays within its size limit");
 
     fs::write(&metadata_path, bytes).map_err(|error| CommandError::write(&metadata_path, error))?;
 

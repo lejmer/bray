@@ -47,8 +47,16 @@ pub(super) fn current(
         Err(error) => return Err(BuildError::read(&manifest_path, error)),
     };
 
-    let Ok(manifest) = decode_standard_library_manifest(&bytes) else {
-        return Ok(false);
+    let manifest = match decode_standard_library_manifest(&bytes) {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            eprintln!(
+                "rebuilding the standard library, because {} does not decode: {error:?}",
+                manifest_path.display()
+            );
+
+            return Ok(false);
+        }
     };
 
     if !targets

@@ -194,7 +194,7 @@ pub(super) fn extract_members(tool: &Path, archive: &Path) -> Result<Vec<Archive
     }
 
     let names = String::from_utf8(listing.stdout)
-        .map_err(|_| CommandError::RuntimePartitionFailed)?
+        .map_err(|error| CommandError::NonUtf8ArchiveListing(error.utf8_error()))?
         .lines()
         .map(str::to_owned)
         .collect::<Vec<_>>();

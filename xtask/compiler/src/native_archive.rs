@@ -132,8 +132,9 @@ pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, B
         )));
     }
 
-    let archive = String::from_utf8(output.stdout)
-        .map_err(|_| BuildError::CompilerSupport("the compiler driver reported a non-UTF-8 path".to_owned()))?;
+    let archive = String::from_utf8(output.stdout).map_err(|error| {
+        BuildError::CompilerSupport(format!("the compiler driver reported a non-UTF-8 path: {error}"))
+    })?;
 
     let archive = PathBuf::from(archive.trim());
 

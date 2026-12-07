@@ -45,8 +45,7 @@ pub(super) fn build(
     std::fs::write(&source, source_contents)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let clang = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)
-        .unwrap_or_else(|_| bray_llvm_toolchain::tool_path(root, "clang"));
+    let clang = crate::native_toolchain::llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver)?;
 
     let compiler = crate::path::slash_separated(&clang);
 

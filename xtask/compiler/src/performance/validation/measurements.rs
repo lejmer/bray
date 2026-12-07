@@ -429,7 +429,7 @@ fn validate_peers(
                 Path::new(&report.artifacts[0].path),
                 &report.build_configuration,
                 controlled_inner_iterations,
-            )
+            )?
             || report.build_configuration.post_link_actions.is_empty()
             || report.source_sha256.len() != 64
             || !is_lowercase_hex(&report.source_sha256)

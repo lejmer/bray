@@ -40,8 +40,16 @@ pub(super) fn current(output: &Path, metadata_path: &Path, input: &str) -> Resul
         }
     };
 
-    let Ok(metadata) = RuntimeArtifactMetadata::decode_json(&bytes) else {
-        return Ok(false);
+    let metadata = match RuntimeArtifactMetadata::decode_json(&bytes) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            eprintln!(
+                "rebuilding the runtime artifact, because {} does not decode: {error:?}",
+                metadata_path.display()
+            );
+
+            return Ok(false);
+        }
     };
 
     Ok(bray_tooling::load_runtime_artifact(

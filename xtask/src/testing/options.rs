@@ -78,7 +78,9 @@ impl Options {
                 "--profile" => options.profile = value,
                 "--tier" => options.tier = Tier::parse(&value)?,
                 "--timeout-seconds" => {
-                    let seconds: u32 = value.parse().map_err(|_| "timeout must be a positive integer in seconds")?;
+                    let seconds: u32 = value
+                        .parse()
+                        .map_err(|error| format!("timeout must be a positive integer in seconds: {error}"))?;
 
                     if seconds == 0 {
                         return Err("timeout must be greater than zero".to_owned());
@@ -89,8 +91,8 @@ impl Options {
                 "--shard" => {
                     let (index, count) = value.split_once('/').ok_or("shard must be index/count")?;
 
-                    options.shard = index.parse().map_err(|_| "invalid shard index")?;
-                    options.shards = count.parse().map_err(|_| "invalid shard count")?;
+                    options.shard = index.parse().map_err(|error| format!("invalid shard index: {error}"))?;
+                    options.shards = count.parse().map_err(|error| format!("invalid shard count: {error}"))?;
 
                     if options.shard == 0 || options.shards == 0 || options.shard > options.shards {
                         return Err("shard must satisfy 1 <= index <= count".to_owned());
