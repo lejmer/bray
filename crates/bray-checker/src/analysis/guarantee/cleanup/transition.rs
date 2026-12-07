@@ -122,6 +122,23 @@ pub(super) struct CleanupReplay<'replay, 'observe, 'mutate> {
     pub(super) mutate: Option<&'replay mut Mutation<'mutate>>,
 }
 
+impl CleanupReplay<'_, '_, '_> {
+    /// Whether a cleanup part is already absent. The mutation hook answers when present, else the checked entry.
+    pub(super) fn part_absent(
+        &mut self,
+        access: StorageAccessId,
+        part: usize,
+        phase: bray_bound_tree::AsyncCleanupPhases,
+        owner: Option<&bray_bound_tree::StoragePath>,
+    ) -> bool {
+        if let Some(mutate) = &mut self.mutate {
+            return mutate(CleanupTransition::PartAbsent { access, part, phase, owner });
+        }
+
+        self.entry.is_some_and(|entry| entry.part_absent(access, part, phase))
+    }
+}
+
 pub(in crate::analysis) struct CleanupSelection {
     pub(in crate::analysis) accesses: Option<Arc<[StorageAccessId]>>,
     pub(in crate::analysis) recoveries: Vec<AsyncStorageExitDecision>,
