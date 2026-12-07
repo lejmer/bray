@@ -188,9 +188,15 @@ fn apple_compiler_arguments(
             return Err(NonUnicodeArgument(argument));
         };
 
+        // The argument builder follows each of these options with its value, which is never itself an option.
+        let mut value = || {
+            raw.next()
+                .unwrap_or_else(|| panic!("the argument builder follows {text} with its value"))
+        };
+
         match text {
             "-e" => {
-                raw.next().expect("the argument builder follows -e with its symbol");
+                value();
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
             "-no_uuid" | "-dead_strip" => {
@@ -200,12 +206,16 @@ fn apple_compiler_arguments(
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             "-exported_symbol" | "-u" | "-force_load" => {
-                let value = raw
-                    .next()
-                    .unwrap_or_else(|| panic!("the argument builder follows {text} with its value"));
+                let value = value();
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
                 arguments.push(prefixed("-Wl,", value));
+            }
+            "-o" | "-L" | "-F" | "-framework" | "-arch" | "-macos_version_min" => {
+                let value = value();
+
+                arguments.push(argument);
+                arguments.push(value);
             }
             _ if input_kinds.get(argument.as_os_str()) == Some(&LinkInputKind::Bitcode) => {
                 arguments.push("-Xlinker".into());
@@ -579,9 +589,12 @@ pub(super) fn linker_visible_path<'path>(path: &'path Path, current_directory: O
         return path;
     };
 
+    // A relative path that starts with `-` would read as an option, so such a path stays absolute.
     path.strip_prefix(current_directory)
         .ok()
-        .filter(|relative| !relative.as_os_str().is_empty())
+        .filter(|relative| {
+            !relative.as_os_str().is_empty() && !relative.as_os_str().as_encoded_bytes().starts_with(b"-")
+        })
         .unwrap_or(path)
 }
 
@@ -1202,6 +1215,25 @@ mod tests {
             !stable_arguments
                 .iter()
                 .any(|argument| { argument.to_string_lossy().contains("staging/application") })
+        );
+    }
+
+    #[test]
+    fn compiler_driver_arguments_keep_option_like_paths_as_values() {
+        // The input lies in the invocation directory, so only an option-like name keeps it absolute.
+        let directory = Path::new("/work");
+        let plan = executable_plan(TargetArchitecture::Aarch64, ObjectFormat::MachO, "-u", directory.join("-e"));
+
+        assert_eq!(
+            system_arguments_for(&plan, SystemLinkerFamily::AppleCompiler, Some(directory)),
+            Ok(vec![
+                OsString::from("-Wl,-no_uuid"),
+                OsString::from("-arch"),
+                OsString::from("arm64"),
+                OsString::from("-o"),
+                OsString::from("-u"),
+                directory.join("-e").into_os_string(),
+            ])
         );
     }
 
