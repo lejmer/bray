@@ -2,6 +2,7 @@ mod field;
 mod inventory;
 mod problem;
 mod source;
+mod unit_rule;
 mod validation;
 
 pub(super) use inventory::{format_english_interface_limit, format_english_interface_section};
