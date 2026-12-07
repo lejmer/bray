@@ -1,9 +1,7 @@
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticForeignQueryFailure};
+use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticForeignQueryFailure};
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
-use crate::fact::diagnostic_context::{
-    boolean_field, count_field, identity_field, key_field, natural_field, push_symbol,
-};
+use crate::fact::diagnostic_context::{boolean_field, count_field, identity_field, key_field, natural, push_symbol};
 
 pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> DiagnosticForeignQueryFailure {
     use ForeignQueryFailure as Failure;
@@ -12,12 +10,10 @@ pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> Dia
         Failure::NumericOverflow { context, value, target } => {
             let mut fields = foreign_query_context(context);
 
-            fields.extend([
-                natural_field("value", *value),
-                key_field("integer_width", foreign_integer_width(*target)),
-            ]);
+            fields.push(key_field("integer_width", foreign_integer_width(*target)));
 
-            ("foreign_query_numeric_overflow", fields)
+            return DiagnosticForeignQueryFailure::new("foreign_query_numeric_overflow", fields)
+                .with_facts([DiagnosticFailureFact::RequestedCount(natural(*value))]);
         }
         Failure::ConflictingSourceRoles { function, runtime, platform } => (
             "foreign_query_conflicting_source_roles",

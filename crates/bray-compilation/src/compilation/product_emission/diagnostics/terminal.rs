@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticEmissionCodegenFailure, DiagnosticEmissionFailure, DiagnosticFailureField,
-    DiagnosticFailureValue, DiagnosticIoErrorKind, DiagnosticPackageInterfaceFailure,
+    Diagnostic, DiagnosticBag, DiagnosticEmissionCodegenFailure, DiagnosticEmissionFailure, DiagnosticFailureFact,
+    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticIoErrorKind, DiagnosticPackageInterfaceFailure,
 };
 use bray_emitter::BackendContributionMergeErrorKind;
 use bray_symbols::ProductIdentity;
@@ -211,14 +211,16 @@ fn package_interface_invalid_compilation_cause(
     use crate::compilation::PackageInterfaceInvalidCompilationCause as Cause;
 
     let (reason, context): (&'static str, Box<[DiagnosticFailureField]>) = match cause {
-        Cause::Capacity { field, actual } => (
-            "invalid_compilation_capacity",
-            vec![
-                DiagnosticFailureField::new("field", DiagnosticFailureValue::Key(field)),
-                DiagnosticFailureField::new("actual", DiagnosticFailureValue::Natural(*actual)),
-            ]
-            .into_boxed_slice(),
-        ),
+        Cause::Capacity { field, actual } => {
+            return DiagnosticPackageInterfaceFailure::InvalidCompilationCause {
+                reason: "invalid_compilation_capacity",
+                context: Box::new([DiagnosticFailureField::new(
+                    "field",
+                    DiagnosticFailureValue::Key(field),
+                )]),
+                facts: Box::new([DiagnosticFailureFact::RequestedCount(*actual)]),
+            };
+        }
         Cause::RuntimeRequirements(cause) => (
             match cause {
                 bray_runtime_interface::RuntimeRequirementsMergeError::RuntimeIdentityMismatch => {
@@ -258,7 +260,7 @@ fn package_interface_invalid_compilation_cause(
         ),
     };
 
-    DiagnosticPackageInterfaceFailure::InvalidCompilationCause { reason, context }
+    DiagnosticPackageInterfaceFailure::InvalidCompilationCause { reason, context, facts: Box::new([]) }
 }
 
 #[cfg(test)]

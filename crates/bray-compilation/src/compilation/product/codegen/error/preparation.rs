@@ -1,6 +1,5 @@
 use bray_diagnostics::{
-    DiagnosticFailureField, DiagnosticFailureValue, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind,
+    DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
 };
 
 use super::context::{failure_detail, identity_failure_detail, key_failure_field};
@@ -68,23 +67,16 @@ fn runtime_role_signature_failure_detail(
             key_failure_field("role", role.as_str()),
             key_failure_field("expected_abi", bray_symbols::diagnostic_callable_abi(expected.abi()).as_str()),
             key_failure_field("actual_abi", bray_symbols::diagnostic_callable_abi(actual.abi()).as_str()),
-            DiagnosticFailureField::new("expected_variadic", DiagnosticFailureValue::Boolean(expected.is_variadic())),
-            DiagnosticFailureField::new("actual_variadic", DiagnosticFailureValue::Boolean(actual.is_variadic())),
-            DiagnosticFailureField::new(
-                "expected_panic_report_context",
-                DiagnosticFailureValue::Boolean(expected.has_panic_report_context()),
-            ),
-            DiagnosticFailureField::new(
-                "actual_panic_report_context",
-                DiagnosticFailureValue::Boolean(actual.has_panic_report_context()),
-            ),
-            DiagnosticFailureField::new(
-                "expected_parameters",
-                DiagnosticFailureValue::IdentityList(expected_parameters),
-            ),
-            DiagnosticFailureField::new("actual_parameters", DiagnosticFailureValue::IdentityList(actual_parameters)),
             crate::fact::diagnostic_context::identity_field("expected_result", expected.result()),
             crate::fact::diagnostic_context::identity_field("actual_result", actual.result()),
         ],
     )
+    .with_facts([
+        DiagnosticFailureFact::ExpectedVariadic(expected.is_variadic()),
+        DiagnosticFailureFact::ActualVariadic(actual.is_variadic()),
+        DiagnosticFailureFact::ExpectedPanicReportContext(expected.has_panic_report_context()),
+        DiagnosticFailureFact::ActualPanicReportContext(actual.has_panic_report_context()),
+        DiagnosticFailureFact::ExpectedParameters(expected_parameters),
+        DiagnosticFailureFact::ActualParameters(actual_parameters),
+    ])
 }

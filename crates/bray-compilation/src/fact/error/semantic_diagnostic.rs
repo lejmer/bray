@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticFailureField, DiagnosticSemanticQueryFailure};
+use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticSemanticQueryFailure};
 
 use super::diagnostic_context::{count_field, identity_field, key_field, natural_field};
 use super::semantic_context::semantic_query_context;
@@ -11,15 +11,15 @@ pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> D
 
             context.push(key_field("data", semantic_data_kind(failure.data())));
 
-            context.push(DiagnosticFailureField::new(
-                "value",
-                bray_diagnostics::DiagnosticFailureValue::Natural(failure.value()),
-            ));
-
-            ("semantic_query_capacity_exceeded", context)
+            return DiagnosticSemanticQueryFailure::new(
+                "semantic_query_capacity",
+                "semantic_query_capacity_exceeded",
+                context,
+            )
+            .with_facts([DiagnosticFailureFact::RequestedCount(failure.value())]);
         }
         SemanticQueryFailure::GenericSubstitution { owner, .. } => {
-            let context = owner.iter().map(|owner| identity_field("owner", owner)).collect();
+            let context = owner.iter().map(|owner| identity_field("owner", owner)).collect::<Vec<_>>();
 
             ("generic_substitution_ordinal_overflow", context)
         }

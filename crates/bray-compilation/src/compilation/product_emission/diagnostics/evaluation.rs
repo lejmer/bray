@@ -73,16 +73,16 @@ fn diagnostic_imported_query_failure(
 ) -> bray_diagnostics::DiagnosticSemanticQueryFailure {
     use crate::fact::ImportedQueryFailure as Error;
 
-    let (reason, context) = match error {
-        Error::InterfaceCapacityExceeded(index) => (
+    match error {
+        Error::InterfaceCapacityExceeded(index) => bray_diagnostics::DiagnosticSemanticQueryFailure::new(
+            "imported_query",
             "imported_query_interface_capacity_exceeded",
-            vec![crate::fact::diagnostic_context::natural_field(
-                "index", *index,
-            )],
-        ),
-    };
-
-    bray_diagnostics::DiagnosticSemanticQueryFailure::new("imported_query", reason, context)
+            [],
+        )
+        .with_facts([bray_diagnostics::DiagnosticFailureFact::RequestedCount(
+            crate::fact::diagnostic_context::natural(*index),
+        )]),
+    }
 }
 
 pub(super) const fn interface_validation_reason(

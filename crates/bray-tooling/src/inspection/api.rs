@@ -1,8 +1,9 @@
 use bray_compilation::Compilation;
 use bray_diagnostics::{
-    DiagnosticBoundInspectionFailure, DiagnosticFailureField, DiagnosticFailureValue, DiagnosticForeignText,
-    DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail, DiagnosticInspectionOutputFormat,
-    DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure, DiagnosticSymbolInspectionFailure,
+    DiagnosticBoundInspectionFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
+    DiagnosticForeignText, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
+    DiagnosticInspectionOutputFormat, DiagnosticInspectionTarget, DiagnosticLoweredInspectionFailure,
+    DiagnosticSymbolInspectionFailure,
 };
 
 use crate::{InspectionTarget, OutputFormat};
@@ -229,13 +230,9 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
 }
 
 fn report_detail(reason: &'static str, report: &serde_json::Error) -> DiagnosticInspectionFailureDetail {
-    inspection_detail(
-        reason,
-        [DiagnosticFailureField::new(
-            "report",
-            DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(report)),
-        )],
-    )
+    inspection_detail(reason, []).with_facts([DiagnosticFailureFact::HostReport(
+        DiagnosticForeignText::of(report),
+    )])
 }
 
 fn source_overflow_detail(error: bray_source::TextSizeOverflow) -> DiagnosticInspectionFailureDetail {
@@ -244,24 +241,17 @@ fn source_overflow_detail(error: bray_source::TextSizeOverflow) -> DiagnosticIns
 
 fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInspectionFailureDetail {
     match error {
-        super::types::TypeInspectionError::Depth => inspection_detail(
-            "inspection_resource_limit",
-            [
-                key_field("resource", "type_depth"),
-                natural_field("maximum", super::types::MAXIMUM_TYPE_DEPTH),
-            ],
-        ),
+        super::types::TypeInspectionError::Depth => {
+            inspection_detail("inspection_resource_limit", [key_field("resource", "type_depth")]).with_facts([
+                DiagnosticFailureFact::SupportedLimit(natural(super::types::MAXIMUM_TYPE_DEPTH)),
+            ])
+        }
     }
 }
 
 fn capacity_detail(resource: &'static str, actual: usize) -> DiagnosticInspectionFailureDetail {
-    inspection_detail(
-        "inspection_resource_limit",
-        [
-            key_field("resource", resource),
-            natural_field("actual", actual),
-        ],
-    )
+    inspection_detail("inspection_resource_limit", [key_field("resource", resource)])
+        .with_facts([DiagnosticFailureFact::RequestedCount(natural(actual))])
 }
 
 fn inspection_detail<const N: usize>(
@@ -275,11 +265,6 @@ fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField 
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Key(value))
 }
 
-fn natural_field(name: &'static str, value: usize) -> DiagnosticFailureField {
-    DiagnosticFailureField::new(
-        name,
-        DiagnosticFailureValue::Natural(
-            u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128")),
-        ),
-    )
+fn natural(value: usize) -> u128 {
+    u128::try_from(value).unwrap_or_else(|_| panic!("platform counts fit in u128"))
 }

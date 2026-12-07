@@ -1,9 +1,7 @@
-use bray_diagnostics::DiagnosticSemanticQueryFailure;
+use bray_diagnostics::{DiagnosticFailureFact, DiagnosticSemanticQueryFailure};
 
 pub(crate) fn diagnostic_symbol_capacity_failure(index: usize) -> DiagnosticSemanticQueryFailure {
-    DiagnosticSemanticQueryFailure::new(
-        "symbol_capacity",
-        "symbol_capacity_exceeded",
-        [super::diagnostic_context::natural_field("index", index)],
-    )
+    DiagnosticSemanticQueryFailure::new("symbol_capacity", "symbol_capacity_exceeded", []).with_facts([
+        DiagnosticFailureFact::RequestedCount(super::diagnostic_context::natural(index)),
+    ])
 }
