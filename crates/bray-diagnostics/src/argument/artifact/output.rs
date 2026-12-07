@@ -18,6 +18,4 @@ pub enum DiagnosticOutputSink {
     Memory(crate::DiagnosticSnippet),
     /// Host-owned writable stream identity.
     Stream(crate::DiagnosticSnippet),
-    /// Compiler-managed staging area of an artifact before publication.
-    Staged,
 }

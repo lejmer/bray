@@ -298,7 +298,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticOutputSinkJson {
     Filesystem(String),
     Memory(String),
     Stream(String),
-    Staged,
 }
 
 impl DiagnosticOutputSinkJson {
@@ -311,7 +310,6 @@ impl DiagnosticOutputSinkJson {
             bray_diagnostics::DiagnosticOutputSink::Stream(identity) => {
                 Self::Stream(identity.structured_output_source().to_owned())
             }
-            bray_diagnostics::DiagnosticOutputSink::Staged => Self::Staged,
         }
     }
 }

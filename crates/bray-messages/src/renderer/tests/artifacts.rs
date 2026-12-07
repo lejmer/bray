@@ -527,19 +527,39 @@ fn every_interface_validation_field_renders_as_an_english_phrase() {
 }
 
 #[test]
-fn staged_artifact_failures_name_the_staging_area() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::EmissionArtifactFlushFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
-    .with_arg(DiagnosticArg::artifact_ordinal(0))
-    .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Staged))
-    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
+fn output_failures_read_as_sentences_with_each_sink_kind() {
+    let output = |kind, sink| {
+        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::Executable))
+            .with_arg(DiagnosticArg::artifact_ordinal(0))
+            .with_arg(DiagnosticArg::output_sink(sink))
+            .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other))
+    };
 
-    assert_eq!(
-        DiagnosticRenderer::english().render(&diagnostic).message(),
-        "could not flush package interface artifact 0 output in its staging area: other I/O error"
-    );
+    let published = || DiagnosticOutputSink::Filesystem("out/application".into());
+
+    let cases = [
+        (
+            output(DiagnosticKind::EmissionArtifactFlushFailed, DiagnosticOutputSink::Stream(
+                crate::test_support::snippet("host.stream"),
+            )),
+            "could not flush executable artifact 0 output stream 'host.stream': other I/O error",
+        ),
+        (
+            output(DiagnosticKind::EmissionManagedPublicationUnsupported, published()),
+            "executable artifact 0 targets filesystem output out/application, which does not support atomic managed product publication",
+        ),
+        (
+            output(DiagnosticKind::EmissionGenerationCollision, published()),
+            "executable artifact 0 conflicts with different content at out/application",
+        ),
+        (
+            output(DiagnosticKind::EmissionGenerationManifestInvalid, published()),
+            "managed generation manifest for executable artifact 0 is invalid at out/application",
+        ),
+    ];
+
+    for (diagnostic, expected) in cases {
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
 }

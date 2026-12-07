@@ -5,7 +5,8 @@ use super::manifest::GenerationManifest;
 use super::reference::{GenerationReference, GenerationReferenceEntry};
 use super::transaction::{ManagedLayout, storage_failure};
 use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
-use crate::publication::operation::{ArtifactPublicationFailure, artifact_failure, planned_error};
+use crate::publication::diagnostic::OutputFailure;
+use crate::publication::operation::{ArtifactPublicationFailure, output_failure, planned_error};
 
 pub(super) fn generation_public_paths(
     root: &Path,
@@ -22,7 +23,7 @@ pub(super) fn generation_public_paths(
         .map(|artifact| {
             crate::ManagedArtifactPath::try_new(artifact.published_path)
                 .map(|path| root.join(path.to_path_buf()))
-                .ok_or_else(|| artifact_failure(planned, PublicationErrorKind::InvalidGenerationManifest))
+                .ok_or_else(|| output_failure(planned, OutputFailure::InvalidGenerationManifest))
         })
         .collect()
 }
@@ -35,7 +36,7 @@ pub(super) fn stale_public_paths(
 ) -> Result<BTreeSet<PathBuf>, ArtifactPublicationFailure> {
     for artifact in &manifest.artifacts {
         let path = crate::ManagedArtifactPath::try_new(artifact.published_path.as_str())
-            .ok_or_else(|| artifact_failure(planned, PublicationErrorKind::InvalidGenerationManifest))?;
+            .ok_or_else(|| output_failure(planned, OutputFailure::InvalidGenerationManifest))?;
 
         preceding.remove(&root.join(path.to_path_buf()));
     }

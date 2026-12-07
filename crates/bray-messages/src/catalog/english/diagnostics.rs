@@ -1456,7 +1456,7 @@ const EMISSION_MANAGED_PUBLICATION_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ArtifactOrdinal),
     MessageTemplatePart::Text(" targets filesystem output "),
     MessageTemplatePart::Arg(DiagnosticArgName::OutputSink),
-    MessageTemplatePart::Text(" does not support atomic managed product publication"),
+    MessageTemplatePart::Text(", which does not support atomic managed product publication"),
 ];
 
 const EMISSION_GENERATION_COLLISION: &[MessageTemplatePart] = &[

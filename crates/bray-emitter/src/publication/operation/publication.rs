@@ -4,12 +4,12 @@ use bray_codegen::ArtifactDigest;
 use bray_diagnostics::DiagnosticBag;
 use bray_linker::{LinkOutcome, LinkPlan, LinkStatus};
 
-use super::super::diagnostic::{PublicationDiagnostics, PublicationError, PublicationErrorKind};
+use super::super::diagnostic::{OutputFailure, PublicationDiagnostics, PublicationError, PublicationErrorKind};
 use super::super::generation::publish_managed_generation;
 use super::super::link::{LinkStagingCleanup, LinkedPreparationError, prepare_linked_artifacts};
 use super::super::publisher::ArtifactPublisher;
 use super::super::staging::FilesystemStaging;
-use super::failure::{ArtifactPublicationFailure, artifact_failure, content_failure, publication_content_error};
+use super::failure::{ArtifactPublicationFailure, artifact_failure, content_failure, output_failure, publication_content_error};
 use super::preparation::{PreparedArtifact, PreparedContent, copy_content, prepare_contributions};
 
 use crate::artifact::content::validate_staged_content;
@@ -88,7 +88,7 @@ impl<'host> ArtifactPublisher<'host> {
                     Err(LinkedPreparationError::InvalidContent { artifact, error }) => {
                         let Some(planned) = plan.artifact(&artifact) else {
                             let error =
-                                PublicationError::new(artifact, None, PublicationErrorKind::InvalidContribution);
+                                PublicationError::new(artifact, PublicationErrorKind::InvalidContribution);
 
                             let outcome = PublicationDiagnostics::new().failed(publication_set(plan, []), error);
 
@@ -234,7 +234,7 @@ impl<'host> ArtifactPublisher<'host> {
         }
 
         let mut staging = FilesystemStaging::create(destination, planned.id().kind(), replacement)
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
         copy_content(self.cancellation, planned, content, &mut staging)?;
 
@@ -244,7 +244,7 @@ impl<'host> ArtifactPublisher<'host> {
 
         let staging = staging
             .finish()
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
         let digest = validate_staged_content(staging.path(), content.byte_len(), content.digest(), self.cancellation)
             .map_err(|error| content_failure(planned, error))?;
@@ -255,7 +255,7 @@ impl<'host> ArtifactPublisher<'host> {
 
         staging
             .promote(destination)
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?;
 
         Ok(digest)
     }
@@ -276,12 +276,12 @@ impl<'host> ArtifactPublisher<'host> {
         }
 
         let Some(resolver) = self.resolver else {
-            return Err(artifact_failure(planned, PublicationErrorKind::Open(io::ErrorKind::NotFound)));
+            return Err(output_failure(planned, OutputFailure::Open(io::ErrorKind::NotFound)));
         };
 
         let mut transaction = resolver
             .open(sink, replacement)
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Open(error.kind())))?;
 
         copy_content(self.cancellation, planned, content, transaction.as_mut())?;
 
@@ -291,7 +291,7 @@ impl<'host> ArtifactPublisher<'host> {
 
         transaction
             .flush()
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Flush(error.kind())))?;
 
         if self.cancellation.is_cancelled() {
             return Err(ArtifactPublicationFailure::Cancelled);
@@ -299,7 +299,7 @@ impl<'host> ArtifactPublisher<'host> {
 
         transaction
             .commit()
-            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))?;
+            .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?;
 
         Ok(digest)
     }

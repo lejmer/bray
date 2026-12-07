@@ -199,7 +199,6 @@ pub(super) fn format_english_output_sink(sink: &DiagnosticOutputSink) -> String 
         DiagnosticOutputSink::Stream(identity) => {
             format!("stream {}", format_english_quoted_text(identity.bounded()))
         }
-        DiagnosticOutputSink::Staged => "in its staging area".to_owned(),
     }
 }
 
