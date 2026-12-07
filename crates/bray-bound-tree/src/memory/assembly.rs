@@ -148,7 +148,7 @@ impl InlineAssemblyOperand {
     /// Creates one descriptor from its checked structural positions and constraint spelling.
     #[expect(
         clippy::too_many_arguments,
-        reason = "an assembly operand retains each checked structural field explicitly"
+        reason = "the const constructor fills all nine descriptor fields, and the table try_new validates them"
     )]
     pub const fn new(
         kind: InlineAssemblyOperandKind,

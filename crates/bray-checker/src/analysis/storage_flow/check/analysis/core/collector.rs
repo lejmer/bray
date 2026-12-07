@@ -165,7 +165,7 @@ where
 {
     #[expect(
         clippy::too_many_arguments,
-        reason = "the collector borrows separately owned checker tables for one analysis"
+        reason = "the collector borrows the analysis tables it reads, which the domain hands to each block"
     )]
     pub(in crate::analysis::storage_flow) fn new(
         request: CheckerUnitView<'analysis, C>,

@@ -272,7 +272,10 @@ impl<'unit> Lowerer<'unit> {
         lowered
     }
 
-    #[expect(clippy::too_many_arguments, reason = "panic cleanup requires the complete transfer and cleanup context")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a panic exit carries its report, an optional catch block, and the scope depth and node it unwinds"
+    )]
     pub(in crate::lowering) fn finish_panic(
         &mut self,
         current: MirBlockId,
@@ -384,7 +387,7 @@ impl<'unit> Lowerer<'unit> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "cleanup finalization requires the complete transfer and cleanup context"
+        reason = "every exit kind ends here with its entry, destination, value, and the scope depth and node it leaves"
     )]
     fn finish_cleanup(
         &mut self,
@@ -491,7 +494,7 @@ impl<'unit> Lowerer<'unit> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "cleanup construction requires the resolved place and its checked context"
+        reason = "one access cleanup depends on phase and completion and threads the pending exit value through"
     )]
     pub(in crate::lowering) fn push_cleanup_place(
         &mut self,

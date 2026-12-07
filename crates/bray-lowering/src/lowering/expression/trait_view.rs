@@ -14,7 +14,7 @@ use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer}
 impl Lowerer<'_> {
     #[expect(
         clippy::too_many_arguments,
-        reason = "view lowering and selection keep the checked receiver, witness slots, staged inputs, and source context explicit"
+        reason = "a trait view needs the receiver borrow, its requirement, and the method and default slots"
     )]
     pub(in crate::lowering::expression) fn lower_trait_view(
         &mut self,
@@ -182,7 +182,7 @@ impl Lowerer<'_> {
     }
     #[expect(
         clippy::too_many_arguments,
-        reason = "view lowering and selection keep the checked receiver, witness slots, staged inputs, and source context explicit"
+        reason = "a slot lookup reads one witness slot of the view with its callable and pointer types"
     )]
     fn lower_trait_view_lookup(
         &mut self,
@@ -234,7 +234,7 @@ impl Lowerer<'_> {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "view lowering and selection keep the checked receiver, witness slots, staged inputs, and source context explicit"
+        reason = "a default member call needs the selection, member ordinal, result type, view, and staged arguments"
     )]
     pub(in crate::lowering) fn lower_trait_view_default_target(
         &mut self,
