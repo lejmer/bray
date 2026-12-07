@@ -36,10 +36,10 @@ pub(super) struct PreparedCall {
 
 pub(in crate::expression) struct PreparedExpressions {
     pub(super) calls: Vec<PreparedCall>,
-    pub(super) built_in_operators: Vec<PreparedBuiltInOperator>,
+    built_in_operators: Vec<PreparedBuiltInOperator>,
     pub(super) member_targets: BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
-    pub(super) deferred: BTreeSet<BoundExpressionId>,
-    pub(super) diagnostics: DiagnosticBag,
+    deferred: BTreeSet<BoundExpressionId>,
+    diagnostics: DiagnosticBag,
 }
 
 impl PreparedExpressions {
