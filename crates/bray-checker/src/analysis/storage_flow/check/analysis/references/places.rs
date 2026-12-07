@@ -2,9 +2,10 @@ use std::borrow::Cow;
 
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
-use crate::analysis::storage_flow::memory::{Place, ReachedAccess, Source, Target};
+use crate::analysis::storage_flow::memory::{Origin, Place, ReachedAccess, Source, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 use bray_bound_tree::{BoundExpressionId, StorageAddressValue};
+use bray_symbols::DependencySubjectRoot;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(in crate::analysis::storage_flow::check::analysis) fn captured_memory_operand<'entry>(
@@ -159,5 +160,85 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .filter_map(|plan| self.storage.access(plan.access())?.root().borrow_capability())
             .find(|capability| state.memory.has_borrow(*capability))
             .map(Source::Borrow)
+    }
+
+    pub(in crate::analysis::storage_flow::check::analysis) fn static_location(
+        &self,
+        subject: &bray_symbols::DependencySubject,
+    ) -> Option<Target> {
+        self.static_target(subject, false)
+    }
+
+    fn static_target(&self, subject: &bray_symbols::DependencySubject, owned_region: bool) -> Option<Target> {
+        let root = subject.subject_root();
+
+        if !root.is_static() {
+            return None;
+        }
+
+        let values = self.request.semantic_values();
+
+        let selection = if let DependencySubjectRoot::StaticInstance(id, _) = root {
+            Some(values.shared_static_reference(id))
+        } else {
+            None
+        };
+
+        let planned = selection.as_deref().and_then(|selection| self.storage.static_slot(selection));
+
+        let target = planned.map_or_else(
+            || Target {
+                previous: false,
+                origin: Origin::Static { root, selection, projections: [].into() },
+            },
+            |slot| Target::storage(Place::root(slot)),
+        );
+
+        if subject.projections().iter().any(|projection| {
+            *projection == bray_symbols::DependencyProjection::AddressTarget
+                || (*projection == bray_symbols::DependencyProjection::OwnedTarget && !owned_region)
+        }) {
+            return None;
+        }
+
+        let projections = crate::storage::storage_projections(self.request.semantic_values(), subject.projections())?;
+
+        Some(target.project(&projections))
+    }
+
+    pub(in crate::analysis::storage_flow::check::analysis) fn static_effect_targets(
+        &self,
+        subject: &bray_symbols::DependencySubject,
+        owned_region: bool,
+    ) -> Option<Vec<bray_bound_tree::StorageMutationTarget>> {
+        // The checked static owner names its backing region even when this
+        // body has no evaluated descriptor for the allocation.
+        let target = self.static_target(subject, owned_region)?;
+
+        if matches!(subject.subject_root(), DependencySubjectRoot::StaticInstance(..)) {
+            let target = if owned_region {
+                bray_bound_tree::StorageMutationTarget::bounded(target)
+            } else {
+                bray_bound_tree::StorageMutationTarget::location(target)
+            };
+
+            return Some(vec![target]);
+        }
+
+        let declaration = subject.subject_root().static_declaration(self.request.semantic_values())?;
+
+        let projections = target.projections().to_vec();
+
+        let selected = self
+            .storage
+            .static_slots(declaration)
+            .map(|slot| Target::storage(Place::root(slot)).project(&projections));
+
+        Some(
+            selected
+                .chain([target])
+                .map(bray_bound_tree::StorageMutationTarget::bounded)
+                .collect(),
+        )
     }
 }
