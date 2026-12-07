@@ -351,10 +351,11 @@ register_callback(
 - Do not compress unrelated statements together just to minimize vertical space.
 
 `cargo xtask style` formats Rust source with rustfmt, applies the blank-line fixes below and then runs every structural
-check. Use `cargo xtask style check` to run the same checks without changing files. Rustfmt follows the checked-in
-`rustfmt.toml` and covers the root and `fuzz` workspaces. It reaches only files that a crate target declares through
-`mod`, so standalone fixtures, sources loaded with `include!` or `include_str!`, and generated files marked
-`#[rustfmt::skip]` keep their own layout. Do not run `cargo fmt` by hand.
+check. Use `cargo xtask style check` to run the same checks without changing files. Warnings fail neither command. CI
+adds `--deny-warnings` to the check so that warnings fail it too. Rustfmt follows the checked-in `rustfmt.toml` and
+covers the root and `fuzz` workspaces. It reaches only files that a crate target declares through `mod`, so standalone
+fixtures, sources loaded with `include!` or `include_str!`, and generated files marked `#[rustfmt::skip]` keep their own
+layout. Do not run `cargo fmt` by hand.
 
 ### Mechanically enforced blank-line rules
 

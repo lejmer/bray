@@ -21,14 +21,15 @@ pub fn fix_workspace(root: &Path) -> Result<(), String> {
         eprintln!("fixed {fix_count} style violation(s)");
     }
 
-    validate_workspace(root, &paths)
+    validate_workspace(root, &paths).map(|_| ())
 }
 
-/// Validates every Rust source file under `root` without changing it.
+/// Validates every Rust source file under `root` without changing it and returns the number of
+/// warning-level diagnostics.
 ///
 /// Diagnostics are written to standard error. The operation fails when source discovery fails or
 /// validation produces any error-level diagnostic.
-pub fn check_workspace(root: &Path) -> Result<(), String> {
+pub fn check_workspace(root: &Path) -> Result<usize, String> {
     let paths = source::rust_source_paths(root)?;
 
     validate_workspace(root, &paths)
@@ -74,7 +75,7 @@ fn replace_source(path: &Path, contents: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<(), String> {
+fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<usize, String> {
     let failure_policy = failure::Policy::from_paths(paths)?;
 
     let results = paths
@@ -96,16 +97,22 @@ fn validate_workspace(root: &Path, paths: &[PathBuf]) -> Result<(), String> {
         .collect::<Vec<Result<Vec<(String, bool)>, String>>>();
 
     let mut error_count = 0;
+    let mut warning_count = 0;
 
     for result in results {
         for (message, is_error) in result? {
             eprintln!("{message}");
-            error_count += usize::from(is_error);
+
+            if is_error {
+                error_count += 1;
+            } else {
+                warning_count += 1;
+            }
         }
     }
 
     if error_count == 0 {
-        Ok(())
+        Ok(warning_count)
     } else {
         Err(format!("style validation failed with {error_count} error(s)"))
     }
