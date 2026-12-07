@@ -12,7 +12,10 @@ use bray_tooling::llvm_tool_path;
 use super::command::{CommandError, Package, PackageComponent, RuntimeArchiveKind};
 
 const PANIC_REPORT_SOURCE: &str = include_str!("../../../fixtures/runtime-panic-report.rs");
-const SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-smoke.rs");
+const SMOKE_SOURCE: &str = concat!(
+    include_str!("../../../fixtures/runtime-smoke-abi.rs"),
+    include_str!("../../../fixtures/runtime-smoke.rs"),
+);
 const SYNC_SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-sync-smoke.rs");
 const ALLOCATION_PROBE_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-allocation-probe.c"),
