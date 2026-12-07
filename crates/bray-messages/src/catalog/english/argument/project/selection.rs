@@ -110,7 +110,7 @@ pub(crate) fn format_english_project_selection_problem(
         Problem::ReusableBuildIdentityMismatch { product, part } => format!(
             "the retained test product {} has a mismatched {} identity",
             format_english_quoted_text(product.as_str()),
-            part.as_str().replace('_', " ")
+            format_english_reusable_build_identity_part(*part)
         ),
         Problem::TargetRequired => "this command requires an explicit target".to_owned(),
         Problem::InvalidTestFilter(value) => {
@@ -119,5 +119,21 @@ pub(crate) fn format_english_project_selection_problem(
                 format_english_quoted_text(value.bounded())
             )
         }
+    }
+}
+
+const fn format_english_reusable_build_identity_part(
+    part: bray_diagnostics::DiagnosticReusableBuildIdentityPart,
+) -> &'static str {
+    use bray_diagnostics::DiagnosticReusableBuildIdentityPart as Part;
+
+    match part {
+        Part::Inputs => "inputs",
+        Part::Compiler => "compiler",
+        Part::Toolchain => "toolchain",
+        Part::StandardLibrary => "standard library",
+        Part::Runtime => "runtime",
+        Part::CatalogProtocol => "catalog protocol",
+        Part::RunnerProtocol => "runner protocol",
     }
 }
