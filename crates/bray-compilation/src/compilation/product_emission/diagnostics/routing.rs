@@ -82,12 +82,8 @@ pub(super) fn product_emission_failure_diagnostics(
         ProductEmissionErrorKind::TestCatalogContent(_) => {
             emission_failure_diagnostics(DiagnosticEmissionFailure::TestCatalogCapacityExceeded, product, target)
         }
-        ProductEmissionErrorKind::InvalidCompilation => emission_failure_diagnostics(
-            // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
-            DiagnosticEmissionFailure::IncompleteProduct,
-            product,
-            target,
-        ),
+        // The compilation errors themselves explain this failure.
+        ProductEmissionErrorKind::InvalidCompilation => DiagnosticBag::new(),
         ProductEmissionErrorKind::Codegen(error) => codegen_failure_diagnostics(error, product, target),
         ProductEmissionErrorKind::MissingLinker => emission_failure_diagnostics(
             DiagnosticEmissionFailure::LinkPlan(DiagnosticEmissionLinkPlanFailure::MissingLinker),
@@ -113,7 +109,7 @@ mod tests {
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::product_emission_failure_diagnostics;
-    use crate::compilation::ProductEmissionErrorKind;
+    use crate::compilation::{ProductEmissionError, ProductEmissionErrorKind};
 
     #[test]
     fn request_routing_failures_preserve_both_selected_identities() {
@@ -154,5 +150,28 @@ mod tests {
         );
 
         assert_goal_state_diagnostic_kind(&target_mismatch, DiagnosticKind::EmissionTargetMismatch);
+    }
+
+    #[test]
+    fn invalid_compilation_keeps_the_compilation_errors_as_its_only_diagnostics() {
+        let package =
+            PackageIdentity::try_new("example.package").unwrap_or_else(|| panic!("package identity must be valid"));
+
+        let product = ProductIdentity::try_new(package, "application")
+            .unwrap_or_else(|| panic!("product identity must be valid"));
+
+        let target =
+            TargetIdentity::try_new("example-target").unwrap_or_else(|| panic!("target identity must be valid"));
+
+        let errors = bray_diagnostics::DiagnosticBag::single(bray_diagnostics::Diagnostic::new(
+            bray_diagnostics::DiagnosticId::new(0),
+            DiagnosticKind::CheckingCapacityExceeded,
+            bray_diagnostics::SeverityKind::Error,
+        ));
+
+        let error = ProductEmissionError::invalid_compilation(errors.clone(), &product, &target);
+
+        assert_eq!(error.kind(), &ProductEmissionErrorKind::InvalidCompilation);
+        assert_eq!(error.diagnostics(), &errors);
     }
 }

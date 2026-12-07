@@ -5,7 +5,8 @@ use crate::OutputSinkResolver;
 
 /// Final host validation performed after artifact preparation and before publication.
 pub trait PublicationValidator {
-    /// Returns exact diagnostics when the prepared product must not be published.
+    /// Returns exact diagnostics when the prepared product must not be published. A rejection must hold at least one
+    /// error diagnostic, because it is the only explanation of the failed product.
     fn validate(&self) -> Result<(), DiagnosticBag>;
 }
 

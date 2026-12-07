@@ -50,8 +50,6 @@ pub enum DiagnosticEmissionFailure {
     InvalidContribution(DiagnosticEmissionArtifact),
     Publication(DiagnosticEmissionArtifact),
     Linking,
-    // rust-style: broad-failure
-    IncompleteProduct,
 }
 
 /// Exact planning contract that rejected an emission request.
@@ -358,7 +356,6 @@ impl DiagnosticEmissionFailure {
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
             Self::Linking => "linking",
-            Self::IncompleteProduct => "incomplete_product",
         }
     }
 
@@ -378,7 +375,6 @@ impl DiagnosticEmissionFailure {
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
             Self::Linking => "linking",
-            Self::IncompleteProduct => "incomplete_product",
         }
     }
 }

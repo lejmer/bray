@@ -327,6 +327,12 @@ mod tests {
         let linker = linker(driver as Arc<dyn LinkerDriver>);
         let cancellation = CancellationToken::new();
 
+        let rejection = DiagnosticBag::single(Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::CheckingCapacityExceeded,
+            SeverityKind::Error,
+        ));
+
         let validate = || {
             let actual = bray_emitter::path_digest(runtime.path())
                 .unwrap_or_else(|error| panic!("changed test runtime identity must be readable: {error:?}"));
@@ -334,11 +340,7 @@ mod tests {
             if actual == expected {
                 Ok(())
             } else {
-                Err(DiagnosticBag::single(Diagnostic::new(
-                    DiagnosticId::new(0),
-                    DiagnosticKind::CheckingCapacityExceeded,
-                    SeverityKind::Error,
-                )))
+                Err(rejection.clone())
             }
         };
 
@@ -359,6 +361,7 @@ mod tests {
             EmissionStatus::Failed(EmissionFailure::IncompleteProduct)
         ));
 
+        assert_eq!(outcome.diagnostics(), &rejection);
         assert!(outcome.generation().is_none());
         assert!(!staging_path.exists());
 

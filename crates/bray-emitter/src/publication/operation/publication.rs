@@ -37,11 +37,7 @@ impl<'host> ArtifactPublisher<'host> {
         };
 
         if let Err(validation) = self.validate_publication() {
-            return EmissionOutcome::failed(
-                crate::EmissionFailure::IncompleteProduct,
-                publication_set(plan, []),
-                validation,
-            );
+            return EmissionOutcome::incomplete(publication_set(plan, []), validation);
         }
 
         self.publish_prepared(plan, prepared, diagnostics)
@@ -117,11 +113,7 @@ impl<'host> ArtifactPublisher<'host> {
         };
 
         if let Err(validation) = self.validate_publication() {
-            let outcome = EmissionOutcome::failed(
-                crate::EmissionFailure::IncompleteProduct,
-                publication_set(plan, []),
-                validation,
-            );
+            let outcome = EmissionOutcome::incomplete(publication_set(plan, []), validation);
 
             return merge_link_diagnostics(outcome, link_diagnostics);
         }

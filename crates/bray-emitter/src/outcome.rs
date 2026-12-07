@@ -47,7 +47,7 @@ impl EmissionOutcome {
         diagnostics: DiagnosticBag,
     ) -> Self {
         if diagnostics.has_errors() {
-            return Self::failed(EmissionFailure::IncompleteProduct, artifacts, diagnostics);
+            return Self::incomplete(artifacts, diagnostics);
         }
 
         Self {
@@ -68,6 +68,24 @@ impl EmissionOutcome {
 
         Self {
             status: EmissionStatus::Failed(failure),
+            artifacts,
+            generation: None,
+            diagnostics,
+        }
+    }
+
+    /// Creates a failed outcome for completed work that error diagnostics already explain. It adds no diagnostic of
+    /// its own, because the errors in the bag are the exact causes.
+    pub(crate) fn incomplete(artifacts: EmittedArtifactSet, diagnostics: DiagnosticBag) -> Self {
+        assert!(
+            diagnostics.has_errors(),
+            "incomplete product {:?} for {:?} has no error diagnostic to explain it: {diagnostics:?}",
+            artifacts.product(),
+            artifacts.target(),
+        );
+
+        Self {
+            status: EmissionStatus::Failed(EmissionFailure::IncompleteProduct),
             artifacts,
             generation: None,
             diagnostics,
@@ -109,7 +127,7 @@ impl EmissionOutcome {
         let merged = diagnostics.merged(&self.diagnostics);
 
         if matches!(self.status, EmissionStatus::Complete) && merged.has_errors() {
-            return Self::failed(EmissionFailure::IncompleteProduct, self.artifacts, merged);
+            return Self::incomplete(self.artifacts, merged);
         }
 
         self.diagnostics = merged;
@@ -143,7 +161,8 @@ fn diagnostics_explain_failure(failure: &EmissionFailure, diagnostics: &Diagnost
                         | DiagnosticKind::EmissionGenerationManifestInvalid
                 ),
                 EmissionFailure::Linking => is_linker_failure_diagnostic(diagnostic.kind()),
-                EmissionFailure::IncompleteProduct => diagnostic.kind() == DiagnosticKind::EmissionFailed,
+                // Every error explains an incomplete product, and `incomplete` asserts that one exists.
+                EmissionFailure::IncompleteProduct => true,
             }
     })
 }
@@ -190,8 +209,7 @@ fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedAr
         EmissionFailure::Publication(artifact) => DiagnosticEmissionFailure::Publication(diagnostic_artifact(artifact)),
         EmissionFailure::Linking => DiagnosticEmissionFailure::Linking,
         EmissionFailure::IncompleteProduct => {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
-            DiagnosticEmissionFailure::IncompleteProduct
+            unreachable!("an incomplete product always carries the error diagnostics that explain it")
         }
     };
 
@@ -270,11 +288,13 @@ mod tests {
             bray_diagnostics::SeverityKind::Error,
         ));
 
-        let outcome = EmissionOutcome::complete(artifacts, None, diagnostics);
+        let outcome = EmissionOutcome::complete(artifacts, None, diagnostics.clone());
 
         assert!(matches!(
             outcome.status(),
             EmissionStatus::Failed(EmissionFailure::IncompleteProduct)
         ));
+
+        assert_eq!(outcome.diagnostics(), &diagnostics);
     }
 }

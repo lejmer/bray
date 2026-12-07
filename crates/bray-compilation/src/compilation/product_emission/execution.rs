@@ -277,13 +277,7 @@ impl Compilation {
         let diagnostics = planning_diagnostics.merged(&codegen.diagnostics);
 
         if diagnostics.has_errors() {
-            return Err(ProductEmissionError::new(
-                // rust-style: allow(context-erasing-failure-conversion, reason = "the emission diagnostic bag retains the exact causes")
-                ProductEmissionErrorKind::InvalidCompilation,
-                diagnostics,
-                &product,
-                &target,
-            ));
+            return Err(ProductEmissionError::invalid_compilation(diagnostics, &product, &target));
         }
 
         let outcome = self

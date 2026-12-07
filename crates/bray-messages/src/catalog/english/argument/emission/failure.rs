@@ -42,7 +42,6 @@ pub(crate) fn format_english_emission_failure(failure: &bray_diagnostics::Diagno
             artifact.ordinal(),
         ),
         Failure::Linking => "native linking could not produce the requested artifacts".to_owned(),
-        Failure::IncompleteProduct => "completed work does not satisfy the product contract".to_owned(),
     }
 }
 
