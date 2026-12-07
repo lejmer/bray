@@ -14,6 +14,9 @@ pub enum StorageValueRetirement {
     Backing,
 }
 
+/// A storage target and the retirement a checked transition applies to it.
+pub type StorageTargetRetirement = (Target, StorageValueRetirement);
+
 impl StorageValueRetirement {
     /// Whether the target's stored descriptor belongs to the retired incarnation.
     pub fn contains(self, current: &Target, target: &Target) -> bool {

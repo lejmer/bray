@@ -220,10 +220,11 @@ impl Compilation {
             && capabilities.contains(&RuntimeCapability::CooperativeExecution);
 
         // The scheduler must offer every lane that a reachable task can select.
-        let lanes = capabilities
-            .contains(&RuntimeCapability::CooperativeExecution)
-            .then(|| reachable_lanes(reachability))
-            .unwrap_or_default();
+        let lanes = if capabilities.contains(&RuntimeCapability::CooperativeExecution) {
+            reachable_lanes(reachability)
+        } else {
+            Default::default()
+        };
 
         Ok(RuntimeRequirements::new(
             runtime.map(|runtime| runtime.identity().clone()),

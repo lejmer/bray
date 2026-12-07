@@ -14,9 +14,9 @@ const PERMISSION_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 /// Atomically renames one file or directory without replacing an existing destination.
 pub fn atomic_rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(windows)]
-    let (source, destination) = (windows_extended_path(source)?, windows_extended_path(destination)?);
+    let (source, destination) = (&windows_extended_path(source)?, &windows_extended_path(destination)?);
 
-    retry_permission_denied(|| renamore::rename_exclusive(&source, &destination))
+    retry_permission_denied(|| renamore::rename_exclusive(source, destination))
 }
 
 #[cfg(windows)]

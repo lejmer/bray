@@ -1670,7 +1670,7 @@ fn imported_scoped_exit_must_explicitly_transfer_trusted_authority() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &exit_contract,
+            exit_contract,
         );
     }
 }

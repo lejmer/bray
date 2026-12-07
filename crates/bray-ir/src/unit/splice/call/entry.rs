@@ -10,23 +10,36 @@ use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::TypeId;
 use std::collections::BTreeMap;
 
+/// How an inlined callee receives its call arguments.
+#[derive(Clone, Copy, Debug)]
+pub enum MirInlineParameters<'a> {
+    /// Arguments replace the callee's parameter reads directly.
+    ///
+    /// The caller supplies the scalar-body eligibility proof: parameter reads have no projections or
+    /// address uses, and the body has only ordinary scalar control flow.
+    Scalar,
+    /// Arguments are stored into the callee's parameter storage, which retains borrowed projections.
+    /// The callee's callable references are replaced by their concrete references.
+    Stored {
+        callables: &'a BTreeMap<crate::MirCallableReference, crate::MirCallableReference>,
+    },
+}
+
 /// Splices a checked synchronous callee into a direct call and its outcome continuations.
 ///
-/// The caller supplies the callee's concrete semantic types and callable references.
-/// Parameter storage retains borrowed projections. Explicit abnormal exits transfer reports into
+/// The caller supplies the callee's concrete semantic types. Explicit abnormal exits transfer reports into
 /// the original caller's failure edges, after the callee's own cleanup has completed.
-/// `scalar_parameters` requires the caller's scalar-body eligibility proof: parameter reads
-/// have no projections or address uses, and the body has only ordinary scalar control flow.
 pub fn inline_call(
     _capability: MirConstructionCapability,
     caller: &MirUnit,
     site: MirOperationId,
     callee: &MirUnit,
     concrete_types: &BTreeMap<TypeId, TypeId>,
-    concrete_callables: &BTreeMap<crate::MirCallableReference, crate::MirCallableReference>,
     caller_types: &BTreeMap<TypeId, TypeId>,
-    scalar_parameters: bool,
+    passing: MirInlineParameters<'_>,
 ) -> Result<Option<MirUnit>, MirCapacityError> {
+    let scalar_parameters = matches!(passing, MirInlineParameters::Scalar);
+
     let Some((call_block_id, call_block)) =
         caller.blocks_with_ids().find(|(_, block)| block.operations().contains(&site))
     else {
@@ -86,7 +99,9 @@ pub fn inline_call(
     let mut callee_ids = LocalIds::new(callee, concrete_types);
     let source = operation.source().clone();
 
-    callee_ids.callables = Some(concrete_callables);
+    if let MirInlineParameters::Stored { callables } = passing {
+        callee_ids.callables = Some(callables);
+    }
 
     copy_inline_layout(caller, &mut caller_ids, callee, &mut callee_ids, &mut builder)?;
 

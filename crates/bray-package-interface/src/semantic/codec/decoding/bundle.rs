@@ -682,7 +682,7 @@ mod tests {
 
             definitions[invalid_index] = InterfacePredicateDefinition::new(
                 PredicateSignatureTemplate::new(definition.signature().owner(), [], !is_trusted),
-                definition.state().clone(),
+                *definition.state(),
             );
 
             let invalid = base.clone().with_declarations(

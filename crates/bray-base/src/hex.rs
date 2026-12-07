@@ -24,8 +24,8 @@ pub fn decode_lowercase_hex<const BYTE_COUNT: usize>(text: &str) -> Option<[u8; 
 
     let mut bytes = [0_u8; BYTE_COUNT];
 
-    for (destination, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-        *destination = decode_hex_digit(pair[0])? << 4 | decode_hex_digit(pair[1])?;
+    for (destination, [high, low]) in bytes.iter_mut().zip(text.as_bytes().as_chunks::<2>().0) {
+        *destination = decode_hex_digit(*high)? << 4 | decode_hex_digit(*low)?;
     }
 
     Some(bytes)

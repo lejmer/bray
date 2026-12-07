@@ -20,6 +20,7 @@ unsafe extern "C" {
         limit: usize,
         output: &mut NativeSchedulerReference,
     ) -> u32;
+    #[cfg(test)]
     #[link_name = "bray_runtime_deadline_closure"]
     safe fn bray_runtime_deadline_closure_native(reference: &NativeSchedulerReference);
     #[link_name = "bray_runtime_scheduler_destruction"]
@@ -74,8 +75,10 @@ unsafe extern "C" {
     safe fn bray_runtime_scheduler_parking_withdrawal_native(reference: &NativeSchedulerReference, group: u32);
     #[link_name = "bray_runtime_scheduler_parking"]
     safe fn bray_runtime_scheduler_parking_native(reference: &NativeSchedulerReference, group: u32, milliseconds: u32);
+    #[cfg(test)]
     #[link_name = "bray_runtime_scheduler_slot_release"]
     safe fn bray_runtime_scheduler_slot_release_native(reference: &NativeSchedulerReference, registration: u64) -> u32;
+    #[cfg(test)]
     #[link_name = "bray_runtime_scheduler_slot_acquisition"]
     safe fn bray_runtime_scheduler_slot_acquisition_native(
         reference: &NativeSchedulerReference,
@@ -97,6 +100,7 @@ pub(super) fn bray_runtime_scheduler_creation(
     })
 }
 
+#[cfg(test)]
 pub(super) fn close_deadlines(reference: &NativeSchedulerReference) {
     crate::context::with_independent_execution_context(|| bray_runtime_deadline_closure_native(reference));
 }
@@ -193,12 +197,14 @@ pub(super) fn bray_runtime_scheduler_parking(reference: &NativeSchedulerReferenc
     })
 }
 
+#[cfg(test)]
 pub(super) fn bray_runtime_scheduler_slot_release(reference: &NativeSchedulerReference, registration: u64) -> u32 {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_slot_release_native(reference, registration)
     })
 }
 
+#[cfg(test)]
 pub(super) fn bray_runtime_scheduler_slot_acquisition(reference: &NativeSchedulerReference, registration: u64) -> u32 {
     crate::context::with_independent_execution_context(|| {
         bray_runtime_scheduler_slot_acquisition_native(reference, registration)

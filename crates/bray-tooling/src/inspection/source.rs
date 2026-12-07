@@ -24,7 +24,7 @@ pub(crate) fn render_source_inspection(
 
     match output_format {
         OutputFormat::Text => Ok(render_text_report(&report)),
-        OutputFormat::Json => render_pretty_json(&report).map_err(|error| SourceInspectionRenderError::Json(error)),
+        OutputFormat::Json => render_pretty_json(&report).map_err(SourceInspectionRenderError::Json),
     }
 }
 

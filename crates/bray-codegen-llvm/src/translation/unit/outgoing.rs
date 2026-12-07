@@ -210,11 +210,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let record = crate::mapping::incident::record_value(
             self.module,
             &self.builder,
-            identity,
-            source,
-            storage,
-            reporter,
-            destroy,
+            crate::mapping::incident::IncidentDescription {
+                identity,
+                source,
+                storage,
+                report: reporter,
+                destroy,
+            },
             self.types,
         )?;
 

@@ -697,7 +697,7 @@ mod tests {
     fn payload_projections_name_the_variant_that_declares_the_field() {
         use bray_symbols::{PackageIdentity, SymbolKind};
 
-        let package = PackageIdentity::try_new("example.payloads").unwrap();
+        let package = PackageIdentity::try_new("example.payloads").expect("fixture package is valid");
         let module = crate::test_support::module_key(package.clone(), "api");
         let union = crate::test_support::named_key(module, SymbolKind::Union, "Message");
         let text = crate::test_support::named_key(union.clone(), SymbolKind::UnionVariant, "Text");
@@ -706,12 +706,16 @@ mod tests {
 
         let surface = crate::test_support::identity_surface(
             package,
-            crate::InterfaceProductIdentity::try_new("library").unwrap(),
+            crate::InterfaceProductIdentity::try_new("library").expect("fixture product is valid"),
             [union, text.clone(), empty.clone(), body.clone()],
             [],
         );
 
-        let symbol = |key| crate::InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).unwrap());
+        let symbol = |key| {
+            crate::InterfaceSymbolReference::Local(
+                surface.symbol_by_external_key(key).expect("fixture symbol is exported"),
+            )
+        };
 
         for (variant, valid) in [(&text, true), (&empty, false)] {
             let projection = crate::InterfaceConstantProjection::UnionPayloadField {

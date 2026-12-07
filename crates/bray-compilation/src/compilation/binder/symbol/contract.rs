@@ -530,7 +530,7 @@ fn bind_callable_contracts(
         bray_symbols::TypeExpressionTemplate::Resolved(ty) => {
             let data = context.semantic_values.type_data(*ty);
 
-            match &*data {
+            match data {
                 TypeData::Callable(callable) => (
                     callable.execution(),
                     callable.trust(),

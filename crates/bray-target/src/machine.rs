@@ -129,8 +129,8 @@ impl TargetMachineProperties {
         stack_alignment_bytes: NonZeroU32,
     ) -> Option<Self> {
         if !pointer_width_bits.get().is_multiple_of(8)
-            || !pointer_alignment_bytes.get().is_power_of_two()
-            || !stack_alignment_bytes.get().is_power_of_two()
+            || !pointer_alignment_bytes.is_power_of_two()
+            || !stack_alignment_bytes.is_power_of_two()
         {
             return None;
         }

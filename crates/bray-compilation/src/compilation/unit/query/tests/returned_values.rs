@@ -392,7 +392,7 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
 
         let observed_fields = observed
             .iter()
-            .map(|path| path.projections[0].clone())
+            .map(|path| path.projections[0])
             .collect::<std::collections::BTreeSet<_>>();
 
         assert_eq!(

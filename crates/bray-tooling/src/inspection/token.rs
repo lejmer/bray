@@ -27,7 +27,7 @@ pub(crate) fn render_token_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(|error| TokenInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(TokenInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))

@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use bray_runtime_model::{ProtectedAsyncFrameId, ProtectedFrameStateId};
 
-use crate::context::{TaskOutput, current_task_output, current_task_start_site};
+use crate::context::current_task_start_site;
+#[cfg(test)]
+use crate::context::{TaskOutput, current_task_output};
 use crate::frame::terminalize_frame;
 use crate::root::is_propagated_cancellation;
 use crate::{
@@ -127,6 +129,7 @@ pub struct TaskControlBlock<T, F: ?Sized + ProtectedFrame<Output = T> = dyn Send
     frame: ProtectedAsyncFrameId,
     data: Mutex<TaskData<T, F>>,
     cancellation: CancellationContext,
+    #[cfg(test)]
     output: TaskOutput,
     resuming: AtomicBool,
 }
@@ -224,6 +227,7 @@ where
                 next_join_waiter: 0,
             }),
             cancellation,
+            #[cfg(test)]
             output: current_task_output(),
             resuming: AtomicBool::new(false),
         })
@@ -291,6 +295,7 @@ where
         &self.cancellation
     }
 
+    #[cfg(test)]
     pub(crate) const fn output_context(&self) -> &TaskOutput {
         &self.output
     }
@@ -455,6 +460,7 @@ where
             .map_err(|_| TaskObservationError::SynchronizationPoisoned)
     }
 
+    #[cfg(test)]
     pub(crate) fn resolve_runtime_failure(&self) -> Option<RuntimePanic> {
         let _resume =
             ResumeGuard::acquire(&self.resuming).expect("runtime failure resolution requires exclusive task execution");

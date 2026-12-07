@@ -263,14 +263,17 @@ fn nested_buffer_views_preserve_checked_storage_effects() {
         "inspect_replaced",
     ] {
         let key = source_function_body_key(&application, name);
-        let checked = application.lowered_unit(key.clone()).unwrap();
+
+        let checked = application
+            .lowered_unit(key.clone())
+            .expect("fixture callable must lower successfully");
 
         if checked.diagnostics().has_errors() {
             failures.push(format!("{name}: {checked:#?}"));
             continue;
         }
 
-        let flow = application.storage_flow(key).unwrap();
+        let flow = application.storage_flow(key).expect("checked callable storage flow");
 
         assert!(!flow.value().is_recovered());
 

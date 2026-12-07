@@ -252,11 +252,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
 
         assert!(!tokens.data.is_empty());
-        assert!(tokens.data.chunks_exact(5).any(|token| token[3] == 7));
-        assert!(tokens.data.chunks_exact(5).any(|token| token[3] == 8));
-        assert!(tokens.data.chunks_exact(5).any(|token| token[3] == 11));
-        assert!(tokens.data.chunks_exact(5).any(|token| token[3] == 13));
-        assert!(tokens.data.chunks_exact(5).any(|token| token[3] == 15));
+        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 7));
+        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 8));
+        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 11));
+        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 13));
+        assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 15));
     }
 
     #[test]
@@ -424,7 +424,7 @@ mod tests {
         let mut character = 0_u32;
         let mut tokens = Vec::new();
 
-        for token in data.chunks_exact(5) {
+        for token in data.as_chunks::<5>().0 {
             line = line.saturating_add(token[0]);
 
             character = if token[0] == 0 {

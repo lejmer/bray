@@ -757,8 +757,7 @@ mod tests {
             callee,
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeMap::new(),
-            true,
+            bray_ir::MirInlineParameters::Scalar,
         )
         .expect("MIR capacity")
         .expect("scalar call is eligible");
@@ -832,8 +831,7 @@ mod tests {
             callee.mir(),
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeMap::new(),
-            true,
+            bray_ir::MirInlineParameters::Scalar,
         )
         .expect("MIR capacity")
         .expect("scalar splice");
@@ -1263,8 +1261,7 @@ mod tests {
             imported.mir(),
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeMap::new(),
-            true,
+            bray_ir::MirInlineParameters::Scalar,
         )
         .expect("MIR capacity")
         .expect("scalar splice");

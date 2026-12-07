@@ -1521,7 +1521,10 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(index, _)| {
-                let operation = bray_bound_tree::AnalysisOperationId::new(call.unit(), u32::try_from(index).unwrap());
+                let operation = bray_bound_tree::AnalysisOperationId::new(
+                    call.unit(),
+                    u32::try_from(index).expect("fixture completion index fits u32"),
+                );
 
                 (
                     (operation, bray_bound_tree::StorageOutcomeRows::default()),

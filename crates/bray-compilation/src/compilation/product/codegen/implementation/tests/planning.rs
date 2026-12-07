@@ -307,7 +307,7 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             .expect("unrelated type must intern");
 
         let plan = |compilation: &crate::Compilation| {
-            development_native_plan(&compilation).unwrap_or_else(|error| panic!("native plan must prepare: {error:?}"))
+            development_native_plan(compilation).unwrap_or_else(|error| panic!("native plan must prepare: {error:?}"))
         };
 
         let first = plan(&first_compilation);

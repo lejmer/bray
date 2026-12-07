@@ -154,7 +154,7 @@ impl TargetAtomicRepresentationSupport {
         wait_notify: bool,
         cross_process: bool,
     ) -> Option<Self> {
-        if !required_alignment.get().is_power_of_two()
+        if !required_alignment.is_power_of_two()
             || ((!operations.any()) && (always_lock_free || wait_notify || cross_process))
             || (wait_notify && !operations.load_store())
         {

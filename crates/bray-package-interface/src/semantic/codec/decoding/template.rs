@@ -1044,7 +1044,7 @@ mod tests {
 
         let callable = symbol_reference(surface, SymbolKind::Function);
 
-        let implementation = symbol_reference(&surface, SymbolKind::InherentImplementation);
+        let implementation = symbol_reference(surface, SymbolKind::InherentImplementation);
 
         let mut nodes = vec![
             InterfaceCheckedTemplateNode::new(

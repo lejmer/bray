@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(
             failure,
             &DiagnosticProjectCommandFailure::CompilerOutputMissing {
-                product: bray_testing::diagnostic_name(&product),
+                product: bray_testing::diagnostic_name(product),
                 program: std::path::PathBuf::from("brayc"),
                 code,
             }

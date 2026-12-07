@@ -2396,7 +2396,7 @@ fn imported_generic_addresses_retain_authority_only_while_the_owner_lives() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 }
@@ -3231,7 +3231,7 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &operation,
+            operation,
         );
     }
 }
@@ -5566,7 +5566,9 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
-    let flow = provider.storage_flow(source_function_body_key(&provider, "put")).unwrap();
+    let flow = provider
+        .storage_flow(source_function_body_key(&provider, "put"))
+        .expect("put storage flow");
 
     assert!(
         !flow.value().is_recovered(),

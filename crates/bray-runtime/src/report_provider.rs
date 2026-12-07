@@ -7,6 +7,7 @@ use bray_runtime_abi::{NativePanicPrimary, NativePanicReport, NativeReportRecord
 // transfer only live, exclusively owned handles and keep the linked image resident.
 #[expect(unsafe_code, reason = "the linked Bray provider supplies the record ownership ABI")]
 unsafe extern "C" {
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_result_transfer(
         outcome: &mut bray_runtime_abi::NativeRunOutcome,
         destination: *mut u8,
@@ -20,11 +21,13 @@ unsafe extern "C" {
         reference: &bray_runtime_abi::NativeTaskReference,
         cause: u32,
     ) -> u32;
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_control_snapshot(
         reference: &bray_runtime_abi::NativeTaskReference,
         output: &mut bray_runtime_abi::NativeTaskSnapshot,
     ) -> bray_runtime_abi::NativeRuntimeStatus;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_control_dispatch(
         reference: &bray_runtime_abi::NativeTaskReference,
         services: &bray_runtime_abi::NativeTaskDispatchServices,
@@ -32,6 +35,7 @@ unsafe extern "C" {
         progress: &mut bray_runtime_abi::NativeFrameProgress,
         execution: &mut bray_runtime_abi::NativeActivationExecution,
     ) -> u32;
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_control_observation(
         reference: &bray_runtime_abi::NativeTaskReference,
         outcome: &mut bray_runtime_abi::NativeRunOutcome,
@@ -40,6 +44,7 @@ unsafe extern "C" {
         reference: &bray_runtime_abi::NativeTaskReference,
     ) -> bray_runtime_abi::NativeRuntimeStatus;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_control_wait(
         reference: &bray_runtime_abi::NativeTaskReference,
         parent: &bray_runtime_abi::NativeTaskReference,
@@ -49,6 +54,7 @@ unsafe extern "C" {
         reference: &bray_runtime_abi::NativeTaskReference,
         context: usize,
     );
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_task_control_composition(
         reference: &bray_runtime_abi::NativeTaskReference,
         token: &bray_runtime_abi::NativeInactiveFrame,
@@ -62,6 +68,7 @@ unsafe extern "C" {
     #[cfg(test)]
     pub(crate) safe fn bray_runtime_frame_completion_move(parent: *mut u8, outcome: &mut NativeRunOutcome);
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_activation_inspection(
         token: &bray_runtime_abi::NativeInactiveFrame,
         state: u32,
@@ -70,24 +77,30 @@ unsafe extern "C" {
         output: &mut bray_runtime_abi::NativeActivationExecution,
     ) -> u32;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_activation_header_layout(bytes: &mut usize, alignment: &mut usize);
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_activation_initialization(
         token: &bray_runtime_abi::NativeInactiveFrame,
         context: usize,
         outgoing: &mut NativeReportRecords,
     );
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_activation_publication(token: &bray_runtime_abi::NativeInactiveFrame) -> u32;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_cleanup_storage_admission(
         descriptor: &bray_runtime_abi::NativeCleanupStorageShape,
         destination: &mut bray_runtime_abi::NativeCleanupStorageLease,
     ) -> u32;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_cleanup_storage_activation(
         lease: &bray_runtime_abi::NativeCleanupStorageLease,
         descriptor: &bray_runtime_abi::NativeCleanupStorageShape,
     ) -> *mut u8;
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_cleanup_storage_release(
         lease: &mut bray_runtime_abi::NativeCleanupStorageLease,
     ) -> u32;
@@ -113,6 +126,7 @@ unsafe extern "C" {
         destination: &mut NativeReportRecords,
     );
 
+    #[cfg(test)]
     pub(crate) safe fn bray_runtime_report_sink_transfer(
         state: &mut crate::shutdown::CleanupReportState,
         records: &mut NativeReportRecords,

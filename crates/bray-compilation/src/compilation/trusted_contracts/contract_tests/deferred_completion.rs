@@ -59,7 +59,7 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &intervening,
+            intervening,
         );
     }
 }

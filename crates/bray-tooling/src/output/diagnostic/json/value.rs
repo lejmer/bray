@@ -117,14 +117,14 @@ pub(in crate::output::diagnostic::json) struct DiagnosticTypeJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     target: Option<Box<Self>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    callable: Option<DiagnosticCallableTypeJson>,
+    callable: Option<Box<DiagnosticCallableTypeJson>>,
 }
 
 #[derive(Serialize)]
 struct DiagnosticCallableTypeJson {
     parameters: Vec<DiagnosticCallableParameterJson>,
     variadic: bool,
-    result: Box<DiagnosticTypeJson>,
+    result: DiagnosticTypeJson,
     constness: &'static str,
     execution: &'static str,
     trust: &'static str,
@@ -220,7 +220,7 @@ impl DiagnosticTypeJson {
                     arguments: None,
                     borrow_kind: None,
                     target: None,
-                    callable: Some(DiagnosticCallableTypeJson {
+                    callable: Some(Box::new(DiagnosticCallableTypeJson {
                         parameters: parameters
                             .iter()
                             .map(|parameter| DiagnosticCallableParameterJson {
@@ -231,12 +231,12 @@ impl DiagnosticTypeJson {
                             })
                             .collect(),
                         variadic: *variadic,
-                        result: Box::new(Self::from_type(result)),
+                        result: Self::from_type(result),
                         constness: constness.as_str(),
                         execution: execution.as_str(),
                         trust: trust.as_str(),
                         abi: abi.as_str(),
-                    }),
+                    })),
                 };
             }
         };

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::{StorageEffect, StorageTarget, StorageValueRetirement};
+use crate::StorageEffect;
 
 type EffectOutcomes = bray_symbols::DependencyEffectOutcomes<StorageEffect>;
 
@@ -172,7 +172,7 @@ impl StorageDeferredTransition {
     }
 
     /// Applies the reached retirements to the frame's effects and cleanup duties.
-    pub fn retired(&self, retirements: &[(StorageTarget, StorageValueRetirement)]) -> Option<Self> {
+    pub fn retired(&self, retirements: &[crate::StorageTargetRetirement]) -> Option<Self> {
         let affected = |effect: &StorageEffect| {
             retirements
                 .iter()

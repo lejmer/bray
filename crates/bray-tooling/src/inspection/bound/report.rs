@@ -136,7 +136,7 @@ fn render_report(
 ) -> Result<InspectionOutput, BoundInspectionRenderError> {
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(|error| BoundInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(BoundInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))

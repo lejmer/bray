@@ -2,5 +2,5 @@ mod call;
 mod cleanup;
 mod mapping;
 
-pub use call::inline_call;
+pub use call::{MirInlineParameters, inline_call};
 pub use cleanup::append_cleanup_continuation;

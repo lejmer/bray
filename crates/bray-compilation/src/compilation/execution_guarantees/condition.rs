@@ -791,6 +791,23 @@ impl Compilation {
     }
 }
 
+/// Where a constant's condition is stored, and the place its unknown value is named after.
+struct ConstantPlace {
+    key: bray_checker::ExecutionPlace,
+    constant: bray_checker::ExecutionPlace,
+}
+
+/// The value of a resolved constant reference, with the target facts it read.
+fn evaluated(resolution: bray_checker::ConstantReferenceResolution) -> Option<bray_checker::EvaluatedConstantCall> {
+    match resolution {
+        bray_checker::ConstantReferenceResolution::Value(value) => {
+            Some(bray_checker::EvaluatedConstantCall::new(value, Default::default()))
+        }
+        bray_checker::ConstantReferenceResolution::Evaluated(value) => Some(value),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::test_support::compilation;
@@ -2324,8 +2341,8 @@ func other(pos x: u32) {{ let y = f(x); }}"
                 let span = label.span();
 
                 assert_eq!(
-                    &source
-                        [usize::try_from(span.start().bytes()).unwrap()..usize::try_from(span.end().bytes()).unwrap()],
+                    &source[usize::try_from(span.start().bytes()).expect("label start fits usize")
+                        ..usize::try_from(span.end().bytes()).expect("label end fits usize")],
                     format!("guarded({argument})")
                 );
             }
@@ -3253,25 +3270,8 @@ func other(pos x: u32) {{ let y = f(x); }}"
             bray_testing::assert_goal_state_diagnostic_outcome(
                 diagnostics,
                 (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
-                &condition,
+                condition,
             );
         }
-    }
-}
-
-/// Where a constant's condition is stored, and the place its unknown value is named after.
-struct ConstantPlace {
-    key: bray_checker::ExecutionPlace,
-    constant: bray_checker::ExecutionPlace,
-}
-
-/// The value of a resolved constant reference, with the target facts it read.
-fn evaluated(resolution: bray_checker::ConstantReferenceResolution) -> Option<bray_checker::EvaluatedConstantCall> {
-    match resolution {
-        bray_checker::ConstantReferenceResolution::Value(value) => {
-            Some(bray_checker::EvaluatedConstantCall::new(value, Default::default()))
-        }
-        bray_checker::ConstantReferenceResolution::Evaluated(value) => Some(value),
-        _ => None,
     }
 }

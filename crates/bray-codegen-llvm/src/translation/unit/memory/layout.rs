@@ -71,7 +71,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.translate_layout_components(operation, memory, offset, stride, layout.alignment().get(), false)
     }
 
-    #[expect(clippy::manual_checked_ops, reason = "LLVM IR emits runtime multiplication and addition overflow guards")]
     fn translate_layout_components(
         &mut self,
         operation: &MirOperation,

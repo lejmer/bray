@@ -230,6 +230,8 @@ macro_rules! test_token_list_syntax {
                 assert_eq!(list.kind(), $list_kind);
 
                 assert_eq!(list.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(13)));
+                assert_eq!(list.range(), TextRange::new(TextSize::ZERO, TextSize::new(13)));
+                assert_eq!(first.range(), TextRange::new(TextSize::ZERO, TextSize::new(5)));
 
                 assert_eq!(list.full_text(), "@test @target");
                 assert!(!list.is_recovered());

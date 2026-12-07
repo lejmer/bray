@@ -198,7 +198,7 @@ fn split_contributions_share_dependencies_but_other_modules_do_not() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_diagnostic_free(diagnostics, valid, &module);
+        bray_testing::assert_diagnostic_free(diagnostics, valid, module);
     }
 }
 
@@ -486,7 +486,7 @@ fn named_patterns_and_trait_projections_require_declared_namespaces() {
 
                 let diagnostics = consumer.check_diagnostics();
 
-                bray_testing::assert_diagnostic_free(diagnostics, declared, &source);
+                bray_testing::assert_diagnostic_free(diagnostics, declared, source);
 
                 if !declared {
                     assert!(

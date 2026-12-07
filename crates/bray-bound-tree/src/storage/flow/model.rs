@@ -425,11 +425,11 @@ pub struct StorageFlow {
     >,
     pub(super) capture_retirements: std::collections::BTreeMap<
         (crate::StorageMutation, crate::StorageValueBoundary),
-        Arc<[(crate::StorageTarget, crate::StorageValueRetirement)]>,
+        Arc<[crate::StorageTargetRetirement]>,
     >,
     pub(super) operation_retirements: std::collections::BTreeMap<
         (AnalysisOperationId, crate::StorageValueBoundary),
-        super::capture::OperationOutcomes<Vec<(crate::StorageTarget, crate::StorageValueRetirement)>>,
+        super::capture::OperationOutcomes<Vec<crate::StorageTargetRetirement>>,
     >,
     input_observation_scopes: std::collections::BTreeMap<crate::BoundExecutionSite, crate::StorageMutationScope>,
     pub(super) input_captures: std::collections::BTreeMap<
