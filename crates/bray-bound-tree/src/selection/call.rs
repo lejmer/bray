@@ -156,6 +156,10 @@ impl SelectedCall {
     }
 
     /// Creates a complete callable selection.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the constructor takes exactly the required fields of the selection record, and builder methods set the optional ones"
+    )]
     pub fn new(
         resolution: BoundResolvedCall,
         callable_type: bray_symbols::TypeId,

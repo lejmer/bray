@@ -68,7 +68,7 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &body);
+        bray_testing::assert_error_free(diagnostics, valid, body);
 
         if !valid {
             let site = if body.contains("observe(&fake)") {
@@ -462,7 +462,7 @@ fn ordinary_producer_requirements_guard_trusted_guarantees() {
         assert!(!diagnostics.has_errors(), "{value}: {diagnostics:?}");
 
         let caller = source_function_body_key(&compilation, "caller");
-        let flow = compilation.storage_flow(caller).unwrap();
+        let flow = compilation.storage_flow(caller).expect("caller storage flow");
 
         assert_eq!(flow.value().dependencies().normal_completion(), completes, "{value}");
     }

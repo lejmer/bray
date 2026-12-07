@@ -68,7 +68,7 @@ where
     let never = NamedTypeSymbolId::Struct(never);
 
     Ok(!matches!(
-        &*result,
+        result,
         TypeData::Named { definition, .. } if *definition == unit || *definition == never
     ))
 }

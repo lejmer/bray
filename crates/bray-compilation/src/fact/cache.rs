@@ -837,12 +837,12 @@ mod tests {
 
             let parent_request = scope.spawn(move || {
                 parent
-                    .get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, move || {
+                    .get_or_compute(runtime, CompilationFactKey::DeclarationTable, cancellation, move || {
                         running.send(()).expect("running query notification");
                         request.recv().expect("external dependency request");
 
                         dependency
-                            .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(42_u32))
+                            .get_or_compute(runtime, CompilationFactKey::SyntaxTree, cancellation, || Ok(42_u32))
                             .copied()
                     })
                     .copied()
@@ -851,10 +851,10 @@ mod tests {
             started.recv().expect("parent holds the only worker");
 
             let value = dependency.get_or_compute_requested_with_cycle_key_and_priority(
-                &runtime,
+                runtime,
                 CompilationFactKey::SyntaxTree,
                 CompilationFactKey::SyntaxTree,
-                &cancellation,
+                cancellation,
                 || {
                     requested.send(()).expect("external request notification");
 

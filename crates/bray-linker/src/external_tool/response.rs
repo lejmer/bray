@@ -182,8 +182,10 @@ mod tests {
 
         let decoded = String::from_utf16(
             &encoded[2..]
-                .chunks_exact(2)
-                .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|bytes| u16::from_le_bytes(*bytes))
                 .collect::<Vec<_>>(),
         )
         .unwrap_or_else(|error| panic!("test response must decode: {error:?}"));

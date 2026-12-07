@@ -286,8 +286,10 @@ mod tests {
 
         // Swap the two encoded effect words of the outcome so the wire holds them out of order.
         let words = bytes
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().expect("word")))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| u32::from_le_bytes(*word))
             .collect::<Vec<_>>();
 
         let first = words

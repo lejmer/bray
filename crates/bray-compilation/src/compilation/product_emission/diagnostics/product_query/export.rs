@@ -67,7 +67,7 @@ fn push_invalid_compilation_cause(
 
     match cause {
         Cause::Capacity { field, actual } => {
-            fields.push(key_field("capacity_field", *field));
+            fields.push(key_field("capacity_field", field));
 
             fields.push(DiagnosticFailureField::new(
                 "capacity_actual",

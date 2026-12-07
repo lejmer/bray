@@ -83,10 +83,10 @@ impl Compilation {
         let semantics = self.expression_semantics_with_cancellation(key.unit().clone(), cancellation)?;
 
         let selected = semantics.result().value().selections().entries().iter().find_map(|entry| {
-            if entry.expression() == key.expression() {
-                if let bray_bound_tree::SemanticSelection::Iteration(selection) = entry.selection() {
-                    return Some(selection.clone());
-                }
+            if entry.expression() == key.expression()
+                && let bray_bound_tree::SemanticSelection::Iteration(selection) = entry.selection()
+            {
+                return Some(selection.clone());
             }
 
             None

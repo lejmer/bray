@@ -102,11 +102,12 @@ impl NativeCallback {
         RootCancellationHandle::new(owner.cancellation().clone())
     }
 
-    pub(crate) fn admit(
-        cancellation: CancellationContext,
-        output: crate::context::TaskOutput,
-    ) -> Result<Self, NativeRuntimeStatus> {
-        Self::insert(Resources::SourceTask { wake: TaskWakeHandle::native(cancellation), output })
+    /// Admits a Source task that writes to the run output active at admission.
+    pub(crate) fn admit(cancellation: CancellationContext) -> Result<Self, NativeRuntimeStatus> {
+        Self::insert(Resources::SourceTask {
+            wake: TaskWakeHandle::native(cancellation),
+            output: crate::context::current_task_output(),
+        })
     }
 
     pub(crate) fn task(cancellation: CancellationContext, wake: TaskWakeHandle) -> Result<Self, NativeRuntimeStatus> {
@@ -278,13 +279,11 @@ fn release(context: usize) {
             return;
         }
 
-        let removed = if binding.native_owner {
+        if binding.native_owner {
             None
         } else {
             callbacks.remove(&context)
-        };
-
-        removed
+        }
     };
 
     drop(removed);

@@ -99,7 +99,7 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
         "#
         ));
 
-        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, &body);
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, body);
     }
 }
 
@@ -243,7 +243,7 @@ fn terminating_branches_do_not_invalidate_authority_on_returning_paths() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             compilation.check_diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &helper,
+            helper,
         );
     }
 }

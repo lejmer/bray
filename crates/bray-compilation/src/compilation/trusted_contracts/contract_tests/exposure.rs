@@ -299,7 +299,7 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &body);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, body);
     }
 }
 
@@ -427,7 +427,7 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
             .execution_properties(source_function_body_key(&application, "caller"))
             .expect("fixture callable must resolve its execution properties");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &effect);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, effect);
     }
 }
 
@@ -475,7 +475,7 @@ fn opaque_returned_borrows_revoke_possible_inputs_but_not_unpassed_owners() {
 
         let checked = crate::test_support::source_function_lowering(&application, "caller");
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &observed);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, observed);
     }
 }
 
@@ -677,7 +677,7 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
     ] {
         let checked = crate::test_support::source_function_lowering(&application, name);
 
-        bray_testing::assert_error_free(checked.diagnostics(), valid, &name);
+        bray_testing::assert_error_free(checked.diagnostics(), valid, name);
 
         if !valid {
             assert!(

@@ -273,7 +273,7 @@ fn borrowed_trait_view_preserves_imported_generic_witness_and_slot_order() {
         let compilation =
             crate::Compilation::load_with_codegen(request, codegen).expect("imported view consumer must load");
 
-        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &promise);
+        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, promise);
 
         if !valid {
             bray_testing::assert_goal_state_diagnostic_kind(

@@ -87,7 +87,7 @@ fn equal_const_results_retain_independent_owner_authority() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             body.diagnostics(),
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &observed,
+            observed,
         );
     }
 }

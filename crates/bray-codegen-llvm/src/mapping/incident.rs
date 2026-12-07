@@ -281,21 +281,37 @@ pub(crate) fn declare_destroyer<'context>(
     Ok(callback)
 }
 
+/// The values that describe one cleanup incident in its native record.
+pub(crate) struct IncidentDescription<'context> {
+    /// Type identity of the reported error.
+    pub(crate) identity: [u8; 32],
+    /// Native source anchor of the operation that raised the incident.
+    pub(crate) source: StructValue<'context>,
+    /// Claimed cleanup storage: its lease and the payload address inside it.
+    pub(crate) storage: (StructValue<'context>, PointerValue<'context>),
+    /// Reports the payload.
+    pub(crate) report: FunctionValue<'context>,
+    /// Destroys the payload.
+    pub(crate) destroy: FunctionValue<'context>,
+}
+
 pub(crate) fn record_value<'context>(
     module: &Module<'context>,
     builder: &Builder<'context>,
-    identity: [u8; 32],
-    source: StructValue<'context>,
-    storage: (StructValue<'context>, PointerValue<'context>),
-    report: FunctionValue<'context>,
-    destroy: FunctionValue<'context>,
+    description: IncidentDescription<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<StructValue<'context>, CodegenFailure> {
     let context = types.context();
     let usize = crate::native::pointer_integer_type(context, types.target());
     let pointer = context.ptr_type(AddressSpace::default());
 
-    let (backing, payload) = storage;
+    let IncidentDescription {
+        identity,
+        source,
+        storage: (backing, payload),
+        report,
+        destroy,
+    } = description;
 
     let address = builder
         .build_ptr_to_int(payload, usize, "incident.address")

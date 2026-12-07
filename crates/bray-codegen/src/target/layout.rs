@@ -27,7 +27,7 @@ impl TargetScalarLayout {
         size_bytes: NonZeroU16,
         alignment_bytes: NonZeroU16,
     ) -> Result<Self, TargetScalarLayoutBuildError> {
-        if !alignment_bytes.get().is_power_of_two() {
+        if !alignment_bytes.is_power_of_two() {
             return Err(TargetScalarLayoutBuildError::InvalidAlignment);
         }
 

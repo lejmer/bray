@@ -195,7 +195,7 @@ mod tests {
             crate::InterfaceDependencyContract::new([]).with_synchronous_cleanup([
                 DependencyRequirement::DefaultCleanup {
                     provider: provider.clone(),
-                    substitution: substitution,
+                    substitution,
                     contextual_self: None,
                 },
             ]),

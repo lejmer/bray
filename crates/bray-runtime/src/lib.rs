@@ -2,6 +2,7 @@
 
 #![deny(unsafe_code)]
 
+#[cfg(test)]
 mod backing;
 mod bootstrap;
 mod cancellation;

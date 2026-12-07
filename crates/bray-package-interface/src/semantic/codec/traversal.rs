@@ -494,8 +494,10 @@ mod tests {
 
         encoder
             .bytes()
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().expect("a word")))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| u32::from_le_bytes(*word))
             .collect()
     }
 

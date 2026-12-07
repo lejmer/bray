@@ -9,11 +9,11 @@ rust-version.workspace = true
 crate-type = ["staticlib"]
 
 [features]
-callback = []
+callback = ["dep:bray-runtime", "dep:bray-runtime-abi"]
 cancellation = []
-event = []
-host = []
-scheduler = []
+event = ["dep:bray-runtime", "dep:bray-runtime-abi"]
+host = ["dep:bray-runtime", "dep:bray-runtime-abi"]
+scheduler = ["dep:bray-runtime", "dep:bray-runtime-abi"]
 test-host = [
     "callback",
     "cancellation",
@@ -35,8 +35,8 @@ bray-platform = {
     default-features = false,
 }
 bray-platform-abi-support = { path = "../bray-platform-abi-support", optional = true }
-bray-runtime = { path = "../bray-runtime", default-features = false }
-bray-runtime-abi = { path = "../bray-runtime-abi" }
+bray-runtime = { path = "../bray-runtime", default-features = false, optional = true }
+bray-runtime-abi = { path = "../bray-runtime-abi", optional = true }
 bray-source = { path = "../bray-source", optional = true }
 bray-test-protocol = { path = "../bray-test-protocol", optional = true }
 

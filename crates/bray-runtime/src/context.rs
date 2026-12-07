@@ -24,12 +24,12 @@ thread_local! {
 }
 
 /// Establishes the TLS storage that native attachment retirement borrows.
+#[cfg(feature = "test-output")]
 pub(crate) fn initialize_thread_context() {
     CURRENT_CONTEXT.with(|_| {});
     CURRENT_RUN_CANCELLATION.with(|_| {});
     NATIVE_THREAD_CANCELLATION.with(|_| {});
 
-    #[cfg(feature = "test-output")]
     let _ = current_task_output();
 }
 
@@ -55,6 +55,7 @@ pub struct TaskExecutionContext {
 
 #[derive(Clone, Debug)]
 enum TaskOwner {
+    #[cfg(test)]
     Scheduled {
         task: TaskId,
         cancellation: CancellationContext,
@@ -66,6 +67,7 @@ enum TaskOwner {
 
 impl TaskExecutionContext {
     /// Creates the context for one task resume.
+    #[cfg(test)]
     pub(crate) fn new(
         task: TaskId,
         state: ProtectedFrameStateId,
@@ -97,6 +99,7 @@ impl TaskExecutionContext {
         Self { owner: TaskOwner::Source(owner), state, lane }
     }
 
+    #[cfg(test)]
     pub(crate) fn native_owner(&self) -> Option<&std::sync::Arc<crate::event::Resources>> {
         match &self.owner {
             TaskOwner::Source(owner) => Some(owner),
@@ -107,6 +110,7 @@ impl TaskExecutionContext {
     /// Returns the currently executing task identity.
     pub fn task(&self) -> TaskId {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { task, .. } => *task,
             TaskOwner::Source(owner) => TaskId::from_bray_handle(owner.reference().task()),
         }
@@ -120,6 +124,7 @@ impl TaskExecutionContext {
     /// Returns this task's structured cancellation context.
     pub fn cancellation(&self) -> &CancellationContext {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { cancellation, .. } => cancellation,
             TaskOwner::Source(owner) => owner.cancellation(),
         }
@@ -133,6 +138,7 @@ impl TaskExecutionContext {
     /// Returns authority to wake the current suspended continuation.
     pub fn wake_handle(&self) -> &TaskWakeHandle {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { wake, .. } => wake,
             TaskOwner::Source(owner) => owner.wake(),
         }
@@ -140,6 +146,7 @@ impl TaskExecutionContext {
 
     fn output(&self) -> &TaskOutput {
         match &self.owner {
+            #[cfg(test)]
             TaskOwner::Scheduled { output, .. } => output,
             TaskOwner::Source(owner) => owner.output(),
         }
@@ -161,6 +168,7 @@ pub(crate) fn current_task_start_site() -> Option<TaskStartSite> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn current_task_execution_lane() -> Option<ExecutionLane> {
     CURRENT_CONTEXT.with(|cell| {
         let context = &*cell.borrow();
@@ -169,6 +177,7 @@ pub(crate) fn current_task_execution_lane() -> Option<ExecutionLane> {
     })
 }
 
+#[cfg(test)]
 pub(crate) fn with_task_frame_execution<T>(
     execution: &crate::FrameExecutionState,
     lane: ExecutionLane,
@@ -324,6 +333,7 @@ struct ContextGuard {
     cancellation: Option<CancellationContext>,
 }
 
+#[cfg(test)]
 struct TaskContextGuard(Option<TaskExecutionContext>);
 
 impl Drop for ContextGuard {
@@ -337,6 +347,7 @@ impl Drop for ContextGuard {
     }
 }
 
+#[cfg(test)]
 impl Drop for TaskContextGuard {
     fn drop(&mut self) {
         CURRENT_CONTEXT.with(|cell| drop(cell.replace(self.0.take())));

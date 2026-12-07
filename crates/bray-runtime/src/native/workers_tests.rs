@@ -528,7 +528,7 @@ fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
             // A fault and stale wake cannot resume a finalizer's unready wait.
             for _ in 0..4 {
                 assert!(export::bray_runtime_wake(task).is_success());
-                _ = wait_for_registration(task, mode, usize::from(mode != 4));
+                wait_for_registration(task, mode, usize::from(mode != 4));
             }
 
             wait_for_registration(task, mode, usize::from(mode != 4));
@@ -767,10 +767,10 @@ fn exact_thread_tasks_keep_their_worker_until_resolution() {
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
     let child = loop {
-        if let Some(child) = NativeTaskHandle::new(CHILD.load(Ordering::Acquire)) {
-            if fixtures::poll(&fixtures::task(child)).state() == NativeRunState::COMPLETED {
-                break child;
-            }
+        if let Some(child) = NativeTaskHandle::new(CHILD.load(Ordering::Acquire))
+            && fixtures::poll(&fixtures::task(child)).state() == NativeRunState::COMPLETED
+        {
+            break child;
         }
 
         assert!(

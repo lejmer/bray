@@ -651,7 +651,7 @@ fn relational_slice_bounds_use_live_count_facts_in_source_and_imports() {
 
         let diagnostics = provider.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &mutation);
+        bray_testing::assert_error_free(diagnostics, valid, mutation);
 
         if valid {
             let consumer = execution_consumer(
@@ -718,7 +718,7 @@ fn integer_precondition_proofs_use_current_entry_values() {
 
         let diagnostics = provider.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &mutation);
+        bray_testing::assert_error_free(diagnostics, valid, mutation);
 
         if valid {
             let consumer = execution_consumer(&provider, FORWARD_NARROWED_BOUND_CONSUMER);
@@ -876,7 +876,7 @@ fn imported_product_static_access_preserves_total_execution() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingExecutionGuaranteeNotProven),
-            &duration,
+            duration,
         );
     }
 }
@@ -1108,7 +1108,7 @@ fn imported_execution_domains_require_live_authority_and_ordinary_conditions() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, body);
     }
 }
 
@@ -1944,7 +1944,7 @@ fn imported_trusted_contracts_preserve_requirements_and_live_witnesses() {
             ),
         );
 
-        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, body);
     }
 }
 
@@ -2288,7 +2288,7 @@ fn imported_union_variant_contracts_preserve_checked_tags() {
 
         let consumer = execution_consumer(&provider, &source);
 
-        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, body);
 
         if valid {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "relay");
@@ -2377,7 +2377,7 @@ fn imported_static_owner_retains_initializer_authority() {
         let source = format!("module app; using example.package.api; func root() {{ {body} }}");
         let consumer = execution_consumer(&provider, &source);
 
-        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, &body);
+        bray_testing::assert_error_free(consumer.check_diagnostics(), valid, body);
     }
 }
 
@@ -2774,7 +2774,7 @@ fn guarded_callable_types_preserve_generic_inputs_across_interfaces() {
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let original = export(&provider);
-    let artifact = encode_package_interface(&original).expect("guarded callable interface encodes");
+    let artifact = encode_package_interface(original).expect("guarded callable interface encodes");
 
     let validated = ValidatedPackageInterface::try_new(
         artifact.bytes(),
@@ -3240,7 +3240,7 @@ fn imported_address_retirement_preserves_independent_returned_guarantees() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &after,
+            after,
         );
     }
 }
@@ -3340,7 +3340,7 @@ fn imported_input_and_sibling_address_guarantees_keep_their_storage_bounds() {
         bray_testing::assert_goal_state_diagnostic_outcome(
             diagnostics,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            &body,
+            body,
         );
     }
 
@@ -3419,7 +3419,7 @@ fn imported_address_store_keeps_destination_initialization_independent_of_the_po
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_error_free(diagnostics, valid, &after);
+        bray_testing::assert_error_free(diagnostics, valid, after);
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "caller");

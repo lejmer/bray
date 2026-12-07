@@ -201,10 +201,16 @@ pub struct BoundCallDependencyContracts {
     deferred_effects: Option<bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect>>,
     deferred_callee: Option<Arc<bray_symbols::CapturedCallable>>,
     deferred_completion: bool,
-    deferred_cleanup: Option<(
-        Arc<[bray_symbols::DependencyStorageEffect]>,
-        Arc<[bray_symbols::DependencyStorageEffect]>,
-    )>,
+    deferred_cleanup: Option<DeferredCleanup>,
+}
+
+/// Cleanup contracts retained by a lazy invocation.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct DeferredCleanup {
+    /// Cleanup for values captured by the invocation.
+    captures: Arc<[bray_symbols::DependencyStorageEffect]>,
+    /// Additional cleanup when the completion result is discarded.
+    result: Arc<[bray_symbols::DependencyStorageEffect]>,
 }
 
 impl BoundCallDependencyContracts {
@@ -325,22 +331,22 @@ impl BoundCallDependencyContracts {
         captures: impl IntoIterator<Item = bray_symbols::DependencyStorageEffect>,
         result: impl IntoIterator<Item = bray_symbols::DependencyStorageEffect>,
     ) -> Self {
-        self.deferred_cleanup = Some((
-            bray_symbols::DependencyStorageEffect::normalize(captures),
-            bray_symbols::DependencyStorageEffect::normalize(result),
-        ));
+        self.deferred_cleanup = Some(DeferredCleanup {
+            captures: bray_symbols::DependencyStorageEffect::normalize(captures),
+            result: bray_symbols::DependencyStorageEffect::normalize(result),
+        });
 
         self
     }
 
     /// Cleanup that can execute for values captured by this lazy invocation.
     pub fn deferred_capture_cleanup(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_cleanup.as_ref().map(|(captures, _)| captures.as_ref())
+        self.deferred_cleanup.as_ref().map(|cleanup| cleanup.captures.as_ref())
     }
 
     /// Additional cleanup when this lazy invocation's completion result is discarded.
     pub fn deferred_result_cleanup(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_cleanup.as_ref().map(|(_, result)| result.as_ref())
+        self.deferred_cleanup.as_ref().map(|cleanup| cleanup.result.as_ref())
     }
 
     /// Whether driving this invocation can return normally.

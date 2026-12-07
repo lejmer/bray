@@ -138,7 +138,7 @@ impl Compilation {
                     .as_ref()
                     .is_some_and(|body| body.template.behavior().execution().constant_eligible())
             } else {
-                self.unit_requires_constant_evaluation(&key, cancellation)?
+                self.unit_requires_constant_evaluation(key, cancellation)?
             };
 
             eligible.then_some(observations)

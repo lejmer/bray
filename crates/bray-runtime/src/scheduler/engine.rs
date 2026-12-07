@@ -136,6 +136,7 @@ impl Scheduler {
         // cannot be prepared. No frame or callback has transferred yet.
         let owner = TaskRegistration {
             task,
+            #[cfg(test)]
             origin,
             registration,
             scheduler: Arc::downgrade(&self.data),
@@ -239,6 +240,7 @@ impl Drop for SchedulerData {
 #[derive(Debug)]
 pub struct TaskRegistration {
     pub(super) task: TaskId,
+    #[cfg(test)]
     pub(super) origin: RuntimeThreadId,
     pub(super) registration: u64,
     pub(super) scheduler: Weak<SchedulerData>,
@@ -278,6 +280,7 @@ impl TaskRegistration {
         Ok(native::from_native(observation.lane))
     }
 
+    #[cfg(test)]
     pub(crate) fn execution_lane(&self, execution: &FrameExecutionState) -> Result<ExecutionLane, SchedulerError> {
         let scheduler = self.scheduler.upgrade().ok_or(SchedulerError::UnknownTask(self.task))?;
 

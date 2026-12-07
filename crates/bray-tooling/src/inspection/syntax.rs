@@ -27,7 +27,7 @@ pub(crate) fn render_syntax_inspection(
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(|error| SyntaxInspectionRenderError::Json(error))?,
+        OutputFormat::Json => render_pretty_json(&report).map_err(SyntaxInspectionRenderError::Json)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))

@@ -162,7 +162,7 @@ impl TargetScalarSupport {
 
     /// Returns a copy with one scalar alignment when it is a power of two.
     pub const fn try_with_alignment(mut self, kind: TargetScalarKind, alignment: NonZeroU64) -> Option<Self> {
-        if !alignment.get().is_power_of_two() {
+        if !alignment.is_power_of_two() {
             return None;
         }
 

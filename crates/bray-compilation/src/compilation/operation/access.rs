@@ -479,10 +479,6 @@ impl Compilation {
         Ok(Some(target))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "member substitution combines the surface origin and inherited receiver arguments"
-    )]
     fn member_substitution(
         &self,
         binding_context: &CompilationBindingContext<'_>,
@@ -868,7 +864,7 @@ impl Compilation {
             unit.view(),
             expression.into(),
             trait_definition.into(),
-            member.into(),
+            member,
             diagnostics,
         )
         .map_err(binding_query_error)?

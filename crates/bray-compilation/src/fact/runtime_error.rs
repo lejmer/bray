@@ -45,6 +45,10 @@ impl From<FactRuntimeFailure> for FactRuntimeError {
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[expect(
+    clippy::enum_variant_names,
+    reason = "each variant names the capacity that ran out, so the shared postfix is the failure itself"
+)]
 pub(crate) enum FactRuntimeFailure {
     CapacityExhausted {
         resource: CapacityResource,
