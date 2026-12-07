@@ -240,10 +240,8 @@ impl Compilation {
                                 )?)
                             };
 
-                            subjects.push(bray_checker::TrustedWitnessSubject {
-                                condition: guarantee.clone(),
-                                subject,
-                            });
+                            subjects
+                                .push(bray_checker::TrustedWitnessSubject { condition: guarantee.clone(), subject });
                         }
                     }
                 }
