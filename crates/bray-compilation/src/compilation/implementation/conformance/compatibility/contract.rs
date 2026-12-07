@@ -2,12 +2,13 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallableContractsQuery, CallablePhaseBehavior, CallableSignatureQuery,
-    CallableSymbolId, GenericSubstitutionId, SymbolQueryRequest, TraitApplicationId,
+    CallableSymbolId, GenericSubstitutionId, SymbolQueryRequest,
 };
 
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::binder::binding_query_error;
 use crate::fact::FactQueryError;
 
+use super::check::CompatibilityContext;
 use super::check::resolve_query;
 use super::constraint::substitute_requirement_trait_application;
 use super::mismatch::{
@@ -18,20 +19,15 @@ use super::types::{
     dependency_contracts_are_compatible, phase_dependencies_are_compatible, substitute_requirement_type,
 };
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "callable conformance retains subject, trait application, substitution, requirement and fulfillment identities"
-)]
 pub(super) fn callable_contract_mismatch(
-    values: &bray_symbols::SemanticValueStore,
-    subject: bray_symbols::TypeId,
-    binding_context: &CompilationBindingContext<'_>,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: CallableSymbolId,
     fulfillment: CallableSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
+    let binding_context = context.binding_context;
+
     let signature = resolve_query!(binding_context, diagnostics, CallableSignatureQuery, requirement);
 
     let input_count = signature.value().parameters().len() + usize::from(signature.value().receiver().is_some());
@@ -41,9 +37,7 @@ pub(super) fn callable_contract_mismatch(
     let fulfillment = resolve_query!(binding_context, diagnostics, CallableContractsQuery, fulfillment);
 
     contract_set_mismatch(
-        values,
-        subject,
-        trait_application,
+        context,
         generic_substitution,
         input_count,
         requirement.value(),
@@ -52,18 +46,14 @@ pub(super) fn callable_contract_mismatch(
 }
 
 fn contract_set_mismatch(
-    values: &bray_symbols::SemanticValueStore,
-    subject: bray_symbols::TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     input_count: usize,
     requirement: &CallableContractSet,
     fulfillment: &CallableContractSet,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
     if let Some(mismatch) = contract_clause_mismatch(
-        values,
-        subject,
-        trait_application,
+        context,
         generic_substitution,
         input_count,
         requirement.invocation_preconditions(),
@@ -74,9 +64,7 @@ fn contract_set_mismatch(
     }
 
     if let Some(mismatch) = contract_clause_mismatch(
-        values,
-        subject,
-        trait_application,
+        context,
         generic_substitution,
         input_count,
         requirement.static_constraints(),
@@ -87,9 +75,7 @@ fn contract_set_mismatch(
     }
 
     if let Some(mismatch) = contract_clause_mismatch(
-        values,
-        subject,
-        trait_application,
+        context,
         generic_substitution,
         input_count,
         requirement.normal_completion_postconditions(),
@@ -100,8 +86,7 @@ fn contract_set_mismatch(
     }
 
     if let Some(component) = phase_behavior_mismatch(
-        values,
-        trait_application,
+        context,
         generic_substitution,
         requirement.invocation_behavior(),
         fulfillment.invocation_behavior(),
@@ -118,11 +103,12 @@ fn contract_set_mismatch(
     ) {
         (Some(requirement), Some(fulfillment)) => {
             Ok(
-                phase_behavior_mismatch(values, trait_application, generic_substitution, requirement, fulfillment)?
-                    .map(|component| CallableContractMismatch::Behavior {
+                phase_behavior_mismatch(context, generic_substitution, requirement, fulfillment)?.map(|component| {
+                    CallableContractMismatch::Behavior {
                         phase: CallableBehaviorPhase::DeferredExecution,
                         component,
-                    }),
+                    }
+                }),
             )
         }
         (None, None) => Ok(None),
@@ -130,20 +116,17 @@ fn contract_set_mismatch(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "clause conformance retains semantic substitution, input count, paired clauses, and contract surface"
-)]
 fn contract_clause_mismatch(
-    values: &bray_symbols::SemanticValueStore,
-    subject: bray_symbols::TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     input_count: usize,
     requirement: &[CallableContractClause],
     fulfillment: &[CallableContractClause],
     surface: CallableContractSurface,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
+    let values = context.values;
+    let trait_application = context.trait_application;
+
     if requirement.len() != fulfillment.len() {
         return Ok(Some(CallableContractMismatch::ClauseCount {
             surface,
@@ -169,9 +152,7 @@ fn contract_clause_mismatch(
                 if requirement.is_trusted() != fulfillment.is_trusted()
                     || (requirement.is_trusted()
                         && !trusted_predicates_are_compatible(
-                            values,
-                            subject,
-                            trait_application,
+                            context,
                             generic_substitution,
                             input_count,
                             requirement,
@@ -181,8 +162,7 @@ fn contract_clause_mismatch(
                     Some(CallableContractMismatch::PredicateCondition { surface, index })
                 } else {
                     (!dependency_contracts_are_compatible(
-                        values,
-                        trait_application,
+                        context,
                         generic_substitution,
                         requirement.dependency_contract(),
                         fulfillment.dependency_contract(),
@@ -199,13 +179,8 @@ fn contract_clause_mismatch(
                     subject: fulfillment_subject,
                     application: fulfillment_application,
                 },
-            ) => (!(substitute_requirement_type(
-                values,
-                subject,
-                trait_application,
-                generic_substitution,
-                requirement_subject,
-            )? == fulfillment_subject
+            ) => (!(substitute_requirement_type(context, generic_substitution, requirement_subject)?
+                == fulfillment_subject
                 && substitute_requirement_trait_application(
                     values,
                     trait_application,
@@ -230,14 +205,16 @@ fn contract_clause_mismatch(
 }
 
 fn trusted_predicates_are_compatible(
-    values: &bray_symbols::SemanticValueStore,
-    subject: bray_symbols::TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     input_count: usize,
     requirement: bray_symbols::PredicateSemanticSummary,
     fulfillment: bray_symbols::PredicateSemanticSummary,
 ) -> Result<bool, FactQueryError> {
+    let values = context.values;
+    let subject = context.subject;
+    let trait_application = context.trait_application;
+
     let (Some(required), Some(provided)) = (requirement.condition(), fulfillment.condition()) else {
         return Ok(false);
     };
@@ -296,8 +273,7 @@ fn trusted_predicates_are_compatible(
 }
 
 fn phase_behavior_mismatch(
-    values: &bray_symbols::SemanticValueStore,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: &CallablePhaseBehavior,
     fulfillment: &CallablePhaseBehavior,
@@ -328,8 +304,7 @@ fn phase_behavior_mismatch(
     }
 
     let dependencies_match = phase_dependencies_are_compatible(
-        values,
-        trait_application,
+        context,
         generic_substitution,
         requirement.dependency_contract(),
         fulfillment.dependency_contract(),

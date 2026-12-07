@@ -1,27 +1,22 @@
-use std::collections::BTreeMap;
-
 use bray_symbols::{
     DependencyContractTemplateId, DependencyRequirement, DependencyRequirementKind, GenericArgument,
-    GenericSubstitutionId, SemanticValueStore, TraitApplicationId, TraitTypeMemberSymbolId, TypeData,
-    TypeExpressionTemplate, TypeId,
+    GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
+use super::check::CompatibilityContext;
 use crate::fact::FactQueryError;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "type conformance joins subject, trait application, self context, substitution, paired templates, and member bindings"
-)]
 pub(super) fn type_templates_are_compatible(
-    values: &SemanticValueStore,
-    subject: TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     fulfillment_context: Option<bray_symbols::SelfTypeContext>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: &TypeExpressionTemplate,
     fulfillment: &TypeExpressionTemplate,
-    type_bindings: &BTreeMap<TraitTypeMemberSymbolId, TypeExpressionTemplate>,
 ) -> Result<bool, FactQueryError> {
+    let values = context.values;
+    let subject = context.subject;
+    let type_bindings = context.type_bindings;
+
     let normalized_fulfillment;
 
     let fulfillment = match (fulfillment, fulfillment_context) {
@@ -39,8 +34,7 @@ pub(super) fn type_templates_are_compatible(
 
     match requirement {
         TypeExpressionTemplate::Resolved(requirement) => {
-            let requirement =
-                substitute_requirement_type(values, subject, trait_application, generic_substitution, *requirement)?;
+            let requirement = substitute_requirement_type(context, generic_substitution, *requirement)?;
 
             let requirement_data = values.type_data(requirement);
 
@@ -78,14 +72,11 @@ pub(super) fn type_templates_are_compatible(
                     match (required.argument(), provided.argument()) {
                         (GenericArgument::Type(required), GenericArgument::Type(provided)) => {
                             if !type_templates_are_compatible(
-                                values,
-                                subject,
-                                trait_application,
+                                context,
                                 fulfillment_context,
                                 generic_substitution,
                                 &TypeExpressionTemplate::Resolved(required),
                                 &TypeExpressionTemplate::Resolved(provided),
-                                type_bindings,
                             )? {
                                 return Ok(false);
                             }
@@ -110,14 +101,11 @@ pub(super) fn type_templates_are_compatible(
                 };
 
                 return type_templates_are_compatible(
-                    values,
-                    subject,
-                    trait_application,
+                    context,
                     fulfillment_context,
                     generic_substitution,
                     &TypeExpressionTemplate::Resolved(*requirement),
                     &TypeExpressionTemplate::Resolved(*fulfillment),
-                    type_bindings,
                 );
             }
 
@@ -137,14 +125,11 @@ pub(super) fn type_templates_are_compatible(
                 }
 
                 return type_templates_are_compatible(
-                    values,
-                    subject,
-                    trait_application,
+                    context,
                     fulfillment_context,
                     generic_substitution,
                     &TypeExpressionTemplate::Resolved(*requirement),
                     &TypeExpressionTemplate::Resolved(*fulfillment),
-                    type_bindings,
                 );
             }
 
@@ -154,14 +139,11 @@ pub(super) fn type_templates_are_compatible(
                 };
 
                 return type_templates_are_compatible(
-                    values,
-                    subject,
-                    trait_application,
+                    context,
                     fulfillment_context,
                     generic_substitution,
                     requirement,
                     fulfillment,
-                    type_bindings,
                 );
             }
 
@@ -172,56 +154,32 @@ pub(super) fn type_templates_are_compatible(
                 return Ok(false);
             };
 
-            type_templates_are_compatible(
-                values,
-                subject,
-                trait_application,
-                fulfillment_context,
-                generic_substitution,
-                requirement,
-                fulfillment,
-                type_bindings,
-            )
+            type_templates_are_compatible(context, fulfillment_context, generic_substitution, requirement, fulfillment)
         }
         TypeExpressionTemplate::Nullable(requirement) => nullable_templates_are_compatible(
-            values,
-            subject,
-            trait_application,
+            context,
             fulfillment_context,
             generic_substitution,
             requirement,
             fulfillment,
-            type_bindings,
         ),
         _ => Ok(requirement == fulfillment),
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "nullable conformance joins subject, trait application, self context, substitution, paired templates, and member bindings"
-)]
 fn nullable_templates_are_compatible(
-    values: &SemanticValueStore,
-    subject: TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     fulfillment_context: Option<bray_symbols::SelfTypeContext>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: &TypeExpressionTemplate,
     fulfillment: &TypeExpressionTemplate,
-    type_bindings: &BTreeMap<TraitTypeMemberSymbolId, TypeExpressionTemplate>,
 ) -> Result<bool, FactQueryError> {
+    let values = context.values;
+
     match fulfillment {
-        TypeExpressionTemplate::Nullable(fulfillment) => type_templates_are_compatible(
-            values,
-            subject,
-            trait_application,
-            fulfillment_context,
-            generic_substitution,
-            requirement,
-            fulfillment,
-            type_bindings,
-        ),
+        TypeExpressionTemplate::Nullable(fulfillment) => {
+            type_templates_are_compatible(context, fulfillment_context, generic_substitution, requirement, fulfillment)
+        }
         TypeExpressionTemplate::Resolved(fulfillment) => {
             let data = values.type_data(*fulfillment);
 
@@ -230,14 +188,11 @@ fn nullable_templates_are_compatible(
             };
 
             type_templates_are_compatible(
-                values,
-                subject,
-                trait_application,
+                context,
                 fulfillment_context,
                 generic_substitution,
                 requirement,
                 &TypeExpressionTemplate::Resolved(*fulfillment),
-                type_bindings,
             )
         }
         _ => Ok(false),
@@ -245,12 +200,14 @@ fn nullable_templates_are_compatible(
 }
 
 pub(super) fn substitute_requirement_type(
-    values: &SemanticValueStore,
-    subject: TypeId,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: TypeId,
 ) -> Result<TypeId, FactQueryError> {
+    let values = context.values;
+    let subject = context.subject;
+    let trait_application = context.trait_application;
+
     let application = values.trait_application_data(trait_application);
 
     let requirement = values
@@ -274,26 +231,26 @@ pub(super) fn substitute_requirement_type(
 }
 
 pub(super) fn dependency_contracts_are_compatible(
-    values: &SemanticValueStore,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: DependencyContractTemplateId,
     fulfillment: DependencyContractTemplateId,
 ) -> Result<bool, FactQueryError> {
-    let requirement = substituted_dependency_requirement(values, trait_application, generic_substitution, requirement)?;
+    let requirement = substituted_dependency_requirement(context, generic_substitution, requirement)?;
 
     Ok(requirement == fulfillment)
 }
 
 /// Static storage reached by a concrete body is an environmental requirement, not a trait condition.
 pub(super) fn phase_dependencies_are_compatible(
-    values: &SemanticValueStore,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: DependencyContractTemplateId,
     fulfillment: DependencyContractTemplateId,
 ) -> Result<bool, FactQueryError> {
-    let requirement = substituted_dependency_requirement(values, trait_application, generic_substitution, requirement)?;
+    let values = context.values;
+
+    let requirement = substituted_dependency_requirement(context, generic_substitution, requirement)?;
 
     let required = values.dependency_contract_template_data(requirement);
     let provided = values.dependency_contract_template_data(fulfillment);
@@ -314,11 +271,13 @@ fn is_static_access(requirement: &DependencyRequirement) -> bool {
 }
 
 fn substituted_dependency_requirement(
-    values: &SemanticValueStore,
-    trait_application: TraitApplicationId,
+    context: &CompatibilityContext<'_, '_>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: DependencyContractTemplateId,
 ) -> Result<DependencyContractTemplateId, FactQueryError> {
+    let values = context.values;
+    let trait_application = context.trait_application;
+
     let trait_substitution = values.trait_application_data(trait_application).substitution();
 
     let requirement = values
