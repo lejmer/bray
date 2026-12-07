@@ -1,9 +1,9 @@
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_symbols::TypeId;
 
 use crate::{
     MirBlock, MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirProjectionKind, MirStorage,
-    MirStorageId, MirStorageKind, MirUnit, MirValidationError, MirValidationRule as Rule, MirValidationSite, MirValue,
-    MirValueId,
+    MirStorageId, MirStorageKind, MirUnit, MirValidationError, MirValidationSite, MirValue, MirValueId,
 };
 
 /// Validates an operand used by the operation `before`, or by the terminator of `block` when `before` is absent,
@@ -84,7 +84,7 @@ pub(super) fn validate_storage_kind(
     site: MirValidationSite,
 ) -> Result<(), MirValidationError> {
     if *find_storage(unit, storage, site)?.kind() != expected {
-        return Err(site.error(Rule::StorageKind).about(storage));
+        return Err(site.error(Rule::StorageKindMismatch).about(storage));
     }
 
     Ok(())

@@ -1,8 +1,7 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 
-use crate::{
-    MirMemoryOperation, MirOperationId, MirUnit, MirValidationError, MirValidationRule as Rule, MirValidationSite,
-};
+use crate::{MirMemoryOperation, MirOperationId, MirUnit, MirValidationError, MirValidationSite};
 
 use super::place::validate_operand;
 

@@ -1,8 +1,9 @@
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 
 use crate::{
     MirBlockId, MirBlockKind, MirHostOperation, MirOperationKind, MirStorageKind, MirUnit, MirUnitKind,
-    MirValidationError, MirValidationRule as Rule, MirValidationSite, MirValidationSubject, MirValueId, MirValueOrigin,
+    MirValidationError, MirValidationSite, MirValidationSubject, MirValueId, MirValueOrigin,
 };
 
 use super::control::validate_terminator;
@@ -168,7 +169,7 @@ fn validate_host_sequence(unit: &MirUnit) -> Result<(), MirValidationError> {
             };
 
             if usize::try_from(entry.slot()) != Ok(expected) {
-                return Err(at(start).error(Rule::HostEntrySlot).about(subject));
+                return Err(at(start).error(Rule::HostEntryOutOfOrder).about(subject));
             }
 
             entry_start += 1;
@@ -185,7 +186,7 @@ fn validate_host_sequence(unit: &MirUnit) -> Result<(), MirValidationError> {
 
         for (offset, entry) in [executed, observed, resolved].into_iter().enumerate() {
             if usize::try_from(entry.slot()) != Ok(expected) {
-                return Err(at(entry_start + offset).error(Rule::HostEntrySlot).about(subject));
+                return Err(at(entry_start + offset).error(Rule::HostEntryOutOfOrder).about(subject));
             }
         }
     }
@@ -399,11 +400,11 @@ pub(super) fn validate_runtime_role(
     site: MirValidationSite,
 ) -> Result<(), MirValidationError> {
     if runtime.abi_version() != unit.target().runtime_abi() {
-        return Err(site.error(Rule::RuntimeVersion).about(runtime.role()));
+        return Err(site.error(Rule::RuntimeVersionMismatch).about(runtime.role()));
     }
 
     if runtime.role() != expected {
-        return Err(site.error(Rule::RuntimeRole).about(runtime.role()));
+        return Err(site.error(Rule::RuntimeRoleMismatch).about(runtime.role()));
     }
 
     Ok(())

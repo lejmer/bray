@@ -1,9 +1,8 @@
 use bray_bound_tree::BoundUnitKind;
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 
-use crate::{
-    MirHostOperation, MirUnit, MirValidationError, MirValidationRule as Rule, MirValidationSite, MirValidationSubject,
-};
+use crate::{MirHostOperation, MirUnit, MirValidationError, MirValidationSite, MirValidationSubject};
 
 use super::core::validate_runtime_role;
 use super::place::find_storage;
@@ -41,7 +40,7 @@ pub(super) fn validate_host_operation(
                 find_storage(unit, place.storage(), site)?.kind(),
                 crate::MirStorageKind::Static(_)
             ) {
-                return Err(site.error(Rule::StorageKind).about(place.storage()));
+                return Err(site.error(Rule::StorageKindMismatch).about(place.storage()));
             }
 
             Ok(())

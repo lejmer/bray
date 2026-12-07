@@ -674,6 +674,7 @@ fn compact_slot(index: usize) -> Result<u32, MirCapacityError> {
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor, CheckedMemoryOperationKind};
+    use bray_diagnostics::DiagnosticMirValidationRule;
     use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
     use bray_source::SourceVersion;
     use bray_symbols::BorrowKind;
@@ -684,7 +685,7 @@ mod tests {
         MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
         MirFrameDescriptor, MirFrameState, MirFrameStateId, MirImmediateValue, MirMemoryOperation, MirOperand,
         MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
-        MirStorageKind, MirTerminatorKind, MirUnitKind, MirValidationError, MirValidationRule,
+        MirStorageKind, MirTerminatorKind, MirUnitKind, MirValidationError,
     };
 
     #[test]
@@ -985,7 +986,7 @@ mod tests {
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
-            Err(MirValidationRule::CleanupStartPhase)
+            Err(DiagnosticMirValidationRule::CleanupStartPhase)
         );
     }
 
@@ -1020,7 +1021,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "edge_block_kind at the terminator of block 0, concerning block 1: An edge targets a block of a kind that its source and edge do not allow."
+            "edge_block_kind at the terminator of block 0, concerning block 1"
         );
     }
 
@@ -1059,7 +1060,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "value_outside_block at the terminator of block 0, concerning value 0: An operand uses a value that its block does not define."
+            "value_outside_block at the terminator of block 0, concerning value 0"
         );
     }
 
@@ -1098,7 +1099,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "operation_result_missing at operation 0: An operation that produces a value has no result."
+            "operation_result_missing at operation 0"
         );
     }
 
@@ -1139,7 +1140,7 @@ mod tests {
             } else {
                 assert_eq!(
                     builder.finish(entry).validate().map_err(MirValidationError::rule),
-                    Err(MirValidationRule::AggregateArity)
+                    Err(DiagnosticMirValidationRule::AggregateArity)
                 );
             }
         }
@@ -1180,7 +1181,7 @@ mod tests {
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
-            Err(MirValidationRule::MemoryOperandCount)
+            Err(DiagnosticMirValidationRule::MemoryOperandCount)
         );
     }
 
@@ -1224,7 +1225,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "memory_operand_type at operation 0, concerning operand 0: A memory operation operand type differs from its declared type."
+            "memory_operand_type at operation 0, concerning operand 0"
         );
     }
 
@@ -1266,7 +1267,7 @@ mod tests {
 
         assert_eq!(
             builder.finish(entry).validate().map_err(MirValidationError::rule),
-            Err(MirValidationRule::MemoryAtomicOrdering)
+            Err(DiagnosticMirValidationRule::MemoryAtomicOrdering)
         );
     }
 
@@ -1308,7 +1309,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "place_type at operation 0, concerning storage 0: The declared place type differs from the type its projections produce."
+            "place_type at operation 0, concerning storage 0"
         );
     }
 
@@ -1371,9 +1372,9 @@ mod tests {
 
             if !fallible || cancellation_kind != MirBlockKind::Ordinary {
                 let expected = if fallible {
-                    MirValidationRule::CallFailureTarget
+                    DiagnosticMirValidationRule::CallFailureTarget
                 } else {
-                    MirValidationRule::CallOutcomeWithoutFallibleOperation
+                    DiagnosticMirValidationRule::CallOutcomeWithoutFallibleOperation
                 };
 
                 assert_eq!(unit.validate().map_err(MirValidationError::rule), Err(expected));
@@ -1461,7 +1462,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "runtime_role at operation 0, concerning runtime role task_start: A runtime reference has another role than its use requires."
+            "runtime_role_mismatch at operation 0, concerning runtime role task_start"
         );
     }
 
@@ -1496,7 +1497,7 @@ mod tests {
                 .validate()
                 .expect_err("fixture must break one rule")
                 .to_string(),
-            "host_operation_outside_host at operation 0: A unit that is not an executable host has a host operation."
+            "host_operation_outside_host at operation 0"
         );
     }
 

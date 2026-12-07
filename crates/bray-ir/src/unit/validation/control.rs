@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 
 use crate::{
     MirBlock, MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirTerminatorKind, MirUnit,
-    MirValidationError, MirValidationRule as Rule, MirValidationSite,
+    MirValidationError, MirValidationSite,
 };
 
 use super::core::{validate_frame_state, validate_runtime_role};

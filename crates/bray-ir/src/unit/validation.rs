@@ -7,4 +7,4 @@ mod operation;
 mod place;
 
 pub(super) use core::validate_unit;
-pub use error::{MirValidationError, MirValidationRule, MirValidationSite, MirValidationSubject};
+pub use error::{MirValidationError, MirValidationSite, MirValidationSubject};

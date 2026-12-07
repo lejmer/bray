@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKind;
+use bray_diagnostics::DiagnosticMirValidationRule as Rule;
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::AnySymbolId;
 
 use crate::{
     MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCallArgument, MirCallTarget, MirOperation, MirOperationId,
-    MirOperationKind, MirStorageKind, MirTaskTerminalState, MirUnit, MirValidationError, MirValidationRule as Rule,
-    MirValidationSite, MirValueId,
+    MirOperationKind, MirStorageKind, MirTaskTerminalState, MirUnit, MirValidationError, MirValidationSite, MirValueId,
 };
 
 use super::core::{validate_frame_retention, validate_frame_state, validate_runtime_role};
@@ -642,7 +642,7 @@ fn validate_current_frame(
     site: MirValidationSite,
 ) -> Result<(), MirValidationError> {
     if unit.kind().protected_frame() != Some(frame) {
-        return Err(site.error(Rule::CurrentFrame));
+        return Err(site.error(Rule::ForeignFrame));
     }
 
     Ok(())
