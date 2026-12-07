@@ -38,7 +38,7 @@ impl Tables {
         let mut leaf_ids = BTreeMap::new();
         let mut indexes = Vec::new();
 
-        for leaf in scalars.chunks_exact(LEAF_SIZE) {
+        for leaf in scalars.as_chunks::<LEAF_SIZE>().0 {
             let next = leaf_ids.len();
 
             let id = *leaf_ids.entry(leaf).or_insert_with(|| {
@@ -54,7 +54,7 @@ impl Tables {
         let mut branches = Vec::new();
         let mut branch_ids = BTreeMap::new();
 
-        for branch in indexes.chunks_exact(BRANCH_SIZE) {
+        for branch in indexes.as_chunks::<BRANCH_SIZE>().0 {
             let next = branch_ids.len();
 
             let id = *branch_ids.entry(branch).or_insert_with(|| {

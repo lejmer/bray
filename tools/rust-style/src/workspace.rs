@@ -184,6 +184,38 @@ mod tests {
     }
 
     #[test]
+    fn source_discovery_skips_the_build_output_of_every_cargo_workspace() {
+        let directory = temporary_directory();
+        let root = directory.path();
+
+        for file in [
+            "Cargo.toml",
+            "target/debug/build/out.rs",
+            "fuzz/Cargo.toml",
+            "fuzz/src/main.rs",
+            "fuzz/target/cargo/debug/build/out.rs",
+            "crates/example/src/lib.rs",
+            "crates/example/src/target/module.rs",
+        ] {
+            let path = root.join(file);
+
+            std::fs::create_dir_all(path.parent().expect("fixture file must have a parent"))
+                .expect("fixture directory must be created");
+
+            std::fs::write(path, "").expect("fixture file must be written");
+        }
+
+        assert_eq!(
+            crate::source::rust_source_paths(root).expect("fixture sources must be discoverable"),
+            [
+                root.join("crates/example/src/lib.rs"),
+                root.join("crates/example/src/target/module.rs"),
+                root.join("fuzz/src/main.rs"),
+            ]
+        );
+    }
+
+    #[test]
     fn source_replacement_preserves_permissions_and_cleans_failed_staging() {
         let directory = temporary_directory();
         let path = directory.path().join("example.rs");

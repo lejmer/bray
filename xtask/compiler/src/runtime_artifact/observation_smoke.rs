@@ -422,17 +422,10 @@ fn read_records(path: &Path) -> Result<Vec<(u8, u64)>, CommandError> {
     }
 
     Ok(records
-        .chunks_exact(9)
-        .map(|record| {
-            (
-                record[0],
-                u64::from_le_bytes(
-                    record[1..9]
-                        .try_into()
-                        .unwrap_or_else(|_| unreachable!("nine-byte records contain u64 values")),
-                ),
-            )
-        })
+        .as_chunks::<9>()
+        .0
+        .iter()
+        .map(|&[kind, value @ ..]| (kind, u64::from_le_bytes(value)))
         .collect())
 }
 

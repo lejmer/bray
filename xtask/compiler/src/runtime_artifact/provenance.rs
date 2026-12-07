@@ -143,12 +143,12 @@ mod tests {
         let map = format!("{name}(0001.o):(.text.renamed)");
 
         assert_eq!(
-            retained_runtime_units(&[unit.clone()], &BTreeSet::new(), target, &map),
+            retained_runtime_units(std::slice::from_ref(&unit), &BTreeSet::new(), target, &map),
             Err(format!("retained non-Bray runtime unit {name}"))
         );
 
         assert_eq!(
-            retained_runtime_units(&[unit.clone()], &BTreeSet::from([digest]), target, &map),
+            retained_runtime_units(std::slice::from_ref(&unit), &BTreeSet::from([digest]), target, &map),
             Err(format!("retained non-Bray runtime unit {name}"))
         );
 

@@ -175,7 +175,8 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
         return Err("performance observation stream has an unsupported header".to_owned());
     };
 
-    let mut chunks = records.chunks_exact(RECORD_BYTES);
+    let (records, partial_record) = records.as_chunks::<RECORD_BYTES>();
+
     let mut duration_nanoseconds = None;
 
     let mut storage = StorageExpectation {
@@ -184,14 +185,10 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
         copied_bytes: 0,
     };
 
-    for record in &mut chunks {
-        let value = u64::from_le_bytes(
-            record[1..]
-                .try_into()
-                .map_err(|_| "performance observation record is truncated".to_owned())?,
-        );
+    for &[kind, value @ ..] in records {
+        let value = u64::from_le_bytes(value);
 
-        match record[0] {
+        match kind {
             ALLOCATION_RECORD => {
                 storage.allocation_count = storage
                     .allocation_count
@@ -219,7 +216,7 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
         }
     }
 
-    if !chunks.remainder().is_empty() {
+    if !partial_record.is_empty() {
         return Err("performance observation stream ends with a partial record".to_owned());
     }
 
