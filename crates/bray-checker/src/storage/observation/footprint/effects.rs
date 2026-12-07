@@ -9,8 +9,6 @@ use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use super::super::shape::{Shape, cached_shape};
 
 
-/// Observations at the projections below one typed root.
-
 pub(super) fn prepare_effects<'a, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     effects: impl IntoIterator<Item = &'a bray_symbols::DependencyStorageEffect>,
