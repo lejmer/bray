@@ -56,6 +56,10 @@ pub(crate) fn format_english_unsupported_emission_reason(
                 format_english_quoted_text(variable.as_str())
             )
         }
+        Reason::RuntimeProfileUnavailable(profile) => format!(
+            "no runtime is installed for runtime profile {}",
+            format_english_quoted_text(profile.bounded())
+        ),
     }
 }
 
