@@ -11,8 +11,9 @@ use bray_symbols::{
 
 use crate::semantic::read_symbol_reference;
 use crate::{
-    ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSemanticInternError,
-    InterfaceSymbolReference, InterfaceSymbolResolver, InterfaceValidationField,
+    ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSectionTag,
+    InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver, InterfaceValidationContext,
+    InterfaceValidationError, InterfaceValidationField,
 };
 
 use super::super::support::{TemplateTable, malformed, read_u32, slot_index, unknown_tag, wire_error};
@@ -214,7 +215,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn resolved_symbol(&mut self) -> Result<(InterfaceSymbolReference, AnySymbolId), ExecutableTemplateDecodeError> {
-        let reference = read_symbol_reference(&mut self.reader, &mut self.semantic)?;
+        let reference = read_symbol_reference(&mut self.reader, &mut self.semantic).map_err(in_template)?;
 
         match self.symbols.resolve(&reference) {
             Some(symbol) => Ok((reference, symbol)),
@@ -283,6 +284,28 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
     pub(super) fn value_id(&mut self) -> Result<MirValueId, ExecutableTemplateDecodeError> {
         Ok(MirValueId::from_slot(self.unit, read_u32(&mut self.reader)?))
+    }
+}
+
+/// Places a failure of the shared symbol-reference codec in the executable template it was read from.
+/// That codec names the semantic record directory, but here it reads from the template payload.
+fn in_template(error: InterfaceValidationError) -> InterfaceValidationError {
+    let directory = InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory);
+    let template = InterfaceValidationContext::ExecutableTemplate;
+
+    match error {
+        InterfaceValidationError::Malformed { context, cause } if context == directory => {
+            InterfaceValidationError::Malformed { context: template, cause }
+        }
+        InterfaceValidationError::Truncated { context, field, offset, expected_length, actual_length }
+            if context == directory =>
+        {
+            InterfaceValidationError::Truncated { context: template, field, offset, expected_length, actual_length }
+        }
+        InterfaceValidationError::InvalidUtf8 { context, field, offset, length, cause } if context == directory => {
+            InterfaceValidationError::InvalidUtf8 { context: template, field, offset, length, cause }
+        }
+        other => other,
     }
 }
 

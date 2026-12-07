@@ -1067,6 +1067,18 @@ mod tests {
     }
 
     #[test]
+    fn symbol_reference_failures_name_the_executable_template() {
+        // The shared symbol-reference codec reads shape 9 from the template payload.
+        assert_eq!(
+            decode_words(&[9], None, |decoder| decoder.exact_symbol::<bray_symbols::FunctionSymbolId>()),
+            Err(template_error(InterfaceMalformedCause::InvalidDiscriminant {
+                field: crate::InterfaceValidationField::Discriminant,
+                actual: 9,
+            }))
+        );
+    }
+
+    #[test]
     fn semantic_values_that_templates_never_carry_are_unsupported() {
         assert_eq!(
             decode_words(&[], None, |decoder| SemanticDecoder::<SymbolIds>::text(decoder)),
