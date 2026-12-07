@@ -6,7 +6,7 @@ use super::super::DependencyWitnessCarrier;
 
 use bray_base::sorted_unique_shared_slice;
 
-use crate::{SemanticIds, SemanticValue, SymbolIds};
+use crate::{SemanticIds, SymbolIds};
 
 
 use super::subject::{DependencyProjection, DependencySubject};
