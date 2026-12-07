@@ -1340,6 +1340,15 @@ impl DiagnosticKind {
                 ],
                 link_plan_components!(&[ArtifactOrdinal, LinkRequirement, FilePath,]),
             ),
+            Self::LinkerArgumentNotUnicode => Self::quality_artifact(
+                &[
+                    FilePath,
+                    TargetTriple,
+                    ActualProductIdentity,
+                    LinkerDriverIdentity,
+                ],
+                link_plan_components!(&[FilePath]),
+            ),
             Self::LinkerDriverUnavailable | Self::LinkerResourceExhausted => Self::quality_artifact(
                 &[TargetTriple, ActualProductIdentity, LinkerDriverIdentity],
                 link_plan_components!(&[]),

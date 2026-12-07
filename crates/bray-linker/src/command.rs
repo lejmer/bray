@@ -16,15 +16,15 @@ pub(super) fn system_arguments_for(
     plan: &LinkPlan,
     family: SystemLinkerFamily,
     current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
     match family {
         SystemLinkerFamily::Gnu | SystemLinkerFamily::Microsoft | SystemLinkerFamily::Apple => {
-            arguments_for_with_directory(plan, family.flavor(), current_directory)
+            Ok(arguments_for_with_directory(plan, family.flavor(), current_directory))
         }
         SystemLinkerFamily::GnuCompiler => gnu_compiler_arguments(plan, false, current_directory),
         SystemLinkerFamily::WslGnuCompiler => gnu_compiler_arguments(plan, true, current_directory),
         SystemLinkerFamily::MicrosoftCompiler => microsoft_compiler_arguments(plan, current_directory),
-        SystemLinkerFamily::MicrosoftLld => microsoft_lld_arguments(plan, current_directory),
+        SystemLinkerFamily::MicrosoftLld => Ok(microsoft_lld_arguments(plan, current_directory)),
         SystemLinkerFamily::AppleCompiler => apple_compiler_arguments(plan, current_directory),
     }
 }
@@ -33,8 +33,8 @@ fn gnu_compiler_arguments(
     plan: &LinkPlan,
     through_wsl: bool,
     current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
-    let raw = arguments_for_with_directory(plan, LldFlavor::Elf, current_directory)?;
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
+    let raw = arguments_for_with_directory(plan, LldFlavor::Elf, current_directory);
     let input_kinds = ordinary_file_input_kinds(plan, current_directory);
     let mut arguments = Vec::with_capacity(raw.len() + 4);
 
@@ -51,7 +51,7 @@ fn gnu_compiler_arguments(
 
     for argument in raw {
         let Some(argument) = argument.to_str() else {
-            return Err(LldPlanError::NonUnicodeArgument);
+            return Err(NonUnicodeArgument(argument));
         };
 
         if argument == "--entry=main" {
@@ -93,8 +93,8 @@ pub(crate) fn wsl_path(argument: &str) -> String {
 fn microsoft_compiler_arguments(
     plan: &LinkPlan,
     current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
-    let raw = arguments_for_with_directory(plan, LldFlavor::Coff, current_directory)?;
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
+    let raw = arguments_for_with_directory(plan, LldFlavor::Coff, current_directory);
     let input_kinds = ordinary_file_input_kinds(plan, current_directory);
     let mut arguments = Vec::with_capacity(raw.len() * 2 + 3);
 
@@ -108,7 +108,7 @@ fn microsoft_compiler_arguments(
 
     for argument in raw {
         let Some(text) = argument.to_str() else {
-            return Err(LldPlanError::NonUnicodeArgument);
+            return Err(NonUnicodeArgument(argument));
         };
 
         if text.starts_with("/entry:") {
@@ -136,11 +136,11 @@ fn microsoft_compiler_arguments(
 
 /// The `lld-link` command that the Microsoft-compatible compiler driver forms.
 /// The C runtime startup selects the entry point, as it does through the driver.
-fn microsoft_lld_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -> Result<Vec<OsString>, LldPlanError> {
+fn microsoft_lld_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -> Vec<OsString> {
     let mut arguments = vec![OsString::from("/nologo")];
 
     arguments.extend(
-        arguments_for_with_directory(plan, LldFlavor::Coff, current_directory)?
+        arguments_for_with_directory(plan, LldFlavor::Coff, current_directory)
             .into_iter()
             .filter(|argument| !argument.to_str().is_some_and(|text| text.starts_with("/entry:"))),
     );
@@ -151,7 +151,7 @@ fn microsoft_lld_arguments(plan: &LinkPlan, current_directory: Option<&Path>) ->
         arguments.push(OsString::from("/defaultlib:msvcrt"));
     }
 
-    Ok(arguments)
+    arguments
 }
 
 fn ordinary_file_input_kinds<'plan>(
@@ -169,8 +169,11 @@ fn ordinary_file_input_kinds<'plan>(
         .collect()
 }
 
-fn apple_compiler_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -> Result<Vec<OsString>, LldPlanError> {
-    let raw = arguments_for_with_directory(plan, LldFlavor::MachO, current_directory)?;
+fn apple_compiler_arguments(
+    plan: &LinkPlan,
+    current_directory: Option<&Path>,
+) -> Result<Vec<OsString>, NonUnicodeArgument> {
+    let raw = arguments_for_with_directory(plan, LldFlavor::MachO, current_directory);
     let input_kinds = ordinary_file_input_kinds(plan, current_directory);
     let mut arguments = Vec::with_capacity(raw.len());
     let mut raw = raw.into_iter();
@@ -182,12 +185,12 @@ fn apple_compiler_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -
 
     while let Some(argument) = raw.next() {
         let Some(text) = argument.to_str() else {
-            return Err(LldPlanError::NonUnicodeArgument);
+            return Err(NonUnicodeArgument(argument));
         };
 
         match text {
             "-e" => {
-                raw.next().ok_or(LldPlanError::MissingArgumentValue)?;
+                raw.next().expect("the argument builder follows -e with its symbol");
             }
             "-dylib" => arguments.push("-dynamiclib".into()),
             "-no_uuid" | "-dead_strip" => {
@@ -197,7 +200,9 @@ fn apple_compiler_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
             "-exported_symbol" | "-u" | "-force_load" => {
-                let value = raw.next().ok_or(LldPlanError::MissingArgumentValue)?;
+                let value = raw
+                    .next()
+                    .unwrap_or_else(|| panic!("the argument builder follows {text} with its value"));
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
                 arguments.push(prefixed("-Wl,", value));
@@ -213,23 +218,19 @@ fn apple_compiler_arguments(plan: &LinkPlan, current_directory: Option<&Path>) -
     Ok(arguments)
 }
 
-pub(super) fn arguments_for(plan: &LinkPlan, flavor: LldFlavor) -> Result<Vec<OsString>, LldPlanError> {
+pub(super) fn arguments_for(plan: &LinkPlan, flavor: LldFlavor) -> Vec<OsString> {
     arguments_for_with_directory(plan, flavor, None)
 }
 
-fn arguments_for_with_directory(
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-    current_directory: Option<&Path>,
-) -> Result<Vec<OsString>, LldPlanError> {
+fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_directory: Option<&Path>) -> Vec<OsString> {
     let mut arguments = Vec::new();
 
     push_determinism_arguments(&mut arguments, flavor);
-    push_target_arguments(&mut arguments, plan, flavor)?;
-    push_output_arguments(&mut arguments, plan, flavor, current_directory)?;
-    push_policy_arguments(&mut arguments, plan, flavor)?;
+    push_target_arguments(&mut arguments, plan, flavor);
+    push_output_arguments(&mut arguments, plan, flavor, current_directory);
+    push_policy_arguments(&mut arguments, plan, flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
-    push_search_paths(&mut arguments, plan, flavor, current_directory)?;
+    push_search_paths(&mut arguments, plan, flavor, current_directory);
 
     let rescan_archives = flavor == LldFlavor::Elf
         && plan.inputs().iter().any(|input| {
@@ -243,14 +244,14 @@ fn arguments_for_with_directory(
     }
 
     for input in plan.inputs() {
-        push_input(&mut arguments, input, plan, flavor, current_directory)?;
+        push_input(&mut arguments, input, plan, flavor, current_directory);
     }
 
     if rescan_archives {
         arguments.push("--end-group".into());
     }
 
-    Ok(arguments)
+    arguments
 }
 
 fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) {
@@ -261,11 +262,7 @@ fn push_determinism_arguments(arguments: &mut Vec<OsString>, flavor: LldFlavor) 
     }
 }
 
-fn push_target_arguments(
-    arguments: &mut Vec<OsString>,
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-) -> Result<(), LldPlanError> {
+fn push_target_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
     match plan.product_kind() {
         LinkedProductKind::Executable => {
             if flavor == LldFlavor::Elf && plan.target().relocation_model() == RelocationModel::PositionIndependent {
@@ -277,21 +274,23 @@ fn push_target_arguments(
             LldFlavor::Coff => "/dll".into(),
             LldFlavor::MachO => "-dylib".into(),
         }),
-        LinkedProductKind::StaticLibrary => return Err(LldPlanError::UnsupportedProduct),
+        LinkedProductKind::StaticLibrary => {
+            panic!("capability validation admits only executable and shared library products to an LLD link")
+        }
     }
 
     if plan.target().link_model() == LinkModel::Static {
         match flavor {
             LldFlavor::Elf => arguments.push("--static".into()),
             LldFlavor::Coff => {}
-            LldFlavor::MachO => return Err(LldPlanError::UnsupportedLinkModel),
+            LldFlavor::MachO => panic!("capability validation admits no static link model for Mach-O"),
         }
     }
 
     match flavor {
         LldFlavor::Elf => {}
         LldFlavor::Coff => {
-            arguments.push(prefixed("/machine:", coff_machine(plan.target().architecture())?));
+            arguments.push(prefixed("/machine:", coff_machine(plan.target().architecture())));
 
             if plan.product_kind() == LinkedProductKind::Executable {
                 arguments.push("/noimplib".into());
@@ -299,7 +298,7 @@ fn push_target_arguments(
         }
         LldFlavor::MachO => {
             arguments.push("-arch".into());
-            arguments.push(macho_architecture(plan.target().architecture())?.into());
+            arguments.push(macho_architecture(plan.target().architecture()).into());
 
             if let Some(version) =
                 NativeTarget::for_identity(plan.target().identity()).and_then(NativeTarget::minimum_system_version)
@@ -313,9 +312,9 @@ fn push_target_arguments(
     push_subsystem(arguments, plan, flavor)
 }
 
-fn push_subsystem(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) -> Result<(), LldPlanError> {
+fn push_subsystem(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
     let Some(subsystem) = plan.policy().subsystem() else {
-        return Ok(());
+        return;
     };
 
     match (flavor, subsystem) {
@@ -332,10 +331,8 @@ fn push_subsystem(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFla
         (
             LldFlavor::Elf | LldFlavor::Coff | LldFlavor::MachO,
             LinkSubsystem::WasiCommand | LinkSubsystem::WasiReactor | LinkSubsystem::Windowed | LinkSubsystem::Native,
-        ) => return Err(LldPlanError::UnsupportedSubsystem),
+        ) => panic!("capability validation admits {subsystem:?} for no {flavor:?} link"),
     }
-
-    Ok(())
 }
 
 fn push_output_arguments(
@@ -343,10 +340,8 @@ fn push_output_arguments(
     plan: &LinkPlan,
     flavor: LldFlavor,
     current_directory: Option<&Path>,
-) -> Result<(), LldPlanError> {
-    let Some(primary) = plan.primary_output() else {
-        return Err(LldPlanError::MissingPrimaryOutput);
-    };
+) {
+    let primary = plan.primary_output().expect("link plan construction requires a primary output");
 
     push_output_path(
         arguments,
@@ -359,10 +354,8 @@ fn push_output_arguments(
             continue;
         }
 
-        push_companion_output(arguments, output, flavor, current_directory)?;
+        push_companion_output(arguments, output, flavor, current_directory);
     }
-
-    Ok(())
 }
 
 fn push_output_path(arguments: &mut Vec<OsString>, flavor: LldFlavor, path: &Path) {
@@ -380,7 +373,7 @@ fn push_companion_output(
     output: &PlannedLinkedArtifact,
     flavor: LldFlavor,
     current_directory: Option<&Path>,
-) -> Result<(), LldPlanError> {
+) {
     let path = linker_visible_path(output.destination().path(), current_directory);
 
     match (flavor, output.kind()) {
@@ -401,17 +394,15 @@ fn push_companion_output(
             | LinkedArtifactKind::ImportLibrary
             | LinkedArtifactKind::DebugCompanion
             | LinkedArtifactKind::PlatformCompanion,
-        ) => return Err(LldPlanError::UnsupportedCompanionOutput),
+        ) => panic!(
+            "plan construction and capability validation admit only COFF import library and debug companion outputs \
+             beside the primary output, not {:?} for {flavor:?}",
+            output.kind()
+        ),
     }
-
-    Ok(())
 }
 
-fn push_policy_arguments(
-    arguments: &mut Vec<OsString>,
-    plan: &LinkPlan,
-    flavor: LldFlavor,
-) -> Result<(), LldPlanError> {
+fn push_policy_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
     let policy = plan.policy();
 
     let remove_unreachable = policy.dead_strip() == DeadStripPolicy::RemoveUnreachable
@@ -432,7 +423,7 @@ fn push_policy_arguments(
         | (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::None | DebugLinkPolicy::Embedded) => {}
         (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
         | (LldFlavor::Coff, DebugLinkPolicy::Embedded) => {
-            return Err(LldPlanError::UnsupportedDebugPolicy);
+            panic!("capability validation admits only the debug policies of the {flavor:?} object format")
         }
     }
 
@@ -443,8 +434,6 @@ fn push_policy_arguments(
             LldFlavor::MachO => format!("--thinlto-jobs={jobs}").into(),
         });
     }
-
-    Ok(())
 }
 
 fn push_symbol_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
@@ -505,7 +494,7 @@ fn push_search_paths(
     plan: &LinkPlan,
     flavor: LldFlavor,
     current_directory: Option<&Path>,
-) -> Result<(), LldPlanError> {
+) {
     for search_path in plan.search_paths() {
         let path = linker_visible_path(search_path.path(), current_directory);
 
@@ -522,12 +511,10 @@ fn push_search_paths(
                 arguments.push(path.as_os_str().to_owned());
             }
             (LldFlavor::Elf | LldFlavor::Coff, LinkSearchPathKind::Framework) => {
-                return Err(LldPlanError::UnsupportedFramework);
+                panic!("capability validation admits framework search paths only for Mach-O")
             }
         }
     }
-
-    Ok(())
 }
 
 fn push_input(
@@ -536,7 +523,7 @@ fn push_input(
     plan: &LinkPlan,
     flavor: LldFlavor,
     current_directory: Option<&Path>,
-) -> Result<(), LldPlanError> {
+) {
     match input.source() {
         LinkInputSource::File(path) => {
             let path = linker_visible_path(path, current_directory);
@@ -576,16 +563,15 @@ fn push_input(
             }
         },
         LinkInputSource::Framework(name) => {
-            if flavor != LldFlavor::MachO {
-                return Err(LldPlanError::UnsupportedFramework);
-            }
+            assert!(
+                flavor == LldFlavor::MachO,
+                "capability validation admits framework inputs only for Mach-O"
+            );
 
             arguments.push("-framework".into());
             arguments.push(name.as_str().into());
         }
     }
-
-    Ok(())
 }
 
 pub(super) fn linker_visible_path<'path>(path: &'path Path, current_directory: Option<&Path>) -> &'path Path {
@@ -614,31 +600,35 @@ fn push_whole_archive(arguments: &mut Vec<OsString>, path: &Path, flavor: LldFla
     }
 }
 
-fn coff_machine(architecture: TargetArchitecture) -> Result<&'static str, LldPlanError> {
+fn coff_machine(architecture: TargetArchitecture) -> &'static str {
     match architecture {
-        TargetArchitecture::X86 => Ok("x86"),
-        TargetArchitecture::X86_64 => Ok("x64"),
-        TargetArchitecture::Arm => Ok("arm"),
-        TargetArchitecture::Aarch64 => Ok("arm64"),
+        TargetArchitecture::X86 => "x86",
+        TargetArchitecture::X86_64 => "x64",
+        TargetArchitecture::Arm => "arm",
+        TargetArchitecture::Aarch64 => "arm64",
         TargetArchitecture::Riscv32
         | TargetArchitecture::Riscv64
         | TargetArchitecture::PowerPc64
         | TargetArchitecture::Wasm32
-        | TargetArchitecture::Wasm64 => Err(LldPlanError::UnsupportedArchitecture),
+        | TargetArchitecture::Wasm64 => {
+            panic!("capability validation admits only the architectures that LldFlavor::TARGETS pairs with COFF")
+        }
     }
 }
 
-fn macho_architecture(architecture: TargetArchitecture) -> Result<&'static str, LldPlanError> {
+fn macho_architecture(architecture: TargetArchitecture) -> &'static str {
     match architecture {
-        TargetArchitecture::X86_64 => Ok("x86_64"),
-        TargetArchitecture::Aarch64 => Ok("arm64"),
+        TargetArchitecture::X86_64 => "x86_64",
+        TargetArchitecture::Aarch64 => "arm64",
         TargetArchitecture::X86
         | TargetArchitecture::Arm
         | TargetArchitecture::Riscv32
         | TargetArchitecture::Riscv64
         | TargetArchitecture::PowerPc64
         | TargetArchitecture::Wasm32
-        | TargetArchitecture::Wasm64 => Err(LldPlanError::UnsupportedArchitecture),
+        | TargetArchitecture::Wasm64 => {
+            panic!("capability validation admits only the architectures that LldFlavor::TARGETS pairs with Mach-O")
+        }
     }
 }
 
@@ -650,19 +640,9 @@ fn prefixed(prefix: &str, value: impl AsRef<OsStr>) -> OsString {
     argument
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum LldPlanError {
-    MissingPrimaryOutput,
-    UnsupportedArchitecture,
-    UnsupportedCompanionOutput,
-    UnsupportedDebugPolicy,
-    UnsupportedFramework,
-    UnsupportedLinkModel,
-    MissingArgumentValue,
-    NonUnicodeArgument,
-    UnsupportedProduct,
-    UnsupportedSubsystem,
-}
+/// A compiler-driver argument that is not valid Unicode, which the driver's argument rewriting requires.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct NonUnicodeArgument(pub(super) OsString);
 
 #[derive(Clone, Copy)]
 enum SymbolArgument {
@@ -675,6 +655,7 @@ enum SymbolArgument {
 mod tests {
     use std::ffi::OsString;
     use std::num::NonZeroUsize;
+    use std::path::{Path, PathBuf};
 
     use bray_runtime_interface::{BinarySymbolName, RuntimeArtifactId};
     use bray_target::{CodeModel, NativeTarget, ObjectFormat, RelocationModel, TargetArchitecture, TargetIdentity};
@@ -743,8 +724,7 @@ mod tests {
 
             let mut arguments = Vec::new();
 
-            super::push_input(&mut arguments, &input, &plan, LldFlavor::MachO, Some(directory))
-                .expect("archive arguments");
+            super::push_input(&mut arguments, &input, &plan, LldFlavor::MachO, Some(directory));
 
             assert_eq!(arguments, [expected.as_os_str().to_owned()]);
         }
@@ -777,7 +757,7 @@ mod tests {
         let plan = builder.finish().expect("link plan");
 
         for arguments in [
-            arguments_for(&plan, LldFlavor::Elf),
+            Ok(arguments_for(&plan, LldFlavor::Elf)),
             system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None),
             system_arguments_for(&plan, SystemLinkerFamily::WslGnuCompiler, None),
         ] {
@@ -962,7 +942,7 @@ mod tests {
 
         assert_eq!(
             arguments_for(&plan, LldFlavor::Elf),
-            Ok(vec![
+            vec![
                 OsString::from("--build-id=none"),
                 OsString::from("--pie"),
                 OsString::from("-o"),
@@ -975,7 +955,7 @@ mod tests {
                 OsString::from("first.o"),
                 OsString::from("second.o"),
                 OsString::from("-lpthread"),
-            ])
+            ]
         );
     }
 
@@ -1124,8 +1104,7 @@ mod tests {
             .finish()
             .unwrap_or_else(|error| panic!("runtime link plan must be valid: {error:?}"));
 
-        let arguments = arguments_for(&plan, LldFlavor::Coff)
-            .unwrap_or_else(|error| panic!("runtime linker arguments must be valid: {error:?}"));
+        let arguments = arguments_for(&plan, LldFlavor::Coff);
 
         let owner = arguments
             .iter()
@@ -1179,7 +1158,7 @@ mod tests {
         ];
 
         for (flavor, plan, expected) in cases {
-            assert_eq!(arguments_for(&plan, flavor), Ok(expected));
+            assert_eq!(arguments_for(&plan, flavor), expected);
         }
     }
 
@@ -1192,8 +1171,7 @@ mod tests {
             Some(("staging/application.pdb", LinkedArtifactKind::DebugCompanion)),
         );
 
-        let arguments = arguments_for(&plan, LldFlavor::Coff)
-            .unwrap_or_else(|error| panic!("COFF debug arguments must be valid: {error:?}"));
+        let arguments = arguments_for(&plan, LldFlavor::Coff);
 
         let debug = arguments
             .iter()
@@ -1225,6 +1203,50 @@ mod tests {
                 .iter()
                 .any(|argument| { argument.to_string_lossy().contains("staging/application") })
         );
+    }
+
+    #[test]
+    fn compiler_drivers_report_the_argument_that_is_not_unicode() {
+        let input = non_unicode_path("main");
+
+        let cases = [
+            (SystemLinkerFamily::GnuCompiler, ObjectFormat::Elf),
+            (SystemLinkerFamily::MicrosoftCompiler, ObjectFormat::Coff),
+            (SystemLinkerFamily::AppleCompiler, ObjectFormat::MachO),
+        ];
+
+        for (family, format) in cases {
+            let plan = executable_plan(TargetArchitecture::Aarch64, format, "application", input.clone());
+
+            assert_eq!(
+                system_arguments_for(&plan, family, None),
+                Err(super::NonUnicodeArgument(input.clone().into_os_string())),
+                "{family:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    fn non_unicode_path(text: &str) -> PathBuf {
+        use std::os::unix::ffi::OsStringExt;
+
+        let mut bytes = text.as_bytes().to_vec();
+
+        bytes.push(0xff);
+
+        OsString::from_vec(bytes).into()
+    }
+
+    #[cfg(windows)]
+    fn non_unicode_path(text: &str) -> PathBuf {
+        use std::os::windows::ffi::OsStringExt;
+
+        let mut wide = text.encode_utf16().collect::<Vec<_>>();
+
+        // An unpaired surrogate is not valid Unicode.
+        wide.push(0xd800);
+
+        OsString::from_wide(&wide).into()
     }
 
     #[test]
@@ -1334,8 +1356,7 @@ mod tests {
                 LinkTimeOptimizationPolicy::ThinLto { jobs },
             );
 
-            let raw =
-                arguments_for(&plan, flavor).unwrap_or_else(|error| panic!("ThinLTO plan must be valid: {error:?}"));
+            let raw = arguments_for(&plan, flavor);
 
             assert!(raw.contains(&OsString::from(raw_job)), "{family:?}");
 
@@ -1373,11 +1394,9 @@ mod tests {
                 }
             };
 
-            let first = arguments_for(&plan, flavor)
-                .unwrap_or_else(|error| panic!("native link plan must be valid: {error:?}"));
+            let first = arguments_for(&plan, flavor);
 
-            let second = arguments_for(&plan, flavor)
-                .unwrap_or_else(|error| panic!("native link plan must be valid: {error:?}"));
+            let second = arguments_for(&plan, flavor);
 
             assert_eq!(first, second, "{}", native.as_str());
             assert!(!first.is_empty(), "{}", native.as_str());
@@ -1435,8 +1454,7 @@ mod tests {
             .finish()
             .unwrap_or_else(|error| panic!("test Mach-O plan must be valid: {error:?}"));
 
-        let arguments = arguments_for(&plan, LldFlavor::MachO)
-            .unwrap_or_else(|error| panic!("test Mach-O arguments must be valid: {error:?}"));
+        let arguments = arguments_for(&plan, LldFlavor::MachO);
 
         assert!(arguments.contains(&OsString::from("__bray_host_start")));
         assert!(arguments.contains(&OsString::from("_bray_export")));
@@ -1513,7 +1531,7 @@ mod tests {
         architecture: TargetArchitecture,
         object_format: ObjectFormat,
         output: &str,
-        input: &str,
+        input: impl Into<PathBuf>,
     ) -> LinkPlan {
         executable_plan_with_startup(
             architecture,
@@ -1530,7 +1548,7 @@ mod tests {
         architecture: TargetArchitecture,
         object_format: ObjectFormat,
         output: &str,
-        input: &str,
+        input: impl Into<PathBuf>,
         input_kind: LinkInputKind,
         startup_mode: crate::LinkStartupMode,
         optimization: LinkTimeOptimizationPolicy,

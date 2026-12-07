@@ -7,7 +7,7 @@ use bray_diagnostics::DiagnosticBag;
 
 use super::{EmbeddedLldHost, LldFlavor};
 use crate::capability::lld_driver_capabilities;
-use crate::command::{LldPlanError, arguments_for};
+use crate::command::arguments_for;
 use crate::outcome::failed_outcome;
 use crate::staging::{complete_linked_outputs, validate_file_inputs};
 use crate::{
@@ -66,19 +66,18 @@ impl LldDriver {
         plan: &LinkPlan,
         flavor: LldFlavor,
         cancellation: &dyn Cancellation,
-    ) -> Result<ExternalToolOutput, LldRunError> {
+    ) -> Result<ExternalToolOutput, ExternalToolFailure> {
         match &self.host {
-            LldHost::Embedded(host) => {
-                let arguments = arguments_for(plan, flavor).map_err(|_| LldRunError::Plan)?;
-
-                host.run(flavor, &arguments, cancellation).map_err(LldRunError::ExternalTool)
-            }
+            LldHost::Embedded(host) => host.run(flavor, &arguments_for(plan, flavor), cancellation),
             LldHost::External { program, host } => {
-                let arguments = external_arguments(plan, flavor).map_err(|_| LldRunError::Plan)?;
+                let arguments = external_arguments(plan, flavor);
 
-                let invocation = external_invocation(program, arguments).map_err(|_| LldRunError::Invocation)?;
+                // The driver rejects an empty program when it is built, and the invocation has no environment or
+                // response files that could conflict.
+                let invocation = external_invocation(program, arguments)
+                    .unwrap_or_else(|error| panic!("the external LLD invocation is well formed: {error:?}"));
 
-                host.run(&invocation, cancellation).map_err(LldRunError::ExternalTool)
+                host.run(&invocation, cancellation)
             }
         }
     }
@@ -112,7 +111,7 @@ impl LinkerDriver for LldDriver {
 
         let output = match self.run(plan, flavor, cancellation) {
             Ok(output) => output,
-            Err(error) => return outcome_from_run_error(plan, error),
+            Err(error) => return LinkOutcome::from_external_tool_failure(plan, error),
         };
 
         if cancellation.is_cancelled() {
@@ -146,12 +145,6 @@ enum LldHost {
     },
 }
 
-enum LldRunError {
-    ExternalTool(ExternalToolFailure),
-    Invocation,
-    Plan,
-}
-
 fn external_invocation(
     program: &Path,
     arguments: Vec<OsString>,
@@ -159,23 +152,15 @@ fn external_invocation(
     ExternalToolInvocation::try_new(program, arguments, [], None, [])
 }
 
-fn external_arguments(plan: &LinkPlan, flavor: LldFlavor) -> Result<Vec<OsString>, LldPlanError> {
+fn external_arguments(plan: &LinkPlan, flavor: LldFlavor) -> Vec<OsString> {
     let mut arguments = vec![
         OsString::from("-flavor"),
         OsString::from(flavor.external_selector()),
     ];
 
-    arguments.extend(arguments_for(plan, flavor)?);
+    arguments.extend(arguments_for(plan, flavor));
 
-    Ok(arguments)
-}
-
-fn outcome_from_run_error(plan: &LinkPlan, error: LldRunError) -> LinkOutcome {
-    match error {
-        LldRunError::ExternalTool(error) => LinkOutcome::from_external_tool_failure(plan, error),
-        LldRunError::Invocation => failed_outcome(plan, LinkFailure::Invocation),
-        LldRunError::Plan => failed_outcome(plan, LinkFailure::DriverIncompatible),
-    }
+    arguments
 }
 
 #[cfg(test)]

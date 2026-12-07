@@ -729,6 +729,8 @@ define_diagnostic_kinds! {
     LinkerStaleOutputRemovalFailed,
     /// The native linker could not acquire its required process resources.
     LinkerResourceExhausted,
+    /// A native link argument is not valid Unicode, which the selected compiler driver requires.
+    LinkerArgumentNotUnicode,
     /// The pinned linker optimization report violated its typed contract.
     LinkerOptimizationReportInvalid,
 }
@@ -1096,6 +1098,7 @@ impl DiagnosticKind {
             Self::LinkerExternalToolExitedUnsuccessfully => 9125,
             Self::LinkerUnsupportedOptimization => 9126,
             Self::LinkerOptimizationReportInvalid => 9127,
+            Self::LinkerArgumentNotUnicode => 9131,
         };
 
         DiagnosticCode::new(raw)
@@ -1467,6 +1470,7 @@ impl DiagnosticKind {
             Self::LinkerOutputMissing => "linker_output_missing",
             Self::LinkerOutputInvalid => "linker_output_invalid",
             Self::LinkerResourceExhausted => "linker_resource_exhausted",
+            Self::LinkerArgumentNotUnicode => "linker_argument_not_unicode",
             Self::LinkerExternalToolIoFailed => "linker_external_tool_io_failed",
             Self::LinkerExternalToolContractFailed => "linker_external_tool_contract_failed",
             Self::LinkerExternalToolExitedUnsuccessfully => "linker_external_tool_exited_unsuccessfully",

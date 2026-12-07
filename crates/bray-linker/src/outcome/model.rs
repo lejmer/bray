@@ -69,6 +69,7 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
         | LinkFailure::UnsupportedRequirement(_)
         | LinkFailure::Invocation
         | LinkFailure::ToolExit(_)
+        | LinkFailure::NonUnicodeArgument(_)
         | LinkFailure::ResourceExhausted
         | LinkFailure::OptimizationReport(_) => {}
     }
@@ -162,6 +163,9 @@ fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
         LinkFailure::StaleOutputRemoval { kind, .. } => {
             failure_diagnostic(DiagnosticKind::LinkerStaleOutputRemovalFailed)
                 .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(*kind)))
+        }
+        LinkFailure::NonUnicodeArgument(argument) => {
+            failure_diagnostic(DiagnosticKind::LinkerArgumentNotUnicode).with_arg(DiagnosticArg::file_path(argument))
         }
         LinkFailure::ResourceExhausted => failure_diagnostic(DiagnosticKind::LinkerResourceExhausted),
         LinkFailure::OptimizationReport(problem) => optimization_report_diagnostic(problem),
@@ -449,6 +453,8 @@ pub enum LinkFailure {
         output: StagingDestinationId,
         kind: std::io::ErrorKind,
     },
+    /// The selected compiler driver needs Unicode arguments, and this argument, usually a path, is not valid Unicode.
+    NonUnicodeArgument(std::path::PathBuf),
     /// Linking exceeded an available resource or process budget.
     ResourceExhausted,
     /// The pinned linker optimization report violated its typed contract.
@@ -821,6 +827,10 @@ mod tests {
             ),
             (LinkFailure::ResourceExhausted, DiagnosticKind::LinkerResourceExhausted),
             (
+                LinkFailure::NonUnicodeArgument(std::path::PathBuf::from("app.o")),
+                DiagnosticKind::LinkerArgumentNotUnicode,
+            ),
+            (
                 LinkFailure::OptimizationReport(crate::LinkOptimizationReportProblem::Inaccessible(
                     std::io::ErrorKind::PermissionDenied,
                 )),
@@ -852,6 +862,9 @@ mod tests {
                 }
                 DiagnosticKind::LinkerResourceExhausted => {
                     assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerResourceExhausted)
+                }
+                DiagnosticKind::LinkerArgumentNotUnicode => {
+                    assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerArgumentNotUnicode)
                 }
                 DiagnosticKind::LinkerOptimizationReportInvalid => assert_goal_state_diagnostic_kind(
                     outcome.diagnostics(),
