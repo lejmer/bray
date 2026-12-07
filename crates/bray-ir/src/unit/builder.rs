@@ -684,7 +684,7 @@ mod tests {
         MirAggregate, MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge,
         MirFrameDescriptor, MirFrameState, MirFrameStateId, MirImmediateValue, MirMemoryOperation, MirOperand,
         MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirRuntimeReference, MirSourceAnchor,
-        MirStorageKind, MirTerminatorKind, MirUnitKind,
+        MirStorageKind, MirTerminatorKind, MirUnitKind, MirValidationError, MirValidationRule,
     };
 
     #[test]
@@ -983,7 +983,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(MirValidationRule::CleanupStartPhase)
+        );
     }
 
     #[test]
@@ -1011,7 +1014,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "edge_block_kind at the terminator of block 0, concerning block 1: An edge targets a block of a kind that its source and edge do not allow."
+        );
     }
 
     #[test]
@@ -1043,7 +1053,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "value_outside_block at the terminator of block 0, concerning value 0: An operand uses a value that its block does not define."
+        );
     }
 
     #[test]
@@ -1075,7 +1092,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "operation_result_missing at operation 0: An operation that produces a value has no result."
+        );
     }
 
     #[test]
@@ -1111,9 +1135,12 @@ mod tests {
             );
 
             if count == 1 {
-                assert!(builder.finish(entry).is_valid());
+                assert_eq!(builder.finish(entry).validate(), Ok(()));
             } else {
-                assert!(!builder.finish(entry).is_valid());
+                assert_eq!(
+                    builder.finish(entry).validate().map_err(MirValidationError::rule),
+                    Err(MirValidationRule::AggregateArity)
+                );
             }
         }
     }
@@ -1151,7 +1178,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(MirValidationRule::MemoryOperandCount)
+        );
     }
 
     #[test]
@@ -1188,7 +1218,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "memory_operand_type at operation 0, concerning operand 0: A memory operation operand type differs from its declared type."
+        );
     }
 
     #[test]
@@ -1227,7 +1264,10 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder.finish(entry).validate().map_err(MirValidationError::rule),
+            Err(MirValidationRule::MemoryAtomicOrdering)
+        );
     }
 
     #[test]
@@ -1262,7 +1302,14 @@ mod tests {
             MirTerminatorKind::Return { value: None, report: None },
         );
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "place_type at operation 0, concerning storage 0: The declared place type differs from the type its projections produce."
+        );
     }
 
     #[test]
@@ -1323,7 +1370,13 @@ mod tests {
             let unit = builder.finish(entry);
 
             if !fallible || cancellation_kind != MirBlockKind::Ordinary {
-                assert!(!unit.is_valid());
+                let expected = if fallible {
+                    MirValidationRule::CallFailureTarget
+                } else {
+                    MirValidationRule::CallOutcomeWithoutFallibleOperation
+                };
+
+                assert_eq!(unit.validate().map_err(MirValidationError::rule), Err(expected));
             } else {
                 let mut successors = Vec::new();
 
@@ -1402,7 +1455,49 @@ mod tests {
 
         builder.set_frame_descriptor(descriptor);
 
-        assert!(!builder.finish(entry).is_valid());
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "runtime_role at operation 0, concerning runtime role task_start: A runtime reference has another role than its use requires."
+        );
+    }
+
+    #[test]
+    fn host_operations_require_an_executable_host_unit() {
+        let bound = test_bound_unit(16);
+        let source = MirSourceAnchor::from(bound.key().source());
+
+        let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
+
+        let entry = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
+
+        builder
+            .push_operation(
+                entry,
+                source.clone(),
+                MirOperationKind::Host(crate::MirHostOperation::BeginProductEntry),
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
+
+        assert_eq!(
+            builder
+                .finish(entry)
+                .validate()
+                .expect_err("fixture must break one rule")
+                .to_string(),
+            "host_operation_outside_host at operation 0: A unit that is not an executable host has a host operation."
+        );
     }
 
     #[test]

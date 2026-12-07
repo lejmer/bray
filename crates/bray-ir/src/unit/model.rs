@@ -234,8 +234,17 @@ pub struct MirUnit {
 
 impl MirUnit {
     /// Verifies the complete structural contract of a unit at an explicit boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first broken rule and the unit part where validation found it.
+    pub fn validate(&self) -> Result<(), crate::MirValidationError> {
+        super::validation::validate_unit(self)
+    }
+
+    /// Verifies the complete structural contract of a unit at an explicit boundary.
     pub fn is_valid(&self) -> bool {
-        super::validation::validate_unit(self).is_some()
+        self.validate().is_ok()
     }
 
     /// Returns the stable semantic unit key.

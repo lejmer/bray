@@ -1,6 +1,8 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
 
-use crate::{MirMemoryOperation, MirOperationId, MirUnit};
+use crate::{
+    MirMemoryOperation, MirOperationId, MirUnit, MirValidationError, MirValidationRule as Rule, MirValidationSite,
+};
 
 use super::place::validate_operand;
 
@@ -9,33 +11,33 @@ pub(super) fn validate_memory_operation(
     block: crate::MirBlockId,
     operation: MirOperationId,
     memory: &MirMemoryOperation,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Operation(operation);
+
     if !memory.kind().has_valid_atomic_ordering() {
-        return None;
+        return Err(site.error(Rule::MemoryAtomicOrdering));
     }
 
     let expected = memory.kind().operand_count();
 
     if memory.operands().len() != expected || memory.operand_types().len() != expected {
-        return None;
+        return Err(site.error(Rule::MemoryOperandCount));
     }
 
-    for (operand, expected_type) in memory.operands().iter().zip(memory.operand_types()) {
-        validate_operand(unit, operand, block, Some(operation))?;
-
-        if unit.operand_type(operand)? != *expected_type {
-            return None;
+    for (position, (operand, expected_type)) in memory.operands().iter().zip(memory.operand_types()).enumerate() {
+        if validate_operand(unit, operand, block, Some(operation))? != *expected_type {
+            return Err(site.error(Rule::MemoryOperandType).about_operand(position));
         }
     }
 
     if memory.kind().produces_value() != memory.result_type().is_some() {
-        return None;
+        return Err(site.error(Rule::MemoryResultTypePresence));
     }
 
     if !matches!(memory.kind(), CheckedMemoryOperationKind::InlineAssembly { .. })
         && !memory.inline_assembly_symbols().is_empty()
     {
-        return None;
+        return Err(site.error(Rule::MemoryAssemblySymbols));
     }
 
     let types = memory.operand_types();
@@ -115,8 +117,8 @@ pub(super) fn validate_memory_operation(
     };
 
     if !valid {
-        return None;
+        return Err(site.error(Rule::MemoryKindTypes));
     }
 
-    Some(())
+    Ok(())
 }

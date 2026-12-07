@@ -6,12 +6,13 @@ use bray_symbols::AnySymbolId;
 
 use crate::{
     MirAggregateKind, MirAsyncOperation, MirBlockKind, MirCallArgument, MirCallTarget, MirOperation, MirOperationId,
-    MirOperationKind, MirStorageKind, MirTaskTerminalState, MirUnit,
+    MirOperationKind, MirStorageKind, MirTaskTerminalState, MirUnit, MirValidationError, MirValidationRule as Rule,
+    MirValidationSite, MirValueId,
 };
 
-use super::core::{validate_frame_state, validate_runtime_role};
+use super::core::{validate_frame_retention, validate_frame_state, validate_runtime_role};
 use super::host::validate_host_operation;
-use super::place::{validate_operand, validate_place, validate_place_storage_kind, validate_storage_kind};
+use super::place::{find_storage, find_value, validate_operand, validate_place, validate_storage_kind};
 
 pub(super) fn validate_operation(
     unit: &MirUnit,
@@ -19,9 +20,14 @@ pub(super) fn validate_operation(
     block_kind: MirBlockKind,
     id: MirOperationId,
     operation: &MirOperation,
-) -> Option<()> {
-    validate_operation_result(unit, operation)?;
-    validate_operation_block(block_kind, operation.kind())?;
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Operation(id);
+
+    validate_operation_result(unit, site, operation)?;
+
+    if !allows_operation(block_kind, operation.kind()) {
+        return Err(site.error(Rule::OperationBlockKind).about(block));
+    }
 
     if let Some(collection) = operation.kind().cleanup_collection() {
         for place in collection.places() {
@@ -29,7 +35,7 @@ pub(super) fn validate_operation(
         }
 
         if let Some(retention) = collection.retention() {
-            super::core::validate_frame_retention(unit, retention)?;
+            validate_frame_retention(unit, retention, site)?;
         }
     }
 
@@ -39,14 +45,14 @@ pub(super) fn validate_operation(
                 validate_operand(unit, callee, block, Some(id))?;
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingAdmission)?
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingAdmission, site)?;
         }
         MirOperationKind::DischargeOutgoing { owner, runtime } => {
             if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
                 validate_operand(unit, callee, block, Some(id))?;
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingDischarge)?
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingDischarge, site)?;
         }
         MirOperationKind::AnonymousCallable(key) => {
             if matches!(
@@ -54,39 +60,40 @@ pub(super) fn validate_operation(
                 crate::MirAnonymousCallableReference::Bound(key)
                     if key.kind() != BoundUnitKind::AnonymousCallable
             ) {
-                return None;
+                return Err(site.error(Rule::AnonymousCallableKind));
             }
         }
         MirOperationKind::DeclaredCallable(_) => {}
         MirOperationKind::Store { destination, value, .. } => {
             validate_place(unit, destination, block, Some(id))?;
-            validate_operand(unit, value, block, Some(id))?;
 
-            if unit.operand_type(value)? != destination.ty() {
-                return None;
+            if validate_operand(unit, value, block, Some(id))? != destination.ty() {
+                return Err(site.error(Rule::StoreType));
             }
         }
         MirOperationKind::TakeIncomingReport { destination, normal_report } => {
             validate_place(unit, destination, block, Some(id))?;
 
-            if let Some(report) = normal_report {
-                validate_operand(unit, report, block, Some(id))?;
-
-                if unit.operand_type(report)? != destination.ty() {
-                    return None;
-                }
+            if let Some(report) = normal_report
+                && validate_operand(unit, report, block, Some(id))? != destination.ty()
+            {
+                return Err(site.error(Rule::IncomingReportType));
             }
         }
         MirOperationKind::SuppressReport { report, incident, runtime } => {
             validate_place(unit, report, block, Some(id))?;
             validate_place(unit, incident, block, Some(id))?;
 
-            // Both reports may share a frame root, but the incident must be another slot.
-            if report.ty() != incident.ty() || report == incident {
-                return None;
+            if report.ty() != incident.ty() {
+                return Err(site.error(Rule::SuppressReportType));
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::PanicReportSuppression)?
+            // Both reports may share a frame root, but the incident must be another slot.
+            if report == incident {
+                return Err(site.error(Rule::SuppressReportAliasing));
+            }
+
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::PanicReportSuppression, site)?;
         }
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::Quiesce { place, .. }
@@ -104,15 +111,17 @@ pub(super) fn validate_operation(
         MirOperationKind::TraitView { operand, .. }
         | MirOperationKind::TraitViewMethod { operand, .. }
         | MirOperationKind::Unary { operand, .. }
-        | MirOperationKind::Convert { operand, .. }
         | MirOperationKind::NumericConversion { operand, .. } => {
             validate_operand(unit, operand, block, Some(id))?;
         }
+        MirOperationKind::Convert { operand, conversion } => {
+            if validate_operand(unit, operand, block, Some(id))? != conversion.source_type() {
+                return Err(site.error(Rule::ConvertOperandType));
+            }
+        }
         MirOperationKind::NullableQuery(query) => {
-            validate_operand(unit, query.operand(), block, Some(id))?;
-
-            if unit.operand_type(query.operand())? != query.operand_type() {
-                return None;
+            if validate_operand(unit, query.operand(), block, Some(id))? != query.operand_type() {
+                return Err(site.error(Rule::NullableQueryOperandType));
             }
         }
         MirOperationKind::Binary { left, right, .. } => {
@@ -142,7 +151,7 @@ pub(super) fn validate_operation(
             };
 
             if !valid_arity {
-                return None;
+                return Err(site.error(Rule::AggregateArity));
             }
 
             for operand in aggregate.operands() {
@@ -160,29 +169,28 @@ pub(super) fn validate_operation(
         }
         MirOperationKind::Text(operation) => {
             if operation.operands().len() != operation.operand_types().len() {
-                return None;
+                return Err(site.error(Rule::TextOperandCount));
             }
 
-            for (operand, ty) in operation.operands().iter().zip(operation.operand_types()) {
-                validate_operand(unit, operand, block, Some(id))?;
-
-                if unit.operand_type(operand)? != *ty {
-                    return None;
+            for (position, (operand, ty)) in operation.operands().iter().zip(operation.operand_types()).enumerate() {
+                if validate_operand(unit, operand, block, Some(id))? != *ty {
+                    return Err(site.error(Rule::TextOperandType).about_operand(position));
                 }
             }
         }
-        MirOperationKind::Async(operation) => {
-            validate_async_operation(unit, block, id, operation)?;
+        MirOperationKind::Async(asynchronous) => {
+            validate_async_operation(unit, block, id, operation.result(), asynchronous)?;
         }
         MirOperationKind::Host(operation) => {
-            validate_host_operation(unit, operation)?;
+            validate_host_operation(unit, site, operation)?;
         }
     }
 
-    Some(())
+    Ok(())
 }
-fn validate_operation_block(block_kind: MirBlockKind, kind: &MirOperationKind) -> Option<()> {
-    let valid = match kind {
+
+fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
+    match kind {
         MirOperationKind::Async(MirAsyncOperation::BroadcastInactiveFrame { .. }) => {
             block_kind == MirBlockKind::CleanupBroadcast
         }
@@ -233,15 +241,14 @@ fn validate_operation_block(block_kind: MirBlockKind, kind: &MirOperationKind) -
         | MirOperationKind::AdmitOutgoing { .. }
         | MirOperationKind::DischargeOutgoing { .. }
         | MirOperationKind::PanicReport(_) => true,
-    };
-
-    if !valid {
-        return None;
     }
-
-    Some(())
 }
-fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option<()> {
+
+fn validate_operation_result(
+    unit: &MirUnit,
+    site: MirValidationSite,
+    operation: &MirOperation,
+) -> Result<(), MirValidationError> {
     let requires_result = matches!(
         operation.kind(),
         MirOperationKind::AnonymousCallable(_)
@@ -269,8 +276,9 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             )
     );
 
-    let requires_result =
-        requires_result || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_some());
+    let requires_result = requires_result
+        || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_some())
+        || matches!(operation.kind(), MirOperationKind::Memory(memory) if memory.kind().produces_value());
 
     let rejects_result = matches!(
         operation.kind(),
@@ -300,76 +308,37 @@ fn validate_operation_result(unit: &MirUnit, operation: &MirOperation) -> Option
             )
     );
 
-    let rejects_result =
-        rejects_result || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_none());
+    let rejects_result = rejects_result
+        || matches!(operation.kind(), MirOperationKind::Text(text) if text.result_type().is_none())
+        || matches!(operation.kind(), MirOperationKind::Memory(memory) if !memory.kind().produces_value());
 
-    if requires_result && operation.result().is_none() {
-        return None;
-    }
-
-    if rejects_result && operation.result().is_some() {
-        return None;
-    }
-
-    if let (MirOperationKind::Text(text), Some(result)) = (operation.kind(), operation.result()) {
-        let result = unit.value(result)?;
-
-        if Some(result.ty()) != text.result_type() {
-            return None;
-        }
-    }
-
-    if let (MirOperationKind::NullableQuery(query), Some(result)) = (operation.kind(), operation.result()) {
-        let result = unit.value(result)?;
-
-        if result.ty() != query.result_type() {
-            return None;
-        }
-    }
-
-    if let (MirOperationKind::Convert { operand, conversion }, Some(result)) = (operation.kind(), operation.result()) {
-        let result = unit.value(result)?;
-
-        if unit.operand_type(operand)? != conversion.source_type() || result.ty() != conversion.target_type() {
-            return None;
-        }
-    }
-
-    if let (MirOperationKind::Call(call), Some(result)) = (operation.kind(), operation.result()) {
-        let result = unit.value(result)?;
-
-        if result.ty() != call.result().ty() {
-            return None;
-        }
-    }
-
-    if let MirOperationKind::Memory(memory) = operation.kind() {
-        let produces_value = memory.kind().produces_value();
-
-        if produces_value != operation.result().is_some() {
-            return None;
+    let Some(result) = operation.result() else {
+        if requires_result {
+            return Err(site.error(Rule::OperationResultMissing));
         }
 
-        if let Some(result) = operation.result() {
-            let result = unit.value(result)?;
+        return Ok(());
+    };
 
-            if Some(result.ty()) != memory.result_type() {
-                return None;
-            }
-        }
+    if rejects_result {
+        return Err(site.error(Rule::OperationResultUnexpected).about(result));
     }
 
-    if let (MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }), Some(result)) =
-        (operation.kind(), operation.result())
-    {
-        let result = unit.value(result)?;
+    let expected = match operation.kind() {
+        MirOperationKind::Text(text) => text.result_type(),
+        MirOperationKind::NullableQuery(query) => Some(query.result_type()),
+        MirOperationKind::Convert { conversion, .. } => Some(conversion.target_type()),
+        MirOperationKind::Call(call) => Some(call.result().ty()),
+        MirOperationKind::Memory(memory) => memory.result_type(),
+        MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) => initializer.future_type(),
+        _ => return Ok(()),
+    };
 
-        if initializer.future_type() != Some(result.ty()) {
-            return None;
-        }
+    if expected != Some(find_value(unit, result, site)?.ty()) {
+        return Err(site.error(Rule::OperationResultType).about(result));
     }
 
-    Some(())
+    Ok(())
 }
 
 fn validate_call(
@@ -377,23 +346,30 @@ fn validate_call(
     block: crate::MirBlockId,
     operation: MirOperationId,
     call: &crate::MirCall,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Operation(operation);
+
     if call.is_cleanup() && !matches!(call.target(), MirCallTarget::Direct(_) | MirCallTarget::Lifecycle { .. }) {
-        return None;
+        return Err(site.error(Rule::CleanupCallTarget));
     }
 
     match call.target() {
         MirCallTarget::Lifecycle { role, .. } => {
-            if !call.is_cleanup()
-                || !matches!(call.result(), bray_bound_tree::BoundCallResult::LazyFuture(_))
-                || !matches!(
-                    role,
-                    crate::MirGeneratedLifecycleRole::Quiesce
-                        | crate::MirGeneratedLifecycleRole::ReleaseBuffer
-                        | crate::MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic)
-                )
-            {
-                return None;
+            if !call.is_cleanup() {
+                return Err(site.error(Rule::LifecycleCallCleanup));
+            }
+
+            if !matches!(call.result(), bray_bound_tree::BoundCallResult::LazyFuture(_)) {
+                return Err(site.error(Rule::LifecycleCallResult));
+            }
+
+            if !matches!(
+                role,
+                crate::MirGeneratedLifecycleRole::Quiesce
+                    | crate::MirGeneratedLifecycleRole::ReleaseBuffer
+                    | crate::MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic)
+            ) {
+                return Err(site.error(Rule::LifecycleCallRole));
             }
         }
         MirCallTarget::Direct(reference) => {
@@ -402,12 +378,12 @@ fn validate_call(
                 .and_then(bray_symbols::CallableContractTemplate::source_template)
                 && contract.owner() != reference.instance().definition().callable_symbol()
             {
-                return None;
+                return Err(site.error(Rule::CallContractOwner));
             }
         }
         MirCallTarget::Predicate(_) => {
             if !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
-                return None;
+                return Err(site.error(Rule::PredicateCallResult));
             }
         }
         MirCallTarget::DefaultValue { owner, provider } => {
@@ -418,28 +394,28 @@ fn validate_call(
                 crate::MirDefaultOwner::Type { target, .. } => target.accepts_default(*provider),
             };
 
-            if !accepts_default || !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
-                return None;
+            if !accepts_default {
+                return Err(site.error(Rule::DefaultValueProvider));
+            }
+
+            if !matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
+                return Err(site.error(Rule::DefaultValueCallResult));
             }
         }
         MirCallTarget::Runtime(reference) => {
-            validate_runtime_role(unit, *reference, reference.role())?;
+            validate_runtime_role(unit, *reference, reference.role(), site)?;
         }
         MirCallTarget::Indirect { callee, .. } => {
             validate_operand(unit, callee, block, Some(operation))?;
         }
     }
 
-    match (call.result(), call.phase_behaviors()) {
-        (bray_bound_tree::BoundCallResult::Immediate(_), Some(behaviors))
-            if behaviors.deferred_execution().is_some() =>
-        {
-            return None;
-        }
-        (bray_bound_tree::BoundCallResult::LazyFuture(_), Some(behaviors))
-            if behaviors.deferred_execution().is_none() =>
-        {
-            return None;
+    let deferred = call.phase_behaviors().map(|behaviors| behaviors.deferred_execution().is_some());
+
+    match (call.result(), deferred) {
+        (bray_bound_tree::BoundCallResult::Immediate(_), Some(true))
+        | (bray_bound_tree::BoundCallResult::LazyFuture(_), Some(false)) => {
+            return Err(site.error(Rule::CallDeferredExecution));
         }
         (bray_bound_tree::BoundCallResult::Immediate(_) | bray_bound_tree::BoundCallResult::LazyFuture(_), _) => {}
     }
@@ -448,23 +424,23 @@ fn validate_call(
     let mut ordinals = BTreeSet::new();
     let mut saw_receiver = false;
 
-    for argument in call.arguments() {
+    for (position, argument) in call.arguments().iter().enumerate() {
         match argument {
             MirCallArgument::Receiver { parameter, value } => {
                 if saw_receiver || !parameters.is_empty() {
-                    return None;
+                    return Err(site.error(Rule::CallReceiverPosition).about_operand(position));
                 }
 
                 saw_receiver = true;
                 validate_operand(unit, value, block, Some(operation))?;
 
                 if !parameters.insert(AnySymbolId::from(*parameter)) {
-                    return None;
+                    return Err(site.error(Rule::CallParameterDuplicate).about_operand(position));
                 }
             }
             MirCallArgument::Explicit { parameter, ordinal, value } => {
                 if !ordinals.insert(*ordinal) {
-                    return None;
+                    return Err(site.error(Rule::CallOrdinalDuplicate).about_operand(position));
                 }
 
                 validate_operand(unit, value, block, Some(operation))?;
@@ -472,13 +448,13 @@ fn validate_call(
                 if let Some(parameter) = parameter
                     && !parameters.insert(AnySymbolId::from(*parameter))
                 {
-                    return None;
+                    return Err(site.error(Rule::CallParameterDuplicate).about_operand(position));
                 }
             }
         }
     }
 
-    Some(())
+    Ok(())
 }
 
 fn validate_construction(
@@ -486,16 +462,25 @@ fn validate_construction(
     block: crate::MirBlockId,
     operation: MirOperationId,
     construction: &crate::MirConstruction,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Operation(operation);
+
     let mut inputs = BTreeSet::new();
     let mut ordinals = BTreeSet::new();
 
-    for supplied in construction.inputs() {
+    for (position, supplied) in construction.inputs().iter().enumerate() {
         let input = supplied.input();
 
-        if !construction.target().accepts_input(input) || !inputs.insert(input) || !ordinals.insert(supplied.ordinal())
-        {
-            return None;
+        if !construction.target().accepts_input(input) {
+            return Err(site.error(Rule::ConstructionInputAccepted).about_operand(position));
+        }
+
+        if !inputs.insert(input) {
+            return Err(site.error(Rule::ConstructionInputDuplicate).about_operand(position));
+        }
+
+        if !ordinals.insert(supplied.ordinal()) {
+            return Err(site.error(Rule::ConstructionOrdinalDuplicate).about_operand(position));
         }
 
         validate_operand(unit, supplied.value(), block, Some(operation))?;
@@ -506,18 +491,21 @@ fn validate_construction(
         .enumerate()
         .any(|(expected, actual)| u32::try_from(expected) != Ok(*actual))
     {
-        return None;
+        return Err(site.error(Rule::ConstructionOrdinalGap));
     }
 
-    Some(())
+    Ok(())
 }
 
 fn validate_async_operation(
     unit: &MirUnit,
     block: crate::MirBlockId,
     operation_id: MirOperationId,
+    result: Option<MirValueId>,
     operation: &MirAsyncOperation,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
+    let site = MirValidationSite::Operation(operation_id);
+
     match operation {
         MirAsyncOperation::CreateFrame { initializer, .. } => {
             validate_frame_initializer(unit, block, operation_id, initializer)?;
@@ -526,86 +514,88 @@ fn validate_async_operation(
             validate_place(unit, source, block, Some(operation_id))?;
             validate_place(unit, destination, block, Some(operation_id))?;
 
-            validate_place_storage_kind(unit, source, MirStorageKind::InactiveFrame)?;
-            validate_place_storage_kind(unit, destination, MirStorageKind::InactiveFrame)?;
+            validate_storage_kind(unit, source.storage(), MirStorageKind::InactiveFrame, site)?;
+            validate_storage_kind(unit, destination.storage(), MirStorageKind::InactiveFrame, site)?;
         }
         MirAsyncOperation::ResumeFrame { frame, state, storage, runtime } => {
-            validate_current_frame(unit, *frame)?;
-            validate_frame_state(unit, *state)?;
-            validate_storage_kind(unit, *storage, MirStorageKind::CurrentFrame)?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::FrameResume)?;
+            validate_current_frame(unit, *frame, site)?;
+            validate_frame_state(unit, *state, site)?;
+            validate_storage_kind(unit, *storage, MirStorageKind::CurrentFrame, site)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::FrameResume, site)?;
         }
         MirAsyncOperation::ComposeAwaitedFrame { parent, resume_state, frame, composition, .. } => {
             if let Some(completion) = composition.completion() {
-                validate_storage_kind(unit, completion, MirStorageKind::Temporary)?;
+                validate_storage_kind(unit, completion, MirStorageKind::Temporary, site)?;
             }
 
-            validate_current_frame(unit, *parent)?;
-            validate_frame_state(unit, *resume_state)?;
+            validate_current_frame(unit, *parent, site)?;
+            validate_frame_state(unit, *resume_state, site)?;
             validate_operand(unit, frame, block, Some(operation_id))?;
         }
         MirAsyncOperation::CommitAwaitedCompletion { completion, .. } => {
             if let Some(completion) = completion {
-                validate_storage_kind(unit, *completion, MirStorageKind::Temporary)?;
+                validate_storage_kind(unit, *completion, MirStorageKind::Temporary, site)?;
 
-                let result = unit.operation(operation_id)?.result()?;
+                let result = result.expect("operation result validation requires a stored awaited completion result");
 
-                if unit.value(result)?.ty() != unit.storage(*completion)?.ty() {
-                    return None;
+                if find_value(unit, result, site)?.ty() != find_storage(unit, *completion, site)?.ty() {
+                    return Err(site.error(Rule::AwaitedCompletionType).about(*completion));
                 }
             }
         }
         MirAsyncOperation::StartTask { value, allocation, start, .. } => {
             validate_operand(unit, value, block, Some(operation_id))?;
 
-            validate_runtime_role(unit, *allocation, RuntimeAbiRole::TaskAllocation)?;
-            validate_runtime_role(unit, *start, RuntimeAbiRole::TaskStart)?;
+            validate_runtime_role(unit, *allocation, RuntimeAbiRole::TaskAllocation, site)?;
+            validate_runtime_role(unit, *start, RuntimeAbiRole::TaskStart, site)?;
         }
         MirAsyncOperation::RequestTaskCancellation { task, runtime } => {
             validate_place(unit, task, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskCancellationRequest)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskCancellationRequest, site)?;
         }
         MirAsyncOperation::ObserveFrameCancellation => {
-            unit.frame_descriptor()?;
+            if unit.frame_descriptor().is_none() {
+                return Err(site.error(Rule::FrameDescriptorMissing));
+            }
         }
         MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CurrentRunCancellationObservation)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CurrentRunCancellationObservation, site)?;
         }
         MirAsyncOperation::ResolveTask { task, runtime, .. } => {
             validate_place(unit, task, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskResolution)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskResolution, site)?;
         }
         MirAsyncOperation::PublishTerminalState { state, runtime } => {
             validate_terminal_state(unit, block, operation_id, state)?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TerminalPublication)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TerminalPublication, site)?;
         }
         MirAsyncOperation::BroadcastInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameBroadcast)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameBroadcast, site)?;
         }
         MirAsyncOperation::ResolveInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameResolution)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameResolution, site)?;
         }
         MirAsyncOperation::QuiesceInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameQuiescence)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameQuiescence, site)?;
         }
         MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameDestruction)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameDestruction, site)?;
         }
         MirAsyncOperation::TransferCleanupIncident { incident, report, runtime, .. } => {
             validate_place(unit, incident, block, Some(operation_id))?;
             validate_place(unit, report, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentTransfer)?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentTransfer, site)?;
         }
         MirAsyncOperation::DestroyTerminalTask { task } => {
             validate_operand(unit, task, block, Some(operation_id))?;
         }
     }
 
-    Some(())
+    Ok(())
 }
 
 fn validate_frame_initializer(
@@ -613,13 +603,18 @@ fn validate_frame_initializer(
     block: crate::MirBlockId,
     operation: MirOperationId,
     initializer: &crate::MirFrameInitializer,
-) -> Option<()> {
+) -> Result<(), MirValidationError> {
     match initializer {
         crate::MirFrameInitializer::Callable(call) => validate_call(unit, block, operation, call),
         crate::MirFrameInitializer::TaskObservation { task, runtime, .. } => {
             validate_operand(unit, task, block, Some(operation))?;
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::TaskObservationCreation)
+            validate_runtime_role(
+                unit,
+                *runtime,
+                RuntimeAbiRole::TaskObservationCreation,
+                MirValidationSite::Operation(operation),
+            )
         }
     }
 }
@@ -629,24 +624,29 @@ fn validate_terminal_state(
     block: crate::MirBlockId,
     operation: MirOperationId,
     state: &MirTaskTerminalState,
-) -> Option<()> {
-    unit.kind().protected_frame()?;
+) -> Result<(), MirValidationError> {
+    if unit.kind().protected_frame().is_none() {
+        return Err(MirValidationSite::Operation(operation).error(Rule::TerminalStateOutsideFrame));
+    }
 
     for operand in state.operands() {
         validate_operand(unit, operand, block, Some(operation))?;
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_current_frame(unit: &MirUnit, frame: bray_runtime_interface::ProtectedAsyncFrameId) -> Option<()> {
+fn validate_current_frame(
+    unit: &MirUnit,
+    frame: bray_runtime_interface::ProtectedAsyncFrameId,
+    site: MirValidationSite,
+) -> Result<(), MirValidationError> {
     if unit.kind().protected_frame() != Some(frame) {
-        return None;
+        return Err(site.error(Rule::CurrentFrame));
     }
 
-    Some(())
+    Ok(())
 }
-
 #[cfg(test)]
 mod tests {
     use bray_bound_tree::{

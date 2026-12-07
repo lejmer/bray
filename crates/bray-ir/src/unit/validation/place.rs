@@ -1,40 +1,51 @@
+use bray_symbols::TypeId;
+
 use crate::{
-    MirOperand, MirOperationId, MirPlace, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirUnit,
+    MirBlock, MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirProjectionKind, MirStorage,
+    MirStorageId, MirStorageKind, MirUnit, MirValidationError, MirValidationRule as Rule, MirValidationSite, MirValue,
     MirValueId,
 };
 
+/// Validates an operand used by the operation `before`, or by the terminator of `block` when `before` is absent,
+/// and returns its type.
 pub(super) fn validate_operand(
     unit: &MirUnit,
     operand: &MirOperand,
-    block: crate::MirBlockId,
+    block: MirBlockId,
     before: Option<MirOperationId>,
-) -> Option<()> {
+) -> Result<TypeId, MirValidationError> {
     match operand {
         MirOperand::Value(value) => validate_value_at(unit, *value, block, before),
-        MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => Some(()),
-        MirOperand::Copy(place) | MirOperand::Move(place) => validate_place(unit, place, block, before),
+        MirOperand::Constant { ty, .. } | MirOperand::ConstantTerm { ty, .. } | MirOperand::Immediate { ty, .. } => {
+            Ok(*ty)
+        }
+        MirOperand::Copy(place) | MirOperand::Move(place) => {
+            validate_place(unit, place, block, before)?;
+
+            Ok(place.ty())
+        }
     }
 }
 
 pub(super) fn validate_place(
     unit: &MirUnit,
     place: &MirPlace,
-    block: crate::MirBlockId,
+    block: MirBlockId,
     before: Option<MirOperationId>,
-) -> Option<()> {
-    validate_storage(unit, place.storage())?;
+) -> Result<(), MirValidationError> {
+    let site = use_site(block, before);
 
-    let storage = unit.storage(place.storage())?;
-
-    let mut expected_type = storage.ty();
+    let mut expected_type = find_storage(unit, place.storage(), site)?.ty();
 
     for projection in place.projections() {
         if projection.source_type() != expected_type {
-            return None;
+            return Err(site.error(Rule::ProjectionSourceType).about(place.storage()));
         }
 
         match projection.kind() {
-            MirProjectionKind::Index(value) => validate_operand(unit, value, block, before)?,
+            MirProjectionKind::Index(value) => {
+                validate_operand(unit, value, block, before)?;
+            }
             MirProjectionKind::Slice { start, end } => {
                 if let Some(value) = start {
                     validate_operand(unit, value, block, before)?;
@@ -60,62 +71,90 @@ pub(super) fn validate_place(
     }
 
     if expected_type != place.ty() {
-        return None;
+        return Err(site.error(Rule::PlaceType).about(place.storage()));
     }
 
-    Some(())
+    Ok(())
 }
 
-fn validate_storage(unit: &MirUnit, storage: MirStorageId) -> Option<()> {
-    unit.storage(storage)?;
-
-    Some(())
-}
-
-pub(super) fn validate_storage_kind(unit: &MirUnit, storage: MirStorageId, expected: MirStorageKind) -> Option<()> {
-    validate_storage(unit, storage)?;
-
-    if unit.storage(storage).map(MirStorage::kind) != Some(&expected) {
-        return None;
+pub(super) fn validate_storage_kind(
+    unit: &MirUnit,
+    storage: MirStorageId,
+    expected: MirStorageKind,
+    site: MirValidationSite,
+) -> Result<(), MirValidationError> {
+    if *find_storage(unit, storage, site)?.kind() != expected {
+        return Err(site.error(Rule::StorageKind).about(storage));
     }
 
-    Some(())
-}
-
-pub(super) fn validate_place_storage_kind(unit: &MirUnit, place: &MirPlace, expected: MirStorageKind) -> Option<()> {
-    validate_storage_kind(unit, place.storage(), expected)
-}
-
-pub(super) fn validate_value(unit: &MirUnit, value: MirValueId) -> Option<()> {
-    unit.value(value)?;
-
-    Some(())
+    Ok(())
 }
 
 fn validate_value_at(
     unit: &MirUnit,
     value: MirValueId,
-    block: crate::MirBlockId,
+    block: MirBlockId,
     before: Option<MirOperationId>,
-) -> Option<()> {
-    validate_value(unit, value)?;
+) -> Result<TypeId, MirValidationError> {
+    let site = use_site(block, before);
 
-    let value_data = unit.value(value)?;
+    let value_data = find_value(unit, value, site)?;
 
-    let valid = match value_data.origin() {
-        crate::MirValueOrigin::BlockParameter(owner) => owner == block,
-        crate::MirValueOrigin::Operation(operation) => {
-            let owner = unit.block(block).is_some_and(|block| block.operations().contains(&operation));
-
-            let ordered = before.is_none_or(|before| operation.to_index() < before.to_index());
-
-            owner && ordered
+    match value_data.origin() {
+        crate::MirValueOrigin::BlockParameter(owner) => {
+            if owner != block {
+                return Err(site.error(Rule::ValueOutsideBlock).about(value));
+            }
         }
-    };
+        crate::MirValueOrigin::Operation(operation) => {
+            if !find_block(unit, block, site)?.operations().contains(&operation) {
+                return Err(site.error(Rule::ValueOutsideBlock).about(value));
+            }
 
-    if !valid {
-        return None;
+            if before.is_some_and(|before| operation.to_index() >= before.to_index()) {
+                return Err(site.error(Rule::ValueUsedBeforeDefinition).about(value));
+            }
+        }
     }
 
-    Some(())
+    Ok(value_data.ty())
+}
+
+/// Returns the site that uses an operand: the operation `before`, or the terminator of `block`.
+pub(super) fn use_site(block: MirBlockId, before: Option<MirOperationId>) -> MirValidationSite {
+    before.map_or(MirValidationSite::Terminator(block), MirValidationSite::Operation)
+}
+
+pub(super) fn find_block(
+    unit: &MirUnit,
+    block: MirBlockId,
+    site: MirValidationSite,
+) -> Result<&MirBlock, MirValidationError> {
+    unit.block(block).ok_or_else(|| site.error(Rule::UnknownBlock).about(block))
+}
+
+pub(super) fn find_operation(
+    unit: &MirUnit,
+    operation: MirOperationId,
+    site: MirValidationSite,
+) -> Result<&MirOperation, MirValidationError> {
+    unit.operation(operation)
+        .ok_or_else(|| site.error(Rule::UnknownOperation).about(operation))
+}
+
+pub(super) fn find_storage(
+    unit: &MirUnit,
+    storage: MirStorageId,
+    site: MirValidationSite,
+) -> Result<&MirStorage, MirValidationError> {
+    unit.storage(storage)
+        .ok_or_else(|| site.error(Rule::UnknownStorage).about(storage))
+}
+
+pub(super) fn find_value(
+    unit: &MirUnit,
+    value: MirValueId,
+    site: MirValidationSite,
+) -> Result<&MirValue, MirValidationError> {
+    unit.value(value).ok_or_else(|| site.error(Rule::UnknownValue).about(value))
 }
