@@ -31,7 +31,6 @@ impl DiagnosticEmissionArtifact {
 /// Locale-neutral exact reason a product emission operation could not complete.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionFailure {
-    InvalidRequest,
     Planning(DiagnosticEmissionPlanningFailure),
     PackageInterface(DiagnosticPackageInterfaceFailure),
     Codegen(DiagnosticEmissionCodegenFailure),
@@ -341,7 +340,6 @@ pub enum DiagnosticSemanticValueFailure {
 impl DiagnosticEmissionFailure {
     pub const fn category(&self) -> &'static str {
         match self {
-            Self::InvalidRequest => "request",
             Self::Planning(_) => "planning",
             Self::PackageInterface(_) => "package_interface",
             Self::Codegen(_) => "codegen",
@@ -359,7 +357,6 @@ impl DiagnosticEmissionFailure {
 
     pub const fn reason(&self) -> &'static str {
         match self {
-            Self::InvalidRequest => "invalid_request",
             Self::Planning(failure) => failure.as_str(),
             Self::PackageInterface(failure) => failure.as_str(),
             Self::Codegen(failure) => failure.as_str(),

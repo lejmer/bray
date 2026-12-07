@@ -12,7 +12,6 @@ pub(crate) fn format_english_emission_failure(failure: &bray_diagnostics::Diagno
     use bray_diagnostics::DiagnosticEmissionFailure as Failure;
 
     match failure {
-        Failure::InvalidRequest => "the emission request is invalid".to_owned(),
         Failure::Planning(failure) => format_english_emission_planning_failure(failure),
         Failure::PackageInterface(failure) => format_english_package_interface_failure(failure),
         Failure::Codegen(failure) => format_english_emission_codegen_failure(failure),
