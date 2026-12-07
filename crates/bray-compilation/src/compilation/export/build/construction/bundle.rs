@@ -29,7 +29,7 @@ impl Compilation {
                     .state
                     .fact_runtime
                     .profile()
-                    .map(|profile| profile.start(crate::profile::ProfileOperation::InterfaceExport, None));
+                    .map(|profile| profile.start(bray_profile::ProfileOperation::InterfaceExport, None));
 
                 let result = self.build_package_interface_export_bundle(request);
 

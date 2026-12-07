@@ -2,8 +2,9 @@ use std::hash::Hasher;
 
 use bray_base::StableDigestHasher;
 
-use super::{CompilationProfileSubjectKind, ProfileQueryKind};
+use super::CompilationProfileSubjectKind;
 use crate::fact::CompilationFactKey;
+use bray_profile::ProfileQueryKind;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ProfileSubjectRecord {
@@ -117,7 +118,8 @@ impl StableSubjectEncoder {
 mod tests {
     use super::profile_subject;
     use crate::fact::CompilationFactKey;
-    use crate::profile::{CompilationProfileSubjectKind, ProfileQueryKind};
+    use crate::profile::CompilationProfileSubjectKind;
+    use bray_profile::ProfileQueryKind;
 
     #[test]
     fn subject_fingerprints_use_schema_stable_canonical_bytes() {

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::ProfileOperation;
+use bray_profile::ProfileOperation;
 
 thread_local! {
     static THREAD_STATES: RefCell<Vec<SessionThreadState>> = const { RefCell::new(Vec::new()) };
@@ -217,7 +217,7 @@ mod tests {
     use std::sync::{Arc, Barrier};
 
     use super::ProfileConcurrency;
-    use crate::profile::ProfileOperation;
+    use bray_profile::ProfileOperation;
 
     #[test]
     fn nested_operations_count_each_thread_once() {

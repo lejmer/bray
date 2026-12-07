@@ -170,7 +170,7 @@ impl Compilation {
             .state
             .fact_runtime
             .profile()
-            .map(|profile| profile.start(crate::profile::ProfileOperation::Emission, None));
+            .map(|profile| profile.start(bray_profile::ProfileOperation::Emission, None));
 
         let result = self.emit_product_with_cancellation_inner(request, inputs, cancellation);
 
@@ -199,11 +199,11 @@ impl Compilation {
                 .fold(0_u64, |total, artifact| total.saturating_add(artifact.byte_len()));
 
             profile.record_metric(
-                crate::profile::ProfileMetricKind::EmittedArtifacts,
+                bray_profile::ProfileMetricKind::EmittedArtifacts,
                 u64::try_from(artifacts.len()).unwrap_or(u64::MAX),
             );
 
-            profile.record_metric(crate::profile::ProfileMetricKind::EmittedBytes, bytes);
+            profile.record_metric(bray_profile::ProfileMetricKind::EmittedBytes, bytes);
         }
 
         result
@@ -404,9 +404,9 @@ impl Compilation {
         let artifact = encode_package_interface(bundle).map_err(ProductEmissionErrorKind::PackageInterfaceEncoding)?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
-            profile.record_metric(crate::profile::ProfileMetricKind::InterfaceSections, artifact.section_count());
+            profile.record_metric(bray_profile::ProfileMetricKind::InterfaceSections, artifact.section_count());
 
-            profile.record_metric(crate::profile::ProfileMetricKind::InterfaceBytes, artifact.byte_len());
+            profile.record_metric(bray_profile::ProfileMetricKind::InterfaceBytes, artifact.byte_len());
         }
 
         let implementation = implementation_required.then(|| (artifact.clone(), Arc::clone(bundle)));
@@ -497,7 +497,7 @@ impl Compilation {
             Some(
                 crate::profile::profile_operation(
                     self.state.fact_runtime.profile(),
-                    crate::profile::ProfileOperation::LinkInputStaging,
+                    bray_profile::ProfileOperation::LinkInputStaging,
                     || LinkStaging::prepare(plan, staged, cancellation),
                     crate::profile::result_outcome,
                 )
@@ -539,7 +539,7 @@ impl Compilation {
 
             let outcome = crate::profile::profile_operation(
                 self.state.fact_runtime.profile(),
-                crate::profile::ProfileOperation::EmissionLinking,
+                bray_profile::ProfileOperation::EmissionLinking,
                 || self.link_product_with_cancellation(linking.linker, &link_plan, cancellation),
                 crate::profile::result_outcome,
             )
@@ -569,7 +569,7 @@ impl Compilation {
             let artifacts = match (native, staging.as_ref(), backend.as_ref()) {
                 (Some(native), Some(staging), Some(backend)) => crate::profile::profile_operation(
                     self.state.fact_runtime.profile(),
-                    crate::profile::ProfileOperation::NativePackageAssembly,
+                    bray_profile::ProfileOperation::NativePackageAssembly,
                     || {
                         package_native_implementation(
                             self,
@@ -603,7 +603,7 @@ impl Compilation {
 
         crate::profile::profile_operation(
             self.state.fact_runtime.profile(),
-            crate::profile::ProfileOperation::ArtifactPublication,
+            bray_profile::ProfileOperation::ArtifactPublication,
             || {
                 Ok(match &linked {
                     Some((link, outcome)) => publisher.publish_linked(plan, contributions, link, outcome),

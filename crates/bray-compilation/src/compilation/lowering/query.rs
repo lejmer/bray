@@ -230,7 +230,7 @@ impl Compilation {
             .state
             .fact_runtime
             .profile()
-            .map(|profile| profile.start(crate::profile::ProfileOperation::Lowering, None));
+            .map(|profile| profile.start(bray_profile::ProfileOperation::Lowering, None));
 
         let result = lower_unit(input);
 
@@ -244,15 +244,15 @@ impl Compilation {
         })?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
-            profile.record_metric(crate::profile::ProfileMetricKind::MirUnits, 1);
+            profile.record_metric(bray_profile::ProfileMetricKind::MirUnits, 1);
 
             profile.record_metric(
-                crate::profile::ProfileMetricKind::MirBlocks,
+                bray_profile::ProfileMetricKind::MirBlocks,
                 u64::try_from(mir.blocks().len()).unwrap_or(u64::MAX),
             );
 
             profile.record_metric(
-                crate::profile::ProfileMetricKind::MirOperations,
+                bray_profile::ProfileMetricKind::MirOperations,
                 u64::try_from(mir.operations().len()).unwrap_or(u64::MAX),
             );
         }

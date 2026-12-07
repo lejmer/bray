@@ -186,7 +186,7 @@ fn package_interface_export_failure_diagnostic(
                 FactQueryError::Cycle(cycle) => cycle
                     .facts()
                     .iter()
-                    .map(|fact| crate::profile::ProfileQueryKind::from_key(fact).name())
+                    .map(|fact| crate::profile::profile_query_kind(fact).name())
                     .collect(),
                 _ => Box::new([]),
             };

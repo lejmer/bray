@@ -43,7 +43,7 @@ impl Compilation {
     ) -> Result<DiagnosticResult<BackendContributionSet>, EmissionCodegenError> {
         crate::profile::profile_operation(
             self.state.fact_runtime.profile(),
-            crate::profile::ProfileOperation::EmissionCodeGeneration,
+            bray_profile::ProfileOperation::EmissionCodeGeneration,
             || self.emission_backend_contributions_inner(plan, units, mappings, target, options, cancellation),
             crate::profile::result_outcome,
         )

@@ -263,7 +263,7 @@ impl Compilation {
                     .state
                     .fact_runtime
                     .profile()
-                    .map(|profile| profile.start(crate::profile::ProfileOperation::CodeGeneration, None));
+                    .map(|profile| profile.start(bray_profile::ProfileOperation::CodeGeneration, None));
 
                 let result = codegen.generate(request);
 
@@ -274,10 +274,10 @@ impl Compilation {
                 if result.is_ok()
                     && let Some(profile) = self.state.fact_runtime.profile()
                 {
-                    profile.record_metric(crate::profile::ProfileMetricKind::CodegenUnits, 1);
+                    profile.record_metric(bray_profile::ProfileMetricKind::CodegenUnits, 1);
 
                     profile.record_metric(
-                        crate::profile::ProfileMetricKind::ConcreteInstances,
+                        bray_profile::ProfileMetricKind::ConcreteInstances,
                         u64::try_from(unit.instances().len()).unwrap_or(u64::MAX),
                     );
                 }

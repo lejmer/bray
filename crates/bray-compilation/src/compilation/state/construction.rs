@@ -95,7 +95,7 @@ impl Compilation {
 
         let load_span = profile_session
             .as_deref()
-            .map(|profile| profile.start(crate::profile::ProfileOperation::CompilationLoad, None));
+            .map(|profile| profile.start(bray_profile::ProfileOperation::CompilationLoad, None));
 
         let standard_library = standard_library_root.map(bray_standard_library::StandardLibraryResolver::new);
 
@@ -313,7 +313,7 @@ impl Compilation {
                     bray_syntax::SyntaxWalkControl::Continue
                 });
 
-                profile.record_metric(crate::profile::ProfileMetricKind::SyntaxTokens, tokens);
+                profile.record_metric(bray_profile::ProfileMetricKind::SyntaxTokens, tokens);
             }
 
             result
@@ -376,7 +376,7 @@ impl Compilation {
 
                 if let Some(profile) = self.state.fact_runtime.profile() {
                     profile.record_metric(
-                        crate::profile::ProfileMetricKind::Declarations,
+                        bray_profile::ProfileMetricKind::Declarations,
                         u64::try_from(result.table().declarations().len()).unwrap_or(u64::MAX),
                     );
                 }
@@ -630,7 +630,7 @@ fn empty_query_caches<T>(len: usize) -> Vec<FactCell<T>> {
 
 fn record_source_metrics(profile: &crate::profile::ProfileSession, sources: &SourceStore) {
     profile.record_metric(
-        crate::profile::ProfileMetricKind::SourceUnits,
+        bray_profile::ProfileMetricKind::SourceUnits,
         u64::try_from(sources.len()).unwrap_or(u64::MAX),
     );
 
@@ -638,7 +638,7 @@ fn record_source_metrics(profile: &crate::profile::ProfileSession, sources: &Sou
         total.saturating_add(u64::try_from(source.text().len()).unwrap_or(u64::MAX))
     });
 
-    profile.record_metric(crate::profile::ProfileMetricKind::SourceBytes, source_bytes);
+    profile.record_metric(bray_profile::ProfileMetricKind::SourceBytes, source_bytes);
 }
 
 #[cfg(test)]

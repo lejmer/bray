@@ -55,7 +55,7 @@ pub(in crate::compilation::export) fn build_semantics(
 
     let committed_fragments = crate::profile::profile_operation(
         compilation.state.fact_runtime.profile(),
-        crate::profile::ProfileOperation::InterfaceCommit,
+        bray_profile::ProfileOperation::InterfaceCommit,
         || {
             fragments
                 .into_iter()
@@ -112,7 +112,7 @@ pub(in crate::compilation::export) fn build_semantics(
 
     let semantics = crate::profile::profile_operation(
         compilation.state.fact_runtime.profile(),
-        crate::profile::ProfileOperation::InterfaceCommit,
+        bray_profile::ProfileOperation::InterfaceCommit,
         || commit_interface_semantic_fragments(semantics, committed_fragments),
         crate::profile::result_outcome,
     )
@@ -231,7 +231,7 @@ fn resolve_fragments(
         .complete_batch(selected.iter().copied(), &compilation.state.cancellation, |symbol| {
             crate::profile::profile_operation(
                 compilation.state.fact_runtime.profile(),
-                crate::profile::ProfileOperation::InterfaceFragmentDiscovery,
+                bray_profile::ProfileOperation::InterfaceFragmentDiscovery,
                 || {
                     SemanticFragment::build(compilation, graph, binder, surface, keys, values, *symbol)
                         .map(BatchWork::leaf)

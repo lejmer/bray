@@ -1,6 +1,9 @@
+use crate::{CompilationProfileAggregation, CompilationProfileCategory, CompilationProfileSubjectKind, CompilationProfileUnit};
+
+/// Compiler operation kind measured by a profile, with a stable schema identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
-pub(crate) enum ProfileOperation {
+pub enum ProfileOperation {
     CompilationLoad,
     QueryEvaluation,
     SchedulerQueue,
@@ -26,13 +29,16 @@ pub(crate) enum ProfileOperation {
 }
 
 impl ProfileOperation {
-    pub(crate) const COUNT: usize = 22;
+    /// Number of kinds.
+    pub const COUNT: usize = 22;
 
-    pub(crate) const fn index(self) -> usize {
+    /// Dense index of this kind in [`Self::all`] order.
+    pub const fn index(self) -> usize {
         self as usize
     }
 
-    pub(crate) const fn name(self) -> &'static str {
+    /// Stable schema name recorded in profile reports.
+    pub const fn name(self) -> &'static str {
         match self {
             Self::CompilationLoad => "compiler.compilation.load",
             Self::QueryEvaluation => "compiler.query.evaluate",
@@ -59,7 +65,8 @@ impl ProfileOperation {
         }
     }
 
-    pub(crate) const fn id(self) -> u16 {
+    /// Stable numeric schema identity.
+    pub const fn id(self) -> u16 {
         match self {
             Self::CompilationLoad => 1,
             Self::QueryEvaluation => 2,
@@ -86,7 +93,8 @@ impl ProfileOperation {
         }
     }
 
-    pub(crate) const fn category(self) -> CompilationProfileCategory {
+    /// Profile category of this operation.
+    pub const fn category(self) -> CompilationProfileCategory {
         match self {
             Self::SchedulerQueue | Self::DependencyWait => CompilationProfileCategory::Wait,
             Self::Linking => CompilationProfileCategory::External,
@@ -112,7 +120,8 @@ impl ProfileOperation {
         }
     }
 
-    pub(crate) const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
+    /// Subject categories this kind accepts.
+    pub const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
         use CompilationProfileSubjectKind::{Artifact, CodegenUnit, Compilation, Product, SemanticUnit};
 
         match self {
@@ -144,7 +153,8 @@ impl ProfileOperation {
         }
     }
 
-    pub(crate) const fn all() -> [Self; Self::COUNT] {
+    /// Every kind in schema declaration order.
+    pub const fn all() -> [Self; Self::COUNT] {
         [
             Self::CompilationLoad,
             Self::QueryEvaluation,
@@ -172,9 +182,10 @@ impl ProfileOperation {
     }
 }
 
+/// Unit or size measurement kind recorded by a profile, with a stable schema identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
-pub(crate) enum ProfileMetricKind {
+pub enum ProfileMetricKind {
     SourceUnits,
     SourceBytes,
     SyntaxTokens,
@@ -213,13 +224,16 @@ pub(crate) enum ProfileMetricKind {
 }
 
 impl ProfileMetricKind {
-    pub(crate) const COUNT: usize = 35;
+    /// Number of kinds.
+    pub const COUNT: usize = 35;
 
-    pub(crate) const fn index(self) -> usize {
+    /// Dense index of this kind in [`Self::all`] order.
+    pub const fn index(self) -> usize {
         self as usize
     }
 
-    pub(crate) const fn descriptor(self) -> (&'static str, CompilationProfileUnit) {
+    /// Stable schema name and unit recorded in profile reports.
+    pub const fn descriptor(self) -> (&'static str, CompilationProfileUnit) {
         match self {
             Self::SourceUnits => ("compiler.source.units", CompilationProfileUnit::Count),
             Self::SourceBytes => ("compiler.source.bytes", CompilationProfileUnit::Bytes),
@@ -275,7 +289,8 @@ impl ProfileMetricKind {
         }
     }
 
-    pub(crate) const fn aggregation(self) -> CompilationProfileAggregation {
+    /// Aggregation applied to observations of this metric.
+    pub const fn aggregation(self) -> CompilationProfileAggregation {
         match self {
             Self::OptimizationPeakResidentBytes | Self::OptimizationActiveWorkers => {
                 CompilationProfileAggregation::Maximum
@@ -284,14 +299,16 @@ impl ProfileMetricKind {
         }
     }
 
-    pub(crate) fn merge(self, current: u64, observed: u64) -> u64 {
+    /// Combines an observed value into the current aggregate.
+    pub fn merge(self, current: u64, observed: u64) -> u64 {
         match self {
             Self::OptimizationPeakResidentBytes | Self::OptimizationActiveWorkers => current.max(observed),
             _ => current.saturating_add(observed),
         }
     }
 
-    pub(crate) const fn id(self) -> u16 {
+    /// Stable numeric schema identity.
+    pub const fn id(self) -> u16 {
         match self {
             Self::SourceUnits => 2_000,
             Self::SourceBytes => 2_001,
@@ -331,7 +348,8 @@ impl ProfileMetricKind {
         }
     }
 
-    pub(crate) const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
+    /// Subject categories this kind accepts.
+    pub const fn allowed_subjects(self) -> &'static [CompilationProfileSubjectKind] {
         use CompilationProfileSubjectKind::{Artifact, CodegenUnit, Compilation, Product, SemanticUnit, SourceUnit};
 
         match self {
@@ -367,7 +385,8 @@ impl ProfileMetricKind {
         }
     }
 
-    pub(crate) const fn all() -> [Self; Self::COUNT] {
+    /// Every kind in schema declaration order.
+    pub const fn all() -> [Self; Self::COUNT] {
         [
             Self::SourceUnits,
             Self::SourceBytes,
@@ -410,30 +429,36 @@ impl ProfileMetricKind {
 
 macro_rules! define_profile_query_kinds {
     ($( $variant:ident = $id:literal => $name:literal, )+) => {
+        /// Demand-driven compiler query kind measured by a profile, with a stable schema identity.
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         #[repr(u8)]
-        pub(crate) enum ProfileQueryKind {
+        pub enum ProfileQueryKind {
             $( $variant, )+
         }
 
         impl ProfileQueryKind {
-            pub(crate) const COUNT: usize = [$( Self::$variant, )+].len();
+            /// Number of kinds.
+            pub const COUNT: usize = [$( Self::$variant, )+].len();
 
-            pub(crate) const fn index(self) -> usize {
+            /// Dense index of this kind in [`Self::all`] order.
+            pub const fn index(self) -> usize {
                 self as usize
             }
 
-            pub(crate) const fn all() -> [Self; Self::COUNT] {
+            /// Every kind in schema declaration order.
+            pub const fn all() -> [Self; Self::COUNT] {
                 [$( Self::$variant, )+]
             }
 
-            pub(crate) const fn name(self) -> &'static str {
+            /// Stable schema name recorded in profile reports.
+            pub const fn name(self) -> &'static str {
                 match self {
                     $( Self::$variant => $name, )+
                 }
             }
 
-            pub(crate) const fn id(self) -> u16 {
+            /// Stable numeric schema identity.
+            pub const fn id(self) -> u16 {
                 match self {
                     $( Self::$variant => $id, )+
                 }
@@ -519,7 +544,8 @@ define_profile_query_kinds! {
 }
 
 impl ProfileQueryKind {
-    pub(crate) const fn completed_unit_metric(self) -> Option<ProfileMetricKind> {
+    /// Metric counting the units that this query completes, if any.
+    pub const fn completed_unit_metric(self) -> Option<ProfileMetricKind> {
         match self {
             Self::BoundUnit => Some(ProfileMetricKind::BoundUnits),
             Self::CheckedBodyBehavior => Some(ProfileMetricKind::CheckedBodies),

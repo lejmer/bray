@@ -152,7 +152,7 @@ impl Compilation {
         .collect::<BTreeSet<_>>();
 
         let source_roots =
-            self.profile_native_product_operation(crate::profile::ProfileOperation::NativeRootSelection, || {
+            self.profile_native_product_operation(bray_profile::ProfileOperation::NativeRootSelection, || {
                 self.product_root_instances(
                     semantic.value(),
                     test_discovery.as_deref().map(|discovery| discovery.value()),
@@ -203,7 +203,7 @@ impl Compilation {
         )?;
 
         let product_host =
-            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
+            self.profile_native_product_operation(bray_profile::ProfileOperation::NativePlanFinalization, || {
                 self.codegen_product_host_mapping(
                     &product,
                     &mappings,
@@ -265,7 +265,7 @@ impl Compilation {
         );
 
         let backend =
-            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
+            self.profile_native_product_operation(bray_profile::ProfileOperation::NativePlanFinalization, || {
                 Ok(EmissionBackend::new(
                     codegen.selected().clone(),
                     codegen.selected_capabilities().clone(),
@@ -275,7 +275,7 @@ impl Compilation {
             })?;
 
         let link =
-            self.profile_native_product_operation(crate::profile::ProfileOperation::NativePlanFinalization, || {
+            self.profile_native_product_operation(bray_profile::ProfileOperation::NativePlanFinalization, || {
                 linker
                     .map(|(_, kind)| {
                         self.product_link_inputs(
@@ -329,7 +329,7 @@ impl Compilation {
     #[inline(always)]
     pub(in super::super) fn profile_native_product_operation<T>(
         &self,
-        operation: crate::profile::ProfileOperation,
+        operation: bray_profile::ProfileOperation,
         action: impl FnOnce() -> Result<T, NativeProductPlanningError>,
     ) -> Result<T, NativeProductPlanningError> {
         crate::profile::profile_operation(
@@ -350,7 +350,7 @@ impl Compilation {
         };
 
         profile.record_metric(
-            crate::profile::ProfileMetricKind::RuntimeNativeUnits,
+            bray_profile::ProfileMetricKind::RuntimeNativeUnits,
             u64::try_from(runtime.native_units().len()).unwrap_or(u64::MAX),
         );
 
@@ -375,7 +375,7 @@ impl Compilation {
         }
 
         if let Some(bytes) = bytes {
-            profile.record_metric(crate::profile::ProfileMetricKind::RuntimeNativeBytes, bytes);
+            profile.record_metric(bray_profile::ProfileMetricKind::RuntimeNativeBytes, bytes);
         }
     }
 }

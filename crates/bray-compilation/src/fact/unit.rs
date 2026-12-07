@@ -95,7 +95,7 @@ where
 
         let profile = runtime
             .profile()
-            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&semantic_key)));
+            .map(|profile| (profile, crate::profile::profile_query_kind(&semantic_key)));
 
         // The map owns the immutable unit identity independently of the caller's request.
         let cell = self.cells.cell(unit_key.clone())?;

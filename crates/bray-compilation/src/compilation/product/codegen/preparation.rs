@@ -66,7 +66,7 @@ impl Compilation {
 
         loop {
             let host =
-                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeHostPreparation, || {
+                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
                     self.executable_host(
                         product,
                         kind,
@@ -175,7 +175,7 @@ impl Compilation {
             let callable_effects = self.native_callable_effects(reachability, &selected, runtime, cancellation)?;
 
             let entries =
-                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeHostPreparation, || {
+                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
                     self.product_static_host_entries(
                         kind,
                         reachability,
@@ -261,7 +261,7 @@ impl Compilation {
         } else {
             // Reachability owns its Arc-backed roots while preparation retains them for host MIR.
             let reachability = self
-                .profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                .profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
                     self.codegen_reachability(source_roots.clone(), None, target, options, allow_bitcode, cancellation)
                 })?;
 
@@ -287,14 +287,14 @@ impl Compilation {
 
         let reachability = match host.as_ref() {
             Some(host) => {
-                let host_mir = self.profile_native_product_operation(
-                    crate::profile::ProfileOperation::NativeHostPreparation,
-                    || self.lower_native_host(host, &source_roots, entry_roots, &host_statics, target),
-                )?;
+                let host_mir = self
+                    .profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
+                        self.lower_native_host(host, &source_roots, entry_roots, &host_statics, target)
+                    })?;
 
                 let host = ConcreteCodegenInstance::generated(CodegenInstanceKey::non_generic(&host_mir));
 
-                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeReachability, || {
+                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
                     match source_reachability {
                         Some(source) => self.extend_codegen_reachability(
                             source,
@@ -349,24 +349,23 @@ impl Compilation {
         let roots: BTreeSet<_> = reachability.graph().roots().iter().cloned().collect();
 
         let units = self
-            .profile_native_product_operation(crate::profile::ProfileOperation::NativePartitioning, || {
+            .profile_native_product_operation(bray_profile::ProfileOperation::NativePartitioning, || {
                 self.partition_native_codegen(product, kind, &reachability, &roots, cancellation)
             })?;
 
-        let mappings =
-            self.profile_native_product_operation(crate::profile::ProfileOperation::NativeMapping, || {
-                self.map_native_codegen_units(
-                    product,
-                    &units,
-                    host.as_ref(),
-                    &platform_overrides,
-                    target,
-                    &roots,
-                    &reachability,
-                    options.debug_information() != DebugInformationMode::None,
-                    cancellation,
-                )
-            })?;
+        let mappings = self.profile_native_product_operation(bray_profile::ProfileOperation::NativeMapping, || {
+            self.map_native_codegen_units(
+                product,
+                &units,
+                host.as_ref(),
+                &platform_overrides,
+                target,
+                &roots,
+                &reachability,
+                options.debug_information() != DebugInformationMode::None,
+                cancellation,
+            )
+        })?;
 
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.set_native_codegen_plan(
@@ -451,7 +450,7 @@ impl Compilation {
                 reachability.graph().instances().iter().map(|instance| instance.key().clone()),
                 cancellation,
                 |key| {
-                    self.profile_native_product_operation(crate::profile::ProfileOperation::NativePartitioning, || {
+                    self.profile_native_product_operation(bray_profile::ProfileOperation::NativePartitioning, || {
                         let instance = reachability
                             .graph()
                             .instance(key)
@@ -535,7 +534,7 @@ impl Compilation {
             .state
             .fact_runtime
             .complete_batch(units_by_key.keys().cloned(), cancellation, |key| {
-                self.profile_native_product_operation(crate::profile::ProfileOperation::NativeMapping, || {
+                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeMapping, || {
                     let unit = units_by_key
                         .get(key)
                         .copied()

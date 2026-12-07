@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod analysis;
+mod descriptor;
 mod model;
 #[cfg(test)]
 mod test_support;
@@ -14,6 +15,7 @@ pub use analysis::{
     CompilationProfileOperationChange, CompilationProfileQueryChange, CompilationProfileQueryTotals,
     CompilationProfileSummary,
 };
+pub use descriptor::{ProfileMetricKind, ProfileOperation, ProfileQueryKind};
 pub use model::{
     COMPILATION_PROFILE_SCHEMA_REVISION, CompilationProfileAggregation, CompilationProfileCategory,
     CompilationProfileCodegenDependency, CompilationProfileCodegenInstance, CompilationProfileCodegenUnit,

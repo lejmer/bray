@@ -293,7 +293,7 @@ impl<T> FactCell<T> {
 
         let profile = runtime
             .profile()
-            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
+            .map(|profile| (profile, crate::profile::profile_query_kind(&key)));
 
         let mut query_request = profile.map(|(profile, query)| profile.start_query_request(query));
 
@@ -383,7 +383,7 @@ impl<T> FactCell<T> {
                         };
 
                         let span = profile.map(|(profile, _)| {
-                            profile.start_query(crate::profile::ProfileOperation::QueryEvaluation, &key)
+                            profile.start_query(bray_profile::ProfileOperation::QueryEvaluation, &key)
                         });
 
                         let value = evaluation.run(|| compute(shared_cancellation.token()));
@@ -463,9 +463,8 @@ impl<T> FactCell<T> {
                     #[cfg(test)]
                     self.observe(FactCellTestEvent::Waiting)?;
 
-                    let wait_span = profile.map(|(profile, _)| {
-                        profile.start_query(crate::profile::ProfileOperation::DependencyWait, &key)
-                    });
+                    let wait_span = profile
+                        .map(|(profile, _)| profile.start_query(bray_profile::ProfileOperation::DependencyWait, &key));
 
                     let mut state = self.storage.state.lock().unwrap_or_else(|_| {
                         panic!("query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}", SynchronizationComponent::FactCell, Some(&key), Some(task))

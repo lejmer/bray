@@ -84,7 +84,7 @@ impl Compilation {
 
         crate::profile::profile_operation(
             self.state.fact_runtime.profile(),
-            crate::profile::ProfileOperation::ArtifactPublication,
+            bray_profile::ProfileOperation::ArtifactPublication,
             || {
                 Ok::<_, LinkedProductEmissionError>(publisher.publish_linked(
                     emission,
@@ -111,7 +111,7 @@ impl Compilation {
     ) -> Result<LinkOutcome, FactQueryError> {
         if let Some(profile) = self.state.fact_runtime.profile() {
             profile.record_metric(
-                crate::profile::ProfileMetricKind::LinkInputs,
+                bray_profile::ProfileMetricKind::LinkInputs,
                 u64::try_from(plan.inputs().len()).unwrap_or(u64::MAX),
             );
         }
@@ -121,7 +121,7 @@ impl Compilation {
         let profile = self.state.fact_runtime.profile();
 
         self.state.fact_runtime.run(priority, || {
-            let span = profile.map(|profile| profile.start(crate::profile::ProfileOperation::Linking, None));
+            let span = profile.map(|profile| profile.start(bray_profile::ProfileOperation::Linking, None));
 
             let outcome = linker.link(plan, cancellation);
 
@@ -141,7 +141,7 @@ impl Compilation {
 }
 
 fn record_optimization_report(profile: &crate::profile::ProfileSession, report: &bray_linker::LinkOptimizationReport) {
-    use crate::profile::ProfileMetricKind;
+    use bray_profile::ProfileMetricKind;
 
     for (metric, value) in [
         (ProfileMetricKind::OptimizationImportedFunctions, report.imported_functions()),
