@@ -84,7 +84,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         validate_assembly_options(option_bits, has_normal_output)?;
 
-        let count = self.count()?;
+        let count = self.count(ExecutableTemplateField::InlineAssemblyOperandCount)?;
 
         if count > MAX_INLINE_ASSEMBLY_OPERANDS {
             return Err(invalid_value(ExecutableTemplateField::InlineAssemblyOperandCount));
@@ -93,7 +93,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
 
         for destination in operands.iter_mut().take(count) {
-            let kind = match read_u32(&mut self.reader)? {
+            let field = ExecutableTemplateField::InlineAssemblyOperandKind;
+
+            let kind = match read_u32(&mut self.reader, field)? {
                 0 => InlineAssemblyOperandKind::Input,
                 1 => InlineAssemblyOperandKind::LateOutput,
                 2 => InlineAssemblyOperandKind::Output,
@@ -103,7 +105,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 6 => InlineAssemblyOperandKind::Symbol,
                 7 => InlineAssemblyOperandKind::Memory,
                 8 => InlineAssemblyOperandKind::Label,
-                other => return Err(unknown_tag(ExecutableTemplateField::InlineAssemblyOperandKind, other)),
+                other => return Err(unknown_tag(field, other)),
             };
 
             let ty = self.ty()?;
@@ -111,10 +113,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             let runtime_input = self.optional_u16()?;
             let output = self.optional_u16()?;
 
-            let constant = match read_u32(&mut self.reader)? {
+            let field = ExecutableTemplateField::InlineAssemblyOperandConstant;
+
+            let constant = match read_u32(&mut self.reader, field)? {
                 0 => None,
                 1 => Some(self.integer_constant_value()?.0),
-                other => return Err(unknown_tag(ExecutableTemplateField::InlineAssemblyOperandConstant, other)),
+                other => return Err(unknown_tag(field, other)),
             };
 
             let field = ExecutableTemplateField::InlineAssemblyOperandSpan.into();
@@ -216,12 +220,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn optional_u16(&mut self) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::InlineAssemblyOperandPosition;
+
+        match read_u32(&mut self.reader, field)? {
             0 => Ok(None),
             1 => self.reader.read_u16().map(Some).map_err(|error| {
                 wire_error(ExecutableTemplateField::InlineAssemblyOperandPosition.into(), error).into()
             }),
-            other => Err(unknown_tag(ExecutableTemplateField::InlineAssemblyOperandPosition, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 

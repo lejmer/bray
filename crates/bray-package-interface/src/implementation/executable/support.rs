@@ -14,7 +14,7 @@ pub(super) fn read_bool(
     reader: &mut WireReader<'_>,
     field: ExecutableTemplateField,
 ) -> Result<bool, InterfaceValidationError> {
-    match read_u32(reader)? {
+    match read_u32(reader, field)? {
         0 => Ok(false),
         1 => Ok(true),
         other => Err(unknown_tag(field, other)),
@@ -36,7 +36,7 @@ pub(super) fn read_optional<T>(
     field: ExecutableTemplateField,
     read: impl FnOnce(&mut WireReader<'_>) -> Result<T, InterfaceValidationError>,
 ) -> Result<Option<T>, InterfaceValidationError> {
-    match read_u32(reader)? {
+    match read_u32(reader, field)? {
         0 => Ok(None),
         1 => read(reader).map(Some),
         other => Err(unknown_tag(field, other)),
@@ -50,18 +50,20 @@ pub(super) fn write_count(encoder: &mut WireEncoder, count: usize) {
 pub(super) fn read_count(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
+    field: ExecutableTemplateField,
 ) -> Result<usize, InterfaceValidationError> {
-    let count = read_u32(reader)?;
+    let count = read_u32(reader, field)?;
 
     limits.check(InterfaceLimit::TemplateGraphSize, u64::from(count))?;
 
     Ok(slot_index(count))
 }
 
-pub(super) fn read_u32(reader: &mut WireReader<'_>) -> Result<u32, InterfaceValidationError> {
-    reader
-        .read_u32()
-        .map_err(|error| wire_error(InterfaceValidationField::Value, error))
+pub(super) fn read_u32(
+    reader: &mut WireReader<'_>,
+    field: ExecutableTemplateField,
+) -> Result<u32, InterfaceValidationError> {
+    reader.read_u32().map_err(|error| wire_error(field.into(), error))
 }
 
 /// Maps a byte-reader failure to its exact position within the executable template payload.
@@ -160,10 +162,10 @@ impl ExecutableTemplateReferences {
         let mut references = Self::default();
 
         for (table, field) in references.tables.iter_mut().zip(TemplateTable::ALL.map(TemplateTable::field)) {
-            let count = read_count(reader, limits)?;
+            let count = read_count(reader, limits, field)?;
 
             for _ in 0..count {
-                table.push(read_u32(reader)?);
+                table.push(read_u32(reader, field)?);
             }
 
             if let Some(pair) = table.windows(2).find(|pair| pair[0] >= pair[1]) {
@@ -246,7 +248,7 @@ mod tests {
         let limits = InterfaceValidationLimits::default().with_template_graph_size(1);
 
         assert_eq!(
-            read_count(&mut reader, limits),
+            read_count(&mut reader, limits, ExecutableTemplateField::BlockCount),
             Err(InterfaceValidationError::ResourceLimitExceeded {
                 limit: InterfaceLimit::TemplateGraphSize,
                 actual: 2,

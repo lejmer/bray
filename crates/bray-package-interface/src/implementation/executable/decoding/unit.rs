@@ -14,8 +14,8 @@ use crate::{
 };
 
 use super::super::support::{
-    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, malformed, read_count, read_optional,
-    invalid_value, read_u32, slot_index, unknown_tag, wire_error,
+    ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, invalid_value, malformed, read_count,
+    read_optional, read_u32, slot_index, unknown_tag, wire_error,
 };
 
 /// Failure while reconstructing one imported executable template.
@@ -72,7 +72,7 @@ pub fn decode_executable_template(
     decoder.require_target(&target)?;
 
     let kind = decoder.unit_kind()?;
-    let entry_slot = read_u32(&mut decoder.reader)?;
+    let entry_slot = read_u32(&mut decoder.reader, ExecutableTemplateField::EntryBlock)?;
 
     let key =
         MirImportedExecutableKey::new(owner, template.identity()).with_platform_service(template.platform_service());
@@ -88,14 +88,14 @@ pub fn decode_executable_template(
         target,
     );
 
-    let block_count = decoder.count()?;
+    let block_count = decoder.count(ExecutableTemplateField::BlockCount)?;
     let mut block_records = decoder.items(block_count)?;
     let mut blocks = decoder.derived_items(block_count)?;
 
     decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
     for slot in (0_u32..).take(block_count) {
-        let raw_kind = read_u32(&mut decoder.reader)?;
+        let raw_kind = read_u32(&mut decoder.reader, ExecutableTemplateField::BlockKind)?;
         let kind = block_kind(raw_kind)?;
 
         // MIR enters every unit through an ordinary block.
@@ -107,8 +107,8 @@ pub fn decode_executable_template(
             }));
         }
 
-        let parameter_slots = decoder.slots()?;
-        let operation_slots = decoder.slots()?;
+        let parameter_slots = decoder.slots(ExecutableTemplateField::BlockParameter)?;
+        let operation_slots = decoder.slots(ExecutableTemplateField::BlockOperation)?;
 
         let block = builder
             .push_block(source.clone(), kind)
@@ -119,7 +119,7 @@ pub fn decode_executable_template(
         block_records.push(BlockRecord { parameter_slots, operation_slots });
     }
 
-    let storage_count = decoder.count()?;
+    let storage_count = decoder.count(ExecutableTemplateField::StorageCount)?;
     let mut storages = decoder.items(storage_count)?;
 
     decoder.charge_items::<bray_ir::MirStorage>(storage_count)?;
@@ -135,7 +135,7 @@ pub fn decode_executable_template(
         storages.push(storage);
     }
 
-    let value_count = decoder.count()?;
+    let value_count = decoder.count(ExecutableTemplateField::ValueCount)?;
     let mut values = decoder.items(value_count)?;
 
     decoder.charge_items::<bray_ir::MirValue>(value_count)?;
@@ -143,22 +143,27 @@ pub fn decode_executable_template(
     for _ in 0..value_count {
         let ty = decoder.ty()?;
 
-        let origin = match read_u32(&mut decoder.reader)? {
-            0 => ValueRecordOrigin::Block(read_u32(&mut decoder.reader)?),
-            1 => ValueRecordOrigin::Operation(read_u32(&mut decoder.reader)?),
-            other => return Err(unknown_tag(ExecutableTemplateField::ValueOrigin, other)),
+        let field = ExecutableTemplateField::ValueOrigin;
+
+        let origin = match read_u32(&mut decoder.reader, field)? {
+            0 => ValueRecordOrigin::Block(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+            1 => ValueRecordOrigin::Operation(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+            other => return Err(unknown_tag(field, other)),
         };
 
         values.push(ValueRecord { ty, origin });
     }
 
-    let operation_count = decoder.count()?;
+    let operation_count = decoder.count(ExecutableTemplateField::OperationCount)?;
     let mut operations = decoder.items(operation_count)?;
 
     decoder.charge_items::<bray_ir::MirOperation>(operation_count)?;
 
     for _ in 0..operation_count {
-        let result = read_optional(&mut decoder.reader, ExecutableTemplateField::OperationResult, read_u32)?;
+        let result = read_optional(&mut decoder.reader, ExecutableTemplateField::OperationResult, |reader| {
+            read_u32(reader, ExecutableTemplateField::OperationResult)
+        })?;
+
         let kind = decoder.operation()?;
 
         let source = if matches!(kind, MirOperationKind::PanicReport(_)) {
@@ -258,9 +263,9 @@ fn read_panic_source(
             reader
                 .read_array::<32>()
                 .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceNamespace.into(), error))?,
-            read_u32(reader)?,
-            read_u32(reader)?,
-            read_u32(reader)?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceFile)?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
+            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
             reader
                 .read_u64()
                 .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceVersion.into(), error))?,
@@ -309,7 +314,7 @@ pub(super) struct Decoder<'data, 'semantics, R> {
 }
 
 fn require_format_version(reader: &mut WireReader<'_>) -> Result<(), InterfaceValidationError> {
-    let version = read_u32(reader)?;
+    let version = read_u32(reader, ExecutableTemplateField::FormatVersion)?;
 
     if version != FORMAT_VERSION {
         return Err(malformed(InterfaceMalformedCause::ValueMismatch {
@@ -344,8 +349,16 @@ fn validate_frame_descriptor(
     let actual = frame.abi_version();
 
     for (field, expected, actual) in [
-        (ExecutableTemplateField::FrameDescriptorRuntimeMajorVersion, target_abi.major(), actual.major()),
-        (ExecutableTemplateField::FrameDescriptorRuntimeMinorVersion, target_abi.minor(), actual.minor()),
+        (
+            ExecutableTemplateField::FrameDescriptorRuntimeMajorVersion,
+            target_abi.major(),
+            actual.major(),
+        ),
+        (
+            ExecutableTemplateField::FrameDescriptorRuntimeMinorVersion,
+            target_abi.minor(),
+            actual.minor(),
+        ),
     ] {
         if expected != actual {
             return Err(malformed(InterfaceMalformedCause::ValueMismatch {
@@ -677,8 +690,8 @@ impl From<InterfaceSemanticInternError> for ExecutableTemplateDecodeError {
 }
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
-    pub(super) fn count(&mut self) -> Result<usize, InterfaceValidationError> {
-        read_count(&mut self.reader, self.semantic.limits())
+    pub(super) fn count(&mut self, field: ExecutableTemplateField) -> Result<usize, InterfaceValidationError> {
+        read_count(&mut self.reader, self.semantic.limits(), field)
     }
 
     pub(super) fn items<T>(&mut self, count: usize) -> Result<Vec<T>, ExecutableTemplateDecodeError> {
@@ -709,17 +722,27 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn unit_kind(&mut self) -> Result<MirUnitKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::UnitKind;
+
+        match read_u32(&mut self.reader, field)? {
             0 => Ok(MirUnitKind::Synchronous),
             1 => Ok(MirUnitKind::ProtectedAsyncFrame(self.frame_id()?)),
-            other => Err(unknown_tag(ExecutableTemplateField::UnitKind, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 
     fn storage_kind(&mut self) -> Result<MirStorageKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
-            0 => Ok(MirStorageKind::Parameter(read_u32(&mut self.reader)?)),
-            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(&mut self.reader)?)),
+        let field = ExecutableTemplateField::StorageKind;
+
+        match read_u32(&mut self.reader, field)? {
+            0 => Ok(MirStorageKind::Parameter(read_u32(
+                &mut self.reader,
+                ExecutableTemplateField::StorageParameter,
+            )?)),
+            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(
+                &mut self.reader,
+                ExecutableTemplateField::StorageParameter,
+            )?)),
             1 => Ok(MirStorageKind::Local),
             2 => Ok(MirStorageKind::Temporary),
             11 => Ok(MirStorageKind::BroadcastLocal),
@@ -732,7 +755,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             tag @ (8 | 9) => {
                 let declaration = self.exact_symbol::<bray_symbols::StaticSymbolId>()?;
                 let substitution = self.substitution()?;
-                let witness_count = self.count()?;
+                let witness_count = self.count(ExecutableTemplateField::WitnessCount)?;
                 let mut witnesses = self.items(witness_count)?;
 
                 for _ in 0..witness_count {
@@ -752,7 +775,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     MirStorageKind::NativeStatic(reference)
                 })
             }
-            other => Err(unknown_tag(ExecutableTemplateField::StorageKind, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 }
@@ -1064,6 +1087,18 @@ mod tests {
                 actual_length: 1,
             }))
         );
+
+        // Every 32-bit read names the field it reads.
+        assert_eq!(
+            decode_words(&[], None, |decoder| decoder.block_id()),
+            Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
+                context: InterfaceValidationContext::ExecutableTemplate,
+                field: ExecutableTemplateField::BlockSlot.into(),
+                offset: 0,
+                expected_length: 4,
+                actual_length: 0,
+            }))
+        );
     }
 
     #[test]
@@ -1346,8 +1381,9 @@ mod tests {
 
             let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-            let symbols =
-                ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
+            let symbols = ProjectionSymbols(
+                bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into(),
+            );
 
             let semantics = crate::InterfaceSemantics::new()
                 .with_values([], [bray_symbols::TypeData::Error], [], [])
@@ -1388,9 +1424,7 @@ mod tests {
     #[test]
     fn fixture_payload_decodes_to_a_valid_unit() {
         // Each rejection below changes one part of this payload.
-        let unit = Payload::valid()
-            .decode()
-            .expect("fixture payload must decode");
+        let unit = Payload::valid().decode().expect("fixture payload must decode");
 
         assert!(unit.is_valid());
     }

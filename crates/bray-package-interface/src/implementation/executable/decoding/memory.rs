@@ -10,17 +10,19 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn memory_operation(&mut self) -> Result<MirMemoryOperation, ExecutableTemplateDecodeError> {
         let kind = self.memory_kind()?;
         let operands = self.operands()?;
-        let type_count = self.count()?;
+        let type_count = self.count(ExecutableTemplateField::OperandTypeCount)?;
         let mut operand_types = self.items(type_count)?;
 
         for _ in 0..type_count {
             operand_types.push(self.ty()?);
         }
 
-        let result_type = match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryResultType;
+
+        let result_type = match read_u32(&mut self.reader, field)? {
             0 => None,
             1 => Some(self.ty()?),
-            other => return Err(unknown_tag(ExecutableTemplateField::MemoryResultType, other)),
+            other => return Err(unknown_tag(field, other)),
         };
 
         validate_decoded_protected_memory_types(&kind, &operand_types, result_type, self.semantics)?;
@@ -36,7 +38,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn memory_kind(&mut self) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
         use bray_bound_tree::CheckedMemoryOperationKind as Kind;
 
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryOperation;
+
+        match read_u32(&mut self.reader, field)? {
             59 => Ok(Kind::UninitFrom { element: self.ty()? }),
             48 => Ok(Kind::UninitNew { element: self.ty()? }),
             49 => Ok(Kind::UninitPointer {
@@ -58,7 +62,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             2 => Ok(Kind::IsNull { pointee: self.ty()? }),
             60 => Ok(Kind::ByteAddress { pointee: self.ty()? }),
             3 => Ok(Kind::Offset {
-                unit: match read_u32(&mut self.reader)? {
+                unit: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryOffsetUnit)? {
                     0 => bray_bound_tree::MemoryOffsetUnit::Element,
                     1 => bray_bound_tree::MemoryOffsetUnit::Byte,
                     other => return Err(unknown_tag(ExecutableTemplateField::MemoryOffsetUnit, other)),
@@ -70,7 +74,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             55 => Ok(Kind::PointerFromCallable { callable: self.ty()? }),
             5 => Ok(Kind::Read {
                 pointee: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryReadKind)? {
                     0 => bray_bound_tree::MemoryReadKind::Copy,
                     1 => bray_bound_tree::MemoryReadKind::Move,
                     other => return Err(unknown_tag(ExecutableTemplateField::MemoryReadKind, other)),
@@ -79,7 +83,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             6 => Ok(Kind::Write { pointee: self.ty()? }),
             7 => Ok(Kind::Copy {
                 pointee: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryCopyKind)? {
                     0 => bray_bound_tree::MemoryCopyKind::NonOverlapping,
                     1 => bray_bound_tree::MemoryCopyKind::Overlapping,
                     other => return Err(unknown_tag(ExecutableTemplateField::MemoryCopyKind, other)),
@@ -87,7 +91,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             8 => Ok(Kind::LayoutQuery {
                 ty: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryLayoutQuery)? {
                     0 => bray_bound_tree::MemoryLayoutQueryKind::Size,
                     1 => bray_bound_tree::MemoryLayoutQueryKind::Alignment,
                     2 => bray_bound_tree::MemoryLayoutQueryKind::Stride,
@@ -120,12 +124,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             26 => Ok(Kind::CallbackState { state: self.ty()? }),
             28 => Ok(Kind::VolatileRead {
                 pointee: self.ty()?,
-                address_space: match read_u32(&mut self.reader)? {
+                address_space: match read_u32(&mut self.reader, ExecutableTemplateField::VolatileAddressSpace)? {
                     0 => bray_bound_tree::VolatileAddressSpace::Host,
                     1 => bray_bound_tree::VolatileAddressSpace::Device,
                     other => return Err(unknown_tag(ExecutableTemplateField::VolatileAddressSpace, other)),
                 },
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::MemoryReadKind)? {
                     0 => bray_bound_tree::MemoryReadKind::Copy,
                     1 => bray_bound_tree::MemoryReadKind::Move,
                     other => return Err(unknown_tag(ExecutableTemplateField::MemoryReadKind, other)),
@@ -133,7 +137,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             29 => Ok(Kind::VolatileWrite {
                 pointee: self.ty()?,
-                address_space: match read_u32(&mut self.reader)? {
+                address_space: match read_u32(&mut self.reader, ExecutableTemplateField::VolatileAddressSpace)? {
                     0 => bray_bound_tree::VolatileAddressSpace::Host,
                     1 => bray_bound_tree::VolatileAddressSpace::Device,
                     other => return Err(unknown_tag(ExecutableTemplateField::VolatileAddressSpace, other)),
@@ -143,7 +147,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             31 => Ok(Kind::FromExposedAddress { pointee: self.ty()? }),
             32 => Ok(Kind::CompareAddress {
                 pointee: self.ty()?,
-                comparison: match read_u32(&mut self.reader)? {
+                comparison: match read_u32(&mut self.reader, ExecutableTemplateField::PointerAddressComparison)? {
                     0 => bray_bound_tree::PointerAddressComparison::Equal,
                     1 => bray_bound_tree::PointerAddressComparison::Less,
                     other => return Err(unknown_tag(ExecutableTemplateField::PointerAddressComparison, other)),
@@ -168,16 +172,20 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             39 => {
                 let inputs = self.ty()?;
 
-                let output = match read_u32(&mut self.reader)? {
+                let field = ExecutableTemplateField::InlineAssemblyOutput;
+
+                let output = match read_u32(&mut self.reader, field)? {
                     0 => None,
                     1 => Some(self.ty()?),
-                    other => return Err(unknown_tag(ExecutableTemplateField::InlineAssemblyOutput, other)),
+                    other => return Err(unknown_tag(field, other)),
                 };
 
-                let labels = match read_u32(&mut self.reader)? {
+                let field = ExecutableTemplateField::InlineAssemblyLabels;
+
+                let labels = match read_u32(&mut self.reader, field)? {
                     0 => None,
                     1 => Some(self.ty()?),
-                    other => return Err(unknown_tag(ExecutableTemplateField::InlineAssemblyLabels, other)),
+                    other => return Err(unknown_tag(field, other)),
                 };
 
                 let contract = self.inline_assembly_contract(output.is_some())?;
@@ -199,7 +207,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             45 => decoded_atomic_kind(Kind::AtomicFetch {
                 value: self.ty()?,
-                kind: match read_u32(&mut self.reader)? {
+                kind: match read_u32(&mut self.reader, ExecutableTemplateField::AtomicFetchKind)? {
                     0 => bray_bound_tree::AtomicFetchKind::Add,
                     1 => bray_bound_tree::AtomicFetchKind::Subtract,
                     2 => bray_bound_tree::AtomicFetchKind::And,
@@ -214,21 +222,23 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 value: self.ty()?,
                 all: read_bool(&mut self.reader, ExecutableTemplateField::AtomicNotifyAll)?,
             }),
-            other => Err(unknown_tag(ExecutableTemplateField::MemoryOperation, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 
     fn atomic_order(&mut self) -> Result<MemoryOrder, ExecutableTemplateDecodeError> {
-        let raw = read_u32(&mut self.reader)?;
+        let raw = read_u32(&mut self.reader, ExecutableTemplateField::MemoryOrder)?;
 
         MemoryOrder::from_u64(u64::from(raw)).ok_or_else(|| unknown_tag(ExecutableTemplateField::MemoryOrder, raw))
     }
 
     fn memory_address_kind(&mut self) -> Result<bray_bound_tree::MemoryAddressKind, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::MemoryAddressKind;
+
+        match read_u32(&mut self.reader, field)? {
             0 => Ok(bray_bound_tree::MemoryAddressKind::Shared),
             1 => Ok(bray_bound_tree::MemoryAddressKind::Mutable),
-            other => Err(unknown_tag(ExecutableTemplateField::MemoryAddressKind, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 }

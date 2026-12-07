@@ -32,14 +32,14 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 
     fn word(&mut self) -> Result<u32, Self::Error> {
-        Ok(read_u32(&mut self.reader)?)
+        Ok(read_u32(&mut self.reader, ExecutableTemplateField::SemanticValue)?)
     }
 
     fn sequence<T>(
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, Self::Error>,
     ) -> Result<Vec<T>, Self::Error> {
-        let count = self.count()?;
+        let count = self.count(ExecutableTemplateField::SemanticValueCount)?;
         let mut items = self.items(count)?;
 
         for _ in 0..count {
@@ -115,7 +115,7 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn runtime_reference(&mut self) -> Result<MirRuntimeReference, ExecutableTemplateDecodeError> {
-        let raw = read_u32(&mut self.reader)?;
+        let raw = read_u32(&mut self.reader, ExecutableTemplateField::RuntimeRole)?;
 
         let role = RuntimeAbiRole::ALL
             .get(slot_index(raw))
@@ -137,12 +137,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         Ok(RuntimeAbiVersion::new(major, minor))
     }
 
-    pub(super) fn slots(&mut self) -> Result<Vec<u32>, ExecutableTemplateDecodeError> {
-        let count = self.count()?;
+    pub(super) fn slots(&mut self, field: ExecutableTemplateField) -> Result<Vec<u32>, ExecutableTemplateDecodeError> {
+        let count = self.count(field)?;
         let mut slots = self.items(count)?;
 
         for _ in 0..count {
-            slots.push(read_u32(&mut self.reader)?);
+            slots.push(read_u32(&mut self.reader, field)?);
         }
 
         Ok(slots)
@@ -150,7 +150,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
     /// Reads one interface slot of `table` and maps it into the graph selected for this template.
     pub(super) fn slot(&mut self, table: TemplateTable) -> Result<usize, ExecutableTemplateDecodeError> {
-        let slot = read_u32(&mut self.reader)?;
+        let slot = read_u32(&mut self.reader, table.field())?;
 
         let slot = match self.slots {
             Some(slots) => slots.slot(table, slot).ok_or_else(|| {
@@ -252,16 +252,19 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     pub(super) fn trait_dispatch(&mut self) -> Result<TraitConstraintDispatch, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader)? {
+        let field = ExecutableTemplateField::TraitDispatch;
+
+        match read_u32(&mut self.reader, field)? {
             0 => {
                 let owner = self.symbol_as(GenericOwnerId::try_new)?;
 
-                let ordinal = SymbolOrdinal::new(read_u32(&mut self.reader)?);
+                let ordinal =
+                    SymbolOrdinal::new(read_u32(&mut self.reader, ExecutableTemplateField::TraitConstraintOrdinal)?);
 
                 Ok(TraitConstraintDispatch::new(owner, ordinal))
             }
             1 => Ok(TraitConstraintDispatch::trait_default(self.implementation_requirement()?)),
-            other => Err(unknown_tag(ExecutableTemplateField::TraitDispatch, other)),
+            other => Err(unknown_tag(field, other)),
         }
     }
 
@@ -275,15 +278,24 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     pub(super) fn block_id(&mut self) -> Result<MirBlockId, ExecutableTemplateDecodeError> {
-        Ok(MirBlockId::from_slot(self.unit, read_u32(&mut self.reader)?))
+        Ok(MirBlockId::from_slot(
+            self.unit,
+            read_u32(&mut self.reader, ExecutableTemplateField::BlockSlot)?,
+        ))
     }
 
     pub(super) fn storage_id(&mut self) -> Result<MirStorageId, ExecutableTemplateDecodeError> {
-        Ok(MirStorageId::from_slot(self.unit, read_u32(&mut self.reader)?))
+        Ok(MirStorageId::from_slot(
+            self.unit,
+            read_u32(&mut self.reader, ExecutableTemplateField::StorageSlot)?,
+        ))
     }
 
     pub(super) fn value_id(&mut self) -> Result<MirValueId, ExecutableTemplateDecodeError> {
-        Ok(MirValueId::from_slot(self.unit, read_u32(&mut self.reader)?))
+        Ok(MirValueId::from_slot(
+            self.unit,
+            read_u32(&mut self.reader, ExecutableTemplateField::ValueSlot)?,
+        ))
     }
 }
 
@@ -297,11 +309,19 @@ fn in_template(error: InterfaceValidationError) -> InterfaceValidationError {
         InterfaceValidationError::Malformed { context, cause } if context == directory => {
             InterfaceValidationError::Malformed { context: template, cause }
         }
-        InterfaceValidationError::Truncated { context, field, offset, expected_length, actual_length }
-            if context == directory =>
-        {
-            InterfaceValidationError::Truncated { context: template, field, offset, expected_length, actual_length }
-        }
+        InterfaceValidationError::Truncated {
+            context,
+            field,
+            offset,
+            expected_length,
+            actual_length,
+        } if context == directory => InterfaceValidationError::Truncated {
+            context: template,
+            field,
+            offset,
+            expected_length,
+            actual_length,
+        },
         InterfaceValidationError::InvalidUtf8 { context, field, offset, length, cause } if context == directory => {
             InterfaceValidationError::InvalidUtf8 { context: template, field, offset, length, cause }
         }
