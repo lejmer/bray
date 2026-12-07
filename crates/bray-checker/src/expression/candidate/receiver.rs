@@ -1,0 +1,202 @@
+
+use std::collections::BTreeMap;
+
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget,
+};
+use bray_symbols::{
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+};
+
+use crate::{
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+};
+
+use super::prepare::{invalid_selection_input};
+
+pub(super) fn receiver_capability<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &bray_bound_tree::CheckedExpressionTypes,
+    member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    receiver: BoundExpressionId,
+) -> CheckerQueryResult<crate::ReceiverCapability, C::UpstreamError>
+where
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+{
+    let mut expression = receiver;
+    let mut mutable_projection = true;
+
+    loop {
+        let ty = types.expression(expression).ok_or_else(invalid_selection_input)?;
+
+        let data = request.semantic_values().type_data(ty.ty());
+
+        if let TypeData::Borrow { kind, .. } = data {
+            return Ok(borrow_receiver_capability(*kind, mutable_projection));
+        }
+
+        match request.view().expression(expression) {
+            Some(BoundExpression::MemberAccess(member)) => {
+                match member.selector() {
+                    Some(BoundMemberSelector::Name(_)) => {
+                        let target = member_targets.get(&expression).ok_or_else(invalid_selection_input)?;
+
+                        mutable_projection &= request.member_allows_mutation(target.member())?;
+                    }
+                    Some(BoundMemberSelector::TupleElement(_)) => {}
+                    None => return Err(invalid_selection_input()),
+                }
+
+                expression = member.receiver();
+            }
+            Some(BoundExpression::Name(name)) => {
+                let capability = name_receiver_capability(request, name.target())?;
+
+                return Ok(projected_receiver_capability(capability, mutable_projection));
+            }
+            Some(_) => return Ok(crate::ReceiverCapability::Owned),
+            None => {
+                panic!(
+                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in receiver_capability"
+                );
+            }
+        }
+    }
+}
+
+
+const fn borrow_receiver_capability(
+    kind: bray_symbols::BorrowKind,
+    mutable_projection: bool,
+) -> crate::ReceiverCapability {
+    match kind {
+        bray_symbols::BorrowKind::Shared => crate::ReceiverCapability::Owned,
+        bray_symbols::BorrowKind::Mutable if mutable_projection => crate::ReceiverCapability::OwnedMutable,
+        bray_symbols::BorrowKind::Mutable => crate::ReceiverCapability::Owned,
+    }
+}
+
+fn name_receiver_capability<C>(
+    request: CheckerUnitView<'_, C>,
+    target: BoundReferenceTarget,
+) -> CheckerQueryResult<crate::ReceiverCapability, C::UpstreamError>
+where
+    C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
+{
+    match target {
+        BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => {
+            let is_mutable = request
+                .unit()
+                .tree()
+                .patterns()
+                .any(|(_, pattern)| pattern.bindings().contains(&binding) && pattern.is_mutable());
+
+            Ok(if is_mutable {
+                crate::ReceiverCapability::OwnedMutable
+            } else {
+                crate::ReceiverCapability::Owned
+            })
+        }
+        BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(parameter)) => {
+            let receiver = request
+                .symbols()
+                .receiver_parameter(parameter)
+                .ok_or_else(invalid_selection_input)?;
+
+            let signature =
+                request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(receiver.owner()))?;
+
+            let mode = signature
+                .value()
+                .receiver()
+                .filter(|signature| signature.parameter() == parameter)
+                .map(|signature| signature.mode())
+                .ok_or_else(invalid_selection_input)?;
+
+            Ok(receiver_mode_capability(mode))
+        }
+        BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(parameter)) => {
+            let parameter = request
+                .symbols()
+                .callable_parameter(parameter)
+                .ok_or_else(invalid_selection_input)?;
+
+            let signature =
+                request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))?;
+
+            let ordinal = parameter.ordinal();
+
+            let index = usize::try_from(ordinal).unwrap_or_else(|error| {
+                panic!("name_receiver_capability must satisfy its checked construction contract: {error:?}")
+            });
+
+            let mode = match signature.value().callable_type() {
+                TypeExpressionTemplate::Callable(callable) => callable
+                    .parameters()
+                    .get(index)
+                    .map(bray_symbols::CallableParameterTypeTemplate::mode),
+                TypeExpressionTemplate::Resolved(ty) => {
+                    let data = request.semantic_values().type_data(*ty);
+
+                    match data {
+                        TypeData::Callable(callable) => {
+                            callable.parameters().get(index).map(|parameter| parameter.mode())
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }
+            .ok_or_else(invalid_selection_input)?;
+
+            Ok(match mode {
+                CallableParameterMode::Immutable => crate::ReceiverCapability::Owned,
+                CallableParameterMode::Mutable => crate::ReceiverCapability::OwnedMutable,
+            })
+        }
+        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) => Ok(crate::ReceiverCapability::Owned),
+    }
+}
+
+const fn receiver_mode_capability(mode: ReceiverMode) -> crate::ReceiverCapability {
+    match mode {
+        ReceiverMode::Shared => crate::ReceiverCapability::Shared,
+        ReceiverMode::Mutable => crate::ReceiverCapability::Mutable,
+        ReceiverMode::Consuming => crate::ReceiverCapability::Owned,
+        ReceiverMode::ConsumingMutable => crate::ReceiverCapability::OwnedMutable,
+    }
+}
+
+const fn projected_receiver_capability(
+    capability: crate::ReceiverCapability,
+    allows_mutation: bool,
+) -> crate::ReceiverCapability {
+    match (capability, allows_mutation) {
+        (crate::ReceiverCapability::Mutable, false) => crate::ReceiverCapability::Shared,
+        (crate::ReceiverCapability::OwnedMutable, false) => crate::ReceiverCapability::Owned,
+        (capability, _) => capability,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_symbols::BorrowKind;
+
+    use super::borrow_receiver_capability;
+    use crate::ReceiverCapability;
+
+    #[test]
+    fn borrow_receivers_retain_ownership_of_the_borrow_value() {
+        assert_eq!(borrow_receiver_capability(BorrowKind::Shared, true), ReceiverCapability::Owned);
+
+        assert_eq!(
+            borrow_receiver_capability(BorrowKind::Mutable, true),
+            ReceiverCapability::OwnedMutable
+        );
+
+        assert_eq!(
+            borrow_receiver_capability(BorrowKind::Mutable, false),
+            ReceiverCapability::Owned
+        );
+    }
+}

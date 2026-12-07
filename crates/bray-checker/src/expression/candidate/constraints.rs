@@ -1,0 +1,361 @@
+
+use std::collections::BTreeSet;
+
+use bray_diagnostics::DiagnosticBag;
+use bray_symbols::{
+    CheckedConstraintKind, GenericConstraintObligationKey,
+    GenericConstraintsQuery, GenericOwnerId, GenericTypeConstraintsQuery, ImplementationRequirementKey,
+    ImplementationSelection, ProofOutcome, SymbolQueryRequest, TypeId,
+};
+
+use crate::{
+    CallableCandidate, CheckerQueryError,
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+};
+
+
+
+pub(super) fn candidate_constraint_outcome<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<ProofOutcome, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    if candidate.generic_constraints().is_empty() {
+        return Ok(ProofOutcome::Proven);
+    }
+
+    let Some(substitution_id) = candidate.generic_substitution() else {
+        panic!(
+            "Semantic-selection inputs do not describe the requested bound unit or operation category. in generic_constraint_outcome"
+        );
+    };
+
+    let substitution = request.semantic_values().generic_substitution_data(substitution_id);
+
+    let obligation = GenericConstraintObligationKey::new(substitution.owner(), substitution_id);
+
+    generic_constraint_outcome(request, obligation, diagnostics)
+}
+
+/// Checks static obligations using established lexical premises and cached instance evaluation.
+pub fn generic_constraint_outcome<C>(
+    request: CheckerUnitView<'_, C>,
+    obligation: GenericConstraintObligationKey,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<ProofOutcome, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    if active_constraints_prove(request, obligation, diagnostics)? {
+        return Ok(ProofOutcome::Proven);
+    }
+
+    let result = request.generic_constraints(obligation)?;
+
+    diagnostics.extend(result.diagnostics().iter().cloned());
+
+    Ok(*result.value())
+}
+
+fn active_constraints_prove<C>(
+    request: CheckerUnitView<'_, C>,
+    obligation: GenericConstraintObligationKey,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let required =
+        request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()))?;
+
+    if required.diagnostics().has_errors() {
+        diagnostics.extend(required.diagnostics().iter().cloned());
+
+        return Ok(false);
+    }
+
+    if required.value().constraints().is_empty() {
+        return Ok(true);
+    }
+
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
+    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+    let evidence = trait_constraint_evidence(&active);
+
+    for constraint in required.value().constraints() {
+        let (subject, application) = match constraint.kind() {
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => (subject, application),
+            CheckedConstraintKind::Predicate(predicate) => {
+                let Some(condition) = predicate.condition() else {
+                    return Ok(false);
+                };
+
+                let condition = request
+                    .semantic_values()
+                    .substitute_constant_term(condition, obligation.substitution())
+                    .expect("checked generic predicate substitution belongs to its semantic store");
+
+                let predicate =
+                    normalizer.normalize_predicate(predicate.with_condition(Some(condition), predicate.domain()))?;
+
+                diagnostics.extend(normalizer.take_diagnostics());
+
+                let condition = predicate
+                    .condition()
+                    .expect("normalized static predicate retains its condition");
+
+                if active.iter().any(|constraint| {
+                    matches!(constraint,
+                    CheckedConstraintKind::Predicate(candidate)
+                        if candidate.domain() == predicate.domain() && candidate.condition() == Some(condition))
+                }) {
+                    continue;
+                }
+
+                return Ok(false);
+            }
+            CheckedConstraintKind::TypeEquality { left, right } => {
+                let values = request.semantic_values();
+
+                let left = values
+                    .substitute_type(left, obligation.substitution())
+                    .expect("checked equality substitution is valid");
+
+                let right = values
+                    .substitute_type(right, obligation.substitution())
+                    .expect("checked equality substitution is valid");
+
+                let equal = normalizer.normalize_type(left)? == normalizer.normalize_type(right)?;
+
+                diagnostics.extend(normalizer.take_diagnostics());
+
+                if !equal {
+                    return Ok(false);
+                }
+
+                continue;
+            }
+        };
+
+        let subject = request
+            .semantic_values()
+            .substitute_type(subject, obligation.substitution())
+            .unwrap_or_else(|error| {
+                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+            });
+
+        let application = request
+            .semantic_values()
+            .substitute_trait_application(application, obligation.substitution())
+            .unwrap_or_else(|error| {
+                panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
+            });
+
+        let subject = normalizer.normalize_type(subject)?;
+        let application = normalizer.normalize_trait_application(application)?;
+
+        diagnostics.extend(normalizer.take_diagnostics());
+
+        if evidence.contains(&(subject, application)) {
+            continue;
+        }
+
+        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
+            continue;
+        }
+
+        let requirement = ImplementationRequirementKey::new(subject, application);
+
+        let selection = request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
+
+        diagnostics.extend(selection.diagnostics().iter().cloned());
+
+        if !matches!(selection.value(), ImplementationSelection::Selected(_)) {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+/// Returns the normalized trait evidence available in the caller's generic scopes.
+pub fn active_trait_constraint_evidence<C>(
+    request: CheckerUnitView<'_, C>,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<Vec<(TypeId, bray_symbols::TraitApplicationId)>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
+    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+
+    Ok(trait_constraint_evidence(&active))
+}
+
+fn trait_constraint_evidence(
+    constraints: &BTreeSet<CheckedConstraintKind>,
+) -> Vec<(TypeId, bray_symbols::TraitApplicationId)> {
+    constraints
+        .iter()
+        .filter_map(|constraint| match constraint {
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((*subject, *application)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn active_generic_constraints<C>(
+    request: CheckerUnitView<'_, C>,
+    diagnostics: &mut DiagnosticBag,
+    normalizer: &mut crate::TypeNormalizer<'_, C>,
+) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let mut active = BTreeSet::new();
+
+    let Some(mut owner) = request.symbols().symbol_for_key(request.unit().key().declared_owner()) else {
+        panic!("bound generic context retains its declaration identity");
+    };
+
+    loop {
+        if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
+            let scope = request
+                .context()
+                .generic_constraint_scope(request.semantic_context(), generic_owner)?;
+
+            diagnostics.extend(scope.diagnostics().iter().cloned());
+
+            let constraints = match scope.value() {
+                crate::GenericConstraintScope::Unavailable => {
+                    let Some(container) = request.symbols().containing_symbol(owner) else {
+                        break;
+                    };
+
+                    owner = container;
+                    continue;
+                }
+                crate::GenericConstraintScope::TypeHeader => {
+                    request
+                        .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))?
+                }
+                crate::GenericConstraintScope::Complete => {
+                    request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))?
+                }
+            };
+
+            if constraints.diagnostics().has_errors() {
+                diagnostics.extend(constraints.diagnostics().iter().cloned());
+            } else {
+                for constraint in constraints.value().constraints() {
+                    active.insert(normalizer.normalize_constraint(*constraint)?.kind());
+                }
+
+                diagnostics.extend(normalizer.take_diagnostics());
+            }
+        }
+
+        let Some(container) = request.symbols().containing_symbol(owner) else {
+            break;
+        };
+
+        owner = container;
+    }
+
+    Ok(active)
+}
+
+
+pub(super) fn generic_constraint_implementation_selections<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Vec<crate::ImplementationSelectionEvidence>, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    if candidate.generic_constraints().is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let Some(substitution) = candidate.generic_substitution() else {
+        panic!(
+            "Semantic-selection inputs do not describe the requested bound unit or operation category. in generic_constraint_implementation_selections"
+        );
+    };
+
+    let substitution_data = request.semantic_values().generic_substitution_data(substitution);
+
+    let constraints =
+        request.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(substitution_data.owner()))?;
+
+    diagnostics.extend(constraints.diagnostics().iter().cloned());
+
+    if constraints.diagnostics().has_errors() {
+        return Ok(Vec::new());
+    }
+
+    let mut selections = Vec::new();
+    let mut normalizer = crate::TypeNormalizer::new(request.context(), None);
+    let active = active_generic_constraints(request, diagnostics, &mut normalizer)?;
+    let evidence = trait_constraint_evidence(&active);
+
+    for constraint in constraints.value().constraints() {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+            continue;
+        };
+
+        let subject = request
+            .semantic_values()
+            .substitute_type(subject, substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in generic_constraint_implementation_selections: {error:?}"));
+
+        let application = request
+            .semantic_values()
+            .substitute_trait_application(application, substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in generic_constraint_implementation_selections: {error:?}"));
+
+        let subject = normalizer.normalize_type(subject)?;
+        let application = normalizer.normalize_trait_application(application)?;
+
+        diagnostics.extend(normalizer.take_diagnostics());
+
+        if crate::built_in_trait_operation(request.context(), subject, application).is_some() {
+            continue;
+        }
+
+        let requirement = ImplementationRequirementKey::new(subject, application);
+
+        let selection = request.implementation_selection_with_constraint_evidence(requirement, &evidence)?;
+
+        diagnostics.extend(selection.diagnostics().iter().cloned());
+
+        if matches!(selection.value(), ImplementationSelection::Selected(_)) {
+            selections.push(crate::ImplementationSelectionEvidence::new(
+                requirement,
+                selection.value().clone(),
+            ));
+        }
+    }
+
+    Ok(selections)
+}
