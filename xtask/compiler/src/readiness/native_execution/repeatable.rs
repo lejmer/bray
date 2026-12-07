@@ -1,7 +1,5 @@
 use super::built_fixture::BuiltFixture;
-use std::path::Path;
 
-use bray_target::NativeTarget;
 
 use super::core::{NativeAuditTarget, build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts, require_equal_files, require_evidence};
 

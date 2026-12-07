@@ -2,7 +2,7 @@ mod anchor;
 mod corpus;
 mod source;
 
-pub(super) use anchor::{SourceAnchor, SourceItems};
+pub(super) use anchor::SourceAnchor;
 pub(super) use corpus::{
     RustWorkspace, is_fixture_anchor, require_executable_source_contracts, require_ordered_names, require_unique_names,
 };

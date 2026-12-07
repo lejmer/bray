@@ -1,6 +1,5 @@
-use std::path::Path;
 
-use bray_target::{NativeTarget, TargetOutputKind};
+use bray_target::TargetOutputKind;
 
 use super::static_storage::{build_library, compile_fixture, shared_library_path};
 use super::core::NativeAuditTarget;

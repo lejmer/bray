@@ -159,6 +159,12 @@ impl ItemCollector<'_> {
                             syn::ForeignItem::Static(member) if cfg_allows(&member.attrs, false) => {
                                 self.declare(&member.ident);
                             }
+                            // syn keeps `safe fn` declarations of an `unsafe extern` block as verbatim tokens.
+                            syn::ForeignItem::Verbatim(tokens) => {
+                                if let Ok(Some(name)) = safe_foreign_function.parse2(tokens.clone()) {
+                                    self.declare(&name);
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -187,6 +193,24 @@ impl ItemCollector<'_> {
 
         self.items.entry(name).or_default().extend(paths.variants);
     }
+}
+
+fn safe_foreign_function(input: syn::parse::ParseStream<'_>) -> syn::Result<Option<syn::Ident>> {
+    let attributes = input.call(syn::Attribute::parse_outer)?;
+
+    input.parse::<syn::Visibility>()?;
+
+    let safe = input.parse::<syn::Ident>()?;
+
+    if safe != "safe" || !cfg_allows(&attributes, false) {
+        return Ok(None);
+    }
+
+    let signature = input.parse::<syn::Signature>()?;
+
+    input.parse::<syn::Token![;]>()?;
+
+    Ok(Some(signature.ident))
 }
 
 fn collect_aliases(items: &[syn::Item], aliases: &mut BTreeMap<String, String>) {
