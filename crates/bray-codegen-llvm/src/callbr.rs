@@ -19,7 +19,7 @@ pub(crate) enum CallBrError {
     },
     MissingInstruction,
     ResourceLimit {
-        resource: &'static str,
+        resource: bray_diagnostics::DiagnosticCodegenResource,
         actual: usize,
     },
     UnexpectedInstruction,
@@ -172,12 +172,12 @@ fn validate_callbr<'context>(
     }
 
     let destination_count = u32::try_from(indirect_destinations.len()).map_err(|_| CallBrError::ResourceLimit {
-        resource: "callbr_indirect_destination_count",
+        resource: bray_diagnostics::DiagnosticCodegenResource::CallBrIndirectDestinationCount,
         actual: indirect_destinations.len(),
     })?;
 
     let argument_count = u32::try_from(arguments.len()).map_err(|_| CallBrError::ResourceLimit {
-        resource: "callbr_argument_count",
+        resource: bray_diagnostics::DiagnosticCodegenResource::CallBrArgumentCount,
         actual: arguments.len(),
     })?;
 

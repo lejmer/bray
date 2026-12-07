@@ -288,7 +288,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .and_then(bray_codegen::CodegenTypeMapping::layout)
                 .expect("panic report types must have represented codegen layouts");
 
-            let alignment = crate::conversion::target_value(layout.alignment().get(), "panic_report_move_alignment")?;
+            let alignment = crate::conversion::target_value(
+                layout.alignment().get(),
+                bray_diagnostics::DiagnosticTargetConstraint::PanicReportMoveAlignment,
+            )?;
 
             llvm(self.builder.build_memcpy(
                 destination_pointer,

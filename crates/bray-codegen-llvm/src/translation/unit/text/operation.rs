@@ -272,21 +272,30 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let data = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "text_value_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 0)?,
+                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
+            )?,
         )?
         .into_pointer_value();
 
         let owner = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 1)?, "text_value_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 1)?,
+                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
+            )?,
         )?
         .into_pointer_value();
 
         let length = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 2)?, "text_value_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 2)?,
+                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
+            )?,
         )?
         .into_int_value();
 
@@ -303,14 +312,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let data = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 0)?, "text_value_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 0)?,
+                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
+            )?,
         )?
         .into_pointer_value();
 
         let length = extract_value(
             &self.builder,
             value,
-            crate::conversion::resource_limit(self.aggregate_value_element(&fields, 1)?, "text_value_field_index")?,
+            crate::conversion::resource_limit(
+                self.aggregate_value_element(&fields, 1)?,
+                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
+            )?,
         )?
         .into_int_value();
 

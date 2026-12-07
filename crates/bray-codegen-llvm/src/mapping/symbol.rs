@@ -309,7 +309,7 @@ fn apply_signature_attributes(
         parameter_index = parameter_index
             .checked_add(crate::conversion::resource_limit(
                 parameter.machine_value_count(),
-                "ABI parameter count",
+                bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
             )?)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
     }
@@ -366,7 +366,7 @@ pub(crate) fn apply_signature_call_attributes(
         parameter_index = parameter_index
             .checked_add(crate::conversion::resource_limit(
                 parameter.machine_value_count(),
-                "ABI parameter count",
+                bray_diagnostics::DiagnosticCodegenResource::AbiParameterCount,
             )?)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
     }

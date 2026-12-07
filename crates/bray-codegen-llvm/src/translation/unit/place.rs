@@ -486,10 +486,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromStart(index)) => self
                 .aggregate_element(
                     fields,
-                    crate::conversion::resource_limit::<usize, _>(*index, "place_field_index")?,
+                    crate::conversion::resource_limit::<usize, _>(
+                        *index,
+                        bray_diagnostics::DiagnosticCodegenResource::PlaceFieldIndex,
+                    )?,
                 ),
             (CodegenTypeKind::Aggregate(fields), MirProjectionKind::ElementFromEnd(index)) => {
-                let index: usize = crate::conversion::resource_limit(*index, "place_field_index")?;
+                let index: usize = crate::conversion::resource_limit(
+                    *index,
+                    bray_diagnostics::DiagnosticCodegenResource::PlaceFieldIndex,
+                )?;
 
                 let index = fields
                     .len()

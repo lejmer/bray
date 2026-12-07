@@ -278,7 +278,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.buffer.relocate.bytes",
         ))?;
 
-        let alignment = crate::conversion::target_value(layout.alignment().get(), "memory_buffer_alignment")?;
+        let alignment = crate::conversion::target_value(
+            layout.alignment().get(),
+            bray_diagnostics::DiagnosticTargetConstraint::MemoryBufferAlignment,
+        )?;
 
         llvm(
             self.builder

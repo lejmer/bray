@@ -62,7 +62,8 @@ pub(super) fn insert_value<'context>(
     value: BasicValueEnum<'context>,
     index: usize,
 ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-    let index = crate::conversion::resource_limit(index, "aggregate_field_index")?;
+    let index =
+        crate::conversion::resource_limit(index, bray_diagnostics::DiagnosticCodegenResource::AggregateFieldIndex)?;
 
     let value = match aggregate {
         BasicValueEnum::ArrayValue(aggregate) => {

@@ -100,7 +100,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     extract_value(
                         &self.builder,
                         value,
-                        crate::conversion::resource_limit(index, "ABI result piece")?,
+                        crate::conversion::resource_limit(
+                            index,
+                            bray_diagnostics::DiagnosticCodegenResource::AbiResultPiece,
+                        )?,
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?

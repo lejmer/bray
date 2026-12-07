@@ -388,10 +388,10 @@ pub enum ArtifactContentBuildError {
 }
 
 impl ArtifactContentBuildError {
-    /// Returns the stable machine key for this construction failure.
-    pub const fn as_str(self) -> &'static str {
+    /// Returns the locale-neutral problem this construction failure reports.
+    pub const fn diagnostic_problem(self) -> bray_diagnostics::DiagnosticArtifactContentProblem {
         match self {
-            Self::LengthExceeded => "length_exceeded",
+            Self::LengthExceeded => bray_diagnostics::DiagnosticArtifactContentProblem::LengthExceeded,
         }
     }
 }

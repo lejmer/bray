@@ -9,7 +9,10 @@ pub(crate) fn terminal_state<'context>(
     context: &'context inkwell::context::Context,
     descriptor: &bray_ir::MirFrameDescriptor,
 ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
-    let terminal: u32 = crate::conversion::resource_limit(descriptor.states().len(), "frame terminal state")?;
+    let terminal: u32 = crate::conversion::resource_limit(
+        descriptor.states().len(),
+        bray_diagnostics::DiagnosticCodegenResource::FrameTerminalState,
+    )?;
 
     Ok(context.i32_type().const_int(u64::from(terminal), false))
 }

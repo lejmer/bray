@@ -130,7 +130,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(bray_codegen::CodegenTypeMapping::layout)
             .expect("propagated panic reports have represented codegen layouts");
 
-        let alignment = crate::conversion::target_value(layout.alignment().get(), "panic_report_alignment")?;
+        let alignment = crate::conversion::target_value(
+            layout.alignment().get(),
+            bray_diagnostics::DiagnosticTargetConstraint::PanicReportAlignment,
+        )?;
 
         let source = self.place(place)?;
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());

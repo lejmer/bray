@@ -265,7 +265,8 @@ fn string_value<'context>(
         panic!("static-storage realization violated an established compiler contract");
     };
 
-    let length = crate::conversion::resource_limit(length, "static_array_length")?;
+    let length =
+        crate::conversion::resource_limit(length, bray_diagnostics::DiagnosticCodegenResource::StaticArrayLength)?;
 
     physical_aggregate(
         types,
@@ -337,7 +338,8 @@ fn static_array<'context>(
 
         let value = static_constant(module, storage, child.value(), child.representation(), owner, mappings, types)?;
 
-        let index: u64 = crate::conversion::resource_limit(index, "static_array_index")?;
+        let index: u64 =
+            crate::conversion::resource_limit(index, bray_diagnostics::DiagnosticCodegenResource::StaticArrayIndex)?;
 
         values.push((index.saturating_mul(stride), stride, value));
     }
@@ -459,7 +461,7 @@ fn push_padding<'context>(
         return Ok(());
     }
 
-    let size = crate::conversion::resource_limit(size, "static_padding_size")?;
+    let size = crate::conversion::resource_limit(size, bray_diagnostics::DiagnosticCodegenResource::StaticPaddingSize)?;
     let padding = types.context().i8_type().array_type(size);
 
     element_types.push(padding.into());

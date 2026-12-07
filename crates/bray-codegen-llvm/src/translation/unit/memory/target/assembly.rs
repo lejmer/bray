@@ -211,7 +211,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 continue;
             };
 
-            let parameter = crate::conversion::resource_limit(arguments.len(), "assembly_parameter_count")?;
+            let parameter = crate::conversion::resource_limit(
+                arguments.len(),
+                bray_diagnostics::DiagnosticCodegenResource::AssemblyParameterCount,
+            )?;
 
             if descriptor.kind() == InlineAssemblyOperandKind::Memory {
                 let target = match self
@@ -366,7 +369,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 extract_value(
                     &self.builder,
                     raw,
-                    crate::conversion::resource_limit(ordinal, "assembly_argument_ordinal")?,
+                    crate::conversion::resource_limit(
+                        ordinal,
+                        bray_diagnostics::DiagnosticCodegenResource::AssemblyArgumentOrdinal,
+                    )?,
                 )?
             };
 

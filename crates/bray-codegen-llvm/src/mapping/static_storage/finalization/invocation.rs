@@ -378,8 +378,10 @@ fn declare_static_finalizer_resolver<'context>(
         .build_int_to_ptr(error_address, pointer, "static.finalize.error.pointer")
         .map_err(CodegenFailure::backend_library)?;
 
-    let alignment =
-        crate::conversion::target_value(error_layout.alignment().get(), "static_finalization_error_alignment")?;
+    let alignment = crate::conversion::target_value(
+        error_layout.alignment().get(),
+        bray_diagnostics::DiagnosticTargetConstraint::StaticFinalizationErrorAlignment,
+    )?;
 
     builder
         .build_memcpy(

@@ -179,7 +179,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         name: &str,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         let pointee = self.types.map(pointee)?;
-        let alignment = crate::conversion::target_value(alignment, "allocation_alignment")?;
+
+        let alignment = crate::conversion::target_value(
+            alignment,
+            bray_diagnostics::DiagnosticTargetConstraint::AllocationAlignment,
+        )?;
 
         crate::translation::allocate_aligned_temporary(self.types.context(), &self.builder, pointee, alignment, name)
     }
