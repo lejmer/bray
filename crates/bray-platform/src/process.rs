@@ -154,7 +154,7 @@ impl NativeProcessCommand {
             writer
                 .join()
                 .map_err(|_| {
-                    PlatformError::new(PlatformOperation::ProcessWait, PlatformErrorKind::Io(std::io::ErrorKind::Other))
+                    PlatformError::new(PlatformOperation::ProcessWait, PlatformErrorKind::SynchronizationPoisoned)
                 })?
                 .map_err(|error| PlatformError::from_io(PlatformOperation::ProcessWait, &error))?;
         }

@@ -55,7 +55,7 @@ pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Out
 
     let stderr = stderr_reader
         .join()
-        .map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload))?;
 
     output.map(|mut output| {
         output.stderr = stderr;
