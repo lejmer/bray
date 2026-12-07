@@ -75,63 +75,7 @@ impl Compilation {
         )
         .unwrap_or_else(|cause| panic!("native InvalidLinkTarget construction failed: {cause:?}"));
 
-        let linked_debug = match configuration {
-            crate::BuildConfiguration::Development
-                if configuration.requires_linked_debug_companion(target.machine().object_format()) =>
-            {
-                DebugLinkPolicy::Companion
-            }
-            crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
-            crate::BuildConfiguration::Release
-            | crate::BuildConfiguration::ObjectRelease
-            | crate::BuildConfiguration::ObservedRelease
-            | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
-        };
-
-        let preserve_unused = configuration.preserves_unused_link_content();
-
-        let policy = match product {
-            LinkedProductKind::StaticLibrary => LinkPolicy::new(
-                DeadStripPolicy::Preserve,
-                SectionGarbageCollectionPolicy::Preserve,
-                match configuration {
-                    crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
-                    crate::BuildConfiguration::Release
-                    | crate::BuildConfiguration::ObjectRelease
-                    | crate::BuildConfiguration::ObservedRelease
-                    | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
-                },
-                None,
-            ),
-            LinkedProductKind::Executable => LinkPolicy::new(
-                if preserve_unused {
-                    DeadStripPolicy::Preserve
-                } else {
-                    DeadStripPolicy::RemoveUnreachable
-                },
-                if preserve_unused {
-                    SectionGarbageCollectionPolicy::Preserve
-                } else {
-                    SectionGarbageCollectionPolicy::RemoveUnreferenced
-                },
-                linked_debug,
-                Some(bray_linker::LinkSubsystem::Console),
-            ),
-            LinkedProductKind::SharedLibrary => LinkPolicy::new(
-                if preserve_unused {
-                    DeadStripPolicy::Preserve
-                } else {
-                    DeadStripPolicy::RemoveUnreachable
-                },
-                if preserve_unused {
-                    SectionGarbageCollectionPolicy::Preserve
-                } else {
-                    SectionGarbageCollectionPolicy::RemoveUnreferenced
-                },
-                linked_debug,
-                None,
-            ),
-        };
+        let policy = product_link_policy(product, configuration, target.machine().object_format());
 
         let policy = if configuration.uses_thin_lto() && product != LinkedProductKind::StaticLibrary {
             policy.with_optimization(bray_linker::LinkTimeOptimizationPolicy::ThinLto {
@@ -145,35 +89,7 @@ impl Compilation {
             .iter()
             .map(|(requirement, provenance)| native_link_input(requirement, provenance.clone()));
 
-        let mut imported_symbols: BTreeSet<&str> = mappings
-            .iter()
-            .flat_map(|mappings| {
-                mappings
-                    .symbols()
-                    .iter()
-                    .filter(|symbol| symbol.linkage() == bray_codegen::CodegenLinkage::Import)
-                    .filter(|symbol| match symbol.key() {
-                        bray_codegen::CodegenSymbolKey::Runtime(reference) => !host
-                            .and_then(|host| host.role_binding(reference.role()))
-                            .is_some_and(|binding| {
-                                binding.implementation()
-                                    == bray_runtime_interface::RuntimeRoleImplementation::CompilerLowering
-                            }),
-                        _ => true,
-                    })
-                    .map(|symbol| symbol.name().as_str())
-                    .chain(
-                        mappings
-                            .native_storages()
-                            .iter()
-                            .filter(|storage| {
-                                storage.direction() == bray_symbols::ForeignCallableDirection::Import
-                                    && storage.presence() == bray_symbols::NativeSymbolPresence::Required
-                            })
-                            .map(|storage| storage.symbol().as_str()),
-                    )
-            })
-            .collect();
+        let mut imported_symbols = imported_link_symbols(mappings, host);
 
         let mut provided_symbols = product_native_definitions(mappings);
 
@@ -512,6 +428,107 @@ pub(super) fn insert_product_definition<Name: Ord>(
     let existing = definitions.entry(name).or_insert(binding);
 
     *existing = existing.strongest(binding);
+}
+
+/// Selects dead-stripping, section collection, debug linking and subsystem for one linked product.
+fn product_link_policy(
+    product: LinkedProductKind,
+    configuration: crate::BuildConfiguration,
+    object_format: bray_target::ObjectFormat,
+) -> LinkPolicy {
+    let linked_debug = match configuration {
+        crate::BuildConfiguration::Development
+            if configuration.requires_linked_debug_companion(object_format) =>
+        {
+            DebugLinkPolicy::Companion
+        }
+        crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
+        crate::BuildConfiguration::Release
+        | crate::BuildConfiguration::ObjectRelease
+        | crate::BuildConfiguration::ObservedRelease
+        | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
+    };
+
+    let preserve_unused = configuration.preserves_unused_link_content();
+
+    match product {
+        LinkedProductKind::StaticLibrary => LinkPolicy::new(
+            DeadStripPolicy::Preserve,
+            SectionGarbageCollectionPolicy::Preserve,
+            match configuration {
+                crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
+                crate::BuildConfiguration::Release
+                | crate::BuildConfiguration::ObjectRelease
+                | crate::BuildConfiguration::ObservedRelease
+                | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
+            },
+            None,
+        ),
+        LinkedProductKind::Executable => LinkPolicy::new(
+            if preserve_unused {
+                DeadStripPolicy::Preserve
+            } else {
+                DeadStripPolicy::RemoveUnreachable
+            },
+            if preserve_unused {
+                SectionGarbageCollectionPolicy::Preserve
+            } else {
+                SectionGarbageCollectionPolicy::RemoveUnreferenced
+            },
+            linked_debug,
+            Some(bray_linker::LinkSubsystem::Console),
+        ),
+        LinkedProductKind::SharedLibrary => LinkPolicy::new(
+            if preserve_unused {
+                DeadStripPolicy::Preserve
+            } else {
+                DeadStripPolicy::RemoveUnreachable
+            },
+            if preserve_unused {
+                SectionGarbageCollectionPolicy::Preserve
+            } else {
+                SectionGarbageCollectionPolicy::RemoveUnreferenced
+            },
+            linked_debug,
+            None,
+        ),
+    }
+}
+
+/// Returns the native symbols that the product's code imports from outside its own objects.
+fn imported_link_symbols<'mappings>(
+    mappings: &'mappings [bray_codegen::CodegenMappings],
+    host: Option<&ExecutableHostContract>,
+) -> BTreeSet<&'mappings str> {
+    mappings
+        .iter()
+        .flat_map(|mappings| {
+            mappings
+                .symbols()
+                .iter()
+                .filter(|symbol| symbol.linkage() == bray_codegen::CodegenLinkage::Import)
+                .filter(|symbol| match symbol.key() {
+                    bray_codegen::CodegenSymbolKey::Runtime(reference) => !host
+                        .and_then(|host| host.role_binding(reference.role()))
+                        .is_some_and(|binding| {
+                            binding.implementation()
+                                == bray_runtime_interface::RuntimeRoleImplementation::CompilerLowering
+                        }),
+                    _ => true,
+                })
+                .map(|symbol| symbol.name().as_str())
+                .chain(
+                    mappings
+                        .native_storages()
+                        .iter()
+                        .filter(|storage| {
+                            storage.direction() == bray_symbols::ForeignCallableDirection::Import
+                                && storage.presence() == bray_symbols::NativeSymbolPresence::Required
+                        })
+                        .map(|storage| storage.symbol().as_str()),
+                )
+        })
+        .collect()
 }
 
 pub(super) const fn product_link_model(object_format: bray_target::ObjectFormat) -> LinkModel {
