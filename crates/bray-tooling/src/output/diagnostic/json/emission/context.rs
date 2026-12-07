@@ -122,7 +122,7 @@ pub(super) fn package_interface_failure_context(
 
             context
         }
-        Failure::Unavailable | Failure::InvalidCompilation | Failure::ImplementationContentTooLarge => Vec::new(),
+        Failure::Unavailable | Failure::ImplementationContentTooLarge => Vec::new(),
     }
 }
 

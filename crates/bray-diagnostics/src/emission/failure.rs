@@ -103,8 +103,6 @@ pub enum DiagnosticEmissionPlanningFailure {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticPackageInterfaceFailure {
     Unavailable,
-    // rust-style: broad-failure
-    InvalidCompilation,
     InvalidCompilationCause {
         reason: &'static str,
         context: Box<[crate::DiagnosticFailureField]>,
@@ -427,7 +425,6 @@ impl DiagnosticPackageInterfaceFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Unavailable => "unavailable",
-            Self::InvalidCompilation => "invalid_compilation",
             Self::InvalidCompilationCause { reason, .. } => reason,
             Self::SemanticValueStoreCreate => "semantic_value_store_create",
             Self::SemanticValue(_) => "semantic_value",
