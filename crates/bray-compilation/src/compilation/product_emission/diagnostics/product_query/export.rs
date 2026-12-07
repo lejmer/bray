@@ -10,9 +10,9 @@ pub(super) fn push_package_interface_export_failure(
 
     let reason = match error {
         Error::SourceDiagnostic(diagnostic) => {
-            fields.push(key_field("execution_evidence_diagnostic", diagnostic.kind().as_str()));
+            fields.push(key_field("source_diagnostic", diagnostic.kind().as_str()));
 
-            "execution_evidence"
+            "source_diagnostic"
         }
         Error::Cancelled => "cancelled",
         Error::Query(cause) => {
@@ -20,7 +20,6 @@ pub(super) fn push_package_interface_export_failure(
 
             "query"
         }
-        Error::InvalidCompilation => "invalid_compilation",
         Error::InvalidCompilationCause(cause) => {
             push_invalid_compilation_cause(fields, cause);
 

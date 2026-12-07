@@ -168,9 +168,8 @@ fn source_overload_relationships(
             }
             .map_err(super::super::super::binding_query_export_error)?;
 
-            if result.diagnostics().has_errors() {
-                // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                return Err(PackageInterfaceExportError::InvalidCompilation);
+            if let Some(error) = super::super::super::error::source_diagnostic_export_error(result.diagnostics()) {
+                return Err(error);
             }
 
             let MemberLookupResult::Found(member) = result.value() else {
@@ -630,9 +629,8 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(*module))
                 .map_err(super::super::super::binding_query_export_error)?;
 
-            if surface.diagnostics().has_errors() {
-                // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-                return Err(PackageInterfaceExportError::InvalidCompilation);
+            if let Some(error) = super::super::super::error::source_diagnostic_export_error(surface.diagnostics()) {
+                return Err(error);
             }
 
             // Frozen lookup edges retain shared declaration names and external identities.

@@ -37,8 +37,8 @@ pub(super) fn prepare_executable_outputs(
                 .map_err(super::super::fact_query_export_error)?;
 
             if output.has_errors() {
-                // rust-style: allow(context-erasing-failure-conversion, reason = "completed source output retains exact diagnostic causes")
-                return Err(PackageInterfaceExportError::InvalidCompilation);
+                return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
+                    .expect("source output with errors retains an error diagnostic"));
             }
 
             // The worklist owns only shared unit keys after each source projection completes.
@@ -167,9 +167,8 @@ fn export_executable_template_family(
             .lowered_unit(key)
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
-        if lowered.diagnostics().has_errors() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "source and semantic diagnostics retain the exact causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+        if let Some(error) = super::super::error::source_diagnostic_export_error(lowered.diagnostics()) {
+            return Err(error);
         }
 
         let mir = lowered
@@ -243,8 +242,8 @@ fn executable_template_family(
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
         if output.has_errors() {
-            // rust-style: allow(context-erasing-failure-conversion, reason = "completed source output retains exact diagnostic causes")
-            return Err(PackageInterfaceExportError::InvalidCompilation);
+            return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
+                .expect("source output with errors retains an error diagnostic"));
         }
 
         // Preserve the bound family's deterministic preorder without rebinding released units.

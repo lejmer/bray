@@ -76,15 +76,12 @@ pub(in crate::compilation::export) fn capacity_export_error(
 /// Failure while producing the current library product's public interface.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum PackageInterfaceExportError {
-    /// A checked source diagnostic prevented complete export.
+    /// The first error diagnostic of the source or semantic results that prevented complete export.
     SourceDiagnostic(Box<bray_diagnostics::Diagnostic>),
     /// Export was cancelled before a complete interface could be committed.
     Cancelled,
     /// Query-runtime coordination prevented a complete interface from being committed.
     Query(FactQueryError),
-    /// Source or semantic errors make the product invalid.
-    // rust-style: broad-failure
-    InvalidCompilation,
     /// A capacity, runtime compatibility or request failure prevented export.
     InvalidCompilationCause(PackageInterfaceInvalidCompilationCause),
     /// The semantic-value store identity space was exhausted while preparing the interface.
