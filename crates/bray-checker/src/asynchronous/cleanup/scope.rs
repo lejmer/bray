@@ -115,19 +115,21 @@ impl StorageCleanupRequirements {
     }
 }
 
+/// The cleanup that a storage control-flow graph models.
+pub(crate) struct GraphCleanup {
+    pub(crate) requirements: Arc<StorageCleanupRequirements>,
+    /// Temporaries and replacements that need no cleanup.
+    pub(crate) cleanup_free_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
+    /// Constructions whose owner admits cleanup capacity before publication.
+    pub(crate) admitting_operations: BTreeSet<bray_bound_tree::BoundExpressionId>,
+}
+
 pub(crate) fn graph_cleanup_requirements<C>(
     cleanup_shapes: &mut crate::asynchronous::CleanupShapeResolver<'_, C>,
     request: CheckerUnitView<'_, C>,
     storage: &StoragePlan,
     selections: &bray_bound_tree::CheckedSemanticSelections,
-) -> crate::CheckerQueryResult<
-    (
-        Arc<StorageCleanupRequirements>,
-        BTreeSet<bray_bound_tree::BoundExpressionId>,
-        BTreeSet<bray_bound_tree::BoundExpressionId>,
-    ),
-    C::UpstreamError,
->
+) -> crate::CheckerQueryResult<GraphCleanup, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -193,7 +195,7 @@ where
         }
     }
 
-    Ok((requirements, cleanup_free_operations, admitting_operations))
+    Ok(GraphCleanup { requirements, cleanup_free_operations, admitting_operations })
 }
 
 type PreparedCleanup = (Arc<[AsyncStorageRequirement]>, Vec<StorageCleanupType>, DiagnosticBag);

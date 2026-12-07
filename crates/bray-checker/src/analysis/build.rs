@@ -24,7 +24,7 @@ pub(crate) fn build_control_flow_graph<C>(request: CheckerUnitView<'_, C>) -> Co
 where
     C: CheckerRequestContext + ?Sized,
 {
-    build_control_flow_graph_with_storage(request, None, None, None, Default::default(), Default::default(), None, None)
+    build_control_flow_graph_with_storage(request, None, None, None, None, None)
 }
 
 pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized>(
@@ -35,9 +35,9 @@ pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized
     patterns: Option<&bray_bound_tree::CheckedPatterns>,
     completion_semantics: Option<&bray_bound_tree::CheckedExpressionSemantics>,
 ) -> ControlFlowGraphBuildOutcome<C::UpstreamError> {
-    let (cleanup_requirements, cleanup_free_operations, admitting_operations) =
+    let cleanup =
         match crate::asynchronous::graph_cleanup_requirements(cleanup_shapes, request, storage, selections) {
-            Ok(scopes) => scopes,
+            Ok(cleanup) => cleanup,
             Err(crate::CheckerQueryError::Cancelled) => {
                 return ControlFlowGraphBuildOutcome::Cancelled;
             }
@@ -50,9 +50,7 @@ pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized
         request,
         Some(storage),
         Some(selections),
-        Some(cleanup_requirements),
-        cleanup_free_operations,
-        admitting_operations,
+        Some(cleanup),
         patterns,
         completion_semantics,
     )
@@ -62,23 +60,14 @@ fn build_control_flow_graph_with_storage<C, E>(
     request: CheckerUnitView<'_, C>,
     checked_storage: Option<&StoragePlan>,
     selections: Option<&bray_bound_tree::CheckedSemanticSelections>,
-    cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
-    cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
-    admitting_operations: std::collections::BTreeSet<BoundExpressionId>,
+    cleanup: Option<crate::asynchronous::GraphCleanup>,
     patterns: Option<&bray_bound_tree::CheckedPatterns>,
     completion_semantics: Option<&bray_bound_tree::CheckedExpressionSemantics>,
 ) -> ControlFlowGraphBuildOutcome<E>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut builder = ControlFlowGraphBuilder::new(
-        request,
-        checked_storage,
-        selections,
-        cleanup_requirements,
-        cleanup_free_operations,
-        admitting_operations,
-    );
+    let mut builder = ControlFlowGraphBuilder::new(request, checked_storage, selections, cleanup);
 
     builder.patterns = patterns;
     builder.completion_semantics = completion_semantics;
@@ -163,10 +152,13 @@ where
         request: CheckerUnitView<'view, C>,
         checked_storage: Option<&'view StoragePlan>,
         selections: Option<&'view bray_bound_tree::CheckedSemanticSelections>,
-        cleanup_requirements: Option<std::sync::Arc<crate::asynchronous::StorageCleanupRequirements>>,
-        cleanup_free_operations: std::collections::BTreeSet<BoundExpressionId>,
-        admitting_operations: std::collections::BTreeSet<BoundExpressionId>,
+        cleanup: Option<crate::asynchronous::GraphCleanup>,
     ) -> Self {
+        let (cleanup_requirements, cleanup_free_operations, admitting_operations) = match cleanup {
+            Some(cleanup) => (Some(cleanup.requirements), cleanup.cleanup_free_operations, cleanup.admitting_operations),
+            None => Default::default(),
+        };
+
         let scoped_uses: std::collections::BTreeMap<_, _> = selections
             .into_iter()
             .flat_map(|selections| selections.entries())
