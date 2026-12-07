@@ -3,13 +3,22 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageKind,
-    MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind, inline_call, reconstruct_reachable,
+    MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
+    MirOperationKind, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey, MirUnitKind,
+    inline_call, reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{CallableAbi, TypeData, TypeId};
 
 use super::{InlineSitePolicy, InliningContext, simplify_concrete_mir};
+
+/// The concrete types of an inlining candidate's body and how the body receives its arguments.
+enum InlineBody {
+    /// Arguments replace scalar parameter reads, and callable references stay unchanged.
+    Scalar(BTreeMap<TypeId, TypeId>),
+    /// Arguments are stored into parameter storage, and callable references need concrete replacements.
+    Stored(BTreeMap<TypeId, TypeId>),
+}
 
 const MAX_INLINE_WORK: usize = 192;
 const MAX_INLINE_DEPTH: usize = 4;
@@ -132,21 +141,27 @@ impl<C: InliningContext> Inliner<'_, C> {
                         expanded
                     };
 
-                    let Some((concrete_types, scalar_parameters)) = self.inline_body_types(&callee, &expanded)? else {
+                    let Some(inline_body) = self.inline_body_types(&callee, &expanded)? else {
                         continue;
                     };
 
-                    let callables = if scalar_parameters {
-                        BTreeMap::new()
-                    } else {
-                        self.context.concrete_callables(&callee, &expanded)?
+                    let (concrete_types, callables) = match inline_body {
+                        InlineBody::Scalar(types) => (types, None),
+                        InlineBody::Stored(types) => {
+                            (types, Some(self.context.concrete_callables(&callee, &expanded)?))
+                        }
+                    };
+
+                    let passing = match &callables {
+                        None => MirInlineParameters::Scalar,
+                        Some(callables) => MirInlineParameters::Stored { callables },
                     };
 
                     for argument in call.arguments() {
                         let ty = body.operand_type(argument.value()).expect("checked call argument");
 
-                        if !caller_types.contains_key(&ty) {
-                            caller_types.insert(ty, self.context.concrete_type(owner, ty)?);
+                        if let std::collections::btree_map::Entry::Vacant(entry) = caller_types.entry(ty) {
+                            entry.insert(self.context.concrete_type(owner, ty)?);
                         }
                     }
 
@@ -156,9 +171,8 @@ impl<C: InliningContext> Inliner<'_, C> {
                         *operation_id,
                         &expanded,
                         &concrete_types,
-                        &callables,
                         &caller_types,
-                        scalar_parameters,
+                        passing,
                     )?
                     else {
                         continue;
@@ -227,11 +241,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         Ok(Some(callee))
     }
 
-    fn inline_body_types(
-        &self,
-        instance: &C::Instance,
-        body: &MirUnit,
-    ) -> Result<Option<(BTreeMap<TypeId, TypeId>, bool)>, C::Error> {
+    fn inline_body_types(&self, instance: &C::Instance, body: &MirUnit) -> Result<Option<InlineBody>, C::Error> {
         // Scalar templates need only substitute operand types. Rich bodies also
         // retain the selected trait Self and their closed callable references.
         let values = self.context.semantic_values();
@@ -256,7 +266,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         if !(borrows_input || trivial) || has_bindings {
             return self
                 .scalar_body_is_eligible(instance, body)
-                .map(|types| types.map(|types| (types, true)));
+                .map(|types| types.map(InlineBody::Scalar));
         }
 
         let mut types = BTreeMap::new();
@@ -290,7 +300,7 @@ impl<C: InliningContext> Inliner<'_, C> {
             return Ok(None);
         }
 
-        Ok(Some((types, false)))
+        Ok(Some(InlineBody::Stored(types)))
     }
 
     fn scalar_body_is_eligible(
