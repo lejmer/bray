@@ -1,3 +1,5 @@
+// rust-style: allow(module-too-large, reason = "the performance corpus is a flat catalog of workload definitions with inline Bray sources")
+
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{

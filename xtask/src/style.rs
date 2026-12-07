@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use crate::{command, workspace};
 
@@ -23,10 +23,13 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         })?;
 
         if check_only {
+            crate::progress::run("Checking Rust formatting", || rustfmt(&root, true))?;
             crate::progress::run("Checking Rust structural style", || rust_style::check_workspace(&root))?;
 
             crate::source_format::check_workspace(&root)
         } else {
+            // Rustfmt runs first so that the structural blank-line fixes apply to its final layout.
+            crate::progress::run("Formatting Rust sources", || rustfmt(&root, false))?;
             crate::progress::run("Applying Rust structural style", || rust_style::fix_workspace(&root))?;
 
             crate::source_format::write_workspace(&root)
@@ -40,6 +43,46 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Workspaces whose members rustfmt formats. `fuzz` is a separate Cargo workspace that the root does not reach.
+/// Rustfmt formats only files that a crate target reaches through `mod` declarations, which leaves standalone fixtures
+/// and `include!`d sources unformatted.
+const RUSTFMT_MANIFESTS: [&str; 2] = ["Cargo.toml", "fuzz/Cargo.toml"];
+
+fn rustfmt(root: &Path, check_only: bool) -> Result<(), String> {
+    let mut failures = Vec::new();
+
+    for manifest in RUSTFMT_MANIFESTS {
+        let mut command = Command::new("cargo");
+
+        command
+            .current_dir(root)
+            .args(["fmt", "--manifest-path"])
+            .arg(root.join(manifest));
+
+        if check_only {
+            command.arg("--check");
+        }
+
+        let status = command
+            .status()
+            .map_err(|error| format!("could not start cargo fmt: {error}"))?;
+
+        if !status.success() {
+            failures.push(if check_only {
+                format!("rustfmt rejected the Rust sources of {manifest}. Run `cargo xtask style` to format them")
+            } else {
+                format!("cargo fmt failed for {manifest} with status {status}")
+            });
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
     }
 }
 

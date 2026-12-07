@@ -192,7 +192,6 @@ struct Metadata<'a> {
     format: u32,
     unicode_version: &'a str,
     generator_revision: u32,
-    generator_sha256: String,
     tables_sha256: String,
     table_bytes: BTreeMap<&'a str, usize>,
     inputs: Vec<MetadataInput<'a>>,
@@ -209,7 +208,6 @@ fn render_metadata(inputs: &[Input], tables: &Tables, source: &str) -> Result<Ve
         format: 1,
         unicode_version: VERSION,
         generator_revision: GENERATOR_REVISION,
-        generator_sha256: generator_digest(),
         tables_sha256: lowercase_hex(&Sha256::digest(source.as_bytes())),
         table_bytes: ["root", "branches", "alphabetic", "numeric", "whitespace"]
             .into_iter()
@@ -256,19 +254,6 @@ fn synchronize_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     }
 
     Ok(())
-}
-
-fn generator_digest() -> String {
-    let mut digest = Sha256::new();
-
-    for source in [
-        include_bytes!("command.rs").as_slice(),
-        include_bytes!("tables.rs").as_slice(),
-    ] {
-        digest.update(normalize_line_endings(source));
-    }
-
-    lowercase_hex(&digest.finalize())
 }
 
 #[cfg(test)]

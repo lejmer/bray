@@ -44,17 +44,12 @@ pub(super) fn current(output: &Path, metadata_path: &Path, input: &str) -> Resul
         return Ok(false);
     };
 
-    if bray_tooling::load_runtime_artifact(
+    Ok(bray_tooling::load_runtime_artifact(
         metadata_path,
         metadata.contract().target(),
         metadata.contract().abi_version(),
     )
-    .is_err()
-    {
-        return Ok(false);
-    }
-
-    Ok(true)
+    .is_ok())
 }
 
 #[cfg(test)]
