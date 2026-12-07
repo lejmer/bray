@@ -1,0 +1,97 @@
+/// Typed unary operation selected during lowering.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MirUnaryOperator {
+    /// Numeric negation.
+    Negate,
+    /// Boolean negation.
+    Not,
+    /// Bitwise complement.
+    BitwiseNot,
+}
+
+/// Typed binary operation selected during lowering.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MirBinaryOperator {
+    /// Numeric addition.
+    Add,
+    /// Numeric subtraction.
+    Subtract,
+    /// Numeric multiplication.
+    Multiply,
+    /// Integer exponentiation with a nonnegative exponent.
+    Exponentiate,
+    /// Real exponentiation through the deterministic numeric helper.
+    RealExponentiate,
+    /// Numeric division.
+    Divide,
+    /// Complex multiplication through the deterministic numeric helper.
+    ComplexMultiply,
+    /// Complex division through the deterministic numeric helper.
+    ComplexDivide,
+    /// Principal complex exponentiation through the deterministic numeric helper.
+    ComplexExponentiate,
+    /// Numeric remainder.
+    Remainder,
+    /// Equality comparison.
+    Equal,
+    /// Inequality comparison.
+    NotEqual,
+    /// Ordered less-than comparison.
+    LessThan,
+    /// Ordered less-than-or-equal comparison.
+    LessThanOrEqual,
+    /// Ordered greater-than comparison.
+    GreaterThan,
+    /// Ordered greater-than-or-equal comparison.
+    GreaterThanOrEqual,
+    /// Bitwise conjunction.
+    BitwiseAnd,
+    /// Bitwise disjunction.
+    BitwiseOr,
+    /// Bitwise exclusive disjunction.
+    BitwiseXor,
+    /// Left shift.
+    ShiftLeft,
+    /// Right shift.
+    ShiftRight,
+}
+
+impl MirBinaryOperator {
+    /// Selects the representation-specific real arithmetic implementation.
+    pub const fn for_real(self) -> Self {
+        match self {
+            Self::Exponentiate => Self::RealExponentiate,
+            operator => operator,
+        }
+    }
+
+    /// Selects the representation-specific complex arithmetic implementation.
+    pub const fn for_complex(self) -> Self {
+        match self {
+            Self::Multiply => Self::ComplexMultiply,
+            Self::Divide => Self::ComplexDivide,
+            Self::Exponentiate => Self::ComplexExponentiate,
+            operator => operator,
+        }
+    }
+
+    /// Returns the linked numeric helper required by this operation.
+    pub const fn runtime_role(self) -> Option<bray_runtime_interface::RuntimeAbiRole> {
+        use bray_runtime_interface::RuntimeAbiRole;
+
+        match self {
+            Self::RealExponentiate => Some(RuntimeAbiRole::RealPower),
+            Self::ComplexMultiply => Some(RuntimeAbiRole::ComplexMultiply),
+            Self::ComplexDivide => Some(RuntimeAbiRole::ComplexDivide),
+            Self::ComplexExponentiate => Some(RuntimeAbiRole::ComplexPower),
+            _ => None,
+        }
+    }
+}
+
+/// One explicit numeric conversion selected by a standard-library operation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MirNumericConversionKind {
+    /// Discards source precision or high-order integer bits as required by the target type.
+    Truncate,
+}
