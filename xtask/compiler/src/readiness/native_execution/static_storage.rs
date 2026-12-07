@@ -418,7 +418,7 @@ pub(super) fn compile_fixture(
         command.arg("-pthread");
     }
 
-    xtask::command::require_success(command, "compiling the native static-host harness")?;
+    xtask::command::require_compiler_success(command, "compiling the native static-host harness")?;
 
     Ok(executable)
 }

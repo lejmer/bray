@@ -22,6 +22,19 @@ pub fn require_success(mut command: Command, operation: &str) -> Result<Output, 
     Err(failure(operation, &output))
 }
 
+/// Runs a C, C++ or Rust compiler like [`require_success`] and also prints its standard error when it succeeds, so
+/// compiler warnings reach the log.
+pub fn require_compiler_success(command: Command, operation: &str) -> Result<Output, String> {
+    let output = require_success(command, operation)?;
+    let warnings = String::from_utf8_lossy(&output.stderr);
+
+    if !warnings.trim().is_empty() {
+        eprintln!("{operation}:\n{}", warnings.trim_end());
+    }
+
+    Ok(output)
+}
+
 /// Runs a command, streaming its standard error while also capturing it for failure reports.
 pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Output> {
     let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;

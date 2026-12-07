@@ -30,7 +30,7 @@ pub(crate) fn compile_c_fixture(
 
     command.arg(source).arg("-o").arg(object);
 
-    xtask::command::require_success(command, "compiling native C fixture").map(|_| ())
+    xtask::command::require_compiler_success(command, "compiling native C fixture").map(|_| ())
 }
 
 pub(crate) fn emit_executable(
