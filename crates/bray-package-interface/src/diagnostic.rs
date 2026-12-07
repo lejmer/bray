@@ -206,6 +206,11 @@ pub enum InterfaceMalformedCause {
     Missing {
         field: InterfaceValidationField,
     },
+    /// A required value was absent for one indexed entry.
+    MissingAt {
+        field: InterfaceValidationField,
+        index: u64,
+    },
     /// A value failed its domain constructor or shape contract.
     InvalidValue {
         field: InterfaceValidationField,

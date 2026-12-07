@@ -291,7 +291,7 @@ fn malformed_cause_fields(
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
         }
-        Cause::UndeclaredReference { field, index } => {
+        Cause::MissingAt { field, index } | Cause::UndeclaredReference { field, index } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("index", index));
         }

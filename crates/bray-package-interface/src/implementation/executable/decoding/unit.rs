@@ -346,11 +346,17 @@ fn operation_owners(
         }
     }
 
-    owners.into_iter().collect::<Option<Vec<_>>>().ok_or_else(|| {
-        malformed(InterfaceMalformedCause::Missing {
-            field: ExecutableTemplateField::OperationOwner.into(),
+    (0_u64..)
+        .zip(owners)
+        .map(|(operation, owner)| {
+            owner.ok_or_else(|| {
+                malformed(InterfaceMalformedCause::MissingAt {
+                    field: ExecutableTemplateField::OperationOwner.into(),
+                    index: operation,
+                })
+            })
         })
-    })
+        .collect()
 }
 
 fn validate_block_parameters(
@@ -394,13 +400,12 @@ fn validate_block_parameters(
     }
 
     // Every listed parameter was checked to be block-defined, so only unlisted block values remain.
-    if values
-        .iter()
-        .zip(seen)
-        .any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) && !seen)
-    {
-        return Err(malformed(InterfaceMalformedCause::Missing {
+    if let Some(value) = (0_u64..).zip(values.iter().zip(seen)).find_map(|(slot, (value, seen))| {
+        (matches!(value.origin, ValueRecordOrigin::Block(_)) && !seen).then_some(slot)
+    }) {
+        return Err(malformed(InterfaceMalformedCause::MissingAt {
             field: ExecutableTemplateField::BlockParameter.into(),
+            index: value,
         }));
     }
 
@@ -713,7 +718,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 mod tests {
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
-    use super::{BlockRecord, ExecutableTemplateDecodeError};
+    use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
     use crate::wire::{WireEncoder, WireReader};
     use crate::{
         ExecutableTemplateField, ExecutableTemplateSlots, InterfaceMalformedCause, InterfaceSemanticInternError,
@@ -1088,8 +1093,39 @@ mod tests {
 
         assert_eq!(
             super::operation_owners(&[block(vec![1])], vec![None, None]),
-            Err(template_error(InterfaceMalformedCause::Missing {
+            Err(template_error(InterfaceMalformedCause::MissingAt {
                 field: ExecutableTemplateField::OperationOwner.into(),
+                index: 0,
+            }))
+        );
+    }
+
+    #[test]
+    fn block_defined_values_must_be_listed_by_their_block() {
+        let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
+
+        let ty = values
+            .intern_type(bray_symbols::TypeData::Error)
+            .expect("fixture type must intern");
+
+        let value = |origin| ValueRecord { ty, origin };
+
+        // Value 1 claims block 0, but block 0 lists only value 0.
+        assert_eq!(
+            super::validate_block_parameters(
+                &[BlockRecord {
+                    parameter_slots: vec![0],
+                    operation_slots: Vec::new()
+                }],
+                &[
+                    value(ValueRecordOrigin::Block(0)),
+                    value(ValueRecordOrigin::Block(0))
+                ],
+                vec![false, false],
+            ),
+            Err(template_error(InterfaceMalformedCause::MissingAt {
+                field: ExecutableTemplateField::BlockParameter.into(),
+                index: 1,
             }))
         );
     }

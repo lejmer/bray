@@ -355,6 +355,9 @@ const fn diagnostic_malformed_cause(cause: InterfaceMalformedCause) -> Diagnosti
         InterfaceMalformedCause::CountMismatch { field, expected, actual } => {
             DiagnosticInterfaceMalformedCause::CountMismatch { field: diagnostic_field(field), expected, actual }
         }
+        InterfaceMalformedCause::MissingAt { field, index } => {
+            DiagnosticInterfaceMalformedCause::MissingAt { field: diagnostic_field(field), index }
+        }
         InterfaceMalformedCause::UndeclaredReference { field, index } => {
             DiagnosticInterfaceMalformedCause::UndeclaredReference { field: diagnostic_field(field), index }
         }

@@ -431,6 +431,10 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has out-of-order panic source range values 10 then 7",
         ),
         (
+            malformed(Cause::MissingAt { field: field(Field::OperationOwner), index: 3 }),
+            "executable template is missing required operation owner at index 3",
+        ),
+        (
             malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
             "executable template has invalid unit structure",
         ),

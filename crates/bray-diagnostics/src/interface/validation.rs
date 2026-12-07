@@ -245,6 +245,13 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Missing field.
         field: DiagnosticInterfaceValidationField,
     },
+    /// A required value was absent for one indexed entry.
+    MissingAt {
+        /// Missing field.
+        field: DiagnosticInterfaceValidationField,
+        /// Entry that lacks the value.
+        index: u64,
+    },
     /// A value failed its domain or shape contract.
     InvalidValue {
         /// Invalid field.
@@ -371,6 +378,7 @@ impl DiagnosticInterfaceMalformedCause {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Missing { .. } => "missing",
+            Self::MissingAt { .. } => "missing_at",
             Self::InvalidValue { .. } => "invalid_value",
             Self::InvalidDiscriminant { .. } => "invalid_discriminant",
             Self::CountMismatch { .. } => "count_mismatch",
