@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use bray_compilation::WorkerBudget;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticProjectSelectionProblem,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_lsp::LanguageServer;
 use bray_project::load_project_graph;
@@ -56,7 +56,13 @@ fn main() -> ExitCode {
 
     match server.run(Box::new(io::stdin()), &mut io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::FAILURE,
+        Err(error) => write_failure(DiagnosticBag::single(
+            DiagnosticProjectCommandFailure::HostIo {
+                operation: DiagnosticProjectOperation::LanguageServerProcess,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            }
+            .diagnostic(DiagnosticId::new(0)),
+        )),
     }
 }
 

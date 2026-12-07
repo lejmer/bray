@@ -1,4 +1,6 @@
-use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize};
+use bray_source::{
+    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize, TextSizeOverflow,
+};
 
 use crate::green::{GreenElement, GreenNode};
 use crate::{SyntaxCast, SyntaxKind, SyntaxNodeView, SyntaxToken};
@@ -102,7 +104,7 @@ impl PreparsedSyntaxFragment {
             SourceVersion::new(0),
             text,
         )
-        .map_err(|_| PreparsedSyntaxFragmentError::TextTooLarge)?;
+        .map_err(PreparsedSyntaxFragmentError::TextTooLarge)?;
 
         Ok(Self { source, root })
     }
@@ -163,13 +165,13 @@ pub enum PreparsedSyntaxFragmentError {
     /// The event stream did not contain a root node.
     MissingRoot,
     /// The reconstructed source text exceeded Bray's source-size limit.
-    TextTooLarge,
+    TextTooLarge(TextSizeOverflow),
     /// A generated source ordinal could not fit its reserved identity domain.
     GeneratedSourceIdOutOfRange,
 }
 
 fn text_size(bytes: usize) -> Result<TextSize, PreparsedSyntaxFragmentError> {
-    TextSize::try_from(bytes).map_err(|_| PreparsedSyntaxFragmentError::TextTooLarge)
+    TextSize::try_from(bytes).map_err(PreparsedSyntaxFragmentError::TextTooLarge)
 }
 
 #[cfg(test)]

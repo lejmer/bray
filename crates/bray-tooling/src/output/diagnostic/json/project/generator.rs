@@ -31,6 +31,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectGeneratorFailureJs
     },
     NonUtf8Output {
         path: String,
+        byte_offset: u64,
     },
     InputNotRegular {
         path: String,
@@ -79,7 +80,10 @@ impl From<&Failure> for DiagnosticProjectGeneratorFailureJson {
                 Self::UndeclaredOutput { path: path.structured_output_source().to_owned() }
             }
             Failure::MissingOutput { path } => Self::MissingOutput { path: path.structured_output_source().to_owned() },
-            Failure::NonUtf8Output { path } => Self::NonUtf8Output { path: path.structured_output_source().to_owned() },
+            Failure::NonUtf8Output { path, byte_offset } => Self::NonUtf8Output {
+                path: path.structured_output_source().to_owned(),
+                byte_offset: *byte_offset,
+            },
             Failure::InputNotRegular { path } => {
                 Self::InputNotRegular { path: path.structured_output_source().to_owned() }
             }

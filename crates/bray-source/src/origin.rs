@@ -9,8 +9,10 @@ pub enum SourceUriError {
     RelativeFilePath,
     /// A percent escape is incomplete or contains a non-hex digit.
     InvalidPercentEncoding,
-    /// A percent-decoded URI path is not valid UTF-8.
-    InvalidPercentUtf8,
+    /// A percent-decoded URI path is not valid UTF-8 from this byte offset of the decoded path.
+    InvalidPercentUtf8 {
+        decoded_offset: usize,
+    },
 }
 
 /// Stable category for where a source input came from.
@@ -312,7 +314,7 @@ fn percent_decode_uri_path(path: &str) -> Result<String, SourceUriError> {
 
     match String::from_utf8(decoded) {
         Ok(path) => Ok(path),
-        Err(_) => Err(SourceUriError::InvalidPercentUtf8),
+        Err(error) => Err(SourceUriError::InvalidPercentUtf8 { decoded_offset: error.utf8_error().valid_up_to() }),
     }
 }
 
@@ -445,6 +447,11 @@ mod tests {
         assert_eq!(
             SourceOrigin::path_from_document_uri("file:src/%zz.bray"),
             Err(SourceUriError::InvalidPercentEncoding)
+        );
+
+        assert_eq!(
+            SourceOrigin::path_from_document_uri("file:src/%ff.bray"),
+            Err(SourceUriError::InvalidPercentUtf8 { decoded_offset: 4 })
         );
     }
 

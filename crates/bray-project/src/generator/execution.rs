@@ -101,7 +101,10 @@ pub(crate) fn validate_outputs(
             return Err(Failure::UndeclaredOutput { path: spelling() });
         }
 
-        let text = String::from_utf8(output.bytes).map_err(|_| Failure::NonUtf8Output { path: spelling() })?;
+        let text = String::from_utf8(output.bytes).map_err(|error| Failure::NonUtf8Output {
+            path: spelling(),
+            byte_offset: error.utf8_error().valid_up_to() as u64,
+        })?;
 
         let source = GeneratedSource {
             // Snapshots share the declaration's small Arc-backed identity and target values.

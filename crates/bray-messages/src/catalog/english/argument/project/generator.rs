@@ -27,7 +27,9 @@ pub(crate) fn format_english_project_generator_failure(failure: &Failure) -> Str
         }
         Failure::UndeclaredOutput { path } => format!("output '{path}' is not declared"),
         Failure::MissingOutput { path } => format!("declared output '{path}' was not produced"),
-        Failure::NonUtf8Output { path } => format!("output '{path}' is not UTF-8 source text"),
+        Failure::NonUtf8Output { path, byte_offset } => {
+            format!("output '{path}' is not UTF-8 source text: invalid byte at offset {byte_offset}")
+        }
         Failure::InputNotRegular { path } => {
             format!("input '{path}' must be a regular file beneath its package with no symbolic links")
         }

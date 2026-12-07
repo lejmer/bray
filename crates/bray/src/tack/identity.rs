@@ -13,7 +13,7 @@ use bray_target::TargetIdentity;
 
 use super::error::operation_diagnostics;
 use super::model::TackBuildConfiguration;
-use super::tool::{Tool, ToolExecutor};
+use super::tool::{Tool, ToolExecutor, ToolIdentityError};
 use super::toolchain::Toolchain;
 
 pub(super) struct TestProductBuildEvidence {
@@ -54,7 +54,7 @@ pub(super) fn test_product_build_evidence(
 
     let compiler = executor
         .identity(Tool::Compiler, workspace_root)
-        .map_err(|error| identity_io_diagnostics(error.path, error.error))?;
+        .map_err(identity_tool_diagnostics)?;
 
     let standard_library_root = toolchain.standard_library_root();
 
@@ -147,6 +147,18 @@ fn identity_missing_product_diagnostics() -> DiagnosticBag {
         "validated project MissingResult contract failed: {:?}",
         DiagnosticProjectOperation::ReusableBuildIdentity
     )
+}
+
+fn identity_tool_diagnostics(error: ToolIdentityError) -> DiagnosticBag {
+    match error {
+        ToolIdentityError::CurrentExecutable(error) => {
+            operation_diagnostics(DiagnosticProjectCommandFailure::CurrentExecutable {
+                operation: DiagnosticProjectOperation::ToolchainExecutable,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            })
+        }
+        ToolIdentityError::Path { path, error } => identity_io_diagnostics(path, error),
+    }
 }
 
 fn identity_io_diagnostics(path: PathBuf, error: std::io::Error) -> DiagnosticBag {

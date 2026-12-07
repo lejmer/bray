@@ -512,6 +512,8 @@ pub enum DiagnosticProjectCommandFailure {
         operation: DiagnosticProjectOperation,
         /// Exact child-tool stream.
         stream: DiagnosticToolStream,
+        /// Byte offset of the first byte that is not part of valid UTF-8.
+        byte_offset: u64,
     },
     /// Structured command input or output could not be encoded or decoded.
     Document {

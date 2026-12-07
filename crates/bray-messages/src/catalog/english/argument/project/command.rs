@@ -243,8 +243,8 @@ pub(crate) fn format_english_project_command_failure(
             format_english_tool_stream(*stream),
             format_english_io_error_kind(*error)
         ),
-        Failure::ToolStreamInvalidUtf8 { operation, stream } => format!(
-            "could not {} because the tool's {} is not valid UTF-8",
+        Failure::ToolStreamInvalidUtf8 { operation, stream, byte_offset } => format!(
+            "could not {} because the tool's {} is not valid UTF-8: invalid byte at offset {byte_offset}",
             format_english_project_operation(*operation),
             format_english_tool_stream(*stream)
         ),

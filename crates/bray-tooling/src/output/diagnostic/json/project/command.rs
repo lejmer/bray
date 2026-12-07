@@ -269,6 +269,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     ToolStreamInvalidUtf8 {
         operation: &'static str,
         stream: &'static str,
+        byte_offset: u64,
     },
     Document {
         operation: &'static str,
@@ -368,9 +369,10 @@ impl DiagnosticProjectCommandFailureJson {
                 stream: diagnostic_tool_stream_key(*stream),
                 error: error.as_str(),
             },
-            Failure::ToolStreamInvalidUtf8 { operation, stream } => Self::ToolStreamInvalidUtf8 {
+            Failure::ToolStreamInvalidUtf8 { operation, stream, byte_offset } => Self::ToolStreamInvalidUtf8 {
                 operation: operation.as_str(),
                 stream: diagnostic_tool_stream_key(*stream),
+                byte_offset: *byte_offset,
             },
             Failure::Document { operation, path, problem, detail } => Self::Document {
                 operation: operation.as_str(),

@@ -66,9 +66,17 @@ pub(crate) fn tool_execution_failure(
             stream: diagnostic_tool_stream(stream),
             error: DiagnosticIoErrorKind::from(error),
         },
-        ToolExecutionError::InvalidUtf8(stream) => {
-            DiagnosticProjectCommandFailure::ToolStreamInvalidUtf8 { operation, stream: diagnostic_tool_stream(stream) }
+        ToolExecutionError::InvalidUtf8 { stream, byte_offset } => {
+            DiagnosticProjectCommandFailure::ToolStreamInvalidUtf8 {
+                operation,
+                stream: diagnostic_tool_stream(stream),
+                byte_offset,
+            }
         }
+        ToolExecutionError::CurrentExecutable(error) => DiagnosticProjectCommandFailure::CurrentExecutable {
+            operation: DiagnosticProjectOperation::ToolchainExecutable,
+            error: DiagnosticIoErrorKind::from(error),
+        },
     }
 }
 
@@ -131,7 +139,7 @@ mod tests {
     fn tool_execution_failures_keep_the_exact_stream_cause() {
         let failure = tool_execution_failure(
             DiagnosticProjectOperation::CompilerProcess,
-            ToolExecutionError::InvalidUtf8(ToolStream::StandardError),
+            ToolExecutionError::InvalidUtf8 { stream: ToolStream::StandardError, byte_offset: 5 },
         );
 
         assert_eq!(
@@ -139,6 +147,7 @@ mod tests {
             DiagnosticProjectCommandFailure::ToolStreamInvalidUtf8 {
                 operation: DiagnosticProjectOperation::CompilerProcess,
                 stream: DiagnosticToolStream::StandardError,
+                byte_offset: 5,
             }
         );
     }

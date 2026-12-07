@@ -101,7 +101,16 @@ fn terminal_result(path: &Path, command: &TestHostCommand) -> Result<TestHostRes
     }
 
     // The protocol reader enforces its frame budget before allocating the payload.
-    let result = read_host_result(&mut file).map_err(|_| protocol())?;
+    let result = read_host_result(&mut file).map_err(|error| match error {
+        TestProtocolError::Io(kind) => TestInfrastructureFailure::host_operation(TestHostOperationFailure {
+            operation: TestHostOperation::ReadResultFile,
+            failure: DiagnosticProjectProcessFailure::Io(DiagnosticIoErrorKind::from(kind)),
+        }),
+        TestProtocolError::Malformed
+        | TestProtocolError::InvalidUtf8(_)
+        | TestProtocolError::UnsupportedVersion(_)
+        | TestProtocolError::ResourceLimit => protocol(),
+    })?;
 
     if result.command_id() != command.id() || result.catalog_digest() != command.catalog_digest() {
         return Err(protocol());

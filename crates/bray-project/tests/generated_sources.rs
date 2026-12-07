@@ -362,13 +362,17 @@ fn output_inventory_is_validated_before_publication() {
     let fixture = Fixture::new();
 
     let executor = Executor::new(|_: &GeneratorRequest<'_>| {
-        Ok(vec![GeneratorOutput { path: "bindings.bray".into(), bytes: vec![255] }])
+        Ok(vec![GeneratorOutput {
+            path: "bindings.bray".into(),
+            bytes: vec![b'a', 255],
+        }])
     });
 
     assert_eq!(
         failure(fixture.load(&mut GeneratorCache::default(), &executor)),
         Failure::NonUtf8Output {
-            path: bray_testing::diagnostic_snippet("bindings.bray")
+            path: bray_testing::diagnostic_snippet("bindings.bray"),
+            byte_offset: 1,
         }
     );
 }

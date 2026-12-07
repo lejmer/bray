@@ -181,8 +181,11 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             "declared output 'types.bray' was not produced",
         ),
         (
-            Failure::NonUtf8Output { path: crate::test_support::snippet("types.bray") },
-            "output 'types.bray' is not UTF-8 source text",
+            Failure::NonUtf8Output {
+                path: crate::test_support::snippet("types.bray"),
+                byte_offset: 3,
+            },
+            "output 'types.bray' is not UTF-8 source text: invalid byte at offset 3",
         ),
         (
             Failure::InputNotRegular { path: crate::test_support::snippet("schema.json") },

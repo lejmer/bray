@@ -153,10 +153,10 @@ impl DiagnosticExternalToolStreamCapture {
 }
 
 fn rendered_bytes(bytes: &[u8]) -> (String, bool) {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => (text.to_owned(), false),
-        Err(_) => (String::from_utf8_lossy(bytes).into_owned(), true),
-    }
+    let text = String::from_utf8_lossy(bytes);
+    let lossy = matches!(text, std::borrow::Cow::Owned(_));
+
+    (text.into_owned(), lossy)
 }
 
 fn utf8_safe_prefix_end(bytes: &[u8], maximum_end: usize) -> usize {
