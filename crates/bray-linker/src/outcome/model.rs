@@ -40,33 +40,32 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
 
     match failure {
         LinkFailure::MissingInput(id) | LinkFailure::InputInaccessible { input: id, .. } => {
-            if let Some(input) = plan.input(*id) {
-                diagnostic =
-                    diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+            let input = planned_input(plan, *id);
 
-                if let crate::LinkInputSource::File(path) = input.source() {
-                    diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
-                }
+            diagnostic = diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+
+            if let crate::LinkInputSource::File(path) = input.source() {
+                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));
             }
         }
         LinkFailure::MissingOutput(id)
         | LinkFailure::InvalidOutput(id)
         | LinkFailure::OutputInaccessible { output: id, .. } => {
-            if let Some(output) = plan.output(*id) {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
-                    .with_arg(DiagnosticArg::file_path(output.destination().path()));
-            }
+            let output = planned_output(plan, *id);
+
+            diagnostic = diagnostic
+                .with_arg(DiagnosticArg::link_requirement(diagnostic_output_requirement(output.kind())))
+                .with_arg(DiagnosticArg::file_path(output.destination().path()));
         }
         LinkFailure::StaleOutputRemoval { output: id, .. } => {
-            if let Some(output) = plan.output(*id) {
-                diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(output.destination().path()));
-            }
+            diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(planned_output(plan, *id).destination().path()));
+        }
+        LinkFailure::ResponseFile => {
+            panic!("a response file failure carries its external tool diagnostic and never takes the plan path")
         }
         LinkFailure::DriverUnavailable
         | LinkFailure::DriverIncompatible
         | LinkFailure::UnsupportedRequirement(_)
-        | LinkFailure::ResponseFile
         | LinkFailure::Invocation
         | LinkFailure::ToolExit(_)
         | LinkFailure::ResourceExhausted
@@ -74,6 +73,26 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
     }
 
     DiagnosticBag::single(diagnostic)
+}
+
+/// Returns the planned input that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such input. A driver reports only inputs of the plan it links.
+fn planned_input(plan: &LinkPlan, id: LinkInputId) -> &crate::LinkInput {
+    plan.input(id)
+        .unwrap_or_else(|| panic!("link failure names input {id:?}, which its plan does not contain"))
+}
+
+/// Returns the planned output that a driver failure names.
+///
+/// # Panics
+///
+/// Panics when the plan has no such output. A driver reports only outputs of the plan it links.
+fn planned_output(plan: &LinkPlan, id: StagingDestinationId) -> &crate::PlannedLinkedArtifact {
+    plan.output(id)
+        .unwrap_or_else(|| panic!("link failure names output {id:?}, which its plan does not contain"))
 }
 
 fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
