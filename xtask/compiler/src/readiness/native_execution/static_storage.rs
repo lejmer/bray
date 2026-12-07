@@ -47,7 +47,7 @@ pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), 
         RepeatableFixtureAudit::new(
             &[STATIC_CLEANUP_FAILURE],
             1,
-            "static cleanup failure after a successful native.root",
+            "static cleanup failure after a successful root",
             &["bray.static.host."],
         ),
     )?;
@@ -255,20 +255,20 @@ pub(super) fn build_library(
         "library",
         "--product",
         PRODUCT_NAME,
-        "--native.target",
+        "--target",
         native.target.as_str(),
         "--artifact",
         artifact,
         "--inspect",
         "relocatable-object",
-        "--native.runtime-artifact",
+        "--runtime-artifact",
     ]);
 
     command.arg(native.runtime).args(["--output"]);
     command.arg(output);
 
     command
-        .arg("--standard-library-native.root")
+        .arg("--standard-library-root")
         .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target));
 
     command.args([
@@ -338,12 +338,12 @@ pub(super) fn compile_fixture(
     let runtime_directory = native
         .runtime
         .parent()
-        .expect("published native.runtime metadata has its package directory");
+        .expect("published runtime metadata has its package directory");
 
     let implementation_name =
         TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::PackageImplementation)
-            .file_name("native.runtime")
-            .expect("bootstrap implementation has its native.target artifact name");
+            .file_name("runtime")
+            .expect("bootstrap implementation has its target artifact name");
 
     let implementation =
         bray_package_interface::PackageArtifactInput::file(runtime_directory.join(implementation_name), None)
@@ -351,7 +351,7 @@ pub(super) fn compile_fixture(
             .map_err(|error| format!("could not load resident bootstrap implementation: {error:?}"))?;
 
     let standard_library = xtask::workspace::cargo_target(native.root)
-        .join("native.runtime-bootstrap-standard-library")
+        .join("runtime-bootstrap-standard-library")
         .join(native.target.as_str());
 
     let (inputs, links) = crate::native_package::standard_library_inputs(
@@ -364,10 +364,10 @@ pub(super) fn compile_fixture(
 
     let archive = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::StaticLibrary)
         .file_name("bray_runtime_bootstrap")
-        .expect("resident bootstrap archive has its native.target artifact name");
+        .expect("resident bootstrap archive has its target artifact name");
 
     command
-        .arg(format!("--native.target={}", native.target.as_str()))
+        .arg(format!("--target={}", native.target.as_str()))
         .args(["-std=c11", "-O2", "-fuse-ld=lld"])
         .arg(native.root.join(source))
         .arg(runtime_directory.join(archive))
@@ -383,8 +383,8 @@ pub(super) fn compile_fixture(
         TargetOutputKind::Executable => {
             command
                 .arg(native.root.join("xtask/fixtures/native-execution/provider-host.c"))
-                .arg(native.root.join("xtask/fixtures/native.runtime-resident-host.c"))
-                .arg(native.root.join("xtask/fixtures/native.runtime-allocation-probe.c"));
+                .arg(native.root.join("xtask/fixtures/runtime-resident-host.c"))
+                .arg(native.root.join("xtask/fixtures/runtime-allocation-probe.c"));
         }
         TargetOutputKind::SharedLibrary => match native.target.object_format() {
             bray_target::ObjectFormat::Elf => {
@@ -396,7 +396,7 @@ pub(super) fn compile_fixture(
             bray_target::ObjectFormat::Coff => {
                 command.arg("-shared");
             }
-            _ => unreachable!("native fixture native.target has a supported object format"),
+            _ => unreachable!("native fixture target has a supported object format"),
         },
         _ => unreachable!("native provider fixture is an executable or a shared image"),
     }

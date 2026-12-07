@@ -361,11 +361,11 @@ pub(super) fn build_fixtures(
         "build",
         "--product-kind",
         "executable",
-        "--native.target",
+        "--target",
         native.target.as_str(),
         "--inspect",
         "relocatable-object",
-        "--native.runtime-artifact",
+        "--runtime-artifact",
     ]);
 
     command.arg(native.runtime).args(["--output"]);
@@ -373,7 +373,7 @@ pub(super) fn build_fixtures(
     command.arg(output);
 
     command
-        .arg("--standard-library-native.root")
+        .arg("--standard-library-root")
         .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target));
 
     if let Some(package) = package {

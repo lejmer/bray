@@ -32,7 +32,7 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
         .current_dir(native.root)
         .arg("--workspace")
         .arg(&workspace)
-        .arg("--toolchain-native.root")
+        .arg("--toolchain-root")
         .arg(&toolchain)
         .arg("build");
 
@@ -62,7 +62,7 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
     run.current_dir(native.root)
         .arg("--workspace")
         .arg(&workspace)
-        .arg("--toolchain-native.root")
+        .arg("--toolchain-root")
         .arg(&toolchain)
         .arg("run");
 

@@ -31,7 +31,7 @@ pub(super) fn audit_native_libraries(native: NativeAuditTarget<'_>) -> Result<()
                 .current_dir(native.root)
                 .arg("--workspace")
                 .arg(&workspace)
-                .arg("--toolchain-native.root")
+                .arg("--toolchain-root")
                 .arg(&toolchain)
                 .args(["--profile", "summary", "--profile-output"])
                 .arg(&profiles)
@@ -42,7 +42,7 @@ pub(super) fn audit_native_libraries(native: NativeAuditTarget<'_>) -> Result<()
                     "fixture.application",
                     "--product",
                     case,
-                    "--native.target",
+                    "--target",
                     native.target.as_str(),
                 ]);
 
