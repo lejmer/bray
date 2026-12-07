@@ -185,6 +185,10 @@ pub(in crate::execution_guarantees) struct ConditionNode {
     // mutation whose bit is absent cannot invalidate this condition.
     mutations: u64,
     depth: u32,
+    // The two caches below are memos of the fields above. Hashing, equality and
+    // ordering must never read them, because conditions are map and set keys and
+    // `clippy.toml` exempts this type from `mutable_key_type` on that basis.
+    //
     // A stripped value is a rebuilt descendant tree, so retaining it here cannot
     // form a cycle. None records that stripping leaves this node unchanged.
     without_storage: OnceLock<Option<ExecutionCondition>>,
