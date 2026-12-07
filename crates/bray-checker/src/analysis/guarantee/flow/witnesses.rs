@@ -18,6 +18,10 @@ pub(super) struct JoinedWitness {
 }
 
 /// Propose value-contract facts and prove each against both original predecessors.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the joined places, results and collected roots feed only this join's snapshot step, so a bundle of them would have no other user"
+)]
 pub(super) fn conditional_facts<'value>(
     left: (&ExecutionState, &ExecutionSubstitution<'_>),
     right: (&ExecutionState, &ExecutionSubstitution<'_>),

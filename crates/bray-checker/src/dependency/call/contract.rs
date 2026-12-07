@@ -1194,6 +1194,10 @@ mod tests {
         (identity, access)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the fixture mirrors each identity, access and loan input of the storage plan it builds, which a struct would only rename at every call site"
+    )]
     fn push_staged_input(
         storage: &mut StoragePlanBuilder,
         call: bray_bound_tree::BoundExpressionId,

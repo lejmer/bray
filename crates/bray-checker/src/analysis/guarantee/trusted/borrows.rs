@@ -388,6 +388,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         })
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the recursion over one ownership layout keeps the call site, entry evidence and returned transfers fixed while each case varies the state, result, layout and surviving values"
+    )]
     fn complete_owned_result(
         &self,
         invocation: BoundExecutionSite,

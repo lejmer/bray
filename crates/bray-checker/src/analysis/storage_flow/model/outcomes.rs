@@ -25,7 +25,7 @@ struct LaneRun<'analysis, C: CheckerRequestContext + ?Sized> {
 
 #[expect(
     clippy::large_enum_variant,
-    reason = "each slot holds a pending or a finished lane of similar size, and boxing would allocate once per lane"
+    reason = "a slot holds a pending lane (3428 bytes) or a finished one (2404 bytes) for its whole life, so boxing the pending lane would add an allocation per lane and still leave the slot at 2404 bytes"
 )]
 enum LaneSlot<'analysis, C: CheckerRequestContext + ?Sized> {
     Pending(

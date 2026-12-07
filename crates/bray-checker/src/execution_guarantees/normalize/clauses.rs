@@ -21,6 +21,10 @@ pub struct PredicateEntry {
 }
 
 /// Normalizes contract type clauses using exact declaration-local input placeholders.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the cross-crate entry takes each checked artifact of one declaration as its callers in bray-compilation hold them"
+)]
 pub fn predicate_conditions_with_inputs(
     unit: &BoundUnit,
     semantics: &CheckedExpressionSemantics,
