@@ -230,6 +230,10 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     #[semantic(tag = 14)]
     Array(Arc<[I::ConstantValue]>),
     /// Ordered fields of a product value.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this variant from its spelled type, so an alias would hide it"
+    )]
     #[semantic(tag = 15)]
     Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantValue)]>),
     /// An active union variant and its ordered payload values.
@@ -238,6 +242,10 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
         /// Exact active variant.
         variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload values.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantValue)]>,
     },
 }
@@ -571,6 +579,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         count: I::ConstantTerm,
     },
     /// Ordered product fields whose values may remain open.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this variant from its spelled type, so an alias would hide it"
+    )]
     #[semantic(tag = 15)]
     Product(Arc<[(I::Symbol<StructFieldSymbolId>, I::ConstantTerm)]>),
     /// An active union variant whose payload values may remain open.
@@ -579,6 +591,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         /// Exact active variant.
         variant: I::Symbol<UnionVariantSymbolId>,
         /// Ordered payload fields.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         fields: Arc<[(I::Symbol<UnionPayloadFieldSymbolId>, I::ConstantTerm)]>,
     },
     /// A trait constant whose implementation is selected after its subject is instantiated.

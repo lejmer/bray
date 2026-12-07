@@ -25,8 +25,11 @@ struct Entry<T> {
 /// Each slot is written once before its ID is published, and segments are never
 /// moved or freed, so readers need no lock and no hash lookup.
 struct Values<T> {
-    segments: [OnceLock<Box<[OnceLock<Entry<T>>]>>; SEGMENTS],
+    segments: [Segment<T>; SEGMENTS],
 }
+
+/// A lazily allocated run of write-once slots.
+type Segment<T> = OnceLock<Box<[OnceLock<Entry<T>>]>>;
 
 impl<T> Values<T> {
     fn new() -> Self {

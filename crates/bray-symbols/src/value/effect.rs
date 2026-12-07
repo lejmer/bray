@@ -443,6 +443,10 @@ pub struct DependencyEffectInvocation<
     pub requirement: Requirement,
     /// Each callee input root with the routes through which entry values reach its referent.
     /// A route is the indirect write that a write through the whole referent would perform.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+    )]
     #[semantic(set)]
     pub inputs: Arc<
         [(

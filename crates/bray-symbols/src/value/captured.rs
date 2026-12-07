@@ -117,6 +117,10 @@ pub enum CapturedValueTemplate<
     #[semantic(tag = 4)]
     Deferred {
         /// Complete selected environments. Callees do not supply runtime allocation identity.
+        #[expect(
+            clippy::type_complexity,
+            reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+        )]
         alternatives: Arc<[CapturedDeferredInvocation<Input, Projection, Static, Callee, Variant>]>,
         /// An opaque producer is also feasible. This does not assert an empty capture set.
         unknown: bool,
@@ -158,6 +162,10 @@ pub struct CapturedDeferredInvocation<
     /// Exact semantic callee and witnesses. Formal arguments index this environment.
     pub call: Option<Arc<Callee>>,
     /// Complete captured inputs in receiver-first order.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+    )]
     pub captures: Arc<[CapturedValueTemplate<Input, Projection, Static, Callee, Variant>]>,
     /// Captures whose ownership and cleanup duties belong to this frame.
     pub owned_inputs: Arc<[crate::SymbolOrdinal]>,
@@ -549,6 +557,10 @@ pub struct CapturedValueOutcome<
     pub guard: Option<Guard>,
     /// Writes established on this exit. An unknown value still establishes a write.
     /// An omitted destination supplies no write guarantee.
+    #[expect(
+        clippy::type_complexity,
+        reason = "the SemanticValue derive reads the structure of this field from its spelled type, so an alias would hide it"
+    )]
     #[semantic(set)]
     pub bindings: Arc<[(Subject, CapturedValueTemplate<Input, Projection, Static, Callee, Variant>)]>,
 }
