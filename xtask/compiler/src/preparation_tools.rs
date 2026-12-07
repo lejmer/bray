@@ -224,8 +224,13 @@ fn resolve_program(root: &Path, path: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| format!("preparation tool {} is absent from PATH", path.display()))
 }
 
-/// Returns the first executable candidate on `search`, and reports a candidate that exists but cannot be inspected.
+/// Returns the first executable candidate on `search`.
+///
+/// Like execvp, a candidate that cannot be inspected does not stop the search. When no candidate resolves, the first
+/// such failure is the error.
 fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, String> {
+    let mut first_failure = None;
+
     for directory in env::split_paths(search) {
         let path = directory.join(program);
 
@@ -240,7 +245,12 @@ fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, S
         let metadata = match path.metadata() {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(format!("could not inspect PATH candidate {}: {error}", path.display())),
+            Err(error) => {
+                first_failure
+                    .get_or_insert_with(|| format!("could not inspect PATH candidate {}: {error}", path.display()));
+
+                continue;
+            }
         };
 
         if !metadata.is_file() {
@@ -259,7 +269,7 @@ fn resolve_in_path(program: &OsStr, search: &OsStr) -> Result<Option<PathBuf>, S
         return Ok(Some(path));
     }
 
-    Ok(None)
+    first_failure.map_or(Ok(None), Err)
 }
 
 #[cfg(test)]
@@ -550,5 +560,41 @@ mod tests {
         let search = std::env::join_paths([&first, &second]).expect("search path");
 
         assert_eq!(resolve_in_path(name.as_ref(), &search), Ok(Some(first.join(name))));
+    }
+
+    /// A regular file used as a search directory makes its candidate fail with NotADirectory on Unix. Windows reports
+    /// such a candidate as absent, so this test only runs on Unix.
+    #[cfg(unix)]
+    #[test]
+    fn path_resolution_searches_past_an_uninspectable_candidate() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = xtask::workspace::temporary_directory();
+        let not_a_directory = directory.path().join("not-a-directory");
+        let tools = directory.path().join("tools");
+
+        fs::write(&not_a_directory, b"regular file").expect("blocking file");
+        fs::create_dir(&tools).expect("tool directory");
+        fs::write(tools.join("compiler"), b"compiler").expect("compiler");
+        fs::set_permissions(tools.join("compiler"), fs::Permissions::from_mode(0o700)).expect("executable permissions");
+
+        let resolving = std::env::join_paths([&not_a_directory, &tools]).expect("search path");
+
+        assert_eq!(
+            resolve_in_path("compiler".as_ref(), &resolving),
+            Ok(Some(tools.join("compiler")))
+        );
+
+        let failing = std::env::join_paths([&not_a_directory]).expect("search path");
+
+        let failure = resolve_in_path("compiler".as_ref(), &failing).expect_err("no candidate provides the compiler");
+
+        assert!(
+            failure.starts_with(&format!(
+                "could not inspect PATH candidate {}: ",
+                not_a_directory.join("compiler").display()
+            )),
+            "{failure}"
+        );
     }
 }
