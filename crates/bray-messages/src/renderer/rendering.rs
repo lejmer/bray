@@ -60,7 +60,7 @@ impl DiagnosticRenderer {
 
         RenderedDiagnostic::new(
             diagnostic,
-            self.render_template(template, diagnostic.args(), kind, &"primary message"),
+            self.render_template(template, diagnostic.args(), kind, format_args!("primary message")),
             labels,
             notes,
             related_locations,
@@ -173,7 +173,7 @@ impl DiagnosticRenderer {
             label.kind(),
             label.style(),
             label.span(),
-            self.render_template(template, label.args(), kind, &label.kind()),
+            self.render_template(template, label.args(), kind, format_args!("label {:?}", label.kind())),
         )
     }
 
@@ -184,7 +184,7 @@ impl DiagnosticRenderer {
         RenderedDiagnosticNote::new(
             note.kind(),
             catalog.note_kind(note.kind()),
-            self.render_template(template, note.args(), kind, &note.kind()),
+            self.render_template(template, note.args(), kind, format_args!("note {:?}", note.kind())),
         )
     }
 
@@ -198,7 +198,7 @@ impl DiagnosticRenderer {
         RenderedDiagnosticRelatedLocation::new(
             location.kind(),
             location.span(),
-            self.render_template(template, location.args(), kind, &location.kind()),
+            self.render_template(template, location.args(), kind, format_args!("related location {:?}", location.kind())),
         )
     }
 
@@ -213,7 +213,7 @@ impl DiagnosticRenderer {
             suggestion.kind(),
             suggestion.applicability(),
             suggestion.edits().to_vec(),
-            self.render_template(template, suggestion.args(), kind, &suggestion.kind()),
+            self.render_template(template, suggestion.args(), kind, format_args!("suggestion {:?}", suggestion.kind())),
         )
     }
 
@@ -224,7 +224,7 @@ impl DiagnosticRenderer {
         template: MessageTemplate,
         args: &[DiagnosticArg],
         kind: DiagnosticKind,
-        component: &dyn std::fmt::Debug,
+        component: std::fmt::Arguments<'_>,
     ) -> String {
         let formatter = ArgumentFormatter::new(self.locale);
 
@@ -235,7 +235,7 @@ impl DiagnosticRenderer {
                 MessageTemplatePart::Text(text) => message.push_str(text),
                 MessageTemplatePart::Arg(name) => {
                     let argument = formatter.format_named_arg(args, *name).unwrap_or_else(|| {
-                        panic!("{kind:?} diagnostic component {component:?} lacks its template argument {name:?}")
+                        panic!("{kind:?} diagnostic {component} lacks its template argument {name:?}")
                     });
 
                     message.push_str(&argument);
