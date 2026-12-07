@@ -410,7 +410,7 @@ fn format_digest_mismatch(
 fn format_package_interface_identity(identity: &bray_diagnostics::DiagnosticPackageInterfaceIdentity) -> String {
     format!(
         "{} product '{}/{}' at version '{}' with public surface '{}'",
-        identity.product_kind().as_str(),
+        format_english_interface_product_kind(identity.product_kind()),
         identity.package(),
         identity.product(),
         identity.version(),
@@ -441,4 +441,12 @@ fn hex_bytes(bytes: &[u8]) -> String {
     }
 
     text
+}
+
+const fn format_english_interface_product_kind(kind: bray_diagnostics::DiagnosticInterfaceProductKind) -> &'static str {
+    match kind {
+        bray_diagnostics::DiagnosticInterfaceProductKind::Library => "library",
+        bray_diagnostics::DiagnosticInterfaceProductKind::Executable => "executable",
+        bray_diagnostics::DiagnosticInterfaceProductKind::Test => "test",
+    }
 }
