@@ -105,6 +105,7 @@ impl Scheduler {
         self.data.deadlines.get().map_or(Ok(None), BrayDeadlines::remaining)
     }
 
+    #[cfg(test)]
     pub(crate) fn close_timers(&self) {
         super::native::close_deadlines(&self.data.source.reference);
     }

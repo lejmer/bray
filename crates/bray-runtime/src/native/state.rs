@@ -6,6 +6,7 @@ mod testing;
 
 #[cfg(test)]
 pub(super) use super::export::bray_runtime_execution_shutdown as shutdown;
+#[cfg(any(test, feature = "test-output"))]
 pub(super) use owner::native_configuration;
 pub(crate) use owner::{RetainedRuntime, retain_current_runtime, retain_runtime, with_cleanup_runtime};
 #[cfg(test)]

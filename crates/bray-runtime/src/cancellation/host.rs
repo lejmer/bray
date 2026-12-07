@@ -105,7 +105,6 @@ impl HostContext {
     }
 
     /// Temporarily shields cleanup from observing a pending cancellation request.
-
     pub(crate) fn enter_shield(&self) {
         // Each shield needs a live call frame or owned guard, so the count cannot reach usize::MAX.
         self.state
