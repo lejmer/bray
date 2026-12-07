@@ -717,9 +717,9 @@ pub(super) mod tests {
             [
                 DiagnosticArg::file_path(malformed_directory.path().join(STANDARD_LIBRARY_MANIFEST_FILE_NAME),),
                 DiagnosticArg::standard_library_manifest_problem(
-                    bray_diagnostics::DiagnosticStandardLibraryManifestProblem::Malformed(Some(
+                    bray_diagnostics::DiagnosticStandardLibraryManifestProblem::Malformed(
                         bray_diagnostics::DiagnosticDocumentParseKind::Schema
-                    )),
+                    ),
                 ),
             ]
         );
