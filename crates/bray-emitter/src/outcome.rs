@@ -47,7 +47,7 @@ impl EmissionOutcome {
         diagnostics: DiagnosticBag,
     ) -> Self {
         if diagnostics.has_errors() {
-            return Self::incomplete(artifacts, diagnostics);
+            return Self::failed(EmissionFailure::IncompleteProduct, artifacts, diagnostics);
         }
 
         Self {
@@ -58,7 +58,8 @@ impl EmissionOutcome {
         }
     }
 
-    /// Creates a failed outcome without a partial product success claim.
+    /// Creates a failed outcome without a partial product success claim. Linking and incomplete-product failures add
+    /// no diagnostic, because the linker's or the compilation's own errors in the bag are the exact causes.
     pub(crate) fn failed(failure: EmissionFailure, artifacts: EmittedArtifactSet, diagnostics: DiagnosticBag) -> Self {
         let diagnostics = if diagnostics_explain_failure(&failure, &diagnostics) {
             diagnostics
@@ -68,24 +69,6 @@ impl EmissionOutcome {
 
         Self {
             status: EmissionStatus::Failed(failure),
-            artifacts,
-            generation: None,
-            diagnostics,
-        }
-    }
-
-    /// Creates a failed outcome for completed work that error diagnostics already explain. It adds no diagnostic of
-    /// its own, because the errors in the bag are the exact causes.
-    pub(crate) fn incomplete(artifacts: EmittedArtifactSet, diagnostics: DiagnosticBag) -> Self {
-        assert!(
-            diagnostics.has_errors(),
-            "incomplete product {:?} for {:?} has no error diagnostic to explain it: {diagnostics:?}",
-            artifacts.product(),
-            artifacts.target(),
-        );
-
-        Self {
-            status: EmissionStatus::Failed(EmissionFailure::IncompleteProduct),
             artifacts,
             generation: None,
             diagnostics,
@@ -127,7 +110,7 @@ impl EmissionOutcome {
         let merged = diagnostics.merged(&self.diagnostics);
 
         if matches!(self.status, EmissionStatus::Complete) && merged.has_errors() {
-            return Self::incomplete(self.artifacts, merged);
+            return Self::failed(EmissionFailure::IncompleteProduct, self.artifacts, merged);
         }
 
         self.diagnostics = merged;
@@ -160,42 +143,9 @@ fn diagnostics_explain_failure(failure: &EmissionFailure, diagnostics: &Diagnost
                         | DiagnosticKind::EmissionGenerationCollision
                         | DiagnosticKind::EmissionGenerationManifestInvalid
                 ),
-                EmissionFailure::Linking => is_linker_failure_diagnostic(diagnostic.kind()),
-                // Every error explains an incomplete product, and `incomplete` asserts that one exists.
-                EmissionFailure::IncompleteProduct => true,
+                EmissionFailure::Linking | EmissionFailure::IncompleteProduct => true,
             }
     })
-}
-
-const fn is_linker_failure_diagnostic(kind: DiagnosticKind) -> bool {
-    matches!(
-        kind,
-        DiagnosticKind::LinkerUnsupportedTarget
-            | DiagnosticKind::LinkerUnsupportedProduct
-            | DiagnosticKind::LinkerUnsupportedInput
-            | DiagnosticKind::LinkerUnsupportedInputMode
-            | DiagnosticKind::LinkerUnsupportedOutput
-            | DiagnosticKind::LinkerUnsupportedSearchPath
-            | DiagnosticKind::LinkerUnsupportedLinkModel
-            | DiagnosticKind::LinkerUnsupportedDeadStrip
-            | DiagnosticKind::LinkerUnsupportedSectionGarbageCollection
-            | DiagnosticKind::LinkerUnsupportedDebug
-            | DiagnosticKind::LinkerUnsupportedSubsystem
-            | DiagnosticKind::LinkerUnsupportedSymbol
-            | DiagnosticKind::LinkerUnsupportedStartup
-            | DiagnosticKind::LinkerUnsupportedRuntime
-            | DiagnosticKind::LinkerDriverUnavailable
-            | DiagnosticKind::LinkerDriverIncompatible
-            | DiagnosticKind::LinkerInputMissing
-            | DiagnosticKind::LinkerResponseFileFailed
-            | DiagnosticKind::LinkerInvocationFailed
-            | DiagnosticKind::LinkerExternalToolIoFailed
-            | DiagnosticKind::LinkerExternalToolContractFailed
-            | DiagnosticKind::LinkerExternalToolExitedUnsuccessfully
-            | DiagnosticKind::LinkerOutputMissing
-            | DiagnosticKind::LinkerOutputInvalid
-            | DiagnosticKind::LinkerResourceExhausted
-    )
 }
 
 fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedArtifactSet) -> DiagnosticBag {
@@ -207,10 +157,11 @@ fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedAr
             DiagnosticEmissionFailure::InvalidContribution(diagnostic_artifact(artifact))
         }
         EmissionFailure::Publication(artifact) => DiagnosticEmissionFailure::Publication(diagnostic_artifact(artifact)),
-        EmissionFailure::Linking => DiagnosticEmissionFailure::Linking,
-        EmissionFailure::IncompleteProduct => {
-            unreachable!("an incomplete product always carries the error diagnostics that explain it")
-        }
+        EmissionFailure::Linking | EmissionFailure::IncompleteProduct => panic!(
+            "{failure:?} of {:?} for {:?} has no error diagnostic to explain it",
+            artifacts.product(),
+            artifacts.target(),
+        ),
     };
 
     let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
@@ -250,7 +201,7 @@ mod tests {
         assert_eq!(complete.artifacts().artifacts().len(), 1);
 
         let failed = EmissionOutcome::failed(
-            EmissionFailure::Linking,
+            EmissionFailure::MissingContribution(emitted_artifact(&plan).id().clone()),
             crate::EmittedArtifactSet::from_publication(&plan, []),
             DiagnosticBag::new(),
         );
@@ -269,7 +220,7 @@ mod tests {
         let plan = emission_plan();
 
         let outcome = EmissionOutcome::failed(
-            EmissionFailure::Linking,
+            EmissionFailure::MissingContribution(emitted_artifact(&plan).id().clone()),
             crate::EmittedArtifactSet::from_publication(&plan, []),
             DiagnosticBag::new(),
         );

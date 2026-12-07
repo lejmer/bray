@@ -49,7 +49,6 @@ pub enum DiagnosticEmissionFailure {
     MissingContribution(DiagnosticEmissionArtifact),
     InvalidContribution(DiagnosticEmissionArtifact),
     Publication(DiagnosticEmissionArtifact),
-    Linking,
 }
 
 /// Exact planning contract that rejected an emission request.
@@ -355,7 +354,6 @@ impl DiagnosticEmissionFailure {
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
-            Self::Linking => "linking",
         }
     }
 
@@ -374,7 +372,6 @@ impl DiagnosticEmissionFailure {
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
-            Self::Linking => "linking",
         }
     }
 }

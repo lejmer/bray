@@ -215,7 +215,7 @@ fn link_failure_and_cancellation_preserve_existing_destinations() {
         assert_eq!(outcome.status(), &expected);
 
         if failed {
-            assert_goal_state_diagnostic_kind(outcome.diagnostics(), DiagnosticKind::LinkerInvocationFailed);
+            assert_eq!(outcome.diagnostics(), fixture.outcome.diagnostics());
         } else {
             assert!(outcome.diagnostics().is_empty());
         }
