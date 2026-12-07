@@ -113,7 +113,10 @@ fn conditions_follow_from_and_or_and_not() {
     assert_eq!(decide(std::slice::from_ref(&either), &a), None);
     assert_eq!(decide(&[either.clone(), not(a.clone())], &b), Some(true));
     assert_eq!(decide(&[not(either.clone())], &b), Some(false));
-    assert_eq!(decide(std::slice::from_ref(&either), &or([c.clone(), either.clone()])), Some(true));
+    assert_eq!(
+        decide(std::slice::from_ref(&either), &or([c.clone(), either.clone()])),
+        Some(true)
+    );
 
     assert_eq!(
         decide(&[or([not(a.clone()), b.clone()]), or([not(b), c.clone()]), a], &c),
@@ -433,15 +436,29 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
     let promise = or([not(guard.clone()), trusted(claim.clone())]);
 
     assert_eq!(
-        decide_trusted(std::slice::from_ref(&promise), std::slice::from_ref(&guard), &trusted(claim.clone())),
+        decide_trusted(
+            std::slice::from_ref(&promise),
+            std::slice::from_ref(&guard),
+            &trusted(claim.clone())
+        ),
         Some(true)
     );
 
-    assert_eq!(decide_trusted(std::slice::from_ref(&promise), std::slice::from_ref(&guard), &claim), Some(true));
-    assert_eq!(decide_trusted(std::slice::from_ref(&promise), &[], &trusted(claim.clone())), None);
+    assert_eq!(
+        decide_trusted(std::slice::from_ref(&promise), std::slice::from_ref(&guard), &claim),
+        Some(true)
+    );
+    assert_eq!(
+        decide_trusted(std::slice::from_ref(&promise), &[], &trusted(claim.clone())),
+        None
+    );
 
     assert_eq!(
-        decide_trusted(std::slice::from_ref(&promise), &[], &or([promise.clone(), trusted(other.clone())])),
+        decide_trusted(
+            std::slice::from_ref(&promise),
+            &[],
+            &or([promise.clone(), trusted(other.clone())])
+        ),
         Some(true)
     );
 
@@ -480,13 +497,20 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
         Some(true)
     );
 
-    assert_eq!(decide_trusted(&[promise], std::slice::from_ref(&guard), &trusted(claim.clone())), None);
+    assert_eq!(
+        decide_trusted(&[promise], std::slice::from_ref(&guard), &trusted(claim.clone())),
+        None
+    );
 
     // Evidence against a condition must be trusted too.
     let refused = not(Condition::operation(LogicalAnd, vec![guard.clone(), trusted(claim.clone())]));
 
     assert_eq!(
-        decide_trusted(std::slice::from_ref(&refused), std::slice::from_ref(&guard), &trusted(claim.clone())),
+        decide_trusted(
+            std::slice::from_ref(&refused),
+            std::slice::from_ref(&guard),
+            &trusted(claim.clone())
+        ),
         Some(false)
     );
 

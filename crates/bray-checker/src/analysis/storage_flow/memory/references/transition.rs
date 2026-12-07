@@ -133,9 +133,10 @@ impl State {
             };
 
             if let Some(pending) = self.pending.get_mut(&call)
-                && let Some(value) = pending.values.get_mut(&Target::storage(destination.clone())) {
-                    value.clear_address();
-                }
+                && let Some(value) = pending.values.get_mut(&Target::storage(destination.clone()))
+            {
+                value.clear_address();
+            }
 
             self.stage_bounded_reference(call, Target::storage(destination.clone()), destination.clone(), ty, bounds);
 

@@ -173,10 +173,7 @@ impl Footprint {
                 TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
             ) && let Some(path) = storage.logical_path(access_id)
             {
-                self.discriminants
-                    .entry(path.root)
-                    .or_default()
-                    .insert(path.clone());
+                self.discriminants.entry(path.root).or_default().insert(path.clone());
             }
 
             if let bray_bound_tree::StorageAccessRoot::Storage(root) = access.root()
@@ -464,9 +461,7 @@ fn borrowed_paths<'observations, C: CheckerRequestContext + ?Sized>(
 
 impl Footprint {
     /// The access paths and stable observations of the atomic observation domain that construction fills.
-    fn atomic_domain(
-        &mut self,
-    ) -> AtomicDomain<'_> {
+    fn atomic_domain(&mut self) -> AtomicDomain<'_> {
         let Some(StorageInvalidation::Observed { accesses, stable_descriptors, stable_values, .. }) = &mut self.atomic
         else {
             unreachable!("footprint construction starts with its complete observation domain");

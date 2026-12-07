@@ -35,16 +35,15 @@ pub(crate) fn build_storage_control_flow_graph<C: CheckerRequestContext + ?Sized
     patterns: Option<&bray_bound_tree::CheckedPatterns>,
     completion_semantics: Option<&bray_bound_tree::CheckedExpressionSemantics>,
 ) -> ControlFlowGraphBuildOutcome<C::UpstreamError> {
-    let cleanup =
-        match crate::asynchronous::graph_cleanup_requirements(cleanup_shapes, request, storage, selections) {
-            Ok(cleanup) => cleanup,
-            Err(crate::CheckerQueryError::Cancelled) => {
-                return ControlFlowGraphBuildOutcome::Cancelled;
-            }
-            Err(crate::CheckerQueryError::Upstream(error)) => {
-                return ControlFlowGraphBuildOutcome::UpstreamFailure(error);
-            }
-        };
+    let cleanup = match crate::asynchronous::graph_cleanup_requirements(cleanup_shapes, request, storage, selections) {
+        Ok(cleanup) => cleanup,
+        Err(crate::CheckerQueryError::Cancelled) => {
+            return ControlFlowGraphBuildOutcome::Cancelled;
+        }
+        Err(crate::CheckerQueryError::Upstream(error)) => {
+            return ControlFlowGraphBuildOutcome::UpstreamFailure(error);
+        }
+    };
 
     build_control_flow_graph_with_storage(
         request,
@@ -155,7 +154,11 @@ where
         cleanup: Option<crate::asynchronous::GraphCleanup>,
     ) -> Self {
         let (cleanup_requirements, cleanup_free_operations, admitting_operations) = match cleanup {
-            Some(cleanup) => (Some(cleanup.requirements), cleanup.cleanup_free_operations, cleanup.admitting_operations),
+            Some(cleanup) => (
+                Some(cleanup.requirements),
+                cleanup.cleanup_free_operations,
+                cleanup.admitting_operations,
+            ),
             None => Default::default(),
         };
 

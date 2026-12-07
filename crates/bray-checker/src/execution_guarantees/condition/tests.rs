@@ -904,7 +904,10 @@ fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
 
     let arguments = BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), input(1).borrowed())]);
 
-    let instantiated = condition.substitute(&|name| name.value_in(&arguments).expect("test substitution binds the input"), &ExecutionCondition::unknown());
+    let instantiated = condition.substitute(
+        &|name| name.value_in(&arguments).expect("test substitution binds the input"),
+        &ExecutionCondition::unknown(),
+    );
 
     let expected = input(1).project(projection);
 

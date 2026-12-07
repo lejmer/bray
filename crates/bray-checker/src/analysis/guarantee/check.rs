@@ -534,14 +534,16 @@ fn check_completion<C: CheckerRequestContext + ?Sized>(
                 _ => continue,
             };
 
-            if candidate.failure.is_none() && cause == FailureCause::Panic
-                && let Some(condition) = super::diagnostic::panic_requirement(reachable, exit.node())? {
-                    candidate.failure = Some(crate::ExecutionVerificationFailure {
-                        source: node_span(request, exit.node()),
-                        cause,
-                        condition: Some(std::sync::Arc::new(condition)),
-                    });
-                }
+            if candidate.failure.is_none()
+                && cause == FailureCause::Panic
+                && let Some(condition) = super::diagnostic::panic_requirement(reachable, exit.node())?
+            {
+                candidate.failure = Some(crate::ExecutionVerificationFailure {
+                    source: node_span(request, exit.node()),
+                    cause,
+                    condition: Some(std::sync::Arc::new(condition)),
+                });
+            }
 
             record_failure(request, candidate, exit.node(), cause);
         }

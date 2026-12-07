@@ -1021,7 +1021,11 @@ mod tests {
 
         let value = state.current.live_value(&ExecutionPlace::slot(2)).expect("test value is live");
         let frame = value.deferred_value().expect("test value is a deferred frame");
-        let selection = &frame.unknown.as_ref().expect("test frame retains an unknown selection").selection;
+        let selection = &frame
+            .unknown
+            .as_ref()
+            .expect("test frame retains an unknown selection")
+            .selection;
 
         assert!(!selection.contains(&(selector, true)));
         assert!(selection.contains(&(unrelated, false)));
@@ -1250,7 +1254,10 @@ mod tests {
                 .dependencies
                 .insert(scope.clone());
 
-            let mut only_view = ExecutionState { current: state.current.clone(), ..Default::default() };
+            let mut only_view = ExecutionState {
+                current: state.current.clone(),
+                ..Default::default()
+            };
 
             only_view.witnesses.insert(loan.clone(), state.witnesses[&loan].clone());
             only_view.trusted_assumptions.insert((condition.clone(), true));

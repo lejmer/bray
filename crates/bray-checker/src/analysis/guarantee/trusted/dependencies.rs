@@ -114,10 +114,7 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         && origins.all(|relation| relation.entry().is_none() && !relation.is_backing_region());
 
                     if let Some(owners) = sources.get(&address) {
-                        addresses
-                            .entry(address)
-                            .or_default()
-                            .extend(owners.iter().cloned());
+                        addresses.entry(address).or_default().extend(owners.iter().cloned());
                     } else if subject.observes_completion_result() && retained_input && !independent {
                         self.retain_result_address_sources(
                             &mut addresses,

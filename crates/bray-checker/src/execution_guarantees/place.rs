@@ -447,10 +447,7 @@ impl<Root: Clone> ComponentPath<Root> {
     }
 
     /// Selects the nearest observable prefix of a checked physical path.
-    pub(crate) fn project_observation(
-        self,
-        path: &[StorageProjection],
-    ) -> (Self, &[StorageProjection]) {
+    pub(crate) fn project_observation(self, path: &[StorageProjection]) -> (Self, &[StorageProjection]) {
         if path.is_empty() {
             return (self, path);
         }

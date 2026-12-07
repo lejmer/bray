@@ -36,8 +36,8 @@ pub(crate) use condition::{
 pub use declaration::declared_execution_properties;
 pub use deferred::{ExecutionDeferredInvocation, ExecutionDeferredValue};
 pub(crate) use deferred::{FrameReportOwner, deferred_possible, deferred_selection};
-pub use evidence::{ExecutionCallEvidence, UnprovenExecutionCondition};
 pub(crate) use evidence::{ArgumentRegions, ExecutionFailureRow, MemoryAccessProof};
+pub use evidence::{ExecutionCallEvidence, UnprovenExecutionCondition};
 pub use implication::{
     execution_condition_is_implied, map_execution_condition_references, remap_execution_condition_inputs,
     substitute_execution_condition,

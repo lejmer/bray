@@ -416,10 +416,7 @@ impl ExecutionCallEvidence {
     }
 
     /// Complete escape bounds from the evaluated operands, including their actual descriptors.
-    pub(crate) fn argument_regions(
-        &self,
-        count: usize,
-    ) -> Option<ArgumentRegions> {
+    pub(crate) fn argument_regions(&self, count: usize) -> Option<ArgumentRegions> {
         let mut arguments = self.positional_arguments();
         let mut raw = Vec::new();
         let mut borrowed = Vec::new();

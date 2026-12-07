@@ -1060,7 +1060,8 @@ mod admission_tests {
 
         assert!(before.prove_trusted_requirements(std::slice::from_ref(&requirement)).is_err());
 
-        assume_normal_entry(&mut completed, &[], std::slice::from_ref(&requirement), &Default::default()).expect("test entry assumption applies");
+        assume_normal_entry(&mut completed, &[], std::slice::from_ref(&requirement), &Default::default())
+            .expect("test entry assumption applies");
 
         assert!(completed.prove_trusted_requirements(std::slice::from_ref(&requirement)).is_ok());
 

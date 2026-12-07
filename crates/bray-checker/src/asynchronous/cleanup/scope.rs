@@ -195,7 +195,11 @@ where
         }
     }
 
-    Ok(GraphCleanup { requirements, cleanup_free_operations, admitting_operations })
+    Ok(GraphCleanup {
+        requirements,
+        cleanup_free_operations,
+        admitting_operations,
+    })
 }
 
 type PreparedCleanup = (Arc<[AsyncStorageRequirement]>, Vec<StorageCleanupType>, DiagnosticBag);

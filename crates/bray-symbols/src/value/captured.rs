@@ -1390,7 +1390,8 @@ mod tests {
 
         assert_eq!(&*Row::join_reachable(&rows, &rows, PartialEq::eq), &rows);
 
-        let widened = Row::join_reachable(&[first.clone(), other.clone()], std::slice::from_ref(&second), PartialEq::eq);
+        let widened =
+            Row::join_reachable(&[first.clone(), other.clone()], std::slice::from_ref(&second), PartialEq::eq);
 
         assert_eq!(&*widened, &[Row::new(None, [(0, Value::Unknown)]), other]);
         assert_eq!(Row::join_reachable(&widened, &[second], PartialEq::eq), widened);

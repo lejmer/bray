@@ -250,10 +250,10 @@ impl ExecutionCandidate {
         match &self.failure {
             Some(failure) => Some(failure.clone()),
             None => self.input_mutation.map(|source| ExecutionVerificationFailure {
-                    condition: None,
-                    source,
-                    cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
-                }),
+                condition: None,
+                source,
+                cause: bray_diagnostics::DiagnosticExecutionProofFailure::InputMutation,
+            }),
         }
     }
 

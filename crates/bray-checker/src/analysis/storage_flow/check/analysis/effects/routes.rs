@@ -3,8 +3,8 @@ use bray_symbols::{DependencyMutationKind, DependencyStorageEffect, DependencySu
 
 use super::super::core::StorageFlowCollector;
 use crate::CheckerRequestContext;
-use crate::execution_guarantees::ArgumentRegions;
 use crate::analysis::storage_flow::memory::{Effect, MutationTarget, State, Target};
+use crate::execution_guarantees::ArgumentRegions;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     pub(in crate::analysis::storage_flow::check::analysis) fn resolve_effects(

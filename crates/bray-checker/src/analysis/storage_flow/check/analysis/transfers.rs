@@ -130,8 +130,6 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     return true;
                 }
 
-                
-
                 match effect {
                     Effect::Mutation { footprint: reached, .. } => {
                         let writes_inside_payload = !raw

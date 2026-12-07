@@ -137,9 +137,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .memory
             .operation(expression)
             .is_some_and(|operation| operation.kind().moving_read_type().is_some())
-            && let Some(value) = state.pending_results.get(&expression) {
-                return Some(value.clone());
-            }
+            && let Some(value) = state.pending_results.get(&expression)
+        {
+            return Some(value.clone());
+        }
 
         let selection = self.semantics.selections().expression(expression)?;
 
