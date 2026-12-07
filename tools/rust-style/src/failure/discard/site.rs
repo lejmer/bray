@@ -44,7 +44,9 @@ struct Discard {
     range: TextRange,
     offset: TextSize,
     producer: String,
-    class: Option<SourceClass>,
+    class: SourceClass,
+    /// The form turns the result into a plain value, such as `.ok()`, which is how an unclassified result is queried.
+    adapter: bool,
     binding: Binding,
     guard: Option<SyntaxNode>,
     replacement: Option<SyntaxNode>,
@@ -69,6 +71,10 @@ impl Discard {
             return Self::if_let(&expression);
         }
 
+        if let Some(expression) = ast::WhileExpr::cast(node.clone()) {
+            return Self::while_let(&expression);
+        }
+
         ast::Fn::cast(node.clone()).and_then(|function| Self::from_conversion(&function))
     }
 
@@ -91,6 +97,15 @@ impl Discard {
 
             discard.binding = Binding::of(parameter.pat().as_ref());
             discard.replacement = closure.body().map(|body| body.syntax().clone());
+
+            // An annotated parameter such as `|_: TryReserveError|` states which failure is dropped.
+            if parameter
+                .ty()
+                .is_some_and(|ty| source::type_class(&ty) == SourceClass::Informationless)
+            {
+                discard.class = SourceClass::Informationless;
+            }
+
             discard.reports_failure = name == "map_err";
 
             return Some(discard);
@@ -98,6 +113,17 @@ impl Discard {
 
         if VALUE_HANDLERS.contains(&name.as_str()) {
             discard.replacement = arguments.first().map(|argument| argument.syntax().clone());
+            discard.adapter = true;
+
+            return Some(discard);
+        }
+
+        if name == "filter_map"
+            && arguments
+                .first()
+                .is_some_and(|argument| compact(argument.syntax()) == "Result::ok")
+        {
+            discard.adapter = true;
 
             return Some(discard);
         }
@@ -105,6 +131,8 @@ impl Discard {
         if !arguments.is_empty() {
             return None;
         }
+
+        discard.adapter = true;
 
         match name.as_str() {
             "ok" => {
@@ -129,6 +157,8 @@ impl Discard {
 
                 Some(discard)
             }
+            // Flattening an iterator of results skips every failure.
+            "flatten" => Some(discard),
             _ => None,
         }
     }
@@ -182,11 +212,11 @@ impl Discard {
         let pattern_text = pattern.syntax().text().to_string();
 
         let (error_pattern, replacement) = if pattern_text.starts_with("Ok(") {
-            (None, expression.else_branch()?.syntax().clone())
+            (None, expression.else_branch().map(|branch| branch.syntax().clone()))
         } else if pattern_text.starts_with("Err(") {
             let error_pattern = ast::TupleStructPat::cast(pattern.syntax().clone())?.fields().next();
 
-            (error_pattern, expression.then_branch()?.syntax().clone())
+            (error_pattern, Some(expression.then_branch()?.syntax().clone()))
         } else {
             return None;
         };
@@ -195,8 +225,29 @@ impl Discard {
         let mut discard = Self::new(expression.syntax(), expression.syntax().text_range().start(), producer);
 
         discard.binding = Binding::of(error_pattern.as_ref());
-        discard.reports_failure = replacement::reports_failure(&replacement);
-        discard.replacement = Some(replacement);
+        discard.reports_failure = replacement.as_ref().is_some_and(replacement::reports_failure);
+
+        // Without an `else`, the failure is ignored the way `.ok()` ignores it.
+        discard.adapter = replacement.is_none();
+        discard.replacement = replacement;
+
+        Some(discard)
+    }
+
+    fn while_let(expression: &ast::WhileExpr) -> Option<Self> {
+        let ast::Expr::LetExpr(condition) = expression.condition()? else {
+            return None;
+        };
+
+        if !condition.pat()?.syntax().text().to_string().starts_with("Ok(") {
+            return None;
+        }
+
+        let producer = Producer::of(condition.expr())?;
+        let mut discard = Self::new(expression.syntax(), expression.syntax().text_range().start(), producer);
+
+        // The loop ends on a failure the way it ends on success.
+        discard.adapter = true;
 
         Some(discard)
     }
@@ -220,6 +271,7 @@ impl Discard {
             offset: function.name()?.syntax().text_range().start(),
             producer: format!("From<{}>", source_type.syntax().text()),
             class: source::type_class(&source_type),
+            adapter: false,
             binding: Binding::of(parameter.pat().as_ref()),
             guard: None,
             replacement: function.body().map(|body| body.syntax().clone()),
@@ -233,6 +285,7 @@ impl Discard {
             offset,
             producer: producer.name,
             class: producer.class,
+            adapter: false,
             binding: Binding::Nothing,
             guard: None,
             replacement: None,
@@ -241,7 +294,15 @@ impl Discard {
     }
 
     fn finding(self) -> Option<Diagnostic> {
-        let class = self.class?;
+        let class = self.class;
+
+        match class {
+            SourceClass::Informationless => return None,
+            // An unclassified result is often queried for success, so an adapter is a finding only when the plain
+            // value is turned into a failure.
+            SourceClass::Unclassified if self.adapter && !self.reports_failure => return None,
+            SourceClass::Synchronization | SourceClass::Described | SourceClass::Unclassified => {}
+        }
 
         if self.binding.keeps_cause(self.guard.iter().chain(&self.replacement)) {
             return None;
@@ -285,6 +346,14 @@ impl Discard {
     }
 }
 
+fn compact(node: &SyntaxNode) -> String {
+    node.text()
+        .to_string()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect()
+}
+
 /// Returns whether a match has an `Ok` arm and no `Err` arm, so that its wildcard arm handles the failure.
 fn matches_success_only(expression: &ast::MatchExpr) -> bool {
     let patterns = expression
@@ -301,11 +370,16 @@ fn matches_success_only(expression: &ast::MatchExpr) -> bool {
 
 /// Returns the branch of an `if` that runs when a `.is_err()` or `.is_ok()` condition reports a failure.
 fn failure_branch(call: &ast::MethodCallExpr, failure_when_true: bool) -> Option<SyntaxNode> {
-    let condition = call.syntax().ancestors().find_map(|ancestor| {
-        let parent = ancestor.parent().and_then(ast::IfExpr::cast)?;
+    // A check inside a closure, such as `.any(|item| item.is_ok())`, answers the closure, not the `if`.
+    let condition = call
+        .syntax()
+        .ancestors()
+        .take_while(|ancestor| !ast::ClosureExpr::can_cast(ancestor.kind()))
+        .find_map(|ancestor| {
+            let parent = ancestor.parent().and_then(ast::IfExpr::cast)?;
 
-        (parent.condition()?.syntax() == &ancestor).then_some(parent)
-    })?;
+            (parent.condition()?.syntax() == &ancestor).then_some(parent)
+        })?;
 
     let negated = call
         .syntax()
@@ -458,18 +532,73 @@ fn poisoning(state: &Mutex<State>, path: &Path) -> Result<(), RuntimeError> {
     }
 
     #[test]
-    fn unclassified_producers_are_not_reported() {
+    fn unclassified_producers_are_reported_when_their_failure_is_replaced() {
         let source = r#"
-fn unclassified(path: &Path, value: &str, entries: Entries) -> Result<(), LoadError> {
+fn unclassified(data: &[u8], value: &str, entries: Entries) -> Result<(), LoadError> {
     let file = object::File::parse(data).map_err(|_| LoadError::Object)?;
     let value = value.parse::<u32>().map_err(|_| LoadError::Number)?;
     let entry = entries.next_entry().map_err(|_| LoadError::Entry)?;
-    let count = u32::try_from(value.len()).ok();
+    let entry = match entries.next_entry() { Ok(entry) => entry, Err(_) => return Ok(()) };
+    Ok(())
+}
+"#;
+
+        assert_eq!(lines(source), [2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn informationless_sources_are_not_reported() {
+        let source = r#"
+fn informationless(values: &[u32], value: usize, queue: &Receiver<u32>, path: &Path) -> Result<(), LoadError> {
+    let count = u32::try_from(value).map_err(|_| LoadError::TooLarge)?;
+    let count: u32 = value.try_into().map_err(|_| LoadError::TooLarge)?;
+    let total = value.checked_add(1).ok_or(LoadError::TooLarge)?;
+    let index = values.binary_search(&1).unwrap_or_else(|insertion| insertion);
+    let reserved = Vec::<u8>::new().try_reserve(value).map_err(|_| LoadError::TooLarge)?;
+    let message = queue.recv().map_err(|_| LoadError::Closed)?;
+    let relative = path.strip_prefix(root).map_err(|_| LoadError::Outside)?;
+    let workers = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let shared = Arc::try_unwrap(shared).map_err(|_| LoadError::Shared)?;
+    let space = AddressSpace::try_from(value).map_err(|_: ()| LoadError::TooLarge)?;
+    let narrow = T::try_from(value).map_err(|_: TryFromIntError| LoadError::TooLarge)?;
     Ok(())
 }
 "#;
 
         assert_eq!(lines(source), []);
+    }
+
+    #[test]
+    fn adapters_over_unclassified_sources_are_reported_only_when_they_report_a_failure() {
+        let source = r#"
+fn adapters(value: &str, entries: Entries) -> Result<Option<u32>, LoadError> {
+    let parsed = value.parse::<u32>().ok();
+    let valid = value.parse::<u32>().is_ok();
+    if let Ok(entry) = entries.next_entry() { record(entry); }
+    while let Ok(entry) = entries.next_entry() { record(entry); }
+    let entries = entries.all().into_iter().flatten();
+    let number = value.parse::<u32>().ok().ok_or(LoadError::Number)?;
+    if value.parse::<u32>().is_err() { return Err(LoadError::Number); }
+    Ok(parsed)
+}
+"#;
+
+        assert_eq!(lines(source), [7, 8]);
+    }
+
+    #[test]
+    fn iteration_forms_over_a_described_source_are_reported() {
+        let source = r#"
+fn iterations(directory: &Path) -> Vec<DirEntry> {
+    if let Ok(entries) = std::fs::read_dir(directory) { record(entries); }
+    while let Ok(line) = reader.read_line(&mut buffer) { record(line); }
+    let entries = std::fs::read_dir(directory)?.filter_map(Result::ok);
+    let entries = Some(std::fs::read_dir(directory).ok()).flatten();
+    Vec::new()
+}
+"#;
+
+        assert_eq!(lines(source), [2, 3, 4, 5]);
     }
 
     #[test]
@@ -484,6 +613,30 @@ fn exempted(path: &Path) -> Option<Vec<u8>> {
 mod tests {
     fn fixture(path: &Path) -> Option<Vec<u8>> {
         std::fs::read(path).ok()
+    }
+}
+"#;
+
+        assert_eq!(lines(source), []);
+    }
+
+    #[test]
+    fn exemptions_apply_to_let_else_statements_and_match_arms() {
+        let source = r#"
+fn statement(path: &Path) -> usize {
+    // rust-style: allow(discarded-failure-cause, reason = "an absent file counts as empty for this summary")
+    let Ok(bytes) = std::fs::read(path) else {
+        return 0;
+    };
+
+    bytes.len()
+}
+
+fn arm(path: &Path) -> usize {
+    match std::fs::read(path) {
+        Ok(bytes) => bytes.len(),
+        // rust-style: allow(discarded-failure-cause, reason = "an absent file counts as empty for this summary")
+        Err(_) => 0,
     }
 }
 "#;

@@ -98,7 +98,7 @@ fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnosti
             Some(ExemptionScope::Expression) => {
                 let Some(range) = adjacent_expression_range(source, syntax, token.text_range().end()) else {
                     diagnostics.push(Diagnostic::new(Rule::InvalidExemption, offset).with_message(format!(
-                        "style/{} exemption must be immediately before the affected expression",
+                        "style/{} exemption must be immediately before the affected expression, statement, or match arm",
                         rule.identifier()
                     )));
 
@@ -146,11 +146,16 @@ fn parse(source: &str, file: &ast::SourceFile) -> (Vec<Exemption>, Vec<Diagnosti
     (exemptions, diagnostics)
 }
 
+/// Finds the expression, `let` statement, or match arm that starts right after an exemption comment.
 fn adjacent_expression_range(source: &str, syntax: &SyntaxNode, comment_end: TextSize) -> Option<TextRange> {
     syntax
         .descendants()
-        .filter_map(ast::Expr::cast)
-        .map(|expression| expression.syntax().text_range())
+        .filter(|node| {
+            ast::Expr::can_cast(node.kind())
+                || ast::LetStmt::can_cast(node.kind())
+                || ast::MatchArm::can_cast(node.kind())
+        })
+        .map(|node| node.text_range())
         .filter_map(|range| {
             let node = syntax.covering_element(range).into_node()?;
             let start = significant_start(&node)?;

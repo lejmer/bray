@@ -184,6 +184,7 @@ impl Compilation {
                 Err(error) if matches!(error.kind(), ProductEmissionErrorKind::Cancelled) => {
                     crate::CompilationProfileOutcome::Cancelled
                 }
+                // rust-style: allow(discarded-failure-cause, reason = "the emission returns this failure to its caller, and the profile span records only that the emission failed")
                 Err(_) => crate::CompilationProfileOutcome::Failed,
             });
         }
