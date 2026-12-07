@@ -8,15 +8,26 @@ use crate::{ExecutionCondition, ExecutionPlace};
 use super::super::current::ValueAvailability;
 use super::super::state::ExecutionState;
 
+/// The joined current places and results that a join snapshots in both predecessors.
+pub(super) struct JoinedValues<'value, R> {
+    pub(super) current: &'value BTreeMap<ExecutionPlace, ExecutionCondition>,
+    /// Each joined result with the predecessor values it joins.
+    pub(super) results: R,
+    /// The place roots to snapshot, or every root when absent.
+    pub(super) collected: Option<&'value BTreeSet<crate::PlaceRoot>>,
+}
+
 /// The snapshots of each predecessor that instantiate the joined current places and results during
 /// proof. Guards that select the active parts of each joined owner are added to `guards`.
-pub(super) fn join_snapshots<'value>(
+pub(super) fn join_snapshots<'value, R>(
     states: [&ExecutionState; 2],
-    current: &BTreeMap<ExecutionPlace, ExecutionCondition>,
-    results: impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
-    collected: Option<&BTreeSet<crate::PlaceRoot>>,
+    joined_values: JoinedValues<'value, R>,
     guards: &mut BTreeSet<(ExecutionCondition, ExecutionCondition)>,
-) -> [BTreeMap<ExecutionCondition, ExecutionCondition>; 2] {
+) -> [BTreeMap<ExecutionCondition, ExecutionCondition>; 2]
+where
+    R: IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
+{
+    let JoinedValues { current, results, collected } = joined_values;
     let mut inputs = [BTreeMap::new(), BTreeMap::new()];
     let absent = states.map(absent_observations);
 

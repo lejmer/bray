@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::BoundOperator;
 
 use super::super::state::ExecutionState;
-use super::snapshots::join_snapshots;
-use crate::{ExecutionCondition, ExecutionPlace};
+use super::snapshots::{JoinedValues, join_snapshots};
+use crate::ExecutionCondition;
 
 /// Clauses retain one joined owner and its predecessor availability.
 #[derive(Debug)]
@@ -18,22 +18,19 @@ pub(super) struct JoinedWitness {
 }
 
 /// Propose value-contract facts and prove each against both original predecessors.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the joined places, results and collected roots feed only this join's snapshot step, so a bundle of them would have no other user"
-)]
 pub(super) fn conditional_facts<'value>(
     left: (&ExecutionState, &ExecutionSubstitution<'_>),
     right: (&ExecutionState, &ExecutionSubstitution<'_>),
-    current: &BTreeMap<ExecutionPlace, ExecutionCondition>,
-    results: impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
+    joined_values: JoinedValues<
+        'value,
+        impl IntoIterator<Item = ([Option<&'value ExecutionCondition>; 2], &'value ExecutionCondition)>,
+    >,
     availability: &BTreeSet<(ExecutionCondition, ExecutionCondition)>,
     selector: Option<&ExecutionCondition>,
-    collected: Option<&BTreeSet<crate::PlaceRoot>>,
     facts: &mut Vec<(ExecutionCondition, bool)>,
 ) -> Vec<JoinedWitness> {
     let mut guards = availability.clone();
-    let inputs = join_snapshots([left.0, right.0], current, results, collected, &mut guards);
+    let inputs = join_snapshots([left.0, right.0], joined_values, &mut guards);
 
     let proposals = inputs.each_ref().map(joined_snapshot_proposals);
     let no_owners = BTreeMap::new();
@@ -616,9 +613,11 @@ pub(in crate::analysis::guarantee) fn owned_alternatives(
 
     let inputs = join_snapshots(
         [left.0, right.0],
-        &BTreeMap::new(),
-        [([Some(left.1), Some(right.1)], joined)],
-        None,
+        JoinedValues {
+            current: &BTreeMap::new(),
+            results: [([Some(left.1), Some(right.1)], joined)],
+            collected: None,
+        },
         &mut guards,
     );
 
@@ -658,7 +657,7 @@ mod tests {
 
     use bray_bound_tree::BoundOperator;
 
-    use super::conditional_facts;
+    use super::{JoinedValues, conditional_facts};
     use crate::analysis::guarantee::state::ExecutionState;
     use crate::{ExecutionCondition, ExecutionPlace, ValueName};
 
@@ -777,10 +776,12 @@ mod tests {
         let retained = conditional_facts(
             (&left, &substitution),
             (&right, &substitution),
-            &BTreeMap::new(),
-            [],
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
             &availability,
-            None,
             None,
             &mut facts,
         );
@@ -828,10 +829,12 @@ mod tests {
         let retained = conditional_facts(
             (&left, &substitution),
             (&right, &substitution),
-            &BTreeMap::new(),
-            [],
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
             &BTreeSet::new(),
-            None,
             None,
             &mut facts,
         );
@@ -882,10 +885,12 @@ mod tests {
         let retained = conditional_facts(
             (&left, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
             (&right, &crate::execution_guarantees::ExecutionSubstitution::new(&empty, &empty)),
-            &BTreeMap::new(),
-            [],
+            JoinedValues {
+                current: &BTreeMap::new(),
+                results: [],
+                collected: None,
+            },
             &availability,
-            None,
             None,
             &mut facts,
         );
