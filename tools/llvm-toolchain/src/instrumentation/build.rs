@@ -361,6 +361,9 @@ pub(super) fn run(command: &mut Command, program: &'static str) -> Result<(), In
         return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
     }
 
+    // A successful compiler run can still warn. Show it rather than discard it.
+    eprint!("{}", String::from_utf8_lossy(&output.stderr));
+
     Ok(())
 }
 
