@@ -201,12 +201,10 @@ fn require_code_anchors(fixture: &CoverageFixture, workspace: &RustWorkspace) ->
             .map(|anchor| (family.name.as_str(), anchor))
     });
 
-    let contracts = fixture.cross_cutting.iter().flat_map(|contract| {
-        contract
-            .production
-            .iter()
-            .map(|anchor| (contract.name.as_str(), anchor))
-    });
+    let contracts = fixture
+        .cross_cutting
+        .iter()
+        .flat_map(|contract| contract.production.iter().map(|anchor| (contract.name.as_str(), anchor)));
 
     let missing = families
         .chain(contracts)

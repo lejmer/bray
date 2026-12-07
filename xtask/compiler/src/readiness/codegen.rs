@@ -226,7 +226,9 @@ fn require_closed_categories(categories: &[ClosedCategory], workspace: &RustWork
             return Err(format!("code generation coverage fixture repeats a {} variant", category.name));
         }
 
-        workspace.items().require(&category.production, "code generation", &category.name)?;
+        workspace
+            .items()
+            .require(&category.production, "code generation", &category.name)?;
     }
 
     Ok(())

@@ -54,9 +54,10 @@ pub(super) fn audit_native_libraries(native: NativeAuditTarget<'_>) -> Result<()
 
             let output = workspace.join("build").join(native.target.as_str()).join(configuration);
 
-            let executable_name = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::Executable)
-                .file_name(case)
-                .expect("fixture product must form an executable name");
+            let executable_name =
+                TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::Executable)
+                    .file_name(case)
+                    .expect("fixture product must form an executable name");
 
             let executable = output.join("fixture.application").join(executable_name);
             let result = product_output(&executable, "running native library lifecycle fixture")?;

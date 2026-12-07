@@ -37,10 +37,7 @@ impl SourceItems {
 
         collect_aliases(&file.items, &mut aliases);
 
-        let mut collector = ItemCollector {
-            aliases: &aliases,
-            items: BTreeMap::new(),
-        };
+        let mut collector = ItemCollector { aliases: &aliases, items: BTreeMap::new() };
 
         collector.collect(&file.items);
 
@@ -184,10 +181,7 @@ impl ItemCollector<'_> {
     }
 
     fn insert(&mut self, name: String, visit: impl FnOnce(&mut VariantPaths<'_>)) {
-        let mut paths = VariantPaths {
-            aliases: self.aliases,
-            variants: BTreeSet::new(),
-        };
+        let mut paths = VariantPaths { aliases: self.aliases, variants: BTreeSet::new() };
 
         visit(&mut paths);
 
@@ -287,6 +281,7 @@ impl<'syntax> Visit<'syntax> for VariantPaths<'_> {
                 input.parse::<syn::Token![,]>()?;
 
                 let pattern = syn::Pat::parse_multi_with_leading_vert(input)?;
+
                 let guard = if input.parse::<Option<syn::Token![if]>>()?.is_some() {
                     Some(input.parse::<syn::Expr>()?)
                 } else {
@@ -378,7 +373,10 @@ mod tests {
     fn items() -> SourceItems {
         let mut items = SourceItems::default();
 
-        items.insert("crates/a/src/lib.rs".to_owned(), &syn::parse_file(SOURCE).expect("fixture parses"));
+        items.insert(
+            "crates/a/src/lib.rs".to_owned(),
+            &syn::parse_file(SOURCE).expect("fixture parses"),
+        );
 
         items.insert(
             "crates/b/src/moved.rs".to_owned(),
@@ -488,7 +486,11 @@ mod tests {
         }
 
         assert_eq!(
-            require_handling("crates/a/src/lib.rs", "translate_elsewhere", Some("MirOperationKind::Elsewhere")),
+            require_handling(
+                "crates/a/src/lib.rs",
+                "translate_elsewhere",
+                Some("MirOperationKind::Elsewhere")
+            ),
             Ok(())
         );
     }

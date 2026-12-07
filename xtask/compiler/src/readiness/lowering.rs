@@ -90,8 +90,7 @@ fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_n
 
 fn require_executable_rows(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_source_contracts(
-        rows.iter()
-            .map(|row| (row.name.as_str(), &row.production, row.test.as_str())),
+        rows.iter().map(|row| (row.name.as_str(), &row.production, row.test.as_str())),
         workspace,
         "lowering",
     )

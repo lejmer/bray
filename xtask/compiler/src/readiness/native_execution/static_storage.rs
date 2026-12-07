@@ -3,7 +3,10 @@ use std::process::Command;
 
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
-use super::core::{NativeAuditTarget, inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts, require_evidence};
+use super::core::{
+    NativeAuditTarget, inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts,
+    require_evidence,
+};
 use super::fixtures::PRODUCT_NAME;
 use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixtures};
 
@@ -86,10 +89,7 @@ fn audit_archive_host(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_library_host(native, Some(output.path()))
 }
 
-fn audit_library_host(
-    native: NativeAuditTarget<'_>,
-    dependency: Option<&Path>,
-) -> Result<(), String> {
+fn audit_library_host(native: NativeAuditTarget<'_>, dependency: Option<&Path>) -> Result<(), String> {
     let first = super::core::native_output("bray-native-static-library-first-")?;
     let second = super::core::native_output("bray-native-static-library-second-")?;
 
@@ -187,12 +187,7 @@ fn audit_library_host(
         },
     )?;
 
-    let harness = compile_fixture(
-        native,
-        loaded.path(),
-        STATIC_STORAGE_HOST,
-        TargetOutputKind::Executable,
-    )?;
+    let harness = compile_fixture(native, loaded.path(), STATIC_STORAGE_HOST, TargetOutputKind::Executable)?;
 
     let command = subprocess::Exec::cmd(&harness)
         .args([&first_copy, &second_copy])
@@ -340,7 +335,10 @@ pub(super) fn compile_fixture(
         command.env(variable, output);
     }
 
-    let runtime_directory = native.runtime.parent().expect("published native.runtime metadata has its package directory");
+    let runtime_directory = native
+        .runtime
+        .parent()
+        .expect("published native.runtime metadata has its package directory");
 
     let implementation_name =
         TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::PackageImplementation)
@@ -356,8 +354,13 @@ pub(super) fn compile_fixture(
         .join("native.runtime-bootstrap-standard-library")
         .join(native.target.as_str());
 
-    let (inputs, links) =
-        crate::native_package::standard_library_inputs(&[implementation], native.target, &standard_library, [], output)?;
+    let (inputs, links) = crate::native_package::standard_library_inputs(
+        &[implementation],
+        native.target,
+        &standard_library,
+        [],
+        output,
+    )?;
 
     let archive = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::StaticLibrary)
         .file_name("bray_runtime_bootstrap")

@@ -40,19 +40,13 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, target)?;
 
-    let native = NativeAuditTarget {
-        root,
-        target,
-        runtime: &runtime.metadata,
-    };
+    let native = NativeAuditTarget { root, target, runtime: &runtime.metadata };
 
     xtask::progress::run("Checking native semantic rejections", || {
         audit_rejections(root, target, &standard_library)
     })?;
 
-    xtask::progress::run("Checking native static storage", || {
-        audit_static_storage(native)
-    })?;
+    xtask::progress::run("Checking native static storage", || audit_static_storage(native))?;
 
     xtask::progress::run("Checking transitive native libraries through Tack", || {
         audit_native_libraries(native)
@@ -66,27 +60,17 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         audit_standard_hello_world(native)
     })?;
 
-    xtask::progress::run("Checking standard formatting execution", || {
-        audit_standard_format(native)
-    })?;
+    xtask::progress::run("Checking standard formatting execution", || audit_standard_format(native))?;
 
-    xtask::progress::run("Checking standard buffer execution", || {
-        audit_standard_buffer(native)
-    })?;
+    xtask::progress::run("Checking standard buffer execution", || audit_standard_buffer(native))?;
 
-    xtask::progress::run("Checking text cursor execution", || {
-        audit_text_cursor(native)
-    })?;
+    xtask::progress::run("Checking text cursor execution", || audit_text_cursor(native))?;
 
     xtask::progress::run("Checking native startup", || audit_startup(native))?;
 
-    xtask::progress::run("Checking half-open range execution", || {
-        audit_half_open_ranges(native)
-    })?;
+    xtask::progress::run("Checking half-open range execution", || audit_half_open_ranges(native))?;
 
-    xtask::progress::run("Checking nullable state queries", || {
-        audit_nullable_state_queries(native)
-    })?;
+    xtask::progress::run("Checking nullable state queries", || audit_nullable_state_queries(native))?;
 
     xtask::progress::run("Checking guarded root cleanup", || {
         audit_repeatable_fixture(
@@ -146,25 +130,15 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         )
     })?;
 
-    xtask::progress::run("Checking native entry results", || {
-        audit_entry_result(native)
-    })?;
+    xtask::progress::run("Checking native entry results", || audit_entry_result(native))?;
 
-    xtask::progress::run("Checking native memory operations", || {
-        audit_memory_operations(native)
-    })?;
+    xtask::progress::run("Checking native memory operations", || audit_memory_operations(native))?;
 
-    xtask::progress::run("Checking native atomic operations", || {
-        audit_atomic_operations(native)
-    })?;
+    xtask::progress::run("Checking native atomic operations", || audit_atomic_operations(native))?;
 
-    xtask::progress::run("Checking native memory layout", || {
-        audit_memory_layout(native)
-    })?;
+    xtask::progress::run("Checking native memory layout", || audit_memory_layout(native))?;
 
-    xtask::progress::run("Checking native host behavior", || {
-        audit_host_behavior(native)
-    })
+    xtask::progress::run("Checking native host behavior", || audit_host_behavior(native))
 }
 
 fn audit_memory_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {
@@ -265,14 +239,7 @@ fn audit_startup(native: NativeAuditTarget<'_>) -> Result<(), String> {
 }
 
 fn audit_half_open_ranges(native: NativeAuditTarget<'_>) -> Result<(), String> {
-    audit_repeatable_fixture(
-        native,
-        "bray-native-range-",
-        RANGE_FIXTURE,
-        0,
-        "half-open ranges",
-        &[],
-    )
+    audit_repeatable_fixture(native, "bray-native-range-", RANGE_FIXTURE, 0, "half-open ranges", &[])
 }
 
 fn audit_entry_result(native: NativeAuditTarget<'_>) -> Result<(), String> {
@@ -314,15 +281,9 @@ fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
             false,
         ),
     ] {
-        let first =
-            build_host_fixture(native, "bray-native-host-first-", fixture, uses_standard_library)?;
+        let first = build_host_fixture(native, "bray-native-host-first-", fixture, uses_standard_library)?;
 
-        let second = build_host_fixture(
-            native,
-            "bray-native-host-second-",
-            fixture,
-            uses_standard_library,
-        )?;
+        let second = build_host_fixture(native, "bray-native-host-second-", fixture, uses_standard_library)?;
 
         require_equal_files(first.executable(), second.executable(), name)?;
 
@@ -382,11 +343,7 @@ pub(super) fn native_output(prefix: &str) -> Result<tempfile::TempDir, String> {
         .map_err(|error| format!("could not create native output directory: {error}"))
 }
 
-fn build_fixture(
-    native: NativeAuditTarget<'_>,
-    fixture: &str,
-    output: &Path,
-) -> Result<(), String> {
+fn build_fixture(native: NativeAuditTarget<'_>, fixture: &str, output: &Path) -> Result<(), String> {
     build_fixtures(native, output, None, &[fixture])
 }
 

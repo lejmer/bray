@@ -91,9 +91,17 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     }
 
     for operation in &fixture.operations {
-        workspace.items().require(&operation.checker, "memory checker", &operation.name)?;
-        workspace.items().require(&operation.lowering, "memory lowering", &operation.name)?;
-        workspace.items().require(&operation.codegen, "memory code generation", &operation.name)?;
+        workspace
+            .items()
+            .require(&operation.checker, "memory checker", &operation.name)?;
+
+        workspace
+            .items()
+            .require(&operation.lowering, "memory lowering", &operation.name)?;
+
+        workspace
+            .items()
+            .require(&operation.codegen, "memory code generation", &operation.name)?;
     }
 
     require_unique_names(

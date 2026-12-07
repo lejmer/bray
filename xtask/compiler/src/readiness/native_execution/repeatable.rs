@@ -1,7 +1,9 @@
 use super::built_fixture::BuiltFixture;
 
-
-use super::core::{NativeAuditTarget, build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts, require_equal_files, require_evidence};
+use super::core::{
+    NativeAuditTarget, build_fixtures, execute_product, inspect_objects, product_output, require_equal_artifacts,
+    require_equal_files, require_evidence,
+};
 
 pub(super) fn audit_repeatable_fixture(
     native: NativeAuditTarget<'_>,

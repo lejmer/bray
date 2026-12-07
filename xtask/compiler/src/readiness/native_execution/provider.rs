@@ -1,8 +1,7 @@
-
 use bray_target::TargetOutputKind;
 
-use super::static_storage::{build_library, compile_fixture, shared_library_path};
 use super::core::NativeAuditTarget;
+use super::static_storage::{build_library, compile_fixture, shared_library_path};
 
 const LIFETIME: &str = "xtask/fixtures/native-execution/provider-lifetime.bray";
 const IMPORTED: &str = "xtask/fixtures/native-execution/provider-imported.bray";
@@ -64,13 +63,7 @@ pub(super) fn audit(native: NativeAuditTarget<'_>) -> Result<(), String> {
 
     build_library(native, archive.path(), "static-library", None, &[LIFETIME])?;
 
-    build_library(
-        native,
-        imported.path(),
-        "shared-library",
-        Some(archive.path()),
-        &[IMPORTED],
-    )?;
+    build_library(native, imported.path(), "shared-library", Some(archive.path()), &[IMPORTED])?;
 
     let image = shared_library_path(imported.path(), native.target)?;
 

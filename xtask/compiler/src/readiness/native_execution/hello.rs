@@ -40,10 +40,12 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
 
     let output_directory = workspace.join("build").join("native").join("debug").join("example.hello");
 
-    let executable_name =
-        bray_target::TargetOutputName::for_native(native.target.object_format(), bray_target::TargetOutputKind::Executable)
-            .file_name(PRODUCT_NAME)
-            .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
+    let executable_name = bray_target::TargetOutputName::for_native(
+        native.target.object_format(),
+        bray_target::TargetOutputKind::Executable,
+    )
+    .file_name(PRODUCT_NAME)
+    .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
 
     let executable = output_directory.join(executable_name);
 
@@ -66,7 +68,11 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
 
     let result = xtask::command::require_success(run, "running standard-library hello world through Bray Tack")?;
 
-    require_hello_world_output(&result, "running standard-library hello world through Bray Tack", Some(native.target))
+    require_hello_world_output(
+        &result,
+        "running standard-library hello world through Bray Tack",
+        Some(native.target),
+    )
 }
 
 fn write_workspace(root: &Path, target: NativeTarget, workspace: &Path) -> Result<(), String> {

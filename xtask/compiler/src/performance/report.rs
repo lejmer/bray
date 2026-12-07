@@ -130,10 +130,7 @@ fn render_candidate(report: &PerformanceReport) -> Result<String, String> {
     finish(html)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument fills a separate column of one candidate row"
-)]
+#[expect(clippy::too_many_arguments, reason = "each argument fills a separate column of one candidate row")]
 fn candidate_row(
     html: &mut BoundedHtml,
     workload: &super::model::WorkloadReport,
@@ -315,10 +312,7 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     finish(html)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument fills a separate column of one comparison row"
-)]
+#[expect(clippy::too_many_arguments, reason = "each argument fills a separate column of one comparison row")]
 fn comparison_row(
     html: &mut BoundedHtml,
     workload: &str,
