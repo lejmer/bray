@@ -61,17 +61,16 @@ pub(crate) fn encode_section(
         .and_then(|_| compressor.include_dictid(false))
         .and_then(|_| compressor.long_distance_matching(false))
         .and_then(|_| compressor.window_log(MAXIMUM_WINDOW_LOG))
-        .map_err(|_| InterfaceValidationError::Compression {
-            context,
-            cause: InterfaceCompressionFailure::EncoderConfiguration,
-        })?;
+        .expect("the zstd encoder accepts the fixed deterministic settings");
 
-    let compressed = compressor
-        .compress(decoded)
-        .map_err(|_| InterfaceValidationError::Compression {
+    let mut compressed = Vec::with_capacity(zstd::zstd_safe::compress_bound(decoded.len()));
+
+    compressor.context_mut().compress2(&mut compressed, decoded).map_err(|code| {
+        InterfaceValidationError::Compression {
             context,
-            cause: InterfaceCompressionFailure::Encoding,
-        })?;
+            cause: InterfaceCompressionFailure::Encoding { code: code as u64 },
+        }
+    })?;
 
     if compressed
         .len()
@@ -204,20 +203,19 @@ pub(crate) fn decode_zstd_frame(
         },
     })?;
 
-    let mut decompressor = zstd::bulk::Decompressor::new().expect("the zstd decoder initializes");
+    let mut decompressor = zstd::zstd_safe::DCtx::create();
 
     decompressor
-        .window_log_max(MAXIMUM_WINDOW_LOG)
-        .map_err(|_| InterfaceValidationError::Compression {
-            context,
-            cause: InterfaceCompressionFailure::DecoderConfiguration,
-        })?;
+        .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(MAXIMUM_WINDOW_LOG))
+        .expect("the zstd decoder accepts the fixed window limit");
 
-    let decoded = decompressor
-        .decompress(encoded, capacity)
-        .map_err(|_| InterfaceValidationError::Compression {
+    let mut decoded = Vec::with_capacity(capacity);
+
+    decompressor
+        .decompress(&mut decoded, encoded)
+        .map_err(|code| InterfaceValidationError::Compression {
             context,
-            cause: InterfaceCompressionFailure::Decoding,
+            cause: InterfaceCompressionFailure::Decoding { code: code as u64 },
         })?;
 
     if decoded.len() != capacity {
@@ -264,6 +262,28 @@ mod tests {
             .unwrap_or_else(|error| panic!("canonical frame must decode: {error:?}"));
 
         assert_eq!(decoded.as_ref(), compressible);
+    }
+
+    #[test]
+    fn decoding_failures_carry_the_zstd_error_code() {
+        let (_, mut encoded) = encode_section(InterfaceValidationContext::Artifact, &[0x5a; 4096])
+            .unwrap_or_else(|error| panic!("compressible section must encode: {error:?}"));
+
+        let checksum = encoded.last_mut().expect("a zstd frame ends with its checksum");
+
+        *checksum ^= 0xff;
+
+        let Err(crate::InterfaceValidationError::Compression {
+            cause: crate::InterfaceCompressionFailure::Decoding { code },
+            ..
+        }) = decode_zstd_frame(InterfaceValidationContext::Artifact, &encoded, 4096)
+        else {
+            panic!("a frame with a wrong checksum must fail to decode");
+        };
+
+        let code = usize::try_from(code).expect("zstd error codes fit in usize");
+
+        assert_eq!(zstd::zstd_safe::get_error_name(code), "Restored data doesn't match checksum");
     }
 
     #[test]

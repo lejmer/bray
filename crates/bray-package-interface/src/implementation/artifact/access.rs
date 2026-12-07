@@ -17,7 +17,7 @@ use crate::{
     InterfaceValidationError, PackageInterfaceSurface, ValidatedPackageInterface,
 };
 
-use super::construction::validate_body_owner;
+use super::construction::is_body_owner;
 use super::decoding::decode_entry_payload;
 use super::{
     ImplementationDirectoryEntry, ImplementationPayloadKind, PackageImplementationArtifact, executable_discriminator,
@@ -190,8 +190,9 @@ impl PackageImplementationArtifact {
         let payload = self.payload(index, entry)?;
         let template = decode_template_payload(&payload, self.limits)?;
 
-        validate_body_owner(surface, owner, &template)
-            .map_err(|_| crate::implementation::invalid_value(crate::InterfaceValidationField::Value))?;
+        if !is_body_owner(surface, owner, &template) {
+            return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Owner));
+        }
 
         Ok(Some(InterfaceConstantCallableBody::new(owner, template)))
     }

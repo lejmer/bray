@@ -347,8 +347,7 @@ fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceComp
     use bray_diagnostics::DiagnosticInterfaceCompressionFailure as Failure;
 
     match failure {
-        Failure::EncoderConfiguration => "compressor configuration failed".to_owned(),
-        Failure::Encoding => "compression failed".to_owned(),
+        Failure::Encoding { code } => format!("compression failed (zstd error code {code})"),
         Failure::FrameLength { code } => format!("compressed frame length cannot be read (zstd error code {code})"),
         Failure::FrameLengthMismatch { expected, actual } => {
             format!("compressed frame length is {actual} bytes, but {expected} bytes were declared")
@@ -370,8 +369,7 @@ fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceComp
         Failure::WindowSizeExceeded { actual, maximum } => {
             format!("compressed frame window is {actual} bytes, but the configured maximum is {maximum}")
         }
-        Failure::DecoderConfiguration => "decompressor configuration failed".to_owned(),
-        Failure::Decoding => "decompression failed".to_owned(),
+        Failure::Decoding { code } => format!("decompression failed (zstd error code {code})"),
         Failure::DecodedLengthMismatch { expected, actual } => {
             format!("decoded length is {actual} bytes, but {expected} bytes were declared")
         }

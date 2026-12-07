@@ -7,7 +7,7 @@ use bray_symbols::{AnySymbolId, ImportedSemanticAddress};
 
 use super::diagnostic::{
     dependency_artifact_diagnostics, executable_template_decode_diagnostics, executable_template_diagnostics,
-    implementation_body_diagnostics, implementation_validation_diagnostics,
+    implementation_artifact_diagnostics, implementation_body_diagnostics, implementation_validation_diagnostics,
 };
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedExecutableTemplateAddress};
 
@@ -465,13 +465,13 @@ impl super::super::Compilation {
 
         let template = match graph.intern_checked_template(body.template(), &resolver, self.semantic_value_store()?) {
             Ok(template) => template,
-            Err(_) => {
+            Err(error) => {
+                let diagnostics =
+                    implementation_artifact_diagnostics(super::construction::semantic_content_diagnostic(error), input);
+
                 return Ok(DiagnosticResult::new(
                     None,
-                    DiagnosticBag::merged_all([
-                        graph_result.diagnostics(),
-                        &implementation_body_diagnostics(input),
-                    ]),
+                    DiagnosticBag::merged_all([graph_result.diagnostics(), &diagnostics]),
                 ));
             }
         };

@@ -365,7 +365,7 @@ fn compression_failure_fields(
                 fields.push(problem_count_u64("actual", actual));
             }
         }
-        Failure::FrameLength { code } => {
+        Failure::FrameLength { code } | Failure::Encoding { code } | Failure::Decoding { code } => {
             fields.push(problem_count_u64("zstd_error_code", code));
         }
         Failure::MissingHeaderByte { offset } => {
@@ -378,11 +378,7 @@ fn compression_failure_fields(
             fields.push(problem_count_u64("actual", actual));
             fields.push(problem_count_u64("maximum", maximum));
         }
-        Failure::EncoderConfiguration
-        | Failure::Encoding
-        | Failure::ContentSize
-        | Failure::DecoderConfiguration
-        | Failure::Decoding => {}
+        Failure::ContentSize => {}
     }
 
     fields

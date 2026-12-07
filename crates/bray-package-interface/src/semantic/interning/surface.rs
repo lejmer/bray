@@ -1,8 +1,8 @@
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, ConstantValueId, DependencyContractTemplateId, GenericSubstitutionId,
-    ImplementationCoherenceEvidence, ImplementationCoherenceParticipant, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId, SemanticValue, SymbolIds,
-    TraitApplicationId, TypeId,
+    ImplementationCoherenceEvidence, ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId,
+    SemanticValue, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::{
@@ -191,7 +191,14 @@ impl InternState<'_> {
                     ImplementationRequirementKey::new(record.subject, record.trait_application),
                     implementations,
                 )
-                .map_err(|_| InterfaceSemanticInternError::UnresolvedValueGraph)
+                .map_err(|error| match error {
+                    ImplementationCoherenceEvidenceError::NoImplementations => {
+                        unreachable!("interface validation rejects coherence evidence without implementations")
+                    }
+                    ImplementationCoherenceEvidenceError::ConflictingParticipantKey => {
+                        InterfaceSemanticInternError::ConflictingCoherenceParticipant
+                    }
+                })
             })
             .collect()
     }

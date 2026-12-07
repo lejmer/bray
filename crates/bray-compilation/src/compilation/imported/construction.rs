@@ -1,13 +1,13 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
-    DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem, DiagnosticInterfaceSymbolGraphProblem,
-    DiagnosticKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSemanticContentProblem,
-    DiagnosticSemanticValueKind, SeverityKind,
+    DiagnosticGenericArgumentKind, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
+    DiagnosticInterfaceSymbolGraphProblem, DiagnosticKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind, SeverityKind,
 };
 use bray_package_interface::{ImportedSymbolConstructionError, InterfaceSemanticInternError};
 use bray_symbols::{
-    ImportedInterfaceId, PackageIdentity, SemanticValueKind, SemanticValueStoreError,
-    diagnostic_external_symbol_identity, diagnostic_symbol_kind,
+    GenericArgumentKind, GenericSubstitutionShapeError, ImportedInterfaceId, PackageIdentity, SemanticValueKind,
+    SemanticValueStoreError, diagnostic_external_symbol_identity, diagnostic_symbol_kind,
 };
 
 use super::diagnostic::contextual_interface_diagnostic;
@@ -298,6 +298,34 @@ fn diagnostic_semantic_value_kind(kind: SemanticValueKind) -> DiagnosticSemantic
     }
 }
 
+fn substitution_problem(error: GenericSubstitutionShapeError) -> DiagnosticInterfaceSemanticProblem {
+    const fn argument_kind(kind: GenericArgumentKind) -> DiagnosticGenericArgumentKind {
+        match kind {
+            GenericArgumentKind::Type => DiagnosticGenericArgumentKind::Type,
+            GenericArgumentKind::Constant => DiagnosticGenericArgumentKind::Constant,
+        }
+    }
+
+    match error {
+        GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count, argument_count } => {
+            DiagnosticInterfaceSemanticProblem::SubstitutionArgumentCount {
+                parameters: parameter_count as u64,
+                arguments: argument_count as u64,
+            }
+        }
+        GenericSubstitutionShapeError::ArgumentKindMismatch { ordinal, expected, actual } => {
+            DiagnosticInterfaceSemanticProblem::SubstitutionArgumentKind {
+                ordinal,
+                expected: argument_kind(expected),
+                actual: argument_kind(actual),
+            }
+        }
+        GenericSubstitutionShapeError::OrdinalOverflow => {
+            DiagnosticInterfaceSemanticProblem::SubstitutionOrdinalOverflow
+        }
+    }
+}
+
 pub(super) fn semantic_content_diagnostics(
     error: InterfaceSemanticInternError,
     input: &DependencyInterfaceInput,
@@ -320,6 +348,13 @@ pub(super) fn semantic_content_diagnostic(error: InterfaceSemanticInternError) -
             DiagnosticKind::InterfaceSemanticValueGraphInvalid,
             DiagnosticInterfaceSemanticProblem::UnresolvedValueGraph,
         ),
+        InterfaceSemanticInternError::InvalidSubstitution(error) => {
+            (DiagnosticKind::InterfaceSemanticValueInvalid, substitution_problem(error))
+        }
+        InterfaceSemanticInternError::ConflictingCoherenceParticipant => (
+            DiagnosticKind::InterfaceSemanticValueInvalid,
+            DiagnosticInterfaceSemanticProblem::ConflictingCoherenceParticipant,
+        ),
         InterfaceSemanticInternError::SemanticStore(error) => (
             DiagnosticKind::InterfaceSemanticValueInvalid,
             DiagnosticInterfaceSemanticProblem::SemanticContent(semantic_content_problem(error)),
@@ -332,15 +367,19 @@ pub(super) fn semantic_content_diagnostic(error: InterfaceSemanticInternError) -
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{DiagnosticArg, DiagnosticInterfaceLimit, DiagnosticKind};
+    use bray_diagnostics::{
+        DiagnosticArg, DiagnosticGenericArgumentKind, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
+        DiagnosticKind,
+    };
     use bray_package_interface::{
         DependencyInterfaceId, ImportedSymbolConstructionError, InterfaceContentHash, InterfaceSemanticInternError,
         InterfaceSymbolReference,
     };
     use bray_source::{SourceId, SourceSpan, TextSize};
     use bray_symbols::{
-        ExternalSymbolKey, ImportedInterfaceId, ImportedSymbolSkeletonBuildError, InterfaceSymbolId, SemanticValueKind,
-        SemanticValueStoreError, SymbolId, SymbolKey, SymbolKind,
+        ExternalSymbolKey, GenericArgumentKind, GenericSubstitutionShapeError, ImportedInterfaceId,
+        ImportedSymbolSkeletonBuildError, InterfaceSymbolId, SemanticValueKind, SemanticValueStoreError, SymbolId,
+        SymbolKey, SymbolKind,
     };
 
     use super::super::query::tests::{compilation, dependency, package, product};
@@ -576,5 +615,53 @@ mod tests {
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&semantic_value, DiagnosticKind::InterfaceSemanticValueInvalid);
+    }
+
+    #[test]
+    fn substitution_and_coherence_failures_keep_their_exact_cause() {
+        let input = dependency("example.alpha", "main");
+
+        let cases = [
+            (
+                InterfaceSemanticInternError::InvalidSubstitution(
+                    GenericSubstitutionShapeError::ArgumentKindMismatch {
+                        ordinal: 1,
+                        expected: GenericArgumentKind::Type,
+                        actual: GenericArgumentKind::Constant,
+                    },
+                ),
+                DiagnosticInterfaceSemanticProblem::SubstitutionArgumentKind {
+                    ordinal: 1,
+                    expected: DiagnosticGenericArgumentKind::Type,
+                    actual: DiagnosticGenericArgumentKind::Constant,
+                },
+            ),
+            (
+                InterfaceSemanticInternError::InvalidSubstitution(
+                    GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 2, argument_count: 1 },
+                ),
+                DiagnosticInterfaceSemanticProblem::SubstitutionArgumentCount { parameters: 2, arguments: 1 },
+            ),
+            (
+                InterfaceSemanticInternError::ConflictingCoherenceParticipant,
+                DiagnosticInterfaceSemanticProblem::ConflictingCoherenceParticipant,
+            ),
+        ];
+
+        for (error, problem) in cases {
+            let diagnostics = super::semantic_content_diagnostics(error, &input);
+
+            bray_testing::assert_goal_state_diagnostic_kind(
+                &diagnostics,
+                DiagnosticKind::InterfaceSemanticValueInvalid,
+            );
+
+            assert!(
+                bray_testing::single_diagnostic(&diagnostics)
+                    .args()
+                    .contains(&DiagnosticArg::interface_semantic_problem(problem.clone())),
+                "the diagnostic must carry {problem:?}"
+            );
+        }
     }
 }

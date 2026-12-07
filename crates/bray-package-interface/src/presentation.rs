@@ -428,10 +428,7 @@ const fn diagnostic_utf8_failure(cause: InterfaceUtf8Failure) -> DiagnosticInter
 
 const fn diagnostic_compression_failure(cause: InterfaceCompressionFailure) -> DiagnosticInterfaceCompressionFailure {
     match cause {
-        InterfaceCompressionFailure::EncoderConfiguration => {
-            DiagnosticInterfaceCompressionFailure::EncoderConfiguration
-        }
-        InterfaceCompressionFailure::Encoding => DiagnosticInterfaceCompressionFailure::Encoding,
+        InterfaceCompressionFailure::Encoding { code } => DiagnosticInterfaceCompressionFailure::Encoding { code },
         InterfaceCompressionFailure::FrameLength { code } => {
             DiagnosticInterfaceCompressionFailure::FrameLength { code }
         }
@@ -454,10 +451,7 @@ const fn diagnostic_compression_failure(cause: InterfaceCompressionFailure) -> D
         InterfaceCompressionFailure::WindowSizeExceeded { actual, maximum } => {
             DiagnosticInterfaceCompressionFailure::WindowSizeExceeded { actual, maximum }
         }
-        InterfaceCompressionFailure::DecoderConfiguration => {
-            DiagnosticInterfaceCompressionFailure::DecoderConfiguration
-        }
-        InterfaceCompressionFailure::Decoding => DiagnosticInterfaceCompressionFailure::Decoding,
+        InterfaceCompressionFailure::Decoding { code } => DiagnosticInterfaceCompressionFailure::Decoding { code },
         InterfaceCompressionFailure::DecodedLengthMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::DecodedLengthMismatch { expected, actual }
         }

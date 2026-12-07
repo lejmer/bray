@@ -176,7 +176,7 @@ impl InterfaceSemanticIdRemap {
                     reference,
                 });
             }
-            Err(InterfaceTypeGraphError::Cycle) => {
+            Err(InterfaceTypeGraphError::Cycle(_)) => {
                 return Err(InterfaceSemanticCommitError::CyclicReference(InterfaceSemanticTableKind::Type));
             }
         }

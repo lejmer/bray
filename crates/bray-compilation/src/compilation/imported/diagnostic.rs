@@ -273,8 +273,14 @@ pub(super) fn executable_template_decode_diagnostics(
 }
 
 fn implementation_artiquery_diagnostics(input: &DependencyInterfaceInput, kind: DiagnosticKind) -> DiagnosticBag {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error);
+    implementation_artifact_diagnostics(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), input)
+}
 
+/// Places a diagnostic about the dependency's implementation artifact in its dependency context.
+pub(super) fn implementation_artifact_diagnostics(
+    diagnostic: Diagnostic,
+    input: &DependencyInterfaceInput,
+) -> DiagnosticBag {
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
         input,

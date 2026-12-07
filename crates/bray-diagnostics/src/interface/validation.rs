@@ -310,10 +310,11 @@ impl DiagnosticInterfaceMalformedCause {
 /// Exact compression or framing failure retained by interface validation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInterfaceCompressionFailure {
-    /// Deterministic encoder configuration failed.
-    EncoderConfiguration,
-    /// Section compression failed.
-    Encoding,
+    /// Section compression failed with a zstd error code.
+    Encoding {
+        /// The zstd error code.
+        code: u64,
+    },
     /// Frame-length inspection failed with a zstd error code.
     FrameLength {
         /// The zstd error code.
@@ -357,10 +358,11 @@ pub enum DiagnosticInterfaceCompressionFailure {
         /// Configured maximum.
         maximum: u64,
     },
-    /// Bounded decoder configuration failed.
-    DecoderConfiguration,
-    /// Section decompression failed.
-    Decoding,
+    /// Section decompression failed with a zstd error code.
+    Decoding {
+        /// The zstd error code.
+        code: u64,
+    },
     /// Decoded bytes disagree with the committed length.
     DecodedLengthMismatch {
         /// Committed length.
@@ -374,8 +376,7 @@ impl DiagnosticInterfaceCompressionFailure {
     /// Returns the stable machine key for this compression failure.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::EncoderConfiguration => "encoder_configuration",
-            Self::Encoding => "encoding",
+            Self::Encoding { .. } => "encoding",
             Self::FrameLength { .. } => "frame_length",
             Self::FrameLengthMismatch { .. } => "frame_length_mismatch",
             Self::ContentSize => "content_size",
@@ -384,8 +385,7 @@ impl DiagnosticInterfaceCompressionFailure {
             Self::InvalidHeaderFlags { .. } => "invalid_header_flags",
             Self::WindowSizeOverflow { .. } => "window_size_overflow",
             Self::WindowSizeExceeded { .. } => "window_size_exceeded",
-            Self::DecoderConfiguration => "decoder_configuration",
-            Self::Decoding => "decoding",
+            Self::Decoding { .. } => "decoding",
             Self::DecodedLengthMismatch { .. } => "decoded_length_mismatch",
         }
     }

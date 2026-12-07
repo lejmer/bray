@@ -312,8 +312,20 @@ fn validate_type_depth(
     semantics: &InterfaceSemantics,
     limits: InterfaceValidationLimits,
 ) -> Result<(), InterfaceValidationError> {
-    let depth = interface_type_graph_depth(&semantics.types)
-        .map_err(|_| crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Constant))?;
+    let field = crate::InterfaceValidationField::Type;
+
+    let depth = interface_type_graph_depth(&semantics.types).map_err(|error| match error {
+        InterfaceTypeGraphError::MissingReference(index) => {
+            crate::semantic::codec::malformed(crate::InterfaceMalformedCause::InvalidReference {
+                field,
+                index: u64::from(index),
+                available: semantics.types.len() as u64,
+            })
+        }
+        InterfaceTypeGraphError::Cycle(index) => {
+            crate::semantic::codec::malformed(crate::InterfaceMalformedCause::Cycle { field, index: index as u64 })
+        }
+    })?;
 
     limits.check(InterfaceLimit::SemanticTypeDepth, depth)
 }
@@ -321,7 +333,8 @@ fn validate_type_depth(
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::semantic) enum InterfaceTypeGraphError {
     MissingReference(u32),
-    Cycle,
+    /// The type at this index reaches itself.
+    Cycle(usize),
 }
 
 pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -> Result<u64, InterfaceTypeGraphError> {
@@ -358,7 +371,7 @@ pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -
                     };
 
                     let Some(VisitState::Complete(child_depth)) = states.get(child).copied() else {
-                        return Err(InterfaceTypeGraphError::Cycle);
+                        return Err(InterfaceTypeGraphError::Cycle(child));
                     };
 
                     depth = depth.max(child_depth.saturating_add(1));
@@ -372,7 +385,7 @@ pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -
 
             match states[index] {
                 VisitState::Complete(_) => continue,
-                VisitState::Visiting => return Err(InterfaceTypeGraphError::Cycle),
+                VisitState::Visiting => return Err(InterfaceTypeGraphError::Cycle(index)),
                 VisitState::Unvisited => states[index] = VisitState::Visiting,
             }
 
@@ -386,7 +399,7 @@ pub(in crate::semantic) fn interface_type_graph_depth(types: &[InterfaceType]) -
                 match states.get(index).copied() {
                     Some(VisitState::Unvisited) => pending.push((index, false)),
                     Some(VisitState::Visiting) => {
-                        return Err(InterfaceTypeGraphError::Cycle);
+                        return Err(InterfaceTypeGraphError::Cycle(index));
                     }
                     Some(VisitState::Complete(_)) => {}
                     None => {
