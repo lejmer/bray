@@ -47,8 +47,6 @@ jobs:
     timeout-minutes: 20
     env:
       CARGO_INCREMENTAL: '0'
-      # Errors always fail the job. Set this to 'true' to fail on warnings such as module-too-large too.
-      FAIL_ON_STYLE_WARNINGS: 'false'
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned Rust toolchain
@@ -60,11 +58,6 @@ jobs:
         with:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/develop' }}
+      # Warnings such as module-too-large fail here too, although they do not fail the local check.
       - name: Check source style
-        shell: bash
-        run: |
-          cargo xtask style check 2>&1 | tee "$RUNNER_TEMP/style.log"
-          if grep -q ': warning\[style/' "$RUNNER_TEMP/style.log"; then
-            echo '::warning title=Style warnings::cargo xtask style check reported warnings'
-            [ "$FAIL_ON_STYLE_WARNINGS" != 'true' ]
-          fi
+        run: cargo xtask style check --deny-warnings

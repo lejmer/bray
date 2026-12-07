@@ -94,7 +94,7 @@ Do not add a second build system, task runner, or command DSL unless explicitly 
 
 `cargo test` must continue to work. Additional test runners such as `cargo-nextest` may be used for faster local and CI runs, but they must not be the only way to run the test suite.
 
-When a change touches Rust source, run `cargo xtask style` once, just before the final commit. Do not run it after each edit. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). It also formats Rust source with rustfmt and formats Bray source. Do not substitute the non-mutating `cargo xtask style check` in the agent workflow. CI also runs `cargo xtask style check` on pull requests as a backstop. A style failure in CI means this local step was skipped, and it costs a CI rerun.
+When a change touches Rust source, run `cargo xtask style` once, just before the final commit. Do not run it after each edit. It applies deterministic fixes and runs all structural checks described in [coding-conventions.md](docs/contributing/coding-conventions.md). It also formats Rust source with rustfmt and formats Bray source. Do not substitute the non-mutating `cargo xtask style check` in the agent workflow. CI also runs `cargo xtask style check --deny-warnings` on pull requests as a backstop, so a style warning fails CI as well as an error. A style failure in CI means this local step was skipped, and it costs a CI rerun.
 
 A change must not add a style warning or a clippy finding, and must not grow a module that already has a size warning. A finding that already exists is not a reason to leave it.
 
