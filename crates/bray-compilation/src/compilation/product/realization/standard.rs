@@ -42,12 +42,17 @@ impl Compilation {
     ) -> Result<bool, crate::fact::FactQueryError> {
         use bray_binder::BindingQueryContext;
 
-        // Without a declared standard deallocation there is no total release to rely on.
-        let Ok(Some(callable)) = self.declared_standard_library_helper(
+        let callable = match self.declared_standard_library_helper(
             MirStandardLibraryHelper::MemoryDeallocate,
             binding_context.cancellation(),
-        ) else {
-            return Ok(false);
+        ) {
+            Ok(Some(callable)) => callable,
+            // Without a declared standard deallocation there is no total release to rely on.
+            Ok(None) | Err(CodegenPreparationError::MissingStandardLibrary) => return Ok(false),
+            // The implementation coherence query reports the imported dependency's own diagnostics.
+            Err(CodegenPreparationError::Diagnostics(_)) => return Ok(false),
+            Err(CodegenPreparationError::Query(error)) => return Err(error),
+            Err(error) => panic!("a standard library helper lookup fails only on its dependency or a query: {error:?}"),
         };
 
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
@@ -213,6 +218,33 @@ mod tests {
                 Err(crate::CodegenPreparationError::MissingStandardLibrary)
             ));
         }
+    }
+
+    #[test]
+    fn standard_deallocation_totality_propagates_query_failures() {
+        let compilation = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let cancellation = CancellationToken::new();
+
+        let binding_context = compilation
+            .binding_context(&cancellation)
+            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
+
+        cancellation.cancel();
+
+        assert_eq!(
+            compilation.standard_deallocation_is_total(&binding_context),
+            Err(crate::fact::FactQueryError::Cancelled)
+        );
+
+        let missing = crate::test_support::compilation("module app; public func value() -> u8 { return 1; }");
+        let cancellation = CancellationToken::new();
+
+        let binding_context = missing
+            .binding_context(&cancellation)
+            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
+
+        // Without a standard library dependency there is no declared deallocation to rely on.
+        assert_eq!(missing.standard_deallocation_is_total(&binding_context), Ok(false));
     }
 
     #[test]
