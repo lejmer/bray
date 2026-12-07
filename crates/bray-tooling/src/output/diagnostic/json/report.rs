@@ -33,7 +33,8 @@ pub(in crate::output::diagnostic) fn write_json_diagnostic_groups<'diagnostic>(
 
     let report = DiagnosticJsonReport { has_errors, diagnostics };
 
-    serde_json::to_writer_pretty(&mut *writer, &report).map_err(io::Error::other)?;
+    // serde_json converts a writer failure back into the writer's own I/O error.
+    serde_json::to_writer_pretty(&mut *writer, &report)?;
 
     writeln!(writer)
 }
