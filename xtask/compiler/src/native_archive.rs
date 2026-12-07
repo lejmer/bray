@@ -229,7 +229,8 @@ fn build_rust_static_library_with_configuration(
 
     command.env(crate::preparation_tools::PROVIDER_IDENTITY_ENVIRONMENT, identity);
 
-    let output = command.output().map_err(BuildError::Cargo)?;
+    // Streams the nested build's warnings to the log while keeping them for the native-link query below.
+    let output = xtask::command::output_with_streamed_stderr(&mut command).map_err(BuildError::Cargo)?;
 
     if !output.status.success() {
         let standard_output = String::from_utf8_lossy(&output.stdout);
