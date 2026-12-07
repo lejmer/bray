@@ -32,6 +32,21 @@ fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
     )
 }
 
+#[cfg(windows)]
+fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
+    use std::os::windows::ffi::OsStrExt;
+
+    ("windows_wide", path.as_os_str().encode_wide().map(u32::from).collect())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
+    (
+        "platform_bytes",
+        path.as_os_str().as_encoded_bytes().iter().copied().map(u32::from).collect(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::DiagnosticPathJson;
@@ -65,19 +80,4 @@ mod tests {
         assert_eq!(json["encoding"], "unix_bytes");
         assert_eq!(json["units"], serde_json::json!([0x61, 0xff, 0x62]));
     }
-}
-
-#[cfg(windows)]
-fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
-    use std::os::windows::ffi::OsStrExt;
-
-    ("windows_wide", path.as_os_str().encode_wide().map(u32::from).collect())
-}
-
-#[cfg(not(any(unix, windows)))]
-fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
-    (
-        "platform_bytes",
-        path.as_os_str().as_encoded_bytes().iter().copied().map(u32::from).collect(),
-    )
 }
