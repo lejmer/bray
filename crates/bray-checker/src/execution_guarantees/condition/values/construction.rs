@@ -270,11 +270,10 @@ impl ExecutionCondition {
 #[cfg(test)]
 mod tests {
     use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
-    
+
     use crate::ValueName;
     use bray_bound_tree::StorageProjection;
     use bray_symbols::SymbolOrdinal;
-    
 
     #[test]
     fn raw_descriptor_reads_follow_current_field_data_after_substitution() {

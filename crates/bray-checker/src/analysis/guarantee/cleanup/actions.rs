@@ -386,7 +386,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     self.cleanup_part_condition(
                         state,
                         step.selection(),
-                        |owner| part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner, entry, &mut replay.mutate),
+                        |owner| {
+                            part_absent(access, part, AsyncCleanupPhases::Lifecycle, owner, entry, &mut replay.mutate)
+                        },
                         replacement,
                     )
                 };
@@ -627,9 +629,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 completion
             } else {
-                let Some(completion) =
-                    self.replay_cleanup_action(state, action, remaining, Some((&evidence, template)), &mut replay.observe)
-                else {
+                let Some(completion) = self.replay_cleanup_action(
+                    state,
+                    action,
+                    remaining,
+                    Some((&evidence, template)),
+                    &mut replay.observe,
+                ) else {
                     return false;
                 };
 
@@ -716,7 +722,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             )) {
                 return false;
             }
-        } else if self.replay_cleanup_action(state, action, remaining, None, &mut replay.observe).is_none() {
+        } else if self
+            .replay_cleanup_action(state, action, remaining, None, &mut replay.observe)
+            .is_none()
+        {
             return false;
         }
 

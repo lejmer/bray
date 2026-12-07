@@ -90,7 +90,8 @@ pub struct ExecutionCallEvidence {
     /// Declaration aliases mapped to their receiver-first evaluated input.
     pub(crate) input_ordinals: std::collections::BTreeMap<super::super::ValueName, bray_symbols::SymbolOrdinal>,
     /// Reached storage lifetimes retained by the evaluated loan at each ordinal.
-    pub(crate) borrow_owners: std::collections::BTreeMap<bray_symbols::SymbolOrdinal, Arc<[super::super::ExecutionPlace]>>,
+    pub(crate) borrow_owners:
+        std::collections::BTreeMap<bray_symbols::SymbolOrdinal, Arc<[super::super::ExecutionPlace]>>,
     /// Access dependencies captured before consuming inputs, without owning authority.
     pub(crate) addresses: std::collections::BTreeMap<super::super::ValueName, super::super::AddressDependencies>,
     pub(crate) anonymous_target: Option<bray_bound_tree::BoundUnitKey>,

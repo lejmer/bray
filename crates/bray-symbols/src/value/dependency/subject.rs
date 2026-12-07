@@ -1,10 +1,8 @@
 use std::sync::Arc;
 
-
 use bray_base::shared_slice;
 
 use crate::{SemanticIds, SemanticValue, StaticStorageDuration, SymbolIds, SymbolOrdinal};
-
 
 /// A formal source-independent root referenced by a dependency contract.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]

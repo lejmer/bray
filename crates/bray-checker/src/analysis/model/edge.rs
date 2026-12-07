@@ -2,7 +2,6 @@ use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundPatternId};
 
 use super::super::id::{AnalysisBlockId, AnalysisEdgeId};
 
-
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum AnalysisEdgeKind {
     Sequential,

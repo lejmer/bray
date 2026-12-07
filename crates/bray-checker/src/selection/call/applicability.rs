@@ -1,23 +1,21 @@
-
 use bray_bound_tree::{
-    BoundArgument, BoundCallableTarget, BoundGenericArgument, CheckedExpressionTypes, SelectedArgument, SelectedCall, SelectedImplementationWitness,
-    SelectedReceiver,
+    BoundArgument, BoundCallableTarget, BoundGenericArgument, CheckedExpressionTypes, SelectedArgument, SelectedCall,
+    SelectedImplementationWitness, SelectedReceiver,
 };
 use bray_symbols::{
-    CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId,
-    CallableSignature, CallableTypeData, ImplementationSelection, ReceiverMode, TypeData,
+    CallableAbi, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
+    CallableTypeData, ImplementationSelection, ReceiverMode, TypeData,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
-    CallableCandidate,
-    ImplementationSelectionEvidence, ReceiverCapability, SelectionCandidateKey,
+    CallableCandidate, ImplementationSelectionEvidence, ReceiverCapability, SelectionCandidateKey,
     SelectionCandidateRejectionReason,
 };
 
-use super::select::{CallableSelectionMode};
 use super::arguments::{ArgumentMapping, expression_type, map_arguments};
+use super::select::CallableSelectionMode;
 
 #[expect(
     clippy::large_enum_variant,

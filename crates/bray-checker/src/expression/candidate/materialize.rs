@@ -1,35 +1,26 @@
+use std::{borrow::Cow, collections::BTreeMap};
 
-use std::{
-    borrow::Cow,
-    collections::BTreeMap,
-};
-
-use bray_bound_tree::{
-    BoundCallableTarget, BoundExpression, BoundExpressionId,
-    BoundResolvedCall,
-};
+use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    GenericConstraintsQuery, GenericTypeConstraintsQuery,
-    ImplementationSelection, ProofOutcome, TypeData, TypeId,
+    GenericConstraintsQuery, GenericTypeConstraintsQuery, ImplementationSelection, ProofOutcome, TypeData, TypeId,
 };
 
 use super::super::generic_inference::infer_call_generic_arguments;
 use super::super::template::{
-    TemplateResolution, call_result, candidate_state,
-    resolve_declaration_candidate_with_arguments, resolve_generic_arguments, resolve_open_declaration_candidate,
-    resolve_open_predicate_candidate, resolve_predicate_candidate_with_arguments,
+    TemplateResolution, call_result, candidate_state, resolve_declaration_candidate_with_arguments,
+    resolve_generic_arguments, resolve_open_declaration_candidate, resolve_open_predicate_candidate,
+    resolve_predicate_candidate_with_arguments,
 };
 use crate::type_check::SessionProgress;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CheckerQueryError,
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
+    CheckerSemanticQueryProvider, CheckerUnitView,
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
-use super::prepare::{PreparedCall};
 use super::constraints::{candidate_constraint_outcome, generic_constraint_implementation_selections};
-
+use super::prepare::PreparedCall;
 
 pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) candidates: Cow<'prepared, [CallableCandidate]>,

@@ -8,20 +8,19 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    DeclaredCopyContract,
-    DeclaredTypeRepresentation, GenericArgument,
-    GenericArgumentTemplate, GenericParameterSymbolId, NamedTypeSymbolId, TypeData,
-    TypeExpressionTemplate, TypeId,
+    DeclaredCopyContract, DeclaredTypeRepresentation, GenericArgument, GenericArgumentTemplate,
+    GenericParameterSymbolId, NamedTypeSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult};
 
-use super::model::{
-    DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant,
-    TypeRepresentationContext,
-};
+use super::model::{DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, TypeRepresentationContext};
 
-use super::representation::{ActiveRepresentation, CheckedRepresentation, Copyability, MemberRepresentation, RepresentationCycle, apply_copy_dependencies, canonical_cycle, compiler_known_representation, member_representation, named_representation_role, storage_shape, uninit_representation};
+use super::representation::{
+    ActiveRepresentation, CheckedRepresentation, Copyability, MemberRepresentation, RepresentationCycle,
+    apply_copy_dependencies, canonical_cycle, compiler_known_representation, member_representation,
+    named_representation_role, storage_shape, uninit_representation,
+};
 
 type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
 

@@ -1,18 +1,17 @@
-
-use bray_bound_tree::{
-    CheckedExpressionTypes, SelectedCall,
-};
+use bray_bound_tree::{CheckedExpressionTypes, SelectedCall};
 
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::super::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection, SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate,
-    SelectionInaccessibility, SelectionRejectedCandidate,
+    CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection,
+    SelectionCandidateSignature, SelectionFailure, SelectionFailureCandidate, SelectionInaccessibility,
+    SelectionRejectedCandidate,
 };
 
-use super::applicability::{CandidateApplicability, CandidateCheck, CandidateInput, check_candidate, check_candidate_applicability};
-
+use super::applicability::{
+    CandidateApplicability, CandidateCheck, CandidateInput, check_candidate, check_candidate_applicability,
+};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum CallableSelectionMode {
@@ -201,8 +200,6 @@ where
 
     Some(viable)
 }
-
-
 
 fn callable_selection_mode<C>(
     request: CheckerUnitView<'_, C>,
@@ -444,7 +441,11 @@ mod tests {
         let request = CheckerUnitView::new(&fixture.unit, &entry, &context);
 
         assert!(matches!(
-            crate::selection::call::applicability::generic_arguments_are_compatible(request, &[generic_argument], target),
+            crate::selection::call::applicability::generic_arguments_are_compatible(
+                request,
+                &[generic_argument],
+                target
+            ),
             crate::selection::call::applicability::Compatibility::Yes
         ));
 

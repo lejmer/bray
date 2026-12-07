@@ -1,11 +1,8 @@
 use std::sync::Arc;
 
-
 use bray_base::sorted_unique_shared_slice;
 
-
-
-use super::subject::{DependencySubject};
+use super::subject::DependencySubject;
 
 /// A formal stored-value subtree and terminal borrow layers after its projections.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]

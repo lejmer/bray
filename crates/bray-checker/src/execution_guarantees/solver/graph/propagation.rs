@@ -1,4 +1,3 @@
-
 use bray_bound_tree::BoundOperator;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
@@ -280,7 +279,6 @@ impl Graph {
         self.establish(same);
     }
 }
-
 
 /// Whether two calls or operations differ at most in their operands.
 pub(super) fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition) -> bool {

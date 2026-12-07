@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use super::super::ConstantTermId;
 
-use super::template::CapturedValueTemplate;
 use super::rows::{common_bindings, normalize_references, reference_origins, stored_dependencies};
+use super::template::CapturedValueTemplate;
 
 /// The transfer that ends a callable without publishing its normal result.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]
@@ -30,7 +30,6 @@ impl DependencyFailureKind {
         }
     }
 }
-
 
 /// Performed effects and the report produced together on one abnormal exit.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, crate::SemanticValue)]

@@ -1,18 +1,14 @@
-
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget,
-};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget};
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 
-use crate::{
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
-};
+use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
-use super::prepare::{invalid_selection_input};
+use super::prepare::invalid_selection_input;
 
 pub(super) fn receiver_capability<C>(
     request: CheckerUnitView<'_, C>,
@@ -63,7 +59,6 @@ where
         }
     }
 }
-
 
 const fn borrow_receiver_capability(
     kind: bray_symbols::BorrowKind,

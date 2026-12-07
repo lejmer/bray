@@ -1,17 +1,13 @@
-use bray_symbols::testing::available_compiler_known_symbols;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::{
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, SemanticUnitContext,
+};
 use bray_bound_tree::BoundSourceAnchor;
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSnapshot;
-use bray_symbols::{
-    AnySymbolId, GenericOwnerId,
-    SemanticValueStore, SymbolGraph, TypeId,
-};
+use bray_symbols::testing::available_compiler_known_symbols;
+use bray_symbols::{AnySymbolId, GenericOwnerId, SemanticValueStore, SymbolGraph, TypeId};
 use bray_target::TargetProfile;
-use crate::{
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
-    SemanticUnitContext,
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::fixtures::{semantic_values, source_snapshot, symbol_graph, test_target_profile};
 

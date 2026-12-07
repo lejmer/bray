@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId,
-    BoundOperator, BoundPatternId, SemanticSelection,
+    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator,
+    BoundPatternId, SemanticSelection,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
@@ -8,9 +8,7 @@ use bray_declarations::SyntaxAnchor;
 use crate::{CheckerRequestContext, CheckerUnitRoot};
 
 use super::super::id::AnalysisBlockId;
-use super::super::model::{
-    AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind,
-};
+use super::super::model::{AnalysisEdgeKind, AnalysisExitKind, AnalysisOperationKind};
 
 use super::builder::{ControlFlowGraphBuilder, ResultYieldContext};
 
@@ -364,7 +362,11 @@ where
         self.build_expressions(operands.iter().copied(), current)
     }
 
-    pub(in crate::analysis) fn build_pattern_observations(&mut self, id: BoundPatternId, current: AnalysisBlockId) -> Option<()> {
+    pub(in crate::analysis) fn build_pattern_observations(
+        &mut self,
+        id: BoundPatternId,
+        current: AnalysisBlockId,
+    ) -> Option<()> {
         if self.cancelled() {
             return None;
         }
