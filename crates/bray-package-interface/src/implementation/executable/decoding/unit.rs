@@ -540,7 +540,7 @@ fn validate_operation_results(
             ValueRecordOrigin::Block(_) => {
                 return Err(malformed(InterfaceMalformedCause::InvalidValueAt {
                     field: ExecutableTemplateField::OperationResult.into(),
-                    index: u64::from(result),
+                    index: u64::from(operation),
                 }));
             }
         }
