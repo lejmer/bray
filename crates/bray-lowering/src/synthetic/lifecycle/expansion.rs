@@ -212,7 +212,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 place.clone(),
             )?
         } else {
-            self.expand_lifecycle_action(builder, block, source, role, place.clone(), abi, action, None)?
+            self.expand_lifecycle_action(builder, block, source, role, place.clone(), action, None)?
         };
 
         if discharge {

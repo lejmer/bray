@@ -15,7 +15,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         reference: &MirHelperReference,
         place: MirPlace,
-        runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
             panic!(
@@ -26,12 +25,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
 
-        self.expand_lifecycle_action(builder, block, source, role, place, runtime_abi, action, None)
+        self.expand_lifecycle_action(builder, block, source, role, place, action, None)
     }
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "lifecycle expansion joins the checked action and retirement with the runtime ABI and MIR context"
+        reason = "lifecycle expansion joins the checked action and retirement with the MIR emission position and helper role"
     )]
     pub(super) fn expand_lifecycle_action(
         &mut self,
@@ -40,10 +39,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         role: bray_ir::MirGeneratedLifecycleRole,
         place: MirPlace,
-        runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
         action: bray_bound_tree::LifecycleAction,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let runtime_abi = builder.target().runtime_abi();
+
         use bray_bound_tree::LifecycleAction;
 
         match action {
@@ -161,16 +161,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             | LifecycleAction::RawBuffer(_)
             | LifecycleAction::ReleaseString
             | LifecycleAction::DestroyReport
-            | LifecycleAction::Task) => self.push_selected_runtime_lifecycle(
-                builder,
-                block,
-                source,
-                role,
-                &place,
-                runtime_abi,
-                action,
-                retirement,
-            ),
+            | LifecycleAction::Task) => {
+                self.push_selected_runtime_lifecycle(builder, block, source, role, &place, action, retirement)
+            }
         }
     }
 
@@ -481,7 +474,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             source,
             bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
             child,
-            builder.target().runtime_abi(),
             action,
             retirement,
         );
