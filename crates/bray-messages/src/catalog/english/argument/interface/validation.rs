@@ -280,7 +280,7 @@ fn format_malformed(
             format!(
                 "{context} has {} value {value}, which does not fit {}",
                 format_english_interface_field(field),
-                target.as_str()
+                format_english_integer_target(target)
             )
         }
         Cause::RangeOverflow { offset, length } => {
@@ -448,5 +448,14 @@ const fn format_english_interface_product_kind(kind: bray_diagnostics::Diagnosti
         bray_diagnostics::DiagnosticInterfaceProductKind::Library => "library",
         bray_diagnostics::DiagnosticInterfaceProductKind::Executable => "executable",
         bray_diagnostics::DiagnosticInterfaceProductKind::Test => "test",
+    }
+}
+
+const fn format_english_integer_target(target: bray_diagnostics::DiagnosticInterfaceIntegerTarget) -> &'static str {
+    match target {
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U16 => "a 16-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U32 => "a 32-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::U64 => "a 64-bit unsigned integer",
+        bray_diagnostics::DiagnosticInterfaceIntegerTarget::Usize => "a host-sized unsigned integer",
     }
 }

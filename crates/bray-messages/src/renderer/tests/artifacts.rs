@@ -447,6 +447,14 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has protected frame layout runtime ABI major version value 2, but 1 is required",
         ),
         (
+            malformed(Cause::NumericOverflow {
+                field: field(Field::InlineAssemblyOperandCount),
+                value: 300,
+                target: bray_diagnostics::DiagnosticInterfaceIntegerTarget::U16,
+            }),
+            "executable template has inline assembly operand count value 300, which does not fit a 16-bit unsigned integer",
+        ),
+        (
             malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
             "executable template has invalid decoded body structure",
         ),
