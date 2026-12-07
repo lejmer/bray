@@ -128,7 +128,6 @@ pub(super) fn type_class(ty: &ast::Type) -> Option<SourceClass> {
 
     let (qualifier, name) = path.rsplit_once("::").unwrap_or(("", path));
 
-
     if name.ends_with("PoisonError") || name == "TryLockError" {
         return Some(SourceClass::Synchronization);
     }
