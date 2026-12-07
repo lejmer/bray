@@ -17,7 +17,7 @@ pub(super) fn inspection_unit_key(
         MirUnitKey::Bound(key) => {
             let owner = symbols
                 .symbol_for_key(key.declared_owner())
-                .expect("retained lowered/model/data.rs relationships must provide MissingSymbol");
+                .expect("retained lowered/model/source.rs relationships must provide MissingSymbol");
 
             InspectionMirUnitKey::Bound {
                 unit_kind: key.kind().as_str(),
