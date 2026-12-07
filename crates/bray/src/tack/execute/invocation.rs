@@ -10,6 +10,7 @@ use bray_tooling::{OutputFormat, write_diagnostic_groups, write_diagnostics};
 use super::product::{run_build, run_check, run_inspect, run_one};
 use super::standalone::{run_format, run_language_server};
 use super::test_run::{run_tests, test_filters};
+use crate::tack::compiler::ProjectCompiler;
 use crate::tack::error::{operation_diagnostics, tool_execution_failure};
 use crate::tack::init::initialize_project;
 use crate::tack::install::install_git_repository;
@@ -298,44 +299,40 @@ fn execute_invocation_with_progress(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
+    if let TackCommand::LanguageServer { target } = command {
+        return run_language_server(
+            workspace_root,
+            &graph,
+            worker_count,
+            target.as_ref(),
+            output_format,
+            executor,
+            stdin,
+            protocol_output,
+        );
+    }
+
+    let compiler = ProjectCompiler::new(
+        &workspace_root,
+        &graph,
+        &toolchain,
+        worker_count,
+        output_format,
+        profile.as_ref(),
+        executor,
+    );
+
     match command {
-        TackCommand::Check(selection) => run_check(
-            &workspace_root,
-            &graph,
-            &toolchain,
-            worker_count,
-            &selection,
-            profile.as_ref(),
-            output_format,
-            executor,
-        ),
+        TackCommand::Check(selection) => run_check(compiler, &selection),
         TackCommand::Build { selection, configuration, linker_map, inspections } => run_build(
-            linker_map,
-            inspections,
-            &workspace_root,
-            &graph,
-            &toolchain,
-            worker_count,
+            compiler.with_linker_map(linker_map).with_inspections(inspections),
             &selection,
             configuration,
-            profile.as_ref(),
-            output_format,
-            executor,
             progress,
         ),
-        TackCommand::Run { selection, configuration, arguments } => run_one(
-            &workspace_root,
-            &graph,
-            &toolchain,
-            worker_count,
-            &selection,
-            configuration,
-            arguments,
-            profile.as_ref(),
-            output_format,
-            executor,
-            progress,
-        ),
+        TackCommand::Run { selection, configuration, arguments } => {
+            run_one(compiler, &selection, configuration, arguments, progress)
+        }
         TackCommand::Test {
             selection,
             configuration,
@@ -362,47 +359,20 @@ fn execute_invocation_with_progress(
             );
 
             run_tests(
-                &workspace_root,
-                &graph,
-                &toolchain,
-                worker_count,
+                compiler.with_native_link_inputs(native_link_inputs),
                 &selection,
                 configuration,
                 no_build,
                 batch_request.as_deref(),
-                native_link_inputs,
                 options,
-                profile.as_ref(),
-                output_format,
-                executor,
                 progress,
             )
         }
-        TackCommand::Inspect { selection, inspection, source_id, position, source } => run_inspect(
-            &workspace_root,
-            &graph,
-            &toolchain,
-            worker_count,
-            &selection,
-            inspection,
-            source_id,
-            position,
-            source,
-            profile.as_ref(),
-            output_format,
-            executor,
-        ),
-        TackCommand::LanguageServer { target } => run_language_server(
-            workspace_root,
-            &graph,
-            worker_count,
-            target.as_ref(),
-            output_format,
-            executor,
-            stdin,
-            protocol_output,
-        ),
-        TackCommand::Storage { .. }
+        TackCommand::Inspect { selection, inspection, source_id, position, source } => {
+            run_inspect(compiler, &selection, inspection, source_id, position, source)
+        }
+        TackCommand::LanguageServer { .. }
+        | TackCommand::Storage { .. }
         | TackCommand::Init { .. }
         | TackCommand::Format { .. }
         | TackCommand::ProfileShow { .. }

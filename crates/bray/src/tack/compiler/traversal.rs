@@ -76,6 +76,22 @@ impl<'project> ProjectCompiler<'project> {
         }
     }
 
+    pub(crate) const fn workspace_root(&self) -> &'project Path {
+        self.workspace_root
+    }
+
+    pub(crate) const fn graph(&self) -> &'project ProjectGraph {
+        self.graph
+    }
+
+    pub(crate) const fn worker_count(&self) -> usize {
+        self.worker_count
+    }
+
+    pub(crate) const fn output_format(&self) -> OutputFormat {
+        self.output_format
+    }
+
     pub(crate) const fn with_linker_map(mut self, linker_map: bool) -> Self {
         self.linker_map = linker_map;
 

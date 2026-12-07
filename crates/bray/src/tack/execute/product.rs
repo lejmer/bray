@@ -1,44 +1,26 @@
 use std::ffi::OsString;
-use std::path::Path;
 use std::process::ExitCode;
 
 use bray_diagnostics::{DiagnosticBag, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem};
-use bray_project::ProjectGraph;
-use bray_tooling::OutputFormat;
 
 use crate::tack::compiler::ProjectCompiler;
 use crate::tack::error::selection_diagnostics;
 use crate::tack::inspection::render_project_inspection;
 use crate::tack::install::run_project_process;
-use crate::tack::model::{TackInspection, TackProfileConfiguration, TackSelection};
+use crate::tack::model::{TackInspection, TackSelection};
 use crate::tack::output::{failure, result_from_output, result_from_outputs};
 use crate::tack::progress::WorkflowProgress;
 use crate::tack::project::{ProductSelectionKind, select_products};
 use crate::tack::result::TackRunResult;
-use crate::tack::tool::{ToolExecutor, ToolOutput};
-use crate::tack::toolchain::Toolchain;
+use crate::tack::tool::ToolOutput;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "checking joins selected products, workspace and toolchain, execution controls, profiling, and output mode"
-)]
-pub(super) fn run_check(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    toolchain: &Toolchain,
-    worker_count: usize,
-    selection: &TackSelection,
-    profile: Option<&TackProfileConfiguration>,
-    output_format: OutputFormat,
-    executor: &dyn ToolExecutor,
-) -> TackRunResult {
-    let products = match select_products(graph, selection, ProductSelectionKind::Any, false) {
+pub(super) fn run_check(mut compiler: ProjectCompiler<'_>, selection: &TackSelection) -> TackRunResult {
+    let output_format = compiler.output_format();
+
+    let products = match select_products(compiler.graph(), selection, ProductSelectionKind::Any, false) {
         Ok(products) => products,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
-
-    let mut compiler =
-        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     match compiler.check(&products) {
         Ok(outputs) => result_from_outputs(outputs, output_format),
@@ -46,33 +28,18 @@ pub(super) fn run_check(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "build routing keeps the selected project, process, and command inputs explicit"
-)]
 pub(super) fn run_build(
-    linker_map: bool,
-    inspections: Vec<bray_target::TargetOutputKind>,
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    toolchain: &Toolchain,
-    worker_count: usize,
+    mut compiler: ProjectCompiler<'_>,
     selection: &TackSelection,
     configuration: crate::tack::model::TackBuildConfiguration,
-    profile: Option<&TackProfileConfiguration>,
-    output_format: OutputFormat,
-    executor: &dyn ToolExecutor,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
-    let products = match select_products(graph, selection, ProductSelectionKind::Any, false) {
+    let output_format = compiler.output_format();
+
+    let products = match select_products(compiler.graph(), selection, ProductSelectionKind::Any, false) {
         Ok(products) => products,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
-
-    let mut compiler =
-        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor)
-            .with_linker_map(linker_map)
-            .with_inspections(inspections);
 
     let mut outputs = Vec::new();
 
@@ -104,24 +71,16 @@ pub(super) fn run_build(
     result_from_outputs(outputs, output_format)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "run routing keeps the selected project, process, and command inputs explicit"
-)]
 pub(super) fn run_one(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    toolchain: &Toolchain,
-    worker_count: usize,
+    mut compiler: ProjectCompiler<'_>,
     selection: &TackSelection,
     configuration: crate::tack::model::TackBuildConfiguration,
     arguments: Vec<OsString>,
-    profile: Option<&TackProfileConfiguration>,
-    output_format: OutputFormat,
-    executor: &dyn ToolExecutor,
     progress: &WorkflowProgress,
 ) -> TackRunResult {
-    let products = match select_products(graph, selection, ProductSelectionKind::Executable, true) {
+    let output_format = compiler.output_format();
+
+    let products = match select_products(compiler.graph(), selection, ProductSelectionKind::Executable, true) {
         Ok(products) => products,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
@@ -132,9 +91,6 @@ pub(super) fn run_one(
             output_format,
         );
     };
-
-    let mut compiler =
-        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     let plan = match compiler.build_progress_plan(product, configuration) {
         Ok(plan) => plan,
@@ -172,7 +128,7 @@ pub(super) fn run_one(
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
-    let exit_code = match run_project_process(&executable, &arguments, workspace_root) {
+    let exit_code = match run_project_process(&executable, &arguments, compiler.workspace_root()) {
         Ok(exit_code) => exit_code,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
@@ -183,26 +139,18 @@ pub(super) fn run_one(
 
     result
 }
-#[expect(
-    clippy::too_many_arguments,
-    reason = "inspection routing keeps each independently selected CLI value explicit"
-)]
 pub(super) fn run_inspect(
-    workspace_root: &Path,
-    graph: &ProjectGraph,
-    toolchain: &Toolchain,
-    worker_count: usize,
+    mut compiler: ProjectCompiler<'_>,
     selection: &TackSelection,
     inspection: TackInspection,
     source_id: u32,
     position: Option<u32>,
     source: bool,
-    profile: Option<&TackProfileConfiguration>,
-    output_format: OutputFormat,
-    executor: &dyn ToolExecutor,
 ) -> TackRunResult {
+    let output_format = compiler.output_format();
+
     if inspection == TackInspection::Project {
-        return match render_project_inspection(graph, output_format) {
+        return match render_project_inspection(compiler.graph(), output_format) {
             Ok(stdout) => TackRunResult::with_output(
                 ExitCode::SUCCESS,
                 DiagnosticBag::new(),
@@ -214,15 +162,12 @@ pub(super) fn run_inspect(
         };
     }
 
-    let products = match select_products(graph, selection, ProductSelectionKind::Any, true) {
+    let products = match select_products(compiler.graph(), selection, ProductSelectionKind::Any, true) {
         Ok(products) => products,
         Err(diagnostics) => return failure(diagnostics, output_format),
     };
 
     let product = products.first().expect("inspection selection requires exactly one product");
-
-    let mut compiler =
-        ProjectCompiler::new(workspace_root, graph, toolchain, worker_count, output_format, profile, executor);
 
     let outputs = match compiler.inspect(product, inspection, source_id, position, source) {
         Ok(outputs) => outputs,
