@@ -953,6 +953,50 @@ fn output_and_source_roots_cannot_overlap() {
 }
 
 #[test]
+fn unreadable_source_roots_and_package_paths_report_the_host_failure() {
+    let source_workspace = TestWorkspace::new();
+
+    write_valid_workspace(source_workspace.path(), false);
+
+    replace(
+        source_workspace.path().join("app").join("bray-package.json"),
+        r#""source_roots": [{"name": "main", "path": "src"}]"#,
+        r#""source_roots": [{"name": "main", "path": "absent"}]"#,
+    );
+
+    let source_diagnostics = manifest_diagnostic(load_project_graph(source_workspace.path()));
+
+    assert_reports_not_found(&source_diagnostics, DiagnosticKind::ProjectSourceRootReadFailed);
+
+    let package_workspace = TestWorkspace::new();
+
+    write_valid_workspace(package_workspace.path(), false);
+
+    replace(
+        package_workspace.path().join("bray-workspace.json"),
+        r#"{"path": "vendor/math""#,
+        r#"{"path": "vendor/absent""#,
+    );
+
+    let package_diagnostics = manifest_diagnostic(load_project_graph(package_workspace.path()));
+
+    assert_reports_not_found(&package_diagnostics, DiagnosticKind::ProjectWorkspacePackagePathReadFailed);
+}
+
+fn assert_reports_not_found(diagnostics: &DiagnosticBag, kind: DiagnosticKind) {
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind);
+
+    let diagnostic = diagnostics.iter().next().expect("one diagnostic");
+
+    assert!(
+        diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::io_error_kind(
+            bray_diagnostics::DiagnosticIoErrorKind::NotFound
+        )),
+        "{diagnostic:?}"
+    );
+}
+
+#[test]
 fn package_source_roots_cannot_overlap_each_other() {
     let workspace = TestWorkspace::new();
 

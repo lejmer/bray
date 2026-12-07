@@ -295,6 +295,10 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, ProjectPath],
                 primary_components!(&[FilePath, ProjectManifestField, ProjectPath]),
             ),
+            Self::ProjectSourceRootReadFailed | Self::ProjectWorkspacePackagePathReadFailed => Self::quality_external(
+                &[FilePath, ProjectManifestField, ProjectPath, IoErrorKind],
+                primary_components!(&[FilePath, ProjectManifestField, ProjectPath, IoErrorKind]),
+            ),
             Self::ProjectDependencyProductUnknown | Self::ProjectDependencyProductNotLibrary => Self::quality_external(
                 &[
                     FilePath,

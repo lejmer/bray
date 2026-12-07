@@ -114,6 +114,16 @@ pub(super) fn invalid_manifest_diagnostic(
         ProjectManifestViolation::InvalidSourceRoot { field, path } => {
             base(DiagnosticKind::ProjectSourceRootInvalid, field).with_arg(DiagnosticArg::project_path(path))
         }
+        ProjectManifestViolation::UnreadableSourceRoot { field, path, error } => {
+            base(DiagnosticKind::ProjectSourceRootReadFailed, field)
+                .with_arg(DiagnosticArg::project_path(path))
+                .with_arg(DiagnosticArg::io_error_kind(error))
+        }
+        ProjectManifestViolation::UnreadablePackagePath { field, path, error } => {
+            base(DiagnosticKind::ProjectWorkspacePackagePathReadFailed, field)
+                .with_arg(DiagnosticArg::project_path(path))
+                .with_arg(DiagnosticArg::io_error_kind(error))
+        }
         ProjectManifestViolation::SourceSymlink { field, path } => {
             base(DiagnosticKind::ProjectSourceRootContainsSymlink, field).with_arg(DiagnosticArg::project_path(path))
         }

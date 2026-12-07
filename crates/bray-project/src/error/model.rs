@@ -108,6 +108,16 @@ pub(super) enum ProjectManifestViolation {
         field: DiagnosticProjectManifestField,
         path: PathBuf,
     },
+    UnreadableSourceRoot {
+        field: DiagnosticProjectManifestField,
+        path: PathBuf,
+        error: DiagnosticIoErrorKind,
+    },
+    UnreadablePackagePath {
+        field: DiagnosticProjectManifestField,
+        path: PathBuf,
+        error: DiagnosticIoErrorKind,
+    },
     SourceSymlink {
         field: DiagnosticProjectManifestField,
         path: PathBuf,
@@ -173,6 +183,10 @@ pub enum ProjectManifestProblemKind {
     TestedLibraryOnNonTestProduct,
     /// A declared source root cannot be read as a project source tree.
     InvalidSourceRoot,
+    /// The host failed to read a declared source root.
+    UnreadableSourceRoot,
+    /// The host failed to read a workspace package path.
+    UnreadablePackagePath,
     /// A project source tree contains a symbolic link.
     SourceSymlink,
     /// A project source tree contains a non-UTF-8 path.
@@ -233,6 +247,8 @@ impl ProjectManifestProblem {
                 ProjectManifestProblemKind::TestedLibraryOnNonTestProduct
             }
             ProjectManifestViolation::InvalidSourceRoot { .. } => ProjectManifestProblemKind::InvalidSourceRoot,
+            ProjectManifestViolation::UnreadableSourceRoot { .. } => ProjectManifestProblemKind::UnreadableSourceRoot,
+            ProjectManifestViolation::UnreadablePackagePath { .. } => ProjectManifestProblemKind::UnreadablePackagePath,
             ProjectManifestViolation::SourceSymlink { .. } => ProjectManifestProblemKind::SourceSymlink,
             ProjectManifestViolation::NonUtf8SourcePath { .. } => ProjectManifestProblemKind::NonUtf8SourcePath,
             ProjectManifestViolation::DependencyCyclePackage { .. }
@@ -461,6 +477,38 @@ impl ProjectLoadError {
 
     pub(crate) fn invalid_source_root(manifest: PathBuf, field: DiagnosticProjectManifestField, path: PathBuf) -> Self {
         Self::manifest_problem(manifest, ProjectManifestViolation::InvalidSourceRoot { field, path })
+    }
+
+    pub(crate) fn unreadable_source_root(
+        manifest: PathBuf,
+        field: DiagnosticProjectManifestField,
+        path: PathBuf,
+        error: &std::io::Error,
+    ) -> Self {
+        Self::manifest_problem(
+            manifest,
+            ProjectManifestViolation::UnreadableSourceRoot {
+                field,
+                path,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            },
+        )
+    }
+
+    pub(crate) fn unreadable_package_path(
+        manifest: PathBuf,
+        field: DiagnosticProjectManifestField,
+        path: PathBuf,
+        error: &std::io::Error,
+    ) -> Self {
+        Self::manifest_problem(
+            manifest,
+            ProjectManifestViolation::UnreadablePackagePath {
+                field,
+                path,
+                error: DiagnosticIoErrorKind::from(error.kind()),
+            },
+        )
     }
 
     pub(crate) fn source_symlink(manifest: PathBuf, field: DiagnosticProjectManifestField, path: PathBuf) -> Self {

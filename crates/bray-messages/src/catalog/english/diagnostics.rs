@@ -433,6 +433,28 @@ const PROJECT_MANIFEST_DUPLICATE_SELECTION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
 ];
 
+const PROJECT_SOURCE_ROOT_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read project-owned source root "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
+const PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not read workspace package path "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
+    MessageTemplatePart::Text(" from "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ProjectManifestField),
+    MessageTemplatePart::Text(" in "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
+];
+
 const PROJECT_SOURCE_ROOT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("could not read project-owned source root "),
     MessageTemplatePart::Arg(DiagnosticArgName::ProjectPath),
@@ -2177,6 +2199,10 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::ProjectManifestDuplicateSelection => MessageTemplate::new(PROJECT_MANIFEST_DUPLICATE_SELECTION),
         DiagnosticKind::ProjectSourceRootInvalid => MessageTemplate::new(PROJECT_SOURCE_ROOT_INVALID),
+        DiagnosticKind::ProjectSourceRootReadFailed => MessageTemplate::new(PROJECT_SOURCE_ROOT_READ_FAILED),
+        DiagnosticKind::ProjectWorkspacePackagePathReadFailed => {
+            MessageTemplate::new(PROJECT_WORKSPACE_PACKAGE_PATH_READ_FAILED)
+        }
         DiagnosticKind::ProjectSourceRootContainsSymlink => MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_SYMLINK),
         DiagnosticKind::ProjectSourceRootContainsNonUtf8Path => {
             MessageTemplate::new(PROJECT_SOURCE_ROOT_CONTAINS_NON_UTF8_PATH)

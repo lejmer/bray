@@ -37,11 +37,12 @@ pub(super) fn require_owned_package_path(
     for component in package_path.as_str().split('/') {
         current.push(component);
 
-        let metadata = std::fs::symlink_metadata(&current).map_err(|_| {
-            ProjectLoadError::invalid_path(
+        let metadata = std::fs::symlink_metadata(&current).map_err(|error| {
+            ProjectLoadError::unreadable_package_path(
                 workspace_manifest_path.to_path_buf(),
                 DiagnosticProjectManifestField::WorkspacePackagePath,
                 package_path.as_str().into(),
+                &error,
             )
         })?;
 

@@ -101,6 +101,10 @@ define_diagnostic_kinds! {
     ProjectManifestDuplicateSelection,
     /// A declared Bray source root cannot be read as a project-owned source tree.
     ProjectSourceRootInvalid,
+    /// The host failed to read a declared Bray source root.
+    ProjectSourceRootReadFailed,
+    /// The host failed to read a workspace package path.
+    ProjectWorkspacePackagePathReadFailed,
     /// A declared Bray source tree contains a symbolic link.
     ProjectSourceRootContainsSymlink,
     /// A declared Bray source tree contains a non-UTF-8 path.
@@ -765,6 +769,8 @@ impl DiagnosticKind {
             Self::ProjectManifestUnexpectedTestedLibrary => 1229,
             Self::ProjectManifestDuplicateSelection => 1204,
             Self::ProjectSourceRootInvalid => 1205,
+            Self::ProjectSourceRootReadFailed => 1239,
+            Self::ProjectWorkspacePackagePathReadFailed => 1240,
             Self::ProjectDependencyPackageUnknown => 1206,
             Self::ProjectDependencyProductUnknown => 1207,
             Self::ProjectDependencyCycle => 1208,
@@ -1133,6 +1139,8 @@ impl DiagnosticKind {
             Self::ProjectStandardLibraryRootPackageRequired => "project_standard_library_root_package_required",
             Self::ProjectManifestDuplicateSelection => "project_manifest_duplicate_selection",
             Self::ProjectSourceRootInvalid => "project_source_root_invalid",
+            Self::ProjectSourceRootReadFailed => "project_source_root_read_failed",
+            Self::ProjectWorkspacePackagePathReadFailed => "project_workspace_package_path_read_failed",
             Self::ProjectSourceRootContainsSymlink => "project_source_root_contains_symlink",
             Self::ProjectSourceRootContainsNonUtf8Path => "project_source_root_contains_non_utf8_path",
             Self::ProjectDependencyPackageUnknown => "project_dependency_package_unknown",
