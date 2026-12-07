@@ -259,8 +259,8 @@ fn format_english_emission_staging_failure(failure: &bray_diagnostics::Diagnosti
     use bray_diagnostics::DiagnosticEmissionStagingFailure as Failure;
 
     let (message, artifact) = match failure {
-        Failure::Incomplete => {
-            return "native link inputs or outputs could not be staged".to_owned();
+        Failure::MissingArtifacts => {
+            return "the emission plan has no artifact that can own the native link staging".to_owned();
         }
         Failure::DuplicateContribution(artifact) => {
             ("more than one generated result claims the staged artifact", artifact)
