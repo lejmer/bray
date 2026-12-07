@@ -242,11 +242,6 @@ impl MirUnit {
         super::validation::validate_unit(self)
     }
 
-    /// Verifies the complete structural contract of a unit at an explicit boundary.
-    pub fn is_valid(&self) -> bool {
-        self.validate().is_ok()
-    }
-
     /// Returns the stable semantic unit key.
     pub const fn key(&self) -> &MirUnitKey {
         &self.key

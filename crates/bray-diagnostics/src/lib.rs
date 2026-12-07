@@ -104,7 +104,7 @@ pub use linker::{
     DiagnosticExternalToolExit, DiagnosticExternalToolStreamCapture, DiagnosticLinkerDriverIdentity,
     DiagnosticLinkerDriverKind,
 };
-pub use mir_rule::DiagnosticMirValidationRule;
+pub use mir_rule::{DiagnosticMirValidationRule, DiagnosticMirValidationSite, DiagnosticMirValidationSubject};
 pub use note::{DiagnosticNote, DiagnosticNoteKind};
 pub use project::{
     DiagnosticPathRequirement, DiagnosticProfileComparisonProblem, DiagnosticProfileContext,

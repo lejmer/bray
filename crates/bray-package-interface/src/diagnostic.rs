@@ -298,6 +298,8 @@ pub enum InterfaceMalformedCause {
         expected: u64,
         actual: u64,
     },
+    /// A decoded executable template body broke a structural rule.
+    UnitRule(bray_ir::MirValidationError),
 }
 
 /// Stable package-interface compression or framing failure.

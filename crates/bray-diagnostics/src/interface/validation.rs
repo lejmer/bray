@@ -279,6 +279,15 @@ pub enum DiagnosticInterfaceMalformedCause {
         /// Retained length.
         actual: u64,
     },
+    /// A decoded executable template body broke a structural rule.
+    UnitRule {
+        /// Broken rule.
+        rule: crate::DiagnosticMirValidationRule,
+        /// Part of the body whose check found the violation.
+        site: crate::DiagnosticMirValidationSite,
+        /// Referenced entity that the violation concerns, when it differs from the site.
+        subject: Option<crate::DiagnosticMirValidationSubject>,
+    },
 }
 
 impl DiagnosticInterfaceMalformedCause {
@@ -303,6 +312,7 @@ impl DiagnosticInterfaceMalformedCause {
             Self::ValueMismatch { .. } => "value_mismatch",
             Self::InvalidAlignment { .. } => "invalid_alignment",
             Self::LengthMismatch { .. } => "length_mismatch",
+            Self::UnitRule { .. } => "unit_rule",
         }
     }
 }

@@ -470,8 +470,88 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has inline assembly operand count value 300, which does not fit a 16-bit unsigned integer",
         ),
         (
-            malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
-            "executable template has invalid body",
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::CleanupContinuationEmpty,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Unit,
+                subject: None,
+            }),
+            "executable template declares a cleanup continuation without entries",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::EdgeArgumentType,
+                site: bray_diagnostics::DiagnosticMirValidationSite::BlockEnd(3),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Block(7)),
+            }),
+            "executable template passes an argument whose type differs from the target block's parameter type, \
+             at the end of block 3, concerning block 7",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::UnknownValue,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Block(2),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Value(9)),
+            }),
+            "executable template refers to a value that does not exist, in block 2, concerning value 9",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::MemoryOperandType,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Operation(5),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Operand(1)),
+            }),
+            "executable template gives a memory operation an operand whose type differs from the declared type, \
+             at operation 5, concerning operand 1",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::ValueOriginOperation,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Value(6),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Operation(2)),
+            }),
+            "executable template defines a value by an operation that produces a different value, \
+             in the definition of value 6, concerning operation 2",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::FrameCompletionDuplicate,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Storage(3),
+                subject: None,
+            }),
+            "executable template declares more than one frame completion storage, in the declaration of storage 3",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::UnknownBlock,
+                site: bray_diagnostics::DiagnosticMirValidationSite::FrameState(2),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Block(40)),
+            }),
+            "executable template refers to a block that does not exist, in frame state 2, concerning block 40",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::HostEntryOutOfOrder,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Operation(7),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::HostEntry(1)),
+            }),
+            "executable template runs a host entry step out of order, at operation 7, concerning host entry 1",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::UnknownStorage,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Unit,
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::Storage(4)),
+            }),
+            "executable template refers to a storage that does not exist, concerning storage 4",
+        ),
+        (
+            malformed(Cause::UnitRule {
+                rule: bray_diagnostics::DiagnosticMirValidationRule::UnknownFrameState,
+                site: bray_diagnostics::DiagnosticMirValidationSite::Operation(0),
+                subject: Some(bray_diagnostics::DiagnosticMirValidationSubject::FrameState(5)),
+            }),
+            "executable template refers to a frame state that its protected frame layout does not declare, \
+             at operation 0, concerning frame state 5",
         ),
         (
             malformed(Cause::InvalidDiscriminant { field: field(Field::Operation), actual: 99 }),

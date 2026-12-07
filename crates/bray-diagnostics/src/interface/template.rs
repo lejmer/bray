@@ -44,7 +44,6 @@ define_executable_template_fields! {
     StorageKind => "storage_kind";
     StorageCount => "storage_count";
     StorageParameter => "storage_parameter";
-    UnitStructure => "unit_structure";
     Type => "type";
     ConstantValue => "constant_value";
     ConstantTerm => "constant_term";

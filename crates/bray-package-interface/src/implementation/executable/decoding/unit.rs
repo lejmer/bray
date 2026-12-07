@@ -228,11 +228,8 @@ pub fn decode_executable_template(
 
     let unit = builder.finish(entry);
 
-    if !unit.is_valid() {
-        return Err(malformed(InterfaceMalformedCause::InvalidValue {
-            field: ExecutableTemplateField::UnitStructure.into(),
-        }));
-    }
+    unit.validate()
+        .map_err(|error| malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::UnitRule(error)))?;
 
     Ok(unit)
 }
@@ -1451,7 +1448,7 @@ mod tests {
         // Each rejection below changes one part of this payload.
         let unit = Payload::valid().decode().expect("fixture payload must decode");
 
-        assert!(unit.is_valid());
+        assert_eq!(unit.validate(), Ok(()));
     }
 
     #[test]
@@ -1607,5 +1604,77 @@ mod tests {
         for (payload, cause) in cases {
             assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
         }
+    }
+
+    #[test]
+    fn decoded_bodies_report_the_broken_unit_rule() {
+        use bray_diagnostics::{
+            DiagnosticInterfaceMalformedCause as Cause, DiagnosticInterfaceValidationContext,
+            DiagnosticInterfaceValidationFailure, DiagnosticMirValidationRule as Rule,
+            DiagnosticMirValidationSite as Site, DiagnosticMirValidationSubject as Subject,
+        };
+
+        let cases = [
+            (
+                Payload::valid().with(|payload| {
+                    payload.values = Vec::new();
+                    payload.operations = vec![None];
+                }),
+                Cause::UnitRule {
+                    rule: Rule::OperationResultMissing,
+                    site: Site::Operation(0),
+                    subject: None,
+                },
+            ),
+            (
+                Payload::valid().with(|payload| {
+                    payload.blocks = vec![(0, Vec::new(), vec![0]), (0, Vec::new(), Vec::new())];
+
+                    payload.frame = Some(FramePayload {
+                        completion: Some(0),
+                        capture: None,
+                        states: vec![(0, 0)],
+                    });
+                }),
+                Cause::UnitRule {
+                    rule: Rule::CompletionStateWithoutStorage,
+                    site: Site::Unit,
+                    subject: Some(Subject::FrameState(0)),
+                },
+            ),
+        ];
+
+        for (payload, cause) in cases {
+            let Err(ExecutableTemplateDecodeError::Validation(error)) = payload.decode() else {
+                panic!("a broken unit rule must fail validation");
+            };
+
+            assert_eq!(
+                error.into_diagnostic_failure(),
+                DiagnosticInterfaceValidationFailure::Malformed {
+                    context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+                    cause,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_broken_unit_rule_renders_its_rule_and_location() {
+        let payload = Payload::valid().with(|payload| {
+            payload.values = Vec::new();
+            payload.operations = vec![None];
+        });
+
+        let Err(ExecutableTemplateDecodeError::Validation(error)) = payload.decode() else {
+            panic!("a result-less value operation must fail validation");
+        };
+
+        let diagnostic = error.into_diagnostic(bray_diagnostics::DiagnosticId::new(0));
+
+        assert_eq!(
+            bray_messages::DiagnosticRenderer::english().render(&diagnostic).message(),
+            "executable template has an operation that produces a value but declares no result, at operation 0"
+        );
     }
 }

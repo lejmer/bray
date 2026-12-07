@@ -1,20 +1,18 @@
-use bray_diagnostics::DiagnosticMirValidationRule as Rule;
+use bray_diagnostics::{
+    DiagnosticMirValidationRule as Rule, DiagnosticMirValidationSite as Site, DiagnosticMirValidationSubject as Subject,
+};
 
 /// Returns the English predicate for a broken executable template rule.
 ///
 /// The phrase completes a sentence whose subject is the executable template, such as "executable template stores a
 /// value whose type differs from its destination type".
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the executable template malformed-unit diagnostic is the only caller")
-)]
 pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static str {
     match rule {
         Rule::UnknownBlock => "refers to a block that does not exist",
         Rule::UnknownValue => "refers to a value that does not exist",
         Rule::UnknownStorage => "refers to a storage that does not exist",
         Rule::UnknownOperation => "refers to an operation that does not exist",
-        Rule::UnknownFrameState => "refers to a suspension state that its suspension layout does not declare",
+        Rule::UnknownFrameState => "refers to a frame state that its protected frame layout does not declare",
         Rule::UnknownHostEntry => "refers to a host entry that the executable host does not declare",
         Rule::EntryBlockKind => "starts in a cleanup block instead of an ordinary block",
         Rule::OperationListedTwice => "lists the same operation more than once across its blocks",
@@ -31,7 +29,7 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         }
         Rule::PlaceType => "declares a place type that differs from the type its projections produce",
         Rule::RuntimeVersionMismatch => {
-            "uses a runtime entry point whose runtime interface version differs from the target's"
+            "uses a runtime entry point whose runtime ABI version differs from the target's"
         }
         Rule::RuntimeRoleMismatch => "uses a runtime entry point with a different role than this use requires",
         Rule::CleanupContinuationUnitKind => "declares a cleanup continuation in a template that is not synchronous",
@@ -50,32 +48,38 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupTargetDuplicate => {
             "declares cleanup continuation entries that target the same block more than once"
         }
-        Rule::FrameDescriptorMissing => "has no suspension layout",
-        Rule::FrameDescriptorUnexpected => "declares a suspension layout in a template that cannot suspend",
-        Rule::FrameDescriptorFrame => "declares a suspension layout for a different asynchronous frame",
+        Rule::FrameDescriptorMissing => "has no protected frame layout",
+        Rule::FrameDescriptorUnexpected => {
+            "declares a protected frame layout in a template that is not a protected frame"
+        }
+        Rule::FrameDescriptorFrame => "declares a protected frame layout for a different protected frame",
         Rule::FrameDescriptorRuntimeVersion => {
-            "declares a suspension layout whose runtime interface version differs from the target's"
+            "declares a protected frame layout whose runtime ABI version differs from the target's"
         }
         Rule::FrameCompletionWithoutDescriptor => {
-            "declares a completion storage in a template that has no suspension layout"
+            "declares a frame completion storage in a template that has no protected frame layout"
         }
         Rule::CompletionStateWithoutStorage => {
-            "names a completion state in its suspension layout but declares no completion storage"
+            "names a frame completion state in its protected frame layout but declares no frame completion storage"
         }
         Rule::CompletionStorageWithoutState => {
-            "declares a completion storage, but its suspension layout names no completion state"
+            "declares a frame completion storage, but its protected frame layout names no frame completion state"
         }
-        Rule::FrameCompletionDuplicate => "declares more than one completion storage",
-        Rule::FrameCompletionCleanup => "names a completion state that does not keep completion cleanup",
+        Rule::FrameCompletionDuplicate => "declares more than one frame completion storage",
+        Rule::FrameCompletionCleanup => "names a frame completion state that does not keep frame completion cleanup",
         Rule::FrameCompletionType => {
-            "declares a completion storage whose type differs from the asynchronous result type"
+            "declares a frame completion storage whose type differs from the protected frame result type"
         }
-        Rule::FrameCompletionRetention => "names a completion state that does not keep the completion storage",
+        Rule::FrameCompletionRetention => {
+            "names a frame completion state that does not keep the frame completion storage"
+        }
         Rule::RetentionCompletionCleanup => {
-            "keeps completion cleanup although its suspension layout names no completion state"
+            "keeps frame completion cleanup although its protected frame layout names no frame completion state"
         }
-        Rule::ForeignFrame => "refers to a different asynchronous frame than its own",
-        Rule::TerminalStateOutsideFrame => "publishes a task terminal state in a template that cannot suspend",
+        Rule::ForeignFrame => "refers to a different protected frame than its own",
+        Rule::TerminalStateOutsideFrame => {
+            "publishes a task terminal state in a template that is not a protected frame"
+        }
         Rule::AwaitedCompletionType => "stores an awaited result whose type differs from its completion storage type",
         Rule::OperationBlockKind => "places an operation in a block whose kind excludes that operation",
         Rule::OperationResultMissing => "has an operation that produces a value but declares no result",
@@ -155,9 +159,7 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::HostExecutionShutdownNotRequired => {
             "stops execution workers at shutdown, although the host does not require it"
         }
-        Rule::HostRuntimeVersion => {
-            "declares an executable host whose runtime interface version differs from the target's"
-        }
+        Rule::HostRuntimeVersion => "declares an executable host whose runtime ABI version differs from the target's",
         Rule::HostShutdownLast => "does not end its host operations with the structured shutdown",
         Rule::HostRuntimeInitialization => "lacks the required runtime initialization step at this position",
         Rule::HostProductEntry => "does not admit product entry right after runtime initialization",
@@ -172,7 +174,7 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::SwitchCaseDuplicate => "switches on two cases with the same value",
         Rule::SuspensionPayloadMissing => "suspends for a task event without a payload",
         Rule::SuspensionPayloadUnexpected => "suspends for an await or a yield with a payload",
-        Rule::SuspensionResumeTarget => "resumes a suspension at a different block than its suspension state starts at",
+        Rule::SuspensionResumeTarget => "resumes a suspension at a different block than its frame state starts at",
         Rule::CallReportWithoutCall => "takes a call report in a block that does not end with a call",
         Rule::CallOutcomeWithoutFallibleOperation => {
             "checks a call outcome in a block whose last operation cannot panic"
@@ -187,7 +189,7 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupBroadcastTerminator => {
             "ends a cancellation cleanup block with something other than a jump, branch, switch, inline assembly, cleanup continuation, call outcome check, call report, plain return, unreachable mark, panic propagation or cancellation propagation"
         }
-        Rule::ReturnReportInProtectedFrame => "returns a report from a template that can suspend",
+        Rule::ReturnReportInProtectedFrame => "returns a report from a protected frame template",
         Rule::RangeItemBlockKind => "iterates a range into an item block that is not an ordinary block",
         Rule::RangeItemParameterCount => "iterates a range into an item block that does not have exactly one parameter",
         Rule::RangeItemParameterType => {
@@ -207,6 +209,33 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
             "continues inline assembly at a normal successor whose parameter type differs from the output type"
         }
     }
+}
+
+/// Returns the English location of a broken rule, starting with a comma when it is not empty.
+pub(super) fn format_english_unit_rule_location(site: Site, subject: Option<Subject>) -> String {
+    let mut location = match site {
+        Site::Unit => String::new(),
+        Site::Block(block) => format!(", in block {block}"),
+        Site::BlockEnd(block) => format!(", at the end of block {block}"),
+        Site::Operation(operation) => format!(", at operation {operation}"),
+        Site::Value(value) => format!(", in the definition of value {value}"),
+        Site::Storage(storage) => format!(", in the declaration of storage {storage}"),
+        Site::FrameState(state) => format!(", in frame state {state}"),
+    };
+
+    if let Some(subject) = subject {
+        location.push_str(&match subject {
+            Subject::Block(block) => format!(", concerning block {block}"),
+            Subject::Value(value) => format!(", concerning value {value}"),
+            Subject::Storage(storage) => format!(", concerning storage {storage}"),
+            Subject::Operation(operation) => format!(", concerning operation {operation}"),
+            Subject::FrameState(state) => format!(", concerning frame state {state}"),
+            Subject::HostEntry(entry) => format!(", concerning host entry {entry}"),
+            Subject::Operand(operand) => format!(", concerning operand {operand}"),
+        });
+    }
+
+    location
 }
 
 #[cfg(test)]

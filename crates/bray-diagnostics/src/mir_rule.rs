@@ -280,3 +280,101 @@ define_mir_validation_rules! {
     /// The inline assembly normal successor parameter type differs from the output type.
     AssemblyNormalParameterType => "assembly_normal_parameter_type";
 }
+
+/// Part of an executable template body whose check found a broken rule.
+///
+/// Numbers are zero-based slots within the template.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticMirValidationSite {
+    /// The template as a whole.
+    Unit,
+    /// Structure of one block other than its operations and its end.
+    Block(u32),
+    /// The end of one block.
+    BlockEnd(u32),
+    /// One operation.
+    Operation(u32),
+    /// The definition of one value.
+    Value(u32),
+    /// The declaration of one storage.
+    Storage(u32),
+    /// One frame state.
+    FrameState(u32),
+}
+
+impl DiagnosticMirValidationSite {
+    /// Returns the stable machine key for this site kind.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unit => "unit",
+            Self::Block(_) => "block",
+            Self::BlockEnd(_) => "block_end",
+            Self::Operation(_) => "operation",
+            Self::Value(_) => "value",
+            Self::Storage(_) => "storage",
+            Self::FrameState(_) => "frame_state",
+        }
+    }
+
+    /// Returns the slot of the site, unless it is the whole template.
+    pub const fn slot(self) -> Option<u32> {
+        match self {
+            Self::Unit => None,
+            Self::Block(slot)
+            | Self::BlockEnd(slot)
+            | Self::Operation(slot)
+            | Self::Value(slot)
+            | Self::Storage(slot)
+            | Self::FrameState(slot) => Some(slot),
+        }
+    }
+}
+
+/// Entity that a broken executable template rule concerns, referenced from its site.
+///
+/// Numbers are zero-based slots or positions within the template.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticMirValidationSubject {
+    /// Referenced block.
+    Block(u32),
+    /// Referenced value.
+    Value(u32),
+    /// Referenced storage.
+    Storage(u32),
+    /// Referenced operation.
+    Operation(u32),
+    /// Referenced frame state.
+    FrameState(u32),
+    /// Referenced host entry.
+    HostEntry(u32),
+    /// Position among the operands or arguments of the site.
+    Operand(u32),
+}
+
+impl DiagnosticMirValidationSubject {
+    /// Returns the stable machine key for this subject kind.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Block(_) => "block",
+            Self::Value(_) => "value",
+            Self::Storage(_) => "storage",
+            Self::Operation(_) => "operation",
+            Self::FrameState(_) => "frame_state",
+            Self::HostEntry(_) => "host_entry",
+            Self::Operand(_) => "operand",
+        }
+    }
+
+    /// Returns the slot or position of the subject.
+    pub const fn slot(self) -> u32 {
+        match self {
+            Self::Block(slot)
+            | Self::Value(slot)
+            | Self::Storage(slot)
+            | Self::Operation(slot)
+            | Self::FrameState(slot)
+            | Self::HostEntry(slot)
+            | Self::Operand(slot) => slot,
+        }
+    }
+}

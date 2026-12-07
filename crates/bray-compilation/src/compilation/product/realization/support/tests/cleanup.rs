@@ -1145,5 +1145,8 @@ fn task_resolution_continues_the_region_that_requested_it() {
     let expanded = bray_lowering::expand_lifecycle_continuations(&context, mir)
         .expect("task cleanup must expand into its enclosing frame");
 
-    assert!(expanded.as_ref().is_none_or(bray_ir::MirUnit::is_valid));
+    assert_eq!(
+        expanded.as_ref().map(bray_ir::MirUnit::validate),
+        expanded.as_ref().map(|_| Ok(()))
+    );
 }

@@ -331,6 +331,19 @@ fn malformed_cause_fields(
             fields.push(problem_count_u64("conflicting_offset", conflicting_offset));
             fields.push(problem_count_u64("conflicting_length", conflicting_length));
         }
+        Cause::UnitRule { rule, site, subject } => {
+            fields.push(problem_text("rule", rule.as_str()));
+            fields.push(problem_text("site", site.as_str()));
+
+            if let Some(slot) = site.slot() {
+                fields.push(problem_count_u64("site_slot", u64::from(slot)));
+            }
+
+            if let Some(subject) = subject {
+                fields.push(problem_text("subject", subject.as_str()));
+                fields.push(problem_count_u64("subject_slot", u64::from(subject.slot())));
+            }
+        }
         Cause::ValueMismatch { field, expected, actual } => {
             fields.push(problem_text("field", field.as_str()));
             fields.push(problem_count_u64("expected", expected));
@@ -422,4 +435,44 @@ fn hex_bytes(bytes: &[u8]) -> String {
     }
 
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::{
+        DiagnosticInterfaceMalformedCause, DiagnosticInterfaceValidationContext, DiagnosticInterfaceValidationFailure,
+        DiagnosticMirValidationRule, DiagnosticMirValidationSite, DiagnosticMirValidationSubject,
+    };
+
+    use super::interface_validation_failure_json;
+
+    #[test]
+    fn broken_unit_rules_serialize_their_rule_key_site_and_subject() {
+        let value = interface_validation_failure_json(&DiagnosticInterfaceValidationFailure::Malformed {
+            context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+            cause: DiagnosticInterfaceMalformedCause::UnitRule {
+                rule: DiagnosticMirValidationRule::EdgeArgumentType,
+                site: DiagnosticMirValidationSite::BlockEnd(3),
+                subject: Some(DiagnosticMirValidationSubject::Block(7)),
+            },
+        });
+
+        let value = serde_json::to_value(value).expect("fixture JSON must serialize");
+
+        assert_eq!(
+            value,
+            serde_json::json!({
+                "reason": "malformed",
+                "context": [
+                    {"name": "context", "value": {"kind": "text", "value": "executable_template"}},
+                    {"name": "cause", "value": {"kind": "text", "value": "unit_rule"}},
+                    {"name": "rule", "value": {"kind": "text", "value": "edge_argument_type"}},
+                    {"name": "site", "value": {"kind": "text", "value": "block_end"}},
+                    {"name": "site_slot", "value": {"kind": "count", "value": 3}},
+                    {"name": "subject", "value": {"kind": "text", "value": "block"}},
+                    {"name": "subject_slot", "value": {"kind": "count", "value": 7}}
+                ]
+            })
+        );
+    }
 }
