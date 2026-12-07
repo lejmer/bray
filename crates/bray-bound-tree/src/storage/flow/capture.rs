@@ -5,8 +5,8 @@ use std::sync::Arc;
 use super::model::StorageFlow;
 use crate::{
     AnalysisOperationId, BoundExecutionSite, StorageCompletion, StorageDeferredProducer, StorageInvalidation,
-    StorageMutation, StorageTarget, StorageTaskOutcome, StorageValueBoundary, StorageValueCapture,
-    StorageValueRetirement, StorageValueTransition,
+    StorageMutation, StorageTargetRetirement, StorageTaskOutcome, StorageValueBoundary, StorageValueCapture,
+    StorageValueTransition,
 };
 
 /// The admitted source rows covered by one reached operation.
@@ -229,10 +229,7 @@ impl StorageFlow {
     /// Retains capture retirements of cleanup actions and abnormal edges.
     pub fn with_capture_retirements(
         mut self,
-        retirements: BTreeMap<
-            (StorageMutation, StorageValueBoundary),
-            BTreeSet<(StorageTarget, StorageValueRetirement)>,
-        >,
+        retirements: BTreeMap<(StorageMutation, StorageValueBoundary), BTreeSet<StorageTargetRetirement>>,
     ) -> Self {
         assert!(retirements.keys().all(|(mutation, _)| !matches!(
             mutation,
@@ -252,7 +249,7 @@ impl StorageFlow {
         &self,
         mutation: StorageMutation,
         boundary: StorageValueBoundary,
-    ) -> &[(StorageTarget, StorageValueRetirement)] {
+    ) -> &[StorageTargetRetirement] {
         self.capture_retirements.get(&(mutation, boundary)).map_or(&[], Arc::as_ref)
     }
 
@@ -261,7 +258,7 @@ impl StorageFlow {
         mut self,
         retirements: BTreeMap<
             ((AnalysisOperationId, StorageValueBoundary), StorageOutcomeRows),
-            BTreeSet<(StorageTarget, StorageValueRetirement)>,
+            BTreeSet<StorageTargetRetirement>,
         >,
     ) -> Self {
         assert!(retirements.keys().all(|((operation, _), _)| operation.unit() == self.unit()));
@@ -283,7 +280,7 @@ impl StorageFlow {
         operation: AnalysisOperationId,
         boundary: StorageValueBoundary,
         selection: Option<&StorageOutcomeRows>,
-    ) -> Cow<'_, [(StorageTarget, StorageValueRetirement)]> {
+    ) -> Cow<'_, [StorageTargetRetirement]> {
         let Some(retirements) = self.operation_retirements.get(&(operation, boundary)) else {
             return Cow::Borrowed(&[]);
         };
@@ -296,10 +293,7 @@ impl StorageFlow {
     }
 }
 
-fn merge_retirements(
-    left: &mut Vec<(StorageTarget, StorageValueRetirement)>,
-    right: &[(StorageTarget, StorageValueRetirement)],
-) {
+fn merge_retirements(left: &mut Vec<StorageTargetRetirement>, right: &[StorageTargetRetirement]) {
     left.extend(right.iter().cloned());
     left.sort_unstable();
     left.dedup();

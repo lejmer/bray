@@ -352,7 +352,7 @@ impl StorageCapturedValue {
     }
 
     /// Applies one transition's retirements to the selected capture in order.
-    pub fn retired(&self, retirements: &[(Target, crate::StorageValueRetirement)]) -> Option<Self> {
+    pub fn retired(&self, retirements: &[crate::StorageTargetRetirement]) -> Option<Self> {
         let mut updated: Option<StorageCapturedTransition> = None;
 
         for (current, retirement) in retirements {
@@ -433,7 +433,7 @@ impl StorageCapturedTransition {
             ..Default::default()
         };
 
-        for (target, contents) in selected_storage_values(&contents, source) {
+        for (target, contents) in selected_storage_values(contents, source) {
             let suffix = &target.projections()[source.projections().len()..];
 
             if suffix.contains(&StorageProjection::UninitPayload) {

@@ -184,6 +184,7 @@ pub enum CheckedTemplateOperation<I: SemanticIds = SymbolIds> {
         /// An empty list still distinguishes an ordinary provider from a source const call.
         state_inputs: Option<Arc<[u32]>>,
         /// Saved implementation declarations and generic applications in lookup priority order.
+        #[expect(clippy::type_complexity, reason = "the SemanticValue derive reads the spelled field type")]
         implementation_witnesses: Arc<[(I::Symbol<AnySymbolId>, I::Substitution)]>,
         /// The exact selected witness source when dispatch requires one.
         dispatch: Option<CheckedTemplateDispatch<I>>,
