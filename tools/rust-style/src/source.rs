@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use ra_ap_syntax::ast::HasAttrs;
 use ra_ap_syntax::{AstNode, TextRange, TextSize, ast};
 
-const EXCLUDED_DIRECTORIES: [&str; 5] = [".cargo-targets", ".claude", ".git", ".worktrees", "target"];
+const EXCLUDED_DIRECTORIES: [&str; 4] = [".cargo-targets", ".claude", ".git", ".worktrees"];
 
 pub(super) fn rust_source_paths(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut paths = Vec::new();
@@ -43,9 +43,17 @@ fn is_excluded_directory(root: &Path, path: &Path) -> bool {
         return false;
     };
 
-    (name == "scratch" && path.parent().is_some_and(|parent| parent == root))
-        || EXCLUDED_DIRECTORIES.contains(&name)
-            && (name != "target" || path.parent().is_some_and(|parent| parent == root))
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+
+    match name {
+        "scratch" => parent == root,
+        // Cargo writes build output, including generated Rust sources, to `target` beside each workspace manifest, such
+        // as the separate `fuzz` workspace. Source modules may also be named `target`.
+        "target" => parent.join("Cargo.toml").is_file(),
+        _ => EXCLUDED_DIRECTORIES.contains(&name),
+    }
 }
 
 pub(super) fn source_text(source: &str, range: TextRange) -> &str {
@@ -218,14 +226,7 @@ mod tests {
     fn source_discovery_excludes_repository_metadata_and_build_workspaces() {
         let root = Path::new("workspace");
 
-        for directory in [
-            ".cargo-targets",
-            ".claude",
-            ".git",
-            ".worktrees",
-            "scratch",
-            "target",
-        ] {
+        for directory in [".cargo-targets", ".claude", ".git", ".worktrees", "scratch"] {
             assert!(is_excluded_directory(root, &root.join(directory)));
         }
 
