@@ -4,7 +4,9 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{
+    DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+};
 use bray_formatter::{FormatMode, FormatterConfiguration};
 use bray_tooling::{
     OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text, write_diagnostic_groups,
@@ -60,8 +62,10 @@ fn run_with_io(
     let (diagnostics, formatted) = if cli.files.as_slice() == [PathBuf::from("-")] {
         let mut bytes = Vec::new();
 
-        if stdin.read_to_end(&mut bytes).is_err() {
-            return ExitCode::FAILURE;
+        if let Err(error) = stdin.read_to_end(&mut bytes) {
+            let diagnostics = stream_failure(DiagnosticProjectOperation::StandardInput, &error);
+
+            return write_result(&[(diagnostics, None)], "", output_format, stdout, stderr);
         }
 
         match format_standard_input(&bytes, mode, &configuration) {
@@ -84,15 +88,27 @@ fn write_result(
 ) -> ExitCode {
     let groups = diagnostics.iter().map(|(diagnostics, sources)| (diagnostics, sources.as_ref()));
 
-    if stdout.write_all(formatted.as_bytes()).is_err()
-        || write_diagnostic_groups(groups, output_format, stdout, stderr).is_err()
-    {
+    if let Err(error) = stdout.write_all(formatted.as_bytes()) {
+        return report_standard_output_failure(&error, stderr);
+    }
+
+    if write_diagnostic_groups(groups, output_format, stdout, stderr).is_err() {
         return ExitCode::FAILURE;
     }
 
     exit_code_from_diagnostics(&DiagnosticBag::merged_all(
         diagnostics.iter().map(|(diagnostics, _)| diagnostics),
     ))
+}
+
+fn stream_failure(operation: DiagnosticProjectOperation, error: &io::Error) -> DiagnosticBag {
+    DiagnosticBag::single(
+        DiagnosticProjectCommandFailure::HostIo {
+            operation,
+            error: DiagnosticIoErrorKind::from(error.kind()),
+        }
+        .diagnostic(DiagnosticId::new(0)),
+    )
 }
 
 fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
@@ -104,17 +120,28 @@ fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut im
 
     let output = render_styled_text(&error.render());
 
-    let destination = if exit_code == ExitCode::SUCCESS {
-        stdout as &mut dyn Write
-    } else {
-        stderr as &mut dyn Write
-    };
+    if exit_code == ExitCode::SUCCESS {
+        return match stdout.write_all(output.as_bytes()) {
+            Ok(()) => exit_code,
+            Err(error) => report_standard_output_failure(&error, stderr),
+        };
+    }
 
-    if destination.write_all(output.as_bytes()).is_err() {
+    // rust-style: allow(discarded-failure-cause, reason = "standard error itself failed, so no stream remains to report the failure on")
+    if stderr.write_all(output.as_bytes()).is_err() {
         return ExitCode::FAILURE;
     }
 
     exit_code
+}
+
+/// Reports a failed standard-output write on standard error as text, because standard output is unusable.
+fn report_standard_output_failure(error: &io::Error, stderr: &mut impl Write) -> ExitCode {
+    let diagnostics = stream_failure(DiagnosticProjectOperation::StandardOutput, error);
+
+    write_diagnostic_groups([(&diagnostics, None)], OutputFormat::Text, &mut io::sink(), stderr).ok();
+
+    ExitCode::FAILURE
 }
 
 #[derive(Debug, Parser)]
@@ -267,6 +294,62 @@ func main()
         // Parser diagnostics follow the formatter's report. Their exact kinds belong to the parser.
         assert_eq!(kinds.first(), Some(&"formatter_source_has_syntax_errors"));
         assert!(kinds.len() > 1, "{stdout}");
+    }
+
+    /// A stream whose every read and write is denied.
+    struct DeniedStream;
+
+    impl std::io::Read for DeniedStream {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    impl std::io::Write for DeniedStream {
+        fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }
+    }
+
+    #[test]
+    fn unreadable_standard_input_reports_its_cause() {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            [OsString::from("brayfmt"), OsString::from("-")],
+            &mut DeniedStream,
+            &mut stdout,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not read standard input"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
+    }
+
+    #[test]
+    fn unwritable_standard_output_reports_its_cause_on_standard_error() {
+        let mut stderr = Vec::new();
+
+        let exit_code = run_with_io(
+            [OsString::from("brayfmt"), OsString::from("-")],
+            &mut Cursor::new(b"module example;\n".to_vec()),
+            &mut DeniedStream,
+            &mut stderr,
+        );
+
+        let stderr = String::from_utf8_lossy(&stderr);
+
+        assert_eq!(exit_code, ExitCode::FAILURE);
+        assert!(stderr.contains("could not write standard output"), "{stderr}");
+        assert!(stderr.contains("permission denied"), "{stderr}");
     }
 
     fn run(arguments: &[impl AsRef<std::ffi::OsStr>], input: &[u8]) -> (ExitCode, String, String) {
