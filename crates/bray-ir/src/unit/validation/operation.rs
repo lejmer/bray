@@ -413,9 +413,11 @@ fn validate_call(
     let deferred = call.phase_behaviors().map(|behaviors| behaviors.deferred_execution().is_some());
 
     match (call.result(), deferred) {
-        (bray_bound_tree::BoundCallResult::Immediate(_), Some(true))
-        | (bray_bound_tree::BoundCallResult::LazyFuture(_), Some(false)) => {
-            return Err(site.error(Rule::CallDeferredExecution));
+        (bray_bound_tree::BoundCallResult::Immediate(_), Some(true)) => {
+            return Err(site.error(Rule::ImmediateCallWithDeferredExecution));
+        }
+        (bray_bound_tree::BoundCallResult::LazyFuture(_), Some(false)) => {
+            return Err(site.error(Rule::LazyCallWithoutDeferredExecution));
         }
         (bray_bound_tree::BoundCallResult::Immediate(_) | bray_bound_tree::BoundCallResult::LazyFuture(_), _) => {}
     }
@@ -427,8 +429,12 @@ fn validate_call(
     for (position, argument) in call.arguments().iter().enumerate() {
         match argument {
             MirCallArgument::Receiver { parameter, value } => {
-                if saw_receiver || !parameters.is_empty() {
-                    return Err(site.error(Rule::CallReceiverPosition).about_operand(position));
+                if saw_receiver {
+                    return Err(site.error(Rule::CallReceiverRepeated).about_operand(position));
+                }
+
+                if !parameters.is_empty() {
+                    return Err(site.error(Rule::CallReceiverAfterArgument).about_operand(position));
                 }
 
                 saw_receiver = true;

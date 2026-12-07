@@ -44,12 +44,17 @@ fn validate_cleanup_continuation(unit: &MirUnit) -> Result<(), MirValidationErro
         return Err(site.error(Rule::CleanupContinuationContext).about(continuation.context()));
     }
 
-    if continuation.selector().storage() != continuation.context()
-        || !matches!(continuation.selector().projections(), [first, second]
-            if matches!(first.kind(), crate::MirProjectionKind::Dereference)
-                && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
+    if continuation.selector().storage() != continuation.context() {
+        return Err(site
+            .error(Rule::CleanupSelectorStorage)
+            .about(continuation.selector().storage()));
+    }
+
+    if !matches!(continuation.selector().projections(), [first, second]
+        if matches!(first.kind(), crate::MirProjectionKind::Dereference)
+            && matches!(second.kind(), crate::MirProjectionKind::TupleField(_)))
     {
-        return Err(site.error(Rule::CleanupContinuationSelector));
+        return Err(site.error(Rule::CleanupSelectorProjection));
     }
 
     if continuation.entries().is_empty() {
@@ -270,7 +275,10 @@ fn validate_frame_descriptor(unit: &MirUnit) -> Result<(), MirValidationError> {
             }
         }
         (None, None) => {}
-        (Some(_), None) | (None, Some(_)) => return Err(site.error(Rule::FrameCompletionStorage)),
+        (Some(state), None) => return Err(site.error(Rule::CompletionStateWithoutStorage).about(state)),
+        (None, Some((storage, _))) => {
+            return Err(MirValidationSite::Storage(storage).error(Rule::CompletionStorageWithoutState));
+        }
     }
 
     if let Some((storage, _)) = completions.next() {

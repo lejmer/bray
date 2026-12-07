@@ -1372,7 +1372,7 @@ mod tests {
 
             if !fallible || cancellation_kind != MirBlockKind::Ordinary {
                 let expected = if fallible {
-                    DiagnosticMirValidationRule::CallFailureTarget
+                    DiagnosticMirValidationRule::CallFailureTargetKind
                 } else {
                     DiagnosticMirValidationRule::CallOutcomeWithoutFallibleOperation
                 };

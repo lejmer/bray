@@ -63,8 +63,10 @@ define_mir_validation_rules! {
     CleanupContinuationUnitKind => "cleanup_continuation_unit_kind";
     /// The cleanup continuation context is not the second parameter storage.
     CleanupContinuationContext => "cleanup_continuation_context";
-    /// The cleanup continuation selector is not a tuple field behind its context.
-    CleanupContinuationSelector => "cleanup_continuation_selector";
+    /// The cleanup continuation selector reads another storage than its context.
+    CleanupSelectorStorage => "cleanup_selector_storage";
+    /// The cleanup continuation selector is not a tuple field behind a dereference of its context.
+    CleanupSelectorProjection => "cleanup_selector_projection";
     /// The cleanup continuation has no entries.
     CleanupContinuationEmpty => "cleanup_continuation_empty";
     /// A cleanup handoff block does not return without a value.
@@ -83,8 +85,10 @@ define_mir_validation_rules! {
     FrameDescriptorRuntimeVersion => "frame_descriptor_runtime_version";
     /// A unit without a frame descriptor has a frame completion storage.
     FrameCompletionWithoutDescriptor => "frame_completion_without_descriptor";
-    /// Only one of the completion state and the frame completion storage is present.
-    FrameCompletionStorage => "frame_completion_storage";
+    /// The frame descriptor names a completion state, but the unit has no frame completion storage.
+    CompletionStateWithoutStorage => "completion_state_without_storage";
+    /// The unit has a frame completion storage, but the frame descriptor names no completion state.
+    CompletionStorageWithoutState => "completion_storage_without_state";
     /// The unit has more than one frame completion storage.
     FrameCompletionDuplicate => "frame_completion_duplicate";
     /// The completion state does not retain completion cleanup.
@@ -153,38 +157,54 @@ define_mir_validation_rules! {
     DefaultValueProvider => "default_value_provider";
     /// A default value call does not produce an immediate result.
     DefaultValueCallResult => "default_value_call_result";
-    /// Deferred execution is present on an immediate call or absent on a lazy call.
-    CallDeferredExecution => "call_deferred_execution";
-    /// A call receiver is not the first and only receiver argument.
-    CallReceiverPosition => "call_receiver_position";
+    /// A call with an immediate result has deferred execution behavior.
+    ImmediateCallWithDeferredExecution => "immediate_call_with_deferred_execution";
+    /// A call with a lazy future result has phase behaviors without deferred execution.
+    LazyCallWithoutDeferredExecution => "lazy_call_without_deferred_execution";
+    /// A call receiver follows another argument.
+    CallReceiverAfterArgument => "call_receiver_after_argument";
+    /// A call has more than one receiver.
+    CallReceiverRepeated => "call_receiver_repeated";
     /// Call arguments name the same parameter more than once.
     CallParameterDuplicate => "call_parameter_duplicate";
     /// Explicit call arguments repeat an ordinal.
     CallOrdinalDuplicate => "call_ordinal_duplicate";
     /// A memory operation has an invalid atomic ordering.
     MemoryAtomicOrdering => "memory_atomic_ordering";
-    /// A memory operation has another operand or operand type count than its kind requires.
+    /// A memory operation has another operand count than its kind requires.
     MemoryOperandCount => "memory_operand_count";
+    /// A memory operation declares another operand type count than its kind requires.
+    MemoryOperandTypeCount => "memory_operand_type_count";
     /// A memory operation operand type differs from its declared type.
     MemoryOperandType => "memory_operand_type";
-    /// A memory operation declares a result type exactly when its kind produces no value.
-    MemoryResultTypePresence => "memory_result_type_presence";
+    /// A memory operation whose kind produces no value declares a result type.
+    MemoryResultTypeWithoutValue => "memory_result_type_without_value";
+    /// A memory operation whose kind produces a value declares no result type.
+    MemoryValueWithoutResultType => "memory_value_without_result_type";
     /// A memory operation that is not inline assembly has assembly symbols.
     MemoryAssemblySymbols => "memory_assembly_symbols";
-    /// Memory operation operand or result types do not match its kind.
-    MemoryKindTypes => "memory_kind_types";
+    /// An inline assembly memory operation declares label types.
+    MemoryAssemblyLabels => "memory_assembly_labels";
+    /// A memory operation operand type differs from the type its kind requires.
+    MemoryKindOperandType => "memory_kind_operand_type";
+    /// A memory operation result type differs from the type its kind requires.
+    MemoryKindResultType => "memory_kind_result_type";
     /// A unit that is not an executable host has a host operation.
     HostOperationOutsideHost => "host_operation_outside_host";
     /// A runtime initialization names a role that does not initialize the runtime.
     HostInitializationRole => "host_initialization_role";
     /// The host selects a test entry, but its requirements do not include test selection.
     HostTestSelectionNotRequired => "host_test_selection_not_required";
-    /// A root execution has another root kind or execution than its host entry.
-    HostRootExecution => "host_root_execution";
+    /// A root execution runs a bound unit that is not a callable body.
+    HostRootKind => "host_root_kind";
+    /// A root execution uses another execution mode than its host entry.
+    HostRootExecutionMode => "host_root_execution_mode";
     /// A root terminal resolution has another error type than its host entry.
     HostEntryErrorType => "host_entry_error_type";
-    /// Execution shutdown presence differs from the host requirements.
-    HostExecutionShutdown => "host_execution_shutdown";
+    /// The host requires execution shutdown, but its structured shutdown has none.
+    HostExecutionShutdownMissing => "host_execution_shutdown_missing";
+    /// The structured shutdown shuts down execution, but the host does not require it.
+    HostExecutionShutdownNotRequired => "host_execution_shutdown_not_required";
     /// The executable host has another runtime ABI version than the target.
     HostRuntimeVersion => "host_runtime_version";
     /// The last host operation is not the structured shutdown.
@@ -211,26 +231,36 @@ define_mir_validation_rules! {
     EdgeBlockKind => "edge_block_kind";
     /// A switch has two cases with the same value.
     SwitchCaseDuplicate => "switch_case_duplicate";
-    /// A suspension has a payload exactly when its kind does not carry one.
-    SuspensionPayload => "suspension_payload";
+    /// A task event suspension has no payload.
+    SuspensionPayloadMissing => "suspension_payload_missing";
+    /// An awaited or yield suspension has a payload.
+    SuspensionPayloadUnexpected => "suspension_payload_unexpected";
     /// A suspension resumes at another block than the entry of its resume state.
     SuspensionResumeTarget => "suspension_resume_target";
     /// A call report is taken in a block that does not end with a call.
     CallReportWithoutCall => "call_report_without_call";
     /// A call outcome is checked in a block that does not end with an operation that can panic.
     CallOutcomeWithoutFallibleOperation => "call_outcome_without_fallible_operation";
-    /// A call failure edge targets a block of another kind or with parameters.
-    CallFailureTarget => "call_failure_target";
-    /// Cleanup continues outside a cleanup broadcast block or into another phase than lifecycle resolution.
-    ContinueCleanupPlacement => "continue_cleanup_placement";
+    /// A call failure edge targets a block of another kind than its source.
+    CallFailureTargetKind => "call_failure_target_kind";
+    /// A call failure edge targets a block with parameters.
+    CallFailureTargetParameters => "call_failure_target_parameters";
+    /// Cleanup continues from a block that is not a cleanup broadcast block.
+    ContinueCleanupOutsideBroadcast => "continue_cleanup_outside_broadcast";
+    /// Cleanup continues into another phase than lifecycle resolution.
+    ContinueCleanupPhase => "continue_cleanup_phase";
     /// Cleanup starts in another phase than task cancellation.
     CleanupStartPhase => "cleanup_start_phase";
     /// A cleanup broadcast block ends with a terminator that broadcast does not allow.
     CleanupBroadcastTerminator => "cleanup_broadcast_terminator";
     /// A protected frame unit returns a report.
     ReturnReportInProtectedFrame => "return_report_in_protected_frame";
-    /// A range iteration item block is not an ordinary block with one parameter of the element type.
-    RangeItemTarget => "range_item_target";
+    /// A range iteration item block is not an ordinary block.
+    RangeItemBlockKind => "range_item_block_kind";
+    /// A range iteration item block does not have exactly one parameter.
+    RangeItemParameterCount => "range_item_parameter_count";
+    /// A range iteration item parameter type differs from the element type.
+    RangeItemParameterType => "range_item_parameter_type";
     /// Inline assembly inputs have another type than declared.
     AssemblyInputsType => "assembly_inputs_type";
     /// Inline assembly has another alternate count than its contract has labels.
@@ -239,8 +269,14 @@ define_mir_validation_rules! {
     AssemblySymbolCount => "assembly_symbol_count";
     /// Inline assembly targets the same successor block more than once.
     AssemblyAlternateDuplicate => "assembly_alternate_duplicate";
-    /// An inline assembly alternate is not an ordinary block without parameters.
-    AssemblyAlternateTarget => "assembly_alternate_target";
-    /// The inline assembly normal successor is not an ordinary block with one parameter of the output type.
-    AssemblyNormalTarget => "assembly_normal_target";
+    /// An inline assembly alternate is not an ordinary block.
+    AssemblyAlternateKind => "assembly_alternate_kind";
+    /// An inline assembly alternate block has parameters.
+    AssemblyAlternateParameters => "assembly_alternate_parameters";
+    /// The inline assembly normal successor is not an ordinary block.
+    AssemblyNormalKind => "assembly_normal_kind";
+    /// The inline assembly normal successor does not have exactly one parameter.
+    AssemblyNormalParameterCount => "assembly_normal_parameter_count";
+    /// The inline assembly normal successor parameter type differs from the output type.
+    AssemblyNormalParameterType => "assembly_normal_parameter_type";
 }

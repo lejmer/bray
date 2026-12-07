@@ -59,8 +59,14 @@ pub(super) fn validate_host_operation(
         MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
             let contract_entry = host.entry(*entry).ok_or_else(|| unknown_entry(*entry))?;
 
-            if root.kind() != BoundUnitKind::CallableBody || *execution != contract_entry.root() {
-                return Err(site.error(Rule::HostRootExecution));
+            if root.kind() != BoundUnitKind::CallableBody {
+                return Err(site.error(Rule::HostRootKind));
+            }
+
+            if *execution != contract_entry.root() {
+                return Err(site
+                    .error(Rule::HostRootExecutionMode)
+                    .about(MirValidationSubject::HostEntry(entry.slot())));
             }
 
             let role = if *execution == bray_runtime_interface::RootExecution::Synchronous
@@ -101,8 +107,10 @@ pub(super) fn validate_host_operation(
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::CleanupIncidentReporting, site)
         }
         MirHostOperation::StructuredShutdown { execution, runtime } => {
-            if execution.is_some() != host.requirements().requires_role(RuntimeAbiRole::ExecutionShutdown) {
-                return Err(site.error(Rule::HostExecutionShutdown));
+            match (execution, host.requirements().requires_role(RuntimeAbiRole::ExecutionShutdown)) {
+                (None, true) => return Err(site.error(Rule::HostExecutionShutdownMissing)),
+                (Some(_), false) => return Err(site.error(Rule::HostExecutionShutdownNotRequired)),
+                (None, false) | (Some(_), true) => {}
             }
 
             if let Some(execution) = execution {

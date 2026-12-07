@@ -78,7 +78,10 @@ pub(super) fn validate_terminator(
                     validate_operand(unit, payload, block_id, None)?;
                 }
                 (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, None) => {}
-                _ => return Err(site.error(Rule::SuspensionPayload)),
+                (crate::MirSuspensionKind::TaskEvent, None) => return Err(site.error(Rule::SuspensionPayloadMissing)),
+                (crate::MirSuspensionKind::Awaited | crate::MirSuspensionKind::Yield, Some(_)) => {
+                    return Err(site.error(Rule::SuspensionPayloadUnexpected));
+                }
             };
 
             validate_frame_state(unit, *resume_state, site)?;
@@ -140,8 +143,12 @@ pub(super) fn validate_terminator(
             validate_cleanup_start(unit, block_id, edge)?;
         }
         MirTerminatorKind::ContinueCleanup(edge) => {
-            if block.kind() != MirBlockKind::CleanupBroadcast || edge.phase() != MirCleanupPhase::LifecycleResolution {
-                return Err(site.error(Rule::ContinueCleanupPlacement));
+            if block.kind() != MirBlockKind::CleanupBroadcast {
+                return Err(site.error(Rule::ContinueCleanupOutsideBroadcast));
+            }
+
+            if edge.phase() != MirCleanupPhase::LifecycleResolution {
+                return Err(site.error(Rule::ContinueCleanupPhase));
             }
 
             validate_cleanup_edge(unit, block_id, edge)?;
@@ -213,19 +220,27 @@ fn validate_inline_assembly(
             return Err(site.error(Rule::AssemblyAlternateDuplicate).about(*alternate));
         }
 
-        if block.kind() != MirBlockKind::Ordinary || !block.parameters().is_empty() {
-            return Err(site.error(Rule::AssemblyAlternateTarget).about(*alternate));
+        if block.kind() != MirBlockKind::Ordinary {
+            return Err(site.error(Rule::AssemblyAlternateKind).about(*alternate));
+        }
+
+        if !block.parameters().is_empty() {
+            return Err(site.error(Rule::AssemblyAlternateParameters).about(*alternate));
         }
     }
 
     let normal = find_block(unit, assembly.normal(), site)?;
 
+    if normal.kind() != MirBlockKind::Ordinary {
+        return Err(site.error(Rule::AssemblyNormalKind).about(assembly.normal()));
+    }
+
     let [parameter] = normal.parameters() else {
-        return Err(site.error(Rule::AssemblyNormalTarget).about(assembly.normal()));
+        return Err(site.error(Rule::AssemblyNormalParameterCount).about(assembly.normal()));
     };
 
-    if normal.kind() != MirBlockKind::Ordinary || find_value(unit, *parameter, site)?.ty() != assembly.output_type() {
-        return Err(site.error(Rule::AssemblyNormalTarget).about(assembly.normal()));
+    if find_value(unit, *parameter, site)?.ty() != assembly.output_type() {
+        return Err(site.error(Rule::AssemblyNormalParameterType).about(assembly.normal()));
     }
 
     Ok(())
@@ -239,12 +254,16 @@ fn validate_iteration_item(
 ) -> Result<(), MirValidationError> {
     let block = find_block(unit, item, site)?;
 
+    if block.kind() != MirBlockKind::Ordinary {
+        return Err(site.error(Rule::RangeItemBlockKind).about(item));
+    }
+
     let [parameter] = block.parameters() else {
-        return Err(site.error(Rule::RangeItemTarget).about(item));
+        return Err(site.error(Rule::RangeItemParameterCount).about(item));
     };
 
-    if block.kind() != MirBlockKind::Ordinary || find_value(unit, *parameter, site)?.ty() != element_type {
-        return Err(site.error(Rule::RangeItemTarget).about(item));
+    if find_value(unit, *parameter, site)?.ty() != element_type {
+        return Err(site.error(Rule::RangeItemParameterType).about(item));
     }
 
     Ok(())
@@ -260,8 +279,12 @@ fn validate_call_failure_edge(
 
     let block = find_block(unit, edge.target(), site)?;
 
-    if block.kind() != source_kind || !block.parameters().is_empty() {
-        return Err(site.error(Rule::CallFailureTarget).about(edge.target()));
+    if block.kind() != source_kind {
+        return Err(site.error(Rule::CallFailureTargetKind).about(edge.target()));
+    }
+
+    if !block.parameters().is_empty() {
+        return Err(site.error(Rule::CallFailureTargetParameters).about(edge.target()));
     }
 
     validate_place(unit, edge.report(), source, None)
