@@ -2,7 +2,8 @@ use std::io;
 
 use bray_codegen::ArtifactDigest;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticOutputSink, SeverityKind,
 };
 
 use crate::{ArtifactId, EmissionFailure, EmissionOutcome, EmittedArtifactSet, OutputSink};
@@ -88,11 +89,13 @@ impl PublicationError {
             .with_arg(DiagnosticArg::artifact_kind(artifact_kind.diagnostic_kind()))
             .with_arg(DiagnosticArg::artifact_ordinal(artifact_ordinal));
 
-        let mut diagnostic = self.kind.with_detail_args(diagnostic);
+        // A staged artifact has no published sink yet, so its failure names the staging area.
+        let sink = self.sink.map_or(DiagnosticOutputSink::Staged, |sink| sink.diagnostic_sink());
 
-        if let Some(sink) = self.sink {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::output_sink(sink.diagnostic_sink()));
-        }
+        let mut diagnostic = self
+            .kind
+            .with_detail_args(diagnostic)
+            .with_arg(DiagnosticArg::output_sink(sink));
 
         if let Some(kind) = io_error_kind {
             diagnostic = diagnostic.with_arg(DiagnosticArg::io_error_kind(kind));

@@ -522,3 +522,21 @@ fn every_interface_validation_field_renders_as_an_english_phrase() {
         assert!(!phrase.contains('_'), "field {field:?} renders its machine key: {phrase}");
     }
 }
+
+#[test]
+fn staged_artifact_failures_name_the_staging_area() {
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::EmissionArtifactFlushFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::artifact_kind(DiagnosticArtifactKind::PackageInterface))
+    .with_arg(DiagnosticArg::artifact_ordinal(0))
+    .with_arg(DiagnosticArg::output_sink(DiagnosticOutputSink::Staged))
+    .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::Other));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&diagnostic).message(),
+        "could not flush package interface artifact 0 output in its staging area: other I/O error"
+    );
+}
