@@ -4,14 +4,14 @@ use bray_bound_tree::{BoundCallResult, BoundFutureConstruction, SelectedImplemen
 use bray_ir::{MirCall, MirCallArgument, MirCallTarget, MirCallableReference};
 use bray_symbols::{AnySymbolId, CallablePhaseBehaviors, SemanticDecoder, SemanticValue};
 
-use crate::InterfaceSymbolResolver;
+use crate::{ExecutableTemplateField, InterfaceSymbolResolver};
 
-use super::super::support::{read_bool, read_u32};
+use super::super::support::{read_bool, read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn call(&mut self) -> Result<MirCall, ExecutableTemplateDecodeError> {
-        let cleanup = read_bool(&mut self.reader)?;
+        let cleanup = read_bool(&mut self.reader, ExecutableTemplateField::CallCleanup)?;
 
         let invocation = SemanticValue::decode(self)?;
 
@@ -21,7 +21,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     0 => bray_ir::MirGeneratedLifecycleRole::Quiesce,
                     2 => bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
                     1 => bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::GeneratedLifecycleRole, other)),
                 },
                 ty: self.ty()?,
             },
@@ -34,10 +34,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     ordinal: bray_symbols::SymbolOrdinal::new(read_u32(&mut self.reader)?),
                 },
                 1 => {
-                    let symbol = self.symbol()?;
-
-                    let definition = bray_symbols::PredicateDefinitionSymbolId::try_from_any(symbol)
-                        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+                    let definition = self.symbol_as(bray_symbols::PredicateDefinitionSymbolId::try_from_any)?;
 
                     bray_ir::MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
                         definition,
@@ -55,7 +52,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                     bray_ir::MirPredicateReference::condition(term, types)
                 }
-                _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                other => return Err(unknown_tag(ExecutableTemplateField::PredicateReference, other)),
             }),
             3 => {
                 let owner = match read_u32(&mut self.reader)? {
@@ -64,21 +61,25 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                         target: self.construction_target()?,
                         ty: self.ty()?,
                     },
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::DefaultValueOwner, other)),
                 };
 
-                let provider = match self.symbol()? {
-                    AnySymbolId::StructFieldDefaultProvider(provider) => DefaultValueProvider::StructField(provider),
-                    AnySymbolId::UnionPayloadDefaultProvider(provider) => DefaultValueProvider::UnionPayload(provider),
-                    AnySymbolId::CallableParameterDefaultProvider(provider) => {
-                        DefaultValueProvider::CallableParameter(provider)
+                let provider = self.symbol_as(|symbol| match symbol {
+                    AnySymbolId::StructFieldDefaultProvider(provider) => {
+                        Some(DefaultValueProvider::StructField(provider))
                     }
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
-                };
+                    AnySymbolId::UnionPayloadDefaultProvider(provider) => {
+                        Some(DefaultValueProvider::UnionPayload(provider))
+                    }
+                    AnySymbolId::CallableParameterDefaultProvider(provider) => {
+                        Some(DefaultValueProvider::CallableParameter(provider))
+                    }
+                    _ => None,
+                })?;
 
                 MirCallTarget::DefaultValue { owner, provider }
             }
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+            other => return Err(unknown_tag(ExecutableTemplateField::CallTarget, other)),
         };
 
         let result = self.call_result()?;
@@ -101,7 +102,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let trait_dispatch = match read_u32(&mut self.reader)? {
             0 => None,
             1 => Some(self.trait_dispatch()?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+            other => return Err(unknown_tag(ExecutableTemplateField::CallTraitDispatch, other)),
         };
 
         let intrinsic = self.call_intrinsic()?;
@@ -141,7 +142,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 equal: self.exact_symbol()?,
                 greater: self.exact_symbol()?,
             }),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+            other => return Err(unknown_tag(ExecutableTemplateField::CallIntrinsic, other)),
         })
     }
 
@@ -153,7 +154,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let dispatch = match read_u32(&mut self.reader)? {
             0 => None,
             1 => Some(self.trait_dispatch()?),
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
+            other => return Err(unknown_tag(ExecutableTemplateField::CallableDispatch, other)),
         };
 
         let intrinsic = self.call_intrinsic()?;
@@ -171,7 +172,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
             1 => SemanticValue::decode(self).map(Some),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::CallablePhaseBehaviors, other)),
         }
     }
 
@@ -183,7 +184,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 result: self.call_result()?,
             }),
             2 => Ok(bray_ir::MirOutgoingOwner::FrameFactory(self.operand()?)),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::OutgoingOwner, other)),
         }
     }
 
@@ -194,7 +195,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 self.ty()?,
                 self.ty()?,
             ))),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::CallResult, other)),
         }
     }
 
@@ -208,7 +209,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let parameter = match read_u32(&mut self.reader)? {
                     0 => None,
                     1 => Some(self.exact_symbol()?),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::CallArgumentParameter, other)),
                 };
 
                 Ok(MirCallArgument::Explicit {
@@ -217,7 +218,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     value: self.operand()?,
                 })
             }
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::CallArgument, other)),
         }
     }
 

@@ -167,10 +167,6 @@ pub(super) const fn invalid_discriminant(field: InterfaceValidationField, actual
     }
 }
 
-pub(crate) fn map_wire_error(error: crate::wire::WireDecodeError) -> InterfaceValidationError {
-    crate::decode::map_wire_error(InterfaceValidationContext::Artifact, InterfaceValidationField::Value, error)
-}
-
 pub(super) fn wire_error(
     field: InterfaceValidationField,
 ) -> impl FnOnce(crate::wire::WireDecodeError) -> InterfaceValidationError {

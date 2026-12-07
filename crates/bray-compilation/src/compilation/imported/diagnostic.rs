@@ -3,7 +3,7 @@ use bray_diagnostics::{
     DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRuntimeAbiVersion, DiagnosticStandardLibraryManifestProblem, SeverityKind,
 };
-use bray_package_interface::{InterfaceProductIdentity, InterfaceValidationError};
+use bray_package_interface::{ExecutableTemplateDecodeError, InterfaceProductIdentity, InterfaceValidationError};
 use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError, StandardLibraryManifestError};
 use bray_symbols::PackageIdentity;
 
@@ -257,19 +257,18 @@ pub(super) fn executable_template_diagnostics(input: &DependencyInterfaceInput) 
 
 pub(super) fn executable_template_decode_diagnostics(
     input: &DependencyInterfaceInput,
-    error: bray_package_interface::ExecutableTemplateDecodeError,
+    error: ExecutableTemplateDecodeError,
 ) -> DiagnosticBag {
-    let bray_package_interface::ExecutableTemplateDecodeError::Validation(error) = error else {
-        return executable_template_diagnostics(input);
+    let diagnostic = match error {
+        ExecutableTemplateDecodeError::Validation(error) => error.into_diagnostic(DiagnosticId::new(0)),
+        ExecutableTemplateDecodeError::Semantic(error) => super::construction::semantic_content_diagnostic(error),
     };
 
-    let diagnostic = with_dependency_context_path(
-        error.into_diagnostic(DiagnosticId::new(0)),
+    DiagnosticBag::single(with_dependency_context_path(
+        diagnostic,
         input,
         input.implementation_artifact_path().unwrap_or_else(|| input.artifact_path()),
-    );
-
-    DiagnosticBag::single(diagnostic)
+    ))
 }
 
 fn implementation_artiquery_diagnostics(input: &DependencyInterfaceInput, kind: DiagnosticKind) -> DiagnosticBag {
@@ -323,8 +322,9 @@ mod tests {
 
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticRuntimeAbiVersion};
     use bray_package_interface::{
-        InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit,
-        InterfaceMalformedCause, InterfaceProductIdentity, InterfaceSectionHash, InterfaceSectionTag,
+        ExecutableTemplateDecodeError, ExecutableTemplateField, InterfaceArtifactHash, InterfaceFormatRevision,
+        InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
+        InterfaceSectionHash, InterfaceSectionTag, InterfaceSemanticInternError, InterfaceSymbolReference,
         InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
     };
     use bray_runtime_interface::RuntimeAbiVersion;
@@ -332,7 +332,10 @@ mod tests {
     use bray_symbols::PackageIdentity;
     use bray_target::TargetIdentity;
 
-    use super::{dependency_artifact_diagnostics, standard_library_diagnostics, validation_diagnostics};
+    use super::{
+        dependency_artifact_diagnostics, executable_template_decode_diagnostics, standard_library_diagnostics,
+        validation_diagnostics,
+    };
     use crate::request::DependencyInterfaceInput;
 
     #[test]
@@ -528,6 +531,50 @@ mod tests {
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&limit, DiagnosticKind::InterfaceResourceLimitExceeded);
+    }
+
+    #[test]
+    fn executable_template_decode_failures_keep_their_exact_cause() {
+        let input = dependency_input();
+
+        let cases = [
+            (
+                ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Malformed {
+                    context: InterfaceValidationContext::ExecutableTemplate,
+                    cause: InterfaceMalformedCause::InvalidDiscriminant {
+                        field: ExecutableTemplateField::BinaryOperator.into(),
+                        actual: 21,
+                    },
+                }),
+                DiagnosticKind::InterfaceValidationFailed,
+            ),
+            (
+                ExecutableTemplateDecodeError::Validation(InterfaceValidationError::ExecutableTemplateTargetMismatch {
+                    expected: [1; 32],
+                    actual: [2; 32],
+                }),
+                DiagnosticKind::InterfaceValidationFailed,
+            ),
+            (
+                ExecutableTemplateDecodeError::Semantic(InterfaceSemanticInternError::UnresolvedSymbol(
+                    InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(3)),
+                )),
+                DiagnosticKind::InterfaceSemanticSymbolUnresolved,
+            ),
+            (
+                ExecutableTemplateDecodeError::Semantic(InterfaceSemanticInternError::InvalidSymbolKind(
+                    InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(3)),
+                )),
+                DiagnosticKind::InterfaceSemanticSymbolKindInvalid,
+            ),
+        ];
+
+        for (error, kind) in cases {
+            bray_testing::assert_goal_state_diagnostic_kind(
+                &executable_template_decode_diagnostics(&input, error),
+                kind,
+            );
+        }
     }
 
     fn dependency_input() -> DependencyInterfaceInput {

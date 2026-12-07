@@ -5,23 +5,22 @@ use bray_ir::{MirCallableReference, MirFrameDescriptor, MirFrameReference, MirFr
 use bray_runtime_interface::{ExecutionLaneRequirement, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions};
 use bray_symbols::SemanticDecoder;
 
-use crate::InterfaceSymbolResolver;
+use crate::{ExecutableTemplateField, InterfaceMalformedCause, InterfaceSymbolResolver};
 
-use super::super::support::{read_bool, read_optional, read_u32};
+use super::super::support::{malformed, read_bool, read_optional, read_u32, slot_index, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn frame_retention(&mut self) -> Result<bray_ir::MirFrameRetention, ExecutableTemplateDecodeError> {
         let broadcast = self.block_id()?;
 
-        let affinity = bray_runtime_interface::ProtectedFrameAffinity::from_code(read_u32(&mut self.reader)?)
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+        let raw_affinity = read_u32(&mut self.reader)?;
 
-        let completion_cleanup = match read_u32(&mut self.reader)? {
-            0 => false,
-            1 => true,
-            _ => return Err(ExecutableTemplateDecodeError::Malformed),
-        };
+        let affinity = bray_runtime_interface::ProtectedFrameAffinity::from_code(raw_affinity).ok_or_else(|| {
+            unknown_tag::<ExecutableTemplateDecodeError>(ExecutableTemplateField::FrameAffinity, raw_affinity)
+        })?;
+
+        let completion_cleanup = read_bool(&mut self.reader, ExecutableTemplateField::FrameCompletionCleanup)?;
 
         let mut requirements = [Vec::new(), Vec::new(), Vec::new()];
 
@@ -62,9 +61,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                         result: BoundFutureConstruction::new(self.ty()?, self.ty()?),
                         variants: self.run_result_variants()?,
                         runtime: self.runtime_reference()?,
-                        request_cancellation: read_bool(&mut self.reader)?,
+                        request_cancellation: read_bool(
+                            &mut self.reader,
+                            ExecutableTemplateField::RequestCancellation,
+                        )?,
                     },
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::FrameInitializer, other)),
                 };
 
                 Ok(Operation::CreateFrame { frame, initializer })
@@ -89,12 +91,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     0 => bray_ir::MirFrameComposition::Completion(self.storage_id()?),
                     1 => bray_ir::MirFrameComposition::Abandon,
                     2 => bray_ir::MirFrameComposition::Quiesce,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::FrameComposition, other)),
                 },
             }),
             4 => Ok(Operation::CommitAwaitedCompletion {
                 child: self.frame_reference()?,
-                completion: read_optional(&mut self.reader, read_u32)?
+                completion: read_optional(&mut self.reader, ExecutableTemplateField::AwaitedCompletion, read_u32)?
                     .map(|slot| MirStorageId::from_slot(self.unit, slot)),
             }),
             5 => Ok(Operation::StartTask {
@@ -121,7 +123,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     },
                     1 => bray_ir::MirTaskTerminalState::Cancelled(self.operand()?),
                     2 => bray_ir::MirTaskTerminalState::Panicked(self.operand()?),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::TaskTerminalState, other)),
                 };
 
                 Ok(Operation::PublishTerminalState { state, runtime: self.runtime_reference()? })
@@ -151,7 +153,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::AsyncOperation, other)),
         }
     }
 
@@ -167,7 +169,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirFrameReference::Known(self.frame_id()?)),
             1 => Ok(MirFrameReference::Erased),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::FrameReference, other)),
         }
     }
 
@@ -176,7 +178,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(ExecutionLaneRequirement::Blocking),
             1 => Ok(ExecutionLaneRequirement::Compute),
             2 => Ok(ExecutionLaneRequirement::MainThread),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::ExecutionLane, other)),
         }
     }
 
@@ -200,7 +202,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let completion_state = match read_u32(&mut self.reader)? {
                     0 => None,
                     1 => Some(bray_ir::MirFrameStateId::new(read_u32(&mut self.reader)?)),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::FrameCompletionState, other)),
                 };
 
                 let capture_cleanup = match read_u32(&mut self.reader)? {
@@ -209,7 +211,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                         bray_ir::MirFrameStateId::new(read_u32(&mut self.reader)?),
                         bray_ir::MirFrameStateId::new(read_u32(&mut self.reader)?),
                     )),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::FrameCaptureCleanup, other)),
                 };
 
                 let state_count = self.count()?;
@@ -222,31 +224,82 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     states.push(MirFrameState::new(state, entry, self.frame_retention()?));
                 }
 
-                let mut entries = BTreeSet::new();
+                validate_frame_states(&states, completion_state, capture_cleanup)?;
 
-                if states.is_empty()
-                    || capture_cleanup.is_some_and(|(quiescence, destruction)| {
-                        quiescence == destruction
-                            || [quiescence, destruction]
-                                .into_iter()
-                                .any(|entry| !states.iter().any(|state| state.state() == entry))
-                    })
-                    || completion_state
-                        .is_some_and(|completion| !states.iter().any(|state| state.state() == completion))
-                    || states
-                        .iter()
-                        .enumerate()
-                        .any(|(ordinal, state)| u32::try_from(ordinal).ok() != Some(state.state().raw()))
-                    || states.iter().any(|state| !entries.insert(state.entry()))
-                {
-                    return Err(ExecutableTemplateDecodeError::Malformed);
-                }
+                let descriptor =
+                    MirFrameDescriptor::new(frame, abi_version, frame_abi, result_type, completion_state, states)
+                        .expect("read_count bounds the frame state count to u32, so every state fits its MIR identity");
 
-                MirFrameDescriptor::new(frame, abi_version, frame_abi, result_type, completion_state, states)
-                    .map(|descriptor| Some(descriptor.with_capture_cleanup(capture_cleanup)))
-                    .map_err(|_| ExecutableTemplateDecodeError::Malformed)
+                Ok(Some(descriptor.with_capture_cleanup(capture_cleanup)))
             }
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::FrameDescriptor, other)),
         }
     }
+}
+
+/// Checks that frame states are numbered by position, enter distinct blocks, and contain every referenced state.
+fn validate_frame_states(
+    states: &[MirFrameState],
+    completion_state: Option<bray_ir::MirFrameStateId>,
+    capture_cleanup: Option<(bray_ir::MirFrameStateId, bray_ir::MirFrameStateId)>,
+) -> Result<(), ExecutableTemplateDecodeError> {
+    if states.is_empty() {
+        return Err(malformed(InterfaceMalformedCause::Missing {
+            field: ExecutableTemplateField::FrameState.into(),
+        }));
+    }
+
+    let mut entries = BTreeSet::new();
+
+    for (ordinal, state) in (0_u32..).zip(states) {
+        if state.state().raw() != ordinal {
+            return Err(malformed(InterfaceMalformedCause::ValueMismatch {
+                field: ExecutableTemplateField::FrameState.into(),
+                expected: u64::from(ordinal),
+                actual: u64::from(state.state().raw()),
+            }));
+        }
+
+        if !entries.insert(state.entry()) {
+            return Err(malformed(InterfaceMalformedCause::Duplicate {
+                field: ExecutableTemplateField::FrameStateEntry.into(),
+                index: u64::from(state.entry().slot()),
+            }));
+        }
+    }
+
+    if let Some(completion) = completion_state {
+        require_frame_state(states, ExecutableTemplateField::FrameCompletionState, completion)?;
+    }
+
+    if let Some((quiescence, destruction)) = capture_cleanup {
+        require_frame_state(states, ExecutableTemplateField::FrameCaptureCleanup, quiescence)?;
+        require_frame_state(states, ExecutableTemplateField::FrameCaptureCleanup, destruction)?;
+
+        if quiescence == destruction {
+            return Err(malformed(InterfaceMalformedCause::Duplicate {
+                field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                index: u64::from(quiescence.raw()),
+            }));
+        }
+    }
+
+    Ok(())
+}
+
+// States are numbered by position, so a referenced state exists exactly when it is below the state count.
+fn require_frame_state(
+    states: &[MirFrameState],
+    field: ExecutableTemplateField,
+    state: bray_ir::MirFrameStateId,
+) -> Result<(), ExecutableTemplateDecodeError> {
+    if slot_index(state.raw()) >= states.len() {
+        return Err(malformed(InterfaceMalformedCause::InvalidReference {
+            field: field.into(),
+            index: u64::from(state.raw()),
+            available: states.len() as u64,
+        }));
+    }
+
+    Ok(())
 }

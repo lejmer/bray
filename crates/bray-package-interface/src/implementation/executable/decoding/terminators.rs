@@ -1,8 +1,8 @@
 use bray_ir::{MirCleanupEdge, MirCleanupPhase, MirEdge, MirPatternPredicate, MirSwitchCase, MirTerminatorKind};
 
-use crate::InterfaceSymbolResolver;
+use crate::{ExecutableTemplateField, InterfaceSymbolResolver};
 
-use super::super::support::{read_bool, read_u32};
+use super::super::support::{read_bool, read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
@@ -45,7 +45,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     0 => bray_ir::MirSuspensionKind::Awaited,
                     1 => bray_ir::MirSuspensionKind::Yield,
                     2 => bray_ir::MirSuspensionKind::TaskEvent,
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
+                    other => return Err(unknown_tag(ExecutableTemplateField::SuspensionKind, other)),
                 };
 
                 Ok(MirTerminatorKind::Suspend {
@@ -123,13 +123,13 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 completed: self.edge()?,
                 panicked: bray_ir::MirCallFailureEdge::new(self.block_id()?, self.place()?),
                 cancelled: bray_ir::MirCallFailureEdge::new(self.block_id()?, self.place()?),
-                completed_report: if read_bool(&mut self.reader)? {
+                completed_report: if read_bool(&mut self.reader, ExecutableTemplateField::CompletedReport)? {
                     Some(self.place()?)
                 } else {
                     None
                 },
             }),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::Terminator, other)),
         }
     }
 
@@ -145,7 +145,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirCleanupPhase::TaskCancellation),
             1 => Ok(MirCleanupPhase::LifecycleResolution),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::CleanupPhase, other)),
         }
     }
 
@@ -160,7 +160,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             6 => Ok(MirPatternPredicate::TupleShape(read_u32(&mut self.reader)?)),
             7 => Ok(MirPatternPredicate::ArrayShape(read_u32(&mut self.reader)?)),
             8 => Ok(MirPatternPredicate::OwnedTarget),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::PatternPredicate, other)),
         }
     }
 
@@ -180,18 +180,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     let ordinary = self.block_id()?;
                     let abandoned = self.block_id()?;
 
-                    let initial = match read_u32(&mut self.reader)? {
-                        0 => false,
-                        1 => true,
-                        _ => return Err(ExecutableTemplateDecodeError::Malformed),
-                    };
+                    let initial = read_bool(&mut self.reader, ExecutableTemplateField::CleanupInitialState)?;
 
                     entries.push(bray_ir::MirCleanupEntry::new(handoff, ordinary, abandoned, initial));
                 }
 
                 Ok(Some(bray_ir::MirCleanupContinuation::new(context, selector, entries)))
             }
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::CleanupContinuation, other)),
         }
     }
 }

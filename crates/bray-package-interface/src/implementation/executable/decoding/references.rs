@@ -9,11 +9,14 @@ use bray_symbols::{
     TraitApplicationId, TraitConstraintDispatch, TypeId,
 };
 
-use crate::InterfaceSymbolResolver;
 use crate::semantic::read_symbol_reference;
+use crate::{
+    ExecutableTemplateField, ImportedSemantics, InterfaceMalformedCause, InterfaceSemanticInternError,
+    InterfaceSymbolReference, InterfaceSymbolResolver, InterfaceValidationField,
+};
 
-use super::super::support::{TemplateTable, read_u32};
-use super::unit::{Decoder, ExecutableTemplateDecodeError, index};
+use super::super::support::{TemplateTable, malformed, read_u32, slot_index, unknown_tag, wire_error};
+use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 /// Reads semantic values written through the executable template encoder.
 impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, R> {
@@ -23,8 +26,8 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
         self.word()
     }
 
-    fn unknown_variant(&mut self, _tag: u32) -> Self::Error {
-        self.invalid()
+    fn unknown_variant(&mut self, tag: u32) -> Self::Error {
+        unknown_tag(ExecutableTemplateField::SemanticValue, tag)
     }
 
     fn word(&mut self) -> Result<u32, Self::Error> {
@@ -46,19 +49,22 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 
     fn text(&mut self) -> Result<Arc<str>, Self::Error> {
-        Err(self.invalid())
+        Err(unsupported(ExecutableTemplateField::TextValue))
     }
 
     fn bytes(&mut self) -> Result<Arc<[u8]>, Self::Error> {
-        Err(self.invalid())
+        Err(unsupported(ExecutableTemplateField::ByteValue))
     }
 
     fn allocate(&mut self, bytes: usize) -> Result<(), Self::Error> {
         Ok(self.semantic.charge_items::<u8>(bytes)?)
     }
 
+    // bray-symbols reports these value-domain failures without naming the value.
     fn invalid(&mut self) -> Self::Error {
-        ExecutableTemplateDecodeError::Malformed
+        malformed(InterfaceMalformedCause::InvalidValue {
+            field: ExecutableTemplateField::SemanticValue.into(),
+        })
     }
 
     fn ty(&mut self) -> Result<TypeId, Self::Error> {
@@ -82,17 +88,11 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 
     fn dependency_contract(&mut self) -> Result<DependencyContractTemplateId, Self::Error> {
-        let slot = self.slot(TemplateTable::DependencyContract)?;
-
-        self.semantics
-            .dependency_contracts()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::DependencyContract, ImportedSemantics::dependency_contracts)
     }
 
     fn callable_instance(&mut self) -> Result<CallableInstanceId, Self::Error> {
-        Err(self.invalid())
+        Err(unsupported(ExecutableTemplateField::CallableInstanceValue))
     }
 
     fn implementation_instance(&mut self) -> Result<ImplementationInstanceId, Self::Error> {
@@ -104,20 +104,22 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 
     fn symbol<S: SemanticSymbol>(&mut self) -> Result<S, Self::Error> {
-        S::try_from_symbol(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.symbol_as(S::try_from_symbol)
     }
 
     fn static_reference(&mut self) -> Result<StaticReferenceId, Self::Error> {
-        Err(self.invalid())
+        Err(unsupported(ExecutableTemplateField::StaticReferenceValue))
     }
 }
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn runtime_reference(&mut self) -> Result<MirRuntimeReference, ExecutableTemplateDecodeError> {
+        let raw = read_u32(&mut self.reader)?;
+
         let role = RuntimeAbiRole::ALL
-            .get(index(read_u32(&mut self.reader)?)?)
+            .get(slot_index(raw))
             .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
+            .ok_or_else(|| unknown_tag::<ExecutableTemplateDecodeError>(ExecutableTemplateField::RuntimeRole, raw))?;
 
         let version = self.runtime_version()?;
 
@@ -125,9 +127,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     pub(super) fn runtime_version(&mut self) -> Result<RuntimeAbiVersion, ExecutableTemplateDecodeError> {
-        let major = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let field = InterfaceValidationField::from(ExecutableTemplateField::RuntimeVersion);
 
-        let minor = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let major = self.reader.read_u16().map_err(|error| wire_error(field, error))?;
+
+        let minor = self.reader.read_u16().map_err(|error| wire_error(field, error))?;
 
         Ok(RuntimeAbiVersion::new(major, minor))
     }
@@ -143,93 +147,97 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         Ok(slots)
     }
 
+    /// Reads one interface slot of `table` and maps it into the graph selected for this template.
     pub(super) fn slot(&mut self, table: TemplateTable) -> Result<usize, ExecutableTemplateDecodeError> {
         let slot = read_u32(&mut self.reader)?;
 
         let slot = match self.slots {
-            Some(slots) => slots.slot(table, slot).ok_or(ExecutableTemplateDecodeError::Malformed)?,
+            Some(slots) => slots.slot(table, slot).ok_or_else(|| {
+                malformed::<ExecutableTemplateDecodeError>(InterfaceMalformedCause::UndeclaredReference {
+                    field: table.field().into(),
+                    index: u64::from(slot),
+                })
+            })?,
             None => slot,
         };
 
-        index(slot)
+        Ok(slot_index(slot))
+    }
+
+    /// Reads one interface slot of `table` and resolves it in the imported semantic graph.
+    pub(super) fn table_item<T: Copy>(
+        &mut self,
+        table: TemplateTable,
+        items: impl FnOnce(&ImportedSemantics) -> &[T],
+    ) -> Result<T, ExecutableTemplateDecodeError> {
+        let slot = self.slot(table)?;
+        let items = items(self.semantics);
+
+        items.get(slot).copied().ok_or_else(|| {
+            malformed(InterfaceMalformedCause::InvalidReference {
+                field: table.field().into(),
+                index: slot as u64,
+                available: items.len() as u64,
+            })
+        })
     }
 
     pub(super) fn ty(&mut self) -> Result<bray_symbols::TypeId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::Type)?;
-
-        self.semantics
-            .types()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::Type, ImportedSemantics::types)
     }
 
     pub(super) fn constant_value(&mut self) -> Result<bray_symbols::ConstantValueId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::ConstantValue)?;
-
-        self.semantics
-            .constant_values()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::ConstantValue, ImportedSemantics::constant_values)
     }
 
     pub(super) fn constant_term(&mut self) -> Result<bray_symbols::ConstantTermId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::ConstantTerm)?;
-
-        self.semantics
-            .constant_terms()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::ConstantTerm, ImportedSemantics::constant_terms)
     }
 
     pub(super) fn substitution(
         &mut self,
     ) -> Result<bray_symbols::GenericSubstitutionId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::Substitution)?;
-
-        self.semantics
-            .substitutions()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::Substitution, ImportedSemantics::substitutions)
     }
 
     fn trait_application(&mut self) -> Result<bray_symbols::TraitApplicationId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::TraitApplication)?;
-
-        self.semantics
-            .trait_applications()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(TemplateTable::TraitApplication, ImportedSemantics::trait_applications)
     }
 
     pub(super) fn implementation(
         &mut self,
     ) -> Result<bray_symbols::ImplementationInstanceId, ExecutableTemplateDecodeError> {
-        let slot = self.slot(TemplateTable::ImplementationInstance)?;
-
-        self.semantics
-            .implementation_instances()
-            .get(slot)
-            .copied()
-            .ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.table_item(
+            TemplateTable::ImplementationInstance,
+            ImportedSemantics::implementation_instances,
+        )
     }
 
-    pub(super) fn symbol(&mut self) -> Result<AnySymbolId, ExecutableTemplateDecodeError> {
+    fn resolved_symbol(&mut self) -> Result<(InterfaceSymbolReference, AnySymbolId), ExecutableTemplateDecodeError> {
         let reference = read_symbol_reference(&mut self.reader, &mut self.semantic)?;
 
-        self.symbols.resolve(&reference).ok_or(ExecutableTemplateDecodeError::Malformed)
+        match self.symbols.resolve(&reference) {
+            Some(symbol) => Ok((reference, symbol)),
+            None => Err(InterfaceSemanticInternError::UnresolvedSymbol(reference).into()),
+        }
+    }
+
+    /// Reads a symbol whose category `convert` accepts.
+    pub(super) fn symbol_as<T>(
+        &mut self,
+        convert: impl FnOnce(AnySymbolId) -> Option<T>,
+    ) -> Result<T, ExecutableTemplateDecodeError> {
+        let (reference, symbol) = self.resolved_symbol()?;
+
+        convert(symbol).ok_or_else(|| InterfaceSemanticInternError::InvalidSymbolKind(reference).into())
     }
 
     pub(super) fn exact_symbol<I: ExactSymbolId>(&mut self) -> Result<I, ExecutableTemplateDecodeError> {
-        I::try_from_any(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.symbol_as(I::try_from_any)
     }
 
     fn callable_definition(&mut self) -> Result<CallableDefinitionId, ExecutableTemplateDecodeError> {
-        CallableDefinitionId::try_new(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.symbol_as(CallableDefinitionId::try_new)
     }
 
     pub(super) fn callable_instance(&mut self) -> Result<CallableInstanceData, ExecutableTemplateDecodeError> {
@@ -245,14 +253,14 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn trait_dispatch(&mut self) -> Result<TraitConstraintDispatch, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => {
-                let owner = GenericOwnerId::try_new(self.symbol()?).ok_or(ExecutableTemplateDecodeError::Malformed)?;
+                let owner = self.symbol_as(GenericOwnerId::try_new)?;
 
                 let ordinal = SymbolOrdinal::new(read_u32(&mut self.reader)?);
 
                 Ok(TraitConstraintDispatch::new(owner, ordinal))
             }
             1 => Ok(TraitConstraintDispatch::trait_default(self.implementation_requirement()?)),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::TraitDispatch, other)),
         }
     }
 
@@ -260,7 +268,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let digest = self
             .reader
             .read_array::<32>()
-            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+            .map_err(|error| wire_error(ExecutableTemplateField::ProtectedFrame.into(), error))?;
 
         Ok(ProtectedAsyncFrameId::new(digest))
     }
@@ -276,4 +284,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn value_id(&mut self) -> Result<MirValueId, ExecutableTemplateDecodeError> {
         Ok(MirValueId::from_slot(self.unit, read_u32(&mut self.reader)?))
     }
+}
+
+fn unsupported(field: ExecutableTemplateField) -> ExecutableTemplateDecodeError {
+    malformed(InterfaceMalformedCause::Unsupported { field: field.into() })
 }

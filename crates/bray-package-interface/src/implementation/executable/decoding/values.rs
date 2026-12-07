@@ -1,9 +1,9 @@
 use bray_ir::{MirImmediateValue, MirOperand, MirPlace, MirProjection, MirProjectionKind};
 use bray_symbols::AnySymbolId;
 
-use crate::InterfaceSymbolResolver;
+use crate::{ExecutableTemplateField, InterfaceSymbolResolver};
 
-use super::super::support::read_u32;
+use super::super::support::{read_u32, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
@@ -15,7 +15,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             2 => Ok(MirOperand::Immediate { value: self.immediate()?, ty: self.ty()? }),
             3 => Ok(MirOperand::Copy(self.place()?)),
             4 => Ok(MirOperand::Move(self.place()?)),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::Operand, other)),
         }
     }
 
@@ -34,7 +34,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
             1 => self.operand().map(Some),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::OptionalOperand, other)),
         }
     }
 
@@ -59,13 +59,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         match read_u32(&mut self.reader)? {
             0 => Ok(MirProjectionKind::Dereference),
             1 => {
-                let symbol = self.symbol()?;
-
-                let field = match symbol {
-                    AnySymbolId::StructField(field) => bray_ir::MirFieldReference::Struct(field),
-                    AnySymbolId::UnionPayloadField(field) => bray_ir::MirFieldReference::UnionPayload(field),
-                    _ => return Err(ExecutableTemplateDecodeError::Malformed),
-                };
+                let field = self.symbol_as(|symbol| match symbol {
+                    AnySymbolId::StructField(field) => Some(bray_ir::MirFieldReference::Struct(field)),
+                    AnySymbolId::UnionPayloadField(field) => Some(bray_ir::MirFieldReference::UnionPayload(field)),
+                    _ => None,
+                })?;
 
                 Ok(MirProjectionKind::Field(field))
             }
@@ -88,7 +86,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 variant: self.exact_symbol()?,
                 ordinal: bray_symbols::SymbolOrdinal::new(read_u32(&mut self.reader)?),
             }),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::ProjectionKind, other)),
         }
     }
 
@@ -99,7 +97,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             2 => Ok(MirImmediateValue::Unit),
             3 => Ok(MirImmediateValue::NullableAbsent),
             4 => Ok(MirImmediateValue::EmptyPanicReport),
-            _ => Err(ExecutableTemplateDecodeError::Malformed),
+            other => Err(unknown_tag(ExecutableTemplateField::ImmediateValue, other)),
         }
     }
 }

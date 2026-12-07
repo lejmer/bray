@@ -302,6 +302,11 @@ pub(super) fn semantic_content_diagnostics(
     error: InterfaceSemanticInternError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
+    contextual_interface_diagnostic(semantic_content_diagnostic(error), input)
+}
+
+/// Builds the diagnostic for decoded semantic content without its dependency context.
+pub(super) fn semantic_content_diagnostic(error: InterfaceSemanticInternError) -> Diagnostic {
     let (kind, problem) = match error {
         InterfaceSemanticInternError::UnresolvedSymbol(reference) => (
             DiagnosticKind::InterfaceSemanticSymbolUnresolved,
@@ -321,11 +326,8 @@ pub(super) fn semantic_content_diagnostics(
         ),
     };
 
-    contextual_interface_diagnostic(
-        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-            .with_arg(DiagnosticArg::interface_semantic_problem(problem)),
-        input,
-    )
+    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        .with_arg(DiagnosticArg::interface_semantic_problem(problem))
 }
 
 #[cfg(test)]
