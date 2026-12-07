@@ -1,0 +1,337 @@
+use std::sync::Arc;
+
+use bray_bound_tree::{PatternProjection, SelectedConversion};
+use bray_symbols::{BorrowKind, TypeId};
+
+use super::construction::{MirAggregate, MirConstruction};
+use super::host::MirHostOperation;
+use super::intrinsic::{MirMemoryOperation, MirTextOperation};
+use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
+use super::task::{MirAsyncOperation, MirFrameInitializer};
+use crate::{
+    MirAnonymousCallableReference, MirCall, MirCallableReference, MirCleanupPhase, MirNullableQuery, MirOperand,
+    MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
+};
+
+/// The checked semantic role of one store operation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MirStoreKind {
+    /// Initialize storage that does not currently contain a live value.
+    Initialize,
+    /// Assign to storage using the checked replacement semantics.
+    Assign,
+}
+
+/// The checked source of one panic report.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum MirPanicCause {
+    /// An explicit `panic` message.
+    Message(MirOperand),
+    /// A failed assertion with an optional evaluated message.
+    Assertion(Option<MirOperand>),
+    /// An explicit test failure with its evaluated message.
+    ExplicitTestFailure(MirOperand),
+    /// A requested allocation layout cannot fit the target's address size.
+    MemoryLayoutSizeOverflow,
+    /// A requested allocation layout requires unsupported alignment.
+    MemoryLayoutUnsupportedAlignment,
+}
+
+/// Local cleanup obligations secured by one outgoing reservation.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum MirOutgoingOwner {
+    /// Concrete backing selected by an evaluated asynchronous callable value.
+    FrameFactory(MirOperand),
+    /// The selected lifecycle actions of a concrete value.
+    Value(TypeId),
+    /// One concrete invocation, independent of represented child obligations.
+    Invocation {
+        /// Complete checked direct selection, including trait dispatch and witnesses.
+        selection: crate::MirCallableSelection,
+        /// Immediate result or inactive asynchronous frame.
+        result: bray_bound_tree::BoundCallResult,
+    },
+}
+
+/// One explicit MIR operation.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum MirOperationKind {
+    /// Move the completed incoming outcome's owned report after an inlined call returns.
+    TakeIncomingReport {
+        /// Caller-owned destination for the report; the incoming context becomes empty.
+        destination: MirPlace,
+        /// Explicit normal return report, published only when it owns resources.
+        normal_report: Option<MirOperand>,
+    },
+    /// Attach an owned incident report to a retained report in place.
+    SuppressReport {
+        /// Retained report that receives the incident; it may be empty.
+        report: MirPlace,
+        /// Disjoint incident report; it becomes empty.
+        incident: MirPlace,
+        /// Selected private report-suppression ABI role.
+        runtime: MirRuntimeReference,
+    },
+    /// Create a capture-free anonymous callable value for an independently lowered unit.
+    AnonymousCallable(MirAnonymousCallableReference),
+    /// Materialize the address of one declared callable instance.
+    DeclaredCallable(MirCallableReference),
+    /// Assign an operand into storage.
+    Store {
+        /// Checked initialization or assignment behavior.
+        kind: MirStoreKind,
+        /// Destination storage place.
+        destination: MirPlace,
+        /// Value being stored.
+        value: MirOperand,
+    },
+    /// Borrow a storage place.
+    Borrow {
+        /// Checked borrow category.
+        kind: BorrowKind,
+        /// Borrowed place.
+        place: MirPlace,
+    },
+    /// Erase a checked concrete borrow while retaining its selected implementation table.
+    TraitView {
+        /// Borrow of the concrete storage, with its original authority.
+        operand: MirOperand,
+        /// Trait methods followed by parameter providers, with excluded slots left empty.
+        entries: Arc<[Option<crate::MirTraitViewEntry>]>,
+    },
+    /// Resolve a checked view member to an indirect callable and its erased receiver.
+    TraitViewMethod {
+        /// Shared or mutable borrowed view retaining the implementation table.
+        operand: MirOperand,
+        /// Declaration-order slot of the selected trait member.
+        slot: bray_symbols::SymbolOrdinal,
+    },
+    /// Apply a typed unary operator.
+    Unary {
+        /// Selected operator.
+        operator: MirUnaryOperator,
+        /// Input value.
+        operand: MirOperand,
+    },
+    /// Apply a typed binary operator.
+    Binary {
+        /// Selected operator.
+        operator: MirBinaryOperator,
+        /// Left input.
+        left: MirOperand,
+        /// Right input.
+        right: MirOperand,
+    },
+    /// Construct a tuple, fixed-array, or range value.
+    Aggregate(MirAggregate),
+    /// Construct a declared or compiler-known value.
+    Construct(MirConstruction),
+    /// Apply a checked semantic conversion.
+    Convert {
+        /// Input value.
+        operand: MirOperand,
+        /// Exact checked conversion plan.
+        conversion: SelectedConversion,
+    },
+    /// Apply an explicit numeric conversion policy.
+    NumericConversion {
+        /// Selected conversion policy.
+        kind: MirNumericConversionKind,
+        /// Input value.
+        operand: MirOperand,
+    },
+    /// Test one nullable value's state without exposing its payload.
+    NullableQuery(MirNullableQuery),
+    /// Project one nested subject using an exact checked pattern step.
+    PatternProjection {
+        /// Parent pattern subject.
+        subject: MirOperand,
+        /// Exact checked structural projection.
+        projection: PatternProjection,
+        /// Checked ownership operation used to obtain the projected value.
+        operation: bray_bound_tree::PatternOperation,
+    },
+    /// Invoke an exact callable target.
+    Call(MirCall),
+    /// Perform one checked compiler-provided memory operation.
+    ///
+    /// The separate payload keeps assembly descriptors out of ordinary operation slots.
+    Memory(Box<MirMemoryOperation>),
+    /// Perform one compiler-provided UTF-8 text operation.
+    Text(MirTextOperation),
+    /// Create an owned panic report from one checked failure cause.
+    PanicReport(MirPanicCause),
+    /// Admit this owner's local outgoing records before ownership commits.
+    AdmitOutgoing {
+        /// Owner whose selected local actions determine the requirement.
+        owner: MirOutgoingOwner,
+        /// Runtime admission boundary.
+        runtime: MirRuntimeReference,
+    },
+    /// Discharge a consumed owner's credits without reclaiming transferred reports.
+    DischargeOutgoing {
+        /// Owner whose local credits are no longer live.
+        owner: MirOutgoingOwner,
+        /// Runtime discharge boundary.
+        runtime: MirRuntimeReference,
+    },
+    /// Resolve child runs without finalizing or destroying the retained incident payload.
+    Quiesce {
+        /// Owner whose current child graph is resolved.
+        place: MirPlace,
+        /// Enclosing collection, or a collection owned by this call boundary.
+        collection: Option<Box<crate::MirCleanupCollection>>,
+    },
+    /// Resolves buffer contents while retaining the live buffer's local allowance.
+    ReleaseBuffer {
+        /// Borrowed buffer whose contents and allocation are released.
+        place: MirPlace,
+        /// Enclosing outcome collection, or one owned by this boundary.
+        collection: Option<Box<crate::MirCleanupCollection>>,
+    },
+    /// Destroy a storage place after its value is no longer live.
+    Destroy {
+        /// Storage whose initialized remainder is destroyed.
+        place: MirPlace,
+        /// Enclosing collection, or a collection owned by this call boundary.
+        collection: Option<Box<crate::MirCleanupCollection>>,
+        /// Whether inherited graceful cleanup has been abandoned. None selects ordinary cleanup.
+        /// This applies only to the implicit represented tail, not explicit operations or locals.
+        abandoned: Option<MirOperand>,
+    },
+    /// Perform one checked cleanup phase for a storage place.
+    Cleanup {
+        /// Exact cleanup phase selected by checking.
+        phase: MirCleanupPhase,
+        /// Storage whose checked cleanup obligation is executed.
+        place: MirPlace,
+        /// Enclosing collection, or a collection owned by this call boundary.
+        collection: Option<Box<crate::MirCleanupCollection>>,
+    },
+    /// Perform a protected-frame or task operation.
+    Async(MirAsyncOperation),
+    /// Perform a compiler-generated executable-host operation.
+    Host(MirHostOperation),
+}
+
+/// One committed operation and its optional result value.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct MirOperationCommit {
+    operation: MirOperationId,
+    result: Option<MirValueId>,
+}
+
+impl MirOperationCommit {
+    pub(crate) const fn new(operation: MirOperationId, result: Option<MirValueId>) -> Self {
+        Self { operation, result }
+    }
+
+    /// Returns the committed operation ID.
+    pub const fn operation(self) -> MirOperationId {
+        self.operation
+    }
+
+    /// Returns the value produced by the operation, when any.
+    pub const fn result(self) -> Option<MirValueId> {
+        self.result
+    }
+}
+
+/// One operation stored in a MIR unit.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MirOperation {
+    source: MirSourceAnchor,
+    pub(crate) kind: MirOperationKind,
+    result: Option<MirValueId>,
+}
+
+impl MirOperation {
+    pub(crate) const fn new(source: MirSourceAnchor, kind: MirOperationKind, result: Option<MirValueId>) -> Self {
+        Self { source, kind, result }
+    }
+
+    /// Returns the operation's source provenance.
+    pub const fn source(&self) -> &MirSourceAnchor {
+        &self.source
+    }
+
+    /// Returns the explicit operation payload.
+    pub const fn kind(&self) -> &MirOperationKind {
+        &self.kind
+    }
+
+    /// Returns the value produced by the operation, when any.
+    pub const fn result(&self) -> Option<MirValueId> {
+        self.result
+    }
+}
+
+impl MirOperationKind {
+    /// Returns the input retained by the caller until a task admission succeeds.
+    /// Rejection leaves that owner available to the checked failure cleanup edge.
+    pub fn input_preserved_on_rejection(&self) -> Option<&MirOperand> {
+        match self {
+            Self::Async(MirAsyncOperation::StartTask { value, .. }) => Some(value),
+            Self::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::TaskObservation { task, .. },
+                ..
+            }) => Some(task),
+            _ => None,
+        }
+    }
+
+    /// Whether this operation introduces an owning cleanup boundary, including retained incident destruction.
+    pub fn owns_cleanup_collection(&self) -> bool {
+        match self {
+            Self::Async(MirAsyncOperation::TransferCleanupIncident { .. }) => true,
+            Self::Quiesce { collection, .. }
+            | Self::ReleaseBuffer { collection, .. }
+            | Self::Destroy { collection, .. }
+            | Self::Cleanup { collection, .. } => collection.is_none(),
+            _ => false,
+        }
+    }
+
+    /// Returns the enclosing collection borrowed by structural cleanup.
+    pub fn cleanup_collection(&self) -> Option<&crate::MirCleanupCollection> {
+        match self {
+            Self::Quiesce { collection, .. }
+            | Self::ReleaseBuffer { collection, .. }
+            | Self::Destroy { collection, .. }
+            | Self::Cleanup { collection, .. } => collection.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn cleanup_collection_slot(&mut self) -> Option<&mut Option<Box<crate::MirCleanupCollection>>> {
+        match self {
+            Self::Quiesce { collection, .. }
+            | Self::ReleaseBuffer { collection, .. }
+            | Self::Destroy { collection, .. }
+            | Self::Cleanup { collection, .. } => Some(collection),
+            _ => None,
+        }
+    }
+
+    /// Makes a structural cleanup operation borrow an existing collection.
+    /// Returns false for source invocations and other operations whose failures need collection.
+    pub fn borrow_cleanup_collection(&mut self, collection: &crate::MirCleanupCollection) -> bool {
+        let Some(slot) = self.cleanup_collection_slot() else {
+            return false;
+        };
+
+        // The operation retains the caller's immutable storage paths.
+        *slot = Some(Box::new(collection.clone()));
+
+        true
+    }
+
+    /// Returns whether specialization must supply a local outgoing-record requirement.
+    pub fn requires_outgoing_capacity(&self) -> bool {
+        match self {
+            Self::AdmitOutgoing { .. } | Self::DischargeOutgoing { .. } => true,
+            Self::Call(call) => call.is_cleanup(),
+            _ => false,
+        }
+    }
+}
