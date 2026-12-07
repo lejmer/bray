@@ -344,7 +344,7 @@ fn qualified_name(modules: &[String], name: &str) -> String {
     modules.iter().map(String::as_str).chain([name]).collect::<Vec<_>>().join("::")
 }
 
-fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
+pub(super) fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
     attributes
         .iter()
         .filter(|attribute| attribute.path().is_ident("cfg"))

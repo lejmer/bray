@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 
-use super::workspace::{RustWorkspace, is_fixture_anchor, require_unique_names};
+use super::workspace::{RustWorkspace, SourceAnchor, is_fixture_anchor, require_unique_names};
 
 const REQUIRED_CONTRACTS: &[&str] = &[
     "requested-artifact-only generation",
@@ -92,12 +92,6 @@ struct ClosedCategory {
     production: SourceAnchor,
 }
 
-#[derive(Deserialize)]
-struct SourceAnchor {
-    path: String,
-    symbol: String,
-}
-
 pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("codegen-coverage.json")?;
 
@@ -135,7 +129,7 @@ fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_n
     }
 
     for row in rows {
-        require_source_anchor(&row.production, workspace, &row.name)?;
+        workspace.items().require(&row.production, "code generation", &row.name)?;
     }
 
     Ok(())
@@ -192,7 +186,7 @@ fn require_executable_contracts(rows: &[ContractRow], workspace: &RustWorkspace)
             return Err(format!("code generation coverage fixture repeats {}", row.name));
         }
 
-        require_source_anchor(&row.production, workspace, &row.name)?;
+        workspace.items().require(&row.production, "code generation", &row.name)?;
 
         if !is_fixture_anchor(&row.test) || !tests.contains(row.test.as_str()) {
             return Err(format!(
@@ -232,32 +226,10 @@ fn require_closed_categories(categories: &[ClosedCategory], workspace: &RustWork
             return Err(format!("code generation coverage fixture repeats a {} variant", category.name));
         }
 
-        require_source_anchor(&category.production, workspace, &category.name)?;
+        workspace.items().require(&category.production, "code generation", &category.name)?;
     }
 
     Ok(())
-}
-
-fn require_source_anchor(anchor: &SourceAnchor, workspace: &RustWorkspace, row_name: &str) -> Result<(), String> {
-    if !is_fixture_anchor(&anchor.path) || !is_fixture_anchor(&anchor.symbol) {
-        return Err(format!("invalid code generation production anchor for {row_name}"));
-    }
-
-    let Some(contents) = workspace.files().get(&anchor.path) else {
-        return Err(format!(
-            "missing code generation production file for {row_name}: {}",
-            anchor.path
-        ));
-    };
-
-    if contents.contains(&anchor.symbol) {
-        Ok(())
-    } else {
-        Err(format!(
-            "missing code generation production symbol for {row_name}: {} in {}",
-            anchor.symbol, anchor.path
-        ))
-    }
 }
 
 fn require_backend_neutral_boundaries(workspace: &RustWorkspace) -> Result<(), String> {

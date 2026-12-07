@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::workspace::{RustWorkspace, require_executable_source_contracts, require_ordered_names};
+use super::workspace::{RustWorkspace, SourceAnchor, require_executable_source_contracts, require_ordered_names};
 
 const REQUIRED_CONTRACTS: &[&str] = &[
     "typed plan validation",
@@ -32,7 +32,7 @@ struct CoverageFixture {
 #[derive(Deserialize)]
 struct CoverageRow {
     name: String,
-    production: String,
+    production: SourceAnchor,
     test: String,
 }
 
@@ -53,7 +53,7 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 fn require_executable_rows(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_source_contracts(
         rows.iter()
-            .map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
+            .map(|row| (row.name.as_str(), &row.production, row.test.as_str())),
         workspace,
         "linker",
     )

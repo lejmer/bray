@@ -8,7 +8,7 @@ use bray_symbols::{PackageIdentity, ProductKind};
 use bray_target::{TargetOperationSupport, TargetProfile, TargetProperties};
 use serde::Deserialize;
 
-use super::workspace::{RustWorkspace, is_fixture_anchor, require_unique_names};
+use super::workspace::{RustWorkspace, SourceAnchor, is_fixture_anchor, require_unique_names};
 
 const REQUIRED_CONTRACTS: &[&str] = &[
     "closed hook inventory",
@@ -70,12 +70,6 @@ struct ContractRow {
     test: String,
 }
 
-#[derive(Deserialize)]
-struct SourceAnchor {
-    path: String,
-    symbol: String,
-}
-
 pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("memory-operations.json")?;
 
@@ -97,10 +91,9 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     }
 
     for operation in &fixture.operations {
-        require_source_anchor(&operation.checker, workspace, &operation.name, "checker")?;
-        require_source_anchor(&operation.lowering, workspace, &operation.name, "lowering")?;
-
-        require_source_anchor(&operation.codegen, workspace, &operation.name, "code generation")?;
+        workspace.items().require(&operation.checker, "memory checker", &operation.name)?;
+        workspace.items().require(&operation.lowering, "memory lowering", &operation.name)?;
+        workspace.items().require(&operation.codegen, "memory code generation", &operation.name)?;
     }
 
     require_unique_names(
@@ -204,28 +197,4 @@ fn fixture_reports(
                 && (span.end().bytes() as usize) > start
         })
     }))
-}
-
-fn require_source_anchor(
-    anchor: &SourceAnchor,
-    workspace: &RustWorkspace,
-    operation: &str,
-    phase: &str,
-) -> Result<(), String> {
-    if !is_fixture_anchor(&anchor.path) || !is_fixture_anchor(&anchor.symbol) {
-        return Err(format!("invalid {phase} anchor for {operation}"));
-    }
-
-    let Some(contents) = workspace.files().get(&anchor.path) else {
-        return Err(format!("missing {phase} source for {operation}: {}", anchor.path));
-    };
-
-    if contents.contains(&anchor.symbol) {
-        Ok(())
-    } else {
-        Err(format!(
-            "missing {phase} implementation for {operation}: {} in {}",
-            anchor.symbol, anchor.path
-        ))
-    }
 }

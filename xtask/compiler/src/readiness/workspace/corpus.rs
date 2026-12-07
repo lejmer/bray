@@ -5,12 +5,14 @@ use serde::de::DeserializeOwned;
 use syn::visit::Visit;
 
 use super::super::dependencies::{CargoMetadata, PackageDependencies};
+use super::anchor::{SourceAnchor, SourceItems};
 use super::source::{RustTest, SourceCollector, collect_parser_sources, source_module_path};
 use xtask::workspace::collect_rust_files;
 
 pub(in crate::readiness) struct RustWorkspace {
     root: PathBuf,
     files: BTreeMap<String, String>,
+    items: SourceItems,
     tests: Vec<RustTest>,
     parser_functions: Vec<String>,
     parser_test_start: usize,
@@ -32,6 +34,7 @@ impl RustWorkspace {
         paths.sort();
 
         let mut files = BTreeMap::new();
+        let mut items = SourceItems::default();
         let mut tests = Vec::new();
         let mut parser_functions = Vec::new();
         let mut parser_sources = BTreeMap::new();
@@ -60,6 +63,8 @@ impl RustWorkspace {
                     .extend(item.variants.iter().map(|variant| variant.ident.to_string()));
             }
 
+            items.insert(relative.clone(), &file);
+
             if relative.starts_with("crates/bray-parser/") {
                 parser_sources.insert(relative.clone(), file);
             } else {
@@ -85,6 +90,7 @@ impl RustWorkspace {
         Ok(Self {
             root,
             files,
+            items,
             tests,
             parser_functions,
             parser_test_start,
@@ -95,6 +101,10 @@ impl RustWorkspace {
 
     pub(in crate::readiness) fn files(&self) -> &BTreeMap<String, String> {
         &self.files
+    }
+
+    pub(in crate::readiness) fn items(&self) -> &SourceItems {
+        &self.items
     }
 
     pub(in crate::readiness) fn tests(&self) -> &[RustTest] {
@@ -127,10 +137,6 @@ impl RustWorkspace {
             .get(name)
             .map(Vec::as_slice)
             .ok_or_else(|| format!("could not find enum {name} in the Rust workspace"))
-    }
-
-    pub(in crate::readiness) fn contains_source(&self, anchor: &str) -> bool {
-        self.files.values().any(|contents| contents.contains(anchor))
     }
 
     pub(in crate::readiness) fn read_fixture<T: DeserializeOwned>(&self, name: &str) -> Result<T, String> {
@@ -198,7 +204,7 @@ pub(in crate::readiness) fn require_unique_names<'name>(
 }
 
 pub(in crate::readiness) fn require_executable_source_contracts<'row>(
-    rows: impl IntoIterator<Item = (&'row str, &'row str, &'row str)>,
+    rows: impl IntoIterator<Item = (&'row str, &'row SourceAnchor, &'row str)>,
     workspace: &RustWorkspace,
     category: &str,
 ) -> Result<(), String> {
@@ -210,9 +216,7 @@ pub(in crate::readiness) fn require_executable_source_contracts<'row>(
             return Err(format!("{category} coverage fixture repeats {name}"));
         }
 
-        if !is_fixture_anchor(production) || !workspace.contains_source(production) {
-            return Err(format!("missing {category} production anchor for {name}: {production}"));
-        }
+        workspace.items.require(production, category, name)?;
 
         if !is_fixture_anchor(test) || !tests.contains(test) {
             return Err(format!("missing executable {category} test for {name}: {test}"));
