@@ -1,0 +1,297 @@
+
+use bray_bound_tree::BoundOperator;
+
+use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
+use super::super::order::{Comparison, Limits};
+use super::model::{Graph, Literal, Node, UNKNOWN};
+
+impl Graph {
+    /// Passes truth between a condition and its parts in both directions.
+    pub(super) fn update(&mut self, id: usize) {
+        let node = Literal { node: id, holds: true };
+
+        match &self.nodes.keys()[id] {
+            Node::True | Node::Unknown | Node::Value(_) => {}
+            Node::Equal(values, part) => {
+                let (values, part) = (values.clone(), *part);
+
+                if let Some(part) = part {
+                    match (self.truth[id], self.value(part)) {
+                        (_, Some(value)) => self.establish(if value {
+                            node
+                        } else {
+                            !node
+                        }),
+                        (Some(value), None) => self.establish(if value {
+                            part
+                        } else {
+                            !part
+                        }),
+                        (None, None) => {}
+                    }
+                }
+
+                if self.truth[id] == Some(true) {
+                    self.replace(&values);
+                }
+            }
+            Node::Comparison(_) => self.compared = false,
+            Node::Variant(variant, value) => {
+                let others = self
+                    .nodes
+                    .keys()
+                    .iter()
+                    .enumerate()
+                    .filter(
+                        |(_, node)| matches!(node, Node::Variant(other, others) if other != variant && others == value),
+                    )
+                    .map(|(id, _)| id)
+                    .collect::<Vec<_>>();
+
+                if others.iter().any(|other| self.truth[*other] == Some(true)) {
+                    self.establish(!node);
+                }
+
+                if self.truth[id] == Some(true) {
+                    for other in others {
+                        self.establish(Literal { node: other, holds: false });
+                    }
+                }
+            }
+            Node::Trusted(_, part) => {
+                if self.truth[id] == Some(true) && !self.assumed {
+                    self.establish(*part);
+                }
+            }
+            Node::Entry(_, part) => match self.value(*part) {
+                Some(value) if !self.assumed => self.establish(if value {
+                    node
+                } else {
+                    !node
+                }),
+                _ => {}
+            },
+            Node::Same([left, right]) => {
+                let (left, right) = (*left, *right);
+
+                match (self.truth[id], self.value(left), self.value(right)) {
+                    (_, Some(left), Some(right)) => self.establish(if left == right {
+                        node
+                    } else {
+                        !node
+                    }),
+                    (Some(same), Some(left), None) => self.establish(if same == left {
+                        right
+                    } else {
+                        !right
+                    }),
+                    (Some(same), None, Some(right)) => self.establish(if same == right {
+                        left
+                    } else {
+                        !left
+                    }),
+                    _ => {}
+                }
+            }
+            Node::All(parts) => {
+                if parts.iter().any(|part| self.value(*part) == Some(false)) {
+                    return self.establish(!node);
+                }
+
+                let mut open = parts
+                    .iter()
+                    .copied()
+                    .filter(|part| self.value(*part).is_none())
+                    .collect::<Vec<_>>();
+
+                open.dedup();
+
+                match (self.truth[id], open.as_slice()) {
+                    (_, []) => self.establish(node),
+                    (Some(true), _) => {
+                        for part in open {
+                            self.establish(part);
+                        }
+                    }
+                    (Some(false), [last]) => self.establish(!*last),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// Adds everything that follows, until nothing new follows.
+    pub(super) fn conclude(&mut self) {
+        loop {
+            while let Some(id) = self.trail.get(self.next).copied() {
+                if self.contradiction {
+                    return;
+                }
+
+                self.next += 1;
+                self.update(id);
+
+                for index in 0..self.parents[id].len() {
+                    self.update(self.parents[id][index]);
+                }
+            }
+
+            if self.contradiction {
+                return;
+            }
+
+            if let Some(condition) = self.outdated.pop() {
+                self.rewrite(condition);
+            } else if self.compared {
+                return;
+            } else {
+                self.compare_all();
+            }
+        }
+    }
+
+    fn comparisons(&self) -> impl Iterator<Item = (usize, &Comparison)> {
+        self.nodes.keys().iter().enumerate().filter_map(|(id, node)| match node {
+            Node::Comparison(comparison) => Some((id, comparison)),
+            _ => None,
+        })
+    }
+
+    pub(super) fn limits(&self) -> Option<Limits> {
+        self.terms.limits(
+            self.comparisons()
+                .filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))),
+        )
+    }
+
+    /// Decides comparisons from the known ones, and finds the arguments that equal each other.
+    fn compare_all(&mut self) {
+        self.compared = true;
+
+        if self.comparisons().next().is_none() {
+            return;
+        }
+
+        let Some(mut limits) = self.limits() else {
+            self.contradiction = true;
+
+            return;
+        };
+
+        let decided = self
+            .comparisons()
+            .filter(|(id, _)| self.truth[*id].is_none())
+            .filter_map(|(id, comparison)| Some(Literal { node: id, holds: limits.truth(comparison)? }))
+            .collect::<Vec<_>>();
+
+        let mut equal = Vec::new();
+
+        for (index, (left, term)) in self.arguments.keys().iter().enumerate() {
+            for (right, other) in &self.arguments.keys()[..index] {
+                if left != right && limits.equal(term, other) {
+                    equal.push([left.clone(), right.clone()]);
+                }
+            }
+        }
+
+        for literal in decided {
+            self.establish(literal);
+        }
+
+        for values in equal {
+            self.replace(&values);
+        }
+    }
+
+    /// Lets the simpler of two equal values stand for both.
+    fn replace(&mut self, values: &[ExecutionCondition; 2]) {
+        let [left, right] = values.each_ref().map(|value| {
+            let mut value = value;
+
+            while let Some(simpler) = self.replacements.get(value) {
+                value = simpler;
+            }
+
+            value.clone()
+        });
+
+        let (simpler, value) = match left.depth().cmp(&right.depth()).then_with(|| left.cmp(&right)) {
+            std::cmp::Ordering::Less => (left, right),
+            std::cmp::Ordering::Greater => (right, left),
+            std::cmp::Ordering::Equal => return,
+        };
+
+        self.outdated.extend(self.uses.get(&value).into_iter().flatten());
+        self.replacements.insert(value.clone(), simpler);
+        self.replaced.push(value);
+    }
+
+    /// Connects a condition with the one that has the simplest equal values.
+    fn rewrite(&mut self, index: usize) {
+        let condition = &self.conditions.keys()[index];
+
+        // The parts of a formula are conditions of their own.
+        if matches!(
+            condition.kind(),
+            K::Operation(
+                BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr,
+                _
+            )
+        ) {
+            return;
+        }
+
+        let rewritten = self.rewritten(condition);
+
+        // Calls with equal arguments have equal results.
+        let calls = condition
+            .observations()
+            .filter(|call| is_same_call(call, call))
+            .filter_map(|call| {
+                let rewritten = call.map_children(|argument| argument.with_equalities(&self.replacements));
+
+                (rewritten != *call).then(|| ExecutionCondition::value_alias(call.clone(), rewritten))
+            })
+            .collect::<Vec<_>>();
+
+        for same in calls {
+            let same = self.literal(&same);
+
+            self.establish(same);
+        }
+
+        let (literal, rewritten) = (self.literals[index], self.literal(&rewritten));
+
+        if literal == rewritten || [literal, rewritten].contains(&UNKNOWN) {
+            return;
+        }
+
+        let same = match self.value(literal) {
+            Some(holds) => {
+                if holds {
+                    rewritten
+                } else {
+                    !rewritten
+                }
+            }
+            None => self.add(Node::Same([literal, rewritten])),
+        };
+
+        self.establish(same);
+    }
+}
+
+
+/// Whether two calls or operations differ at most in their operands.
+pub(super) fn is_same_call(left: &ExecutionCondition, right: &ExecutionCondition) -> bool {
+    match (left.kind(), right.kind()) {
+        (K::Predicate(left, ..), K::Predicate(right, ..)) => left == right,
+        (K::Call(left, ..), K::Call(right, ..)) => left == right,
+        (K::Operation(left, _), K::Operation(right, _)) => {
+            left == right
+                && super::super::types::is_arithmetic(*left)
+                && !matches!(left, BoundOperator::Add | BoundOperator::Subtract)
+        }
+        _ => false,
+    }
+}
