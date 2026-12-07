@@ -4,7 +4,8 @@ use bray_bound_tree::{CheckedExpressionSemantics, CheckedMemoryOperations, Stora
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::ExecutionProperty;
 
-use super::super::model::AnalysisExitKind;
+use super::super::model::{AnalysisExitKind, ControlFlowGraph};
+use super::super::reachability::ReachabilityResult;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 /// Body-local unwind behavior with the selected dependencies that can still unwind.
@@ -66,7 +67,6 @@ impl UnwindCall {
 
 /// Infers abnormal completion from checked operations before ownership-flow analysis.
 /// Termination is deliberately independent: a loop may run forever without unwinding.
-// rust-style: allow(function-too-large, reason = "one reachable graph walk shares edge reachability while collecting direct failure, call, cleanup, and cancellation behavior")
 pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     prepared: &crate::PreparedBodyAnalysis,
@@ -88,29 +88,7 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         return CheckerOutcome::Cancelled;
     };
 
-    let mut may_unwind = false;
-    let mut cancellation = bray_symbols::CurrentRunCancellation::NotEntered;
-
-    for exit in graph.exits().iter().filter(|exit| reachable.is_block_reachable(exit.block())) {
-        match exit.kind() {
-            AnalysisExitKind::Cancellation | AnalysisExitKind::Recovery => {
-                may_unwind = true;
-                cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
-            }
-            AnalysisExitKind::Panic => may_unwind = true,
-            _ => {}
-        }
-    }
-
-    // Suspension can cancel its current run even when no child body does.
-    // Its failure edge is excluded above to separate local and callee unwind.
-    if graph.edges().iter().any(|edge| {
-        edge.kind() == super::super::model::AnalysisEdgeKind::RunCancellation
-            && reachable.is_block_reachable(edge.source())
-    }) {
-        may_unwind = true;
-        cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
-    }
+    let (mut may_unwind, mut cancellation) = local_exit_behavior(graph, &reachable);
 
     let mut dependencies = Vec::new();
     let mut admissions = Vec::new();
@@ -243,6 +221,73 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         }
     }
 
+    may_unwind |= !check_invocation_attempts(request, graph, &reachable, expressions, storage, &mut dependencies);
+
+    match check_storage_disposal(request, storage, &mut dependencies, &mut diagnostics) {
+        Ok(true) => {}
+        Ok(false) => {
+            may_unwind = true;
+            cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+        }
+        Err(error) => return CheckerOutcome::from_query_error(error),
+    }
+
+    CheckerOutcome::complete(
+        UnwindCandidate {
+            behavior: UnwindBehavior::new(may_unwind, cancellation),
+            entry_conditions,
+            calls,
+            dependencies: dependencies.into_iter().map(|dependency| dependency.target).collect(),
+            admissions: admissions.into_iter().map(|dependency| dependency.target).collect(),
+        },
+        diagnostics,
+    )
+}
+
+/// Local unwinding and run cancellation that the reachable exits and suspensions establish.
+fn local_exit_behavior(
+    graph: &ControlFlowGraph,
+    reachable: &ReachabilityResult,
+) -> (bool, bray_symbols::CurrentRunCancellation) {
+    let mut may_unwind = false;
+    let mut cancellation = bray_symbols::CurrentRunCancellation::NotEntered;
+
+    for exit in graph.exits().iter().filter(|exit| reachable.is_block_reachable(exit.block())) {
+        match exit.kind() {
+            AnalysisExitKind::Cancellation | AnalysisExitKind::Recovery => {
+                may_unwind = true;
+                cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+            }
+            AnalysisExitKind::Panic => may_unwind = true,
+            _ => {}
+        }
+    }
+
+    // Suspension can cancel its current run even when no child body does.
+    // Its failure edge is excluded from reachability to separate local and callee unwind.
+    if graph.edges().iter().any(|edge| {
+        edge.kind() == super::super::model::AnalysisEdgeKind::RunCancellation
+            && reachable.is_block_reachable(edge.source())
+    }) {
+        may_unwind = true;
+        cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
+    }
+
+    (may_unwind, cancellation)
+}
+
+/// Checks the reachable attempts of call inputs and implicit invocations, which have no source
+/// expression of their own. Returns whether every call input attempt is locally non-unwinding.
+fn check_invocation_attempts<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    graph: &ControlFlowGraph,
+    reachable: &ReachabilityResult,
+    expressions: &CheckedExpressionSemantics,
+    storage: &StoragePlan,
+    dependencies: &mut Vec<crate::ExecutionDependency>,
+) -> bool {
+    let mut valid = true;
+
     for operation in graph
         .blocks()
         .iter()
@@ -255,13 +300,13 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
             phase: super::super::model::AnalysisCallPhase::Attempt,
         } = operation.kind()
         {
-            may_unwind |= !super::operation::check_input(
+            valid &= super::operation::check_input(
                 request,
                 invocation,
                 expressions.selections(),
                 storage,
                 ExecutionProperty::Total,
-                &mut dependencies,
+                dependencies,
             );
         }
 
@@ -285,27 +330,34 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    // Before move analysis, every owned storage type may require disposal. This upper bound
-    // includes implicit cleanup and replacement, and never assumes a value was transferred.
+    valid
+}
+
+/// Adds the disposal dependencies of every owned storage type. Before move analysis, every owned
+/// storage type may require disposal. This upper bound includes implicit cleanup and replacement,
+/// and never assumes a value was transferred. Returns whether every disposal has known
+/// dependencies. A disposal without them may unwind and cancel the current run.
+fn check_storage_disposal<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    storage: &StoragePlan,
+    dependencies: &mut Vec<crate::ExecutionDependency>,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
     let types = storage
         .identity_entries()
         .filter_map(|(identity, _)| storage.storage_type(identity))
         .collect::<BTreeSet<_>>();
 
+    let mut bounded = true;
+
     for ty in types {
-        let cleanup = match crate::asynchronous::execution_cleanup_dependencies(
+        let cleanup = crate::asynchronous::execution_cleanup_dependencies(
             request,
             ty,
             ExecutionProperty::Total,
             crate::asynchronous::ExecutionCleanupMode::Disposal,
             request.unit().root().into(),
-        ) {
-            Ok(cleanup) => cleanup,
-            Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
-            Err(CheckerQueryError::Upstream(error)) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
-        };
+        )?;
 
         let (cleanup, owned) = cleanup.into_parts();
 
@@ -313,21 +365,9 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
 
         match cleanup {
             Some(cleanup) => dependencies.extend(cleanup),
-            None => {
-                may_unwind = true;
-                cancellation = bray_symbols::CurrentRunCancellation::MayEnter;
-            }
+            None => bounded = false,
         }
     }
 
-    CheckerOutcome::complete(
-        UnwindCandidate {
-            behavior: UnwindBehavior::new(may_unwind, cancellation),
-            entry_conditions,
-            calls,
-            dependencies: dependencies.into_iter().map(|dependency| dependency.target).collect(),
-            admissions: admissions.into_iter().map(|dependency| dependency.target).collect(),
-        },
-        diagnostics,
-    )
+    Ok(bounded)
 }
