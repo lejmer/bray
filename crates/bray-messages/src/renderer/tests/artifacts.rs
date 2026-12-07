@@ -418,6 +418,22 @@ fn executable_template_failures_name_their_field_and_values() {
             "executable template has type reference 40, but only 12 entries are available",
         ),
         (
+            malformed(Cause::InvalidReference {
+                field: field(Field::Type),
+                index: 4,
+                available: 1,
+            }),
+            "executable template has type reference 4, but only 1 entry is available",
+        ),
+        (
+            malformed(Cause::InvalidReference {
+                field: field(Field::Type),
+                index: 0,
+                available: 0,
+            }),
+            "executable template has type reference 0, but no entries are available",
+        ),
+        (
             malformed(Cause::UndeclaredReference { field: field(Field::Type), index: 40 }),
             "executable template has undeclared type reference 40",
         ),
@@ -468,12 +484,26 @@ fn executable_template_failures_name_their_field_and_values() {
         (
             Failure::Truncated {
                 context: Context::ExecutableTemplate,
+                field: field(Field::BlockKind),
+                offset: 8,
+                expected_length: 1,
+                actual_length: 0,
+            },
+            "executable template ends while reading block kind at byte 8: 1 byte is required, but none remain",
+        ),
+        (
+            Failure::TrailingBytes { context: Context::ExecutableTemplate, offset: 8, count: 1 },
+            "executable template has 1 trailing byte starting at byte 8",
+        ),
+        (
+            Failure::Truncated {
+                context: Context::ExecutableTemplate,
                 field: field(Field::RuntimeVersion),
                 offset: 2,
                 expected_length: 2,
                 actual_length: 1,
             },
-            "executable template ends while reading runtime ABI version at byte 2: 2 bytes are required, but 1 remain",
+            "executable template ends while reading runtime ABI version at byte 2: 2 bytes are required, but 1 remains",
         ),
         (
             Failure::ExecutableTemplateTargetMismatch { expected: [0x11; 32], actual: [0x22; 32] },

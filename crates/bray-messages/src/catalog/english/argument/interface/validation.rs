@@ -33,15 +33,27 @@ pub(crate) fn format_english_interface_validation_failure(
             offset,
             expected_length,
             actual_length,
-        } => format!(
-            "{} ends while reading {} at byte {offset}: {expected_length} bytes are required, but {actual_length} remain",
-            format_context(context),
-            format_english_interface_field(*field),
-        ),
+        } => {
+            let required = if *expected_length == 1 { "is" } else { "are" };
+
+            let remaining = match actual_length {
+                0 => "none remain".to_owned(),
+                1 => "1 remains".to_owned(),
+                count => format!("{count} remain"),
+            };
+
+            format!(
+                "{} ends while reading {} at byte {offset}: {} {required} required, but {remaining}",
+                format_context(context),
+                format_english_interface_field(*field),
+                byte_count(*expected_length),
+            )
+        }
         Failure::TrailingBytes { context, offset, count } => {
             format!(
-                "{} has {count} trailing bytes starting at byte {offset}",
-                format_context(context)
+                "{} has {} starting at byte {offset}",
+                format_context(context),
+                if *count == 1 { "1 trailing byte".to_owned() } else { format!("{count} trailing bytes") }
             )
         }
         Failure::Malformed { context, cause } => format_malformed(context, *cause),
@@ -252,10 +264,18 @@ fn format_malformed(
                 format_english_interface_field(field)
             )
         }
-        Cause::InvalidReference { field, index, available } => format!(
-            "{context} has {} reference {index}, but only {available} entries are available",
-            format_english_interface_field(field)
-        ),
+        Cause::InvalidReference { field, index, available } => {
+            let available = match available {
+                0 => "no entries are available".to_owned(),
+                1 => "only 1 entry is available".to_owned(),
+                count => format!("only {count} entries are available"),
+            };
+
+            format!(
+                "{context} has {} reference {index}, but {available}",
+                format_english_interface_field(field)
+            )
+        }
         Cause::UndeclaredReference { field, index } => {
             format!(
                 "{context} has undeclared {} reference {index}",
@@ -429,6 +449,11 @@ fn format_interface_dependency(dependency: Option<&bray_diagnostics::DiagnosticI
         dependency.product(),
         hex_bytes(dependency.content()),
     )
+}
+
+/// Counts bytes in a singular or plural phrase.
+fn byte_count(count: u64) -> String {
+    if count == 1 { "1 byte".to_owned() } else { format!("{count} bytes") }
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
