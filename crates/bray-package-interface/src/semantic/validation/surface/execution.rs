@@ -207,16 +207,14 @@ impl InterfaceSemantics {
                         InterfaceSymbolReference::Local(target) => {
                             dependencies.insert((target.raw(), *required));
                         }
-                        InterfaceSymbolReference::Dependency { .. }
-                        | InterfaceSymbolReference::CompilerKnown(_) => {
+                        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => {
                             // The consumer validates provider evidence against its exact loaded dependency.
                         }
                     }
                 }
                 CallableExecutionTarget::Requirement { callable, requirement: (subject, application) } => {
                     if proof.origin != CallableExecutionOrigin::CheckedBody
-                        || !(internal && required.is_internal()
-                            || matches!(required, Obligation::Property(_, None)))
+                        || !(internal && required.is_internal() || matches!(required, Obligation::Property(_, None)))
                         || subject.to_index().is_none_or(|index| index >= self.types.len())
                     {
                         return Err(invalid());
@@ -256,8 +254,7 @@ impl InterfaceSemantics {
                     // implementation is discharged when the checked provider is instantiated.
                 }
                 CallableExecutionTarget::Indirect(ty) => {
-                    let Some(InterfaceType::Callable(callable)) =
-                        ty.to_index().and_then(|index| self.types.get(index))
+                    let Some(InterfaceType::Callable(callable)) = ty.to_index().and_then(|index| self.types.get(index))
                     else {
                         return Err(invalid());
                     };
@@ -660,8 +657,7 @@ fn validate_promise_domains(
 
         for property in promise.properties() {
             if !execution.domains.iter().any(|domain| {
-                domain.properties.contains(property)
-                    && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
+                domain.properties.contains(property) && domain.entry.iter().copied().collect::<BTreeSet<_>>() == entry
             }) {
                 return Err(invalid());
             }
