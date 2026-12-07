@@ -242,8 +242,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
 
     fs::write(
         directory.path().join("manifest.json"),
-        encode_standard_library_manifest(&manifest)
-            .expect("fixture `encode_standard_library_manifest` call must succeed"),
+        encode_standard_library_manifest(&manifest),
     )
     .expect("fixture contents must be written");
 

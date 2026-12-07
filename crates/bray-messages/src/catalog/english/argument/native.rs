@@ -15,7 +15,7 @@ pub(super) use artifact::{
     format_unit_failure,
 };
 pub(super) use dependency::{format_english_dependency_requirement, format_english_dependency_subject};
-pub(super) use document::format_english_document_parse_kind;
+pub(crate) use document::format_english_document_parse_kind;
 pub(super) use external::{
     format_english_external_tool_exit, format_english_external_tool_failure, format_english_external_tool_operation,
 };

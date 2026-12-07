@@ -399,8 +399,7 @@ mod tests {
         ])
         .unwrap_or_else(|error| panic!("multi-target manifest must be valid: {error:?}"));
 
-        let manifest_bytes = encode_standard_library_manifest(&manifest)
-            .unwrap_or_else(|error| panic!("manifest must encode: {error:?}"));
+        let manifest_bytes = encode_standard_library_manifest(&manifest);
 
         fs::write(directory.path().join("manifest.json"), manifest_bytes)
             .unwrap_or_else(|error| panic!("manifest must be written: {error}"));
@@ -556,8 +555,7 @@ mod tests {
 
             fs::write(archive, b"archive").unwrap_or_else(|error| panic!("archive must be written: {error}"));
 
-            let bytes = encode_standard_library_manifest(&self.manifest)
-                .unwrap_or_else(|error| panic!("manifest must encode: {error:?}"));
+            let bytes = encode_standard_library_manifest(&self.manifest);
 
             fs::write(self.manifest_path(), bytes).unwrap_or_else(|error| panic!("manifest must be written: {error}"));
         }

@@ -1,10 +1,16 @@
-pub(crate) const fn format_english_standard_library_manifest_problem(
+pub(crate) fn format_english_standard_library_manifest_problem(
     problem: bray_diagnostics::DiagnosticStandardLibraryManifestProblem,
-) -> &'static str {
+) -> String {
     use bray_diagnostics::DiagnosticStandardLibraryManifestProblem;
 
-    match problem {
-        DiagnosticStandardLibraryManifestProblem::Malformed => "malformed JSON or schema",
+    let text = match problem {
+        DiagnosticStandardLibraryManifestProblem::Malformed(Some(kind)) => {
+            return format!(
+                "malformed JSON or schema: found {}",
+                super::document::format_english_document_parse_kind(kind)
+            );
+        }
+        DiagnosticStandardLibraryManifestProblem::Malformed(None) => "malformed JSON or schema",
         DiagnosticStandardLibraryManifestProblem::NonCanonicalEncoding => "non-canonical encoding",
         DiagnosticStandardLibraryManifestProblem::InvalidDigest => "invalid digest",
         DiagnosticStandardLibraryManifestProblem::InvalidInterfaceArtifact => "invalid interface artifact",
@@ -25,7 +31,7 @@ pub(crate) const fn format_english_standard_library_manifest_problem(
             "native operation appears in multiple support libraries"
         }
         DiagnosticStandardLibraryManifestProblem::InvalidNativeArtifact(cause) => {
-            format_english_native_artifact_problem(cause)
+            return format_english_native_artifact_problem(cause);
         }
         DiagnosticStandardLibraryManifestProblem::NativeDemandUnresolved => "native unit demand has no provider",
         DiagnosticStandardLibraryManifestProblem::NativeProviderConflict => {
@@ -33,17 +39,22 @@ pub(crate) const fn format_english_standard_library_manifest_problem(
         }
         DiagnosticStandardLibraryManifestProblem::BundleDigestMismatch => "bundle digest mismatch",
         DiagnosticStandardLibraryManifestProblem::LengthExceeded => "value exceeds the manifest size limit",
-    }
+    };
+
+    text.to_owned()
 }
 
-pub(super) const fn format_english_native_artifact_problem(
-    cause: bray_diagnostics::DiagnosticNativeArtifactCause,
-) -> &'static str {
+pub(super) fn format_english_native_artifact_problem(cause: bray_diagnostics::DiagnosticNativeArtifactCause) -> String {
     use bray_diagnostics::DiagnosticNativeArtifactCause as Cause;
 
-    match cause {
+    let text = match cause {
         Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
-        Cause::IndexMalformed => "native index is malformed",
+        Cause::IndexMalformed(kind) => {
+            return format!(
+                "native index is malformed: found {}",
+                super::document::format_english_document_parse_kind(kind)
+            );
+        }
         Cause::IndexUnsupportedSchema => "native index schema is unsupported",
         Cause::IndexInvalidTarget => "native index target is invalid",
         Cause::IndexInvalidDigest => "native index digest is invalid",
@@ -67,7 +78,9 @@ pub(super) const fn format_english_native_artifact_problem(
         Cause::MissingUnit => "native unit is missing",
         Cause::UnindexedUnit => "native unit is not indexed",
         Cause::InvalidBinding => "native unit binding is invalid",
-    }
+    };
+
+    text.to_owned()
 }
 
 #[cfg(test)]

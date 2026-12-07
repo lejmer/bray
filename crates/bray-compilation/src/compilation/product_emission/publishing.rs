@@ -72,10 +72,8 @@ impl From<PackageImplementationArtifactBuildError> for ProductEmissionErrorKind 
                         | InterfaceValidationError::ResourceLimitExceeded { .. }
                         | InterfaceValidationError::AllocationUnavailable { .. }
                         | InterfaceValidationError::Compression {
-                            cause: InterfaceCompressionFailure::EncoderInitialization
-                                | InterfaceCompressionFailure::EncoderConfiguration
+                            cause: InterfaceCompressionFailure::EncoderConfiguration
                                 | InterfaceCompressionFailure::Encoding
-                                | InterfaceCompressionFailure::DecoderInitialization
                                 | InterfaceCompressionFailure::DecoderConfiguration
                                 | InterfaceCompressionFailure::Decoding,
                             ..

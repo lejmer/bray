@@ -58,7 +58,7 @@ impl DiagnosticRuntimeArtifactProblemJson {
                 output.native_cause = Some(cause.as_str());
             }
             Problem::MetadataSizeLimitExceeded
-            | Problem::MalformedMetadata
+            | Problem::MalformedMetadata(_)
             | Problem::UnsupportedFormat
             | Problem::InvalidRuntimeIdentity
             | Problem::InvalidArtifactIdentity

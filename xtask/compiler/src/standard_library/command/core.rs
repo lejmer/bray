@@ -224,8 +224,7 @@ fn build_product_bundle(
     let bundle = publication.contents();
     let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
 
-    let manifest_bytes =
-        encode_standard_library_manifest(&manifest).map_err(|error| BuildError::Manifest(format!("{error:?}")))?;
+    let manifest_bytes = encode_standard_library_manifest(&manifest);
 
     fs::write(&manifest_path, manifest_bytes).map_err(|error| BuildError::write(&manifest_path, error))?;
 

@@ -130,7 +130,7 @@ mod tests {
 
         fs::write(
             root.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME),
-            encode_standard_library_manifest(&manifest).expect("encoded manifest"),
+            encode_standard_library_manifest(&manifest),
         )
         .expect("publish manifest");
 

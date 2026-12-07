@@ -1,3 +1,4 @@
+use super::super::native::format_english_document_parse_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
 use super::{format_english_interface_limit, format_english_interface_section};
 use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
@@ -139,7 +140,7 @@ pub(crate) fn format_english_interface_validation_failure(
 
             let detail = match cause {
                 Cause::IndexSizeLimitExceeded => "native index exceeds its size limit",
-                Cause::IndexMalformed => "native index encoding is malformed",
+                Cause::IndexMalformed(_) => "native index encoding is malformed",
                 Cause::IndexUnsupportedSchema => "native index schema is unsupported",
                 Cause::IndexInvalidTarget => "native index target is invalid",
                 Cause::IndexInvalidDigest => "native index digest is invalid",
@@ -166,6 +167,10 @@ pub(crate) fn format_english_interface_validation_failure(
             };
 
             let mut message = format!("implementation artifact is invalid: {detail}");
+
+            if let Cause::IndexMalformed(kind) = cause {
+                message.push_str(&format!(": found {}", format_english_document_parse_kind(*kind)));
+            }
 
             if let Some(unit) = unit {
                 message.push_str(&format!(" (unit 0x{})", hex_bytes(unit)));
@@ -285,10 +290,9 @@ fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceComp
     use bray_diagnostics::DiagnosticInterfaceCompressionFailure as Failure;
 
     match failure {
-        Failure::EncoderInitialization => "compressor initialization failed".to_owned(),
         Failure::EncoderConfiguration => "compressor configuration failed".to_owned(),
         Failure::Encoding => "compression failed".to_owned(),
-        Failure::FrameLength => "compressed frame length cannot be read".to_owned(),
+        Failure::FrameLength { code } => format!("compressed frame length cannot be read (zstd error code {code})"),
         Failure::FrameLengthMismatch { expected, actual } => {
             format!("compressed frame length is {actual} bytes, but {expected} bytes were declared")
         }
@@ -309,7 +313,6 @@ fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceComp
         Failure::WindowSizeExceeded { actual, maximum } => {
             format!("compressed frame window is {actual} bytes, but the configured maximum is {maximum}")
         }
-        Failure::DecoderInitialization => "decompressor initialization failed".to_owned(),
         Failure::DecoderConfiguration => "decompressor configuration failed".to_owned(),
         Failure::Decoding => "decompression failed".to_owned(),
         Failure::DecodedLengthMismatch { expected, actual } => {

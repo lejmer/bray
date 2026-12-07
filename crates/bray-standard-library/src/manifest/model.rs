@@ -425,7 +425,7 @@ impl StandardLibraryBundleManifest {
         }
 
         let targets: Arc<[_]> = targets.into();
-        let payload = encode_payload(&targets)?;
+        let payload = encode_payload(&targets);
         let bundle_digest = StandardLibraryBundleDigest::for_payload(&payload)?;
 
         Ok(Self { targets, bundle_digest })
@@ -462,8 +462,8 @@ fn required_artifact(
 /// A standard library bundle manifest violates its semantic or wire contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum StandardLibraryManifestError {
-    /// Serialized JSON is malformed or does not match the strict schema.
-    Malformed,
+    /// Serialized JSON is malformed or does not match the strict schema, with the decoder's failure when it reported one.
+    Malformed(Option<bray_base::JsonDecodeFailure>),
     /// Serialized JSON is valid but not the canonical compact encoding.
     NonCanonicalEncoding,
     /// A digest is malformed.

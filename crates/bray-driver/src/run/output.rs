@@ -2,8 +2,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
 };
 use bray_messages::CompilerProfileMessageRenderer;
 use bray_tooling::{OutputFormat, write_diagnostics};
@@ -19,7 +19,6 @@ pub(crate) enum DriverOutputError {
         path: PathBuf,
         kind: io::ErrorKind,
     },
-    ProfileSerialization,
     StandardOutput(io::ErrorKind),
     StandardError(io::ErrorKind),
     ProfileSummary(io::ErrorKind),
@@ -37,7 +36,7 @@ pub(crate) fn write_driver_output(
     }
 
     if let (Some(profile), Some(path)) = (result.profile(), result.profile_output()) {
-        let mut bytes = serde_json::to_vec(profile).map_err(|_| DriverOutputError::ProfileSerialization)?;
+        let mut bytes = serde_json::to_vec(profile).expect("compiler profile reports serialize to JSON");
 
         bytes.push(b'\n');
 
@@ -86,7 +85,7 @@ fn write_build_json(
     .map_err(|error| DriverOutputError::DiagnosticOutput(error.kind()))?;
 
     let mut report = serde_json::from_slice::<serde_json::Value>(&diagnostic_bytes)
-        .map_err(|_| DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData))?;
+        .expect("the JSON diagnostic writer produces a JSON document");
 
     let Some(report) = report.as_object_mut() else {
         return Err(DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData));
@@ -94,8 +93,7 @@ fn write_build_json(
 
     report.insert(
         String::from("artifacts"),
-        serde_json::to_value(result.published_artifacts())
-            .map_err(|_| DriverOutputError::DiagnosticOutput(std::io::ErrorKind::InvalidData))?,
+        serde_json::to_value(result.published_artifacts()).expect("published artifact records serialize to JSON"),
     );
 
     serde_json::to_writer_pretty(&mut *stdout, &report).map_err(|error| {
@@ -157,16 +155,6 @@ fn driver_output_error_diagnostic(
                 path,
                 error: DiagnosticIoErrorKind::from(kind),
             })),
-            FailedOutputStream::Neither,
-        ),
-        DriverOutputError::ProfileSerialization => (
-            DiagnosticProjectCommandFailure::Document {
-                operation: DiagnosticProjectOperation::CompilerProfileSerialization,
-                path: None,
-                problem: DiagnosticDocumentParseKind::Serialization,
-                detail: None,
-            }
-            .diagnostic(DiagnosticId::new(0)),
             FailedOutputStream::Neither,
         ),
         DriverOutputError::StandardOutput(kind) => (

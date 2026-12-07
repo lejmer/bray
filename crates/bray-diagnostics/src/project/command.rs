@@ -135,10 +135,10 @@ pub enum DiagnosticProjectOperation {
     CompilerProfileOutputDirectory,
     /// Publication of a compiler profile report to its selected output path.
     CompilerProfileReportOutput,
-    /// Serialization of a complete compiler profile report.
-    CompilerProfileSerialization,
     /// Human-readable compiler profile summary output.
     CompilerProfileSummary,
+    /// Process standard-input stream.
+    StandardInput,
     /// Process standard-output stream.
     StandardOutput,
     /// Process standard-error stream.
@@ -583,8 +583,8 @@ impl DiagnosticProjectOperation {
             Self::CompilerProcess => "compiler_process",
             Self::CompilerProfileOutputDirectory => "compiler_profile_output_directory",
             Self::CompilerProfileReportOutput => "compiler_profile_report_output",
-            Self::CompilerProfileSerialization => "compiler_profile_serialization",
             Self::CompilerProfileSummary => "compiler_profile_summary",
+            Self::StandardInput => "standard_input",
             Self::StandardOutput => "standard_output",
             Self::StandardError => "standard_error",
             Self::DiagnosticOutput => "diagnostic_output",

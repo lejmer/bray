@@ -147,7 +147,7 @@ impl NativeArtifactIndex {
 
     /// Encodes the validated index in stable unit order.
     pub fn encode(&self) -> Result<Vec<u8>, NativeIndexError> {
-        let mut bytes = serde_json::to_vec(&IndexWire::from_index(self)).map_err(|_| NativeIndexError::Malformed)?;
+        let mut bytes = serde_json::to_vec(&IndexWire::from_index(self)).expect("native indexes serialize to JSON");
 
         bytes.push(b'\n');
 
@@ -187,7 +187,8 @@ impl NativeArtifactIndex {
             return Err(NativeIndexError::SizeLimitExceeded);
         }
 
-        let wire: IndexWire = serde_json::from_slice(bytes).map_err(|_| NativeIndexError::Malformed)?;
+        let wire: IndexWire =
+            serde_json::from_slice(bytes).map_err(|error| NativeIndexError::Malformed((&error).into()))?;
 
         let index = wire.into_index()?;
 
@@ -376,7 +377,7 @@ pub enum NativeIndexError {
     /// Index exceeds its bounded wire limit.
     SizeLimitExceeded,
     /// Invalid or truncated index encoding.
-    Malformed,
+    Malformed(bray_base::JsonDecodeFailure),
     /// Index wire value is unsupported or invalid.
     Wire(WireError),
     /// Index bytes do not match the external artifact commitment.
@@ -885,7 +886,7 @@ mod tests {
                 index.producer(),
                 directory.path(),
             ),
-            Err(NativeIndexError::Malformed)
+            Err(NativeIndexError::Malformed(_))
         ));
 
         assert!(matches!(

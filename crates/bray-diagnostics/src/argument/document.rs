@@ -1,4 +1,7 @@
+use bray_base::{JsonDecodeFailure, JsonDecodeFailureKind};
+
 use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
+use crate::{Diagnostic, DiagnosticNote, DiagnosticNoteKind};
 
 impl DiagnosticArg {
     /// Creates a structured document parse-failure argument.
@@ -55,6 +58,31 @@ impl From<serde_json::error::Category> for DiagnosticDocumentParseKind {
             serde_json::error::Category::Syntax => Self::Syntax,
             serde_json::error::Category::Data => Self::Schema,
             serde_json::error::Category::Eof => Self::UnexpectedEnd,
+        }
+    }
+}
+
+impl From<JsonDecodeFailureKind> for DiagnosticDocumentParseKind {
+    fn from(kind: JsonDecodeFailureKind) -> Self {
+        match kind {
+            JsonDecodeFailureKind::Syntax => Self::Syntax,
+            JsonDecodeFailureKind::Schema => Self::Schema,
+            JsonDecodeFailureKind::UnexpectedEnd => Self::UnexpectedEnd,
+            JsonDecodeFailureKind::Input => Self::Input,
+        }
+    }
+}
+
+impl Diagnostic {
+    /// Adds the document location of a JSON decoding failure, when the decoder reported one.
+    pub fn with_json_decode_location(self, failure: JsonDecodeFailure) -> Self {
+        match failure.location() {
+            Some((line, column)) => self.with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::DocumentFailureLocation)
+                    .with_arg(DiagnosticArg::document_line(line))
+                    .with_arg(DiagnosticArg::document_column(column)),
+            ),
+            None => self,
         }
     }
 }

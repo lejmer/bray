@@ -18,9 +18,7 @@ use super::wire::{
 };
 
 /// Encodes a manifest using its canonical compact UTF-8 JSON representation.
-pub fn encode_standard_library_manifest(
-    manifest: &StandardLibraryBundleManifest,
-) -> Result<Vec<u8>, StandardLibraryManifestError> {
+pub fn encode_standard_library_manifest(manifest: &StandardLibraryBundleManifest) -> Vec<u8> {
     encode_published(manifest.targets(), manifest.bundle_digest())
 }
 
@@ -28,8 +26,8 @@ pub fn encode_standard_library_manifest(
 pub fn decode_standard_library_manifest(
     bytes: &[u8],
 ) -> Result<StandardLibraryBundleManifest, StandardLibraryManifestError> {
-    let wire: OwnedPublishedWire =
-        serde_json::from_slice(bytes).map_err(|_| StandardLibraryManifestError::Malformed)?;
+    let wire: OwnedPublishedWire = serde_json::from_slice(bytes)
+        .map_err(|error| StandardLibraryManifestError::Malformed(Some((&error).into())))?;
 
     validate_identity(&wire)?;
 
@@ -58,7 +56,7 @@ pub fn decode_standard_library_manifest(
         return Err(StandardLibraryManifestError::BundleDigestMismatch);
     }
 
-    let canonical = encode_standard_library_manifest(&manifest)?;
+    let canonical = encode_standard_library_manifest(&manifest);
 
     if canonical != bytes {
         return Err(StandardLibraryManifestError::NonCanonicalEncoding);
@@ -81,7 +79,7 @@ fn validate_identity(wire: &OwnedPublishedWire) -> Result<(), StandardLibraryMan
 }
 
 fn decode_artifact(wire: OwnedArtifactWire) -> Result<StandardLibraryArtifact, StandardLibraryManifestError> {
-    let kind = StandardLibraryArtifactKind::for_str(&wire.kind).ok_or(StandardLibraryManifestError::Malformed)?;
+    let kind = StandardLibraryArtifactKind::for_str(&wire.kind).ok_or(StandardLibraryManifestError::Malformed(None))?;
 
     let digest = StandardLibraryArtifactDigest::new(decode_digest(wire.digest)?);
 
@@ -157,8 +155,7 @@ mod tests {
         let manifest = StandardLibraryBundleManifest::try_new([target])
             .expect("fixture standard library bundle manifest must be valid");
 
-        let bytes = encode_standard_library_manifest(&manifest)
-            .expect("fixture `encode_standard_library_manifest` call must succeed");
+        let bytes = encode_standard_library_manifest(&manifest);
 
         assert_eq!(decode_standard_library_manifest(&bytes), Ok(manifest));
 

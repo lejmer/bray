@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bray-base = { path = "../bray-base" }
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 bray-runtime-model = { path = "../bray-runtime-model" }
 bray-source = { path = "../bray-source" }

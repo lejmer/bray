@@ -118,16 +118,14 @@ pub(super) struct OwnedDigestWire {
     pub bytes: String,
 }
 
-pub(super) fn encode_payload(
-    targets: &[StandardLibraryTargetArtifacts],
-) -> Result<Vec<u8>, StandardLibraryManifestError> {
-    serde_json::to_vec(&payload_wire(targets)).map_err(|_| StandardLibraryManifestError::Malformed)
+pub(super) fn encode_payload(targets: &[StandardLibraryTargetArtifacts]) -> Vec<u8> {
+    serde_json::to_vec(&payload_wire(targets)).expect("standard library manifest payloads serialize to JSON")
 }
 
 pub(super) fn encode_published(
     targets: &[StandardLibraryTargetArtifacts],
     bundle_digest: StandardLibraryBundleDigest,
-) -> Result<Vec<u8>, StandardLibraryManifestError> {
+) -> Vec<u8> {
     let payload = payload_wire(targets);
 
     let published = PublishedWire {
@@ -140,7 +138,7 @@ pub(super) fn encode_published(
         bundle_digest: digest_wire(bundle_digest.bytes()),
     };
 
-    serde_json::to_vec(&published).map_err(|_| StandardLibraryManifestError::Malformed)
+    serde_json::to_vec(&published).expect("standard library manifests serialize to JSON")
 }
 
 pub(super) fn decode_digest(digest: OwnedDigestWire) -> Result<[u8; 32], StandardLibraryManifestError> {

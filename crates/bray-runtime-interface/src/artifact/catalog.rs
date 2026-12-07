@@ -193,8 +193,8 @@ impl RuntimeArtifactMetadata {
             return Err(RuntimeArtifactMetadataDecodeError::SizeLimitExceeded);
         }
 
-        let wire: ArtifactWire =
-            serde_json::from_slice(bytes).map_err(|_| RuntimeArtifactMetadataDecodeError::Malformed)?;
+        let wire: ArtifactWire = serde_json::from_slice(bytes)
+            .map_err(|error| RuntimeArtifactMetadataDecodeError::Malformed((&error).into()))?;
 
         Self::from_wire(wire)
     }
@@ -202,7 +202,7 @@ impl RuntimeArtifactMetadata {
     /// Encodes this metadata as a deterministic JSON document.
     pub fn encode_json(&self) -> Result<Vec<u8>, RuntimeArtifactMetadataEncodeError> {
         let mut bytes = serde_json::to_vec_pretty(&ArtifactWire::from_metadata(self))
-            .map_err(|_| RuntimeArtifactMetadataEncodeError::Serialization)?;
+            .expect("runtime artifact metadata serializes to JSON");
 
         bytes.push(b'\n');
 
@@ -339,8 +339,6 @@ pub enum RuntimeArtifactMetadataBuildError {
 /// Failure to encode validated runtime artifact metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeArtifactMetadataEncodeError {
-    /// Serialization of validated metadata failed.
-    Serialization,
     /// The encoded document exceeds the fixed metadata resource limit.
     SizeLimitExceeded,
 }
@@ -353,7 +351,7 @@ pub enum RuntimeArtifactMetadataDecodeError {
     /// The metadata exceeds the fixed resource limit.
     SizeLimitExceeded,
     /// The document is not valid metadata JSON.
-    Malformed,
+    Malformed(bray_base::JsonDecodeFailure),
     /// The format identity or version is unsupported.
     UnsupportedFormat,
     /// The runtime implementation identity is empty.
@@ -634,6 +632,16 @@ mod tests {
         RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
     };
 
+    /// Asserts that decoding failed because valid JSON did not match the metadata schema.
+    fn assert_schema_mismatch(result: Result<RuntimeArtifactMetadata, RuntimeArtifactMetadataDecodeError>) {
+        match result {
+            Err(RuntimeArtifactMetadataDecodeError::Malformed(failure)) => {
+                assert_eq!(failure.kind(), bray_base::JsonDecodeFailureKind::Schema);
+            }
+            other => panic!("metadata must fail its schema: {other:?}"),
+        }
+    }
+
     #[test]
     fn runtime_artifact_metadata_round_trips_deterministically() {
         let metadata = metadata();
@@ -669,12 +677,9 @@ mod tests {
             .expect("metadata must be an object")
             .remove("native_indexes");
 
-        assert_eq!(
-            RuntimeArtifactMetadata::decode_json(
-                &serde_json::to_vec(&document).expect("fixture runtime manifest JSON must serialize")
-            ),
-            Err(RuntimeArtifactMetadataDecodeError::Malformed),
-        );
+        assert_schema_mismatch(RuntimeArtifactMetadata::decode_json(
+            &serde_json::to_vec(&document).expect("fixture runtime manifest JSON must serialize"),
+        ));
     }
 
     #[test]
@@ -684,10 +689,7 @@ mod tests {
             Err(RuntimeArtifactMetadataDecodeError::SizeLimitExceeded)
         );
 
-        assert_eq!(
-            RuntimeArtifactMetadata::decode_json(b"{}"),
-            Err(RuntimeArtifactMetadataDecodeError::Malformed)
-        );
+        assert_schema_mismatch(RuntimeArtifactMetadata::decode_json(b"{}"));
 
         let mut document = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
 
@@ -696,10 +698,7 @@ mod tests {
 
         document.extend_from_slice(br#","unknown":true}"#);
 
-        assert_eq!(
-            RuntimeArtifactMetadata::decode_json(&document),
-            Err(RuntimeArtifactMetadataDecodeError::Malformed)
-        );
+        assert_schema_mismatch(RuntimeArtifactMetadata::decode_json(&document));
 
         let encoded = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
 

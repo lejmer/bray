@@ -169,7 +169,7 @@ fn serialize_manifest(
     path: &Path,
     canonicalize: fn(&str, &Path) -> Result<String, ProjectLoadError>,
 ) -> Result<Vec<u8>, DiagnosticBag> {
-    let source = serde_json::to_string(manifest).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
+    let source = serde_json::to_string(manifest).expect("project manifests serialize to JSON");
 
     let source = canonicalize(&source, path).map_err(|_| write_failed(path, io::ErrorKind::InvalidData))?;
 
