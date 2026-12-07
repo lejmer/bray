@@ -258,10 +258,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let origin = crate::diagnostic::bound_node_origin(self.request, operation.node())
             .expect("checked destructor operation retains its source");
 
-        let kind = if introduced.is_some() {
-            DiagnosticKind::CheckingDestructorOwnershipIntroduction
-        } else {
-            DiagnosticKind::CheckingUnprovedDestructorEffects
+        // An ownership introduction names the introduced type, so the kind and its argument come together.
+        let (kind, argument) = match introduced {
+            Some(ty) => (
+                DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+                Some(DiagnosticArgument::ActualType(ty)),
+            ),
+            None => (DiagnosticKind::CheckingUnprovedDestructorEffects, None),
         };
 
         let span = self.request.source(origin.source_anchor()).span();
@@ -276,7 +279,7 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         self.diagnostics.record_with_argument(
             DiagnosticSubject::Terminal(operation.occurrence()),
             diagnostic,
-            introduced.map(DiagnosticArgument::ActualType),
+            argument,
         );
     }
 }
