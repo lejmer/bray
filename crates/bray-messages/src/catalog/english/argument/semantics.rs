@@ -1,4 +1,4 @@
-use super::source::{format_english_quoted_text, format_english_type};
+use super::source::{format_english_quoted_code, format_english_quoted_text, format_english_type};
 use bray_diagnostics::{
     DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticCallbackStateProblem,
     DiagnosticConstantOperation, DiagnosticCopyContractProblem, DiagnosticExpressionCategory, DiagnosticLayoutOption,
@@ -62,7 +62,7 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
     match problem {
         DiagnosticLayoutProblem::MissingMode => String::from("the layout mode is missing"),
         DiagnosticLayoutProblem::UnsupportedMode(mode) => {
-            format!("layout mode {mode:?} is not supported")
+            format!("layout mode {} is not supported", format_english_quoted_code(mode.bounded()))
         }
         DiagnosticLayoutProblem::DuplicateOption(option) => {
             format!(
@@ -71,7 +71,10 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
             )
         }
         DiagnosticLayoutProblem::UnknownOption(option) => {
-            format!("layout option {option:?} is not recognized")
+            format!(
+                "layout option {} is not recognized",
+                format_english_quoted_text(option.as_str())
+            )
         }
         DiagnosticLayoutProblem::UnexpectedPositionalArgument => {
             String::from("the layout directive has an extra positional argument")
@@ -127,7 +130,10 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
 pub(super) fn format_english_union_tag_problem(problem: &DiagnosticUnionTagProblem) -> String {
     match problem {
         DiagnosticUnionTagProblem::UnsupportedType(ty) => {
-            format!("tag type {ty:?} is not a supported integer type")
+            format!(
+                "tag type {} is not a supported integer type",
+                format_english_quoted_code(ty.bounded())
+            )
         }
         DiagnosticUnionTagProblem::RequiresExplicitLayout => {
             String::from("an explicit variant tag requires an explicit union layout")

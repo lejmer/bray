@@ -385,6 +385,48 @@ fn renderer_localizes_type_representation_causes() {
 }
 
 #[test]
+fn type_representation_causes_quote_the_spelling_the_user_wrote() {
+    let renderer = DiagnosticRenderer::english();
+
+    let render = |kind, argument| {
+        renderer
+            .render(&Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error).with_arg(argument))
+            .message()
+            .to_owned()
+    };
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidLayoutDirective,
+            DiagnosticArg::layout_problem(DiagnosticLayoutProblem::UnsupportedMode(crate::test_support::snippet(
+                "packd"
+            ))),
+        ),
+        "layout mode 'packd' is not supported"
+    );
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidLayoutDirective,
+            DiagnosticArg::layout_problem(DiagnosticLayoutProblem::UnknownOption(crate::test_support::name(
+                "alignmnt"
+            ))),
+        ),
+        "layout option 'alignmnt' is not recognized"
+    );
+
+    assert_eq!(
+        render(
+            DiagnosticKind::CheckingInvalidUnionTag,
+            DiagnosticArg::union_tag_problem(DiagnosticUnionTagProblem::UnsupportedType(crate::test_support::snippet(
+                "U9"
+            ))),
+        ),
+        "tag type 'U9' is not a supported integer type"
+    );
+}
+
+#[test]
 fn renderer_localizes_propagation_and_array_cardinality_causes() {
     let result = Diagnostic::new(
         DiagnosticId::new(0),
