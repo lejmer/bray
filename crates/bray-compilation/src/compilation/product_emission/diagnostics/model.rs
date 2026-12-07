@@ -28,6 +28,24 @@ impl ProductEmissionError {
         Self { kind: Box::new(kind), diagnostics }
     }
 
+    /// Creates the failure for compilation errors that prevent publication. It adds no diagnostic of its own, because
+    /// the errors in the bag are the exact causes.
+    pub(in crate::compilation) fn invalid_compilation(
+        diagnostics: DiagnosticBag,
+        product: &ProductIdentity,
+        target: &TargetIdentity,
+    ) -> Self {
+        assert!(
+            diagnostics.has_errors(),
+            "invalid compilation of {product:?} for {target:?} has no error diagnostic: {diagnostics:?}"
+        );
+
+        Self {
+            kind: Box::new(ProductEmissionErrorKind::InvalidCompilation),
+            diagnostics,
+        }
+    }
+
     pub(in crate::compilation) fn cancelled() -> Self {
         Self {
             kind: Box::new(ProductEmissionErrorKind::Cancelled),
@@ -90,8 +108,7 @@ pub enum ProductEmissionErrorKind {
     TestCatalogContent(bray_codegen::ArtifactContentBuildError),
     /// Immutable emitter planning rejected the selected request and producer inputs.
     Planning(EmissionPlanningError),
-    /// Compilation diagnostics prevent complete product publication.
-    // rust-style: broad-failure
+    /// Compilation error diagnostics prevent complete product publication.
     InvalidCompilation,
     /// Planned lazy code generation could not produce complete contributions.
     Codegen(EmissionCodegenError),

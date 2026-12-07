@@ -211,7 +211,7 @@ pub(super) fn staging_failure_diagnostics(
         LinkStagingError::InvalidStagingPath(artifact) => {
             DiagnosticEmissionStagingFailure::InvalidPath(diagnostic_artifact(artifact))
         }
-        LinkStagingError::MissingArtifacts => DiagnosticEmissionStagingFailure::Incomplete,
+        LinkStagingError::MissingArtifacts => DiagnosticEmissionStagingFailure::MissingArtifacts,
         LinkStagingError::Create { artifact, kind } => {
             return staging_io_failure_diagnostics(
                 artifact,

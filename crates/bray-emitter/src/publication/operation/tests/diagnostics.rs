@@ -350,11 +350,5 @@ fn prior_error_diagnostics_discard_a_completed_generation() {
     ));
 
     assert!(outcome.generation().is_none());
-
-    assert!(
-        outcome
-            .diagnostics()
-            .iter()
-            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CodegenBackendLibraryFailed)
-    );
+    assert_eq!(outcome.diagnostics(), &prior);
 }

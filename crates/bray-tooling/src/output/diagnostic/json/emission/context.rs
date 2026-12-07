@@ -72,8 +72,7 @@ pub(super) fn planning_failure_context(
             "output_sink",
             DiagnosticEmissionFieldValueJson::OutputSink(DiagnosticOutputSinkJson::from_sink(sink)),
         )],
-        Failure::Incomplete
-        | Failure::MissingPackageInterfaceArtifact
+        Failure::MissingPackageInterfaceArtifact
         | Failure::MissingTestCatalogArtifact
         | Failure::UnexpectedPackageInterfaceArtifact
         | Failure::MissingLinkedProduct
@@ -308,7 +307,6 @@ pub(super) fn codegen_failure_context(
             digest_field("expected_digest", expected),
             digest_field("actual_digest", actual),
         ],
-        Failure::Incomplete => Vec::new(),
     }
 }
 
@@ -324,7 +322,7 @@ pub(super) fn staging_failure_context(
         | Failure::UnexpectedContribution(artifact)
         | Failure::UnsupportedOutput(artifact)
         | Failure::InvalidPath(artifact) => vec![artifact_field("artifact", *artifact)],
-        Failure::Incomplete => Vec::new(),
+        Failure::MissingArtifacts => Vec::new(),
     }
 }
 
@@ -382,8 +380,7 @@ pub(super) fn link_plan_failure_context(
             "path",
             DiagnosticEmissionFieldValueJson::Path(super::super::DiagnosticPathJson::from_path(path)),
         )],
-        Failure::Incomplete
-        | Failure::MissingLinkedProduct
+        Failure::MissingLinkedProduct
         | Failure::MissingLinker
         | Failure::UnexpectedLinker
         | Failure::InputOrdinalOverflow

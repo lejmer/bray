@@ -42,7 +42,6 @@ impl DiagnosticEmissionFailureJson {
             Failure::MissingContribution(artifact)
             | Failure::InvalidContribution(artifact)
             | Failure::Publication(artifact) => vec![artifact_field("artifact", *artifact)],
-            Failure::InvalidRequest | Failure::Linking | Failure::IncompleteProduct => Vec::new(),
         };
 
         Self {

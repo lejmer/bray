@@ -33,8 +33,6 @@ define_diagnostic_kinds! {
     PackageArtifactReadFailed,
     /// A configured standard library manifest is invalid.
     StandardLibraryManifestInvalid,
-    /// Bray could not publish a resolved standard library artifact.
-    StandardLibraryInfrastructureFailure,
     /// A configured standard library artifact has an unexpected byte length.
     StandardLibraryArtifactLengthMismatch,
     /// A configured standard library artifact has an unexpected digest.
@@ -747,7 +745,6 @@ impl DiagnosticKind {
             Self::RequestStandardLibraryPackageIdentityRequired => 1108,
             Self::PackageArtifactReadFailed => 1109,
             Self::StandardLibraryManifestInvalid => 1110,
-            Self::StandardLibraryInfrastructureFailure => 1126,
             Self::StandardLibraryArtifactLengthMismatch => 1111,
             Self::StandardLibraryArtifactDigestMismatch => 1112,
             Self::StandardLibraryTargetUnavailable => 1113,
@@ -1100,7 +1097,6 @@ impl DiagnosticKind {
             Self::RequestStandardLibraryPackageIdentityRequired => "request_standard_library_package_identity_required",
             Self::PackageArtifactReadFailed => "package_artifact_read_failed",
             Self::StandardLibraryManifestInvalid => "standard_library_manifest_invalid",
-            Self::StandardLibraryInfrastructureFailure => "standard_library_infrastructure_failure",
             Self::StandardLibraryArtifactLengthMismatch => "standard_library_artifact_length_mismatch",
             Self::StandardLibraryArtifactDigestMismatch => "standard_library_artifact_digest_mismatch",
             Self::StandardLibraryTargetUnavailable => "standard_library_target_unavailable",

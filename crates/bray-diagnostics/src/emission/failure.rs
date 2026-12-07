@@ -31,7 +31,6 @@ impl DiagnosticEmissionArtifact {
 /// Locale-neutral exact reason a product emission operation could not complete.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionFailure {
-    InvalidRequest,
     Planning(DiagnosticEmissionPlanningFailure),
     PackageInterface(DiagnosticPackageInterfaceFailure),
     Codegen(DiagnosticEmissionCodegenFailure),
@@ -49,15 +48,11 @@ pub enum DiagnosticEmissionFailure {
     MissingContribution(DiagnosticEmissionArtifact),
     InvalidContribution(DiagnosticEmissionArtifact),
     Publication(DiagnosticEmissionArtifact),
-    Linking,
-    // rust-style: broad-failure
-    IncompleteProduct,
 }
 
 /// Exact planning contract that rejected an emission request.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionPlanningFailure {
-    Incomplete,
     ProductArtifactMismatch {
         product: DiagnosticProductKind,
         artifact: DiagnosticArtifactKind,
@@ -128,7 +123,6 @@ pub enum DiagnosticPackageInterfaceFailure {
 /// Exact code-generation or contribution-merge contract that failed.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionCodegenFailure {
-    Incomplete,
     Request(DiagnosticArtifactDigest),
     Generation(DiagnosticArtifactDigest),
     MergeReadFailed {
@@ -151,7 +145,7 @@ pub enum DiagnosticEmissionCodegenFailure {
 /// Exact staging contract that failed before linking.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionStagingFailure {
-    Incomplete,
+    MissingArtifacts,
     DuplicateContribution(DiagnosticEmissionArtifact),
     MissingContribution(DiagnosticEmissionArtifact),
     InvalidContribution(DiagnosticEmissionArtifact),
@@ -163,7 +157,6 @@ pub enum DiagnosticEmissionStagingFailure {
 /// Exact native link-plan contract that rejected the staged product.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionLinkPlanFailure {
-    Incomplete,
     MissingLinkedProduct,
     MissingLinker,
     UnexpectedLinker,
@@ -344,7 +337,6 @@ pub enum DiagnosticSemanticValueFailure {
 impl DiagnosticEmissionFailure {
     pub const fn category(&self) -> &'static str {
         match self {
-            Self::InvalidRequest => "request",
             Self::Planning(_) => "planning",
             Self::PackageInterface(_) => "package_interface",
             Self::Codegen(_) => "codegen",
@@ -357,14 +349,11 @@ impl DiagnosticEmissionFailure {
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
-            Self::Linking => "linking",
-            Self::IncompleteProduct => "incomplete_product",
         }
     }
 
     pub const fn reason(&self) -> &'static str {
         match self {
-            Self::InvalidRequest => "invalid_request",
             Self::Planning(failure) => failure.as_str(),
             Self::PackageInterface(failure) => failure.as_str(),
             Self::Codegen(failure) => failure.as_str(),
@@ -377,8 +366,6 @@ impl DiagnosticEmissionFailure {
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
             Self::Publication(_) => "publication",
-            Self::Linking => "linking",
-            Self::IncompleteProduct => "incomplete_product",
         }
     }
 }
@@ -386,7 +373,6 @@ impl DiagnosticEmissionFailure {
 impl DiagnosticEmissionPlanningFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::ProductArtifactMismatch { .. } => "product_artifact_mismatch",
             Self::MissingPackageInterfaceArtifact => "missing_package_interface_artifact",
             Self::MissingTestCatalogArtifact => "missing_test_catalog_artifact",
@@ -440,7 +426,6 @@ impl DiagnosticPackageInterfaceFailure {
 impl DiagnosticEmissionCodegenFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::Request(_) => "request",
             Self::Generation(_) => "generation",
             Self::MergeReadFailed { .. } => "merge_read_failed",
@@ -454,7 +439,7 @@ impl DiagnosticEmissionCodegenFailure {
 impl DiagnosticEmissionStagingFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
+            Self::MissingArtifacts => "missing_artifacts",
             Self::DuplicateContribution(_) => "duplicate_contribution",
             Self::MissingContribution(_) => "missing_contribution",
             Self::InvalidContribution(_) => "invalid_contribution",
@@ -468,7 +453,6 @@ impl DiagnosticEmissionStagingFailure {
 impl DiagnosticEmissionLinkPlanFailure {
     pub const fn as_str(&self) -> &'static str {
         match self {
-            Self::Incomplete => "incomplete",
             Self::MissingLinkedProduct => "missing_linked_product",
             Self::MissingLinker => "missing_linker",
             Self::UnexpectedLinker => "unexpected_linker",
