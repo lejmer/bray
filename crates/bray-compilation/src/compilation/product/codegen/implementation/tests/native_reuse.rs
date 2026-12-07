@@ -231,8 +231,10 @@ fn native_reuse_defers_optional_executable_body_decoding() {
                     arg.value(),
                     bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
                         bray_diagnostics::DiagnosticInterfaceValidationFailure::Truncated {
-                            context: bray_diagnostics::DiagnosticInterfaceValidationContext::Artifact,
-                            field: bray_diagnostics::DiagnosticInterfaceValidationField::Value,
+                            context: bray_diagnostics::DiagnosticInterfaceValidationContext::ExecutableTemplate,
+                            field: bray_diagnostics::DiagnosticInterfaceValidationField::ExecutableTemplate(
+                                bray_diagnostics::DiagnosticExecutableTemplateField::FormatVersion,
+                            ),
                             offset: 0,
                             expected_length: 4,
                             actual_length: 1,
