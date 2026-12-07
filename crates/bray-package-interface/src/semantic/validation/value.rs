@@ -426,6 +426,58 @@ fn direct_type_children(ty: &InterfaceType) -> Vec<InterfaceTypeId> {
     }
 }
 
+/// Checks an ownership layout's nesting and that its paths select owned storage, not elements.
+fn validate_owned_result(
+    result: &bray_symbols::DependencyOwnedResult<InterfaceConstantProjection, crate::InterfaceConstantTermId>,
+    limits: InterfaceValidationLimits,
+) -> Result<(), InterfaceValidationError> {
+    let mut pending = vec![(result, 1_u64)];
+
+    while let Some((result, depth)) = pending.pop() {
+        limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
+
+        match result {
+            bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
+                if transfer.output().iter().any(selects_element) {
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
+                }
+
+                let mut masks = vec![(transfer.preservation(), depth.saturating_add(1))];
+
+                while let Some((mask, depth)) = masks.pop() {
+                    limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
+                    limits.check(InterfaceLimit::RecordCount, saturating_u64(mask.children().len()))?;
+
+                    for (projection, child) in mask.children() {
+                        if selects_element(projection) {
+                            return Err(crate::semantic::codec::invalid_value(
+                                crate::InterfaceValidationField::Reference,
+                            ));
+                        }
+
+                        masks.push((child, depth.saturating_add(1)));
+                    }
+                }
+            }
+            bray_symbols::DependencyOwnedResult::Case { result, .. } => pending.push((result, depth.saturating_add(1))),
+            bray_symbols::DependencyOwnedResult::All(values) | bray_symbols::DependencyOwnedResult::Choice(values) => {
+                pending.extend(values.iter().map(|value| (value, depth.saturating_add(1))))
+            }
+        }
+    }
+
+    Ok(())
+}
+
+const fn selects_element(projection: &InterfaceConstantProjection) -> bool {
+    matches!(
+        projection,
+        InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. }
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{
@@ -679,56 +731,4 @@ mod tests {
                 .is_err()
         );
     }
-}
-
-/// Checks an ownership layout's nesting and that its paths select owned storage, not elements.
-fn validate_owned_result(
-    result: &bray_symbols::DependencyOwnedResult<InterfaceConstantProjection, crate::InterfaceConstantTermId>,
-    limits: InterfaceValidationLimits,
-) -> Result<(), InterfaceValidationError> {
-    let mut pending = vec![(result, 1_u64)];
-
-    while let Some((result, depth)) = pending.pop() {
-        limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-
-        match result {
-            bray_symbols::DependencyOwnedResult::Transfer(transfer) => {
-                if transfer.output().iter().any(selects_element) {
-                    return Err(crate::semantic::codec::invalid_value(
-                        crate::InterfaceValidationField::Reference,
-                    ));
-                }
-
-                let mut masks = vec![(transfer.preservation(), depth.saturating_add(1))];
-
-                while let Some((mask, depth)) = masks.pop() {
-                    limits.check(InterfaceLimit::SemanticTypeDepth, depth)?;
-                    limits.check(InterfaceLimit::RecordCount, saturating_u64(mask.children().len()))?;
-
-                    for (projection, child) in mask.children() {
-                        if selects_element(projection) {
-                            return Err(crate::semantic::codec::invalid_value(
-                                crate::InterfaceValidationField::Reference,
-                            ));
-                        }
-
-                        masks.push((child, depth.saturating_add(1)));
-                    }
-                }
-            }
-            bray_symbols::DependencyOwnedResult::Case { result, .. } => pending.push((result, depth.saturating_add(1))),
-            bray_symbols::DependencyOwnedResult::All(values) | bray_symbols::DependencyOwnedResult::Choice(values) => {
-                pending.extend(values.iter().map(|value| (value, depth.saturating_add(1))))
-            }
-        }
-    }
-
-    Ok(())
-}
-
-const fn selects_element(projection: &InterfaceConstantProjection) -> bool {
-    matches!(
-        projection,
-        InterfaceConstantProjection::ArrayElement(_) | InterfaceConstantProjection::ArraySlice { .. }
-    )
 }
