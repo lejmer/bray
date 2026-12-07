@@ -1,0 +1,363 @@
+use bray_binder::BindingQueryContext;
+use bray_checker::{ConstantEvaluationLimits, ConstantReferenceResolution};
+use bray_diagnostics::DiagnosticBag;
+use bray_symbols::{
+    AnyConstantDefinitionId, AnySymbolId, ConstantDefinitionState, ConstantInstanceKey, ConstantTermData,
+    ConstantTermId,
+};
+
+use crate::compilation::Compilation;
+use crate::compilation::binder::has_visible_generic_parameters;
+use crate::fact::{CancellationToken, FactQueryError};
+
+use super::instance::target_constant;
+
+impl Compilation {
+    pub(in crate::compilation) fn selected_trait_constant_instance(
+        &self,
+        context: &crate::compilation::binder::CompilationBindingContext<'_>,
+        requirement: bray_symbols::ImplementationRequirementKey,
+        member: bray_symbols::TraitConstantMemberSymbolId,
+        hint: Option<bray_symbols::ImplementationInstanceId>,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<ConstantInstanceKey>, FactQueryError> {
+        let values = context.semantic_values();
+
+        let hint = hint
+            .map(|witness| {
+                crate::compilation::implementation::implementation_instance_requirement(context, witness)
+                    .map(|selected| (witness, selected))
+            })
+            .transpose()?;
+
+        let hint = hint
+            .map(|(witness, selected)| {
+                if selected == requirement {
+                    return Ok(Some(witness));
+                }
+
+                let checker = crate::compilation::checker::CompilationCheckerContext::new(*context);
+                let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
+
+                let selected_subject = normalizer.normalize_type(selected.subject()).map_err(FactQueryError::from)?;
+
+                let subject = normalizer.normalize_type(requirement.subject()).map_err(FactQueryError::from)?;
+
+                let selected_application = normalizer
+                    .normalize_trait_application(selected.trait_application())
+                    .map_err(FactQueryError::from)?;
+
+                let application = normalizer
+                    .normalize_trait_application(requirement.trait_application())
+                    .map_err(FactQueryError::from)?;
+
+                diagnostics.extend(normalizer.take_diagnostics());
+
+                Ok::<_, FactQueryError>(
+                    (selected_subject == subject && selected_application == application).then_some(witness),
+                )
+            })
+            .transpose()?
+            .flatten();
+
+        let witness = if let Some(witness) = hint {
+            witness
+        } else {
+            let selected =
+                self.implementation_selection_result_with_cancellation(requirement, context.cancellation())?;
+
+            *diagnostics = diagnostics.merged(selected.diagnostics());
+
+            let bray_symbols::ImplementationSelection::Selected(witness) = selected.value() else {
+                return Ok(None);
+            };
+
+            *witness
+        };
+
+        let implementation = values.implementation_instance_data(witness);
+
+        let fulfillments =
+            crate::compilation::implementation::implementation_fulfillments(context, implementation.definition())?;
+
+        let application = values.trait_application_data(requirement.trait_application());
+
+        crate::compilation::implementation::implementation_constant_instance(
+            context,
+            fulfillments.constants,
+            member,
+            application.substitution(),
+            witness,
+            diagnostics,
+        )
+    }
+
+    pub(in crate::compilation) fn resolve_constant_term_reference(
+        &self,
+        term: ConstantTermId,
+        hint: Option<bray_symbols::ImplementationInstanceId>,
+        limits: ConstantEvaluationLimits,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<ConstantReferenceResolution, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        match values.constant_term_data(term) {
+            ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
+                let witness = selected_implementation.or_else(|| {
+                    matches!(definition, AnyConstantDefinitionId::TraitMember(_))
+                        .then_some(hint)
+                        .flatten()
+                });
+
+                self.resolve_constant_instance_reference(
+                    ConstantInstanceKey::new(*definition, *substitution, witness),
+                    limits,
+                    cancellation,
+                    diagnostics,
+                )
+            }
+            ConstantTermData::TraitConstant { requirement, member } => {
+                let context = self.binding_context(cancellation)?;
+                let mut requirement = *requirement;
+
+                if let Some(witness) = hint
+                    && matches!(
+                        values.type_data(requirement.subject()),
+                        bray_symbols::TypeData::ContextualSelf(_)
+                    )
+                {
+                    let selected =
+                        crate::compilation::implementation::implementation_instance_requirement(&context, witness)?;
+
+                    requirement = bray_symbols::ImplementationRequirementKey::new(
+                        selected.subject(),
+                        requirement.trait_application(),
+                    );
+                }
+
+                let checker = self.checker_context(cancellation)?;
+                let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
+
+                requirement = bray_symbols::ImplementationRequirementKey::new(
+                    normalizer.normalize_type(requirement.subject()).map_err(FactQueryError::from)?,
+                    normalizer
+                        .normalize_trait_application(requirement.trait_application())
+                        .map_err(FactQueryError::from)?,
+                );
+
+                diagnostics.extend(normalizer.take_diagnostics());
+
+                let application = values.trait_application_data(requirement.trait_application());
+
+                if !values.type_is_concrete(requirement.subject())
+                    || !values.substitution_is_concrete(application.substitution())
+                {
+                    return Ok(ConstantReferenceResolution::Term(term));
+                }
+
+                let Some(instance) =
+                    self.selected_trait_constant_instance(&context, requirement, *member, hint, diagnostics)?
+                else {
+                    return Ok(ConstantReferenceResolution::Invalid);
+                };
+
+                self.resolve_constant_instance_reference(instance, limits, cancellation, diagnostics)
+            }
+            _ => panic!("selected constant reference {term:?} must retain its definition or trait requirement"),
+        }
+    }
+
+    pub(in crate::compilation) fn resolve_constant_instance_reference(
+        &self,
+        instance: ConstantInstanceKey,
+        limits: ConstantEvaluationLimits,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<ConstantReferenceResolution, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let checker = self.checker_context(cancellation)?;
+        let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
+
+        let substitution = normalizer
+            .normalize_substitution(instance.substitution())
+            .map_err(FactQueryError::from)?;
+
+        let witness = instance
+            .selected_implementation()
+            .map(|witness| {
+                let witness = values.implementation_instance_data(witness);
+
+                let substitution = normalizer
+                    .normalize_substitution(witness.substitution())
+                    .map_err(FactQueryError::from)?;
+
+                values
+                    .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
+                        witness.definition(),
+                        substitution,
+                    ))
+                    .map_err(FactQueryError::SemanticValueStore)
+            })
+            .transpose()?;
+
+        diagnostics.extend(normalizer.take_diagnostics());
+
+        let instance = ConstantInstanceKey::new(instance.definition(), substitution, witness);
+
+        let witness_is_open = instance.selected_implementation().is_some_and(|witness| {
+            let witness = values.implementation_instance_data(witness);
+
+            !values.substitution_is_concrete(witness.substitution())
+        });
+
+        if !values.substitution_is_concrete(instance.substitution())
+            || witness_is_open
+            || (matches!(instance.definition(), AnyConstantDefinitionId::TraitMember(_))
+                && instance.selected_implementation().is_none())
+        {
+            let term = values
+                .intern_constant_term(ConstantTermData::DefinitionApplication {
+                    definition: instance.definition(),
+                    substitution: instance.substitution(),
+                    selected_implementation: instance.selected_implementation(),
+                })
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            return Ok(ConstantReferenceResolution::Term(term));
+        }
+
+        match self.constant_instance_with_limits(instance, limits, cancellation) {
+            Ok(result) => {
+                *diagnostics = diagnostics.merged(result.diagnostics());
+
+                Ok(ConstantReferenceResolution::Evaluated(result.value().clone()))
+            }
+            Err(FactQueryError::Cycle(_)) => Ok(ConstantReferenceResolution::Cycle {
+                definition: self.constant_definition_span(instance.definition())?,
+            }),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(in crate::compilation) fn resolve_surface_constant(
+        &self,
+        symbol: AnySymbolId,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<(bray_symbols::TypeId, ConstantReferenceResolution)>, FactQueryError> {
+        let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {
+            return Ok(None);
+        };
+
+        let definition_result = self.constant_definition_with_cancellation(definition, cancellation)?;
+
+        *diagnostics = diagnostics.merged(definition_result.diagnostics());
+
+        let ConstantDefinitionState::Defined(definition_data) = definition_result.value() else {
+            return Ok(None);
+        };
+
+        let ty = definition_data.ty();
+        let term = definition_data.term();
+
+        if !self.constant_can_evaluate_without_context(definition)? {
+            return Ok(Some((
+                ty,
+                ConstantReferenceResolution::Term(self.constant_reference_term(symbol)?),
+            )));
+        }
+
+        if let Some(value) = self.target_constant_value(definition)? {
+            return Ok(Some((
+                ty,
+                ConstantReferenceResolution::Evaluated(target_constant(definition, value)),
+            )));
+        }
+
+        let term_data = self.semantic_value_store()?.constant_term_data(term);
+
+        if let ConstantTermData::Value(value) = term_data {
+            return Ok(Some((ty, ConstantReferenceResolution::Value(*value))));
+        }
+
+        let substitution =
+            crate::compilation::substitution::empty_substitution(self.semantic_value_store()?, definition.into_any())?;
+
+        let instance = ConstantInstanceKey::new(definition, substitution, None);
+
+        let resolution = match self.constant_instance_with_cancellation(instance, cancellation) {
+            Ok(result) => {
+                *diagnostics = diagnostics.merged(result.diagnostics());
+
+                ConstantReferenceResolution::Evaluated(result.value().clone())
+            }
+            Err(FactQueryError::Cycle(_)) => ConstantReferenceResolution::Cycle {
+                definition: self.constant_definition_span(definition)?,
+            },
+            Err(error) => return Err(error),
+        };
+
+        Ok(Some((ty, resolution)))
+    }
+
+    pub(in crate::compilation) fn constant_can_evaluate_without_context(
+        &self,
+        definition: AnyConstantDefinitionId,
+    ) -> Result<bool, FactQueryError> {
+        let symbols = self.symbol_graph()?;
+
+        Ok(!matches!(definition, AnyConstantDefinitionId::TraitMember(_))
+            && !has_visible_generic_parameters(symbols, definition.into_any()))
+    }
+
+    pub(in crate::compilation) fn constant_reference_term(
+        &self,
+        symbol: AnySymbolId,
+    ) -> Result<ConstantTermId, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let definition =
+            AnyConstantDefinitionId::try_from_any(symbol).expect("constant reference retains its definition");
+
+        let symbols = self.symbol_graph()?;
+        let parameters = crate::compilation::binder::visible_generic_parameters(symbols, symbol);
+
+        let substitution = crate::compilation::substitution::identity_substitution(
+            values,
+            bray_symbols::GenericOwnerId::try_new(symbol).expect("constant owns a generic environment"),
+            &parameters,
+        )?;
+
+        let data = if let AnyConstantDefinitionId::TraitMember(member) = definition {
+            let owner = symbols.containing_symbol(symbol).expect("trait constant has a declaring trait");
+
+            let AnySymbolId::Trait(owner) = owner else {
+                panic!("trait constant owner must be a trait");
+            };
+
+            let application_substitution =
+                crate::compilation::substitution::substitution_for_owner(values, owner.into(), [substitution])?;
+
+            let application = values
+                .intern_trait_application(bray_symbols::TraitApplicationData::new(owner, application_substitution))
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            let subject = values
+                .intern_type(bray_symbols::TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Trait(
+                    owner,
+                )))
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            ConstantTermData::TraitConstant {
+                requirement: bray_symbols::ImplementationRequirementKey::new(subject, application),
+                member,
+            }
+        } else {
+            ConstantTermData::from(ConstantInstanceKey::new(definition, substitution, None))
+        };
+
+        values.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore)
+    }
+}
