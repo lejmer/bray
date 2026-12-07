@@ -9,7 +9,9 @@ use super::super::generation::publish_managed_generation;
 use super::super::link::{LinkStagingCleanup, LinkedPreparationError, prepare_linked_artifacts};
 use super::super::publisher::ArtifactPublisher;
 use super::super::staging::FilesystemStaging;
-use super::failure::{ArtifactPublicationFailure, artifact_failure, content_failure, output_failure, publication_content_error};
+use super::failure::{
+    ArtifactPublicationFailure, artifact_failure, content_failure, output_failure, publication_content_error,
+};
 use super::preparation::{PreparedArtifact, PreparedContent, copy_content, prepare_contributions};
 
 use crate::artifact::content::validate_staged_content;
@@ -87,8 +89,7 @@ impl<'host> ArtifactPublisher<'host> {
                     }
                     Err(LinkedPreparationError::InvalidContent { artifact, error }) => {
                         let Some(planned) = plan.artifact(&artifact) else {
-                            let error =
-                                PublicationError::new(artifact, PublicationErrorKind::InvalidContribution);
+                            let error = PublicationError::new(artifact, PublicationErrorKind::InvalidContribution);
 
                             let outcome = PublicationDiagnostics::new().failed(publication_set(plan, []), error);
 

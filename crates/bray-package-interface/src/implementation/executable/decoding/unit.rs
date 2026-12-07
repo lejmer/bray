@@ -9,8 +9,8 @@ use crate::semantic::SemanticDecodeContext;
 use crate::wire::WireReader;
 use crate::{
     ExecutableTemplateField, ImportedSemantics, InterfaceExecutableTemplate, InterfaceMalformedCause,
-    InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
-    InterfaceValidationLimits,
+    InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError,
+    InterfaceValidationField, InterfaceValidationLimits,
 };
 
 use super::super::support::{
@@ -1127,10 +1127,12 @@ mod tests {
         assert!(
             matches!(
                 result,
-                Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::InvalidUtf8 {
-                    context: InterfaceValidationContext::ExecutableTemplate,
-                    ..
-                }))
+                Err(ExecutableTemplateDecodeError::Validation(
+                    InterfaceValidationError::InvalidUtf8 {
+                        context: InterfaceValidationContext::ExecutableTemplate,
+                        ..
+                    }
+                ))
             ),
             "{result:?}"
         );

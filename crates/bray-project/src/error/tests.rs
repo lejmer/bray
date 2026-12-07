@@ -50,7 +50,10 @@ fn manifest_parse_failures_always_name_their_position() {
         assert_eq!(*kind, expected, "{source:?}");
         assert!(*line > 0, "{source:?}");
 
-        bray_testing::assert_goal_state_diagnostic_kind(&diagnostic_bag(error), DiagnosticKind::ProjectManifestParseFailed);
+        bray_testing::assert_goal_state_diagnostic_kind(
+            &diagnostic_bag(error),
+            DiagnosticKind::ProjectManifestParseFailed,
+        );
     }
 }
 

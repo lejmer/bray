@@ -42,7 +42,8 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
         LinkFailure::MissingInput(id) | LinkFailure::InputInaccessible { input: id, .. } => {
             let input = planned_input(plan, *id);
 
-            diagnostic = diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
+            diagnostic =
+                diagnostic.with_arg(DiagnosticArg::link_requirement(diagnostic_input_requirement(input.kind())));
 
             if let crate::LinkInputSource::File(path) = input.source() {
                 diagnostic = diagnostic.with_arg(DiagnosticArg::file_path(path));

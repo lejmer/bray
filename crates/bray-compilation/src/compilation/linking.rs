@@ -585,7 +585,8 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::LinkerOutputMissing);
 
-        let rendered = bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
+        let rendered =
+            bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
 
         assert!(rendered.message().contains("missing.stage"), "{}", rendered.message());
     }

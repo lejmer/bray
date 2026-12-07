@@ -180,7 +180,11 @@ impl SemanticDecodeContext {
 
     /// Creates a context whose own failures name `validation`, the container being decoded.
     pub(crate) const fn in_context(limits: InterfaceValidationLimits, validation: InterfaceValidationContext) -> Self {
-        Self { budget: DecodeBudget::new(limits), validation, index: None }
+        Self {
+            budget: DecodeBudget::new(limits),
+            validation,
+            index: None,
+        }
     }
 
     pub(crate) fn with_index(limits: InterfaceValidationLimits, index: Arc<super::index::SemanticRecordIndex>) -> Self {

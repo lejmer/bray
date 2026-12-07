@@ -5,8 +5,8 @@ use bray_base::{Cancellation, CompletedStagedFile, FileReplacementMode};
 use super::locator::GenerationLocator;
 use super::transaction::ManagedLayout;
 use super::transaction::storage_failure;
-use crate::publication::diagnostic::PublicationErrorKind;
 use crate::publication::diagnostic::OutputFailure;
+use crate::publication::diagnostic::PublicationErrorKind;
 use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure};
 use crate::publication::staging::replacement_mode;
 use crate::storage::stage_owned_copy;
@@ -48,7 +48,9 @@ pub(super) fn prepare_public_projections<'plan>(
         };
 
         if replacement == ReplacementPolicy::RequireAbsent && published.exists() {
-            return Err(output_failure(artifact.planned, OutputFailure::Commit(std::io::ErrorKind::AlreadyExists),
+            return Err(output_failure(
+                artifact.planned,
+                OutputFailure::Commit(std::io::ErrorKind::AlreadyExists),
             ));
         }
 

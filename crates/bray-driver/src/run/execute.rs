@@ -5,7 +5,9 @@ use std::process::ExitCode;
 
 use bray_base::write_file_atomically;
 use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileReport, CompilationRequest};
-use bray_diagnostics::{Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
+};
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, compilation_request_from_file_arguments,
     exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
@@ -516,8 +518,13 @@ fn publish_package_interface(
     )
     .map_err(|error| failure(ProductEmissionErrorKind::from(error)))?;
 
-    publish_artifact(DiagnosticArtifactKind::PackageInterface, destination, artifact.bytes(), diagnostic_id)
-        .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
+    publish_artifact(
+        DiagnosticArtifactKind::PackageInterface,
+        destination,
+        artifact.bytes(),
+        diagnostic_id,
+    )
+    .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))?;
 
     implementation
         .verify_all()
@@ -749,13 +756,17 @@ mod tests {
             bray_diagnostics::DiagnosticKind::PackageArtifactWriteFailed,
         );
 
-        let rendered = bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
+        let rendered =
+            bray_messages::DiagnosticRenderer::english().render(bray_testing::single_diagnostic(&diagnostics));
 
         assert!(
-            rendered.message().starts_with("could not write package implementation artifact "),
+            rendered
+                .message()
+                .starts_with("could not write package implementation artifact "),
             "{}",
             rendered.message()
         );
+
         assert!(rendered.message().contains("output.brayimpl"), "{}", rendered.message());
     }
 

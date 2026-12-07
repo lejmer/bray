@@ -129,7 +129,10 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     contributions.sort_unstable_by(|left, right| left.id().cmp(right.id()));
 
     if let Some(pair) = contributions.windows(2).find(|pair| pair[0].id() == pair[1].id()) {
-        return Err(PublicationError::new(pair[0].id().clone(), PublicationErrorKind::InvalidContribution));
+        return Err(PublicationError::new(
+            pair[0].id().clone(),
+            PublicationErrorKind::InvalidContribution,
+        ));
     }
 
     for contribution in &contributions {
@@ -145,7 +148,10 @@ pub(super) fn prepare_contributions<'plan, 'link>(
                 Ordering::Equal => contributions.next(),
                 Ordering::Greater => None,
                 Ordering::Less => {
-                    return Err(PublicationError::new(contribution.id().clone(), PublicationErrorKind::InvalidContribution));
+                    return Err(PublicationError::new(
+                        contribution.id().clone(),
+                        PublicationErrorKind::InvalidContribution,
+                    ));
                 }
             },
             None => None,
@@ -175,7 +181,10 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     }
 
     if let Some(contribution) = contributions.next() {
-        return Err(PublicationError::new(contribution.id().clone(), PublicationErrorKind::InvalidContribution));
+        return Err(PublicationError::new(
+            contribution.id().clone(),
+            PublicationErrorKind::InvalidContribution,
+        ));
     }
 
     Ok(prepared)
@@ -225,11 +234,17 @@ fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<Artifact
 
 fn validate_contribution_destination(plan: &EmissionPlan, artifact: &ArtifactId) -> Result<(), PublicationError> {
     let Some(planned) = plan.artifact(artifact) else {
-        return Err(PublicationError::new(artifact.clone(), PublicationErrorKind::InvalidContribution));
+        return Err(PublicationError::new(
+            artifact.clone(),
+            PublicationErrorKind::InvalidContribution,
+        ));
     };
 
     if !matches!(planned.destination(), PlannedArtifactDestination::Publish(_)) {
-        return Err(PublicationError::new(artifact.clone(), PublicationErrorKind::InvalidContribution));
+        return Err(PublicationError::new(
+            artifact.clone(),
+            PublicationErrorKind::InvalidContribution,
+        ));
     }
 
     Ok(())

@@ -19,10 +19,11 @@ use crate::storage::{
 use super::projection::{commit_public_projections, prepare_public_projections, rollback_public_projections};
 
 use crate::artifact::content::validate_staged_content;
-use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::diagnostic::OutputFailure;
+use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::operation::{
-    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure, content_failure, copy_content, planned_error,
+    ArtifactPublicationFailure, PreparedArtifact, artifact_failure, content_failure, copy_content, output_failure,
+    planned_error,
 };
 use crate::publication::staging::{create_new_artifact_file, replacement_mode};
 use crate::{

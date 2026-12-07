@@ -2,8 +2,7 @@ use std::io;
 
 use bray_codegen::ArtifactDigest;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
 };
 
 use crate::{ArtifactId, EmissionFailure, EmissionOutcome, EmittedArtifactSet, OutputSink};
@@ -163,7 +162,6 @@ impl PublicationErrorKind {
         }
     }
 
-
     const fn failure(&self) -> PublicationFailureKind {
         match self {
             Self::MissingContribution => PublicationFailureKind::MissingContribution,
@@ -224,7 +222,9 @@ mod tests {
     use std::io;
     use std::path::PathBuf;
 
-    use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{
+        DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind,
+    };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::{OutputFailure, PublicationError, PublicationErrorKind};
@@ -245,8 +245,14 @@ mod tests {
     #[test]
     fn content_failures_name_no_output_sink() {
         let cases = [
-            (PublicationErrorKind::MissingContribution, DiagnosticKind::EmissionMissingContribution),
-            (PublicationErrorKind::InvalidContribution, DiagnosticKind::EmissionInvalidContribution),
+            (
+                PublicationErrorKind::MissingContribution,
+                DiagnosticKind::EmissionMissingContribution,
+            ),
+            (
+                PublicationErrorKind::InvalidContribution,
+                DiagnosticKind::EmissionInvalidContribution,
+            ),
             (
                 PublicationErrorKind::Read(io::ErrorKind::NotFound),
                 DiagnosticKind::EmissionArtifactReadFailed,
@@ -260,12 +266,7 @@ mod tests {
         for (kind, expected) in cases {
             let diagnostic = render(kind, expected);
 
-            assert!(
-                diagnostic
-                    .args()
-                    .iter()
-                    .all(|arg| arg.name() != DiagnosticArgName::OutputSink)
-            );
+            assert!(diagnostic.args().iter().all(|arg| arg.name() != DiagnosticArgName::OutputSink));
         }
     }
 
@@ -297,10 +298,22 @@ mod tests {
         ];
 
         let io_failures = [
-            (OutputFailure::Open(io::ErrorKind::NotFound), DiagnosticKind::EmissionArtifactOpenFailed),
-            (OutputFailure::Write(io::ErrorKind::StorageFull), DiagnosticKind::EmissionArtifactWriteFailed),
-            (OutputFailure::Flush(io::ErrorKind::BrokenPipe), DiagnosticKind::EmissionArtifactFlushFailed),
-            (OutputFailure::Commit(io::ErrorKind::AlreadyExists), DiagnosticKind::EmissionArtifactCommitFailed),
+            (
+                OutputFailure::Open(io::ErrorKind::NotFound),
+                DiagnosticKind::EmissionArtifactOpenFailed,
+            ),
+            (
+                OutputFailure::Write(io::ErrorKind::StorageFull),
+                DiagnosticKind::EmissionArtifactWriteFailed,
+            ),
+            (
+                OutputFailure::Flush(io::ErrorKind::BrokenPipe),
+                DiagnosticKind::EmissionArtifactFlushFailed,
+            ),
+            (
+                OutputFailure::Commit(io::ErrorKind::AlreadyExists),
+                DiagnosticKind::EmissionArtifactCommitFailed,
+            ),
         ];
 
         let managed_failures = [
@@ -309,7 +322,10 @@ mod tests {
                 DiagnosticKind::EmissionManagedPublicationUnsupported,
             ),
             (OutputFailure::GenerationCollision, DiagnosticKind::EmissionGenerationCollision),
-            (OutputFailure::InvalidGenerationManifest, DiagnosticKind::EmissionGenerationManifestInvalid),
+            (
+                OutputFailure::InvalidGenerationManifest,
+                DiagnosticKind::EmissionGenerationManifestInvalid,
+            ),
         ];
 
         let cases = sinks
@@ -322,11 +338,7 @@ mod tests {
 
             let diagnostic = render(kind, expected);
 
-            assert!(
-                diagnostic
-                    .args()
-                    .contains(&DiagnosticArg::output_sink(sink.diagnostic_sink()))
-            );
+            assert!(diagnostic.args().contains(&DiagnosticArg::output_sink(sink.diagnostic_sink())));
         }
     }
 }

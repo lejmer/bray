@@ -198,7 +198,12 @@ impl DiagnosticRenderer {
         RenderedDiagnosticRelatedLocation::new(
             location.kind(),
             location.span(),
-            self.render_template(template, location.args(), kind, format_args!("related location {:?}", location.kind())),
+            self.render_template(
+                template,
+                location.args(),
+                kind,
+                format_args!("related location {:?}", location.kind()),
+            ),
         )
     }
 
@@ -213,7 +218,12 @@ impl DiagnosticRenderer {
             suggestion.kind(),
             suggestion.applicability(),
             suggestion.edits().to_vec(),
-            self.render_template(template, suggestion.args(), kind, format_args!("suggestion {:?}", suggestion.kind())),
+            self.render_template(
+                template,
+                suggestion.args(),
+                kind,
+                format_args!("suggestion {:?}", suggestion.kind()),
+            ),
         )
     }
 

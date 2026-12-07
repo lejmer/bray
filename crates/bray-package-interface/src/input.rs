@@ -138,12 +138,9 @@ impl PackageArtifactInput {
                     (None, Some(artifact)) => {
                         artifact.clone()?.shared_bytes().map_err(PackageArtifactLoadError::Validation)?
                     }
-                    (None, _) => Arc::from(
-                        std::fs::read(&self.path).map_err(|error| PackageArtifactLoadError::Read {
-                            path: self.path.to_path_buf(),
-                            kind: error.kind(),
-                        })?,
-                    ),
+                    (None, _) => Arc::from(std::fs::read(&self.path).map_err(|error| {
+                        PackageArtifactLoadError::Read { path: self.path.to_path_buf(), kind: error.kind() }
+                    })?),
                 };
 
                 if let Some(expected) = self.expected_digest {

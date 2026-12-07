@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use super::manifest::GenerationManifest;
 use super::reference::{GenerationReference, GenerationReferenceEntry};
 use super::transaction::{ManagedLayout, storage_failure};
-use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::diagnostic::OutputFailure;
+use crate::publication::diagnostic::{PublicationError, PublicationErrorKind};
 use crate::publication::operation::{ArtifactPublicationFailure, output_failure, planned_error};
 
 pub(super) fn generation_public_paths(

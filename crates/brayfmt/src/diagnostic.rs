@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion, DiagnosticSuggestionKind,
-    SeverityKind,
+    DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, DiagnosticSuggestion,
+    DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_formatter::{
     FormatBytesError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration, SourceSyntaxErrors,
@@ -25,9 +25,10 @@ pub(crate) fn format_files(
 ) -> Vec<DiagnosticGroup> {
     let mut groups = Vec::new();
 
-    for ((index, path), result) in (0_u64..)
-        .zip(paths)
-        .zip(format_source_files(paths, mode, configuration, worker_count))
+    for ((index, path), result) in
+        (0_u64..)
+            .zip(paths)
+            .zip(format_source_files(paths, mode, configuration, worker_count))
     {
         let id = DiagnosticId::from_index(groups.len());
 

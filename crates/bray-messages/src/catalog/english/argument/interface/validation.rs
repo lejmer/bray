@@ -34,7 +34,11 @@ pub(crate) fn format_english_interface_validation_failure(
             expected_length,
             actual_length,
         } => {
-            let required = if *expected_length == 1 { "is" } else { "are" };
+            let required = if *expected_length == 1 {
+                "is"
+            } else {
+                "are"
+            };
 
             let remaining = match actual_length {
                 0 => "none remain".to_owned(),
@@ -53,7 +57,11 @@ pub(crate) fn format_english_interface_validation_failure(
             format!(
                 "{} has {} starting at byte {offset}",
                 format_context(context),
-                if *count == 1 { "1 trailing byte".to_owned() } else { format!("{count} trailing bytes") }
+                if *count == 1 {
+                    "1 trailing byte".to_owned()
+                } else {
+                    format!("{count} trailing bytes")
+                }
             )
         }
         Failure::Malformed { context, cause } => format_malformed(context, *cause),
@@ -453,7 +461,11 @@ fn format_interface_dependency(dependency: Option<&bray_diagnostics::DiagnosticI
 
 /// Counts bytes in a singular or plural phrase.
 fn byte_count(count: u64) -> String {
-    if count == 1 { "1 byte".to_owned() } else { format!("{count} bytes") }
+    if count == 1 {
+        "1 byte".to_owned()
+    } else {
+        format!("{count} bytes")
+    }
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {

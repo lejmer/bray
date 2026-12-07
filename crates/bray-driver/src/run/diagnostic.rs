@@ -2,7 +2,8 @@ use std::io;
 use std::path::Path;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    SeverityKind,
 };
 
 pub(super) fn artifact_write_failure(

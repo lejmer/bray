@@ -4,9 +4,9 @@ use std::path::PathBuf;
 use bray_compilation::SelectedTarget;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
-    DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet,
-    DiagnosticUnsupportedEmissionReason, SeverityKind,
+    DiagnosticKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    DiagnosticRuntimeArtifactPurpose, DiagnosticSnippet, DiagnosticUnsupportedEmissionReason, SeverityKind,
 };
 use bray_runtime_interface::{
     RuntimeArtifact, RuntimeArtifactBuildError, RuntimeArtifactMetadataBuildError, RuntimeArtifactMetadataDecodeError,
