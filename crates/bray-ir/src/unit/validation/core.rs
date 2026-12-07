@@ -231,7 +231,7 @@ fn validate_frame_descriptor(unit: &MirUnit) -> Result<(), MirValidationError> {
             descriptor
         }
         (MirUnitKind::ProtectedAsyncFrame(_), None) => {
-            return Err(site.error(Rule::FrameDescriptorMissing));
+            return Err(site.error(Rule::ProtectedFrameWithoutLayout));
         }
         (MirUnitKind::Synchronous | MirUnitKind::ExecutableHost(_), Some(_)) => {
             return Err(site.error(Rule::FrameDescriptorUnexpected));
@@ -302,7 +302,7 @@ pub(super) fn validate_frame_retention(
     site: MirValidationSite,
 ) -> Result<(), MirValidationError> {
     let Some(descriptor) = unit.frame_descriptor() else {
-        return Err(site.error(Rule::FrameDescriptorMissing));
+        return Err(site.error(Rule::FrameConstructWithoutLayout));
     };
 
     if retention.is_completion_cleanup() && descriptor.completion_state().is_none() {
@@ -391,7 +391,7 @@ pub(super) fn validate_frame_state(
     site: MirValidationSite,
 ) -> Result<(), MirValidationError> {
     let Some(descriptor) = unit.frame_descriptor() else {
-        return Err(site.error(Rule::FrameDescriptorMissing));
+        return Err(site.error(Rule::FrameConstructWithoutLayout));
     };
 
     if !descriptor.states().iter().any(|candidate| candidate.state() == state) {

@@ -560,7 +560,7 @@ fn validate_async_operation(
         }
         MirAsyncOperation::ObserveFrameCancellation => {
             if unit.frame_descriptor().is_none() {
-                return Err(site.error(Rule::FrameDescriptorMissing));
+                return Err(site.error(Rule::FrameConstructWithoutLayout));
             }
         }
         MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {

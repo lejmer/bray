@@ -75,8 +75,10 @@ define_mir_validation_rules! {
     CleanupTargetEntry => "cleanup_target_entry";
     /// Cleanup continuation entries target the same block more than once.
     CleanupTargetDuplicate => "cleanup_target_duplicate";
-    /// A protected frame unit or frame construct has no frame descriptor.
-    FrameDescriptorMissing => "frame_descriptor_missing";
+    /// A protected frame unit has no frame descriptor.
+    ProtectedFrameWithoutLayout => "protected_frame_without_layout";
+    /// A frame construct appears in a unit without a frame descriptor.
+    FrameConstructWithoutLayout => "frame_construct_without_layout";
     /// A unit that is not a protected frame has a frame descriptor.
     FrameDescriptorUnexpected => "frame_descriptor_unexpected";
     /// The frame descriptor describes another frame than the unit.

@@ -48,7 +48,8 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::CleanupTargetDuplicate => {
             "declares cleanup continuation entries that target the same block more than once"
         }
-        Rule::FrameDescriptorMissing => "has no protected frame layout",
+        Rule::ProtectedFrameWithoutLayout => "has no protected frame layout",
+        Rule::FrameConstructWithoutLayout => "uses a frame construct in a template without a protected frame layout",
         Rule::FrameDescriptorUnexpected => {
             "declares a protected frame layout in a template that is not a protected frame"
         }
