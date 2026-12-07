@@ -302,7 +302,7 @@ pub(super) fn validate_dependency_template_data(
         validate_dependency_variables(requirements, &mut Vec::new());
     }
 
-    let mut pending = data
+    let pending = data
         .requirements()
         .iter()
         .map(|item| (Output::Value, item))
@@ -311,6 +311,12 @@ pub(super) fn validate_dependency_template_data(
         .chain(data.synchronous_cleanup().iter().map(|item| (Output::SynchronousCleanup, item)))
         .collect::<Vec<_>>();
 
+    validate_requirement_outputs(pending);
+}
+
+/// Asserts that every requirement, including each nested one, stays in the value or cleanup output category it is
+/// published under.
+fn validate_requirement_outputs(mut pending: Vec<(crate::DependencyCallOutput, &DependencyRequirement)>) {
     while let Some((output, requirement)) = pending.pop() {
         let cleanup = match requirement {
             DependencyRequirement::SynchronousCleanup(_)
