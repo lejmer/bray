@@ -48,11 +48,7 @@ impl TargetValueLayout {
 pub fn allocation_count_limit(prefix: u64, stride: u64, maximum: u64) -> Option<u64> {
     let available = maximum.checked_sub(prefix)?;
 
-    Some(if stride == 0 {
-        maximum
-    } else {
-        available / stride
-    })
+    Some(available.checked_div(stride).unwrap_or(maximum))
 }
 
 #[cfg(test)]

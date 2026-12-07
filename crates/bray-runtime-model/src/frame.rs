@@ -190,7 +190,7 @@ pub struct ProtectedFrameLayout {
 impl ProtectedFrameLayout {
     /// Creates a frame layout when its alignment is a power of two.
     pub const fn try_new(size: usize, alignment: NonZeroUsize) -> Result<Self, ProtectedFrameLayoutBuildError> {
-        if !alignment.get().is_power_of_two() {
+        if !alignment.is_power_of_two() {
             return Err(ProtectedFrameLayoutBuildError::InvalidAlignment);
         }
 
