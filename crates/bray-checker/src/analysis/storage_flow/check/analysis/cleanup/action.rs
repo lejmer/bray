@@ -2,9 +2,9 @@ use std::borrow::Cow;
 
 use bray_bound_tree::{StorageEffectRow, StorageInvalidation, StorageMutation, StoragePath};
 
-use super::super::cleanup::CleanupOperands;
 use super::super::core::StorageFlowCollector;
 use super::super::effect_rows::EffectRows;
+use super::apply::CleanupOperands;
 use crate::CheckerRequestContext;
 use crate::analysis::guarantee::{CleanupMutation, ExecutionState};
 use crate::analysis::model::AnalysisOperationKind;
@@ -12,7 +12,7 @@ use crate::analysis::storage_flow::memory::{Effect, State, Target};
 use crate::analysis::storage_flow::model::StorageFlowState;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
-    pub(in crate::analysis::storage_flow::check::analysis) fn apply_cleanup_action(
+    pub(super) fn apply_cleanup_action(
         &mut self,
         state: &mut StorageFlowState,
         execution: &mut ExecutionState,

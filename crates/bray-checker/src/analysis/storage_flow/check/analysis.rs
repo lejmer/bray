@@ -1,6 +1,5 @@
 mod access;
 mod cleanup;
-mod cleanup_effects;
 mod core;
 mod deferred;
 mod dependencies;

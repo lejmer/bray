@@ -18,14 +18,13 @@ use crate::analysis::storage_flow::{
     model::StorageFlowState,
 };
 
-pub(in crate::analysis::storage_flow::check::analysis) struct CleanupOperands<'a> {
-    pub(in crate::analysis::storage_flow::check::analysis) receiver: Option<Target>,
-    pub(in crate::analysis::storage_flow::check::analysis) task_path:
-        Option<std::borrow::Cow<'a, bray_bound_tree::StoragePath>>,
-    pub(in crate::analysis::storage_flow::check::analysis) frame: Option<Arc<crate::ExecutionDeferredValue>>,
-    pub(in crate::analysis::storage_flow::check::analysis) inactive: bool,
-    pub(in crate::analysis::storage_flow::check::analysis) inactive_captures: Option<Vec<bray_symbols::TypeId>>,
-    pub(in crate::analysis::storage_flow::check::analysis) lifecycle_effects: Option<(EffectOutcomes, EffectRows)>,
+pub(super) struct CleanupOperands<'a> {
+    pub(super) receiver: Option<Target>,
+    pub(super) task_path: Option<std::borrow::Cow<'a, bray_bound_tree::StoragePath>>,
+    pub(super) frame: Option<Arc<crate::ExecutionDeferredValue>>,
+    pub(super) inactive: bool,
+    pub(super) inactive_captures: Option<Vec<bray_symbols::TypeId>>,
+    pub(super) lifecycle_effects: Option<(EffectOutcomes, EffectRows)>,
 }
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
