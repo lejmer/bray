@@ -209,58 +209,48 @@ fn package_interface_invalid_compilation_cause(
     cause: &crate::compilation::PackageInterfaceInvalidCompilationCause,
 ) -> DiagnosticPackageInterfaceFailure {
     use crate::compilation::PackageInterfaceInvalidCompilationCause as Cause;
+    use bray_diagnostics::DiagnosticInvalidCompilationReason as Reason;
+    use bray_runtime_interface::RuntimeRequirementsMergeError as MergeError;
 
-    let (reason, context): (&'static str, Box<[DiagnosticFailureField]>) = match cause {
-        Cause::Capacity { field, actual } => {
-            return DiagnosticPackageInterfaceFailure::InvalidCompilationCause {
-                reason: "invalid_compilation_capacity",
-                context: Box::new([DiagnosticFailureField::new(
-                    "field",
-                    DiagnosticFailureValue::Key(field),
-                )]),
-                facts: Box::new([DiagnosticFailureFact::RequestedCount(*actual)]),
-            };
-        }
-        Cause::RuntimeRequirements(cause) => (
-            match cause {
-                bray_runtime_interface::RuntimeRequirementsMergeError::RuntimeIdentityMismatch => {
-                    "invalid_compilation_runtime_identity_mismatch"
-                }
-                bray_runtime_interface::RuntimeRequirementsMergeError::RuntimeAbiMismatch => {
-                    "invalid_compilation_runtime_abi_mismatch"
-                }
-                bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(_) => {
-                    "invalid_compilation_runtime_frame_abi_mismatch"
-                }
-                bray_runtime_interface::RuntimeRequirementsMergeError::TargetMismatch => {
-                    "invalid_compilation_runtime_target_mismatch"
-                }
-                bray_runtime_interface::RuntimeRequirementsMergeError::PanicAbiMismatch => {
-                    "invalid_compilation_runtime_panic_abi_mismatch"
-                }
-            },
-            match cause {
-                bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) => {
-                    vec![DiagnosticFailureField::new(
-                        "operation",
-                        DiagnosticFailureValue::Key(operation.as_str()),
-                    )]
-                    .into_boxed_slice()
-                }
-                _ => Vec::new().into_boxed_slice(),
-            },
+    let (reason, context, facts): (Reason, Box<[DiagnosticFailureField]>, Box<[DiagnosticFailureFact]>) = match cause {
+        Cause::Capacity { field, actual } => (
+            Reason::Capacity,
+            Box::new([DiagnosticFailureField::new(
+                "field",
+                DiagnosticFailureValue::Key(field),
+            )]),
+            Box::new([DiagnosticFailureFact::RequestedCount(*actual)]),
         ),
+        Cause::RuntimeRequirements(cause) => {
+            let reason = match cause {
+                MergeError::RuntimeIdentityMismatch => Reason::RuntimeIdentityMismatch,
+                MergeError::RuntimeAbiMismatch => Reason::RuntimeAbiMismatch,
+                MergeError::FrameAbiMismatch(_) => Reason::RuntimeFrameAbiMismatch,
+                MergeError::TargetMismatch => Reason::RuntimeTargetMismatch,
+                MergeError::PanicAbiMismatch => Reason::RuntimePanicAbiMismatch,
+            };
+
+            let context: Box<[DiagnosticFailureField]> = match cause {
+                MergeError::FrameAbiMismatch(operation) => Box::new([DiagnosticFailureField::new(
+                    "operation",
+                    DiagnosticFailureValue::Key(operation.as_str()),
+                )]),
+                _ => Box::new([]),
+            };
+
+            (reason, context, Box::new([]))
+        }
         Cause::ExportRequestMismatch => (
-            "invalid_compilation_export_contract",
-            vec![DiagnosticFailureField::new(
+            Reason::ExportContract,
+            Box::new([DiagnosticFailureField::new(
                 "contract",
                 DiagnosticFailureValue::Key("request_mismatch"),
-            )]
-            .into_boxed_slice(),
+            )]),
+            Box::new([]),
         ),
     };
 
-    DiagnosticPackageInterfaceFailure::InvalidCompilationCause { reason, context, facts: Box::new([]) }
+    DiagnosticPackageInterfaceFailure::InvalidCompilationCause { reason, context, facts }
 }
 
 #[cfg(test)]

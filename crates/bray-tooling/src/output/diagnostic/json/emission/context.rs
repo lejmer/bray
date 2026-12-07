@@ -146,7 +146,7 @@ pub(super) fn evaluation_failure_context(
         }
         Failure::Runtime(failure) => fact_runtime_failure_context(failure),
         Failure::SemanticQuery(failure) => {
-            let mut context = vec![text_field("category", failure.category())];
+            let mut context = vec![text_field("category", failure.reason().category())];
 
             context.extend(diagnostic_failure_context(failure.context()));
             context.extend(diagnostic_failure_facts(failure.facts()));

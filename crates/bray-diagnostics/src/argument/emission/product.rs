@@ -52,26 +52,122 @@ pub enum DiagnosticProductKind {
     Test,
 }
 
+/// Leaf reason of one native-product planning failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticNativeProductFailureReason {
+    /// Selected native libraries disagree about one native requirement.
+    NativeResolution(DiagnosticNativeResolutionReason),
+    /// A runtime role source function does not fit its role.
+    RuntimeRoleSource(DiagnosticRuntimeRoleSourceReason),
+    /// Reason that only structured output presents.
+    Key(&'static str),
+}
+
+impl DiagnosticNativeProductFailureReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NativeResolution(reason) => reason.as_str(),
+            Self::RuntimeRoleSource(reason) => reason.as_str(),
+            Self::Key(key) => key,
+        }
+    }
+}
+
+impl From<&'static str> for DiagnosticNativeProductFailureReason {
+    fn from(key: &'static str) -> Self {
+        Self::Key(key)
+    }
+}
+
+impl From<DiagnosticNativeResolutionReason> for DiagnosticNativeProductFailureReason {
+    fn from(reason: DiagnosticNativeResolutionReason) -> Self {
+        Self::NativeResolution(reason)
+    }
+}
+
+impl From<DiagnosticRuntimeRoleSourceReason> for DiagnosticNativeProductFailureReason {
+    fn from(reason: DiagnosticRuntimeRoleSourceReason) -> Self {
+        Self::RuntimeRoleSource(reason)
+    }
+}
+
+/// Way in which the selected native libraries disagree.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticNativeResolutionReason {
+    /// Two artifacts provide different native implementations of one library.
+    VariantConflict,
+    /// Two libraries disagree about the cleanup of one static declaration.
+    StaticConflict,
+    /// Distinct static instances share one cleanup ordering key.
+    StaticAmbiguousOrder,
+    /// A required static instance has no cleanup provider.
+    StaticMissing,
+    /// Static cleanup dependencies form a cycle.
+    StaticLifecycleCycle,
+    /// No selected library defines a required native symbol.
+    SymbolUnresolved,
+    /// More than one selected library defines a required native symbol.
+    SymbolDuplicate,
+}
+
+impl DiagnosticNativeResolutionReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::VariantConflict => "native_variant_conflict",
+            Self::StaticConflict => "native_static_conflict",
+            Self::StaticAmbiguousOrder => "native_static_ambiguous_order",
+            Self::StaticMissing => "native_static_missing",
+            Self::StaticLifecycleCycle => "native_static_lifecycle_cycle",
+            Self::SymbolUnresolved => "native_symbol_unresolved",
+            Self::SymbolDuplicate => "native_symbol_duplicate",
+        }
+    }
+}
+
+/// Way in which a runtime role source function does not fit its role.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticRuntimeRoleSourceReason {
+    /// The source signature differs from the role's native ABI.
+    Binding,
+    /// The source function does not satisfy the role's entry contract.
+    Contract,
+}
+
+impl DiagnosticRuntimeRoleSourceReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Binding => "codegen_invalid_runtime_role_source_binding",
+            Self::Contract => "codegen_invalid_runtime_role_source_contract",
+        }
+    }
+}
+
 /// Exact locale-neutral context retained by one native-product planning failure.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticNativeProductFailureDetail {
-    reason: &'static str,
+    reason: DiagnosticNativeProductFailureReason,
     context: Box<[crate::DiagnosticFailureField]>,
     facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticNativeProductFailureDetail {
     /// Creates one exact failure detail from its stable leaf reason and typed context.
-    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+    pub fn new(
+        reason: impl Into<DiagnosticNativeProductFailureReason>,
+        context: impl Into<Box<[crate::DiagnosticFailureField]>>,
+    ) -> Self {
         Self {
-            reason,
+            reason: reason.into(),
             context: context.into(),
             facts: Box::new([]),
         }
     }
 
-    /// Returns the stable leaf reason.
-    pub const fn reason(&self) -> &'static str {
+    /// Returns the leaf reason.
+    pub const fn reason(&self) -> DiagnosticNativeProductFailureReason {
         self.reason
     }
 
@@ -199,7 +295,7 @@ impl DiagnosticNativeProductFailureKind {
             Self::NativeResolution(detail)
             | Self::RuntimeSelectionIncompatible(detail)
             | Self::RuntimeSelectionMissingRoleOwner(detail)
-            | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason(),
+            | Self::RuntimeSelectionMissingCapabilityOwner(detail) => detail.reason().as_str(),
             Self::CodegenBackendUnsupportedTarget => "codegen_backend_unsupported_target",
             Self::CodegenBackendUnsupportedTargetDetail(detail)
             | Self::CodegenBackendUnsupportedArtifact(detail)
@@ -207,15 +303,15 @@ impl DiagnosticNativeProductFailureKind {
             | Self::CodegenBackendLibraryFailure(detail)
             | Self::CodegenBackendToolFailure(detail)
             | Self::CodegenBackendArtifactConstruction(detail)
-            | Self::CodegenBackendArtifactRead(detail) => detail.reason(),
+            | Self::CodegenBackendArtifactRead(detail) => detail.reason().as_str(),
             Self::CodegenBackendInvalidConfiguration => "codegen_backend_invalid_configuration",
             Self::CodegenBackendResourceExhausted => "codegen_backend_resource_exhausted",
-            Self::CodegenBackendResourceLimit(detail) => detail.reason(),
+            Self::CodegenBackendResourceLimit(detail) => detail.reason().as_str(),
             Self::CodegenBackendUnavailable => "codegen_backend_unavailable",
-            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason(),
+            Self::CodegenUnsupportedType(detail) | Self::CodegenLayoutOverflow(detail) => detail.reason().as_str(),
             Self::CodegenExactIntegerCapacity { .. } => "codegen_exact_integer_capacity",
             Self::CodegenMirCapacityExceeded => "codegen_mir_capacity_exceeded",
-            Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason(),
+            Self::CodegenInvalidAbiMapping(Some(detail)) => detail.reason().as_str(),
             Self::CodegenInvalidAbiMapping(None) => "codegen_invalid_abi_mapping",
         }
     }

@@ -398,8 +398,7 @@ fn runtime_failures_preserve_exact_context_in_emission_and_native_json() {
 #[test]
 fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_json() {
     let failure = DiagnosticSemanticQueryFailure::new(
-        "imported_query",
-        "imported_query_executable_template_mismatch",
+        bray_diagnostics::DiagnosticSemanticQueryReason::ImportedInterfaceCapacityExceeded,
         [
             DiagnosticFailureField::new("interface", DiagnosticFailureValue::Count(7)),
             DiagnosticFailureField::new("symbol", DiagnosticFailureValue::Count(11)),
@@ -438,7 +437,7 @@ fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_js
     let emission = &output["diagnostics"][0]["args"][0]["value"]["value"];
     let native = &output["diagnostics"][0]["args"][1]["value"]["value"];
 
-    assert_eq!(emission["reason"], "imported_query_executable_template_mismatch");
+    assert_eq!(emission["reason"], "imported_query_interface_capacity_exceeded");
 
     assert_eq!(emission["context"][0]["name"], "category");
     assert_eq!(emission["context"][0]["value"]["value"], "imported_query");

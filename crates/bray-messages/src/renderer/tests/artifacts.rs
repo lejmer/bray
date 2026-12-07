@@ -330,8 +330,7 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
     .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
         bray_diagnostics::DiagnosticEmissionEvaluationFailure::SemanticQuery(
             bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                "semantic_query_capacity",
-                "semantic_query_capacity_exceeded",
+                bray_diagnostics::DiagnosticSemanticQueryReason::CapacityExceeded,
                 [],
             ),
         ),
@@ -358,12 +357,13 @@ fn compiler_capacity_labels_identify_the_affected_source_construct() {
 fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context() {
     use bray_diagnostics::{
         DiagnosticFailureFact, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
+        DiagnosticRuntimeRoleSourceReason,
     };
 
     for (reason, expected) in [
-        ("codegen_invalid_runtime_role_source_binding", "source signature does not match"),
+        (DiagnosticRuntimeRoleSourceReason::Binding, "source signature does not match"),
         (
-            "codegen_invalid_runtime_role_source_contract",
+            DiagnosticRuntimeRoleSourceReason::Contract,
             "does not satisfy its entry contract",
         ),
     ] {

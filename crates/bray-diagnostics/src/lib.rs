@@ -41,8 +41,9 @@ pub use argument::{
     DiagnosticLinkRequirement, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
     DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
     DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
-    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticSelectionKind, DiagnosticSnippet,
+    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
+    DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
+    DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRoleSourceReason, DiagnosticSelectionKind, DiagnosticSnippet,
     DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetFact,
     DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument,
     DiagnosticVisibility, bounded_snippet,
@@ -78,8 +79,9 @@ pub use emission::{
     DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
     DiagnosticEmissionPlanningFailure, DiagnosticEmissionStagingFailure, DiagnosticEvaluationFailureDetail,
     DiagnosticFactRuntimeFailure, DiagnosticFailureFact, DiagnosticFailureField, DiagnosticFailureValue,
-    DiagnosticForeignQueryFailure, DiagnosticHostEnvironmentVariable, DiagnosticLlvmToolRole,
-    DiagnosticPackageInterfaceFailure, DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure,
+    DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason, DiagnosticHostEnvironmentVariable,
+    DiagnosticInvalidCompilationReason, DiagnosticLlvmToolRole, DiagnosticPackageInterfaceFailure,
+    DiagnosticProductQueryFailure, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
     DiagnosticSemanticValueFailure, DiagnosticUnsupportedEmissionReason,
 };
 pub use id::DiagnosticId;

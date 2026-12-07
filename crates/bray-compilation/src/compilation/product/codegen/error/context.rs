@@ -3,7 +3,7 @@ use bray_diagnostics::{
 };
 
 pub(super) fn failure_detail(
-    reason: &'static str,
+    reason: impl Into<bray_diagnostics::DiagnosticNativeProductFailureReason>,
     context: impl Into<Box<[DiagnosticFailureField]>>,
 ) -> DiagnosticNativeProductFailureDetail {
     DiagnosticNativeProductFailureDetail::new(reason, context)
@@ -29,7 +29,7 @@ pub(super) fn path_failure_field(name: &'static str, value: impl Into<std::path:
 }
 
 pub(super) fn identity_failure_detail(
-    reason: &'static str,
+    reason: impl Into<bray_diagnostics::DiagnosticNativeProductFailureReason>,
     name: &'static str,
     identity: &impl std::hash::Hash,
 ) -> DiagnosticNativeProductFailureDetail {

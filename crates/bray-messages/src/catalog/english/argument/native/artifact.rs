@@ -45,13 +45,17 @@ pub(crate) fn format_english_emission_evaluation_failure(
 }
 
 fn format_english_semantic_query_failure(failure: &bray_diagnostics::DiagnosticSemanticQueryFailure) -> String {
+    use bray_diagnostics::DiagnosticSemanticQueryReason as Reason;
+
     let message = match failure.reason() {
-        "generic_substitution_ordinal_overflow" => "the generic parameter count exceeds the compiler's supported limit",
-        "symbol_capacity_exceeded" => "the declaration count exceeds the compiler's supported limit",
-        "imported_query_interface_capacity_exceeded" => {
+        Reason::GenericSubstitutionOrdinalOverflow => {
+            "the generic parameter count exceeds the compiler's supported limit"
+        }
+        Reason::SymbolCapacityExceeded => "the declaration count exceeds the compiler's supported limit",
+        Reason::ImportedInterfaceCapacityExceeded => {
             "the compiled dependency count exceeds the compiler's supported limit"
         }
-        _ => "this construct exceeds the compiler's declaration or expression limits",
+        Reason::CapacityExceeded => "this construct exceeds the compiler's declaration or expression limits",
     };
 
     format_failure_detail(message, failure.facts())
@@ -89,21 +93,7 @@ pub(crate) fn format_english_native_product_failure(
         Kind::EvaluationProduct(failure) => return format_english_product_query_failure(failure),
         Kind::EvaluationForeign(failure) => return format_english_foreign_query_failure(failure),
         Kind::CodegenTargetUnsupportedProfile => "the selected target profile cannot generate native code",
-        Kind::NativeResolution(detail) => match detail.reason() {
-            "native_variant_conflict" => {
-                "the selected artifacts disagree about the native implementation of the same library"
-            }
-            "native_static_conflict" => {
-                "the selected libraries disagree about the cleanup requirements of the same static declaration"
-            }
-            "native_static_ambiguous_order" => {
-                "distinct static instances in the selected libraries have the same cleanup ordering key"
-            }
-            "native_static_missing" => "a selected library requires a static instance whose cleanup provider is absent",
-            "native_static_lifecycle_cycle" => "static cleanup dependencies in the selected libraries form a cycle",
-            "native_symbol_unresolved" => "the selected libraries do not define a required native symbol",
-            _ => "the selected libraries define the same required native symbol more than once",
-        },
+        Kind::NativeResolution(detail) => format_english_native_resolution_reason(detail),
         Kind::RuntimeSelectionIncompatible(_) => "the selected runtime is incompatible with the product",
         Kind::RuntimeSelectionMissingRoleOwner(_) => "the selected runtime has no owner for a required ABI role",
         Kind::RuntimeSelectionMissingCapabilityOwner(_) => {
@@ -141,15 +131,42 @@ pub(crate) fn format_english_native_product_failure(
     message.to_owned()
 }
 
+const fn format_english_native_resolution_reason(
+    detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail,
+) -> &'static str {
+    use bray_diagnostics::DiagnosticNativeResolutionReason as Reason;
+
+    let bray_diagnostics::DiagnosticNativeProductFailureReason::NativeResolution(reason) = detail.reason() else {
+        panic!("a native resolution failure must carry a native resolution reason");
+    };
+
+    match reason {
+        Reason::VariantConflict => {
+            "the selected artifacts disagree about the native implementation of the same library"
+        }
+        Reason::StaticConflict => {
+            "the selected libraries disagree about the cleanup requirements of the same static declaration"
+        }
+        Reason::StaticAmbiguousOrder => {
+            "distinct static instances in the selected libraries have the same cleanup ordering key"
+        }
+        Reason::StaticMissing => "a selected library requires a static instance whose cleanup provider is absent",
+        Reason::StaticLifecycleCycle => "static cleanup dependencies in the selected libraries form a cycle",
+        Reason::SymbolUnresolved => "the selected libraries do not define a required native symbol",
+        Reason::SymbolDuplicate => "the selected libraries define the same required native symbol more than once",
+    }
+}
+
 fn format_runtime_role_abi_failure(detail: &bray_diagnostics::DiagnosticNativeProductFailureDetail) -> String {
-    let message = match detail.reason() {
-        "codegen_invalid_runtime_role_source_binding" => {
-            "a runtime role source signature does not match the required native ABI"
-        }
-        "codegen_invalid_runtime_role_source_contract" => {
-            "a runtime role source function does not satisfy its entry contract"
-        }
-        _ => "a callable ABI mapping is invalid",
+    use bray_diagnostics::DiagnosticRuntimeRoleSourceReason as Reason;
+
+    let bray_diagnostics::DiagnosticNativeProductFailureReason::RuntimeRoleSource(reason) = detail.reason() else {
+        panic!("a callable ABI mapping detail must carry a runtime role source reason");
+    };
+
+    let message = match reason {
+        Reason::Binding => "a runtime role source signature does not match the required native ABI",
+        Reason::Contract => "a runtime role source function does not satisfy its entry contract",
     };
 
     format_failure_detail(message, detail.facts())
@@ -330,8 +347,7 @@ mod tests {
     fn capacity_rendering_retains_the_count_without_internal_identities() {
         let message = super::format_english_semantic_query_failure(
             &bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-                "semantic_query_capacity",
-                "symbol_capacity_exceeded",
+                bray_diagnostics::DiagnosticSemanticQueryReason::SymbolCapacityExceeded,
                 [DiagnosticFailureField::new(
                     "symbol",
                     DiagnosticFailureValue::Identity([7; 32]),

@@ -75,8 +75,7 @@ fn diagnostic_imported_query_failure(
 
     match error {
         Error::InterfaceCapacityExceeded(index) => bray_diagnostics::DiagnosticSemanticQueryFailure::new(
-            "imported_query",
-            "imported_query_interface_capacity_exceeded",
+            bray_diagnostics::DiagnosticSemanticQueryReason::ImportedInterfaceCapacityExceeded,
             [],
         )
         .with_facts([bray_diagnostics::DiagnosticFailureFact::RequestedCount(

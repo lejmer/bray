@@ -24,7 +24,7 @@ pub(in crate::compilation) fn codegen_preparation_failure_kind(
         }
         CodegenPreparationError::InvalidRuntimeRoleSourceContract { role, instance } => {
             Kind::CodegenInvalidAbiMapping(Some(failure_detail(
-                "codegen_invalid_runtime_role_source_contract",
+                bray_diagnostics::DiagnosticRuntimeRoleSourceReason::Contract,
                 [
                     key_failure_field("role", role.as_str()),
                     crate::fact::diagnostic_context::identity_field("instance", instance),
@@ -62,7 +62,7 @@ fn runtime_role_signature_failure_detail(
         .into_boxed_slice();
 
     failure_detail(
-        "codegen_invalid_runtime_role_source_binding",
+        bray_diagnostics::DiagnosticRuntimeRoleSourceReason::Binding,
         [
             key_failure_field("role", role.as_str()),
             key_failure_field("expected_abi", bray_symbols::diagnostic_callable_abi(expected.abi()).as_str()),

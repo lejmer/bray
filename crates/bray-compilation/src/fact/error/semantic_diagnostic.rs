@@ -1,31 +1,26 @@
-use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticSemanticQueryFailure};
+use bray_diagnostics::{
+    DiagnosticFailureFact, DiagnosticFailureField, DiagnosticSemanticQueryFailure, DiagnosticSemanticQueryReason,
+};
 
 use super::diagnostic_context::{count_field, identity_field, key_field, natural_field};
 use super::semantic_context::semantic_query_context;
 use crate::compilation::{SemanticDataKind, SemanticQueryError, SemanticQueryFailure};
 
 pub(crate) fn diagnostic_semantic_query_failure(error: &SemanticQueryError) -> DiagnosticSemanticQueryFailure {
-    let (reason, context) = match error.cause() {
+    match error.cause() {
         SemanticQueryFailure::Contract(failure) => {
             let mut context = semantic_query_context(failure.context());
 
             context.push(key_field("data", semantic_data_kind(failure.data())));
 
-            return DiagnosticSemanticQueryFailure::new(
-                "semantic_query_capacity",
-                "semantic_query_capacity_exceeded",
-                context,
-            )
-            .with_facts([DiagnosticFailureFact::RequestedCount(failure.value())]);
+            DiagnosticSemanticQueryFailure::new(DiagnosticSemanticQueryReason::CapacityExceeded, context)
+                .with_facts([DiagnosticFailureFact::RequestedCount(failure.value())])
         }
-        SemanticQueryFailure::GenericSubstitution { owner, .. } => {
-            let context = owner.iter().map(|owner| identity_field("owner", owner)).collect::<Vec<_>>();
-
-            ("generic_substitution_ordinal_overflow", context)
-        }
-    };
-
-    DiagnosticSemanticQueryFailure::new("semantic_query_capacity", reason, context)
+        SemanticQueryFailure::GenericSubstitution { owner, .. } => DiagnosticSemanticQueryFailure::new(
+            DiagnosticSemanticQueryReason::GenericSubstitutionOrdinalOverflow,
+            owner.iter().map(|owner| identity_field("owner", owner)).collect::<Vec<_>>(),
+        ),
+    }
 }
 
 pub(crate) fn push_generic_substitution_failure(

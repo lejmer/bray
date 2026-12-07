@@ -1,13 +1,35 @@
+/// Leaf reason of one foreign-boundary query failure.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticForeignQueryReason {
+    /// A native parameter count exceeds its supported range.
+    NumericOverflow,
+    /// One declaration supplies both a runtime role and a platform service.
+    ConflictingSourceRoles,
+    /// One declaration supplies more than one configured native role.
+    DuplicateSourceRole,
+}
+
+impl DiagnosticForeignQueryReason {
+    /// Returns the stable machine key for this reason.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NumericOverflow => "foreign_query_numeric_overflow",
+            Self::ConflictingSourceRoles => "foreign_query_conflicting_source_roles",
+            Self::DuplicateSourceRole => "foreign_query_duplicate_source_role",
+        }
+    }
+}
+
 /// Exact locale-neutral foreign-boundary query failure retained for diagnostics.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DiagnosticForeignQueryFailure {
-    reason: &'static str,
+    reason: DiagnosticForeignQueryReason,
     context: Box<[crate::DiagnosticFailureField]>,
     facts: Box<[crate::DiagnosticFailureFact]>,
 }
 
 impl DiagnosticForeignQueryFailure {
-    pub fn new(reason: &'static str, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
+    pub fn new(reason: DiagnosticForeignQueryReason, context: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
         Self {
             reason,
             context: context.into(),
@@ -15,9 +37,14 @@ impl DiagnosticForeignQueryFailure {
         }
     }
 
+    /// Returns the leaf reason.
+    pub const fn reason(&self) -> DiagnosticForeignQueryReason {
+        self.reason
+    }
+
     /// Returns this failure category's stable machine-readable name.
     pub const fn as_str(&self) -> &'static str {
-        self.reason
+        self.reason.as_str()
     }
 
     /// Returns the exact structured fields retained at the foreign-query boundary.

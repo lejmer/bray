@@ -375,7 +375,7 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::EvaluationCycle(failure) => diagnostic_failure_context(failure.context()),
             NativeFailureKind::EvaluationRuntime(failure) => fact_runtime_failure_context(failure),
             NativeFailureKind::EvaluationSemanticQuery(failure) => {
-                let mut context = vec![text_field("category", failure.category())];
+                let mut context = vec![text_field("category", failure.reason().category())];
 
                 context.extend(diagnostic_failure_context(failure.context()));
                 context.extend(diagnostic_failure_facts(failure.facts()));

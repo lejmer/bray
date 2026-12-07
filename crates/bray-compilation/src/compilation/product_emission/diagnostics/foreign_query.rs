@@ -1,4 +1,6 @@
-use bray_diagnostics::{DiagnosticFailureFact, DiagnosticFailureField, DiagnosticForeignQueryFailure};
+use bray_diagnostics::{
+    DiagnosticFailureFact, DiagnosticFailureField, DiagnosticForeignQueryFailure, DiagnosticForeignQueryReason,
+};
 
 use crate::compilation::{ForeignQueryContext, ForeignQueryError, ForeignQueryFailure};
 use crate::fact::diagnostic_context::{boolean_field, count_field, identity_field, key_field, natural, push_symbol};
@@ -12,11 +14,11 @@ pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> Dia
 
             fields.push(key_field("integer_width", foreign_integer_width(*target)));
 
-            return DiagnosticForeignQueryFailure::new("foreign_query_numeric_overflow", fields)
+            return DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::NumericOverflow, fields)
                 .with_facts([DiagnosticFailureFact::RequestedCount(natural(*value))]);
         }
         Failure::ConflictingSourceRoles { function, runtime, platform } => (
-            "foreign_query_conflicting_source_roles",
+            DiagnosticForeignQueryReason::ConflictingSourceRoles,
             vec![
                 identity_field("function", function),
                 key_field("runtime_role", runtime.as_str()),
@@ -24,7 +26,7 @@ pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> Dia
             ],
         ),
         Failure::DuplicateSourceRole { function, first, duplicate } => (
-            "foreign_query_duplicate_source_role",
+            DiagnosticForeignQueryReason::DuplicateSourceRole,
             vec![
                 identity_field("function", function),
                 key_field("first_role", foreign_source_role(*first)),

@@ -6,5 +6,6 @@ pub use artifact::{DiagnosticArtifactRequirement, DiagnosticEmissionArtifactOper
 pub use backend::{DiagnosticAssemblySyntaxKind, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode};
 pub use product::{
     DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
-    DiagnosticProductKind,
+    DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason, DiagnosticProductKind,
+    DiagnosticRuntimeRoleSourceReason,
 };
