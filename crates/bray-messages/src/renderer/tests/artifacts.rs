@@ -479,7 +479,15 @@ fn executable_template_failures_name_their_field_and_values() {
         ),
         (
             malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
-            "executable template has invalid decoded body structure",
+            "executable template has invalid body",
+        ),
+        (
+            malformed(Cause::InvalidDiscriminant { field: field(Field::Operation), actual: 99 }),
+            "executable template has unknown operation kind value 99",
+        ),
+        (
+            malformed(Cause::InvalidValue { field: field(Field::AtomicOrdering) }),
+            "executable template has invalid atomic memory order",
         ),
         (
             Failure::Truncated {
