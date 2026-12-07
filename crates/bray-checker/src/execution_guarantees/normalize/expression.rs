@@ -29,14 +29,6 @@ pub(crate) struct Normalization<'inputs, V: ?Sized, E> {
         Option<&'inputs BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 }
 
-impl<V: ?Sized, E> Clone for Normalization<'_, V, E> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<V: ?Sized, E> Copy for Normalization<'_, V, E> {}
-
 fn is_floating_point(
     semantics: &CheckedExpressionSemantics,
     values: &SemanticValueStore,

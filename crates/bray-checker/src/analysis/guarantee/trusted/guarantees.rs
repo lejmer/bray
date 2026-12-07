@@ -196,8 +196,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     /// Carries one witness subject's guarantee on the values that retain its input.
     ///
-    /// The subject is a contract template and its subject, and `instantiated` is the
-    /// same pair bound to the completed call.
+    /// The first pair is a contract witness subject in its formal context. The second
+    /// pair is the same guarantee and subject bound to the completed call.
     pub(super) fn carry_input_witnesses(
         &self,
         state: &mut ExecutionState,

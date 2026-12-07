@@ -526,16 +526,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let visible = future
                         && match parameter {
                             Some((index, parameter)) => {
-                                if let std::collections::btree_map::Entry::Vacant(e) = checked.entry(index) {
-                                    let parts = shapes
-                                        .input_parts(parameter.ty())?
-                                        .into_iter()
-                                        .map(|(projections, _)| projections);
+                                let parts = match checked.entry(index) {
+                                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                                    std::collections::btree_map::Entry::Vacant(entry) => {
+                                        let parts = shapes
+                                            .input_parts(parameter.ty())?
+                                            .into_iter()
+                                            .map(|(projections, _)| projections);
 
-                                    e.insert(parts.collect::<std::collections::BTreeSet<_>>());
-                                }
+                                        entry.insert(parts.collect::<std::collections::BTreeSet<_>>())
+                                    }
+                                };
 
-                                checked[&index].contains(subject.projections())
+                                parts.contains(subject.projections())
                             }
                             None => false,
                         };
