@@ -3,9 +3,7 @@ use std::process::Command;
 
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
-use super::core::{
-    inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts, require_evidence,
-};
+use super::core::{NativeAuditTarget, inspect_objects, llvm_tool, object_files, reject_evidence, require_equal_artifacts, require_evidence};
 use super::fixtures::PRODUCT_NAME;
 use super::repeatable::{RepeatableFixtureAudit, audit_repeatable_fixtures};
 
@@ -16,11 +14,9 @@ const STATIC_STORAGE_HOST: &str = "xtask/fixtures/native-execution/static-storag
 const STATIC_STORAGE_ARCHIVE_CONSUMER: &str = "xtask/fixtures/native-execution/static-storage-archive-consumer.bray";
 const ARCHIVE_PACKAGE: &str = "fixture.storage";
 
-pub(super) fn audit_static_storage(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+pub(super) fn audit_static_storage(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixtures(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-thread-static-cleanup-",
         RepeatableFixtureAudit::new(
             &["xtask/fixtures/native-execution/thread-static-cleanup.bray"],
@@ -32,9 +28,7 @@ pub(super) fn audit_static_storage(root: &Path, target: NativeTarget, runtime: &
     )?;
 
     audit_repeatable_fixtures(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-static-storage-",
         RepeatableFixtureAudit::new(
             &[STATIC_STORAGE_FIXTURE, STATIC_STORAGE_CONTRIBUTION],
@@ -45,22 +39,18 @@ pub(super) fn audit_static_storage(root: &Path, target: NativeTarget, runtime: &
     )?;
 
     audit_repeatable_fixtures(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-static-cleanup-failure-",
         RepeatableFixtureAudit::new(
             &[STATIC_CLEANUP_FAILURE],
             1,
-            "static cleanup failure after a successful root",
+            "static cleanup failure after a successful native.root",
             &["bray.static.host."],
         ),
     )?;
 
     audit_repeatable_fixtures(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-static-cleanup-panics-",
         RepeatableFixtureAudit::new(
             &["xtask/fixtures/native-execution/static-cleanup-panics.bray"],
@@ -70,47 +60,41 @@ pub(super) fn audit_static_storage(root: &Path, target: NativeTarget, runtime: &
         ),
     )?;
 
-    super::provider::audit(root, target, runtime)?;
-    audit_library_host(root, target, runtime, None)?;
+    super::provider::audit(native)?;
+    audit_library_host(native, None)?;
 
-    audit_archive_host(root, target, runtime)
+    audit_archive_host(native)
 }
 
-fn audit_archive_host(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_archive_host(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let output = super::core::native_output("bray-native-static-archive-")?;
 
     build_library(
-        root,
-        target,
-        runtime,
+        native,
         output.path(),
         "static-library",
         None,
         &[STATIC_STORAGE_FIXTURE, STATIC_STORAGE_CONTRIBUTION],
     )?;
 
-    let report = inspect_objects(root, &object_files(output.path(), target)?)?;
+    let report = inspect_objects(native.root, &object_files(output.path(), native.target)?)?;
 
     require_evidence(&report, &["bray.static.host."])?;
 
     // Reusable archives contribute storage to the final product formed by the compiler.
     // Exercise the same foreign host contract after loading those native contributions.
-    audit_library_host(root, target, runtime, Some(output.path()))
+    audit_library_host(native, Some(output.path()))
 }
 
 fn audit_library_host(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     dependency: Option<&Path>,
 ) -> Result<(), String> {
     let first = super::core::native_output("bray-native-static-library-first-")?;
     let second = super::core::native_output("bray-native-static-library-second-")?;
 
     build_library(
-        root,
-        target,
-        runtime,
+        native,
         first.path(),
         "shared-library",
         dependency,
@@ -122,9 +106,7 @@ fn audit_library_host(
     )?;
 
     build_library(
-        root,
-        target,
-        runtime,
+        native,
         second.path(),
         "shared-library",
         dependency,
@@ -135,10 +117,10 @@ fn audit_library_host(
         },
     )?;
 
-    let first_library = shared_library_path(first.path(), target)?;
-    let second_library = shared_library_path(second.path(), target)?;
-    let first_objects = object_files(first.path(), target)?;
-    let second_objects = object_files(second.path(), target)?;
+    let first_library = shared_library_path(first.path(), native.target)?;
+    let second_library = shared_library_path(second.path(), native.target)?;
+    let first_objects = object_files(first.path(), native.target)?;
+    let second_objects = object_files(second.path(), native.target)?;
 
     require_equal_artifacts(&first_objects, &second_objects)?;
 
@@ -155,10 +137,10 @@ fn audit_library_host(
     let mut inspected_objects = first_objects;
 
     if let Some(dependency) = dependency {
-        inspected_objects.extend(object_files(dependency, target)?);
+        inspected_objects.extend(object_files(dependency, native.target)?);
     }
 
-    let report = inspect_objects(root, &inspected_objects)?;
+    let report = inspect_objects(native.root, &inspected_objects)?;
 
     require_evidence(
         &report,
@@ -166,8 +148,8 @@ fn audit_library_host(
             "bray.static.host.",
             bray_codegen::LINKED_PRODUCT_HOST_SYMBOL,
             "bray_product_host_control_",
-            initialized_data_section(target),
-            zero_data_section(target),
+            initialized_data_section(native.target),
+            zero_data_section(native.target),
         ],
     )?;
 
@@ -181,14 +163,14 @@ fn audit_library_host(
         ],
     )?;
 
-    let control = report_symbol(&report, target, "bray_product_host_control_", None)?;
+    let control = report_symbol(&report, native.target, "bray_product_host_control_", None)?;
 
     let descriptor = bray_codegen::LINKED_PRODUCT_HOST_SYMBOL;
 
-    let hidden_static = report_symbol(&report, target, "bray_static_", None)?;
+    let hidden_static = report_symbol(&report, native.target, "bray_static_", None)?;
     let loaded = super::core::native_output("bray-native-static-host-load-")?;
-    let first_copy = loaded.path().join(shared_copy_name(target, "first")?);
-    let second_copy = loaded.path().join(shared_copy_name(target, "second")?);
+    let first_copy = loaded.path().join(shared_copy_name(native.target, "first")?);
+    let second_copy = loaded.path().join(shared_copy_name(native.target, "second")?);
 
     std::fs::copy(&first_library, &first_copy)
         .map_err(|error| format!("could not copy first static-host library: {error}"))?;
@@ -206,9 +188,7 @@ fn audit_library_host(
     )?;
 
     let harness = compile_fixture(
-        root,
-        target,
-        runtime,
+        native,
         loaded.path(),
         STATIC_STORAGE_HOST,
         TargetOutputKind::Executable,
@@ -265,9 +245,7 @@ fn thread_static_identities(output: &Path, package: &str) -> Result<[String; 2],
 }
 
 pub(super) fn build_library(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     output: &Path,
     artifact: &str,
     dependency: Option<&Path>,
@@ -276,27 +254,27 @@ pub(super) fn build_library(
     let compiler = crate::native_toolchain::compiler_executable("brayc");
     let mut command = Command::new(compiler);
 
-    command.current_dir(root).args([
+    command.current_dir(native.root).args([
         "build",
         "--product-kind",
         "library",
         "--product",
         PRODUCT_NAME,
-        "--target",
-        target.as_str(),
+        "--native.target",
+        native.target.as_str(),
         "--artifact",
         artifact,
         "--inspect",
         "relocatable-object",
-        "--runtime-artifact",
+        "--native.runtime-artifact",
     ]);
 
-    command.arg(runtime).args(["--output"]);
+    command.arg(native.runtime).args(["--output"]);
     command.arg(output);
 
     command
-        .arg("--standard-library-root")
-        .arg(crate::runtime_artifact::standard_library_directory(root, target));
+        .arg("--standard-library-native.root")
+        .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target));
 
     command.args([
         "--artifact",
@@ -331,23 +309,21 @@ pub(super) fn build_library(
         }
     }
 
-    command.args(sources.iter().map(|source| root.join(source)));
+    command.args(sources.iter().map(|source| native.root.join(source)));
 
     xtask::command::require_success(command, "building the native static-host library").map(|_| ())
 }
 
 pub(super) fn compile_fixture(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     output: &Path,
     source: &str,
     kind: TargetOutputKind,
 ) -> Result<PathBuf, String> {
-    let compiler = llvm_tool(root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver);
+    let compiler = llvm_tool(native.root, bray_diagnostics::DiagnosticLlvmToolRole::CompilerDriver);
 
     let executable = output.join(
-        TargetOutputName::for_native(target.object_format(), kind)
+        TargetOutputName::for_native(native.target.object_format(), kind)
             .file_name(
                 Path::new(source)
                     .file_stem()
@@ -364,33 +340,33 @@ pub(super) fn compile_fixture(
         command.env(variable, output);
     }
 
-    let runtime_directory = runtime.parent().expect("published runtime metadata has its package directory");
+    let runtime_directory = native.runtime.parent().expect("published native.runtime metadata has its package directory");
 
     let implementation_name =
-        TargetOutputName::for_native(target.object_format(), TargetOutputKind::PackageImplementation)
-            .file_name("runtime")
-            .expect("bootstrap implementation has its target artifact name");
+        TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::PackageImplementation)
+            .file_name("native.runtime")
+            .expect("bootstrap implementation has its native.target artifact name");
 
     let implementation =
         bray_package_interface::PackageArtifactInput::file(runtime_directory.join(implementation_name), None)
             .load_implementation()
             .map_err(|error| format!("could not load resident bootstrap implementation: {error:?}"))?;
 
-    let standard_library = xtask::workspace::cargo_target(root)
-        .join("runtime-bootstrap-standard-library")
-        .join(target.as_str());
+    let standard_library = xtask::workspace::cargo_target(native.root)
+        .join("native.runtime-bootstrap-standard-library")
+        .join(native.target.as_str());
 
     let (inputs, links) =
-        crate::native_package::standard_library_inputs(&[implementation], target, &standard_library, [], output)?;
+        crate::native_package::standard_library_inputs(&[implementation], native.target, &standard_library, [], output)?;
 
-    let archive = TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
+    let archive = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::StaticLibrary)
         .file_name("bray_runtime_bootstrap")
-        .expect("resident bootstrap archive has its target artifact name");
+        .expect("resident bootstrap archive has its native.target artifact name");
 
     command
-        .arg(format!("--target={}", target.as_str()))
+        .arg(format!("--native.target={}", native.target.as_str()))
         .args(["-std=c11", "-O2", "-fuse-ld=lld"])
-        .arg(root.join(source))
+        .arg(native.root.join(source))
         .arg(runtime_directory.join(archive))
         .args(inputs.iter().map(|input| &input.path))
         .arg("-L")
@@ -403,11 +379,11 @@ pub(super) fn compile_fixture(
     match kind {
         TargetOutputKind::Executable => {
             command
-                .arg(root.join("xtask/fixtures/native-execution/provider-host.c"))
-                .arg(root.join("xtask/fixtures/runtime-resident-host.c"))
-                .arg(root.join("xtask/fixtures/runtime-allocation-probe.c"));
+                .arg(native.root.join("xtask/fixtures/native-execution/provider-host.c"))
+                .arg(native.root.join("xtask/fixtures/native.runtime-resident-host.c"))
+                .arg(native.root.join("xtask/fixtures/native.runtime-allocation-probe.c"));
         }
-        TargetOutputKind::SharedLibrary => match target.object_format() {
+        TargetOutputKind::SharedLibrary => match native.target.object_format() {
             bray_target::ObjectFormat::Elf => {
                 command.args(["-shared", "-fPIC", "-Wl,-Bsymbolic", "-Wl,-z,defs"]);
             }
@@ -417,7 +393,7 @@ pub(super) fn compile_fixture(
             bray_target::ObjectFormat::Coff => {
                 command.arg("-shared");
             }
-            _ => unreachable!("native fixture target has a supported object format"),
+            _ => unreachable!("native fixture native.target has a supported object format"),
         },
         _ => unreachable!("native provider fixture is an executable or a shared image"),
     }
@@ -433,9 +409,9 @@ pub(super) fn compile_fixture(
         }
     }
 
-    if matches!(target, NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu) {
+    if matches!(native.target, NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu) {
         command.args(["-ldl", "-pthread"]);
-    } else if matches!(target, NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs) {
+    } else if matches!(native.target, NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs) {
         command.arg("-pthread");
     }
 

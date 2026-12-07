@@ -3,17 +3,18 @@ use std::path::Path;
 use bray_target::{NativeTarget, TargetOutputKind};
 
 use super::static_storage::{build_library, compile_fixture, shared_library_path};
+use super::core::NativeAuditTarget;
 
 const LIFETIME: &str = "xtask/fixtures/native-execution/provider-lifetime.bray";
 const IMPORTED: &str = "xtask/fixtures/native-execution/provider-imported.bray";
 
-pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+pub(super) fn audit(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let library = super::core::native_output("bray-native-provider-library-")?;
     let host = super::core::native_output("bray-native-provider-host-")?;
 
-    build_library(root, target, runtime, library.path(), "shared-library", None, &[LIFETIME])?;
+    build_library(native, library.path(), "shared-library", None, &[LIFETIME])?;
 
-    let image = shared_library_path(library.path(), target)?;
+    let image = shared_library_path(library.path(), native.target)?;
 
     let first = host
         .path()
@@ -29,27 +30,21 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
     std::fs::copy(&first, &second).map_err(|error| format!("could not copy independent provider image: {error}"))?;
 
     let lifetime = compile_fixture(
-        root,
-        target,
-        runtime,
+        native,
         host.path(),
         "xtask/fixtures/native-execution/provider-lifetime-host.c",
         TargetOutputKind::Executable,
     )?;
 
     let formation = compile_fixture(
-        root,
-        target,
-        runtime,
+        native,
         host.path(),
         "xtask/fixtures/native-execution/provider-formation-host.c",
         TargetOutputKind::Executable,
     )?;
 
     let domain = compile_fixture(
-        root,
-        target,
-        runtime,
+        native,
         host.path(),
         "xtask/fixtures/native-execution/provider-domain-image.c",
         TargetOutputKind::SharedLibrary,
@@ -68,19 +63,17 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
     let archive = super::core::native_output("bray-native-provider-archive-")?;
     let imported = super::core::native_output("bray-native-provider-imported-")?;
 
-    build_library(root, target, runtime, archive.path(), "static-library", None, &[LIFETIME])?;
+    build_library(native, archive.path(), "static-library", None, &[LIFETIME])?;
 
     build_library(
-        root,
-        target,
-        runtime,
+        native,
         imported.path(),
         "shared-library",
         Some(archive.path()),
         &[IMPORTED],
     )?;
 
-    let image = shared_library_path(imported.path(), target)?;
+    let image = shared_library_path(imported.path(), native.target)?;
 
     execute(
         subprocess::Exec::cmd(&lifetime).arg(image.path()).args([

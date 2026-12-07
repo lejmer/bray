@@ -4,35 +4,35 @@ use std::process::Command;
 
 use bray_target::NativeTarget;
 
-use super::core::{native_output, product_output};
+use super::core::{NativeAuditTarget, native_output, product_output};
 use super::fixtures::PRODUCT_NAME;
 
 const HELLO_WORLD_FIXTURE: &str = "xtask/fixtures/native-execution/standard-hello-world.bray";
 const HELLO_WORLD_OUTPUT: &[u8] = b"Hello world!";
 
-pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let directory = native_output("bray-standard-hello-world-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
 
     crate::native_toolchain::assemble_from_bundles(
-        target,
-        runtime,
-        &crate::runtime_artifact::standard_library_directory(root, target),
+        native.target,
+        native.runtime,
+        &crate::runtime_artifact::standard_library_directory(native.root, native.target),
         &toolchain,
     )?;
 
-    write_workspace(root, target, &workspace)?;
+    write_workspace(native.root, native.target, &workspace)?;
 
     let bray = crate::native_toolchain::compiler_executable("bray");
 
     let mut build = Command::new(&bray);
 
     build
-        .current_dir(root)
+        .current_dir(native.root)
         .arg("--workspace")
         .arg(&workspace)
-        .arg("--toolchain-root")
+        .arg("--toolchain-native.root")
         .arg(&toolchain)
         .arg("build");
 
@@ -41,7 +41,7 @@ pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runt
     let output_directory = workspace.join("build").join("native").join("debug").join("example.hello");
 
     let executable_name =
-        bray_target::TargetOutputName::for_native(target.object_format(), bray_target::TargetOutputKind::Executable)
+        bray_target::TargetOutputName::for_native(native.target.object_format(), bray_target::TargetOutputKind::Executable)
             .file_name(PRODUCT_NAME)
             .ok_or_else(|| "hello-world executable name is invalid".to_owned())?;
 
@@ -57,16 +57,16 @@ pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runt
 
     let mut run = Command::new(bray);
 
-    run.current_dir(root)
+    run.current_dir(native.root)
         .arg("--workspace")
         .arg(&workspace)
-        .arg("--toolchain-root")
+        .arg("--toolchain-native.root")
         .arg(&toolchain)
         .arg("run");
 
     let result = xtask::command::require_success(run, "running standard-library hello world through Bray Tack")?;
 
-    require_hello_world_output(&result, "running standard-library hello world through Bray Tack", Some(target))
+    require_hello_world_output(&result, "running standard-library hello world through Bray Tack", Some(native.target))
 }
 
 fn write_workspace(root: &Path, target: NativeTarget, workspace: &Path) -> Result<(), String> {

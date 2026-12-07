@@ -5,21 +5,21 @@ use std::process::Command;
 
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
-use super::core::{native_output, product_output};
+use super::core::{NativeAuditTarget, native_output, product_output};
 
-pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+pub(super) fn audit_native_libraries(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let directory = native_output("bray-native-libraries-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
 
     crate::native_toolchain::assemble_from_bundles(
-        target,
-        runtime,
-        &crate::runtime_artifact::standard_library_directory(root, target),
+        native.target,
+        native.runtime,
+        &crate::runtime_artifact::standard_library_directory(native.root, native.target),
         &toolchain,
     )?;
 
-    crate::native_toolchain::copy_directory(&root.join("xtask/fixtures/native-libraries"), &workspace)?;
+    crate::native_toolchain::copy_directory(&native.root.join("xtask/fixtures/native-libraries"), &workspace)?;
 
     for (configuration, release) in [("debug", false), ("release", true)] {
         for (case, expected) in [("cross", b"MF".as_slice()), ("generic", b"AB".as_slice())] {
@@ -28,10 +28,10 @@ pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime:
             let mut build = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
             build
-                .current_dir(root)
+                .current_dir(native.root)
                 .arg("--workspace")
                 .arg(&workspace)
-                .arg("--toolchain-root")
+                .arg("--toolchain-native.root")
                 .arg(&toolchain)
                 .args(["--profile", "summary", "--profile-output"])
                 .arg(&profiles)
@@ -42,8 +42,8 @@ pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime:
                     "fixture.application",
                     "--product",
                     case,
-                    "--target",
-                    target.as_str(),
+                    "--native.target",
+                    native.target.as_str(),
                 ]);
 
             if release {
@@ -52,9 +52,9 @@ pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime:
 
             xtask::command::require_success(build, "building transitive native library fixtures through Tack")?;
 
-            let output = workspace.join("build").join(target.as_str()).join(configuration);
+            let output = workspace.join("build").join(native.target.as_str()).join(configuration);
 
-            let executable_name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::Executable)
+            let executable_name = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::Executable)
                 .file_name(case)
                 .expect("fixture product must form an executable name");
 
@@ -74,7 +74,7 @@ pub(super) fn audit_native_libraries(root: &Path, target: NativeTarget, runtime:
             }
 
             for (provider, consumer) in [("base", "middle"), ("middle", "application")] {
-                require_native_reuse(&output, &profiles, target, case, provider, consumer)?;
+                require_native_reuse(&output, &profiles, native.target, case, provider, consumer)?;
             }
         }
     }

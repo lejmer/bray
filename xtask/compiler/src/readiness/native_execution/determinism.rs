@@ -5,7 +5,7 @@ use std::process::Command;
 
 use bray_target::NativeTarget;
 
-use super::core::native_output;
+use super::core::{NativeAuditTarget, native_output};
 
 /// Compiler worker budgets and test runner jobs, each built twice from a clean output directory.
 const WORKER_COUNTS: [&str; 3] = ["1", "2", "4"];
@@ -24,18 +24,16 @@ struct ProductRun {
 /// Builds a multi-unit test product with warnings at several worker counts and repeatedly, and requires that its
 /// diagnostics, emitted artifacts, and test output stay byte-identical.
 pub(super) fn audit_deterministic_test_product(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
 ) -> Result<(), String> {
     let directory = native_output("bray-native-determinism-")?;
     let toolchain = directory.path().join("toolchain");
     let workspace = directory.path().join("workspace");
 
     crate::native_toolchain::assemble_from_bundles(
-        target,
-        runtime,
-        &crate::runtime_artifact::standard_library_directory(root, target),
+        native.target,
+        native.runtime,
+        &crate::runtime_artifact::standard_library_directory(native.root, native.target),
         &toolchain,
     )?;
 
@@ -49,9 +47,9 @@ pub(super) fn audit_deterministic_test_product(
                     .map_err(|error| xtask::workspace::io_error("remove", &workspace, error))?;
             }
 
-            crate::native_toolchain::copy_directory(&root.join("xtask/fixtures/native-determinism"), &workspace)?;
+            crate::native_toolchain::copy_directory(&native.root.join("xtask/fixtures/native-determinism"), &workspace)?;
 
-            runs.push((workers, run_product(&workspace, &toolchain, target, workers)?));
+            runs.push((workers, run_product(&workspace, &toolchain, native.target, workers)?));
         }
     }
 

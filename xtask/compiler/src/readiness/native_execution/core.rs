@@ -24,6 +24,14 @@ use super::rejection::audit_rejections;
 use super::repeatable::audit_repeatable_fixture;
 use super::static_storage::audit_static_storage;
 
+/// The workspace, compiler target, and runtime artifact that one native-execution audit builds and runs against.
+#[derive(Clone, Copy)]
+pub(super) struct NativeAuditTarget<'audit> {
+    pub(super) root: &'audit Path,
+    pub(super) target: NativeTarget,
+    pub(super) runtime: &'audit Path,
+}
+
 pub(crate) fn audit(root: &Path) -> Result<(), String> {
     let target = NativeTarget::current()
         .ok_or_else(|| "native execution readiness requires a supported compiler host".to_owned())?;
@@ -32,53 +40,57 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, target)?;
 
+    let native = NativeAuditTarget {
+        root,
+        target,
+        runtime: &runtime.metadata,
+    };
+
     xtask::progress::run("Checking native semantic rejections", || {
         audit_rejections(root, target, &standard_library)
     })?;
 
     xtask::progress::run("Checking native static storage", || {
-        audit_static_storage(root, target, &runtime.metadata)
+        audit_static_storage(native)
     })?;
 
     xtask::progress::run("Checking transitive native libraries through Tack", || {
-        audit_native_libraries(root, target, &runtime.metadata)
+        audit_native_libraries(native)
     })?;
 
     xtask::progress::run("Checking deterministic test product output", || {
-        audit_deterministic_test_product(root, target, &runtime.metadata)
+        audit_deterministic_test_product(native)
     })?;
 
     xtask::progress::run("Checking standard-library hello world execution", || {
-        audit_standard_hello_world(root, target, &runtime.metadata)
+        audit_standard_hello_world(native)
     })?;
 
     xtask::progress::run("Checking standard formatting execution", || {
-        audit_standard_format(root, target, &runtime.metadata)
+        audit_standard_format(native)
     })?;
 
     xtask::progress::run("Checking standard buffer execution", || {
-        audit_standard_buffer(root, target, &runtime.metadata)
+        audit_standard_buffer(native)
     })?;
 
     xtask::progress::run("Checking text cursor execution", || {
-        audit_text_cursor(root, target, &runtime.metadata)
+        audit_text_cursor(native)
     })?;
 
-    xtask::progress::run("Checking native startup", || audit_startup(root, target, &runtime.metadata))?;
+    xtask::progress::run("Checking native startup", || audit_startup(native))?;
 
     xtask::progress::run("Checking half-open range execution", || {
-        audit_half_open_ranges(root, target, &runtime.metadata)
+        audit_half_open_ranges(native)
     })?;
 
     xtask::progress::run("Checking nullable state queries", || {
-        audit_nullable_state_queries(root, target, &runtime.metadata)
+        audit_nullable_state_queries(native)
     })?;
 
     xtask::progress::run("Checking guarded root cleanup", || {
         audit_repeatable_fixture(
-            root,
-            target,
-            &runtime.metadata,
+            native,
             "bray-native-guarded-root-",
             GUARDED_ROOT_CLEANUP_FIXTURE,
             0,
@@ -89,9 +101,7 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     xtask::progress::run("Checking guarded represented-part cleanup", || {
         audit_repeatable_fixture(
-            root,
-            target,
-            &runtime.metadata,
+            native,
             "bray-native-guarded-part-",
             GUARDED_PART_CLEANUP_FIXTURE,
             0,
@@ -102,9 +112,7 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     xtask::progress::run("Checking heap storage execution", || {
         audit_repeatable_fixture(
-            root,
-            target,
-            &runtime.metadata,
+            native,
             "bray-native-heap-storage-",
             HEAP_STORAGE_FIXTURE,
             0,
@@ -123,15 +131,13 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         (CALL_REBORROWS_FIXTURE, "bray-native-call-reborrows-", "call reborrows"),
     ] {
         xtask::progress::run(&format!("Checking {name}"), || {
-            audit_repeatable_fixture(root, target, &runtime.metadata, prefix, fixture, 0, name, &[])
+            audit_repeatable_fixture(native, prefix, fixture, 0, name, &[])
         })?;
     }
 
     xtask::progress::run("Checking pattern conditions", || {
         audit_repeatable_fixture(
-            root,
-            target,
-            &runtime.metadata,
+            native,
             "bray-native-pattern-",
             PATTERN_CONDITIONS_FIXTURE,
             0,
@@ -141,31 +147,29 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
     })?;
 
     xtask::progress::run("Checking native entry results", || {
-        audit_entry_result(root, target, &runtime.metadata)
+        audit_entry_result(native)
     })?;
 
     xtask::progress::run("Checking native memory operations", || {
-        audit_memory_operations(root, target, &runtime.metadata)
+        audit_memory_operations(native)
     })?;
 
     xtask::progress::run("Checking native atomic operations", || {
-        audit_atomic_operations(root, target, &runtime.metadata)
+        audit_atomic_operations(native)
     })?;
 
     xtask::progress::run("Checking native memory layout", || {
-        audit_memory_layout(root, target, &runtime.metadata)
+        audit_memory_layout(native)
     })?;
 
     xtask::progress::run("Checking native host behavior", || {
-        audit_host_behavior(root, target, &runtime.metadata)
+        audit_host_behavior(native)
     })
 }
 
-fn audit_memory_operations(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_memory_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-memory-",
         MEMORY_FIXTURE,
         42,
@@ -174,51 +178,51 @@ fn audit_memory_operations(root: &Path, target: NativeTarget, runtime: &Path) ->
     )
 }
 
-fn audit_atomic_operations(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_atomic_operations(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let first = native_output("bray-native-atomic-first-")?;
     let second = native_output("bray-native-atomic-second-")?;
 
-    build_fixture(root, target, runtime, ATOMIC_FIXTURE, first.path())?;
-    build_fixture(root, target, runtime, ATOMIC_FIXTURE, second.path())?;
+    build_fixture(native, ATOMIC_FIXTURE, first.path())?;
+    build_fixture(native, ATOMIC_FIXTURE, second.path())?;
 
     let first_executable = executable_path(first.path(), "command.line")?;
     let second_executable = executable_path(second.path(), "command.line")?;
-    let first_objects = object_files(first.path(), target)?;
-    let second_objects = object_files(second.path(), target)?;
+    let first_objects = object_files(first.path(), native.target)?;
+    let second_objects = object_files(second.path(), native.target)?;
 
     require_equal_files(first_executable.path(), second_executable.path(), "atomic executable")?;
 
     require_equal_artifacts(&first_objects, &second_objects)?;
 
-    let report = inspect_objects(root, &first_objects)?;
+    let report = inspect_objects(native.root, &first_objects)?;
 
     reject_evidence(&report, &["__atomic", "pthread_mutex", "WaitForSingleObject"])?;
 
     execute_product(first_executable.path(), 42, "executing compiler-provided atomic operations")
 }
 
-fn audit_memory_layout(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_memory_layout(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let fixtures = [STANDARD_MEMORY_SOURCE, MEMORY_LAYOUT_FIXTURE];
 
-    let first = BuiltFixture::build_standard_library("bray-native-memory-layout-first-", target, |output| {
-        build_standard_library_fixtures(root, target, runtime, output, &fixtures)
+    let first = BuiltFixture::build_standard_library("bray-native-memory-layout-first-", native.target, |output| {
+        build_standard_library_fixtures(native, output, &fixtures)
     })?;
 
-    let second = BuiltFixture::build_standard_library("bray-native-memory-layout-second-", target, |output| {
-        build_standard_library_fixtures(root, target, runtime, output, &fixtures)
+    let second = BuiltFixture::build_standard_library("bray-native-memory-layout-second-", native.target, |output| {
+        build_standard_library_fixtures(native, output, &fixtures)
     })?;
 
     require_equal_files(first.executable(), second.executable(), "memory layout executable")?;
 
     require_equal_artifacts(first.objects(), second.objects())?;
-    require_lowered_layout_operations(root, target)?;
+    require_lowered_layout_operations(native.root, native.target)?;
 
     execute_product(first.executable(), 42, "executing memory layout operations")
 }
 
-fn audit_text_cursor(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
-    let output = BuiltFixture::build_standard_library("bray-native-text-cursor-", target, |output| {
-        build_standard_library_fixtures(root, target, runtime, output, &[STANDARD_TEXT_FIXTURE, TEXT_CURSOR_FIXTURE])
+fn audit_text_cursor(native: NativeAuditTarget<'_>) -> Result<(), String> {
+    let output = BuiltFixture::build_standard_library("bray-native-text-cursor-", native.target, |output| {
+        build_standard_library_fixtures(native, output, &[STANDARD_TEXT_FIXTURE, TEXT_CURSOR_FIXTURE])
     })?;
 
     execute_product(output.executable(), 42, "executing standard text scalar iteration")
@@ -249,11 +253,9 @@ fn require_lowered_layout_operations(root: &Path, target: NativeTarget) -> Resul
     )
 }
 
-fn audit_startup(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_startup(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-startup-",
         STARTUP_FIXTURE,
         0,
@@ -262,11 +264,9 @@ fn audit_startup(root: &Path, target: NativeTarget, runtime: &Path) -> Result<()
     )
 }
 
-fn audit_half_open_ranges(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_half_open_ranges(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-range-",
         RANGE_FIXTURE,
         0,
@@ -275,11 +275,9 @@ fn audit_half_open_ranges(root: &Path, target: NativeTarget, runtime: &Path) -> 
     )
 }
 
-fn audit_entry_result(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_entry_result(native: NativeAuditTarget<'_>) -> Result<(), String> {
     audit_repeatable_fixture(
-        root,
-        target,
-        runtime,
+        native,
         "bray-native-entry-result-",
         ENTRY_RESULT_FIXTURE,
         42,
@@ -288,7 +286,7 @@ fn audit_entry_result(root: &Path, target: NativeTarget, runtime: &Path) -> Resu
     )
 }
 
-fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
+fn audit_host_behavior(native: NativeAuditTarget<'_>) -> Result<(), String> {
     for (name, fixture, expected, stderr, uses_standard_library) in [
         ("async unit", ASYNC_UNIT_FIXTURE, 0, None, false),
         ("async i32", ASYNC_I32_FIXTURE, 42, None, false),
@@ -317,12 +315,10 @@ fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Res
         ),
     ] {
         let first =
-            build_host_fixture(root, target, runtime, "bray-native-host-first-", fixture, uses_standard_library)?;
+            build_host_fixture(native, "bray-native-host-first-", fixture, uses_standard_library)?;
 
         let second = build_host_fixture(
-            root,
-            target,
-            runtime,
+            native,
             "bray-native-host-second-",
             fixture,
             uses_standard_library,
@@ -358,19 +354,15 @@ fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Res
 }
 
 fn build_host_fixture(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     prefix: &str,
     fixture: &str,
     uses_standard_library: bool,
 ) -> Result<BuiltFixture, String> {
     if uses_standard_library {
-        BuiltFixture::build_standard_library(prefix, target, |output| {
+        BuiltFixture::build_standard_library(prefix, native.target, |output| {
             build_standard_library_fixtures(
-                root,
-                target,
-                runtime,
+                native,
                 output,
                 &[
                     STANDARD_RUN_SOURCE,
@@ -381,7 +373,7 @@ fn build_host_fixture(
             )
         })
     } else {
-        BuiltFixture::build_command_line(prefix, target, |output| build_fixture(root, target, runtime, fixture, output))
+        BuiltFixture::build_command_line(prefix, native.target, |output| build_fixture(native, fixture, output))
     }
 }
 
@@ -391,19 +383,15 @@ pub(super) fn native_output(prefix: &str) -> Result<tempfile::TempDir, String> {
 }
 
 fn build_fixture(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     fixture: &str,
     output: &Path,
 ) -> Result<(), String> {
-    build_fixtures(root, target, runtime, output, None, &[fixture])
+    build_fixtures(native, output, None, &[fixture])
 }
 
 pub(super) fn build_fixtures(
-    root: &Path,
-    target: NativeTarget,
-    runtime: &Path,
+    native: NativeAuditTarget<'_>,
     output: &Path,
     package: Option<&str>,
     fixtures: &[&str],
@@ -412,31 +400,31 @@ pub(super) fn build_fixtures(
 
     let mut command = Command::new(compiler);
 
-    command.current_dir(root).args([
+    command.current_dir(native.root).args([
         "build",
         "--product-kind",
         "executable",
-        "--target",
-        target.as_str(),
+        "--native.target",
+        native.target.as_str(),
         "--inspect",
         "relocatable-object",
-        "--runtime-artifact",
+        "--native.runtime-artifact",
     ]);
 
-    command.arg(runtime).args(["--output"]);
+    command.arg(native.runtime).args(["--output"]);
 
     command.arg(output);
 
     command
-        .arg("--standard-library-root")
-        .arg(crate::runtime_artifact::standard_library_directory(root, target));
+        .arg("--standard-library-native.root")
+        .arg(crate::runtime_artifact::standard_library_directory(native.root, native.target));
 
     if let Some(package) = package {
         command.args(["--package", package]);
     }
 
     for fixture in fixtures {
-        command.arg(root.join(fixture));
+        command.arg(native.root.join(fixture));
     }
 
     let operation = format!("building native execution fixtures {fixtures:?}");
