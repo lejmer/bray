@@ -226,7 +226,7 @@ struct Wide
 };
 
 constexpr Wide modulus{0x7fff'ffff'ffff'ffff, 0xffff'ffff'ffff'ffff};
-constexpr Wide initial{0, 14'695'981'039'346'656'037};
+constexpr Wide initial{0, 14'695'981'039'346'656'037ULL};
 constexpr std::uint64_t multiplier = 1'099'511'628'211;
 
 bool less(Wide left, Wide right)
