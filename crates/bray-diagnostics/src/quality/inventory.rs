@@ -1217,6 +1217,18 @@ impl DiagnosticKind {
                 &[CodegenBackendIdentity, TargetTriple],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple]),
             ),
+            Self::CodegenLimitExceeded => Self::quality_artifact(
+                &[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    DiagnosticArgName::CodegenLimit,
+                ],
+                primary_components!(&[
+                    CodegenBackendIdentity,
+                    TargetTriple,
+                    DiagnosticArgName::CodegenLimit
+                ]),
+            ),
             Self::CodegenBackendLibraryFailed => Self::quality_artifact(
                 &[CodegenBackendIdentity, TargetTriple, CodegenBackendReport],
                 primary_components!(&[CodegenBackendIdentity, TargetTriple, CodegenBackendReport,]),

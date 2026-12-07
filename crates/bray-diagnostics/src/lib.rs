@@ -31,22 +31,22 @@ mod target_predicate;
 mod type_representation;
 
 pub use argument::{
-    DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactDigest,
-    DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
+    DiagnosticAlignmentKind, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticArtifactContentProblem,
+    DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticArtifactKind, DiagnosticArtifactRequirement,
     DiagnosticAssemblySyntaxKind, DiagnosticBorrowKind, DiagnosticCallableAbi, DiagnosticCallableParameter,
-    DiagnosticDebugInformationMode, DiagnosticDebugOutputMode, DiagnosticDependencyRequirementKind,
-    DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind, DiagnosticEmissionArtifactOperation,
-    DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation, DiagnosticForeignSource, DiagnosticForeignText,
-    DiagnosticIoErrorKind, DiagnosticLayoutMeasure, DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem,
-    DiagnosticLinkRequirement, DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind,
-    DiagnosticLinkedProductKind, DiagnosticModuleTrust, DiagnosticName, DiagnosticNameKind, DiagnosticNameSource,
-    DiagnosticNamedType, DiagnosticNativeLinkInputFailure, DiagnosticNativeProductFailureDetail,
-    DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason, DiagnosticNativeResolutionReason,
-    DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion, DiagnosticRuntimeArtifactProblem,
-    DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRoleSourceReason, DiagnosticSelectionKind, DiagnosticSnippet,
-    DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem, DiagnosticTargetFact,
-    DiagnosticTargetRepresentation, DiagnosticTargetValue, DiagnosticType, DiagnosticTypeArgument,
-    DiagnosticVisibility, bounded_snippet,
+    DiagnosticCodegenLimit, DiagnosticCodegenResource, DiagnosticDebugInformationMode, DiagnosticDebugOutputMode,
+    DiagnosticDependencyRequirementKind, DiagnosticDependencySubjectKind, DiagnosticDocumentParseKind,
+    DiagnosticEmissionArtifactOperation, DiagnosticExternalToolFailureKind, DiagnosticExternalToolOperation,
+    DiagnosticForeignSource, DiagnosticForeignText, DiagnosticIoErrorKind, DiagnosticLayoutMeasure,
+    DiagnosticLinkInputKind, DiagnosticLinkOptimizationReportProblem, DiagnosticLinkRequirement,
+    DiagnosticLinkRequirementKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, DiagnosticModuleTrust,
+    DiagnosticName, DiagnosticNameKind, DiagnosticNameSource, DiagnosticNamedType, DiagnosticNativeLinkInputFailure,
+    DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind, DiagnosticNativeProductFailureReason,
+    DiagnosticNativeResolutionReason, DiagnosticOutputSink, DiagnosticProductKind, DiagnosticRuntimeAbiVersion,
+    DiagnosticRuntimeArtifactProblem, DiagnosticRuntimeArtifactPurpose, DiagnosticRuntimeRoleSourceReason,
+    DiagnosticSelectionKind, DiagnosticSnippet, DiagnosticSnippetSource, DiagnosticStandardLibraryManifestProblem,
+    DiagnosticTargetConstraint, DiagnosticTargetFact, DiagnosticTargetRepresentation, DiagnosticTargetValue,
+    DiagnosticType, DiagnosticTypeArgument, DiagnosticVisibility, bounded_snippet,
 };
 pub use bag::DiagnosticBag;
 pub use checking::{

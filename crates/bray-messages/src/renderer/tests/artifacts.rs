@@ -143,6 +143,51 @@ fn backend_support_program_failures_render_captured_output_as_text() {
 }
 
 #[test]
+fn codegen_limit_failures_name_the_exceeded_quantity_and_value() {
+    use bray_diagnostics::{
+        DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit, DiagnosticCodegenResource,
+        DiagnosticTargetConstraint,
+    };
+
+    for (limit, expected) in [
+        (
+            DiagnosticCodegenLimit::Resource {
+                resource: DiagnosticCodegenResource::StaticArrayLength,
+                actual: 5_000_000_000,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': static array length \
+             5000000000 exceeds the supported range",
+        ),
+        (
+            DiagnosticCodegenLimit::TargetValue {
+                constraint: DiagnosticTargetConstraint::AllocationAlignment,
+                actual: 1 << 40,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': allocation alignment \
+             1099511627776 exceeds what the target supports",
+        ),
+        (
+            DiagnosticCodegenLimit::ArtifactContent {
+                artifact: DiagnosticArtifactKind::RelocatableObject,
+                problem: DiagnosticArtifactContentProblem::LengthExceeded,
+            },
+            "native-code generator 'llvm' cannot compile for target 'x86_64-unknown-linux-gnu': relocatable object \
+             content exceeds the supported artifact length",
+        ),
+    ] {
+        let diagnostic =
+            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CodegenLimitExceeded, SeverityKind::Error)
+                .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
+                .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
+                    "x86_64-unknown-linux-gnu",
+                )))
+                .with_arg(DiagnosticArg::codegen_limit(limit));
+
+        assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
+}
+
+#[test]
 fn renderer_localizes_structured_emission_diagnostics() {
     let diagnostic = Diagnostic::new(
         DiagnosticId::new(0),

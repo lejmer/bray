@@ -270,7 +270,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
 
     facts
         .iter()
-        .map(|fact| {
+        .flat_map(|fact| {
             let value = match fact {
                 Fact::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
                 Fact::RequestedCount(value) | Fact::SupportedLimit(value) | Fact::SourceBytes(value) => {
@@ -289,11 +289,34 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_facts(
                         values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
                     )
                 }
+                Fact::CodegenLimit(limit) => return codegen_limit_fields(*limit),
             };
 
-            field(fact.key(), value)
+            vec![field(fact.key(), value)]
         })
         .collect()
+}
+
+/// Serializes the exact limit that stopped native code generation as named fields.
+pub(in crate::output::diagnostic::json) fn codegen_limit_fields(
+    limit: bray_diagnostics::DiagnosticCodegenLimit,
+) -> Vec<DiagnosticEmissionFieldJson> {
+    use bray_diagnostics::DiagnosticCodegenLimit as Limit;
+
+    match limit {
+        Limit::TargetValue { constraint, actual } => vec![
+            text_field("constraint", constraint.as_str()),
+            field("actual", DiagnosticEmissionFieldValueJson::Natural(actual.to_string())),
+        ],
+        Limit::Resource { resource, actual } => vec![
+            text_field("resource", resource.as_str()),
+            field("actual", DiagnosticEmissionFieldValueJson::Natural(actual.to_string())),
+        ],
+        Limit::ArtifactContent { artifact, problem } => vec![
+            text_field("artifact_kind", artifact.as_str()),
+            text_field("cause", problem.as_str()),
+        ],
+    }
 }
 
 pub(in crate::output::diagnostic::json) fn semantic_value_failure_context(

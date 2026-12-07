@@ -29,6 +29,8 @@ pub enum DiagnosticFailureFact {
     ExpectedParameters(Box<[[u8; 32]]>),
     /// Parameter type identities of the supplied signature.
     ActualParameters(Box<[[u8; 32]]>),
+    /// Exact limit that stopped native code generation.
+    CodegenLimit(crate::DiagnosticCodegenLimit),
 }
 
 impl DiagnosticFailureFact {
@@ -48,6 +50,7 @@ impl DiagnosticFailureFact {
             Self::ActualPanicReportContext(_) => "actual_panic_report_context",
             Self::ExpectedParameters(_) => "expected_parameters",
             Self::ActualParameters(_) => "actual_parameters",
+            Self::CodegenLimit(_) => "codegen_limit",
         }
     }
 }

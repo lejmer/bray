@@ -14,7 +14,7 @@ use super::interface::{
     format_english_interface_validation_failure, format_english_source_input,
 };
 use super::native::{
-    format_codegen_failure_detail, format_english_dependency_requirement, format_english_dependency_subject,
+    format_english_codegen_limit, format_english_dependency_requirement, format_english_dependency_subject,
     format_english_document_parse_kind, format_english_external_tool_exit, format_english_external_tool_failure,
     format_english_external_tool_operation, format_english_link_optimization_report_problem,
     format_english_link_requirement, format_english_linker_driver_identity, format_english_native_product_failure,
@@ -67,7 +67,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::ReferencedName(name) => format_english_quoted_code(name.as_str()),
         DiagnosticArgValue::CodegenBackendIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::CodegenBackendReport(report) => format_english_foreign_text(report),
-        DiagnosticArgValue::CodegenFailureDetail(fields) => format_codegen_failure_detail(fields),
+        DiagnosticArgValue::CodegenLimit(limit) => format_english_codegen_limit(*limit),
         DiagnosticArgValue::LinkerDriverIdentity(identity) => format_english_linker_driver_identity(identity),
         DiagnosticArgValue::PackageIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity.as_str()),

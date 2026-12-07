@@ -9,12 +9,9 @@ impl DiagnosticArg {
         )
     }
 
-    /// Creates the exact limit or cause retained from a code generation failure.
-    pub fn codegen_failure_detail(fields: impl Into<Box<[crate::DiagnosticFailureField]>>) -> Self {
-        Self::new(
-            DiagnosticArgName::CodegenFailureDetail,
-            DiagnosticArgValue::CodegenFailureDetail(fields.into()),
-        )
+    /// Creates the exact limit that stopped native code generation.
+    pub const fn codegen_limit(limit: crate::DiagnosticCodegenLimit) -> Self {
+        Self::new(DiagnosticArgName::CodegenLimit, DiagnosticArgValue::CodegenLimit(limit))
     }
 
     /// Creates the debug-information amount rejected by a backend.

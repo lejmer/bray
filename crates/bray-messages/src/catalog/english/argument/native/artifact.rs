@@ -100,18 +100,28 @@ pub(crate) fn format_english_native_product_failure(
             "the selected runtime has no owner for a required capability"
         }
         Kind::CodegenBackendUnsupportedTarget => "native code generation is unavailable for the selected target",
-        Kind::CodegenBackendUnsupportedTargetDetail(_) => {
-            "native code generation is unavailable for the selected target"
+        Kind::CodegenBackendUnsupportedTargetDetail(detail) => {
+            return format_failure_detail(
+                "native code generation is unavailable for the selected target",
+                detail.facts(),
+            );
         }
         Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
         Kind::CodegenBackendInvalidConfiguration | Kind::CodegenBackendInvalidConfigurationDetail(_) => {
             "native-code configuration is internally inconsistent"
         }
         Kind::CodegenBackendResourceExhausted => "native code generation exceeded an available resource budget",
-        Kind::CodegenBackendResourceLimit(_) => "native code generation exceeded an available resource budget",
+        Kind::CodegenBackendResourceLimit(detail) => {
+            return format_failure_detail(
+                "native code generation exceeded an available resource budget",
+                detail.facts(),
+            );
+        }
         Kind::CodegenBackendLibraryFailure(_) => "backend-library processing failed for valid native-code input",
         Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
-        Kind::CodegenBackendArtifactConstruction(_) => "a requested native artifact could not be constructed",
+        Kind::CodegenBackendArtifactConstruction(detail) => {
+            return format_failure_detail("a requested native artifact could not be constructed", detail.facts());
+        }
         Kind::CodegenBackendArtifactRead(_) => "native artifact storage could not be read",
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
         Kind::CodegenMirCapacityExceeded => "generated executable code exceeded the compiler implementation capacity",
@@ -308,6 +318,12 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Fact::ActualPanicReportContext(context) => ("actual panic report context", context.to_string()),
             Fact::ExpectedParameters(parameters) => ("expected parameter count", parameters.len().to_string()),
             Fact::ActualParameters(parameters) => ("actual parameter count", parameters.len().to_string()),
+            Fact::CodegenLimit(limit) => {
+                output.push_str(". ");
+                output.push_str(&format_english_codegen_limit(*limit));
+
+                continue;
+            }
         };
 
         output.push_str(". ");
@@ -319,24 +335,85 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
     output
 }
 
-/// Renders the exact limit or cause retained from a code generation failure.
-pub(in crate::catalog::english::argument) fn format_codegen_failure_detail(
-    fields: &[bray_diagnostics::DiagnosticFailureField],
+/// Renders the exact limit that stopped native code generation.
+pub(in crate::catalog::english::argument) fn format_english_codegen_limit(
+    limit: bray_diagnostics::DiagnosticCodegenLimit,
 ) -> String {
-    fields
-        .iter()
-        .filter_map(|field| {
-            let value = match field.value() {
-                bray_diagnostics::DiagnosticFailureValue::Key(value) => (*value).to_owned(),
-                bray_diagnostics::DiagnosticFailureValue::Name(value) => value.to_string(),
-                bray_diagnostics::DiagnosticFailureValue::Natural(value) => value.to_string(),
-                _ => return None,
-            };
+    use bray_diagnostics::DiagnosticArtifactContentProblem as Problem;
+    use bray_diagnostics::DiagnosticCodegenLimit as Limit;
 
-            Some(format!("{} {value}", field.name().replace('_', " ")))
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
+    match limit {
+        Limit::TargetValue { constraint, actual } => {
+            format!(
+                "{} {actual} exceeds what the target supports",
+                format_english_target_constraint(constraint)
+            )
+        }
+        Limit::Resource { resource, actual } => {
+            format!(
+                "{} {actual} exceeds the supported range",
+                format_english_codegen_resource(resource)
+            )
+        }
+        Limit::ArtifactContent { artifact, problem: Problem::LengthExceeded } => format!(
+            "{} content exceeds the supported artifact length",
+            format_english_artifact_kind(artifact)
+        ),
+    }
+}
+
+const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticCodegenResource) -> &'static str {
+    use bray_diagnostics::DiagnosticCodegenResource as Resource;
+
+    match resource {
+        Resource::AbiParameterCount => "ABI parameter count",
+        Resource::AbiParameterIndex => "ABI parameter index",
+        Resource::AbiResultPiece => "ABI result piece index",
+        Resource::AggregateElementIndex => "aggregate element index",
+        Resource::AggregateFieldIndex => "aggregate field index",
+        Resource::ArrayElementIndex => "array element index",
+        Resource::ArrayLength => "array length",
+        Resource::AssemblyArgumentOrdinal => "inline assembly argument position",
+        Resource::AssemblyParameterCount => "inline assembly parameter count",
+        Resource::CallbackFieldIndex => "callback field index",
+        Resource::ConstantArrayLength => "constant array length",
+        Resource::ConstructionFieldOrdinal => "construction field position",
+        Resource::ConstructionInputOrdinal => "construction input position",
+        Resource::FrameStateCount => "suspension state count",
+        Resource::FrameTerminalState => "final suspension state",
+        Resource::FrameContextFieldIndex => "suspension context field index",
+        Resource::FrameDescriptorFieldIndex => "suspension layout field index",
+        Resource::FrameProgressFieldIndex => "suspension progress field index",
+        Resource::HostEffectProgressKind => "host effect progress kind",
+        Resource::PlaceFieldIndex => "field index",
+        Resource::RangeStartIndex => "range start index",
+        Resource::StaticArrayIndex => "static array index",
+        Resource::StaticArrayLength => "static array length",
+        Resource::StaticPaddingSize => "static padding size",
+        Resource::TextValueFieldIndex => "text value field index",
+        Resource::CallBrIndirectDestinationCount => "inline assembly jump target count",
+        Resource::CallBrArgumentCount => "inline assembly argument count",
+    }
+}
+
+const fn format_english_target_constraint(constraint: bray_diagnostics::DiagnosticTargetConstraint) -> &'static str {
+    use bray_diagnostics::DiagnosticTargetConstraint as Constraint;
+
+    match constraint {
+        Constraint::AddressSpace => "address space",
+        Constraint::AggregateFieldCount => "aggregate field count",
+        Constraint::AlignmentCarrierLanes => "alignment carrier width",
+        Constraint::AllocationAlignment => "allocation alignment",
+        Constraint::ArrayLength => "array length",
+        Constraint::CallPanicReportAlignment => "call panic report alignment",
+        Constraint::MemoryBufferAlignment => "memory buffer alignment",
+        Constraint::MemoryCopyAlignment => "memory copy alignment",
+        Constraint::NormalReportAlignment => "normal report alignment",
+        Constraint::PaddingSize => "padding size",
+        Constraint::PanicReportAlignment => "panic report alignment",
+        Constraint::PanicReportMoveAlignment => "panic report move alignment",
+        Constraint::StaticFinalizationErrorAlignment => "static finalization error alignment",
+    }
 }
 
 #[cfg(test)]

@@ -5,9 +5,9 @@ use bray_diagnostics::{
 use serde::Serialize;
 
 use super::emission::{
-    DiagnosticEmissionFieldJson, diagnostic_failure_context, diagnostic_failure_facts, fact_runtime_failure_context,
-    foreign_query_failure_context, native_link_input_failure_context, product_query_failure_context,
-    semantic_value_failure_context, text_field,
+    DiagnosticEmissionFieldJson, codegen_limit_fields, diagnostic_failure_context, diagnostic_failure_facts,
+    fact_runtime_failure_context, foreign_query_failure_context, native_link_input_failure_context,
+    product_query_failure_context, semantic_value_failure_context, text_field,
 };
 use super::{
     DiagnosticArtifactDigestJson, DiagnosticCallableOverloadProblemJson, DiagnosticEmissionFailureJson,
@@ -49,7 +49,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     ReferencedName(String),
     CodegenBackendIdentity(String),
     CodegenBackendReport(String),
-    CodegenFailureDetail(Vec<DiagnosticEmissionFieldJson>),
+    CodegenLimit(Vec<DiagnosticEmissionFieldJson>),
     LinkerDriverIdentity(DiagnosticLinkerDriverIdentityJson),
     PackageIdentity(String),
     ProductIdentity(String),
@@ -182,9 +182,7 @@ impl DiagnosticArgValueJson {
                 Self::CodegenBackendIdentity(identity.as_str().to_owned())
             }
             DiagnosticArgValue::CodegenBackendReport(report) => Self::CodegenBackendReport(report.into()),
-            DiagnosticArgValue::CodegenFailureDetail(fields) => {
-                Self::CodegenFailureDetail(diagnostic_failure_context(fields))
-            }
+            DiagnosticArgValue::CodegenLimit(limit) => Self::CodegenLimit(codegen_limit_fields(*limit)),
             DiagnosticArgValue::LinkerDriverIdentity(identity) => Self::LinkerDriverIdentity(identity.into()),
             DiagnosticArgValue::PackageIdentity(identity) => Self::PackageIdentity(identity.as_str().to_owned()),
             DiagnosticArgValue::ProductIdentity(identity) => Self::ProductIdentity(identity.as_str().to_owned()),

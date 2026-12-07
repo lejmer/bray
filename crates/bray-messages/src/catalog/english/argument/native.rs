@@ -10,7 +10,7 @@ mod toolchain;
 
 pub(crate) use artifact::format_english_semantic_value_failure_detail;
 pub(super) use artifact::{
-    format_artifact_failure, format_codegen_failure_detail, format_english_emission_evaluation_failure,
+    format_artifact_failure, format_english_codegen_limit, format_english_emission_evaluation_failure,
     format_english_native_product_failure, format_english_runtime_artifact_problem, format_failure_detail,
     format_unit_failure,
 };
