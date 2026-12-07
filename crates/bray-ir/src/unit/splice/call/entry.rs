@@ -212,13 +212,14 @@ pub fn inline_call(
 
     let inlined = builder.finish(caller_ids.block(caller.entry()));
 
-    assert!(
-        inlined.is_valid(),
-        "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}",
-        caller.key(),
-        callee.key(),
-        site
-    );
+    if let Err(error) = inlined.validate() {
+        panic!(
+            "call splice must preserve valid MIR for caller {:?}, callee {:?}, site {:?}: {error}",
+            caller.key(),
+            callee.key(),
+            site
+        );
+    }
 
     Ok(Some(inlined))
 }

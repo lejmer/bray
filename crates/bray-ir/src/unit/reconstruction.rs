@@ -99,7 +99,9 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    assert!(unit.is_valid(), "MIR reconstruction requires a valid unit: {:#?}", unit.key());
+    if let Err(error) = unit.validate() {
+        panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
+    }
 
     let retained_blocks = retained_blocks(unit, terminators, omitted_operations);
     let operation_owners = operation_owners(unit);
@@ -122,7 +124,9 @@ pub fn reconstruct_with_edits(
 
     let reconstructed = rebuild_unit(unit, &mappings, &operation_owners, terminators)?;
 
-    assert!(reconstructed.is_valid(), "MIR reconstruction must produce a valid unit");
+    if let Err(error) = reconstructed.validate() {
+        panic!("MIR reconstruction must produce a valid unit for {:?}: {error}", unit.key());
+    }
 
     Ok((reconstructed, mappings))
 }

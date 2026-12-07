@@ -272,7 +272,9 @@ impl<'unit> Lowerer<'unit> {
 
         let unit = super::receiver::finish_receiver_cleanup(&self.input, unit, receiver_cleanup, &self.storages)?;
 
-        assert!(unit.is_valid(), "lowering produced invalid MIR: {:?}", unit.key());
+        if let Err(error) = unit.validate() {
+            panic!("lowering produced invalid MIR for {:?}: {error}", unit.key());
+        }
 
         Ok(unit)
     }
