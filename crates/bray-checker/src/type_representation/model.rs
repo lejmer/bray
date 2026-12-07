@@ -26,7 +26,7 @@ use crate::{CheckerQueryResult, CheckerSource};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RepresentationIntegerType {
     ty: TypeId,
-    representation: IntegerRepresentation,
+    pub(super) representation: IntegerRepresentation,
     target_width: NonZeroU16,
 }
 
@@ -175,7 +175,7 @@ impl DeclaredUnionVariant {
 /// The declaration data needed to derive one named type's representation contract.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredTypeDefinition {
-    subject: NamedTypeSymbolId,
+    pub(super) subject: NamedTypeSymbolId,
     span: SourceSpan,
     fields: Arc<[DeclaredStorageMember]>,
     variants: Arc<[DeclaredUnionVariant]>,

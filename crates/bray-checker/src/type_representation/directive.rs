@@ -15,7 +15,8 @@ use bray_symbols::{
 
 use crate::CheckerQueryResult;
 
-use super::check::{Copyability, MemberRepresentation, RepresentationChecker};
+use super::check::RepresentationChecker;
+use super::representation::{Copyability, MemberRepresentation};
 use super::model::{DeclaredTypeDefinition, RepresentationIntegerType, TypeRepresentationContext};
 
 type RepresentationQueryResult<C, T> = CheckerQueryResult<T, <C as TypeRepresentationContext>::UpstreamError>;
