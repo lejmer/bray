@@ -20,7 +20,7 @@ const VALUE_HANDLERS: &[&str] = &["map_or", "unwrap_or", "unwrap_or_default"];
 const ABSENCE_FAILURES: &[&str] = &["ok_or", "ok_or_else"];
 
 pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile) -> Vec<Diagnostic> {
-    if is_test_source(path) {
+    if is_test_source(path) || is_fixture_source(path) {
         return Vec::new();
     }
 
@@ -32,6 +32,11 @@ pub(crate) fn check(path: &Path, source: &str, file: &ast::SourceFile) -> Vec<Di
         .filter(|discard| !range_is_test_only(discard.range, &test_ranges))
         .filter_map(Discard::finding)
         .collect()
+}
+
+/// Returns whether `path` is an input to tests or benchmarks, whose failures never reach a user.
+fn is_fixture_source(path: &Path) -> bool {
+    path.components().any(|component| component.as_os_str() == "fixtures")
 }
 
 /// One place where a failure is replaced by other code or by a plain value.
@@ -484,5 +489,19 @@ mod tests {
 "#;
 
         assert_eq!(lines(source), []);
+    }
+
+    #[test]
+    fn fixture_sources_are_not_checked() {
+        let source = r#"
+fn workload(path: &Path) -> bool {
+    std::fs::read(path).is_ok()
+}
+"#;
+
+        let file = SourceFile::parse(source, Edition::Edition2024).tree();
+
+        assert_eq!(check(Path::new("src/example.rs"), source, &file).len(), 1);
+        assert!(check(Path::new("xtask/fixtures/performance-peer.rs"), source, &file).is_empty());
     }
 }
