@@ -1,4 +1,6 @@
 use super::super::native::format_english_document_parse_kind;
+use super::field::format_english_interface_field;
+use super::inventory::format_english_semantic_record_kind;
 use super::problem::format_english_interface_symbol_graph_problem;
 use super::{format_english_interface_limit, format_english_interface_section};
 use crate::catalog::english::argument::source::{format_english_artifact_digest, format_english_io_error_kind};
@@ -34,7 +36,7 @@ pub(crate) fn format_english_interface_validation_failure(
         } => format!(
             "{} ends while reading {} at byte {offset}: {expected_length} bytes are required, but {actual_length} remain",
             format_context(context),
-            format_field(*field),
+            format_english_interface_field(*field),
         ),
         Failure::TrailingBytes { context, offset, count } => {
             format!(
@@ -46,7 +48,7 @@ pub(crate) fn format_english_interface_validation_failure(
         Failure::InvalidUtf8 { context, field, offset, length, cause } => format!(
             "{} has invalid UTF-8 in {} at byte {offset} within a {length}-byte value: {}",
             format_context(context),
-            format_field(*field),
+            format_english_interface_field(*field),
             format_utf8_failure(*cause),
         ),
         Failure::Compression { context, cause } => {
@@ -58,13 +60,13 @@ pub(crate) fn format_english_interface_validation_failure(
         }
         Failure::DigestUnavailable { context, field } => format!(
             "cannot compute {} for {} because its retained bytes are structurally invalid",
-            format_field(*field),
+            format_english_interface_field(*field),
             format_context(context),
         ),
         Failure::AllocationUnavailable { context, field, requested } => {
             format!(
                 "cannot reserve {requested} bytes for {} in {}",
-                format_field(*field),
+                format_english_interface_field(*field),
                 format_context(context),
             )
         }
@@ -224,48 +226,60 @@ fn format_malformed(
 
     match cause {
         Cause::Missing { field } => {
-            format!("{context} is missing required {}", format_field(field))
+            format!("{context} is missing required {}", format_english_interface_field(field))
         }
         Cause::InvalidValueAt { field, index } => {
-            format!("{context} has invalid {} at index {index}", format_field(field))
+            format!(
+                "{context} has invalid {} at index {index}",
+                format_english_interface_field(field)
+            )
         }
         Cause::MissingAt { field, index } => {
-            format!("{context} is missing required {} at index {index}", format_field(field))
+            format!(
+                "{context} is missing required {} at index {index}",
+                format_english_interface_field(field)
+            )
         }
         Cause::InvalidValue { field } => {
-            format!("{context} has invalid {}", format_field(field))
+            format!("{context} has invalid {}", format_english_interface_field(field))
         }
         Cause::InvalidDiscriminant { field, actual } => {
-            format!("{context} has unknown {} value {actual}", format_field(field))
+            format!("{context} has unknown {} value {actual}", format_english_interface_field(field))
         }
         Cause::CountMismatch { field, expected, actual } => {
             format!(
                 "{context} declares {} of {expected}, but contains {actual}",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::InvalidReference { field, index, available } => format!(
             "{context} has {} reference {index}, but only {available} entries are available",
-            format_field(field)
+            format_english_interface_field(field)
         ),
         Cause::UndeclaredReference { field, index } => {
-            format!("{context} has undeclared {} reference {index}", format_field(field))
+            format!(
+                "{context} has undeclared {} reference {index}",
+                format_english_interface_field(field)
+            )
         }
-        Cause::Unsupported { field } => format!("{context} has unsupported {}", format_field(field)),
+        Cause::Unsupported { field } => format!("{context} has unsupported {}", format_english_interface_field(field)),
         Cause::OrderingViolation { field, previous, actual } => {
             format!(
                 "{context} has out-of-order {} values {previous} then {actual}",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::Duplicate { field, index } => {
-            format!("{context} repeats {} value {index}", format_field(field))
+            format!("{context} repeats {} value {index}", format_english_interface_field(field))
         }
-        Cause::Cycle { field, index } => format!("{context} has a cycle in {} at record {index}", format_field(field)),
+        Cause::Cycle { field, index } => format!(
+            "{context} has a cycle in {} at record {index}",
+            format_english_interface_field(field)
+        ),
         Cause::NumericOverflow { field, value, target } => {
             format!(
                 "{context} has {} value {value}, which does not fit {}",
-                format_field(field),
+                format_english_interface_field(field),
                 target.as_str()
             )
         }
@@ -283,19 +297,19 @@ fn format_malformed(
         Cause::ValueMismatch { field, expected, actual } => {
             format!(
                 "{context} has {} value {actual}, but {expected} is required",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::InvalidAlignment { field, value, alignment } => {
             format!(
                 "{context} has {} value {value}, which is not aligned to {alignment} bytes",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
         Cause::LengthMismatch { field, expected, actual } => {
             format!(
                 "{context} declares {} length {expected}, but contains {actual} bytes",
-                format_field(field)
+                format_english_interface_field(field)
             )
         }
     }
@@ -369,21 +383,16 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
             )
         }
         Context::SemanticRecord { kind, index } => {
-            format!("package-interface {} semantic record {index}", format_key(kind.as_str()))
+            format!(
+                "package-interface {} semantic record {index}",
+                format_english_semantic_record_kind(*kind)
+            )
         }
         Context::ExecutableTemplate => "executable template".to_owned(),
         Context::ExternalSymbolKey { component } => {
             format!("package-interface external symbol key component {component}")
         }
     }
-}
-
-fn format_field(field: bray_diagnostics::DiagnosticInterfaceValidationField) -> String {
-    format_key(field.as_str())
-}
-
-fn format_key(key: &str) -> String {
-    key.replace('_', " ")
 }
 
 fn format_digest_mismatch(

@@ -444,11 +444,11 @@ fn executable_template_failures_name_their_field_and_values() {
                 expected: 1,
                 actual: 2,
             }),
-            "executable template has frame descriptor runtime major version value 2, but 1 is required",
+            "executable template has protected frame layout runtime ABI major version value 2, but 1 is required",
         ),
         (
             malformed(Cause::InvalidValue { field: field(Field::UnitStructure) }),
-            "executable template has invalid unit structure",
+            "executable template has invalid decoded body structure",
         ),
         (
             Failure::Truncated {
@@ -458,7 +458,7 @@ fn executable_template_failures_name_their_field_and_values() {
                 expected_length: 2,
                 actual_length: 1,
             },
-            "executable template ends while reading runtime version at byte 2: 2 bytes are required, but 1 remain",
+            "executable template ends while reading runtime ABI version at byte 2: 2 bytes are required, but 1 remain",
         ),
         (
             Failure::ExecutableTemplateTargetMismatch { expected: [0x11; 32], actual: [0x22; 32] },
@@ -475,5 +475,42 @@ fn executable_template_failures_name_their_field_and_values() {
         .with_arg(DiagnosticArg::interface_validation_failure(failure));
 
         assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
+    }
+}
+
+#[test]
+fn every_interface_validation_field_renders_as_an_english_phrase() {
+    use bray_diagnostics::{
+        DiagnosticExecutableTemplateField, DiagnosticInterfaceMalformedCause, DiagnosticInterfaceValidationContext,
+        DiagnosticInterfaceValidationFailure, DiagnosticInterfaceValidationField,
+    };
+
+    let fields = DiagnosticInterfaceValidationField::INTERFACE_FIELDS.iter().copied().chain(
+        DiagnosticExecutableTemplateField::ALL
+            .iter()
+            .map(|&field| DiagnosticInterfaceValidationField::ExecutableTemplate(field)),
+    );
+
+    for field in fields {
+        let failure = DiagnosticInterfaceValidationFailure::Malformed {
+            context: DiagnosticInterfaceValidationContext::ExecutableTemplate,
+            cause: DiagnosticInterfaceMalformedCause::Missing { field },
+        };
+
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceValidationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::interface_validation_failure(failure));
+
+        let message = DiagnosticRenderer::english().render(&diagnostic).message().to_owned();
+
+        let phrase = message
+            .strip_prefix("executable template is missing required ")
+            .unwrap_or_else(|| panic!("field {field:?} must render in the missing-field sentence: {message}"));
+
+        assert!(!phrase.trim().is_empty(), "field {field:?} renders no phrase");
+        assert!(!phrase.contains('_'), "field {field:?} renders its machine key: {phrase}");
     }
 }
